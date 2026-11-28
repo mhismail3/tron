@@ -95,7 +95,9 @@ struct NewSessionSheet: View {
                         icon: "cpu",
                         title: "Model",
                         value: selectedModel?.displayName ?? "Default",
-                        caption: selectedModel?.displayDescription ?? "Use the current agent default.",
+                        caption: selectedModel.map {
+                            ChatModelAttribution.reference($0, providers: model.providerCatalog(for: .global)?.providersByID ?? [:])
+                        } ?? "Use the current agent default.",
                         accent: .tronPrimary
                     ) { showModels = true }
 

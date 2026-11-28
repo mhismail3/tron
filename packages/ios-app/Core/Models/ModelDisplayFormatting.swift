@@ -90,9 +90,6 @@ package enum ModelReleaseDate {
 
 extension ModelRef {
     package var displayName: String { ModelDisplayFormatting.model(id) }
-    package var displayDescription: String {
-        ModelDisplayFormatting.reference(provider: provider, model: id)
-    }
 }
 
 extension ProviderSummary {

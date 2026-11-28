@@ -190,7 +190,6 @@ struct ChatView: View {
         }
         .background { TronBackdrop().ignoresSafeArea(.all) }
         .environment(\.canonicalResourceSessionID, sessionID)
-        .environment(\.chatProviders, providers)
         .environment(\.chatAnnotationPresenter, annotationPresenter)
         .onChange(of: composerScope, initial: true) { _, scope in
             annotationPresenter.bind(drafts: model.composerDrafts, scope: scope)
@@ -294,6 +293,7 @@ struct ChatView: View {
         .environment(\.displayPresentationHandler) { command in
             sessionPresentation.presentDisplay(command)
         }
+        .environment(\.chatProviders, providers)
         .onChange(of: transcriptPresentation.installed?.tag) { _, _ in
             reconcileFloatingDisplayCompletion()
         }
@@ -1205,8 +1205,7 @@ struct ChatView: View {
     }
 
     private var providers: [String: ProviderSummary] {
-        let catalog = model.providerCatalog(for: .session(id: sessionID)) ?? model.providerCatalog(for: .global)
-        return Dictionary((catalog?.providers ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        (model.providerCatalog(for: .session(id: sessionID)) ?? model.providerCatalog(for: .global))?.providersByID ?? [:]
     }
 
     private var transcript: some View {
@@ -2632,7 +2631,7 @@ struct ChatView: View {
         return SessionContextProgressPolicy.presentation(
             isTranscriptReady: isTranscriptReady && snapshot != nil,
             contextPercentage: snapshot.map(contextPercentage),
-            modelName: snapshot?.model?.displayDescription,
+            modelName: snapshot?.model.map { ChatModelAttribution.reference($0, providers: providers) },
             isCompacting: visibleSessionFacts?.phase == .compacting
         )
     }
