@@ -75,7 +75,10 @@ language, and dimension for qualification, every vector, and every query;
 unsupported languages remain unavailable with a reason. The helper must be the
 regular, non-symlink, signed bundled artifact (development overrides are only
 admitted under explicit development mode). Search never calls Jev or any
-remote provider. Lexical posting admission uses UTF-8 byte estimates with storage headroom and
+remote provider. Lexical postings live in one contentless SQLite FTS5 table (`unicode61`
+tokens, secure delete): a query matches passages holding every query term as a
+word prefix, ranked by BM25; infix substrings inside a word do not match.
+Posting admission uses UTF-8 term-byte estimates with storage headroom and
 reports actual owned SQLite file bytes. An actual over-bound SQLite
 file is quarantined and recreated at the index owner boundary, so a later small
 replacement can recover. One document's postings are inserted in slices that

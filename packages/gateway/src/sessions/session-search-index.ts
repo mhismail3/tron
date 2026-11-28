@@ -11,7 +11,7 @@ import {
   normalizeForSearch,
   type SessionSearchAnchorRevision,
 } from "./session-search-contract.js";
-import { terms, trigrams, type SearchTextEntry } from "./session-search-text.js";
+import { terms, type SearchTextEntry } from "./session-search-text.js";
 
 export interface SearchIndexDocument {
   sessionId: string;
@@ -38,12 +38,11 @@ interface SearchIndexSessionFacts {
   reuse: SearchIndexStamp | null;
 }
 
-const SESSION_SEARCH_INDEX_TABLE_VERSION = "session-search-index-2";
+const SESSION_SEARCH_INDEX_TABLE_VERSION = "session-search-index-3";
 const SESSION_SEARCH_INDEX_DERIVATION_VERSION = "session-search-derivation-3";
 const SESSION_SEARCH_INDEX_SCHEMA = `${SESSION_SEARCH_INDEX_TABLE_VERSION}:${SESSION_SEARCH_INDEX_DERIVATION_VERSION}`;
 
 interface SearchIndexCandidate {
-  rowID: string;
   sessionId: string;
   title: string;
   cwd: string;
@@ -72,10 +71,6 @@ const INDEX_DELETE_BATCH_ROWS = 25;
 function finiteText(value: unknown, maximum = 4_096): string {
   if (typeof value !== "string" || !value || Buffer.byteLength(value, "utf8") > maximum) throw new Error("Invalid search index text");
   return value;
-}
-
-function rowID(document: SearchIndexDocument, entry: SearchTextEntry): string {
-  return `${document.sessionId}::${entry.id}::${entry.ordinal}`;
 }
 
 export class SessionSearchIndex {
@@ -110,20 +105,18 @@ export class SessionSearchIndex {
         posting_bytes INTEGER NOT NULL DEFAULT 0
       ) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS passages (
-        row_id TEXT PRIMARY KEY,
+        id INTEGER PRIMARY KEY,
         session_id TEXT NOT NULL REFERENCES sessions(session_id) ON DELETE CASCADE,
         entry_id TEXT NOT NULL,
         parent_entry_id TEXT,
         ordinal INTEGER NOT NULL,
         role TEXT NOT NULL CHECK(role IN ('user','assistant')),
         UNIQUE(session_id, entry_id, ordinal)
-      ) WITHOUT ROWID;
-      CREATE TABLE IF NOT EXISTS passage_terms (term TEXT NOT NULL, row_id TEXT NOT NULL REFERENCES passages(row_id) ON DELETE CASCADE, PRIMARY KEY(term, row_id)) WITHOUT ROWID;
-      CREATE TABLE IF NOT EXISTS passage_trigrams (gram TEXT NOT NULL, row_id TEXT NOT NULL REFERENCES passages(row_id) ON DELETE CASCADE, PRIMARY KEY(gram, row_id)) WITHOUT ROWID;
-      CREATE INDEX IF NOT EXISTS passages_session ON passages(session_id, ordinal, row_id);
-      CREATE INDEX IF NOT EXISTS terms_row ON passage_terms(row_id, term);
-      CREATE INDEX IF NOT EXISTS trigrams_row ON passage_trigrams(row_id, gram);
+      );
+      CREATE VIRTUAL TABLE IF NOT EXISTS passage_text USING fts5(text, tokenize = 'unicode61 remove_diacritics 0', content = '', contentless_delete = 1);
+      CREATE INDEX IF NOT EXISTS passages_session ON passages(session_id, ordinal, id);
     `);
+    this.database.exec("INSERT INTO passage_text(passage_text, rank) VALUES('secure-delete', 1)");
     this.schemaMatches = (this.database.prepare("SELECT value FROM schema WHERE key = 'schema'").get() as { value?: string } | undefined)?.value === SESSION_SEARCH_INDEX_SCHEMA;
     const control = this.database.prepare("SELECT value FROM control WHERE id = 1").get() as { value?: string } | undefined;
     this.indexRevision = typeof control?.value === "string" ? control.value : "empty";
@@ -176,15 +169,12 @@ export class SessionSearchIndex {
       this.database.prepare("INSERT INTO sessions(session_id,title,cwd,updated_at,file_identity,branch_digest,leaf_entry_id,fork_boundary,reuse_identity,reuse_size,reuse_mtime,posting_bytes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
         .run(sessionID, title, cwd, finiteText(document.updatedAt, 128), finiteText(document.fileIdentity, 512), finiteText(document.branchDigest, 128), document.leafEntryId ?? null, document.forkBoundary ? JSON.stringify(document.forkBoundary) : null,
           stamp ? finiteText(stamp.fileIdentity, 512) : null, stamp ? stamp.size : null, stamp ? stamp.mtimeMs : null, incoming.bytes);
-      const passage = this.database.prepare("INSERT INTO passages(row_id,session_id,entry_id,parent_entry_id,ordinal,role) VALUES (?,?,?,?,?,?)");
-      const term = this.database.prepare("INSERT OR IGNORE INTO passage_terms(term,row_id) VALUES (?,?)");
-      const gram = this.database.prepare("INSERT OR IGNORE INTO passage_trigrams(gram,row_id) VALUES (?,?)");
+      const passage = this.database.prepare("INSERT INTO passages(session_id,entry_id,parent_entry_id,ordinal,role) VALUES (?,?,?,?,?)");
+      const text = this.database.prepare("INSERT INTO passage_text(rowid,text) VALUES (?,?)");
       let sliceStartedAt = performance.now();
       for (const entry of document.entries) {
-        const id = rowID(document, entry);
-        passage.run(id, sessionID, finiteText(entry.id, 512), entry.parentId, entry.ordinal, entry.role);
-        for (const value of terms(entry.text)) term.run(value, id);
-        for (const value of trigrams(entry.text)) gram.run(value, id);
+        const id = passage.run(sessionID, finiteText(entry.id, 512), entry.parentId, entry.ordinal, entry.role).lastInsertRowid;
+        text.run(id, normalizeForSearch(entry.text));
         if (performance.now() - sliceStartedAt < INDEX_WRITE_SLICE_MS) continue;
         await yieldToEventLoop();
         sliceStartedAt = performance.now();
@@ -246,15 +236,14 @@ export class SessionSearchIndex {
   }
 
   private async deleteSessionRows(sessionID: string): Promise<void> {
-    const selectRows = this.database.prepare("SELECT row_id FROM passages WHERE session_id = ? LIMIT ?");
+    const selectRows = this.database.prepare("SELECT id FROM passages WHERE session_id = ? LIMIT ?");
     let sliceStartedAt = performance.now();
     for (;;) {
-      const ids = (selectRows.all(sessionID, INDEX_DELETE_BATCH_ROWS) as Array<{ row_id: string }>).map(row => row.row_id);
+      const ids = (selectRows.all(sessionID, INDEX_DELETE_BATCH_ROWS) as Array<{ id: number }>).map(row => row.id);
       if (ids.length === 0) return;
       const placeholders = ids.map(() => "?").join(",");
-      this.database.prepare(`DELETE FROM passage_terms WHERE row_id IN (${placeholders})`).run(...ids);
-      this.database.prepare(`DELETE FROM passage_trigrams WHERE row_id IN (${placeholders})`).run(...ids);
-      this.database.prepare(`DELETE FROM passages WHERE row_id IN (${placeholders})`).run(...ids);
+      this.database.prepare(`DELETE FROM passage_text WHERE rowid IN (${placeholders})`).run(...ids);
+      this.database.prepare(`DELETE FROM passages WHERE id IN (${placeholders})`).run(...ids);
       if (performance.now() - sliceStartedAt < INDEX_WRITE_SLICE_MS) continue;
       await yieldToEventLoop();
       sliceStartedAt = performance.now();
@@ -263,33 +252,28 @@ export class SessionSearchIndex {
 
   candidates(query: string, limit: number): SearchIndexCandidate[] {
     this.assertOpen();
-    const normalized = normalizeForSearch(query);
-    const queryTerms = terms(normalized);
-    const queryGrams = trigrams(normalized);
-    if (!queryTerms.length && !queryGrams.length) return [];
-    const values = [...queryTerms, ...queryGrams];
-    const placeholders = values.map(() => "?").join(",");
+    const queryTerms = terms(query).filter(term => /[\p{L}\p{N}]/u.test(term));
+    if (!queryTerms.length) return [];
     const rows = this.database.prepare(`
-      SELECT p.row_id AS row_id, p.session_id AS session_id, p.entry_id AS entry_id,
+      SELECT p.session_id AS session_id, p.entry_id AS entry_id,
         p.parent_entry_id AS parent_entry_id, p.ordinal AS ordinal, p.role AS role,
         s.title AS title, s.cwd AS cwd, s.updated_at AS updated_at,
         s.file_identity AS file_identity, s.branch_digest AS branch_digest,
         s.leaf_entry_id AS leaf_entry_id, s.fork_boundary AS fork_boundary,
-        (SELECT count(*) FROM passage_terms t WHERE t.row_id = p.row_id AND t.term IN (${placeholders}))
-          + (SELECT count(*) FROM passage_trigrams g WHERE g.row_id = p.row_id AND g.gram IN (${placeholders})) AS score
-      FROM passages p JOIN sessions s ON s.session_id = p.session_id
-      WHERE p.row_id IN (SELECT row_id FROM passage_terms WHERE term IN (${placeholders}) UNION SELECT row_id FROM passage_trigrams WHERE gram IN (${placeholders}))
+        -bm25(passage_text) AS score
+      FROM passage_text JOIN passages p ON p.id = passage_text.rowid JOIN sessions s ON s.session_id = p.session_id
+      WHERE passage_text MATCH ?
       ORDER BY score DESC, p.session_id ASC, p.entry_id ASC
       LIMIT ?
-    `).all(...values, ...values, ...values, ...values, limit) as Array<Record<string, unknown>>;
+    `).all(queryTerms.map(term => `"${term}"*`).join(" AND "), limit) as Array<Record<string, unknown>>;
     return rows.map(row => ({
-      rowID: String(row.row_id), sessionId: String(row.session_id), title: String(row.title), cwd: String(row.cwd), updatedAt: String(row.updated_at),
+      sessionId: String(row.session_id), title: String(row.title), cwd: String(row.cwd), updatedAt: String(row.updated_at),
       entryId: String(row.entry_id), parentEntryId: row.parent_entry_id === null ? null : String(row.parent_entry_id), ordinal: Number(row.ordinal), role: row.role as "user" | "assistant",
       anchorRevision: {
         indexRevision: this.indexRevision, fileIdentity: String(row.file_identity), branchDigest: String(row.branch_digest),
         ...(row.leaf_entry_id ? { leafEntryId: String(row.leaf_entry_id) } : {}), entryOrdinal: Number(row.ordinal),
         ...(row.fork_boundary ? { forkBoundary: JSON.parse(String(row.fork_boundary)) } : {}),
-      }, lexicalScore: Number(row.score) / Math.max(1, queryTerms.length + queryGrams.length),
+      }, lexicalScore: Number(row.score) / (1 + Number(row.score)),
     }));
   }
 
@@ -305,9 +289,7 @@ export class SessionSearchIndex {
     let bytes = 0;
     let sliceStartedAt = performance.now();
     for (const entry of document.entries) {
-      const row = rowID(document, entry);
-      bytes += [...terms(entry.text)].reduce((sum, value) => sum + Buffer.byteLength(value) + Buffer.byteLength(row), 0);
-      bytes += [...trigrams(entry.text)].reduce((sum, value) => sum + Buffer.byteLength(value) + Buffer.byteLength(row), 0);
+      bytes += terms(entry.text).reduce((sum, value) => sum + Buffer.byteLength(value), 0);
       if (performance.now() - sliceStartedAt < INDEX_WRITE_SLICE_MS) continue;
       await yieldToEventLoop();
       sliceStartedAt = performance.now();

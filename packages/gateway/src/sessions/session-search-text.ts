@@ -66,15 +66,3 @@ export function excerpt(text: string, query: string, maximumBytes = SESSION_SEAR
 export function terms(value: string): string[] {
   return [...new Set(normalizeForSearch(value).match(/[\p{L}\p{N}_-]+/gu) ?? [])].filter(Boolean);
 }
-
-export function trigrams(value: string): string[] {
-  const normalized = normalizeForSearch(value).replace(/\s+/gu, " ");
-  const output = new Set<string>();
-  for (let width = 1; width <= Math.min(3, normalized.length); width += 1) {
-    for (let index = 0; index <= normalized.length - width; index += 1) {
-      const gram = normalized.slice(index, index + width);
-      if (/\S/u.test(gram)) output.add(gram);
-    }
-  }
-  return [...output];
-}
