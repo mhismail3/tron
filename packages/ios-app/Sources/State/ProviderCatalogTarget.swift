@@ -14,4 +14,8 @@ enum ProviderCatalogTarget: Hashable, Sendable {
 struct ProviderCatalog {
     let providers: [ProviderSummary]
     let models: [ModelSummary]
+
+    var providersByID: [String: ProviderSummary] {
+        Dictionary(providers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
 }

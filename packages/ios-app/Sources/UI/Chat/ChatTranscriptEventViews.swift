@@ -40,6 +40,7 @@ struct ChatNotificationView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.chatTranscriptSheetRoutes) private var sheetRoutes
+    @Environment(\.chatProviders) private var providers
     @State private var titleMeasurement: ChatCompactPillTitleMeasurement?
 
     private var showsDetailAction: Bool {
@@ -103,7 +104,7 @@ struct ChatNotificationView: View {
             ChatCompactPillLabel(
                 icon: presentation.icon,
                 title: presentation.title,
-                detail: presentation.detail,
+                detail: presentation.detail(providers: providers),
                 tone: presentation.tone,
                 showsProgress: presentation.showsProgress,
                 titleWeight: presentation.errorRun == nil ? .semibold : .bold,
@@ -121,7 +122,7 @@ struct ChatNotificationView: View {
 
     private var accessibilityLabel: String {
         let count = presentation.errorRun.map { "\($0.occurrences.count) \($0.occurrences.count == 1 ? "error" : "errors")" }
-        return [presentation.title, presentation.detail, count].compactMap { $0 }.joined(separator: ", ")
+        return [presentation.title, presentation.detail(providers: providers), count].compactMap { $0 }.joined(separator: ", ")
     }
 
 }
@@ -130,6 +131,7 @@ struct ChatNotificationDetailSheet: View {
     let presentation: ChatNotificationPresentation
     let detailID: UUID
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.chatProviders) private var providers
 
     @ViewBuilder var body: some View {
         if let run = presentation.errorRun {
@@ -146,7 +148,7 @@ struct ChatNotificationDetailSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    if let detail = presentation.detail {
+                    if let detail = presentation.detail(providers: providers) {
                         Text(detail)
                             .font(TronTypography.bodySM)
                             .foregroundStyle(Color.tronTextSecondary)

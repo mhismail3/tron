@@ -99,6 +99,14 @@ extension EnvironmentValues {
 }
 
 enum ChatModelAttribution {
+    static func providerName(_ provider: String, providers: [String: ProviderSummary]) -> String {
+        ModelDisplayFormatting.provider(provider)
+    }
+
+    static func reference(_ model: ModelRef, providers: [String: ProviderSummary]) -> String {
+        "\(providerName(model.provider, providers: providers)) / \(model.displayName)"
+    }
+
     static func text(provider: String, model: String, thinkingLevel: String?, providers: [String: ProviderSummary]) -> String {
         let providerName = providers[provider]?.displayName ?? ModelDisplayFormatting.provider(provider)
         let physical = "\(providerName) / \(ModelDisplayFormatting.model(model))"

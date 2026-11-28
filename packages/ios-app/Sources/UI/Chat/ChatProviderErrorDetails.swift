@@ -3,6 +3,7 @@ import TronMobileCore
 
 struct ChatProviderErrorDetails: View {
     let run: ChatProviderErrorRun
+    @Environment(\.chatProviders) private var providers
     private let accent = ChatNotificationTone.error.surfaceColor
 
     var body: some View {
@@ -23,7 +24,7 @@ struct ChatProviderErrorDetails: View {
                 }
                 TronListGroup(sections: [TronListSection(title: "Breakdown", rows: run.breakdown, tint: accent)], hasLeading: true) { entry in
                     TronListRow(.init(leading: .icon("exclamationmark.triangle.fill", accent), title: entry.first.title,
-                                      status: .init(text: "×\(entry.count)", tone: accent), subtext: entry.first.modelLabel))
+                                      status: .init(text: "×\(entry.count)", tone: accent), subtext: entry.first.modelLabel(providers: providers)))
                 }
                 ForEach(Array(run.occurrences.reversed().enumerated()), id: \.element.id) { index, occurrence in
                     sections(occurrence, heading: "Occurrence \(run.occurrences.count - index) · \(occurrence.timeLabel)")
@@ -45,7 +46,7 @@ struct ChatProviderErrorDetails: View {
                 TronSettingsRow(icon: "exclamationmark.triangle.fill", title: occurrence.title, accent: accent)
                 TronSettingsDivider(accent: accent)
             }
-            TronSettingsRow(icon: "cpu", title: "Model", subtitle: occurrence.modelLabel ?? "Unknown", accent: accent)
+            TronSettingsRow(icon: "cpu", title: "Model", subtitle: occurrence.modelLabel(providers: providers) ?? "Unknown", accent: accent)
             if let type = occurrence.info?.type {
                 TronSettingsDivider(accent: accent)
                 TronSettingsRow(icon: "tag", title: "Type", subtitle: type, accent: accent)

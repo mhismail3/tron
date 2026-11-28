@@ -1214,6 +1214,7 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
     let expandsOnTruncation: Bool
     let detailUsesGlassSurface: Bool
     let errorRun: ChatProviderErrorRun?
+    let modelRef: ModelRef?
 
     init(
         id: String,
@@ -1226,7 +1227,8 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
         material: ChatNotificationMaterial,
         expandsOnTruncation: Bool = false,
         detailUsesGlassSurface: Bool = true,
-        errorRun: ChatProviderErrorRun? = nil
+        errorRun: ChatProviderErrorRun? = nil,
+        modelRef: ModelRef? = nil
     ) {
         self.id = id
         self.semanticID = semanticID
@@ -1239,6 +1241,11 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
         self.expandsOnTruncation = expandsOnTruncation
         self.detailUsesGlassSurface = detailUsesGlassSurface
         self.errorRun = errorRun
+        self.modelRef = modelRef
+    }
+
+    func detail(providers: [String: ProviderSummary]) -> String? {
+        modelRef.map { ChatModelAttribution.reference($0, providers: providers) } ?? detail
     }
 
     var hasDetailSheet: Bool { errorRun != nil || (material == .glass && body?.isEmpty == false) }
@@ -1302,8 +1309,8 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
             return ChatNotificationPresentation(
                 id: "notification-\(item.id)", semanticID: item.id,
                 icon: "cpu", title: "Model changed",
-                detail: item.modelRef?.displayDescription ?? "Changed",
-                body: nil, tone: .accent, material: .flat
+                detail: "Changed",
+                body: nil, tone: .accent, material: .flat, modelRef: item.modelRef
             )
         case .thinkingChange:
             return ChatNotificationPresentation(

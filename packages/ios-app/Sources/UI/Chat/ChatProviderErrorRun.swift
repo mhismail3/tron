@@ -41,8 +41,9 @@ struct ChatProviderErrorOccurrence: Hashable, Identifiable, Sendable {
               let text = String(data: pretty, encoding: .utf8) else { return raw }
         return text
     }
-    var modelLabel: String? {
-        let value = [provider.map(ModelDisplayFormatting.provider), model.map(ModelDisplayFormatting.model)].compactMap { $0 }.joined(separator: " · ")
+    func modelLabel(providers: [String: ProviderSummary]) -> String? {
+        let value = [provider.map { ChatModelAttribution.providerName($0, providers: providers) },
+                     model.map(ModelDisplayFormatting.model)].compactMap { $0 }.joined(separator: " · ")
         return value.isEmpty ? nil : value
     }
     var timeLabel: String { ToolInvocationTimestamp.text(for: timestamp) ?? timestamp }
