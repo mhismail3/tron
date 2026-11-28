@@ -6,6 +6,7 @@ import UIKit
     static var record: (@MainActor (String, String) -> Void)?
     static var nativeView: (@MainActor (String) -> AnyView)?
     static var questionPageDrag: (@MainActor (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
+    static var sheetDrag: (@MainActor (UIViewController, UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
 }
 #endif
 
@@ -94,7 +95,22 @@ private struct NativeSheetCanvasContent: View {
 private final class NativeSheetHostingController: UIHostingController<NativeSheetCanvasContent> {
     override func present(_ presented: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {
         if let window = view.window { TronPadSheetMode.prepare(presented, in: window) }
-        super.present(presented, animated: animated, completion: completion)
+        guard presented is UIHostingController<AnyView>, TronSheetStage.isEnabled else {
+            return super.present(presented, animated: animated, completion: completion)
+        }
+        TronSheetStage.adopt(presented, animated: animated)
+        super.present(presented, animated: true) {
+            TronSheetStage.stage(of: presented)?.presentationDidEnd()
+            completion?()
+        }
+    }
+
+    override func dismiss(animated: Bool, completion: (() -> Void)? = nil) {
+        guard let presented = presentedViewController, let stage = TronSheetStage.stage(of: presented) else {
+            return super.dismiss(animated: animated, completion: completion)
+        }
+        stage.animates = animated
+        super.dismiss(animated: true, completion: completion)
     }
 }
 

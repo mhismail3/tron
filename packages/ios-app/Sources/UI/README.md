@@ -14,7 +14,8 @@ reusable components. Its binding rules are [presentation parity](../../docs/pres
   `TronSafariView`.
 - `Components/`: `TronDocumentSheet`, `TronList` (the list standard), `TronTextEntrySheet`, `StructuredJSONView`,
   `TechnicalDetailPresentation`, `TronNativeSheetCanvas` (surface-level native containment for
-  State-scoped `RetainedNativeSheetHost` graphs), `TronPadSheetPresentation` (`TronPadSheetMode`: iPad
+  State-scoped `RetainedNativeSheetHost` graphs), `TronSheetPresentation` (`TronSheetStage`: the iPhone
+  managed-sheet card, deck stacking, sizing, keyboard lift and drag), `TronPadSheetPresentation` (`TronPadSheetMode`: iPad
   side-column and centered sheet geometry), `InAppNoticePresentation` (`InAppNoticeHost`),
   `ProcessActivityOrb`, `ResourceTagLabel`, `ThinkingLevelPresentation`, `TronHaptics` (the app's one
   haptic seam; hosted journeys read `TronHapticsProbe`).
@@ -98,7 +99,7 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   `packages/ios-app/scripts/test-source-policy.sh`.
 - Managed sheets and system pickers dispatch one medium, full-intensity impact through
   `TronHaptics` on a live presentation, including nested sheets. Existing-at-mount sheets,
-  replacements, detent changes, re-renders and dismissals are silent. Question interactions
+  replacements, height changes, re-renders and dismissals are silent. Question interactions
   keep only their live attention cue; automatic onboarding and pending editor requests are silent.
 
 ## Haptic map

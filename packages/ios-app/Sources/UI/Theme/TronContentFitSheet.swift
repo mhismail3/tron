@@ -18,22 +18,34 @@ private struct TronContentFitSheetModifier: ViewModifier {
     @State private var settled: CGFloat?
     @State private var loading = false
     @State private var opensLarge = false
-    @State private var appeared = false
-    @State private var keyboard: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.tronPadSheetScene) private var padScene
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var keyboard: CGFloat = 0
+    @State private var appeared = false
 
-    private var fitHeight: CGFloat? {
+    private var settledContent: CGFloat? {
         guard !opensLarge, padScene?.mode == nil, !dynamicTypeSize.isAccessibilitySize else { return nil }
-        let window = TronSheetWindowMetrics.current
-        guard let content = loading ? settled : measured else { return nil }
-        let height = (content - window.bottomInset + keyboard).rounded(.up)
-        return height < window.maximumDetent ? height : nil
+        return loading ? settled : measured
     }
 
-    private var target: TronSheetDetentDriver.Target {
-        fitHeight.map { .fit($0) } ?? .large
+    private var fitHeight: CGFloat? {
+        guard TronSheetStage.isEnabled, let content = settledContent else { return nil }
+        let height = content.rounded(.up)
+        return height < TronSheetStage.maximumHeight ? height : nil
+    }
+
+    private var nativeTarget: TronSheetDetentDriver.Target {
+        let window = TronSheetWindowMetrics.current
+        guard !TronSheetStage.isEnabled, let content = settledContent else { return .large }
+        let height = (content - window.bottomInset + keyboard).rounded(.up)
+        return height < window.maximumDetent ? .fit(height) : .large
+    }
+
+    private var fits: Bool {
+        TronSheetStage.isEnabled ? fitHeight != nil : nativeTarget != .large
     }
 
     private func update(_ change: () -> Void) {
@@ -44,7 +56,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.tronSheetFitsContent, !loading && fitHeight != nil)
+            .environment(\.tronSheetFitsContent, !loading && fits)
             .environment(\.tronSheetMeasuresContent, true)
             .onPreferenceChange(TronSheetFitKey.self) { next in
                 guard next.map({ abs($0 - (measured ?? -1)) >= 0.5 }) ?? (measured != nil) else { return }
@@ -62,16 +74,80 @@ private struct TronContentFitSheetModifier: ViewModifier {
                     if next, settled == nil { opensLarge = true }
                 }
             }
+            .background { TronSheetTargetReporter(target: fitHeight.map { .fit($0) } ?? .large, dismiss: dismiss,
+                                                   style: colorScheme == .dark ? .dark : .light) }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+                guard !TronSheetStage.isEnabled else { return }
                 let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
                 update { keyboard = TronSheetWindowMetrics.keyboardLift(frame) }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                guard !TronSheetStage.isEnabled else { return }
                 update { keyboard = 0 }
             }
             .onAppear { appeared = true }
-            .background { TronSheetDetentDriver(target: target, animated: appeared && !reduceMotion) }
-            .presentationDragIndicator(.hidden)
+            .modifier(TronSheetCover(nativeTarget: nativeTarget, animated: appeared && !reduceMotion))
+    }
+}
+
+private struct TronSheetCover: ViewModifier {
+    let nativeTarget: TronSheetDetentDriver.Target
+    let animated: Bool
+
+    func body(content: Content) -> some View {
+        if TronSheetStage.isEnabled {
+            content.presentationCompactAdaptation(.fullScreenCover).presentationBackground(.clear)
+        } else {
+            content
+                .background { TronSheetDetentDriver(target: nativeTarget, animated: animated) }
+                .presentationDragIndicator(.hidden)
+        }
+    }
+}
+
+private struct TronSheetTargetReporter: UIViewControllerRepresentable {
+    let target: TronSheetTarget
+    let dismiss: DismissAction
+    let style: UIUserInterfaceStyle
+
+    final class Controller: UIViewController {
+        var target = TronSheetTarget.large
+        var dismiss: DismissAction?
+        var style = UIUserInterfaceStyle.unspecified
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            report()
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            report()
+        }
+
+        func report() {
+            var root: UIViewController = self
+            while let parent = root.parent { root = parent }
+            guard root.presentingViewController != nil, let sheet = TronSheetStage.stage(of: root) else { return }
+            sheet.dismissAction = dismiss
+            sheet.appearance(style)
+            sheet.presentationDidEnd()
+            sheet.contentTarget(target)
+        }
+    }
+
+    func makeUIViewController(context: Context) -> Controller {
+        let controller = Controller()
+        controller.view.isUserInteractionEnabled = false
+        controller.view.isHidden = true
+        return controller
+    }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.target = target
+        controller.dismiss = dismiss
+        controller.style = style
+        controller.report()
     }
 }
 
