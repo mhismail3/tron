@@ -190,7 +190,6 @@ struct ChatView: View {
         }
         .background { TronBackdrop().ignoresSafeArea(.all) }
         .environment(\.canonicalResourceSessionID, sessionID)
-        .environment(\.chatProviders, providers)
         .environment(\.chatAnnotationPresenter, annotationPresenter)
         .onChange(of: composerScope, initial: true) { _, scope in
             annotationPresenter.bind(drafts: model.composerDrafts, scope: scope)
@@ -294,6 +293,7 @@ struct ChatView: View {
         .environment(\.displayPresentationHandler) { command in
             sessionPresentation.presentDisplay(command)
         }
+        .environment(\.chatProviders, providers)
         .onChange(of: transcriptPresentation.installed?.tag) { _, _ in
             reconcileFloatingDisplayCompletion()
         }
