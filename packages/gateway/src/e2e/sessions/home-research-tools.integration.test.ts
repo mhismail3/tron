@@ -707,7 +707,8 @@ describe("Tron Home research tools", () => {
     await f.search.warm();
     const database = new DatabaseSync(join(f.tronHome, "cache", "session-search.sqlite"), { readOnly: true });
     try {
-      expect(JSON.stringify(database.prepare("SELECT term FROM passage_terms").all())).not.toContain("oldcachecredentialfixture");
+      database.exec("CREATE VIRTUAL TABLE temp.terms USING fts5vocab(main, passage_text, row)");
+      expect(JSON.stringify(database.prepare("SELECT term FROM temp.terms").all())).not.toContain("oldcachecredentialfixture");
       expect(JSON.stringify(database.prepare("SELECT title FROM sessions").all())).not.toContain("oldcachecredentialfixture");
     } finally { database.close(); }
     const [current, old] = await toolAnswers(f, "find the current indexed decision", [

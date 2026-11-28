@@ -123,3 +123,22 @@ it("never arms an embedding helper the Gateway composition did not admit", async
     }
   }
 }, 60_000);
+
+it("keeps a realistic corpus within the index byte bound instead of reporting capacity-partial", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tron-search-bytes-"));
+  const index = await SessionSearchIndex.open(join(root, "search.sqlite"), { maxStorageBytes: 8 * 1024 * 1024 });
+  try {
+    let seed = 893;
+    const word = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return `w${(seed >> 8).toString(36).slice(0, 2 + (seed % 7))}`; };
+    const passages = 2_000;
+    const entries = Array.from({ length: passages }, (_, ordinal) => ({ id: `e${ordinal}`, parentId: ordinal ? `e${ordinal - 1}` : null,
+      timestamp: new Date(0).toISOString(), role: "assistant" as const, ordinal,
+      text: Array.from({ length: 200 }, word).join(" ") + (ordinal === 1_234 ? " bottom blur height" : "") }));
+    await index.replace({ sessionId: "bytes-root", title: "bytes", cwd: root, updatedAt: new Date(0).toISOString(),
+      fileIdentity: "bytes-file", branchDigest: "bytes-branch", entries });
+    const stats = index.stats();
+    expect(stats).toMatchObject({ sessionsIndexed: 1, passagesIndexed: passages, state: "complete" });
+    expect(stats.bytes / passages).toBeLessThan(1_024);
+    expect(index.candidates("bottom blur height", 10).map(candidate => candidate.entryId)).toEqual(["e1234"]);
+  } finally { index.close(); await rm(root, { recursive: true, force: true }); }
+}, 60_000);
