@@ -252,7 +252,7 @@ export class SessionSearchIndex {
 
   candidates(query: string, limit: number): SearchIndexCandidate[] {
     this.assertOpen();
-    const queryTerms = terms(query);
+    const queryTerms = terms(query).filter(term => /[\p{L}\p{N}]/u.test(term));
     if (!queryTerms.length) return [];
     const rows = this.database.prepare(`
       SELECT p.session_id AS session_id, p.entry_id AS entry_id,
