@@ -142,4 +142,4 @@ it("keeps a realistic corpus within the index byte bound instead of reporting ca
     expect(index.candidates("bottom blur height", 10).map(candidate => candidate.entryId)).toEqual(["e1234"]);
     expect(index.candidates("bottom - blur", 10).map(candidate => candidate.entryId)).toEqual(["e1234"]);
   } finally { index.close(); await rm(root, { recursive: true, force: true }); }
-}, 60_000);
+});
