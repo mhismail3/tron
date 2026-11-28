@@ -204,10 +204,12 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
     (tree / 'packages/gateway/node_modules').symlink_to(modules)
     installed = json.loads((modules / '.package-lock.json').read_text())['packages']
     locked = json.loads((tree / 'packages/gateway/package-lock.json').read_text())['packages']
-    stale = [name for name, entry in locked.items() if name and not entry.get('optional')
-             and installed.get(name, {}).get('version') != entry.get('version')]
-    if stale:
-        raise Refused(f'installed Gateway dependencies differ from the merged lockfile ({stale[0]}); reinstall first')
+    for name, entry in locked.items():
+        have = installed.get(name, {}) if name and not entry.get('optional') else entry
+        for field in ('version', 'integrity', 'resolved'):
+            if field in entry and have.get(field) != entry[field]:
+                raise Refused(f'installed Gateway dependency {name} {field} {have.get(field)} differs from the '
+                              f'merged lockfile {entry[field]}; reinstall first')
     node = gate.run([str(tree / 'scripts/tron-node')]).stdout.strip()
     if not node:
         raise Refused('no pinned Node; see scripts/tron-node')
