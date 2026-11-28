@@ -273,7 +273,7 @@ export class SessionSearchIndex {
         indexRevision: this.indexRevision, fileIdentity: String(row.file_identity), branchDigest: String(row.branch_digest),
         ...(row.leaf_entry_id ? { leafEntryId: String(row.leaf_entry_id) } : {}), entryOrdinal: Number(row.ordinal),
         ...(row.fork_boundary ? { forkBoundary: JSON.parse(String(row.fork_boundary)) } : {}),
-      }, lexicalScore: Number(row.score),
+      }, lexicalScore: Number(row.score) / (1 + Number(row.score)),
     }));
   }
 
