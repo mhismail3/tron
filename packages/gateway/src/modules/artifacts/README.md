@@ -36,6 +36,5 @@ content, logic and data; this module knows only the folder convention.
 ## Verify
 
 ```bash
-scripts/tron test gateway src/modules/artifacts/artifacts.integration.test.ts
 python3 scripts/test-tron-ios-device-share.py
 ```

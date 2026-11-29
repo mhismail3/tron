@@ -263,7 +263,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
 
 `TronMobileUITests/TronIntegrationSheetsUITests` is the hosted UI journey kept on demand. Real
 boundaries: `scripts/ios-gateway-e2e-test run-ui` and `scripts/tron test gateway
-src/e2e/modules/home/home-session-catalog.e2e.test.ts src/e2e/sessions/home-activation.e2e.test.ts`. Motion,
+src/e2e/sessions/home-activation.e2e.test.ts`. Motion,
 gestures, the private top blur and the keyboard need a `Tron Device` check.
 
 ## Not here

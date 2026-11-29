@@ -13,7 +13,7 @@ const TRON_CLAUDE_CODE = JSON.parse(readFileSync(join(GATEWAY, "src/providers/cl
 const tronHeaders = { "user-agent": `claude-cli/${TRON_CLAUDE_CODE}` };
 const OPUS = "claude-opus-5-5";
 const HAIKU = "claude-haiku-5-5";
-const WIRING_TESTS = ["src/e2e/modules/home/home-anthropic-oauth-wire.integration.test.ts", "src/providers/provider-usage.integration.test.ts"];
+const WIRING_TESTS = ["src/providers/provider-usage.integration.test.ts"];
 const USAGE_URL = "https://api.anthropic.com/api/oauth/usage";
 
 const USAGE = `Usage: scripts/tron provider-smoke [--probe-only] [--live --agent-dir <dir>] [--require-fable-5-2] [--json]

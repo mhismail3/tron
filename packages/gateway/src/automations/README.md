@@ -160,13 +160,10 @@ uses those same identity codecs as the scheduler, executor and cold catalog.
 
 ```bash
 scripts/tron gate --check
-scripts/tron test gateway src/e2e/automations/automation-scheduler.integration.test.ts src/e2e/automations/automation-home.e2e.test.ts
+scripts/tron test gateway src/e2e/automations/automation-home.e2e.test.ts
 ```
 
-`automation-scheduler.integration.test.ts` uses the real executor, SDK and canonical
-JSONL: fresh success, reserved-run cancellation, unreserved drain-time cancellation,
-durable reopen and explicit successor. Behavior locks:
-`automations.store.lock.integration.test.ts` and `src/e2e/automations/automations.owned-run.lock.integration.test.ts`
+Behavior lock: `src/e2e/automations/automations.owned-run.lock.integration.test.ts`
 (a session and a workspace prompt run now through the owned-session boundary on the real
 Gateway: provider requests, JSONL, frames, records and command receipts).
 `src/e2e/automations/tests/automation-rpc.lock.integration.test.ts` adds real-socket schedule preview,

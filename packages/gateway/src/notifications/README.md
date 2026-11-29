@@ -132,8 +132,7 @@ scripts/tron test gateway src/notifications/notification-inbox.integration.test.
 `runtime-terminal-notifications.integration.test.ts` drives a local fake relay and the
 real mobile open/sync/visible journey, writing
 `test-results/runtime-terminal-notifications.integration.json` and
-`test-results/home-title-payloads-{preview,redacted}.json`. Behavior locks:
-`notifications.store.lock.integration.test.ts` (this module) and the
+`test-results/home-title-payloads-{preview,redacted}.json`. Behavior lock: the
 `src/e2e/notifications/notifications.push.lock.integration.test.ts` journey (terminal and
 input-required pushes at the relay boundary, presence suppression, the task-worker skip), which
 runs on demand. After initial open/sync, the lock asks the real runtime to publish

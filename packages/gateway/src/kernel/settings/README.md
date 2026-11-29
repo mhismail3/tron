@@ -57,7 +57,7 @@ setting and is not an approval queue.
   entries compose, and the form a chosen selection is stored in, are decided by proof block
   `settings/tool-selection` ([`gateway/core`](../../core/settings/tool-selection/facade.ts), generated from
   `packages/core`): `settings-types.ts` names each tool of a call with a token and writes the block's answer back
-  as names, and holds no copy of the merge (`settings-types.test.ts` pins the names and failures around it).
+  as names, and holds no copy of the merge.
 - `scope-resolution.ts`: declared binding admission, canonical targets and sorted
   qualifier identities. `settings-admission.ts` owns operational model/thinking
   selection and synchronous compaction validation.

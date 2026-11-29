@@ -88,7 +88,6 @@ preamble, `tron` section and child handoff registration).
 
 ```bash
 scripts/tron gate --check
-scripts/tron test gateway src/e2e/workspace/tron-workspace.integration.test.ts
 ```
 
 Behavior lock: `tron-workspace.lock.integration.test.ts`.

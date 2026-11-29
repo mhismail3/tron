@@ -69,8 +69,7 @@ None of its own; extension artifact and discovery records are rows of
 
 ```bash
 scripts/tron gate --check
-scripts/tron test gateway src/e2e/sessions/tron-modules.integration.test.ts \
-  src/admin/package-node-requirement.integration.test.ts
+scripts/tron test gateway src/admin/package-node-requirement.integration.test.ts
 ```
 
 ## Not here
