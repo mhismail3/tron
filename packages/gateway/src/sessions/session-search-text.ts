@@ -63,6 +63,15 @@ export function excerpt(text: string, query: string, maximumBytes = SESSION_SEAR
   return `${start > 0 ? "…" : ""}${candidate}${start + candidate.length < normalizedText.length ? "…" : ""}`;
 }
 
+const CJK_RUN = /(?:(?=[\p{L}\p{N}])[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Hang}])+/gu;
+
+export function cjkBigrams(value: string): string {
+  return value.replace(CJK_RUN, run => {
+    const chars = [...run];
+    return ` ${chars.map((char, at) => char + (chars[at + 1] ?? "")).join(" ")} `;
+  });
+}
+
 export function terms(value: string): string[] {
   return [...new Set(normalizeForSearch(value).match(/[\p{L}\p{N}_-]+/gu) ?? [])].filter(Boolean);
 }
