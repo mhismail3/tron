@@ -6,7 +6,7 @@ import { createIphoneExtension } from "./iphone-extension.js";
 import type { PhoneBus } from "./phone-bus.js";
 
 export const DEVICE_CAPABILITY = "device.v1";
-export interface IphoneOwners { bus: PhoneBus | undefined; events: DeviceEventInbox | undefined }
+export interface IphoneOwners { bus: PhoneBus | undefined; events: DeviceEventInbox | undefined; wake?: (sessionId: string, sourceId: string) => Promise<string> }
 
 function phoneOnly(handle: (owners: IphoneOwners, params: Record<string, unknown>, client: string, device: string) => JsonValue, owners: () => IphoneOwners): RpcHandler {
   return { kind: "mutation", handle: async (params, context) => {
@@ -32,8 +32,9 @@ export function createIphoneModule(owners: () => IphoneOwners): ModuleDescriptor
         }, owners),
       },
       extension: session => {
-        const current = owners().bus;
-        return current ? createIphoneExtension({ sessionId: () => session.sessionId(), bus: current, requestChange: session.requestChange, deferred: session.defersRareTools }) : undefined;
+        const { bus: current, wake } = owners();
+        return current ? createIphoneExtension({ sessionId: () => session.sessionId(), bus: current, requestChange: session.requestChange, deferred: session.defersRareTools,
+          wake: sourceId => wake ? wake(session.sessionId(), sourceId) : Promise.resolve("unavailable") }) : undefined;
       },
     }),
   };
