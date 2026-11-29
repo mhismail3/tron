@@ -4,6 +4,7 @@ import { decodeDeviceManifest, decodeDeviceResult, type DeviceInvoke, type Devic
 
 export type PhoneAnswer = { outcome: DeviceOutcome | "unavailable"; text?: string };
 type Send = (clientId: string, topic: string, payload: JsonValue) => boolean;
+type Connected = (clientId: string) => boolean;
 interface Pending { device: string; settle(answer: PhoneAnswer): void }
 
 const MAXIMUM_CAPABILITIES = 32;
@@ -13,7 +14,7 @@ export class PhoneBus {
   private readonly manifests = new Map<string, { device: string; capabilities: ReadonlySet<string>; at: number }>();
   private readonly pending = new Map<string, Pending>();
 
-  constructor(private readonly send: Send) {}
+  constructor(private readonly send: Send, private readonly connected: Connected) {}
 
   manifest(client: string, device: string, params: Record<string, unknown>): JsonValue {
     const { commandId: _commandId, ...body } = params;
@@ -27,7 +28,7 @@ export class PhoneBus {
   }
 
   hosts(capabilityId: string): boolean {
-    return [...this.manifests.values()].some(manifest => manifest.capabilities.has(capabilityId));
+    return [...this.manifests.entries()].some(([client, manifest]) => manifest.capabilities.has(capabilityId) && this.connected(client));
   }
 
   result(device: string, params: Record<string, unknown>): JsonValue {
@@ -41,7 +42,9 @@ export class PhoneBus {
   }
 
   async invoke(capabilityId: string, input: Record<string, JsonValue>, timeoutMs: number, signal?: AbortSignal): Promise<PhoneAnswer> {
-    const candidates = [...this.manifests.entries()].filter(([, manifest]) => manifest.capabilities.has(capabilityId)).sort((a, b) => b[1].at - a[1].at);
+    if (signal?.aborted) return { outcome: "refused", text: "The call was stopped before it reached the iPhone." };
+    const candidates = [...this.manifests.entries()].filter(([client, manifest]) => manifest.capabilities.has(capabilityId) && this.connected(client))
+      .sort((a, b) => b[1].at - a[1].at);
     for (const [client, manifest] of candidates) {
       const invocationId = randomUUID();
       const invoke: DeviceInvoke = { invocationId, capabilityId, input, deadline: new Date(Date.now() + timeoutMs).toISOString() };

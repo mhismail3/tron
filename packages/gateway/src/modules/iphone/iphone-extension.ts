@@ -43,7 +43,7 @@ function runReview(input: { sessionId: string; toolCallId: string; device: strin
 }
 
 export function createIphoneExtension(input: { sessionId: () => string; bus: PhoneBus; requestChange: NativeChangeRequest; deferred: boolean;
-  wake: (sourceId: string) => Promise<string> }): ExtensionFactory {
+  wake: () => Promise<string> }): ExtensionFactory {
   return (pi) => {
     const approved = new Set<string>();
     const exposure = input.deferred ? "deferred" as const : "codemode" as const;
@@ -70,7 +70,7 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
       executionMode: "sequential",
       execute: async (toolCallId, params, signal, _onUpdate, context) => {
         const reply = (answer: PhoneAnswer, wake?: string) => ({ content: [{ type: "text" as const, text: answerText(answer) + (wake ? `\nPush to open Tron: ${wake}` : "") }], details: { outcome: answer.outcome } });
-        const unavailable = async () => reply({ outcome: "unavailable" }, await input.wake(toolCallId).catch(() => "failed"));
+        const unavailable = async () => reply({ outcome: "unavailable" }, await input.wake().catch(() => "failed"));
         if (params.device === "iphone" && !input.bus.hosts("shortcut.run")) return unavailable();
         const key = `${params.device}\0${params.name}`;
         if (!approved.has(key)) {

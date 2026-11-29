@@ -38,7 +38,7 @@ enum TellTron {
                 group.addTask { try await deliver(client: client, profile: profile, token: token, event: event, payload: payload) }
                 group.addTask {
                     try await Task.sleep(for: deadline)
-                    throw TellTronFailure(message: "Tron's Mac did not answer within \(deadline.components.seconds) seconds. Nothing was sent or queued.")
+                    throw TellTronFailure(message: "Tron's Mac did not confirm within \(deadline.components.seconds) seconds; the event may or may not have reached Home. Nothing is queued on this iPhone.")
                 }
                 defer { group.cancelAll() }
                 return try await group.next()!

@@ -72,7 +72,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     createComputerModule(gate),
     createScheduleModule(() => owners().scheduleToolOperations),
     createNotifyModule(() => ({ notifications: owners().home.notifications, machineId: owners().home.machineId })),
-    createIphoneModule(() => owners().iphone ?? { bus: undefined, events: undefined }),
+    createIphoneModule(() => owners().iphone),
     home.home,
     home.research,
   ] };

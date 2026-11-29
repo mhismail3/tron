@@ -252,9 +252,9 @@ const modelQueue = new ModelQueueOwner({
 });
 await modelQueue.initialize();
 let automationHomeTrigger: AutomationHomeTrigger | undefined;
-const iphone = { bus: new PhoneBus((clientId, topic, payload) => transport?.emitToClient(clientId, topic, payload) ?? false),
-  events: new DeviceEventInbox(() => home().triggerRoute(), () => home().notifyTrigger()),
-  wake: (sessionId: string, sourceId: string) => notifications.enqueue({ sessionId, sourceId: `iphone-wake:${sourceId}`, kind: "explicit", title: "Tron needs your iPhone",
+const iphone = { bus: new PhoneBus((clientId, topic, payload) => transport?.emitToClient(clientId, topic, payload) ?? false, clientId => transport?.hasReadyClient(clientId) ?? false),
+  events: new DeviceEventInbox(() => home().triggerRoute(), () => home().notifyTrigger(), sessionId => sessions.sessionFile(sessionId)),
+  wake: (sessionId: string) => notifications.enqueue({ sessionId, sourceId: `iphone-wake:${Math.floor(Date.now() / 600_000)}`, kind: "explicit", title: "Tron needs your iPhone",
     message: "Open Tron on your iPhone so it can run a shortcut. Calls that already timed out never run later.", route: { sessionId, machineId: config.machineId } }) };
 const homeComposition: HomeComposition = {
   triggerSources: () => automationHomeTrigger ? [automationHomeTrigger, iphone.events] : [iphone.events],
