@@ -329,7 +329,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         let bounds = containerView.bounds
         let height = layoutHeight
         let scale = rect.width / max(bounds.width, 1)
-        card.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: min(height, rect.height / max(scale, 0.01)))
+        card.bounds = CGRect(x: 0, y: 0, width: bounds.width, height: rect.height / max(scale, 0.01))
         card.center = CGPoint(x: rect.midX, y: rect.minY)
         card.transform = CGAffineTransform(scaleX: scale, y: scale)
         glass.frame = card.bounds
