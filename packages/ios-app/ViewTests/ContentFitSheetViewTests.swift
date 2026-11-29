@@ -177,7 +177,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testCoveredSheetsGrowToTheFrontSheetsBottomSoLayersAreUniform() async throws {
+    func testCoveredSheetsMatchTheFrontSheetsHeightAndBottomEdge() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
             try await app.activate("Open Settings")
             try await app.until("Settings opens") { sheetChain(app).count == 1 }
@@ -209,6 +209,38 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             let back = card(parent)
             XCTAssertEqual(back.minY, own.minY, accuracy: 0.5, "the uncovered card shrinks back to its own height: \(back) vs \(own)")
             XCTAssertEqual(back.width, own.width, accuracy: 0.5, "the uncovered card returns to its own width: \(back) vs \(own)")
+        }
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-browser-loading"]) { app in
+            try await openManageHome(app)
+            try await app.activate("home-manage-memory-browser")
+            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
+            try await app.waitForTopSheetToSettle()
+            let parent = try XCTUnwrap(sheetChain(app).last)
+            @MainActor func card(_ controller: UIViewController) -> CGRect {
+                let view = controller.view.superview!
+                let layer = view.layer.presentation() ?? view.layer
+                return layer.convert(layer.bounds, to: nil)
+            }
+            let own = card(parent)
+            let depth = sheetChain(app).count
+            try await app.activate("home-memory-row-39")
+            try await app.until("the memory item over the list") { sheetChain(app).count == depth + 1 }
+            try await app.waitForTopSheetToSettle()
+            for _ in 0..<30 { await MountedFixture.nextFrame() }
+            let front = card(sheetChain(app)[depth])
+            let covered = card(parent)
+            let log = "own \(own) covered \(covered) front \(front)"
+            XCTAssertGreaterThan(front.minY, own.minY + 12, "the sheet over it is shorter than the covered sheet: \(log)")
+            XCTAssertEqual(covered.maxY, front.maxY, accuracy: 0.5, "the covered card shrinks to the front sheet's bottom, no dark body below it: \(log)")
+            XCTAssertEqual(covered.minY, front.minY - 12, accuracy: 0.5, "only the 12 pt band shows above the front sheet: \(log)")
+            XCTAssertEqual(covered.width, front.width - 20, accuracy: 0.5, "the covered card keeps the deck's 10 pt side inset: \(log)")
+            _ = sheetChain(app).last?.presentingViewController?.dismiss(animated: true)
+            try await app.until("the memory item closes") { sheetChain(app).count == depth }
+            try await app.waitForTopSheetToSettle()
+            for _ in 0..<30 { await MountedFixture.nextFrame() }
+            let back = card(parent)
+            XCTAssertEqual(back.minY, own.minY, accuracy: 0.5, "the uncovered card grows back to its own height: \(back) vs \(own)")
+            XCTAssertEqual(back.maxY, own.maxY, accuracy: 0.5, "the uncovered card grows back to its own height: \(back) vs \(own)")
         }
     }
 
