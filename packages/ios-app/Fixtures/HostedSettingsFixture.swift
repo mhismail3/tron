@@ -8,6 +8,8 @@ struct HostedSettingsFixture: View {
     @State private var ready = false
     @State private var activity = PresentationActivityCoordinator()
     @State private var nestedSettings = false
+    @State private var terminalKeyboard = TerminalKeyboardController()
+    @State private var terminalEmulator = TerminalEmulatorHost()
     @State private var covering = HostedLaunch.arguments.contains("-sheet-haptics-restored")
     @State private var error: String?
     @State private var applied = 0
@@ -79,6 +81,16 @@ struct HostedSettingsFixture: View {
                         Button("Open Workspace") { nestedSettings = true }
                             .tronManagedSheet(isPresented: $nestedSettings, identity: "fixture.workspace-browser") {
                                 WorkspaceBrowser(initialPath: "/fixture/projects") { _ in }
+                            }
+                    } else if HostedLaunch.arguments.contains("-settings-terminal") {
+                        Button("Open Terminal") { nestedSettings = true }
+                            .tronManagedSheet(isPresented: $nestedSettings, identity: "fixture.terminal") {
+                                TerminalSheetChrome(title: "Mac Terminal", phase: .connected, keyboard: terminalKeyboard) { _ in
+                                    TerminalSurface(chunks: [TerminalChunk(sequence: 1, data: "fixture$ ")], isInteractive: true,
+                                                    keyboard: terminalKeyboard, emulator: terminalEmulator, emulatorIdentity: 0,
+                                                    onSend: { HostedPresentationProbe.record?("terminal-send", String(decoding: $0, as: UTF8.self)) },
+                                                    onResize: { _, _ in })
+                                } menu: { EmptyView() }
                             }
                     } else if HostedLaunch.arguments.contains("-settings-nested") {
                         Button("Open Settings") { nestedSettings = true }

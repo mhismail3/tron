@@ -418,10 +418,43 @@ struct TerminalControlBar: View {
     }
 }
 
-final class TronNativeTerminalView: TerminalView {
+final class TronNativeTerminalView: TerminalView, TronSheetDragExempt {
     var focusDidChange: ((Bool) -> Void)?
     var allowsTerminalInput = true
     var didLayout: (() -> Void)?
+    private let wheel = UIPanGestureRecognizer()
+
+    override init(frame: CGRect, font: UIFont?) {
+        super.init(frame: frame, font: font)
+        wheel.minimumNumberOfTouches = 2
+        wheel.maximumNumberOfTouches = 2
+        wheel.addTarget(self, action: #selector(wheelPanned(_:)))
+        addGestureRecognizer(wheel)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        if gesture === wheel { return allowMouseReporting && getTerminal().mouseMode != .off }
+        if gesture is UIPanGestureRecognizer, gesture !== panGestureRecognizer, gesture.numberOfTouches > 1 { return false }
+        return super.gestureRecognizerShouldBegin(gesture)
+    }
+
+    @objc private func wheelPanned(_ gesture: UIPanGestureRecognizer) {
+        let terminal = getTerminal()
+        guard gesture.state == .changed, terminal.rows > 0, terminal.cols > 0 else { return }
+        let line = bounds.height / CGFloat(terminal.rows)
+        let travel = gesture.translation(in: self).y
+        let steps = Int(travel / line)
+        guard steps != 0 else { return }
+        gesture.setTranslation(CGPoint(x: 0, y: travel - CGFloat(steps) * line), in: self)
+        let point = gesture.location(in: self)
+        let column = min(max(Int(point.x / (bounds.width / CGFloat(terminal.cols))), 0), terminal.cols - 1)
+        let row = min(max(Int(point.y / line), 0), terminal.rows - 1)
+        let flags = terminal.encodeButton(button: steps > 0 ? 4 : 5, release: false, shift: false, meta: false, control: false)
+        for _ in 0..<abs(steps) { terminal.sendEvent(buttonFlags: flags, x: column, y: row) }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

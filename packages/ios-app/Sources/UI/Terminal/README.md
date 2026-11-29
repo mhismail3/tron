@@ -26,9 +26,13 @@ neither Tron.app nor the Gateway owns its process or connection.
   endpoint/session name and verifies a pinned host key before authentication.
   Unreachable Mac, refused key and changed host key have distinct errors.
 - An SSH PTY executes tmux `new-session -A` on the dedicated `tron-mobile`
-  socket, without loading user tmux configuration. The stable session name is
+  socket, without loading user tmux configuration; it sets server-wide `mouse on` and a
+  50000-line `history-limit` (applies to new windows). The stable session name is
   derived from the Mac/device IDs. Missing tmux is an explicit setup error;
   there is no plain-shell fallback or custom shell-host protocol.
+- Drags on the terminal surface never move the sheet. With mouse reporting on, one finger drags
+  (tmux selection) and two fingers send one wheel step per line of travel (tmux scrollback);
+  with touch scrolling on, both scroll locally.
 - Done/background closes the SSH attachment, not the tmux shell. Foreground or
   **Reconnect** opens a new attachment and uses tmux's authoritative repaint.
   Input is never replayed. Shell exit ends that shell; reconnect starts another.

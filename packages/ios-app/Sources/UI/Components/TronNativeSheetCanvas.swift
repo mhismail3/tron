@@ -7,6 +7,7 @@ import UIKit
     static var nativeView: (@MainActor (String) -> AnyView)?
     static var questionPageDrag: (@MainActor (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
     static var sheetDrag: (@MainActor (UIViewController, UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
+    static var sheetDragBegins: (@MainActor (UIViewController, CGPoint) -> Bool)?
 }
 #endif
 
