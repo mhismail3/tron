@@ -36,7 +36,10 @@ and let iPhone events (a Shortcuts automation running **Tell Tron**) reach Home.
   only record of delivery: an event stays owed until its message is in that file, so an interrupted
   or abandoned admission leaves it owed, and Pi's delivery reuses an existing message with the same
   `eventId`. The Home file is read only after an event was handed to an admission, and an
-  unreadable file then fails that admission loudly. A wake that could deliver nothing while events
+  unreadable file then fails that admission loudly. Pi writes a new chapter's file only once it
+  holds a conversation message, so while the file that would prove a handed-out event's delivery
+  does not exist yet, that event is not handed out again (the wake path appends without a branch
+  check); it is released when the file proves it absent or Home moves to another chapter. A wake that could deliver nothing while events
   are owed (no room in the Home envelope) is not repeated for 60 s, like the automation inbox; the
   timer then ends the cooldown and requests one wake. If that wake still delivers nothing, no timer
   re-arms: wakes resume after a change (a new event or a user admission), and the next user turn

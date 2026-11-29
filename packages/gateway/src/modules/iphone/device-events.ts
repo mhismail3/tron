@@ -15,7 +15,7 @@ const MAXIMUM_PAYLOAD_BYTES = 4 * 1024;
 
 export class DeviceEventInbox implements InputTriggerInbox {
   private held: InputMessage[] = [];
-  private readonly handedOut = new Set<string>();
+  private readonly handedOut = new Map<string, string>();
   private cooldown: NodeJS.Timeout | undefined;
   private retried = false;
   private stalled = false;
@@ -47,13 +47,14 @@ export class DeviceEventInbox implements InputTriggerInbox {
 
   async admit(route: InputTriggerRoute, _operationId: string, delivery: InputDelivery,
     append: (message: InputMessage) => Promise<void>, prepare: () => Promise<InputEnvelope>): Promise<InputTrigger | undefined> {
-    await this.dropDelivered(route.sessionId);
-    this.handedOut.clear();
+    await this.dropDelivered(true);
+    for (const [eventId, sessionId] of this.handedOut) if (sessionId !== route.sessionId) this.handedOut.delete(eventId);
     if (delivery === "user") this.changed();
     const envelope = await prepare();
     let { tokens, bytes, entries } = envelope;
     const selected: InputMessage[] = [];
     for (const message of this.held) {
+      if (this.handedOut.has(message.details.eventId)) continue;
       const cost = estimateTokens(projectInjectedMessages([{ role: "custom", ...message, timestamp: Date.now() }], undefined)[0]!);
       const size = Buffer.byteLength(JSON.stringify(message)) + Buffer.byteLength(JSON.stringify(inputMessageOrigin(message))) + 4096;
       if (tokens < cost || bytes < size || entries < 2) continue;
@@ -62,10 +63,10 @@ export class DeviceEventInbox implements InputTriggerInbox {
     }
     const trigger = delivery === "wake" ? selected.pop() : undefined;
     if (delivery === "wake" && !trigger && this.held.length > 0) this.coolDown();
-    if (trigger) this.handedOut.add(trigger.details.eventId);
+    if (trigger) this.handedOut.set(trigger.details.eventId, route.sessionId);
     for (const message of selected) {
       envelope.signal.throwIfAborted();
-      this.handedOut.add(message.details.eventId);
+      this.handedOut.set(message.details.eventId, route.sessionId);
       await append(message);
     }
     return trigger ? { message: trigger } : undefined;
@@ -73,8 +74,8 @@ export class DeviceEventInbox implements InputTriggerInbox {
 
   async release(): Promise<void> {}
 
-  async committed(sessionId: string): Promise<void> {
-    await this.dropDelivered(sessionId);
+  async committed(): Promise<void> {
+    await this.dropDelivered(false);
   }
 
   private changed(): void {
@@ -93,18 +94,20 @@ export class DeviceEventInbox implements InputTriggerInbox {
     this.cooldown.unref();
   }
 
-  private async dropDelivered(sessionId: string): Promise<void> {
-    if (!this.held.some(message => this.handedOut.has(message.details.eventId))) return;
-    const path = await this.sessionFile(sessionId);
-    if (!path) return;
-    const delivered = new Set<string>();
-    try {
-      await visitCanonicalSessionEntries({ path, sessionId, visit: entry => {
-        const eventId = (entry.raw.details as { eventId?: unknown } | undefined)?.eventId;
-        if (entry.type === "custom_message" && typeof eventId === "string") delivered.add(eventId);
-      } });
-    } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error; }
-    this.held = this.held.filter(message => !delivered.has(message.details.eventId));
-    for (const eventId of delivered) this.handedOut.delete(eventId);
+  private async dropDelivered(releaseAbsent: boolean): Promise<void> {
+    for (const sessionId of new Set(this.handedOut.values())) {
+      const path = await this.sessionFile(sessionId);
+      if (!path) continue;
+      const delivered = new Set<string>();
+      try {
+        await visitCanonicalSessionEntries({ path, sessionId, visit: entry => {
+          const eventId = (entry.raw.details as { eventId?: unknown } | undefined)?.eventId;
+          if (entry.type === "custom_message" && typeof eventId === "string") delivered.add(eventId);
+        } });
+      } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; throw error; }
+      this.held = this.held.filter(message => !delivered.has(message.details.eventId));
+      for (const [eventId, owner] of this.handedOut) if (owner === sessionId && (releaseAbsent || delivered.has(eventId))) this.handedOut.delete(eventId);
+    }
   }
+
 }
