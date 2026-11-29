@@ -1010,7 +1010,6 @@ final class KeyboardStack {
     func present() async throws {
         try await app.activate("Open Settings")
         try await app.until("\(name): Settings opens") { depth == 1 }
-        try await app.waitForTopSheetToSettle()
     }
 
     func push() async throws {
