@@ -455,8 +455,10 @@ private struct TronFieldSurfaceModifier: ViewModifier {
     let surfaceTint: Color
     let border: Color
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
+    @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
+        let shape = TronSurfaceShape.resolve(cornerRadius: TronSpacing.cornerMD, inFittedSheet: fits)
         content
             .textFieldStyle(.plain)
             .font(monospaced ? TronTypography.code(size: TronTypography.sizeBody) : TronTypography.input)
@@ -465,14 +467,8 @@ private struct TronFieldSurfaceModifier: ViewModifier {
             .padding(.horizontal, compact ? TronSpacing.md : TronSpacing.section)
             .padding(.vertical, dense ? TronSpacing.xs : compact ? TronSpacing.sm : TronSpacing.md)
             .frame(minHeight: dense ? 48 : 52)
-            .glassEffect(
-                .regular.tint(surfaceTint),
-                in: RoundedRectangle(cornerRadius: TronSpacing.cornerMD, style: .continuous)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: TronSpacing.cornerMD, style: .continuous)
-                    .stroke(border, lineWidth: 0.5)
-            }
+            .glassEffect(.regular.tint(surfaceTint), in: shape)
+            .overlay { shape.stroke(border, lineWidth: 0.5) }
     }
 }
 
@@ -502,19 +498,21 @@ private struct TronInlineFieldModifier: ViewModifier {
 private struct TronTextEditorSurfaceModifier: ViewModifier {
     let monospaced: Bool
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
+    @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
+        let shape = TronSurfaceShape.resolve(cornerRadius: TronSpacing.cornerMD, inFittedSheet: fits)
         content
             .font(monospaced ? TronTypography.codeBlock : TronTypography.body)
             .foregroundStyle(Color.tronTextPrimary)
             .tint(settingsTheme?.accent ?? .tronPrimary)
             .scrollContentBackground(.hidden)
             .padding(TronSpacing.md)
-            .background(Color.tronSurfaceElevated.opacity(0.55), in: RoundedRectangle(cornerRadius: TronSpacing.cornerMD, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: TronSpacing.cornerMD, style: .continuous)
-                    .stroke(Color.tronBorder.opacity(0.55), lineWidth: 0.5)
-            }
+            #if HOSTED_TEST
+            .background { Color.clear.accessibilityElement().accessibilityIdentifier("tron-sheet-surface") }
+            #endif
+            .background(Color.tronSurfaceElevated.opacity(0.55), in: shape)
+            .overlay { shape.stroke(Color.tronBorder.opacity(0.55), lineWidth: 0.5) }
     }
 }
 

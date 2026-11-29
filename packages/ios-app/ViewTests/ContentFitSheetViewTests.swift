@@ -58,6 +58,198 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await openManageHome(app)
             try await assertConcentricBottom(app, "manage-home")
         }
+        try await mounted(["-tron-ask-user-fixture", "-tron-ask-user-queued-message"]) { app in
+            try await app.until("the queued message editor") { app.element("Queued message") != nil }
+            try await assertConcentricBottom(app, "queued-message", ready: "Save queued message")
+        }
+    }
+
+    func testEveryKeyboardSequenceEndsAtTheNoKeyboardLayout() async throws {
+        typealias Step = (MountedFixture, KeyboardStack) async throws -> Void
+        let sequences: [(String, Step)] = [
+            ("1 keyboard up in chat, then a sheet opens over it", { app, stack in
+                stack.keyboard(336)
+                try await stack.present()
+                try await stack.assertLifted(336, "a sheet opened over the chat keyboard")
+                stack.keyboard(nil)
+                try await stack.assertBaseline(1, "the chat keyboard went down under the sheet")
+                try await stack.dismiss()
+                stack.keyboard(336)
+                UIView.setAnimationsEnabled(true)
+                try await stack.tap("Open Settings")
+                for _ in 0..<3 { await MountedFixture.nextFrame() }
+                stack.keyboard(nil)
+                UIView.setAnimationsEnabled(false)
+                try await stack.assertBaseline(1, "the chat keyboard went down while the sheet opened (Edit file)")
+            }),
+            ("2 keyboard up in a sheet, dismiss, push, pop, re-present", { app, stack in
+                try await stack.present()
+                stack.keyboard(336)
+                try await stack.assertLifted(336, "the keyboard lifts the sheet")
+                try await stack.dismiss()
+                stack.keyboard(nil)
+                try await stack.present()
+                try await stack.assertBaseline(1, "re-presented after the keyboard went down behind a closed sheet")
+                try await stack.push()
+                try await stack.assertBaseline(2, "pushed after the stale keyboard")
+                stack.keyboard(336)
+                try await stack.assertLifted(336, "the keyboard lifts the pushed sheet")
+                try await stack.pop()
+                stack.keyboard(nil)
+                try await stack.assertBaseline(1, "popped with the keyboard up, then the keyboard went down")
+                try await stack.dismiss()
+                try await stack.present()
+                try await stack.assertBaseline(1, "re-presented")
+            }),
+            ("3 keyboard dismissed partway through present, push and dismiss", { app, stack in
+                for frames in [1, 4, 9] {
+                    UIView.setAnimationsEnabled(true)
+                    try await stack.tap("Open Settings")
+                    for index in 0..<frames + 4 {
+                        if index == 0 { stack.keyboard(336) }
+                        if index == frames { stack.keyboard(nil) }
+                        await MountedFixture.nextFrame()
+                    }
+                    UIView.setAnimationsEnabled(false)
+                    try await stack.assertBaseline(1, "keyboard down \(frames) frames into the present")
+                    _ = try await stack.reveal("settings-link-Connections")
+                    UIView.setAnimationsEnabled(true)
+                    try await stack.tap("settings-link-Connections")
+                    for index in 0..<frames + 4 {
+                        if index == 0 { stack.keyboard(300) }
+                        if index == frames { stack.keyboard(nil) }
+                        await MountedFixture.nextFrame()
+                    }
+                    UIView.setAnimationsEnabled(false)
+                    try await stack.assertBaseline(2, "keyboard down \(frames) frames into the push")
+                    try await stack.pop()
+                    stack.keyboard(336)
+                    UIView.setAnimationsEnabled(true)
+                    try await stack.tap("Done")
+                    for _ in 0..<frames { await MountedFixture.nextFrame() }
+                    stack.keyboard(nil)
+                    UIView.setAnimationsEnabled(false)
+                    try await app.until("the sheet closes") { stack.depth == 0 }
+                }
+                try await stack.present()
+                try await stack.assertBaseline(1, "re-presented after keyboards ended mid-animation")
+            }),
+            ("4 swipe-dismiss with the keyboard up, cancelled and completed", { app, stack in
+                try await stack.present()
+                try await stack.push()
+                stack.keyboard(336)
+                try await stack.assertLifted(336, "the pushed sheet is lifted")
+                try await stack.swipe(complete: false)
+                try await stack.assertLifted(336, "a cancelled swipe springs back above the keyboard")
+                stack.keyboard(nil)
+                try await stack.assertBaseline(2, "cancelled swipe, then keyboard down")
+                stack.keyboard(336)
+                try await stack.swipe(complete: true)
+                try await app.until("the swipe closes the pushed sheet") { stack.depth == 1 }
+                try await stack.assertLifted(336, "the uncovered sheet rests above the keyboard")
+                stack.keyboard(nil)
+                try await stack.assertBaseline(1, "completed swipe, then keyboard down")
+                stack.keyboard(336)
+                try await stack.swipe(complete: true)
+                try await app.until("the swipe closes the last sheet") { stack.depth == 0 }
+                stack.keyboard(nil)
+                try await stack.present()
+                try await stack.assertBaseline(1, "re-presented after a swipe with the keyboard up")
+            }),
+            ("5 keyboard height changes while up", { app, stack in
+                try await stack.present()
+                stack.keyboard(336)
+                stack.keyboard(380, change: true)
+                try await stack.assertLifted(380, "QuickType grows the keyboard")
+                stack.keyboard(290, change: true)
+                try await stack.assertLifted(290, "the emoji or dictation switch shrinks it")
+                stack.keyboard(nil)
+                try await stack.assertBaseline(1, "keyboard down after height changes")
+            }),
+            ("6 another app's keyboard", { app, stack in
+                try await stack.present()
+                stack.keyboard(336, local: false)
+                try await stack.assertBaseline(1, "another app's keyboard never moves the sheet")
+                stack.keyboard(nil, local: false)
+                try await stack.assertBaseline(1, "another app's keyboard hides")
+            }),
+            ("7 background and foreground with the keyboard up", { app, stack in
+                try await stack.present()
+                stack.keyboard(336)
+                NotificationCenter.default.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+                stack.keyboard(280, local: false)
+                stack.keyboard(nil, local: false)
+                try await stack.assertLifted(336, "another app's keyboard while backgrounded leaves our lift alone")
+                NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+                stack.keyboard(336)
+                try await stack.assertLifted(336, "back in the foreground")
+                stack.keyboard(nil)
+                try await stack.assertBaseline(1, "keyboard down after returning")
+            }),
+            ("9 rapid present and dismiss, three deep", { app, stack in
+                UIView.setAnimationsEnabled(true)
+                for _ in 0..<2 {
+                    try await stack.tap("Open Settings")
+                    stack.keyboard(336)
+                    for _ in 0..<3 { await MountedFixture.nextFrame() }
+                    try await stack.tap("Done")
+                    stack.keyboard(nil)
+                    try await app.until("the sheet closes") { stack.depth == 0 }
+                }
+                UIView.setAnimationsEnabled(false)
+                try await stack.present()
+                try await stack.assertBaseline(1, "after rapid present and dismiss")
+                try await stack.push()
+                _ = try await stack.reveal("Details for Fixture")
+                try await app.activate("Details for Fixture")
+                try await app.until("three deep") { stack.depth == 3 }
+                try await app.waitForTopSheetToSettle()
+                let deep = try await stack.layout()
+                stack.keyboard(336)
+                try await stack.assertLifted(336, "three deep")
+                stack.keyboard(nil)
+                try await stack.assertMatches(deep, "three deep, keyboard down")
+                try await stack.pop()
+                try await stack.pop()
+                try await stack.assertBaseline(1, "popped back from three deep")
+            }),
+            ("hardware keyboard with zero overlap", { app, stack in
+                try await stack.present()
+                stack.keyboard(0)
+                try await stack.assertBaseline(1, "a hardware keyboard lifts nothing")
+                stack.keyboard(nil)
+                try await stack.assertBaseline(1, "the hardware keyboard detaches")
+            }),
+        ]
+        for (name, sequence) in sequences {
+            try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
+                let stack = KeyboardStack(app: app, test: self, name: name)
+                try await stack.recordBaselines()
+                try await sequence(app, stack)
+                stack.keyboard(nil)
+            }
+        }
+        var baseline: KeyboardStack.Layout?
+        try await mounted(["-tron-settings-fixture", "-workspace-browser"]) { app in
+            let stack = KeyboardStack(app: app, test: self, name: "8 content height changes while the keyboard is up")
+            try await app.activate("Open Workspace")
+            try await app.until("the four-folder listing") { app.element("Repo 4") != nil }
+            _ = try XCTUnwrap(app.labelled("Go Up")).accessibilityActivate()
+            try await app.until("twelve folders") { app.element("Repo 5") != nil }
+            baseline = try await stack.layout()
+        }
+        try await mounted(["-tron-settings-fixture", "-workspace-browser"]) { app in
+            let stack = KeyboardStack(app: app, test: self, name: "8 content height changes while the keyboard is up")
+            try await app.activate("Open Workspace")
+            try await app.until("the four-folder listing") { app.element("Repo 4") != nil }
+            stack.keyboard(336)
+            try await stack.assertLifted(336, "the picker is lifted")
+            _ = try XCTUnwrap(app.labelled("Go Up")).accessibilityActivate()
+            try await app.until("twelve folders") { app.element("Repo 5") != nil }
+            try await stack.assertLifted(336, "the grown picker stays above the keyboard")
+            stack.keyboard(nil)
+            try await stack.assertMatches(try XCTUnwrap(baseline), "content grew under the keyboard, then the keyboard went down")
+        }
     }
 
     func testArtifactsOpensAtItsFinalHeightWithEveryRowInside() async throws {
@@ -688,8 +880,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             "\(name): a fitted sheet must not scroll (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), bounds \(scroll.bounds.height))")
     }
 
-    private func assertConcentricBottom(_ app: MountedFixture, _ name: String) async throws {
-        try await app.until("\(name) presents") { app.button("Done") != nil || app.element("home-sheet-done-manage") != nil }
+    private func assertConcentricBottom(_ app: MountedFixture, _ name: String, ready: String = "Done") async throws {
+        try await app.until("\(name) presents") { app.button(ready) != nil || app.element("home-sheet-done-manage") != nil }
         try await settle(app, name)
         capture(app, "\(name)-corners")
         let surfaces = MountedFixture.elements(in: app.top).filter {
@@ -707,6 +899,162 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     private func capture(_ app: MountedFixture, _ name: String) {
         let shot = XCTAttachment(image: app.render())
         shot.name = "sheet-\(name)"; shot.lifetime = .keepAlways; add(shot)
+    }
+}
+
+@MainActor
+final class KeyboardStack {
+    struct Layout: CustomStringConvertible {
+        let cards: [CGRect], contents: [CGRect], insets: [UIEdgeInsets], covers: [CGFloat], surfaces: [CGRect]
+
+        func differs(from other: Layout) -> Bool {
+            let rects = { (a: [CGRect], b: [CGRect]) in
+                a.count != b.count || zip(a, b).contains { abs($0.minX - $1.minX) > 0.5 || abs($0.minY - $1.minY) > 0.5
+                    || abs($0.width - $1.width) > 0.5 || abs($0.height - $1.height) > 0.5 }
+            }
+            return rects(cards, other.cards) || rects(contents, other.contents) || rects(surfaces, other.surfaces)
+                || insets.count != other.insets.count
+                || zip(insets, other.insets).contains { abs($0.top - $1.top) > 0.5 || abs($0.bottom - $1.bottom) > 0.5 }
+                || covers.count != other.covers.count || zip(covers, other.covers).contains { abs($0 - $1) > 0.01 }
+        }
+
+        var description: String {
+            "cards \(cards) contents \(contents) insets \(insets.map { "\($0.top)/\($0.bottom)" }) covers \(covers) surfaces \(surfaces)"
+        }
+    }
+
+    let app: MountedFixture
+    let test: XCTestCase
+    let name: String
+    private var baselines: [Int: Layout] = [:]
+
+    init(app: MountedFixture, test: XCTestCase, name: String) {
+        self.app = app
+        self.test = test
+        self.name = name
+    }
+
+    var chain: [UIViewController] {
+        var chain: [UIViewController] = []
+        var next = app.window.rootViewController?.presentedViewController
+        while let controller = next, !controller.isBeingDismissed { chain.append(controller); next = controller.presentedViewController }
+        return chain
+    }
+
+    var depth: Int { chain.count }
+
+    func keyboard(_ height: CGFloat?, local: Bool = true, change: Bool = false) {
+        let window = app.window.bounds
+        let frame = CGRect(x: 0, y: window.maxY - (height ?? 0), width: window.width, height: height == 0 || height == nil ? 336 : height!)
+        let shown = CGRect(x: 0, y: height == 0 ? window.maxY : frame.minY, width: frame.width, height: frame.height)
+        let info: [AnyHashable: Any] = [
+            UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: height == nil ? frame.offsetBy(dx: 0, dy: frame.height) : shown),
+            UIResponder.keyboardIsLocalUserInfoKey: local,
+            UIResponder.keyboardAnimationDurationUserInfoKey: 0.25,
+            UIResponder.keyboardAnimationCurveUserInfoKey: 7,
+        ]
+        NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: info)
+        guard !change else { return }
+        NotificationCenter.default.post(name: height == nil ? UIResponder.keyboardWillHideNotification : UIResponder.keyboardWillShowNotification,
+                                        object: nil, userInfo: info)
+    }
+
+    func layout() async throws -> Layout {
+        var found: Layout?
+        _ = try await app.still("\(name): the sheet stack") {
+            let layout = self.capture()
+            found = layout
+            return (layout.cards + layout.contents + layout.surfaces).flatMap { [$0.minX, $0.minY, $0.width, $0.height].map(Double.init) }
+                + layout.covers.map(Double.init) + layout.insets.flatMap { [Double($0.top), Double($0.bottom)] }
+        }
+        return found!
+    }
+
+    private func capture() -> Layout {
+        let chain = chain
+        let cards = chain.compactMap { $0.view.superview }
+        func frame(_ view: UIView) -> CGRect { let layer = view.layer.presentation() ?? view.layer; return layer.convert(layer.bounds, to: nil) }
+        let surfaces = chain.last.map { front in
+            MountedFixture.elements(in: front.view).filter { MountedFixture.identifier($0) == "tron-sheet-surface" }.map(\.accessibilityFrame)
+        } ?? []
+        return Layout(cards: cards.map(frame), contents: chain.map { $0.view.frame }, insets: chain.map(\.additionalSafeAreaInsets),
+                      covers: cards.map { card in card.superview?.subviews.first { $0 !== card }?.backgroundColor?.cgColor.alpha ?? 0 },
+                      surfaces: surfaces)
+    }
+
+    func recordBaselines() async throws {
+        try await present()
+        baselines[1] = try await layout()
+        try await push()
+        baselines[2] = try await layout()
+        try await pop()
+        try await assertBaseline(1, "popped back while recording the baseline")
+        try await dismiss()
+    }
+
+    func tap(_ key: String) async throws {
+        for _ in 0..<MountedFixture.hangFrames {
+            if let node = app.element(key), node.accessibilityActivate() { return }
+            await MountedFixture.nextFrame()
+        }
+        throw FixtureNotReady(description: "\(name): \(key) never activated\n\(app.tree())")
+    }
+
+    func reveal(_ key: String) async throws -> NSObject {
+        var node: NSObject?
+        try await app.until("\(key) exists") { node = app.element(key); return node != nil }
+        try await app.reveal(node!)
+        return app.element(key) ?? node!
+    }
+
+    func present() async throws {
+        try await app.activate("Open Settings")
+        try await app.until("\(name): Settings opens") { depth == 1 }
+    }
+
+    func push() async throws {
+        let from = depth
+        _ = try await reveal("settings-link-Connections")
+        try await app.activate("settings-link-Connections")
+        try await app.until("\(name): Connections opens") { depth == from + 1 }
+    }
+
+    func pop() async throws {
+        let from = depth
+        try await app.activate("Done")
+        try await app.until("\(name): the top sheet closes") { depth == from - 1 }
+    }
+
+    func dismiss() async throws { try await pop() }
+
+    func swipe(complete: Bool) async throws {
+        let drag = try XCTUnwrap(HostedPresentationProbe.sheetDrag)
+        let top = try XCTUnwrap(chain.last)
+        drag(top, .began, 0, 0)
+        drag(top, .changed, 40, 0)
+        await MountedFixture.nextFrame()
+        drag(top, .ended, 40, complete ? 1800 : 0)
+        try await app.until("\(name): the swipe settles") { true }
+    }
+
+    func assertLifted(_ height: CGFloat, _ what: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        let layout = try await layout()
+        let keyboard = app.window.bounds.maxY - height
+        XCTAssertEqual(layout.cards.last?.maxY ?? 0, keyboard - 8, accuracy: 0.5,
+                       "\(name), \(what): the front sheet rests 8 pt above the keyboard\n\(layout)", file: file, line: line)
+        XCTAssertEqual(layout.covers.first ?? 0, 1, accuracy: 0.01,
+                       "\(name), \(what): the chat's chrome is covered while the keyboard lifts the sheet\n\(layout)", file: file, line: line)
+    }
+
+    func assertBaseline(_ depth: Int, _ what: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await assertMatches(try XCTUnwrap(baselines[depth], "\(name): a \(depth)-deep baseline"), what, file: file, line: line)
+    }
+
+    func assertMatches(_ baseline: Layout, _ what: String, file: StaticString = #filePath, line: UInt = #line) async throws {
+        try await app.until("\(name), \(what): the stack settles") { true }
+        let layout = try await layout()
+        XCTAssertFalse(layout.differs(from: baseline),
+                       "\(name), \(what): the layout matches the no-keyboard baseline\nnow  \(layout)\nbase \(baseline)", file: file, line: line)
     }
 }
 

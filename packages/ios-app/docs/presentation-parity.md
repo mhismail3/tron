@@ -153,6 +153,11 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   finger at its own height and steps the deck forward with it; a short slow drag springs back, a
   flick or a drag past half the sheet closes only that sheet. The keyboard lifts the front sheet
   above it at its own height on the keyboard's curve, capping it below the status bar.
+  One app-wide owner, `TronSheetKeyboard`, holds the current local keyboard frame (another app's keyboard
+  is ignored); every sheet derives its lift, height and safe-area insets from it at each layout, so no
+  sheet caches keyboard state and any sequence that ends with the keyboard down settles at the
+  no-keyboard layout. While the keyboard lifts the front sheet, the backdrop turns opaque (the dimmed
+  background colour) so the presenter's composer and toolbar never show around the sheet.
   The measured scroll extends under the bottom safe area; a fitted sheet adds no bottom content
   margin, so content never exceeds its frame and the sheet cannot scroll or bounce; it also does not clip, so
   while a fitted sheet rises or resizes its content and bottom card are clipped once, by the sheet's own

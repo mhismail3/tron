@@ -123,6 +123,7 @@ final class NativeSheetCanvas: PresentationScopedResource {
 
     var controller: UIViewController {
         if let hostingController { return hostingController }
+        TronSheetKeyboard.shared.start()
         let controller = NativeSheetHostingController(rootView: renderedContent)
         controller.view.backgroundColor = .clear
         controller.view.isUserInteractionEnabled = false
