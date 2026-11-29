@@ -16,7 +16,6 @@ const MAXIMUM_PAYLOAD_BYTES = 4 * 1024;
 export class DeviceEventInbox implements InputTriggerInbox {
   private held: InputMessage[] = [];
   private readonly handedOut = new Set<string>();
-  private wakeAfter = 0;
   private cooldown: NodeJS.Timeout | undefined;
 
   constructor(private readonly route: () => InputTriggerRoute | undefined, private readonly wake: () => void,
@@ -40,7 +39,7 @@ export class DeviceEventInbox implements InputTriggerInbox {
   }
 
   pending(route: InputTriggerRoute, delivery: InputDelivery): boolean {
-    return route.enabled && this.held.length > 0 && (delivery === "user" || Date.now() >= this.wakeAfter);
+    return route.enabled && this.held.length > 0 && (delivery === "user" || this.cooldown === undefined);
   }
 
   async admit(route: InputTriggerRoute, _operationId: string, delivery: InputDelivery,
@@ -75,9 +74,11 @@ export class DeviceEventInbox implements InputTriggerInbox {
   }
 
   private coolDown(): void {
-    this.wakeAfter = Date.now() + DEVICE_EVENT_WAKE_COOLDOWN_MS;
     clearTimeout(this.cooldown);
-    this.cooldown = setTimeout(() => { if (this.held.length > 0) this.wake(); }, DEVICE_EVENT_WAKE_COOLDOWN_MS);
+    this.cooldown = setTimeout(() => {
+      this.cooldown = undefined;
+      if (this.held.length > 0) this.wake();
+    }, DEVICE_EVENT_WAKE_COOLDOWN_MS);
     this.cooldown.unref();
   }
 
