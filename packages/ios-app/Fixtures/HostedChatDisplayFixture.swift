@@ -3,188 +3,6 @@ import SwiftUI
 import TronMobileCore
 
 @MainActor
-struct HostedChatDisplayFixture: View {
-    static let imageTranscriptData = Data(#"""
-        [
-          {"id":"image-request","parentId":null,"presentationId":"image-request","timestamp":"2026-01-01T00:00:00Z","kind":"message","role":"assistant","content":[{"id":"image-call-content","ordinal":0,"type":"toolCall","toolCallId":"image-call","name":"display","arguments":{"presentation":{"surface":"inline"}}}]},
-          {"id":"image-result","parentId":"image-request","presentationId":"image-result","timestamp":"2026-01-01T00:00:01Z","kind":"message","role":"toolResult","content":[{"id":"image-result-text","ordinal":0,"type":"text","text":"Displayed Orientation Image."}],"toolCallId":"image-call","toolName":"display","isError":false,"display":{"schema":"tron.display.v1","displayId":"orientation-image","revision":1,"title":"Orientation Image","altText":"Red above blue, with the close badge at top right.","kind":"image","presentation":{"requestedSurface":"inline","inlineTapAction":"sheet"},"eligibleSurfaces":["sheet","inline","floating"],"fallbackText":"Orientation Image","artifact":{"id":"6ab02a1a-fd63-4196-a2e1-5fe9ebd6bc40","name":"orientation.png","mimeType":"image/png","size":1024,"kind":"image"}}}
-        ]
-        """#.utf8)
-    static let groupedDisplayTranscriptData = Data(#"""
-        [
-          {"id":"displays-request","parentId":null,"presentationId":"displays-request","timestamp":"2026-01-01T00:00:01Z","kind":"message","role":"assistant","content":[{"id":"shot-1-content","ordinal":0,"type":"toolCall","toolCallId":"shot-1","name":"display","arguments":{"presentation":{"surface":"sheet"}},"groupId":"display-group","groupIndex":0,"groupCount":5,"groupFinalized":true},{"id":"shot-2-content","ordinal":1,"type":"toolCall","toolCallId":"shot-2","name":"display","arguments":{"presentation":{"surface":"sheet"}},"groupId":"display-group","groupIndex":1,"groupCount":5,"groupFinalized":true},{"id":"shot-3-content","ordinal":2,"type":"toolCall","toolCallId":"shot-3","name":"display","arguments":{"presentation":{"surface":"sheet"}},"groupId":"display-group","groupIndex":2,"groupCount":5,"groupFinalized":true},{"id":"shot-4-content","ordinal":3,"type":"toolCall","toolCallId":"shot-4","name":"display","arguments":{"presentation":{"surface":"sheet"}},"groupId":"display-group","groupIndex":3,"groupCount":5,"groupFinalized":true},{"id":"shot-5-content","ordinal":4,"type":"toolCall","toolCallId":"shot-5","name":"display","arguments":{"presentation":{"surface":"sheet"}},"groupId":"display-group","groupIndex":4,"groupCount":5,"groupFinalized":true}]},
-          {"id":"shot-1-result","parentId":"displays-request","presentationId":"shot-1-result","timestamp":"2026-01-01T00:00:02Z","kind":"message","role":"toolResult","content":[{"id":"shot-1-result-text","ordinal":0,"type":"text","text":"Displayed Failure after swap."}],"toolCallId":"shot-1","toolName":"display","isError":false,"display":{"schema":"tron.display.v1","displayId":"display-shot-1","revision":1,"title":"Failure after swap","altText":"Swap failure state","kind":"image","presentation":{"requestedSurface":"sheet","inlineTapAction":"sheet"},"eligibleSurfaces":["sheet","inline","floating"],"fallbackText":"Failure after swap","artifact":{"id":"6ab02a1a-fd63-4196-a2e1-5fe9ebd6bc51","name":"display-shot-1.png","mimeType":"image/png","size":1024,"kind":"image"}}},
-          {"id":"shot-2-result","parentId":"displays-request","presentationId":"shot-2-result","timestamp":"2026-01-01T00:00:02Z","kind":"message","role":"toolResult","content":[{"id":"shot-2-result-text","ordinal":0,"type":"text","text":"Displayed Progress sheet: live, then succeeded."}],"toolCallId":"shot-2","toolName":"display","isError":false,"display":{"schema":"tron.display.v1","displayId":"display-shot-2","revision":1,"title":"Progress sheet: live, then succeeded","altText":"Progress sheet","kind":"image","presentation":{"requestedSurface":"sheet","inlineTapAction":"sheet"},"eligibleSurfaces":["sheet","inline","floating"],"fallbackText":"Progress sheet: live, then succeeded","artifact":{"id":"6ab02a1a-fd63-4196-a2e1-5fe9ebd6bc52","name":"display-shot-2.png","mimeType":"image/png","size":1024,"kind":"image"}}},
-          {"id":"shot-3-result","parentId":"displays-request","presentationId":"shot-3-result","timestamp":"2026-01-01T00:00:02Z","kind":"message","role":"toolResult","content":[{"id":"shot-3-result-text","ordinal":0,"type":"text","text":"Displayed Replace Mac App row (running)."}],"toolCallId":"shot-3","toolName":"display","isError":false,"display":{"schema":"tron.display.v1","displayId":"display-shot-3","revision":1,"title":"Replace Mac App row (running)","altText":"Replace row","kind":"image","presentation":{"requestedSurface":"sheet","inlineTapAction":"sheet"},"eligibleSurfaces":["sheet","inline","floating"],"fallbackText":"Replace Mac App row (running)","artifact":{"id":"6ab02a1a-fd63-4196-a2e1-5fe9ebd6bc53","name":"display-shot-3.png","mimeType":"image/png","size":1024,"kind":"image"}}},
-          {"id":"shot-4-result","parentId":"displays-request","presentationId":"shot-4-result","timestamp":"2026-01-01T00:00:02Z","kind":"message","role":"toolResult","content":[{"id":"shot-4-result-text","ordinal":0,"type":"text","text":"Displayed Settings after replace."}],"toolCallId":"shot-4","toolName":"display","isError":false,"display":{"schema":"tron.display.v1","displayId":"display-shot-4","revision":1,"title":"Settings after replace","altText":"Settings row","kind":"image","presentation":{"requestedSurface":"sheet","inlineTapAction":"sheet"},"eligibleSurfaces":["sheet","inline","floating"],"fallbackText":"Settings after replace","artifact":{"id":"6ab02a1a-fd63-4196-a2e1-5fe9ebd6bc54","name":"display-shot-4.png","mimeType":"image/png","size":1024,"kind":"image"}}},
-          {"id":"shot-5-result","parentId":"displays-request","presentationId":"shot-5-result","timestamp":"2026-01-01T00:00:02Z","kind":"message","role":"toolResult","content":[{"id":"shot-5-result-text","ordinal":0,"type":"text","text":"Displayed Release notes."}],"toolCallId":"shot-5","toolName":"display","isError":false,"display":{"schema":"tron.display.v1","displayId":"display-shot-5","revision":1,"title":"Release notes","altText":"Release notes document","kind":"pdf","presentation":{"requestedSurface":"sheet","inlineTapAction":"sheet"},"eligibleSurfaces":["sheet","inline"],"fallbackText":"Release notes","artifact":{"id":"6ab02a1a-fd63-4196-a2e1-5fe9ebd6bc57","name":"release-notes.pdf","mimeType":"application/pdf","size":1024,"kind":"pdf"}}},
-          {"id":"summary","parentId":null,"presentationId":"summary","timestamp":"2026-01-01T00:00:03Z","kind":"message","role":"assistant","content":[{"id":"summary-text","ordinal":0,"type":"text","text":"Mixed run below: a read, two displays, then a shell command."}]},
-          {"id":"mixed-request","parentId":null,"presentationId":"mixed-request","timestamp":"2026-01-01T00:00:04Z","kind":"message","role":"assistant","content":[{"id":"mix-read-content","ordinal":0,"type":"toolCall","toolCallId":"mix-read","name":"read","arguments":{"path":"README.md"},"groupId":"mixed-group","groupIndex":0,"groupCount":4,"groupFinalized":true},{"id":"mix-shot-1-content","ordinal":1,"type":"toolCall","toolCallId":"mix-shot-1","name":"display","arguments":{"presentation":{"surface":"sheet"}},"groupId":"mixed-group","groupIndex":1,"groupCount":4,"groupFinalized":true},{"id":"mix-shot-2-content","ordinal":2,"type":"toolCall","toolCallId":"mix-shot-2","name":"display","arguments":{"presentation":{"surface":"sheet"}},"groupId":"mixed-group","groupIndex":2,"groupCount":4,"groupFinalized":true},{"id":"mix-bash-content","ordinal":3,"type":"toolCall","toolCallId":"mix-bash","name":"bash","arguments":{"command":"ls"},"groupId":"mixed-group","groupIndex":3,"groupCount":4,"groupFinalized":true}]},
-          {"id":"mix-read-result","parentId":"mixed-request","presentationId":"mix-read-result","timestamp":"2026-01-01T00:00:02Z","kind":"message","role":"toolResult","content":[{"id":"mix-read-result-text","ordinal":0,"type":"text","text":"ok"}],"toolCallId":"mix-read","toolName":"read","isError":false},
-          {"id":"mix-shot-1-result","parentId":"mixed-request","presentationId":"mix-shot-1-result","timestamp":"2026-01-01T00:00:02Z","kind":"message","role":"toolResult","content":[{"id":"mix-shot-1-result-text","ordinal":0,"type":"text","text":"Displayed Mixed photo one."}],"toolCallId":"mix-shot-1","toolName":"display","isError":false,"display":{"schema":"tron.display.v1","displayId":"display-mix-shot-1","revision":1,"title":"Mixed photo one","altText":"Mixed one","kind":"image","presentation":{"requestedSurface":"sheet","inlineTapAction":"sheet"},"eligibleSurfaces":["sheet","inline","floating"],"fallbackText":"Mixed photo one","artifact":{"id":"6ab02a1a-fd63-4196-a2e1-5fe9ebd6bc55","name":"display-mix-shot-1.png","mimeType":"image/png","size":1024,"kind":"image"}}},
-          {"id":"mix-shot-2-result","parentId":"mixed-request","presentationId":"mix-shot-2-result","timestamp":"2026-01-01T00:00:02Z","kind":"message","role":"toolResult","content":[{"id":"mix-shot-2-result-text","ordinal":0,"type":"text","text":"Displayed Mixed photo two."}],"toolCallId":"mix-shot-2","toolName":"display","isError":false,"display":{"schema":"tron.display.v1","displayId":"display-mix-shot-2","revision":1,"title":"Mixed photo two","altText":"Mixed two","kind":"image","presentation":{"requestedSurface":"sheet","inlineTapAction":"sheet"},"eligibleSurfaces":["sheet","inline","floating"],"fallbackText":"Mixed photo two","artifact":{"id":"6ab02a1a-fd63-4196-a2e1-5fe9ebd6bc56","name":"display-mix-shot-2.png","mimeType":"image/png","size":1024,"kind":"image"}}},
-          {"id":"mix-bash-result","parentId":"mixed-request","presentationId":"mix-bash-result","timestamp":"2026-01-01T00:00:02Z","kind":"message","role":"toolResult","content":[{"id":"mix-bash-result-text","ordinal":0,"type":"text","text":"ok"}],"toolCallId":"mix-bash","toolName":"bash","isError":false}
-        ]
-        """#.utf8)
-    static let inlineGroupTitles = [
-        "Home dashboard after the fix", "Usage sheet with rounded rows",
-        "Settings: This iPhone switch", "Worker list scrolled to the end",
-    ]
-
-    static func inlineGroupCall() -> [String: Any] {
-        let calls: [[String: Any]] = inlineGroupTitles.indices.map { index in
-            ["id": "inline-\(index)-content", "ordinal": index, "type": "toolCall", "toolCallId": "inline-\(index)",
-             "name": "display", "arguments": ["presentation": ["surface": "inline"]],
-             "groupId": "inline-group", "groupIndex": index, "groupCount": inlineGroupTitles.count, "groupFinalized": true]
-        }
-        return ["id": "inline-request", "parentId": NSNull(), "presentationId": "inline-request",
-                "timestamp": "2026-01-01T00:00:05Z", "kind": "message", "role": "assistant", "content": calls]
-    }
-
-    static func inlineGroupResults() -> [[String: Any]] {
-        inlineGroupTitles.enumerated().map { index, title in
-            ["id": "inline-\(index)-result", "parentId": "inline-request", "presentationId": "inline-\(index)-result",
-             "timestamp": "2026-01-01T00:00:06Z", "kind": "message", "role": "toolResult",
-             "content": [["id": "inline-\(index)-result-text", "ordinal": 0, "type": "text", "text": "Displayed \(title)."]],
-             "toolCallId": "inline-\(index)", "toolName": "display", "isError": false,
-             "display": ["schema": "tron.display.v1", "displayId": "display-inline-\(index)", "revision": 1, "title": title,
-                         "altText": "Inline \(index + 1)", "kind": "image",
-                         "presentation": ["requestedSurface": "inline", "inlineTapAction": "sheet"],
-                         "eligibleSurfaces": ["sheet", "inline", "floating"], "fallbackText": title,
-                         "artifact": ["id": "6ab02a1a-fd63-4196-a2e1-5fe9ebd6bc6\(index)", "name": "inline-\(index).png",
-                                      "mimeType": "image/png", "size": 1024, "kind": "image"]]]
-        }
-    }
-
-    private static func items(_ objects: [[String: Any]]) -> [TranscriptItem] {
-        try! JSONDecoder.gateway.decode([TranscriptItem].self, from: JSONSerialization.data(withJSONObject: objects))
-    }
-
-    @State private var model: AppModel
-    @State private var ready = false
-    @State private var error: String?
-    private let profile: GatewayProfile
-    private let snapshot: SessionSnapshot
-    private let socket: HostedChatDisplaySocket
-    private let probe = ChatHostedProbe()
-    private static var inlineGroupLive: Bool { HostedLaunch.arguments.contains("-chat-display-inline-group-live") }
-    private static var inlineGroup: Bool {
-        inlineGroupLive || HostedLaunch.arguments.contains("-chat-display-inline-group")
-    }
-
-    #if DEBUG
-    private static var htmlProbeControl: HostedDisplayHTMLProbeControl? {
-        HostedDisplayDocumentThemeFixture.scriptProbeControl ? HostedDisplayHTMLProbeControl() : nil
-    }
-    #else
-    private static var htmlProbeControl: EmptyView? { nil }
-    #endif
-
-    init() {
-        let defaults = UserDefaults(suiteName: "chat-display-fixture")!
-        defaults.removePersistentDomain(forName: "chat-display-fixture")
-        profile = GatewayProfile(id: "display-fixture", label: "Fixture", host: "gateway.test", port: 9847,
-            machineId: "fixture-machine", deviceId: "fixture-device")
-        defaults.set(try! JSONEncoder.gateway.encode(
-            GatewayProfileDocument(profiles: [profile], selectedProfileID: profile.id)
-        ), forKey: "gatewayProfiles.v2")
-        let socket = HostedChatDisplaySocket()
-        self.socket = socket
-        let image = UIGraphicsImageRenderer(size: CGSize(width: 160, height: 160)).image { context in
-            UIColor.red.setFill(); context.fill(CGRect(x: 0, y: 0, width: 160, height: 80))
-            UIColor.blue.setFill(); context.fill(CGRect(x: 0, y: 80, width: 160, height: 80))
-        }.pngData()!
-        _model = State(initialValue: AppModel(
-            client: GatewayClient(socketFactory: GatewaySocketFactory { _ in socket }),
-            profiles: GatewayProfileStore(defaults: defaults),
-            cache: SnapshotCache(root: FileManager.default.temporaryDirectory.appending(path: "chat-display-fixture")),
-            chatMediaFetch: { identity in
-                HostedDisplayDocumentThemeFixture.enabled && identity.blobID != HostedDisplayDocumentThemeFixture.imageID ? HostedDisplayDocumentThemeFixture.payload
-                    : ChatMediaPayload(data: image, mimeType: "image/png")
-            }
-        ))
-        var snapshot = SessionSnapshot(
-            sessionId: "display-fixture", runtimeGeneration: "fixture-runtime", revision: 1, eventSequence: 1,
-            phase: .idle, name: "Display fixture", cwd: "/workspace", parentSessionId: nil, model: nil,
-            thinkingLevel: "medium", availableThinkingLevels: [], contextUsage: nil,
-            stats: SessionStats(userMessages: 0, assistantMessages: 0, toolCalls: 0, toolResults: 0, totalMessages: 0,
-                               tokens: .init(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0), latestCacheHitRate: nil, cost: 0),
-            queueRevision: 0, queuedItems: [], automaticCompactionEnabled: true, transcript: [], transcriptStart: nil,
-            transcriptTotal: nil, streaming: nil, leafEntryId: nil, operation: nil, retry: nil, toolExecutions: [],
-            extensionPresentation: ExtensionPresentationState(
-                version: 3, hostEpoch: "fixture-host", revision: 1, capabilities: [], diagnostics: [],
-                semanticState: .init(statuses: [:], working: .init(message: nil, visible: false), hiddenThinkingLabel: nil,
-                                     widgets: [], title: nil, toolsExpanded: false, editorRevision: 0, editorText: ""),
-                surfaces: [], pendingInteractions: []
-            ), diagnostics: []
-        )
-
-        let history = (0..<30).map { index in
-            ["id": "history-\(index)", "presentationId": "history-\(index)", "timestamp": "2026-01-01T00:00:00Z",
-             "kind": "message", "role": "assistant", "content": [["id": "text-\(index)", "ordinal": 0,
-             "type": "text", "text": index == 0 ? "Oldest loaded history" : "History row \(index). A bounded fixture paragraph for the reader."]]] as [String: Any]
-        }
-        snapshot.transcript = try! JSONDecoder.gateway.decode([TranscriptItem].self, from: JSONSerialization.data(withJSONObject: history))
-        if HostedDisplayDocumentThemeFixture.enabled {
-            snapshot.transcript = HostedDisplayDocumentThemeFixture.transcript
-        } else if Self.inlineGroup {
-            if !Self.inlineGroupLive { snapshot.transcript += Self.items([Self.inlineGroupCall()] + Self.inlineGroupResults()) }
-        } else {
-            let fixtureTranscript = HostedLaunch.arguments.contains("-chat-display-grouped") ? Self.groupedDisplayTranscriptData
-                : HostedLaunch.arguments.contains("-chat-display-segment-continuation") ? Self.segmentContinuationTranscriptData : Self.imageTranscriptData
-            snapshot.transcript += try! JSONDecoder.gateway.decode([TranscriptItem].self, from: fixtureTranscript)
-        }
-        snapshot.transcriptStart = 0
-        snapshot.transcriptTotal = snapshot.transcript.count
-        self.snapshot = snapshot
-    }
-
-    var body: some View {
-        NavigationStack {
-            if HostedLaunch.arguments.contains("-display-document-updates") {
-                HostedDisplayDocumentThemeChanges()
-            } else if let control = Self.htmlProbeControl {
-                control
-            } else if ready {
-                ChatView(sessionID: snapshot.sessionId,
-                         isHomeRoute: HostedDisplayDocumentThemeFixture.enabled && HostedDisplayDocumentThemeFixture.home,
-                         hostedProbe: probe)
-            } else if let error { Text(error) }
-        }
-        .environment(model)
-        .preferredColorScheme(HostedLaunch.arguments.contains("-polish-light") ? .light : .dark)
-        .tronPresentation()
-        .task {
-            do {
-                try await model.connectHostedGateway(profile: profile, token: "fixture-token")
-                model.invalidateHostedPendingPresentation()
-                model.installHostedSubscribedSnapshot(snapshot)
-                probe.fixtureOpenPresentation = {
-                    guard let target = model.presentationTarget(for: snapshot.sessionId) else { throw CancellationError() }
-                    return target.generation
-                }
-                ready = true
-                if Self.inlineGroupLive { try await deliverInlineGroupLive() }
-            } catch { self.error = String(describing: error) }
-        }
-    }
-
-    private func deliverInlineGroupLive() async throws {
-        var live = snapshot
-        for appended in [[Self.inlineGroupCall()], Self.inlineGroupResults()] {
-            try await Task.sleep(for: .seconds(1))
-            live.transcript += Self.items(appended)
-            live.transcriptTotal = live.transcript.count
-            live.revision += 1
-            live.eventSequence += 1
-            await socket.deliver(try JSONEncoder.gateway.encode(JSONValue.object([
-                "type": .string("event"), "topic": .string("session.snapshot"), "sessionId": .string(live.sessionId),
-                "payload": try JSONValue.encode(live)])))
-        }
-    }
-}
-
-@MainActor
 final class HostedHomeFixtureRelease {
     static let taskList = HostedHomeFixtureRelease(notification: "com.tron.mobile.fixture.home.release-task-list")
     static let newWorker = HostedHomeFixtureRelease(notification: "com.tron.mobile.fixture.home.release-worker")
@@ -1298,31 +1116,22 @@ private actor HostedHomeShellSocket: GatewaySocketConnection {
     private func deliver(_ data: Data) { if receivers.isEmpty { inbound.append(data) } else { receivers.removeFirst().resume(returning: data) } }
 }
 
-private actor HostedChatDisplaySocket: GatewaySocketConnection {
-    private var hello = true
-    private var receiver: CheckedContinuation<Data, Error>?
-    private var inbound: [Data] = []
-    private var closed = false
-    func deliver(_ data: Data) {
-        guard !closed else { return }
-        if let receiver { self.receiver = nil; receiver.resume(returning: data) } else { inbound.append(data) }
-    }
-    func resume() async { }
-    func send(_ data: Data) async throws { }
-    func ping() async throws { }
-    func receive() async throws -> Data {
-        guard !closed else { throw CancellationError() }
-        if hello {
-            hello = false
-            return Data(#"{"type":"hello","gatewayVersion":"fixture","piVersion":"fixture","protocolVersion":\#(TronGatewayProtocolContract.protocolVersion),"minProtocolVersion":\#(TronGatewayProtocolContract.minimumProtocolVersion),"machineId":"fixture-machine","machineName":"Fixture","gatewayChannel":"stable","capabilities":["sessions.v1"]}"#.utf8)
-        }
-        if !inbound.isEmpty { return inbound.removeFirst() }
-        return try await withCheckedThrowingContinuation { receiver = $0 }
-    }
-    func close() async {
-        closed = true
-        receiver?.resume(throwing: CancellationError())
-        receiver = nil
+enum DarwinTrigger {
+    private final class Box { let action: () -> Void; init(_ action: @escaping () -> Void) { self.action = action } }
+
+    static func observe(_ name: String, action: @escaping @MainActor () -> Void) {
+        let box = Unmanaged.passRetained(Box { DispatchQueue.main.async { MainActor.assumeIsolated(action) } })
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            box.toOpaque(),
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                Unmanaged<Box>.fromOpaque(observer).takeUnretainedValue().action()
+            },
+            name as CFString,
+            nil,
+            .deliverImmediately
+        )
     }
 }
 
