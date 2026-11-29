@@ -39,7 +39,9 @@ and let iPhone events (a Shortcuts automation running **Tell Tron**) reach Home.
   unreadable file then fails that admission loudly. Pi writes a new chapter's file only once it
   holds a conversation message, so while the file that would prove a handed-out event's delivery
   does not exist yet, that event is not handed out again (the wake path appends without a branch
-  check); it is released only when that file is readable and lacks it, also after Home moves to another chapter. A wake that could deliver nothing while events
+  check); it is released only when that file is readable and lacks it. Once Home has moved to another chapter,
+  no write can reach the old one, so a missing old-chapter file (ENOENT) releases its events too; an
+  unresolvable or unreadable file keeps them held. A wake that could deliver nothing while events
   are owed (no room in the Home envelope) is not repeated for 60 s, like the automation inbox; the
   timer then ends the cooldown and requests one wake. If that wake still delivers nothing, no timer
   re-arms: wakes resume after a change (a new event or a user admission), and the next user turn

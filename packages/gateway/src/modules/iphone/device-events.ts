@@ -47,7 +47,7 @@ export class DeviceEventInbox implements InputTriggerInbox {
 
   async admit(route: InputTriggerRoute, _operationId: string, delivery: InputDelivery,
     append: (message: InputMessage) => Promise<void>, prepare: () => Promise<InputEnvelope>): Promise<InputTrigger | undefined> {
-    await this.dropDelivered(true);
+    await this.dropDelivered(route.sessionId);
     if (delivery === "user") this.changed();
     const envelope = await prepare();
     let { tokens, bytes, entries } = envelope;
@@ -74,7 +74,7 @@ export class DeviceEventInbox implements InputTriggerInbox {
   async release(): Promise<void> {}
 
   async committed(): Promise<void> {
-    await this.dropDelivered(false);
+    await this.dropDelivered(undefined);
   }
 
   private changed(): void {
@@ -93,7 +93,8 @@ export class DeviceEventInbox implements InputTriggerInbox {
     this.cooldown.unref();
   }
 
-  private async dropDelivered(releaseAbsent: boolean): Promise<void> {
+  private async dropDelivered(current: string | undefined): Promise<void> {
+    const releaseAbsent = current !== undefined;
     for (const sessionId of new Set(this.handedOut.values())) {
       const path = await this.sessionFile(sessionId);
       if (!path) continue;
@@ -103,7 +104,11 @@ export class DeviceEventInbox implements InputTriggerInbox {
           const eventId = (entry.raw.details as { eventId?: unknown } | undefined)?.eventId;
           if (entry.type === "custom_message" && typeof eventId === "string") delivered.add(eventId);
         } });
-      } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; throw error; }
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+        if (releaseAbsent && sessionId !== current) for (const [eventId, owner] of this.handedOut) if (owner === sessionId) this.handedOut.delete(eventId);
+        continue;
+      }
       this.held = this.held.filter(message => !delivered.has(message.details.eventId));
       for (const [eventId, owner] of this.handedOut) if (owner === sessionId && (releaseAbsent || delivered.has(eventId))) this.handedOut.delete(eventId);
     }
