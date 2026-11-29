@@ -9,11 +9,15 @@ import { decodeDeviceEvent } from "../../protocol/types.js";
 
 
 const MAXIMUM_PENDING = 50;
+export const DEVICE_EVENT_WAKE_COOLDOWN_MS = 60_000;
 const MAXIMUM_EVENT_BYTES = 256;
 const MAXIMUM_PAYLOAD_BYTES = 4 * 1024;
 
 export class DeviceEventInbox implements InputTriggerInbox {
   private held: InputMessage[] = [];
+  private readonly handedOut = new Set<string>();
+  private wakeAfter = 0;
+  private cooldown: NodeJS.Timeout | undefined;
 
   constructor(private readonly route: () => InputTriggerRoute | undefined, private readonly wake: () => void,
     private readonly sessionFile: (sessionId: string) => Promise<string | undefined>) {}
@@ -35,13 +39,14 @@ export class DeviceEventInbox implements InputTriggerInbox {
     return { accepted: true, eventId: id };
   }
 
-  pending(route: InputTriggerRoute): boolean {
-    return route.enabled && this.held.length > 0;
+  pending(route: InputTriggerRoute, delivery: InputDelivery): boolean {
+    return route.enabled && this.held.length > 0 && (delivery === "user" || Date.now() >= this.wakeAfter);
   }
 
   async admit(route: InputTriggerRoute, _operationId: string, delivery: InputDelivery,
     append: (message: InputMessage) => Promise<void>, prepare: () => Promise<InputEnvelope>): Promise<InputTrigger | undefined> {
     await this.dropDelivered(route.sessionId);
+    this.handedOut.clear();
     const envelope = await prepare();
     let { tokens, bytes, entries } = envelope;
     const selected: InputMessage[] = [];
@@ -53,8 +58,11 @@ export class DeviceEventInbox implements InputTriggerInbox {
       selected.push(message);
     }
     const trigger = delivery === "wake" ? selected.pop() : undefined;
+    if (delivery === "wake" && !trigger) this.coolDown();
+    if (trigger) this.handedOut.add(trigger.details.eventId);
     for (const message of selected) {
       envelope.signal.throwIfAborted();
+      this.handedOut.add(message.details.eventId);
       await append(message);
     }
     return trigger ? { message: trigger } : undefined;
@@ -66,8 +74,15 @@ export class DeviceEventInbox implements InputTriggerInbox {
     await this.dropDelivered(sessionId);
   }
 
+  private coolDown(): void {
+    this.wakeAfter = Date.now() + DEVICE_EVENT_WAKE_COOLDOWN_MS;
+    clearTimeout(this.cooldown);
+    this.cooldown = setTimeout(() => { if (this.held.length > 0) this.wake(); }, DEVICE_EVENT_WAKE_COOLDOWN_MS);
+    this.cooldown.unref();
+  }
+
   private async dropDelivered(sessionId: string): Promise<void> {
-    if (this.held.length === 0) return;
+    if (!this.held.some(message => this.handedOut.has(message.details.eventId))) return;
     const path = await this.sessionFile(sessionId);
     if (!path) return;
     const delivered = new Set<string>();
@@ -78,5 +93,6 @@ export class DeviceEventInbox implements InputTriggerInbox {
       } });
     } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error; }
     this.held = this.held.filter(message => !delivered.has(message.details.eventId));
+    for (const eventId of delivered) this.handedOut.delete(eventId);
   }
 }
