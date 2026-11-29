@@ -177,6 +177,41 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testCoveredSheetsShareTheFrontSheetsFootprintSoLayersAreUniform() async throws {
+        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
+            try await app.activate("Open Settings")
+            try await app.until("Settings opens") { sheetChain(app).count == 1 }
+            try await app.waitForTopSheetToSettle()
+            let parent = sheetChain(app)[0]
+            @MainActor func card(_ controller: UIViewController) -> CGRect {
+                let view = controller.view.superview!
+                let layer = view.layer.presentation() ?? view.layer
+                return layer.convert(layer.bounds, to: nil)
+            }
+            let own = card(parent)
+            _ = try await revealed(app, "settings-link-Connections")
+            try await app.activate("settings-link-Connections")
+            try await app.until("Connections over Settings") { sheetChain(app).count == 2 }
+            try await app.waitForTopSheetToSettle()
+            for _ in 0..<30 { await MountedFixture.nextFrame() }
+            let front = card(sheetChain(app)[1])
+            let covered = card(parent)
+            let log = "own \(own) covered \(covered) front \(front)"
+            XCTAssertLessThan(front.minY, own.minY - 12, "the sheet over it is taller than the covered sheet: \(log)")
+            XCTAssertEqual(covered.minX, front.minX, accuracy: 0.5, "the covered card spans the front sheet's footprint: \(log)")
+            XCTAssertEqual(covered.width, front.width, accuracy: 0.5, "the covered card spans the front sheet's footprint: \(log)")
+            XCTAssertEqual(covered.maxY, front.maxY, accuracy: 0.5, "the covered card grows down to the front sheet's bottom: \(log)")
+            XCTAssertEqual(covered.minY, front.minY - 12, accuracy: 0.5, "the covered card keeps its 12 pt band above the front sheet: \(log)")
+            try await app.activate("Done")
+            try await app.until("Connections closes") { sheetChain(app).count == 1 }
+            try await app.waitForTopSheetToSettle()
+            for _ in 0..<30 { await MountedFixture.nextFrame() }
+            let back = card(parent)
+            XCTAssertEqual(back.minY, own.minY, accuracy: 0.5, "the uncovered card shrinks back to its own height: \(back) vs \(own)")
+            XCTAssertEqual(back.width, own.width, accuracy: 0.5, "the uncovered card returns to its own width: \(back) vs \(own)")
+        }
+    }
+
     func testDeepStackIsACompactDeck() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
             try await app.activate("Open Settings")
