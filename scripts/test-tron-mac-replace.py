@@ -598,7 +598,7 @@ server.on("connection", (ws, request) => {
 
 
 def rpc_journey():
-    """Real Node child/stdout pipe and protocol-10 socket, never the live install."""
+    """Real Node child/stdout pipe and protocol-11 socket, never the live install."""
     evidence, started, passed = [], time.time(), False
     report = REPO / 'test-results/mac-replace-rpc-e2e.json'
     try:
