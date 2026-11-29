@@ -1,0 +1,89 @@
+import { createHash } from "node:crypto";
+import { Type } from "../../kernel/pi/ai.js";
+import type { ExtensionFactory } from "../../kernel/pi/coding-agent.js";
+import { nativeChangeConfirmer, type NativeChangeRequest } from "../../kernel/host/native-change.js";
+import type { ChangeReview } from "../../protocol/types.js";
+import type { PhoneAnswer, PhoneBus } from "./phone-bus.js";
+import { listMacShortcuts, runMacShortcut } from "./mac-shortcuts.js";
+
+const NAMESPACE = {
+  name: "iphone",
+  description: "Run Mohsin's Apple Shortcuts on his iPhone (while Tron is open there) or on this Mac, and get their output back.",
+  instructions: [
+    "Shortcuts sync through iCloud, so the Mac library and the iPhone library are the same. Prefer device \"mac\" unless the shortcut acts on the phone itself (its timer, its dark mode, its location, its apps).",
+    "An iPhone run needs the Tron app open on the iPhone; otherwise the call returns \"unavailable\" at once. Shortcuts briefly comes to the front on the iPhone while it runs.",
+    "Each shortcut name runs only after Mohsin approves it once per session on a native card.",
+    "An \"unknown\" outcome means the effect is not verified. Never retry it automatically; ask or observe first.",
+  ].join("\n"),
+};
+
+const device = Type.Union([Type.Literal("iphone"), Type.Literal("mac")], { description: "Where the shortcut runs." });
+
+function answerText(answer: PhoneAnswer): string {
+  const body = answer.outcome === "ok" ? answer.text ?? "The shortcut finished with no output."
+    : answer.outcome === "unavailable" ? "unavailable: no iPhone with the Tron app open is connected. Ask Mohsin to open Tron on his iPhone, or run it on the Mac."
+    : answer.outcome === "unknown" ? `unknown: ${answer.text ?? "the outcome was not reported"} Do not retry automatically.`
+    : `${answer.outcome}: ${answer.text ?? "no detail"}`;
+  return JSON.stringify({ outcome: answer.outcome, output: answer.outcome === "ok" ? answer.text ?? "no output" : undefined, text: body });
+}
+
+function runReview(input: { sessionId: string; toolCallId: string; device: string; name: string; input?: string }): ChangeReview {
+  return {
+    digest: createHash("sha256").update(JSON.stringify(["shortcut-run", input.sessionId, input.toolCallId, input.device, input.name, input.input ?? null])).digest("hex"),
+    title: "Run a shortcut",
+    requiresTap: true,
+    items: [{
+      label: input.device === "iphone" ? "Shortcut on iPhone" : "Shortcut on Mac",
+      before: "Not run in this session",
+      after: "Runs now, and again in this session without asking",
+      exact: input.name,
+      ...(input.input === undefined ? {} : { detail: `Input: ${input.input.slice(0, 500)}` }),
+    }],
+  };
+}
+
+export function createIphoneExtension(input: { sessionId: () => string; bus: PhoneBus; requestChange: NativeChangeRequest; deferred: boolean }): ExtensionFactory {
+  return (pi) => {
+    const approved = new Set<string>();
+    const exposure = input.deferred ? "deferred" as const : "codemode" as const;
+    pi.registerTool({
+      name: "iphone_shortcuts_list", label: "List shortcuts", exposure, namespace: NAMESPACE,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+      description: "List the names of Mohsin's Apple Shortcuts. On the iPhone this runs his \"Tron · List Shortcuts\" helper.",
+      parameters: Type.Object({ device }, { additionalProperties: false }),
+      execute: async (_id, params, signal) => {
+        const answer = params.device === "mac" ? await listMacShortcuts() : await input.bus.invoke("shortcut.list", {}, 30_000, signal);
+        return { content: [{ type: "text" as const, text: answerText(answer) }], details: { outcome: answer.outcome } };
+      },
+    });
+    pi.registerTool({
+      name: "iphone_shortcut_run", label: "Run shortcut", exposure, namespace: NAMESPACE,
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true, idempotentHint: false },
+      description: "Run one of Mohsin's Apple Shortcuts by exact name, with optional text input, and return its text output or an honest \"no output\".",
+      parameters: Type.Object({
+        name: Type.String({ minLength: 1, maxLength: 256 }),
+        device,
+        input: Type.Optional(Type.String({ maxLength: 16_384 })),
+        timeoutSeconds: Type.Optional(Type.Integer({ minimum: 1, maximum: 120, description: "Default 60." })),
+      }, { additionalProperties: false }),
+      executionMode: "sequential",
+      execute: async (toolCallId, params, signal, _onUpdate, context) => {
+        const reply = (answer: PhoneAnswer) => ({ content: [{ type: "text" as const, text: answerText(answer) }], details: { outcome: answer.outcome } });
+        if (params.device === "iphone" && !input.bus.hosts("shortcut.run")) return reply({ outcome: "unavailable" });
+        const key = `${params.device}\0${params.name}`;
+        if (!approved.has(key)) {
+          const confirm = nativeChangeConfirmer(context, input.requestChange, signal);
+          if (!confirm) return reply({ outcome: "refused", text: "A paired native approval card is required; nothing ran." });
+          const review = runReview({ sessionId: input.sessionId(), toolCallId, device: params.device, name: params.name, ...(params.input === undefined ? {} : { input: params.input }) });
+          if (!await confirm(review, async () => true)) return reply({ outcome: "refused", text: "Mohsin did not approve this shortcut; nothing ran." });
+          approved.add(key);
+        }
+        const timeoutMs = (params.timeoutSeconds ?? 60) * 1000;
+        const answer = params.device === "mac"
+          ? await runMacShortcut(params.name, params.input, timeoutMs)
+          : await input.bus.invoke("shortcut.run", { name: params.name, ...(params.input === undefined ? {} : { input: params.input }) }, timeoutMs, signal);
+        return reply(answer);
+      },
+    });
+  };
+}

@@ -53,6 +53,7 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     expect(manifest.ok, "a Mac-local connection is not a phone").toBe(false);
     await ok(phone, "device.manifest", { commandId: "manifest-phone-1", appBuild: "1", capabilities: ["shortcut.list", "shortcut.run"] });
     const { sessionId } = await ok(mac, "session.create", { commandId: "iphone-session", cwd: gateway.cwd });
+    await open(mac, sessionId);
     await open(phone, sessionId);
 
     gateway.provider.script(script(run({ name: "Toggle Dark Mode", device: "iphone" }), "run-1", "First run handled."));
@@ -92,7 +93,7 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
   });
 
   it("fails fast without a connected iPhone and runs Mac shortcuts through the shortcuts command", async () => {
-    const { gateway, mac } = await started();
+    const { gateway } = await started();
     const bin = join(gateway.root, "bin");
     await mkdir(bin, { recursive: true });
     await writeFile(join(bin, "shortcuts"), [
@@ -103,7 +104,7 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     ].join("\n"));
     await chmod(join(bin, "shortcuts"), 0o755);
     await gateway.restart({ environment: { PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` } });
-    mac = await gateway.connect();
+    const mac = await gateway.connect();
     const { sessionId } = await ok(mac, "session.create", { commandId: "mac-session", cwd: gateway.cwd });
     await open(mac, sessionId);
     const startedAt = Date.now();

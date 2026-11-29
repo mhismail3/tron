@@ -26,6 +26,7 @@ import type { RuntimeRegistry } from "../kernel/session/runtime-registry.js";
 import type { ConnectionOwner } from "../integrations/connection-owner.js";
 import type { ScheduleToolOperations } from "../automations/tron-schedule-extension.js";
 import type { SessionSearchService } from "../sessions/session-search-service.js";
+import { createIphoneModule, type IphoneOwners } from "../modules/iphone/module.js";
 import { sessionImportModule } from "../modules/session-import/session-import-module.js";
 
 export interface ModuleOwners extends RecentModelSignals {
@@ -37,6 +38,7 @@ export interface ModuleOwners extends RecentModelSignals {
   scheduleToolOperations?: ScheduleToolOperations | undefined;
   sessionSearch?: SessionSearchService | undefined;
   maxUploadBytes: number;
+  iphone?: IphoneOwners | undefined;
 }
 
 export function gatewayModules(owners: () => ModuleOwners, projectOptions?: ConstructorParameters<typeof ProjectLifecycle>[2]) {
@@ -70,6 +72,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     createComputerModule(gate),
     createScheduleModule(() => owners().scheduleToolOperations),
     createNotifyModule(() => ({ notifications: owners().home.notifications, machineId: owners().home.machineId })),
+    createIphoneModule(() => owners().iphone ?? { bus: undefined, events: undefined }),
     home.home,
     home.research,
   ] };

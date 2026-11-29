@@ -4,7 +4,7 @@ import type { RequestPolicy } from "./request-policy.js";
 import type { ExtensionToolOrigin } from "../../protocol/types.js";
 
 export type InputDelivery = "user" | "wake";
-type InputTriggerSource = "automation";
+type InputTriggerSource = "automation" | "device";
 export interface InputTriggerAttribution {
   kind: InputTriggerSource; sourceId: string; eventId: string; title: string;
 }

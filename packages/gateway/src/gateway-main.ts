@@ -29,6 +29,8 @@ import { MacKeychainCredentialOwner, McpAdminService } from "./admin/mcp-admin-s
 import { GlobalProviderResources } from "./admin/global-provider-resources.js";
 import { RuntimeRegistry } from "./kernel/session/runtime-registry.js";
 import { startGatewayModules } from "./main/modules.js";
+import { PhoneBus } from "./modules/iphone/phone-bus.js";
+import { DeviceEventInbox } from "./modules/iphone/device-events.js";
 import { GatewayWorkRegistry } from "./kernel/run/gateway-work-registry.js";
 import { DRAIN_WAIT_LOG_INTERVAL_MS, logDrainBlockers, logUnresolvedDrainOwners, RestartDrainProgress, waitForStopDrain } from "./sessions/restart-drain.js";
 import { acquireAgentRuntimeLock } from "./sessions/agent-runtime-lock.js";
@@ -250,8 +252,10 @@ const modelQueue = new ModelQueueOwner({
 });
 await modelQueue.initialize();
 let automationHomeTrigger: AutomationHomeTrigger | undefined;
+const iphone = { bus: new PhoneBus((clientId, topic, payload) => transport?.emitToClient(clientId, topic, payload) ?? false),
+  events: new DeviceEventInbox(() => home().triggerRoute(), () => home().notifyTrigger()) };
 const homeComposition: HomeComposition = {
-  triggerSources: () => automationHomeTrigger ? [automationHomeTrigger] : [],
+  triggerSources: () => automationHomeTrigger ? [automationHomeTrigger, iphone.events] : [iphone.events],
   modelQueue, modelRuntime,
   settings: () => settingsChanges === undefined ? undefined : { model: settingsModel, changes: settingsChanges },
   knowledge: () => knowledge,
@@ -316,7 +320,7 @@ const homeComposition: HomeComposition = {
 };
 const { modules, home, projects } = await startGatewayModules({ tronHome: config.tronHome, log: logger },
   () => ({ registry: sessions, home: homeComposition, openAIModelEligibility, connections, scheduleToolOperations, sessionSearch, maxUploadBytes: config.maxUploadBytes,
-    display,
+    display, iphone,
     recentModelsChanged: () => transport?.broadcast("models.recentChanged", {}), persistenceDiagnostic }));
 const globalProviderResources = await GlobalProviderResources.create({
   cwd: homedir(),
