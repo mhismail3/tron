@@ -287,8 +287,6 @@ final class ChatMediaLoader {
     private var previewGeneration: UInt64 = 0
     #if HOSTED_TEST
     private var hostedThumbnailFlightWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
-    private var hostedPreviewAdmissionCount = 0
-    private var hostedPreviewAdmissionWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
     var hostedBeforePreviewCancellationCleanup: (@MainActor () async -> Void)?
     var hostedAfterPreviewCancellationCleanup: (@MainActor () async -> Void)?
     private var hostedPreviewLeaseWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
@@ -703,12 +701,6 @@ final class ChatMediaLoader {
                 previewFlight = flight
             }
             hostedNotifyMediaCounts()
-            #if HOSTED_TEST
-            hostedPreviewAdmissionCount += 1
-            let ready = hostedPreviewAdmissionWaiters.filter { hostedPreviewAdmissionCount >= $0.0 }
-            hostedPreviewAdmissionWaiters.removeAll { hostedPreviewAdmissionCount >= $0.0 }
-            ready.forEach { $0.1.resume() }
-            #endif
             defer { releasePreviewRequest(flightToken: flight.token, requestToken: requestToken) }
             guard !cancellation.isCancelled else { throw CancellationError() }
             let value = try await flight.task.value
@@ -841,14 +833,6 @@ final class ChatMediaLoader {
                         maximumBytes: ChatMediaPolicy.maximumDecodedThumbnailBytes)
     }
 
-    #if HOSTED_TEST
-
-    func hostedWaitForPreviewAdmissionCount(_ count: Int) async {
-        if hostedPreviewAdmissionCount >= count { return }
-        await withCheckedContinuation { hostedPreviewAdmissionWaiters.append((count, $0)) }
-    }
-
-    #endif
 
     private func hostedNotifyMediaCounts() {
         #if HOSTED_TEST

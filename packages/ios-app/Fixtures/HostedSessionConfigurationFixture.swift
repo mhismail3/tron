@@ -434,4 +434,10 @@ private struct HostedReceiptGateWindowInstaller: UIViewRepresentable {
         coordinator.window = nil
     }
 }
+
+func fixtureSettingsChangeResult(key: String, revision: Int? = nil) -> JSONValue {
+    var change: [String: JSONValue] = ["changeId": .string("fixture-change"), "key": .string(key), "status": .string("applied"), "tier": .string("quiet")]
+    if let revision { change["revision"] = .number(Double(revision)) }
+    return .object(["status": .string("applied"), "changes": .array([.object(change)])])
+}
 #endif
