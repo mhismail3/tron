@@ -396,5 +396,37 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("releases an event handed out to a chapter Home has left whose file was never written, and sends it once", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-device-events-"));
+    try {
+      const oldFile = join(root, "never-written.jsonl"), newFile = join(root, "new.jsonl");
+      await writeFile(newFile, `${JSON.stringify({ type: "session", id: "new-chapter", version: 3, timestamp: "2026-11-29T00:00:00.000Z", cwd: root })}\n`);
+      const oldRoute = { homeId: "home", routeGeneration: 1, sessionId: "old-chapter", enabled: true };
+      const newRoute = { homeId: "home", routeGeneration: 1, sessionId: "new-chapter", enabled: true };
+      const inbox = new DeviceEventInbox(() => oldRoute, () => {}, async (id) => id === "old-chapter" ? oldFile : id === "new-chapter" ? newFile : undefined);
+      inbox.accept({ commandId: "event-abandoned", event: "Abandoned", payload: "handed to a chapter that never got a conversation" });
+      const room = async () => ({ signal: new AbortController().signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 });
+      expect(await inbox.admit(oldRoute, "wake-old", "wake", async () => {}, room)).toBeDefined();
+      await inbox.committed();
+      const sent: string[] = [];
+      const deliver = async (message: InputMessage) => {
+        sent.push(String(message.content));
+        await appendFile(newFile, `${JSON.stringify({ type: "custom_message", id: "new-1", parentId: null, timestamp: "2026-11-29T00:00:01.000Z",
+          customType: message.customType, content: message.content, details: message.details, display: true })}\n`);
+      };
+      await inbox.admit(oldRoute, "user-old", "user", async (message) => { sent.push(String(message.content)); }, room);
+      expect(sent, "while Home is still on that chapter, its missing file keeps the event held").toEqual([]);
+      await inbox.admit(newRoute, "user-new-1", "user", deliver, room);
+      await inbox.committed();
+      expect(sent, "after Home left that chapter, its missing file releases the event, sent once").toHaveLength(1);
+      expect(sent[0]).toContain("never got a conversation");
+      expect(inbox.pending(newRoute, "user")).toBe(false);
+      await inbox.admit(newRoute, "user-new-2", "user", deliver, room);
+      expect(sent).toHaveLength(1);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
