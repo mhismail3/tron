@@ -53,7 +53,7 @@ against `config/ci-toolchain.env` (`scripts/install-ci-tools.sh node`). It uses
 the primary checkout's `.ci-tools`, so one install serves every linked worktree.
 It refuses a signed Gateway payload or app-bundle runtime, which Tron agent shells have first on `PATH` but which cannot load
 unsigned native add-ons and has no `npx`. Packaging, `scripts/tron dev`,
-`scripts/tron ci|chat|diagnose`, the iOS Gateway E2E harness, the profiler and verify all use it.
+`scripts/tron chat|diagnose`, the iOS Gateway E2E harness, the profiler and verify all use it.
 `scripts/tron` sets `PYTHONDONTWRITEBYTECODE=1` so native npm builds never write
 `__pycache__` into the pinned npm tree, which the digest in
 `config/ci-toolchain.env` rejects (#638).

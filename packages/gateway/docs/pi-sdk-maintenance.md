@@ -72,7 +72,7 @@ workers and cache-warm requests, so no request sends a `thread` or the threads b
 release when Anthropic raises its floor. Every Pi bump runs `scripts/tron provider-smoke`
 ([tool](../../../tools/claude-provider-smoke/README.md)): it reports Fable 5.2 and the Claude Code
 versions Pi and Tron send, fails when Pi lists a model Tron's version cannot serve, and runs the
-wiring tests (`home-anthropic-oauth-wire`, `provider-usage`). A live run of a few real requests
+wiring test (`provider-usage`). A live run of a few real requests
 names the new floor when Anthropic refuses the version.
 
 ## Tron-patched `pi-coding-agent`
@@ -160,8 +160,7 @@ its SDK reproduction script (retain the shared builder while the native browser 
 Whole-prompt `before_agent_start` handlers see the prompt body without extension sections.
 The final assembler appends the run's sections once, including `mcp_servers` and
 the subagents section, even when a handler replaces the body. Forced provider projections
-use that same assembler. `agent-instructions.integration.test.ts` proves preservation and
-input-wording stability through the real slot. The pinned browser package already registers
+use that same assembler. The pinned browser package already registers
 its guidance as an unconditional `agent_browser` section; the old installed package's
 prompt-keyword handler is not part of that pin.
 

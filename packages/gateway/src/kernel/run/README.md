@@ -151,7 +151,7 @@ actual K3 host; native frames do not select product modules or keep another list
   are unchanged; this policy does not enable cache warming. For Anthropic the pipeline moves the system
   cache mark to the end of the sections every project of a role shares (core through user-scope
   skills) by splitting the marked system block there, so another project's first request
-  reads that prefix; the mark count is unchanged. `shared-prefix.integration.test.ts` proves it.
+  reads that prefix; the mark count is unchanged.
 - `turn-frame.ts`: the one `<turn-frame>` per agent-turn request (none while Pi compacts or summarizes a
   branch), appended as a request-only user block after the newest user input or tool results and never
   written to JSONL: the Gateway host's local date and timezone, model and thinking, activation (`user`,
@@ -165,7 +165,7 @@ actual K3 host; native frames do not select product modules or keep another list
   Anthropic the request's last cache mark stays on the input, before the frame, so the next request
   reads the whole history from cache. Pi defers prompt-section changes from tools enabled mid-run to
   the next run, so the system text stays byte-identical within a run and new declarations follow the
-  earlier ones. `turn-frame.integration.test.ts` proves both.
+  earlier ones.
 - `request-record.ts`: one content-free record per provider request of a Gateway session,
   taken outside the abort-aware stream and after every Pi and Gateway payload hook, so its
   stop reason is the run's. The request is read as units in cache order: each `tools` item;
@@ -292,12 +292,6 @@ This prevents an automatic reload from racing a trust undo as unrelated busy wor
 The existing
 Global settings roundtrip and project-lifecycle compensation tests protect this boundary.
 
-The real-slot proof is `src/e2e/kernel/run/resource-freshness.e2e.test.ts`: global
-skill propagation to Home and an ordinary chat, a malformed skill's warning at write time and
-in Home's next turn frame then its repair as added, busy-edge adoption, unchanged/body
-edits with identical provider system text, failed-reload retry and package manifest
-changes that actually change loaded skills.
-
 ## Signals
 
 Existing aborted/timed-out command errors and bounded-tool cancellation results.
@@ -317,17 +311,14 @@ Compaction diagnostics remain with the
 `session.resources-reload` records `completed`, `unchanged`, `deferred`, `failed` or
 `watch-failed` with an optional session ID, never resource paths or content. `deferred`
 means accepted work prevented reload; settling the last session-bound work must lead
-to `completed` without another resource write. The RPC-settlement case in
-`resource-freshness.e2e.test.ts` proves that edge. Failures warn; other outcomes are
+to `completed` without another resource write. Failures warn; other outcomes are
 informational.
 
 ## Verify
 
 ```bash
-scripts/tron test gateway src/kernel/run/direct-bash-process-owner.integration.test.ts src/kernel/run/agent-command-priority.integration.test.ts src/kernel/run/run-markers.lock.integration.test.ts src/kernel/run/run.store.lock.integration.test.ts
+scripts/tron test gateway src/kernel/run/direct-bash-process-owner.integration.test.ts src/kernel/run/run-markers.lock.integration.test.ts
 scripts/tron test gateway src/kernel/run/compaction-policy.integration.test.ts
-scripts/tron test gateway src/e2e/sessions/runtime-control-publication.integration.test.ts
-scripts/tron test gateway src/e2e/sessions/annotation-only-steer.integration.test.ts
 scripts/tron test gateway src/e2e/kernel/run/task-lifecycle.conformance.integration.test.ts
 scripts/tron gate --check
 ```

@@ -188,7 +188,7 @@ case "$cmd" in
       exec "$ROOT/scripts/version/tron-version" "$@"
     fi
     ;;
-  __dev-supervise|dev)
+  dev)
     exec "$ROOT/scripts/tron-dev" "$@"
     ;;
   chat)
@@ -203,11 +203,7 @@ case "$cmd" in
     fi
     suite="${1:-}"; shift || true
     case "$suite" in
-      gateway)
-        case "${1:-}" in
-          *) exec python3 "$ROOT/tools/verify/gateway.py" "$@" ;;
-        esac
-        ;;
+      gateway) exec python3 "$ROOT/tools/verify/gateway.py" "$@" ;;
       ios) exec "$ROOT/scripts/tron-ios-test" "$@" ;;
       mac) exec python3 "$ROOT/tools/verify/mac.py" "$@" ;;
       tooling)

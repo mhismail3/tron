@@ -32,11 +32,8 @@ raise `claude-code-identity.json` to the current `@anthropic-ai/claude-code` rel
 
 ## Wiring tests
 
-The default run also runs these tests through `scripts/tron test gateway`:
+The default run also runs this test through `scripts/tron test gateway`:
 
-- `home-anthropic-oauth-wire.integration.test.ts`: the OAuth bearer, Tron's Claude Code
-  version (at least Fable 5.2's floor) and betas, with API-key logins left to Pi; Home's one-hour view mark through `before_provider_request`; the `Bash` ↔ `bash`
-  tool round trip; Opus 5.5 `xhigh` and `max`; and the usage card claiming the same version.
 - `provider-usage.integration.test.ts`: the usage card's bearer comes from `auth.json`, and
   Pi refreshes the login once under its lock.
 
