@@ -30,6 +30,40 @@ struct SheetDeck: Equatable, Sendable {
 }
 
 @MainActor
+@Observable
+final class TronSheetKeyboard {
+    static let shared = TronSheetKeyboard()
+    private(set) var screenFrame: CGRect?
+    @ObservationIgnored private var tokens: [NSObjectProtocol] = []
+
+    func start() {
+        guard tokens.isEmpty else { return }
+        let names = [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillChangeFrameNotification,
+                     UIResponder.keyboardWillHideNotification]
+        tokens = names.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                let info = note.userInfo ?? [:]
+                guard info[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false else { return }
+                let hidden = note.name == UIResponder.keyboardWillHideNotification
+                let frame = hidden ? nil : (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+                let duration = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0
+                let curve = info[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
+                MainActor.assumeIsolated {
+                    TronSheetKeyboard.shared.screenFrame = frame
+                    TronSheetStage.keyboardMoved(duration: duration, curve: curve)
+                }
+            }
+        }
+    }
+
+    func top(in view: UIView) -> CGFloat {
+        guard let screenFrame, let window = view.window else { return .infinity }
+        let local = view.convert(screenFrame, from: window.screen.coordinateSpace)
+        return local.maxY >= view.bounds.maxY - 0.5 && local.minY < view.bounds.maxY ? local.minY : .infinity
+    }
+}
+
+@MainActor
 final class TronSheetTransitioningDelegate: NSObject, UIViewControllerTransitioningDelegate {
     static let shared = TronSheetTransitioningDelegate()
 
@@ -62,7 +96,12 @@ private final class TronSheetTransition: NSObject, UIViewControllerAnimatedTrans
 
 private final class TronSheetCardView: UIView {
     var escape: (() -> Bool)?
+    var safeAreaChanged: (() -> Void)?
     override func accessibilityPerformEscape() -> Bool { escape?() ?? false }
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        safeAreaChanged?()
+    }
 }
 
 @MainActor
@@ -76,7 +115,6 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private static let dimming: CGFloat = 0.478
     private static let deck = SheetDeck()
     private static var live: [TronSheetStage] = []
-    private static var keyboardTop = CGFloat.infinity
 
     static var isEnabled: Bool { UIDevice.current.userInterfaceIdiom == .phone }
 
@@ -100,6 +138,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private var measured: TronSheetTarget?
 
     static func adopt(_ presented: UIViewController, animated: Bool) {
+        TronSheetKeyboard.shared.start()
         let stage = stage(of: presented) ?? TronSheetStage(presented)
         stage.animates = animated
         if !live.contains(where: { $0 === stage }) { live.append(stage) }
@@ -123,15 +162,12 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         card.clipsToBounds = true
         card.accessibilityViewIsModal = true
         card.escape = { [weak self] in self?.requestDismiss(velocity: 0); return true }
+        card.safeAreaChanged = { [weak self] in self?.reconcileInsets() }
         card.addSubview(glass)
         pan.addTarget(self, action: #selector(panned(_:)))
         pan.delegate = self
         card.addGestureRecognizer(pan)
         backdrop.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillShow(_:)),
-                                               name: UIResponder.keyboardWillShowNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillHide(_:)),
-                                               name: UIResponder.keyboardWillHideNotification, object: nil)
         #if HOSTED_TEST
         HostedPresentationProbe.sheetDrag = { controller, state, translation, velocity in
             TronSheetStage.stage(of: controller)?.drag(state, translation: translation, velocity: velocity)
@@ -163,7 +199,6 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
 
     private func retire() {
         let window = containerView?.window
-        NotificationCenter.default.removeObserver(self)
         pan.removeTarget(nil, action: nil)
         card.gestureRecognizers?.forEach(card.removeGestureRecognizer)
         backdrop.gestureRecognizers?.forEach(backdrop.removeGestureRecognizer)
@@ -267,6 +302,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         guard let front = sheets.last else { return }
         let frontRect = front.restRect
         let shift = front.drag > 0 ? min(front.drag / max(frontRect.height, 1), 1) : 0
+        let lifted = front.keyboardTop < (front.containerView?.bounds.maxY ?? 0)
         for (index, sheet) in sheets.enumerated() {
             let depth = CGFloat(sheets.count - 1 - index)
             let back = depth - shift
@@ -274,8 +310,15 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
             sheet.place(depth == 0 ? frontRect : back >= 1 ? card : sheet.restRect.blend(to: card, back))
             sheet.card.alpha = depth > deck.visibleDepth ? 0 : 1
             sheet.presentedViewController?.view.alpha = deck.contentOpacity(max(back, 0))
-            sheet.backdrop.backgroundColor = index == 0 ? UIColor.black.withAlphaComponent(dimming) : .clear
+            sheet.backdrop.backgroundColor = index > 0 ? .clear : lifted ? cover(sheet.card.traitCollection) : UIColor.black.withAlphaComponent(dimming)
         }
+    }
+
+    private static func cover(_ traits: UITraitCollection) -> UIColor {
+        let base = UIColor(Color.tronBackground).resolvedColor(with: traits)
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        base.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return UIColor(red: red * (1 - dimming), green: green * (1 - dimming), blue: blue * (1 - dimming), alpha: 1)
     }
 
     static var maximumHeight: CGFloat {
@@ -293,7 +336,10 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         (min(bounds.maxY, keyboard) - inset - top) / scale(bounds)
     }
 
-    private var keyboardTop: CGFloat { isFront || phase != .shown ? Self.keyboardTop : .infinity }
+    private var keyboardTop: CGFloat {
+        guard isFront || phase != .shown, let containerView else { return .infinity }
+        return TronSheetKeyboard.shared.top(in: containerView)
+    }
 
     private var room: CGFloat { Self.deck.peek * Self.deck.steps(CGFloat(below)) }
 
@@ -334,8 +380,14 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         card.transform = CGAffineTransform(scaleX: scale, y: scale)
         glass.frame = card.bounds
         presented.view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: height)
+        reconcileInsets()
+    }
+
+    private func reconcileInsets() {
+        guard let presented = presentedViewController, presented.view.superview === card else { return }
         let current = presented.additionalSafeAreaInsets
-        let inherited = (top: presented.view.safeAreaInsets.top - current.top, bottom: presented.view.safeAreaInsets.bottom - current.bottom)
+        let inherited = (top: max(card.safeAreaInsets.top - presented.view.frame.minY, 0),
+                         bottom: max(card.safeAreaInsets.bottom - (card.bounds.height - presented.view.frame.maxY), 0))
         let wanted = UIEdgeInsets(top: Self.toolbarDrop - inherited.top, left: 0, bottom: Self.bottomSafeArea - inherited.bottom, right: 0)
         if abs(wanted.top - current.top) > 0.5 || abs(wanted.bottom - current.bottom) > 0.5 { presented.additionalSafeAreaInsets = wanted }
     }
@@ -421,24 +473,22 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         other.view is UIScrollView
     }
 
-    @objc private func keyboardWillShow(_ note: Notification) { keyboardChanged(note, shown: true) }
-    @objc private func keyboardWillHide(_ note: Notification) { keyboardChanged(note, shown: false) }
-
-    private func keyboardChanged(_ note: Notification, shown: Bool) {
-        guard let containerView, let window = containerView.window,
-              note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false else { return }
-        var top = CGFloat.infinity
-        if shown, let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue {
-            let local = containerView.convert(frame, from: window.screen.coordinateSpace)
-            if local.maxY >= containerView.bounds.maxY - 0.5, local.minY < containerView.bounds.maxY { top = local.minY }
-        }
-        Self.keyboardTop = top
-        guard isFront else { return }
-        let duration = note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0
-        let curve = note.userInfo?[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
-        guard duration > 0 else { return animate { Self.layoutStack(in: window) } }
-        UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, UIView.AnimationOptions(rawValue: curve << 16)]) {
-            Self.layoutStack(in: window)
+    static func keyboardMoved(duration: Double, curve: UInt) {
+        var windows: [UIWindow] = []
+        for stage in live { if let window = stage.containerView?.window, !windows.contains(window) { windows.append(window) } }
+        for window in windows {
+            for stage in live where stage.phase == .measuring && stage.containerView?.window === window {
+                UIView.performWithoutAnimation { stage.place(stage.offscreen(stage.restRect)) }
+            }
+            if duration > 0 {
+                UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction,
+                                                                          UIView.AnimationOptions(rawValue: curve << 16)]) {
+                    layoutStack(in: window)
+                }
+            } else {
+                UIView.animate(springDuration: response, bounce: 0, initialSpringVelocity: 0, delay: 0,
+                               options: [.allowUserInteraction, .beginFromCurrentState]) { layoutStack(in: window) }
+            }
         }
     }
 }

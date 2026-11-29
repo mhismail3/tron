@@ -23,7 +23,6 @@ private struct TronContentFitSheetModifier: ViewModifier {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var keyboard: CGFloat = 0
     @State private var appeared = false
 
     private var settledContent: CGFloat? {
@@ -40,6 +39,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
     private var nativeTarget: TronSheetDetentDriver.Target {
         let window = TronSheetWindowMetrics.current
         guard !TronSheetStage.isEnabled, let content = settledContent else { return .large }
+        let keyboard = TronSheetKeyboard.shared.screenFrame.map(TronSheetWindowMetrics.keyboardLift) ?? 0
         let height = (content - window.bottomInset + keyboard).rounded(.up)
         return height < window.maximumDetent ? .fit(height) : .large
     }
@@ -76,15 +76,6 @@ private struct TronContentFitSheetModifier: ViewModifier {
             }
             .background { TronSheetTargetReporter(target: fitHeight.map { .fit($0) } ?? .large, dismiss: dismiss,
                                                    style: colorScheme == .dark ? .dark : .light) }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
-                guard !TronSheetStage.isEnabled else { return }
-                let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
-                update { keyboard = TronSheetWindowMetrics.keyboardLift(frame) }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                guard !TronSheetStage.isEnabled else { return }
-                update { keyboard = 0 }
-            }
             .onAppear { appeared = true }
             .modifier(TronSheetCover(nativeTarget: nativeTarget, animated: appeared && !reduceMotion))
     }
