@@ -433,6 +433,27 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testAnotherAppsKeyboardLeavesTheFittedSheetOnTheBottomEdge() async throws {
+        try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-thinking"]) { app in
+            try await app.until("the thinking sheet") { sheetChain(app).count == 1 }
+            try await app.waitForTopSheetToSettle()
+            _ = try await app.still("the fitted thinking sheet") { [Double(sheetFrame(app).minY)] }
+            let start = sheetFrame(app)
+            let window = app.window.bounds
+            let keyboard = CGRect(x: 0, y: window.maxY - 336, width: window.width, height: 336)
+            let trace = try await SheetTrace.record(app, frames: 60, each: { index in
+                guard index == 0 else { return }
+                NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil, userInfo: [
+                    UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboard),
+                    UIResponder.keyboardIsLocalUserInfoKey: false,
+                ])
+            })
+            XCTAssertTrue(trace.samples.allSatisfy { abs($0.minY - start.minY) <= 0.5 },
+                          "A keyboard another app shows while Tron is in the background never moves the sheet\n\(trace)")
+            XCTAssertEqual(sheetFrame(app).maxY, window.maxY - 8, accuracy: 0.5, "The sheet stays docked 8 pt above the bottom edge\n\(trace)")
+        }
+    }
+
     func testArtifactsErrorStaysInsideTheSheetInsets() async throws {
         try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "artifacts-error"]) { app in
             try await app.activate("Artifacts")

@@ -425,7 +425,8 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     @objc private func keyboardWillHide(_ note: Notification) { keyboardChanged(note, shown: false) }
 
     private func keyboardChanged(_ note: Notification, shown: Bool) {
-        guard let containerView, let window = containerView.window else { return }
+        guard let containerView, let window = containerView.window,
+              note.userInfo?[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false else { return }
         var top = CGFloat.infinity
         if shown, let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue {
             let local = containerView.convert(frame, from: window.screen.coordinateSpace)
