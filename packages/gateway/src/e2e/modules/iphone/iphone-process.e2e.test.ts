@@ -1,8 +1,11 @@
-import { chmod, mkdir, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { BACKGROUND_MODEL, SCRIPTED_MODEL, SCRIPTED_PROVIDER, startGatewayProcess, type GatewayProcess, type ProcessClient } from "../../../../test-support/gateway-process.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
+import { DeviceEventInbox } from "../../../modules/iphone/device-events.js";
+import type { InputMessage } from "../../../kernel/host/input-admission.js";
 
 const gateways: GatewayProcess[] = [];
 afterEach(async () => { await Promise.all(gateways.splice(0).map((gateway) => gateway.dispose())); });
@@ -112,12 +115,16 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     await chmod(join(bin, "shortcuts"), 0o755);
     await gateway.restart({ environment: { PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` } });
     const mac = await gateway.connect();
+    const gone = await gateway.connect({ token: (await gateway.pair("Closed iPhone")).token });
+    await ok(gone, "device.manifest", { commandId: "manifest-gone", appBuild: "1", capabilities: ["shortcut.list", "shortcut.run"] });
+    await gone.close();
     const { sessionId } = await ok(mac, "session.create", { commandId: "mac-session", cwd: gateway.cwd });
     await open(mac, sessionId);
     gateway.provider.script(script(run({ name: "Start Timer", device: "iphone" }), "phone-absent", "Absent handled."));
     await ok(mac, "session.prompt", { commandId: "mac-prompt-1", sessionId, text: "Start a timer." });
     let session = await settled(mac, sessionId, "Absent handled.");
     expect(toolText(session, "phone-absent")).toContain("unavailable");
+    expect(session.extensionPresentation.pendingInteractions, "a closed iPhone raises no approval card").toEqual([]);
     expect(toolText(session, "phone-absent"), "the fixed wake push was attempted and its admission reported").toContain("Push to open Tron: unavailable");
 
     gateway.provider.script(script("return JSON.stringify(await tools.iphone_shortcuts_list({ device: \"mac\" }));", "mac-list", "List handled."));
@@ -152,4 +159,40 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     expect(requests).toHaveLength(1);
     expect(gateway.provider.errors).toEqual([]);
   });
+
+  it("keeps a Tell Tron event whose delivery was interrupted and delivers each event once afterwards", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-device-events-"));
+    try {
+      const sessionId = "home-session";
+      const file = join(root, "home.jsonl");
+      await writeFile(file, `${JSON.stringify({ type: "session", id: sessionId, version: 3, timestamp: "2026-11-29T00:00:00.000Z", cwd: root })}\n`);
+      const route = { homeId: "home", routeGeneration: 1, sessionId, enabled: true };
+      const inbox = new DeviceEventInbox(() => route, () => {}, async (id) => id === sessionId ? file : undefined);
+      inbox.accept({ commandId: "event-1", event: "First", payload: "one" });
+      inbox.accept({ commandId: "event-2", event: "Second", payload: "two" });
+      const envelope = async () => ({ signal: new AbortController().signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 });
+      let line = 0;
+      const persist = async (message: InputMessage) => {
+        await appendFile(file, `${JSON.stringify({ type: "custom_message", id: `entry-${++line}`, parentId: null, timestamp: "2026-11-29T00:00:01.000Z",
+          customType: message.customType, content: message.content, details: message.details, display: true })}\n`);
+      };
+      const interrupted = inbox.admit(route, "operation-1", "user", async (message) => {
+        if (line > 0) throw new Error("the admission stopped mid-delivery");
+        await persist(message);
+        await inbox.committed(sessionId, "operation-1");
+      }, envelope);
+      await expect(interrupted).rejects.toThrow("the admission stopped mid-delivery");
+      await inbox.committed(sessionId, "operation-1");
+      expect(inbox.pending(route), "the undelivered event is still owed").toBe(true);
+      const delivered: string[] = [];
+      await inbox.admit(route, "operation-2", "user", async (message) => { delivered.push(String(message.content)); await persist(message); }, envelope);
+      await inbox.committed(sessionId, "operation-2");
+      expect(delivered).toHaveLength(1);
+      expect(delivered[0]).toContain("two");
+      expect(inbox.pending(route)).toBe(false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
+
