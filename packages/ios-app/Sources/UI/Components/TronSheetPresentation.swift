@@ -172,6 +172,10 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         HostedPresentationProbe.sheetDrag = { controller, state, translation, velocity in
             TronSheetStage.stage(of: controller)?.drag(state, translation: translation, velocity: velocity)
         }
+        HostedPresentationProbe.sheetDragBegins = { controller, point in
+            guard let stage = TronSheetStage.stage(of: controller) else { return false }
+            return stage.beginsDrag(at: stage.card.convert(point, from: nil))
+        }
         #endif
     }
 
@@ -466,7 +470,11 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture === pan else { return true }
         let velocity = pan.velocity(in: containerView)
-        return phase == .shown && isFront && abs(velocity.y) > abs(velocity.x)
+        return abs(velocity.y) > abs(velocity.x) && beginsDrag(at: pan.location(in: card))
+    }
+
+    private func beginsDrag(at point: CGPoint) -> Bool {
+        phase == .shown && isFront
     }
 
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {

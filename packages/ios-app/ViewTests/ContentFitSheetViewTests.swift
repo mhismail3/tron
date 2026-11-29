@@ -546,6 +546,25 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testDragsStartingOnTheTerminalNeverMoveTheSheet() async throws {
+        try await mounted(["-tron-settings-fixture", "-settings-terminal"]) { app in
+            try await app.activate("Open Terminal")
+            try await app.until("the terminal sheet opens") { sheetChain(app).count == 1 }
+            try await app.waitForTopSheetToSettle()
+            let sheet = sheetChain(app)[0]
+            let begins = try XCTUnwrap(HostedPresentationProbe.sheetDragBegins)
+            let terminal = try XCTUnwrap(MountedFixture.views(TronNativeTerminalView.self, in: app.top).first)
+            let surface = terminal.convert(terminal.bounds, to: nil)
+            let chrome = sheetFrame(app)
+            XCTAssertTrue(begins(sheet, CGPoint(x: chrome.midX, y: chrome.minY + 6)), "The sheet still drags from its chrome above the terminal")
+            for touchScrolling in [false, true] {
+                terminal.allowMouseReporting = !touchScrolling
+                XCTAssertFalse(begins(sheet, CGPoint(x: surface.midX, y: surface.midY)),
+                               "A drag on the terminal goes to the terminal, not the sheet (touch scrolling \(touchScrolling))")
+            }
+        }
+    }
+
     func testEditingTheProviderKeyKeepsTheFittedHeight() async throws {
         try await mounted(["-tron-ask-user-fixture", "-tron-provider-key-fixture"]) { app in
             try await app.until("the provider-key review") { app.element("change-review-secret") != nil }
