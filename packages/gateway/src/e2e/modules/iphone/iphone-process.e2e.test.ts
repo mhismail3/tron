@@ -1,7 +1,7 @@
 import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BACKGROUND_MODEL, SCRIPTED_MODEL, SCRIPTED_PROVIDER, startGatewayProcess, type GatewayProcess, type ProcessClient } from "../../../../test-support/gateway-process.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { DeviceEventInbox } from "../../../modules/iphone/device-events.js";
@@ -222,6 +222,39 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       expect(inbox.pending(route)).toBe(false);
       await inbox.admit(route, "user-2", "user", async () => { throw new Error("a delivered event is never sent again"); }, envelope(new AbortController().signal));
     } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not rerun empty Home wakes or reread the Home transcript while an owed event cannot be delivered", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-device-events-"));
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      const sessionId = "home-session";
+      const file = join(root, "home.jsonl");
+      await writeFile(file, `${JSON.stringify({ type: "session", id: sessionId, version: 3, timestamp: "2026-11-29T00:00:00.000Z", cwd: root })}\n`);
+      const route = { homeId: "home", routeGeneration: 1, sessionId, enabled: true };
+      let wakes = 0, reads = 0;
+      const inbox = new DeviceEventInbox(() => route, () => { wakes += 1; }, async (id) => { reads += 1; return id === sessionId ? file : undefined; });
+      inbox.accept({ commandId: "event-full", event: "Too big for now", payload: "later" });
+      expect(wakes).toBe(1);
+      const full = async () => ({ signal: new AbortController().signal, tokens: 0, freshTokens: 0, bytes: 0, entries: 0 });
+      const never = async () => { throw new Error("nothing fits, so nothing is appended"); };
+      expect(inbox.pending(route, "wake")).toBe(true);
+      expect(await inbox.admit(route, "wake-1", "wake", never, full)).toBeUndefined();
+      await inbox.committed(sessionId, "wake-1");
+      expect(inbox.pending(route, "wake"), "an empty wake is not repeated within the cooldown").toBe(false);
+      expect(inbox.pending(route, "user"), "a user turn still carries the owed event").toBe(true);
+      for (const operationId of ["user-1", "user-2", "user-3"]) {
+        await inbox.admit(route, operationId, "user", never, full);
+        await inbox.committed(sessionId, operationId);
+      }
+      expect(reads, "an event that was never handed out needs no transcript read").toBe(0);
+      vi.advanceTimersByTime(60_000);
+      expect(wakes, "the owed event asks for one wake when the cooldown ends").toBe(2);
+      expect(inbox.pending(route, "wake")).toBe(true);
+    } finally {
+      vi.useRealTimers();
       await rm(root, { recursive: true, force: true });
     }
   });
