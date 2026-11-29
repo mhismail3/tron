@@ -28,8 +28,8 @@ kernel imports no module. Slot↔registry callbacks (`broadcast`, `summaryChange
 |---|---|---|
 | K1 `session/` | slots map, `serializeSessionMutation` (`runtime-registry.ts:531`), catalog and page sources (`:1896-2813`), acquire/cold load/heap admission (`:3334-3659`, `:3990-4242`), eviction (`:4303-4457`), archive/delete (`:3724-3990`), drain (`:4661-4888`), fork/export, attention and archive projections; `session-catalog`, `catalog-*`, `session-archive-store`, `session-export`, `fork-boundary`, `blob-store` | `SessionOperations`: `acquire`, `create(cwd, profile, owner?)`, `fork`, `archive`, `delete`, `export`, `readCut`, `subscribe`, `presented`, `serialize(sessionId, fn)` |
 | K2 `run/` | prompt admission (`runtime-slot.ts:8344-9289`), queue/steer/follow-up (`:9538-9866`), abort (`:9323-9525`), compaction (`:9949-10108`), receipts and ownership writes (`:3911-4538`), request pipeline (`:2517-2568`), drain work tokens (`:1630-1877`), direct bash; `run-markers`, `bounded-tool-cancellation`, `context-delivery` (pure canonical codecs: `kernel/receipts`), `gateway-work-registry`, `direct-bash-process-owner`, `runtime/compaction-policy` | `RunOperations`: `prompt`, `steer`, `abort`, `clearQueue`, `replaceQueue`, `compact`, `setModel/Thinking/Tools`, `executeBash`, `admitOwned(prompt, ownership)` |
-| K3 `host/` | module registry, descriptors, per-runtime extension list, hook dispatch, semantic UI broker (`sessions/semantic-ui-broker.ts`), remote extension host (`extensions/host/*`), extension activity/history and notification receipts, owner attribution, `extension-artifact-discovery` | `ModuleHost` (§3) |
-| K4 `resources/` | agent instructions, resource invocation/distribution, trust (`admin/trust-service.ts`), packages, `admin/hook-resources.ts` | `ResourceOperations` |
+| K3 `host/` | module registry, descriptors, per-runtime extension list, hook dispatch, semantic UI broker (`kernel/host/semantic-ui-broker.ts`), remote extension host (`extensions/host/*`), extension activity/history and notification receipts, owner attribution, `extension-artifact-discovery` | `ModuleHost` (§3) |
+| K4 `resources/` | agent instructions, resource invocation/distribution, trust (`kernel/resources/trust-service.ts`), packages, `admin/hook-resources.ts` | `ResourceOperations` |
 | K5 `delegation/` | worker sessions, task-worker role, worker→task index, subagent runs, child-session admission, cross-session steer/stop/interrupt/report (§5) | `DelegationOperations` (§5) |
 | K6 `settings/` | `admin/settings-*`: model, resolver, the one change path, approvals | `SettingsAccess` (late-bound today: `runtime-slot.ts:560`, `runtime-registry.ts:917`) |
 | K7 `projection/` | snapshot (`runtime-slot.ts:7577-7763`), pages (`:7763-7845`), process/extension activity (`:7845-7930`, `:3209-3411`); `projection`, `history`, `process-activity*`, `session-attention-store`, `extension-run-projection` | `ProjectionOperations`: `snapshot`, `transcriptPage`, `history`, `processHistory`, `attention` |
@@ -53,7 +53,7 @@ lists in composition order, because four owners observe session removal today
 | `runSettled` | `quiescent` (awaited), `idle` (sync) | `homeQuiescent` (`:4487`), `homeIdle` (`:8322`) | Home |
 | `runTerminal` | async, best-effort; skipped for task workers | `notifyAgentTerminal` (`:3752-3779`); failure → `session.diagnostic terminal-notification-failed` | notifications |
 | `interactionRequired` | detached; presence sampled at admission | `userInputRequired` (`:1058-1074`) | notifications |
-| `toolResultProjection` | display projection + browser result observer | `admitToolDisplayProjection` (`display/display-contract.ts:127`; calls `runtime-slot.ts:2145`, `sessions/projection.ts:1368`), `kernel/host/extension-registration.ts` | display |
+| `toolResultProjection` | display projection + browser result observer | `admitToolDisplayProjection` (`display/display-contract.ts:127`; calls `runtime-slot.ts:2145`, `kernel/projection/projection.ts:1368`), `kernel/host/extension-registration.ts` | display |
 | `modelRuntimeInstalled` | sync, owner runtimes only | `openAIModelEligibility.attachRuntime` (`runtime-slot.ts:2243`), Kimi/Jev pricing (`runtime-registry.ts:1827`) | providers |
 | `modelUsed` | sync, off the critical path | `noteModelUsed` (`runtime-slot.ts:4662`) | providers |
 | `sessionRemoval` (observers) | async before delete/rekey; rejection refuses | `beforeSessionDelete/Rekey` (`runtime-registry.ts:682-683`) | automations |
@@ -163,17 +163,17 @@ export list is the patch-removal checklist.
 
 | Package | Runtime names at base (production) |
 |---|---|
-| `pi-coding-agent` | `createAgentSessionRuntime`, `createAgentSessionServices`, `createAgentSessionFromServices`, `AgentSessionRuntime` (runtime-slot); `SessionManager` (3 files), `parseSessionEntries`; `SettingsManager` (10), `ModelRuntime` (3, incl. `gateway-main.ts:181`), `DefaultResourceLoader` (2), `DefaultPackageManager` (3), `ProjectTrustStore`, `hasTrustRequiringProjectResources`, `CredentialSynchronizationError`; `create{Bash,Edit,Find,Grep,Ls,PowerShell,Read,Write}ToolDefinition` (`admin/tool-catalog.ts`, `sessions/direct-bash-process-owner.ts`), `getShellConfig`; `createCodemodeExtension`, `createMcpExtension`, `createToolSearchExtension` (`kernel/host/pi-builtins.ts`); `estimateTokens` (3), `stripFrontmatter`, `Theme`, `initTheme` |
+| `pi-coding-agent` | `createAgentSessionRuntime`, `createAgentSessionServices`, `createAgentSessionFromServices`, `AgentSessionRuntime` (runtime-slot); `SessionManager` (3 files), `parseSessionEntries`; `SettingsManager` (10), `ModelRuntime` (3, incl. `gateway-main.ts:181`), `DefaultResourceLoader` (2), `DefaultPackageManager` (3), `ProjectTrustStore`, `hasTrustRequiringProjectResources`, `CredentialSynchronizationError`; `create{Bash,Edit,Find,Grep,Ls,PowerShell,Read,Write}ToolDefinition` (`admin/tool-catalog.ts`, `kernel/run/direct-bash-process-owner.ts`), `getShellConfig`; `createCodemodeExtension`, `createMcpExtension`, `createToolSearchExtension` (`kernel/host/pi-builtins.ts`); `estimateTokens` (3), `stripFrontmatter`, `Theme`, `initTheme` |
 | `pi-ai` | `Type` (17 tool-schema files), `StringEnum` (3), `clampThinkingLevel` (5), `getSupportedThinkingLevels` (3), `getCurrentSystemMessage`, `getCurrentTools`, `isRetryableAssistantError`, `lazyStream`, `normalizeContext` |
 | `pi-tui` | `Box`, `Text`, `TruncatedText`, `truncateToWidth`, `visibleWidth`, `CURSOR_MARKER`, `KeybindingsManager`, `TUI_KEYBINDINGS`, `TuiMainScreen`, `setCapabilities` (`extensions/host/*`, ask-user) |
 | `pi-agent-core` | types only |
-| resolution | `sessions/managed-subagents.ts:356-362` (host require, jiti aliases incl. `pi-ai/compat`, `/oauth`, `/providers/all`, `typebox`), `gateway-main.ts:856` (`bundle/cli.js` for MCP admin), `sessions/session-export.ts:145-156`, `sessions/delegated-provider.ts:49`; versions `version.ts:32-38` |
+| resolution | `kernel/delegation/managed-subagents.ts:356-362` (host require, jiti aliases incl. `pi-ai/compat`, `/oauth`, `/providers/all`, `typebox`), `gateway-main.ts:856` (`bundle/cli.js` for MCP admin), `sessions/session-export.ts:145-156`, `kernel/delegation/delegated-provider.ts:49`; versions `version.ts:32-38` |
 
 **Patched APIs** (`packages/gateway/pi-coding-agent-patch.json` `removeWhen`; patch items 1-5):
 
 | Patch item | Tron call sites |
 |---|---|
-| 1 `projectDir` | `createAgentSessionServices({projectDir})` `runtime-slot.ts:2373`; `SettingsManager.create(projectDir, …)` `:2330`, `runtime/compaction-policy.ts:133`, `admin/trust-service.ts:83`, `admin/package-service.ts:107`, `admin/session-free-extensions.ts:41`; `DefaultPackageManager({projectDir})` `admin/package-service.ts:115`, `:172`; `hasTrustRequiringProjectResources(cwd, projectDir)` `admin/trust-service.ts:81`; `session.projectDir` `runtime-slot.ts:1278` |
+| 1 `projectDir` | `createAgentSessionServices({projectDir})` `runtime-slot.ts:2373`; `SettingsManager.create(projectDir, …)` `:2330`, `kernel/run/compaction-policy.ts:133`, `kernel/resources/trust-service.ts:83`, `admin/package-service.ts:107`, `admin/session-free-extensions.ts:41`; `DefaultPackageManager({projectDir})` `admin/package-service.ts:115`, `:172`; `hasTrustRequiringProjectResources(cwd, projectDir)` `kernel/resources/trust-service.ts:81`; `session.projectDir` `runtime-slot.ts:1278` |
 | 2 idle `systemPrompt` keeps extension sections | `session.systemPrompt` `runtime-slot.ts:8826`, `:8844`, `:10383`, `:10406` |
 | 3 revocable run start | throwing from `preflightResult` `runtime-slot.ts:8871-8888` |
 | 4 serialized config reads | `ModelRuntime.refresh` `admin/global-provider-resources.ts:170`, `providers/openai-model-eligibility.ts:272`, `transport/gateway-service.ts:2062` |
@@ -183,7 +183,7 @@ export list is the patch-removal checklist.
 guard (`runtime-slot.ts:1012-1033`, private); `ModelRuntime.streamSimple` rebound
 (`:2235-2252`); `agent.streamFunction/convertToLlm/prepareRequest/transformContext/finishTurn`
 (`:2517-2603`); `setBeforeSessionInvalidate/setRebindSession` (`:2772-2778`); the process-global
-theme set at module load (`sessions/semantic-ui-broker.ts:61`), which becomes an explicit
+theme set at module load (`kernel/host/semantic-ui-broker.ts:61`), which becomes an explicit
 `pi.initTheme()` call from composition. The `pi-subagents` fork
 (`packages/gateway/pi-subagents-pin.json`) stays an installed package behind `delegation/`.
 
