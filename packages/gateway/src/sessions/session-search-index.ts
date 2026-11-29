@@ -11,7 +11,7 @@ import {
   normalizeForSearch,
   type SessionSearchAnchorRevision,
 } from "./session-search-contract.js";
-import { terms, type SearchTextEntry } from "./session-search-text.js";
+import { cjkBigrams, terms, type SearchTextEntry } from "./session-search-text.js";
 
 export interface SearchIndexDocument {
   sessionId: string;
@@ -39,7 +39,7 @@ interface SearchIndexSessionFacts {
 }
 
 const SESSION_SEARCH_INDEX_TABLE_VERSION = "session-search-index-3";
-const SESSION_SEARCH_INDEX_DERIVATION_VERSION = "session-search-derivation-3";
+const SESSION_SEARCH_INDEX_DERIVATION_VERSION = "session-search-derivation-4";
 const SESSION_SEARCH_INDEX_SCHEMA = `${SESSION_SEARCH_INDEX_TABLE_VERSION}:${SESSION_SEARCH_INDEX_DERIVATION_VERSION}`;
 
 interface SearchIndexCandidate {
@@ -174,7 +174,7 @@ export class SessionSearchIndex {
       let sliceStartedAt = performance.now();
       for (const entry of document.entries) {
         const id = passage.run(sessionID, finiteText(entry.id, 512), entry.parentId, entry.ordinal, entry.role).lastInsertRowid;
-        text.run(id, normalizeForSearch(entry.text));
+        text.run(id, cjkBigrams(normalizeForSearch(entry.text)));
         if (performance.now() - sliceStartedAt < INDEX_WRITE_SLICE_MS) continue;
         await yieldToEventLoop();
         sliceStartedAt = performance.now();
@@ -265,7 +265,7 @@ export class SessionSearchIndex {
       WHERE passage_text MATCH ?
       ORDER BY score DESC, p.session_id ASC, p.entry_id ASC
       LIMIT ?
-    `).all(queryTerms.map(term => `"${term}"*`).join(" AND "), limit) as Array<Record<string, unknown>>;
+    `).all(queryTerms.map(term => `"${cjkBigrams(term)}"*`).join(" AND "), limit) as Array<Record<string, unknown>>;
     return rows.map(row => ({
       sessionId: String(row.session_id), title: String(row.title), cwd: String(row.cwd), updatedAt: String(row.updated_at),
       entryId: String(row.entry_id), parentEntryId: row.parent_entry_id === null ? null : String(row.parent_entry_id), ordinal: Number(row.ordinal), role: row.role as "user" | "assistant",
@@ -289,7 +289,7 @@ export class SessionSearchIndex {
     let bytes = 0;
     let sliceStartedAt = performance.now();
     for (const entry of document.entries) {
-      bytes += terms(entry.text).reduce((sum, value) => sum + Buffer.byteLength(value), 0);
+      bytes += terms(cjkBigrams(normalizeForSearch(entry.text))).reduce((sum, value) => sum + Buffer.byteLength(value), 0);
       if (performance.now() - sliceStartedAt < INDEX_WRITE_SLICE_MS) continue;
       await yieldToEventLoop();
       sliceStartedAt = performance.now();

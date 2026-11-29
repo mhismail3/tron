@@ -143,3 +143,23 @@ it("keeps a realistic corpus within the index byte bound instead of reporting ca
     expect(index.candidates("bottom - blur", 10).map(candidate => candidate.entryId)).toEqual(["e1234"]);
   } finally { index.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+it("finds Chinese, Japanese and Korean passages by a short substring inside an unspaced run", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tron-search-cjk-"));
+  const index = await SessionSearchIndex.open(join(root, "search.sqlite"));
+  try {
+    const passages = ["我们决定把会话搜索索引迁移到新的数据库", "検索エンジンの設定を変更しました", "세션검색색인을다시만들었습니다", "the trigram index was retired", "東京abc 会議"];
+    await index.replace({ sessionId: "cjk-root", title: "cjk", cwd: root, updatedAt: new Date(0).toISOString(), fileIdentity: "cjk-file", branchDigest: "cjk-branch",
+      entries: passages.map((text, ordinal) => ({ id: `e${ordinal}`, parentId: null, timestamp: new Date(0).toISOString(), role: "assistant" as const, ordinal, text })) });
+    expect(index.candidates("搜索索引", 10).map(candidate => candidate.entryId)).toEqual(["e0"]);
+    expect(index.candidates("数据", 10).map(candidate => candidate.entryId)).toEqual(["e0"]);
+    expect(index.candidates("設定", 10).map(candidate => candidate.entryId)).toEqual(["e1"]);
+    expect(index.candidates("エンジン", 10).map(candidate => candidate.entryId)).toEqual(["e1"]);
+    expect(index.candidates("검색색인", 10).map(candidate => candidate.entryId)).toEqual(["e2"]);
+    expect(index.candidates("索引 数据库", 10).map(candidate => candidate.entryId)).toEqual(["e0"]);
+    expect(index.candidates("索数", 10)).toEqual([]);
+    expect(index.candidates("gram", 10)).toEqual([]);
+    expect(index.candidates("京abc", 10).map(candidate => candidate.entryId)).toEqual(["e4"]);
+    expect(index.candidates("trigram", 10).map(candidate => candidate.entryId)).toEqual(["e3"]);
+  } finally { index.close(); await rm(root, { recursive: true, force: true }); }
+});
