@@ -60,7 +60,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
         try await mounted(["-tron-ask-user-fixture", "-tron-ask-user-queued-message"]) { app in
             try await app.until("the queued message editor") { app.element("Queued message") != nil }
-            try await assertConcentricBottom(app, "queued-message")
+            try await assertConcentricBottom(app, "queued-message", ready: "Save queued message")
         }
     }
 
@@ -880,8 +880,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             "\(name): a fitted sheet must not scroll (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), bounds \(scroll.bounds.height))")
     }
 
-    private func assertConcentricBottom(_ app: MountedFixture, _ name: String) async throws {
-        try await app.until("\(name) presents") { app.button("Done") != nil || app.element("home-sheet-done-manage") != nil }
+    private func assertConcentricBottom(_ app: MountedFixture, _ name: String, ready: String = "Done") async throws {
+        try await app.until("\(name) presents") { app.button(ready) != nil || app.element("home-sheet-done-manage") != nil }
         try await settle(app, name)
         capture(app, "\(name)-corners")
         let surfaces = MountedFixture.elements(in: app.top).filter {
