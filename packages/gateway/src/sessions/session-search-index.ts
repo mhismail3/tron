@@ -265,7 +265,7 @@ export class SessionSearchIndex {
       WHERE passage_text MATCH ?
       ORDER BY score DESC, p.session_id ASC, p.entry_id ASC
       LIMIT ?
-    `).all(queryTerms.map(term => `"${cjkBigrams(term).trim()}"*`).join(" AND "), limit) as Array<Record<string, unknown>>;
+    `).all(queryTerms.map(term => `"${cjkBigrams(term)}"*`).join(" AND "), limit) as Array<Record<string, unknown>>;
     return rows.map(row => ({
       sessionId: String(row.session_id), title: String(row.title), cwd: String(row.cwd), updatedAt: String(row.updated_at),
       entryId: String(row.entry_id), parentEntryId: row.parent_entry_id === null ? null : String(row.parent_entry_id), ordinal: Number(row.ordinal), role: row.role as "user" | "assistant",
@@ -289,7 +289,7 @@ export class SessionSearchIndex {
     let bytes = 0;
     let sliceStartedAt = performance.now();
     for (const entry of document.entries) {
-      bytes += terms(cjkBigrams(entry.text)).reduce((sum, value) => sum + Buffer.byteLength(value), 0);
+      bytes += terms(cjkBigrams(normalizeForSearch(entry.text))).reduce((sum, value) => sum + Buffer.byteLength(value), 0);
       if (performance.now() - sliceStartedAt < INDEX_WRITE_SLICE_MS) continue;
       await yieldToEventLoop();
       sliceStartedAt = performance.now();
