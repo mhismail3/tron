@@ -7,14 +7,13 @@ import { INPUT_TRIGGER_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
 import { visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
 import { decodeDeviceEvent } from "../../protocol/types.js";
 
-interface Held { message: InputMessage; claim?: { operationId: string; sessionId: string } }
 
 const MAXIMUM_PENDING = 50;
 const MAXIMUM_EVENT_BYTES = 256;
 const MAXIMUM_PAYLOAD_BYTES = 4 * 1024;
 
 export class DeviceEventInbox implements InputTriggerInbox {
-  private held: Held[] = [];
+  private held: InputMessage[] = [];
 
   constructor(private readonly route: () => InputTriggerRoute | undefined, private readonly wake: () => void,
     private readonly sessionFile: (sessionId: string) => Promise<string | undefined>) {}
@@ -30,67 +29,54 @@ export class DeviceEventInbox implements InputTriggerInbox {
     if (this.held.length >= MAXIMUM_PENDING) throw new GatewayError("busy", "Home has too many undelivered iPhone events", true);
     const id = randomUUID();
     const text = event.payload ? `iPhone · ${title}\n\n${event.payload}` : `iPhone · ${title}`;
-    this.held.push({ message: { customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(text, "gateway", "trigger", "none"),
-      details: { eventId: `device:${id}`, trigger: { kind: "device", sourceId: "iphone", eventId: id, title } } } });
+    this.held.push({ customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(text, "gateway", "trigger", "none"),
+      details: { eventId: `device:${id}`, trigger: { kind: "device", sourceId: "iphone", eventId: id, title } } });
     this.wake();
     return { accepted: true, eventId: id };
   }
 
   pending(route: InputTriggerRoute): boolean {
-    return route.enabled && this.held.some(item => item.claim === undefined);
+    return route.enabled && this.held.length > 0;
   }
 
-  async admit(route: InputTriggerRoute, operationId: string, delivery: InputDelivery,
+  async admit(route: InputTriggerRoute, _operationId: string, delivery: InputDelivery,
     append: (message: InputMessage) => Promise<void>, prepare: () => Promise<InputEnvelope>): Promise<InputTrigger | undefined> {
-    await this.settleClaims(item => item.claim!.operationId !== operationId, true);
-    try {
-      const envelope = await prepare();
-      let { tokens, bytes, entries } = envelope;
-      const selected: Held[] = [];
-      for (const item of this.held) {
-        if (item.claim) continue;
-        const cost = estimateTokens(projectInjectedMessages([{ role: "custom", ...item.message, timestamp: Date.now() }], undefined)[0]!);
-        const size = Buffer.byteLength(JSON.stringify(item.message)) + Buffer.byteLength(JSON.stringify(inputMessageOrigin(item.message))) + 4096;
-        if (tokens < cost || bytes < size || entries < 2) continue;
-        tokens -= cost; bytes -= size; entries -= 2;
-        item.claim = { operationId, sessionId: route.sessionId };
-        selected.push(item);
-      }
-      const trigger = delivery === "wake" ? selected.pop() : undefined;
-      for (const item of selected) {
-        envelope.signal.throwIfAborted();
-        await append(item.message);
-      }
-      return trigger ? { message: trigger.message } : undefined;
-    } catch (error) {
-      await this.settleClaims(item => item.claim!.operationId === operationId, true);
-      throw error;
+    await this.dropDelivered(route.sessionId);
+    const envelope = await prepare();
+    let { tokens, bytes, entries } = envelope;
+    const selected: InputMessage[] = [];
+    for (const message of this.held) {
+      const cost = estimateTokens(projectInjectedMessages([{ role: "custom", ...message, timestamp: Date.now() }], undefined)[0]!);
+      const size = Buffer.byteLength(JSON.stringify(message)) + Buffer.byteLength(JSON.stringify(inputMessageOrigin(message))) + 4096;
+      if (tokens < cost || bytes < size || entries < 2) continue;
+      tokens -= cost; bytes -= size; entries -= 2;
+      selected.push(message);
     }
+    const trigger = delivery === "wake" ? selected.pop() : undefined;
+    for (const message of selected) {
+      envelope.signal.throwIfAborted();
+      await append(message);
+    }
+    return trigger ? { message: trigger } : undefined;
   }
 
-  async release(_eventId: string, operationId: string): Promise<void> {
-    await this.settleClaims(item => item.claim!.operationId === operationId, true);
+  async release(): Promise<void> {}
+
+  async committed(sessionId: string): Promise<void> {
+    await this.dropDelivered(sessionId);
   }
 
-  async committed(_sessionId: string, operationId: string): Promise<void> {
-    await this.settleClaims(item => item.claim!.operationId === operationId, false);
-  }
-
-  private async settleClaims(select: (item: Held) => boolean, unclaimAbsent: boolean): Promise<void> {
-    const claimed = this.held.filter(item => item.claim && select(item));
-    if (claimed.length === 0) return;
+  private async dropDelivered(sessionId: string): Promise<void> {
+    if (this.held.length === 0) return;
+    const path = await this.sessionFile(sessionId);
+    if (!path) return;
     const delivered = new Set<string>();
-    for (const sessionId of new Set(claimed.map(item => item.claim!.sessionId))) {
-      const path = await this.sessionFile(sessionId);
-      if (!path) continue;
-      try {
-        await visitCanonicalSessionEntries({ path, sessionId, visit: entry => {
-          const eventId = (entry.raw.details as { eventId?: unknown } | undefined)?.eventId;
-          if (entry.type === "custom_message" && typeof eventId === "string") delivered.add(eventId);
-        } });
-      } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-    }
-    this.held = this.held.filter(item => !(claimed.includes(item) && delivered.has(item.message.details.eventId)));
-    if (unclaimAbsent) for (const item of claimed) if (!delivered.has(item.message.details.eventId)) delete item.claim;
+    try {
+      await visitCanonicalSessionEntries({ path, sessionId, visit: entry => {
+        const eventId = (entry.raw.details as { eventId?: unknown } | undefined)?.eventId;
+        if (entry.type === "custom_message" && typeof eventId === "string") delivered.add(eventId);
+      } });
+    } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return; throw error; }
+    this.held = this.held.filter(message => !delivered.has(message.details.eventId));
   }
 }

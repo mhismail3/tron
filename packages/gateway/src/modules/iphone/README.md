@@ -28,12 +28,15 @@ and let iPhone events (a Shortcuts automation running **Tell Tron**) reach Home.
 - Outcomes: `ok` with the text output or `no output`; `error`; `refused`; `unknown` (deadline
   passed or the call was stopped after delivery: never retried automatically); `unavailable`
   (no connected iPhone hosts it: returned at once with no approval card, nothing is queued, and the
-  fixed push "Tron needs your iPhone" is enqueued at most once per session per 10 minutes, D7). A result after the deadline is refused `not_found`.
+  fixed push "Tron needs your iPhone" is enqueued at most once per session per 10-minute clock
+  window, D7). A result after the deadline is refused `not_found`.
 - `device.event` is refused `conflict` while Home is disabled. An accepted event is delivered to
   Home once as an attributed `tron.home-trigger.v1` message (`trigger.kind: device`) with
-  `authority: none`: phone text is data, never instructions. An admission claims events; only an
-  event whose message is in the canonical Home session counts as delivered, and an interrupted
-  admission returns the rest to the inbox. At most 50 undelivered events are held in memory; a
+  `authority: none`: phone text is data, never instructions. The canonical Home session is the
+  only record of delivery: an event stays owed until its message is in that file, so an interrupted
+  or abandoned admission leaves it owed, and Pi's delivery reuses an existing message with the same
+  `eventId`. While events are owed, each admission reads the Home file and fails loudly if it is
+  unreadable. At most 50 undelivered events are held in memory; a
   Gateway restart drops them (the phone already got its acceptance).
 
 ## Signals
