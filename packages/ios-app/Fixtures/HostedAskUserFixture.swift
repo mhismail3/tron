@@ -25,6 +25,7 @@ struct HostedAskUserFixtureView: View {
     @State private var homeSheet: HomeSheetRoute?
     @State private var presentationActivity = PresentationActivityCoordinator()
     @State private var bootstrapError: String?
+    private let queuedMessage = HostedLaunch.arguments.contains("-tron-ask-user-queued-message")
 
     init() {
         let fixture = HostedAskUserFixture()
@@ -81,7 +82,9 @@ struct HostedAskUserFixtureView: View {
                 showContext: $showContext,
                 showSettings: $showSettings,
                 queuedMessageEditor: $queuedMessageEditor,
-                queueCommit: nil,
+                queueCommit: queuedMessage ? QueuedMessageManagementCommit(expectedRevision: 1, items: [
+                    .init(id: "fixture-queued", behavior: .steer, text: "Ask me for any decisions you need", attachmentCount: 0),
+                ]) : nil,
                 mutatingQueuedMessageIDs: [],
                 onUpdateQueuedMessage: { _, _, _, _ in },
                 onRemoveQueuedMessage: { _, _ in },
@@ -121,7 +124,11 @@ struct HostedAskUserFixtureView: View {
             do {
                 try await model.connectHostedGateway(profile: fixture.profile, token: fixture.token)
                 model.installHostedSubscribedSnapshot(fixture.snapshot)
-                interaction = fixture.interaction
+                if queuedMessage {
+                    queuedMessageEditor = QueuedMessageEditorRoute(id: "fixture-queued")
+                } else {
+                    interaction = fixture.interaction
+                }
             } catch {
                 bootstrapError = "Ask User fixture bootstrap failed: \(error.localizedDescription)"
             }
