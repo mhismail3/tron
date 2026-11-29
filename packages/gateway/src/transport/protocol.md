@@ -101,6 +101,12 @@ A second `session.open` of one session on one connection joins the in-flight att
 Cancelling an answered open whose barrier was never synchronized revokes that barrier
 unless another delivered response carries the same token.
 
+## Device capabilities (`device.v1`)
+
+The only Gateway-initiated work request: event `device.invoke` to one paired iPhone connection
+that sent `device.manifest`, answered by the RPC `device.result`. The iPhone also reports
+`device.event`. Owned by [gateway/iphone](../modules/iphone/README.md).
+
 ## Command receipts
 
 - Mutations require `params.commandId`; receipts deduplicate completed commands.
