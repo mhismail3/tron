@@ -22,6 +22,7 @@ struct ComposerAttachmentMenuButton: UIViewRepresentable {
     let isEnabled: Bool
     let showsSkills: Bool
     let promptsAvailable: Bool
+    let showsCommands: Bool
     let commandsAvailable: Bool
     let onSelect: @MainActor (ChatAttachmentDestination) -> Void
 
@@ -62,9 +63,11 @@ struct ComposerAttachmentMenuButton: UIViewRepresentable {
             let prompts = action("Add Prompts", systemImage: "text.quote", destination: .prompts)
             if !parent.promptsAvailable { prompts.attributes = [.disabled] }
             children.append(prompts)
-            let commands = action("Add Commands", systemImage: "command", destination: .commands)
-            if !parent.commandsAvailable { commands.attributes = [.disabled] }
-            children.append(commands)
+            if parent.showsCommands {
+                let commands = action("Add Commands", systemImage: "command", destination: .commands)
+                if !parent.commandsAvailable { commands.attributes = [.disabled] }
+                children.append(commands)
+            }
             return UIMenu(children: children)
         }
 
