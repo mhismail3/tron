@@ -114,54 +114,6 @@ struct TronChoicePicker<ID: Hashable>: View {
     }
 }
 
-struct TronChecklistPicker<ID: Hashable>: View {
-    let title: String
-    var help: String? = nil
-    let choices: [TronChoice<ID>]?
-    var optionIdentifierPrefix = "settings-option-"
-    let onSave: ([ID]) -> Void
-    @State private var chosen: [ID]
-    @Environment(\.dismiss) private var dismiss
-    private let initial: [ID]
-
-    init(title: String, help: String? = nil, choices: [TronChoice<ID>]?, selected: [ID],
-         optionIdentifierPrefix: String = "settings-option-", onSave: @escaping ([ID]) -> Void) {
-        self.title = title; self.help = help; self.choices = choices
-        self.optionIdentifierPrefix = optionIdentifierPrefix; self.onSave = onSave
-        initial = selected
-        _chosen = State(initialValue: selected)
-    }
-
-    var body: some View {
-        ScrollView(.vertical) {
-            LazyVStack(alignment: .leading, spacing: 8) {
-                if let help { TronSettingsCaption(help).padding(.bottom, 4) }
-                if choices == nil {
-                    TronSheetLoadingState(label: "Loading…")
-                }
-                ForEach(choices ?? []) { choice in
-                    let isChosen = chosen.contains(choice.id)
-                    TronCatalogOptionRow(title: choice.label, summary: choice.disabledReason, detail: choice.detail,
-                                         icon: "circle", isSelected: isChosen,
-                                         isEnabled: choice.disabledReason == nil || isChosen) {
-                        TronHaptics.shared.play(.selectionChanged)
-                        if isChosen { chosen.removeAll { $0 == choice.id } } else { chosen.append(choice.id) }
-                    }
-                    .accessibilityIdentifier(optionIdentifierPrefix + choice.label)
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-        }
-        .tronScrollEdgeChrome()
-        .tronNavigationTitle(title)
-        .tronSaveToolbar(enabled: chosen != initial) {
-            onSave(chosen)
-            dismiss()
-        }
-    }
-}
-
 struct TronSelectionSheetRow<Destination: View>: View {
     let icon: String
     let title: String
