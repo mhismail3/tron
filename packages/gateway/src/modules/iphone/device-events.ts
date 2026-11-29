@@ -17,6 +17,8 @@ export class DeviceEventInbox implements InputTriggerInbox {
   private held: InputMessage[] = [];
   private readonly handedOut = new Set<string>();
   private cooldown: NodeJS.Timeout | undefined;
+  private retried = false;
+  private stalled = false;
 
   constructor(private readonly route: () => InputTriggerRoute | undefined, private readonly wake: () => void,
     private readonly sessionFile: (sessionId: string) => Promise<string | undefined>) {}
@@ -34,18 +36,20 @@ export class DeviceEventInbox implements InputTriggerInbox {
     const text = event.payload ? `iPhone · ${title}\n\n${event.payload}` : `iPhone · ${title}`;
     this.held.push({ customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(text, "gateway", "trigger", "none"),
       details: { eventId: `device:${id}`, trigger: { kind: "device", sourceId: "iphone", eventId: id, title } } });
+    this.changed();
     this.wake();
     return { accepted: true, eventId: id };
   }
 
   pending(route: InputTriggerRoute, delivery: InputDelivery): boolean {
-    return route.enabled && this.held.length > 0 && (delivery === "user" || this.cooldown === undefined);
+    return route.enabled && this.held.length > 0 && (delivery === "user" || (this.cooldown === undefined && !this.stalled));
   }
 
   async admit(route: InputTriggerRoute, _operationId: string, delivery: InputDelivery,
     append: (message: InputMessage) => Promise<void>, prepare: () => Promise<InputEnvelope>): Promise<InputTrigger | undefined> {
     await this.dropDelivered(route.sessionId);
     this.handedOut.clear();
+    if (delivery === "user") this.changed();
     const envelope = await prepare();
     let { tokens, bytes, entries } = envelope;
     const selected: InputMessage[] = [];
@@ -73,10 +77,17 @@ export class DeviceEventInbox implements InputTriggerInbox {
     await this.dropDelivered(sessionId);
   }
 
+  private changed(): void {
+    this.retried = false;
+    this.stalled = false;
+  }
+
   private coolDown(): void {
+    if (this.retried) { this.stalled = true; return; }
     clearTimeout(this.cooldown);
     this.cooldown = setTimeout(() => {
       this.cooldown = undefined;
+      this.retried = true;
       if (this.held.length > 0) this.wake();
     }, DEVICE_EVENT_WAKE_COOLDOWN_MS);
     this.cooldown.unref();
