@@ -482,7 +482,7 @@ export class GatewayService {
       throw new GatewayError("busy", "The Gateway is draining accepted work", true);
     }
     if (routed) {
-      const context = { identity: client.identity, isLocal: client.isLocal, ...(routed.kind === "read" && client.signal ? { signal: client.signal } : {}) };
+      const context = { client: client.id, identity: client.identity, isLocal: client.isLocal, ...(routed.kind === "read" && client.signal ? { signal: client.signal } : {}) };
       return routed.kind === "read" ? routed.handle(params, context) : this.mutation(client, method, params, () => routed.handle(params, context));
     }
     switch (method) {

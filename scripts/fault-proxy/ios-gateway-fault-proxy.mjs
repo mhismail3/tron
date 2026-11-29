@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Isolated integration fixture only.
-import { createServer, Server, request as upstreamRequest } from "node:http";
+import { createServer, request as upstreamRequest } from "node:http";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createRequire } from "node:module";
@@ -10,16 +10,6 @@ import { fileURLToPath } from "node:url";
 const { WebSocket, WebSocketServer } = createRequire(new URL("../../packages/gateway/package.json", import.meta.url))("ws");
 const maximumBytes = 1_048_576;
 const maximumFrames = 16;
-
-export async function startFaultProxyForServer(upstream, { token }) {
-  if (!(upstream instanceof Server)) throw new Error("Fixture must own its upstream Server");
-  const address = upstream.address();
-  if (!upstream.listening || !address || typeof address === "string" || address.address !== "127.0.0.1") throw new Error("Fixture upstream is not bound to loopback");
-  const verifyTarget = async () => {
-    if (!upstream.listening || upstream.address()?.port !== address.port) throw new Error("Fixture upstream retired");
-  };
-  return startFaultProxy({ targetPort: address.port, token, verifyTarget });
-}
 
 async function startFaultProxy({ targetPort, token, verifyTarget, restartGateway }) {
   if (!Number.isInteger(targetPort) || targetPort < 1024 || targetPort > 65535 || typeof token !== "string" || token.length < 32) {

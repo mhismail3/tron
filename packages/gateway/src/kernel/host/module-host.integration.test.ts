@@ -85,7 +85,7 @@ describe("kernel/host module host", () => {
     const retired = () => host.observers("sessionRetired").map(hook => (hook as () => string)());
     expect(retired()).toEqual(["first", "second"]);
     expect(host.capabilities()).toEqual(["first.v1", "second.v1"]);
-    expect(await host.rpc("second.read")?.handle({}, { identity: "module-host-fixture" })).toBe("second");
+    expect(await host.rpc("second.read")?.handle({}, { client: "module-host-fixture", identity: "module-host-fixture" })).toBe("second");
     expect(host.rpc("toString")).toBeUndefined();
     expect(host.policy("modelUsed")).toBeUndefined();
     instances[0]!.hooks = { sessionRetired: () => "first, replaced", modelUsed: () => "late" } as Partial<KernelHooks>;

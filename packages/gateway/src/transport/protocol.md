@@ -22,7 +22,7 @@ requests, cancellation, receipts, ordered delivery and liveness. Methods:
   upgrade answers retryable `busy` meanwhile), `POST /v1/pair` (rate-limited one-time
   enrollment), `POST|DELETE|GET /v1/uploads[/:id]` ([uploads](../machine/uploads.md)),
   `GET /v1/blobs/:id`, `GET /v1/sessions/:id/display-artifacts/:id` and the live-view
-  routes ([display](../display/README.md)), `GET /v1/socket` (protocol 10 WebSocket).
+  routes ([display](../display/README.md)), `GET /v1/socket` (protocol 11 WebSocket).
 - `upload-http.ts` owns the three upload exchanges; its synchronous dispatcher returns
   no work for other paths, so live-view open/frame keep their credential cut without
   an inserted await.
@@ -69,7 +69,7 @@ on every hello. No unauthenticated route names the lane.
 
 ## Hello and identity
 
-Every socket starts with `{"type":"hello","protocolVersion":10}`. Hello, pairing and
+Every socket starts with `{"type":"hello","protocolVersion":11}`. Hello, pairing and
 `system.info` carry `machineId` (per Tron home), `gatewayChannel` (`stable` or `dev`;
 `TRON_GATEWAY_CHANNEL` is validated, absence means `stable`) and `machineGroupID`
 (one physical Mac across homes; a connection-group hint only, clients fall back to
@@ -100,6 +100,12 @@ A second `session.open` of one session on one connection joins the in-flight att
 (abandoned only when its last waiter leaves); a non-joining overlap is rejected.
 Cancelling an answered open whose barrier was never synchronized revokes that barrier
 unless another delivered response carries the same token.
+
+## Device capabilities (`device.v1`)
+
+The only Gateway-initiated work request: event `device.invoke` to one paired iPhone connection
+that sent `device.manifest`, answered by the RPC `device.result`. The iPhone also reports
+`device.event`. Owned by [gateway/iphone](../modules/iphone/README.md).
 
 ## Command receipts
 

@@ -41,6 +41,13 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
 
 - **Connection and events** follow [Gateway connection and events](../../docs/events.md):
   lifecycle, reconnect schedule, receipts and session synchronization are specified there.
+- **Device capabilities.** `DeviceCapabilityHost` answers `device.invoke` (`device.v1`): it
+  sends `device.manifest` when a connection reaches `connected`, runs `shortcut.run` and
+  `shortcut.list` (the user's `Tron · List Shortcuts`) through the Shortcuts x-callback URL
+  (Shortcuts comes to the front; the result returns through `tron://device-result`), runs one
+  invocation at a time, never runs or answers after its deadline or twice, and holds an
+  undelivered result only until its deadline. `TellTronIntent` (Sources/App) opens its own
+  short connection, sends `device.event` and fails visibly within 25 s; it never queues.
 - **Scene admission.** The launch phase seeds both catalog-read and push-navigation admission
   before startup suspends, only while no scene transition has been observed. An active,
   inactive or background callback keeps authority across startup awaits; the launch's older
