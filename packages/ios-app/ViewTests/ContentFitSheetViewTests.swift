@@ -177,7 +177,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testCoveredSheetsShareTheFrontSheetsFootprintSoLayersAreUniform() async throws {
+    func testCoveredSheetsGrowToTheFrontSheetsBottomSoLayersAreUniform() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
             try await app.activate("Open Settings")
             try await app.until("Settings opens") { sheetChain(app).count == 1 }
@@ -198,8 +198,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             let covered = card(parent)
             let log = "own \(own) covered \(covered) front \(front)"
             XCTAssertLessThan(front.minY, own.minY - 12, "the sheet over it is taller than the covered sheet: \(log)")
-            XCTAssertEqual(covered.minX, front.minX, accuracy: 0.5, "the covered card spans the front sheet's footprint: \(log)")
-            XCTAssertEqual(covered.width, front.width, accuracy: 0.5, "the covered card spans the front sheet's footprint: \(log)")
+            XCTAssertEqual(covered.minX, front.minX + 10, accuracy: 0.5, "the covered card keeps the deck's 10 pt side inset: \(log)")
+            XCTAssertEqual(covered.width, front.width - 20, accuracy: 0.5, "the covered card keeps the deck's 10 pt side inset: \(log)")
             XCTAssertEqual(covered.maxY, front.maxY, accuracy: 0.5, "the covered card grows down to the front sheet's bottom: \(log)")
             XCTAssertEqual(covered.minY, front.minY - 12, accuracy: 0.5, "the covered card keeps its 12 pt band above the front sheet: \(log)")
             try await app.activate("Done")
