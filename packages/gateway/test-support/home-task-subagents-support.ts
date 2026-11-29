@@ -64,11 +64,6 @@ export function toolResultText(context: FauxContext, toolCallId: string): { isEr
   if (!result) return undefined;
   return { isError: result.isError === true, text: result.content.find((item: { type: string }) => item.type === "text")?.text ?? "" };
 }
-export function entryText(entry: { content?: unknown }): string {
-  const content = entry.content;
-  return typeof content === "string" ? content
-    : (content as Array<{ type?: string; text?: string }>).filter(part => part.type === "text").map(part => part.text ?? "").join("\n");
-}
 export function launchedAsyncDir(context: FauxContext, toolCallId: string): string {
   const result = context.messages.find(message => message.role === "toolResult" && message.toolCallId === toolCallId);
   const asyncDir = (result?.details as { asyncDir?: unknown } | undefined)?.asyncDir;
