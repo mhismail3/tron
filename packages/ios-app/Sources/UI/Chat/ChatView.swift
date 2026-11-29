@@ -2566,6 +2566,7 @@ struct ChatView: View {
             attachmentMenuState: attachmentMenuState,
             attachmentActionsEnabled: attachmentActionsEnabled,
             resourcePickerAvailable: resourcePickerAvailable,
+            showsCommandPicker: !isHomeRoute,
             commandPickerAvailable: currentComposerResourceCatalog != nil,
             promptPickerAvailable: currentComposerResourceCatalog != nil,
             glassNamespace: composerGlassNamespace,

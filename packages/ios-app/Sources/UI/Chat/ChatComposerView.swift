@@ -38,6 +38,7 @@ struct ChatComposerView: View {
     let attachmentMenuState: ChatAttachmentMenuState
     let attachmentActionsEnabled: Bool
     let resourcePickerAvailable: Bool
+    let showsCommandPicker: Bool
     let commandPickerAvailable: Bool
     let promptPickerAvailable: Bool
     let glassNamespace: Namespace.ID
@@ -323,6 +324,7 @@ struct ChatComposerView: View {
                 isEnabled: attachmentActionsEnabled,
                 showsSkills: resourcePickerAvailable,
                 promptsAvailable: promptPickerAvailable,
+                showsCommands: showsCommandPicker,
                 commandsAvailable: commandPickerAvailable,
                 onSelect: onSelectAttachmentDestination
             )
