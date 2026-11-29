@@ -3,6 +3,7 @@
   "owns": [
     "App/AppBackgroundCheckpointCoordinator.swift",
     "App/ProductionSceneRoot.swift",
+    "App/TellTronIntent.swift",
     "App/TronMobileApp.swift",
     "Assets.xcassets/**",
     "Icons/**",

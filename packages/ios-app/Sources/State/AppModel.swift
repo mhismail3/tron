@@ -198,6 +198,7 @@ final class AppModel {
     let gitInspection: GatewayGitInspection
     private let logUploader: AppLogUploader
     let workspaceInspection: WorkspaceInspectionService
+    let deviceHost: DeviceCapabilityHost
     private let diagnostics: AppDiagnostics
     private let metricKitDiagnostics: IOSMetricKitDiagnostics?
     let chatInteractionTrace: ChatInteractionTrace
@@ -618,6 +619,10 @@ final class AppModel {
         self.gitInspection = gitInspection
         self.logUploader = logUploader
         self.workspaceInspection = workspaceInspection
+        self.deviceHost = DeviceCapabilityHost(
+            send: { method, params in _ = try await client.requestValue(method, params) },
+            open: { url in await UIApplication.shared.open(url) }
+        )
         self.chatMedia = chatMedia
         self.chatMediaMemoryPressureObserver = chatMediaMemoryPressureObserver
         self.sessionPresentation = sessionPresentation
@@ -1413,6 +1418,11 @@ extension AppModel {
                 cacheCheckpoint.cancel()
             }
         }
+    }
+
+    func announceDeviceCapabilities() async {
+        guard connectionState == .connected, lifecycle.gatewayInfo?.capabilities.contains("device.v1") == true else { return }
+        await deviceHost.connected(appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")
     }
 
     func pair(_ invitation: PairingInvitation, selectingProfile: Bool = true) async throws {
@@ -4134,6 +4144,9 @@ extension AppModel {
             deviceCatalogRevision &+= 1
         case "mcp.changed":
             mcpConfigurationRevision &+= 1
+        case "device.invoke":
+            guard let invoke = try? event.payload.decodeWire(DeviceInvoke.decode) else { return }
+            Task { @MainActor [deviceHost] in await deviceHost.handle(invoke) }
         case "automation.changed":
             guard case .automationChanged = event.preparation else { return }
             automationCatalog.invalidate()
