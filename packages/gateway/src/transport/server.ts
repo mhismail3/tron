@@ -980,6 +980,10 @@ export class GatewayServer {
     this.resourceSampler.recordTopicFrame(topic, prepared?.outputBytes ?? 0, recipients);
   }
 
+  hasReadyClient(clientId: string): boolean {
+    return this.clients.get(clientId)?.ready === true;
+  }
+
   emitToClient(clientId: string, topic: string, payload: JsonValue): boolean {
     const client = this.clients.get(clientId);
     return client?.ready ? this.send(client, { type: "event", topic, payload }) : false;

@@ -4127,3 +4127,31 @@ package struct HomeTaskPage: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package struct DeviceInvoke: Hashable, Sendable {
+  package let invocationId: String
+  package let capabilityId: String
+  package let input: WireMap<JsonValue>
+  package let deadline: String
+  package init(invocationId: String, capabilityId: String, input: WireMap<JsonValue>, deadline: String) {
+    self.invocationId = invocationId
+    self.capabilityId = capabilityId
+    self.input = input
+    self.deadline = deadline
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DeviceInvoke {
+    let o = try wObj(v, p)
+    let f_invocationId: String = wAbsent(o.value("invocationId")) ? "" : try wStr(o.value("invocationId")!, p + ".invocationId")
+    let f_capabilityId: String = wAbsent(o.value("capabilityId")) ? "" : try wStr(o.value("capabilityId")!, p + ".capabilityId")
+    let f_input: WireMap<JsonValue> = wAbsent(o.value("input")) ? WireMap([]) : try wDict(o.value("input")!, p + ".input") { x, q in try JsonValue.decode(x, q) }
+    let f_deadline: String = wAbsent(o.value("deadline")) ? "" : try wStr(o.value("deadline")!, p + ".deadline")
+    return DeviceInvoke(invocationId: f_invocationId, capabilityId: f_capabilityId, input: f_input, deadline: f_deadline)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"invocationId\":" + wEscape(self.invocationId)
+    s += ",\"capabilityId\":" + wEscape(self.capabilityId)
+    s += ",\"input\":" + self.input.encode { $0.encode() }
+    s += ",\"deadline\":" + wEscape(self.deadline)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}

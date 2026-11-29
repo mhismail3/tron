@@ -1,0 +1,112 @@
+import { randomUUID } from "node:crypto";
+import { GatewayError } from "../../errors.js";
+import { injectedText, projectInjectedMessages } from "../../kernel/host/injected-text.js";
+import { inputMessageOrigin, type InputDelivery, type InputEnvelope, type InputMessage, type InputTrigger, type InputTriggerInbox, type InputTriggerRoute } from "../../kernel/host/input-admission.js";
+import { estimateTokens } from "../../kernel/pi/coding-agent.js";
+import { INPUT_TRIGGER_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
+import { visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
+import { decodeDeviceEvent } from "../../protocol/types.js";
+
+
+const MAXIMUM_PENDING = 50;
+export const DEVICE_EVENT_WAKE_COOLDOWN_MS = 60_000;
+const MAXIMUM_EVENT_BYTES = 256;
+const MAXIMUM_PAYLOAD_BYTES = 4 * 1024;
+
+export class DeviceEventInbox implements InputTriggerInbox {
+  private held: InputMessage[] = [];
+  private readonly handedOut = new Map<string, string>();
+  private cooldown: NodeJS.Timeout | undefined;
+  private retried = false;
+  private stalled = false;
+
+  constructor(private readonly route: () => InputTriggerRoute | undefined, private readonly wake: () => void,
+    private readonly sessionFile: (sessionId: string) => Promise<string | undefined>) {}
+
+  accept(params: Record<string, unknown>): { accepted: true; eventId: string } {
+    const { commandId: _commandId, ...body } = params;
+    const event = decodeDeviceEvent(body);
+    const title = event.event.trim();
+    if (!title || Buffer.byteLength(title) > MAXIMUM_EVENT_BYTES || Buffer.byteLength(event.payload ?? "") > MAXIMUM_PAYLOAD_BYTES) {
+      throw new GatewayError("invalid_request", "Device event is out of bounds");
+    }
+    if (!this.route()?.enabled) throw new GatewayError("conflict", "Tron Home is not enabled; nothing received this event");
+    if (this.held.length >= MAXIMUM_PENDING) throw new GatewayError("busy", "Home has too many undelivered iPhone events", true);
+    const id = randomUUID();
+    const text = event.payload ? `iPhone · ${title}\n\n${event.payload}` : `iPhone · ${title}`;
+    this.held.push({ customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(text, "gateway", "trigger", "none"),
+      details: { eventId: `device:${id}`, trigger: { kind: "device", sourceId: "iphone", eventId: id, title } } });
+    this.changed();
+    this.wake();
+    return { accepted: true, eventId: id };
+  }
+
+  pending(route: InputTriggerRoute, delivery: InputDelivery): boolean {
+    return route.enabled && this.held.length > 0 && (delivery === "user" || (this.cooldown === undefined && !this.stalled));
+  }
+
+  async admit(route: InputTriggerRoute, _operationId: string, delivery: InputDelivery,
+    append: (message: InputMessage) => Promise<void>, prepare: () => Promise<InputEnvelope>): Promise<InputTrigger | undefined> {
+    await this.dropDelivered(true);
+    if (delivery === "user") this.changed();
+    const envelope = await prepare();
+    let { tokens, bytes, entries } = envelope;
+    const selected: InputMessage[] = [];
+    for (const message of this.held) {
+      if (this.handedOut.has(message.details.eventId)) continue;
+      const cost = estimateTokens(projectInjectedMessages([{ role: "custom", ...message, timestamp: Date.now() }], undefined)[0]!);
+      const size = Buffer.byteLength(JSON.stringify(message)) + Buffer.byteLength(JSON.stringify(inputMessageOrigin(message))) + 4096;
+      if (tokens < cost || bytes < size || entries < 2) continue;
+      tokens -= cost; bytes -= size; entries -= 2;
+      selected.push(message);
+    }
+    const trigger = delivery === "wake" ? selected.pop() : undefined;
+    if (delivery === "wake" && !trigger && this.held.length > 0) this.coolDown();
+    if (trigger) this.handedOut.set(trigger.details.eventId, route.sessionId);
+    for (const message of selected) {
+      envelope.signal.throwIfAborted();
+      this.handedOut.set(message.details.eventId, route.sessionId);
+      await append(message);
+    }
+    return trigger ? { message: trigger } : undefined;
+  }
+
+  async release(): Promise<void> {}
+
+  async committed(): Promise<void> {
+    await this.dropDelivered(false);
+  }
+
+  private changed(): void {
+    this.retried = false;
+    this.stalled = false;
+  }
+
+  private coolDown(): void {
+    if (this.retried) { this.stalled = true; return; }
+    clearTimeout(this.cooldown);
+    this.cooldown = setTimeout(() => {
+      this.cooldown = undefined;
+      this.retried = true;
+      if (this.held.length > 0) this.wake();
+    }, DEVICE_EVENT_WAKE_COOLDOWN_MS);
+    this.cooldown.unref();
+  }
+
+  private async dropDelivered(releaseAbsent: boolean): Promise<void> {
+    for (const sessionId of new Set(this.handedOut.values())) {
+      const path = await this.sessionFile(sessionId);
+      if (!path) continue;
+      const delivered = new Set<string>();
+      try {
+        await visitCanonicalSessionEntries({ path, sessionId, visit: entry => {
+          const eventId = (entry.raw.details as { eventId?: unknown } | undefined)?.eventId;
+          if (entry.type === "custom_message" && typeof eventId === "string") delivered.add(eventId);
+        } });
+      } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") continue; throw error; }
+      this.held = this.held.filter(message => !delivered.has(message.details.eventId));
+      for (const [eventId, owner] of this.handedOut) if (owner === sessionId && (releaseAbsent || delivered.has(eventId))) this.handedOut.delete(eventId);
+    }
+  }
+
+}

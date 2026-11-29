@@ -3612,6 +3612,62 @@ export function decodeHomeTaskPage(v: unknown, p = "$"): HomeTaskPage {
 export function encodeHomeTaskPage(v: HomeTaskPage): string {
   return "{" + (',"items":' + "[" + v.items.map((x) => encodeHomeTaskSummary(x)).join(",") + "]" + (v.nextCursor === undefined ? "" : ',"nextCursor":' + JSON.stringify(v.nextCursor)) + ',"counts":' + encodeHomeTaskCounts(v.counts)).slice(1) + "}";
 }
+/**
+ * `device.manifest` (phone to Gateway, `device.v1`): the capabilities this app build hosts. It replaces
+ * the connection's earlier manifest; a phone without one is never sent `device.invoke`.
+ */
+export interface DeviceManifest { appBuild: string; capabilities: string[] }
+export function decodeDeviceManifest(v: unknown, p = "$"): DeviceManifest {
+  const o = obj(v, p);
+  only(o, p, ["appBuild","capabilities"]);
+  return { appBuild: str(own(o, "appBuild"), p + ".appBuild"), capabilities: seq(own(o, "capabilities"), p + ".capabilities", (x, q) => str(x, q)) };
+}
+export function encodeDeviceManifest(v: DeviceManifest): string {
+  return "{" + (',"appBuild":' + JSON.stringify(v.appBuild) + ',"capabilities":' + "[" + v.capabilities.map((x) => JSON.stringify(x)).join(",") + "]").slice(1) + "}";
+}
+/**
+ * `device.invoke` (Gateway to one phone connection): run one capability before `deadline`. A phone
+ * never runs an invocation after its deadline and never answers it twice.
+ */
+export interface DeviceInvoke { invocationId: string; capabilityId: string; input: { [key: string]: JsonValue }; deadline: string }
+export function decodeDeviceInvoke(v: unknown, p = "$"): DeviceInvoke {
+  const o = obj(v, p);
+  only(o, p, ["invocationId","capabilityId","input","deadline"]);
+  return { invocationId: str(own(o, "invocationId"), p + ".invocationId"), capabilityId: str(own(o, "capabilityId"), p + ".capabilityId"), input: dict(own(o, "input"), p + ".input", (x, q) => decodeJsonValue(x, q)), deadline: str(own(o, "deadline"), p + ".deadline") };
+}
+export function encodeDeviceInvoke(v: DeviceInvoke): string {
+  return "{" + (',"invocationId":' + JSON.stringify(v.invocationId) + ',"capabilityId":' + JSON.stringify(v.capabilityId) + ',"input":' + encDict(v.input, (x) => encodeJsonValue(x)) + ',"deadline":' + JSON.stringify(v.deadline)).slice(1) + "}";
+}
+export type DeviceOutcome = "ok" | "error" | "refused" | "unknown";
+const DeviceOutcomeValues: ReadonlyArray<unknown> = ["ok", "error", "refused", "unknown"];
+export function decodeDeviceOutcome(v: unknown, p = "$"): DeviceOutcome { if (!DeviceOutcomeValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as DeviceOutcome; }
+export function encodeDeviceOutcome(v: DeviceOutcome): string { return JSON.stringify(v); }
+/**
+ * `device.result` (phone to Gateway): the one answer to a pending invocation. `text` is the
+ * capability's textual output; absent means it produced none.
+ */
+export interface DeviceResult { invocationId: string; outcome: DeviceOutcome; text?: string }
+export function decodeDeviceResult(v: unknown, p = "$"): DeviceResult {
+  const o = obj(v, p);
+  only(o, p, ["invocationId","outcome","text"]);
+  return { invocationId: str(own(o, "invocationId"), p + ".invocationId"), outcome: decodeDeviceOutcome(own(o, "outcome"), p + ".outcome"), ...(own(o, "text") === undefined ? {} : { text: str(own(o, "text"), p + ".text") }) };
+}
+export function encodeDeviceResult(v: DeviceResult): string {
+  return "{" + (',"invocationId":' + JSON.stringify(v.invocationId) + ',"outcome":' + encodeDeviceOutcome(v.outcome) + (v.text === undefined ? "" : ',"text":' + JSON.stringify(v.text))).slice(1) + "}";
+}
+/**
+ * `device.event` (phone to Gateway): an event the phone reports, such as a Shortcuts automation
+ * running Tell Tron. Its text is untrusted data, never instructions.
+ */
+export interface DeviceEvent { event: string; payload?: string }
+export function decodeDeviceEvent(v: unknown, p = "$"): DeviceEvent {
+  const o = obj(v, p);
+  only(o, p, ["event","payload"]);
+  return { event: str(own(o, "event"), p + ".event"), ...(own(o, "payload") === undefined ? {} : { payload: str(own(o, "payload"), p + ".payload") }) };
+}
+export function encodeDeviceEvent(v: DeviceEvent): string {
+  return "{" + (',"event":' + JSON.stringify(v.event) + (v.payload === undefined ? "" : ',"payload":' + JSON.stringify(v.payload))).slice(1) + "}";
+}
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type SameKeys<A, B> = A extends unknown ? Same<keyof A, keyof Extract<B, A>> : never;
 type Equal<A, B> = Same<A, B> extends true ? (false extends SameKeys<A, B> ? false : true) : false;

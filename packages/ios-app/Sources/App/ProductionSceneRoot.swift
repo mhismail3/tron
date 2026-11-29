@@ -126,13 +126,16 @@ struct ProductionSceneRoot: View {
                         details: "old=\(old) new=\(new) gatewayEpoch=\(owner.model.gatewayInfo?.runtimeEpoch ?? "unknown")"
                     )
                     await reconcilePushNotifications()
+                    await owner.model.announceDeviceCapabilities()
                 }
             }
             .onChange(of: owner.model.profileRevision) { _, _ in
                 Task { await reconcilePushNotifications() }
             }
             .onOpenURL { url in
-                if let invitation = PairingInvitationParser.parse(url) {
+                if url.scheme == "tron", url.host == "device-result" {
+                    Task { _ = await owner.model.deviceHost.callback(url) }
+                } else if let invitation = PairingInvitationParser.parse(url) {
                     Task {
                         await owner.model.appLog.recordCausal(name: "pairing.link", outcome: "received")
                         do { try await owner.model.pair(invitation) }

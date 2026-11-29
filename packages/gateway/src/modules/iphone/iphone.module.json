@@ -1,0 +1,18 @@
+{
+  "layer": "L3",
+  "purpose": "The iPhone capability bus (device.v1): Shortcuts run on the iPhone or the Mac, and iPhone events delivered to Home",
+  "owns": [
+    "**"
+  ],
+  "dependsOn": [
+    "gateway/foundation",
+    "gateway/host",
+    "gateway/pi",
+    "gateway/platform",
+    "gateway/protocol",
+    "gateway/receipts"
+  ],
+  "verify": [
+    "scripts/tron test gateway src/e2e/modules/iphone/iphone-process.e2e.test.ts"
+  ]
+}
