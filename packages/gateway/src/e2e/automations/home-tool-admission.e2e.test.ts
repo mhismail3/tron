@@ -374,7 +374,7 @@ const tool = process.argv[3], args = JSON.parse(process.argv[4]);
 if (tool === 'start_session') { console.log(JSON.stringify({ active: true, revived: false })); return; }
 fs.appendFileSync(${JSON.stringify(dispatched)}, JSON.stringify({ tool, args }) + '\\n');
 if (tool === 'end_session') { console.log(JSON.stringify({ active: false })); return; }
-const window = tool === 'get_window_state' ? { pid: 41, window_id: 7, elements: [{ element_token: 's0000000a:0', role: 'AXButton', label: 'Approve' }] } : {};
+const window = tool === 'get_window_state' ? { pid: 41, window_id: 7, snapshot_id: 's0000000a', elements: [{ element_token: 's0000000a:0', role: 'AXButton', label: 'Approve' }] } : {};
 console.log(JSON.stringify({ status: 'completed', ...window }));
 `);
   const calls = async () => (await readFile(dispatched, "utf8").catch(() => "")).split("\n").filter(Boolean).map(line => JSON.parse(line) as { tool: string; args: Record<string, unknown> });
