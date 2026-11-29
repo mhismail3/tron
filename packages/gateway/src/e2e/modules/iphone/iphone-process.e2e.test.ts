@@ -329,5 +329,34 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("does not hand out an event again while the Home chapter file that would prove its delivery is not yet written", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-device-events-"));
+    try {
+      const sessionId = "home-session";
+      const file = join(root, "home.jsonl");
+      const route = { homeId: "home", routeGeneration: 1, sessionId, enabled: true };
+      const inbox = new DeviceEventInbox(() => route, () => {}, async (id) => id === sessionId ? file : undefined);
+      inbox.accept({ commandId: "event-unflushed", event: "Unflushed", payload: "only in memory" });
+      const room = async () => ({ signal: new AbortController().signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 });
+      const trigger = await inbox.admit(route, "wake-1", "wake", async () => { throw new Error("a lone trigger is not appended"); }, room);
+      expect(trigger, "the wake hands the event out while the chapter file does not exist yet").toBeDefined();
+      await inbox.committed(sessionId, "wake-1");
+      const resent: string[] = [];
+      await inbox.admit(route, "user-1", "user", async (message) => { resent.push(String(message.content)); }, room);
+      expect(resent, "an event whose delivery cannot be read is not sent again").toEqual([]);
+      await writeFile(file, `${JSON.stringify({ type: "session", id: sessionId, version: 3, timestamp: "2026-11-29T00:00:00.000Z", cwd: root })}\n`);
+      await inbox.admit(route, "user-2", "user", async (message) => {
+        resent.push(String(message.content));
+        await appendFile(file, `${JSON.stringify({ type: "custom_message", id: "entry-1", parentId: null, timestamp: "2026-11-29T00:00:01.000Z",
+          customType: message.customType, content: message.content, details: message.details, display: true })}\n`);
+      }, room);
+      await inbox.committed(sessionId, "user-2");
+      expect(resent, "once the file proves it absent, it is sent exactly once").toHaveLength(1);
+      expect(inbox.pending(route, "user")).toBe(false);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
