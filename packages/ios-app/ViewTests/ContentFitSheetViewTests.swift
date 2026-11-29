@@ -177,7 +177,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testCoveredSheetsShareTheFrontSheetsFootprintSoLayersAreUniform() async throws {
+    func testCoveredSheetsGrowToTheFrontSheetsBottomSoLayersAreUniform() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
             try await app.activate("Open Settings")
             try await app.until("Settings opens") { sheetChain(app).count == 1 }
@@ -198,8 +198,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             let covered = card(parent)
             let log = "own \(own) covered \(covered) front \(front)"
             XCTAssertLessThan(front.minY, own.minY - 12, "the sheet over it is taller than the covered sheet: \(log)")
-            XCTAssertEqual(covered.minX, front.minX, accuracy: 0.5, "the covered card spans the front sheet's footprint: \(log)")
-            XCTAssertEqual(covered.width, front.width, accuracy: 0.5, "the covered card spans the front sheet's footprint: \(log)")
+            XCTAssertEqual(covered.minX, front.minX + 10, accuracy: 0.5, "the covered card keeps the deck's 10 pt side inset: \(log)")
+            XCTAssertEqual(covered.width, front.width - 20, accuracy: 0.5, "the covered card keeps the deck's 10 pt side inset: \(log)")
             XCTAssertEqual(covered.maxY, front.maxY, accuracy: 0.5, "the covered card grows down to the front sheet's bottom: \(log)")
             XCTAssertEqual(covered.minY, front.minY - 12, accuracy: 0.5, "the covered card keeps its 12 pt band above the front sheet: \(log)")
             try await app.activate("Done")
@@ -230,7 +230,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 let above = frames[i].minY, next = frames[i + 1].minY
                 XCTAssertLessThan(above, next - 1, "sheet \(i + 1) peeks above sheet \(i + 2): \(log)")
                 XCTAssertGreaterThanOrEqual(above, next - 12.5, "sheet \(i + 1) shows at most one 12 pt band above sheet \(i + 2): \(log)")
-                XCTAssertEqual(frames[i].width, frames[i + 1].width, accuracy: 0.5, "sheet \(i + 1) is as wide as sheet \(i + 2): \(log)")
+                XCTAssertLessThan(frames[i].width, frames[i + 1].width - 1, "sheet \(i + 1) is narrower than sheet \(i + 2): \(log)")
                 XCTAssertEqual(frames[i].midX, front.midX, accuracy: 0.5, "the deck is centred: \(log)")
                 XCTAssertGreaterThan(above, app.window.safeAreaInsets.top, "inside the screen, clear of the status bar: \(log)")
             }
@@ -551,10 +551,10 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         XCTAssertGreaterThanOrEqual(needed, scroll.bounds.height - 1,
             "\(name): the nested sheet is sized by its own content, not its parent (content \(needed), sheet \(scroll.bounds.height))")
         let covered = rendered(parent)
-        XCTAssertEqual(covered.minX, child.minX, accuracy: 0.5, "\(name): the parent steps back onto the same x as the sheet over it, a deck card: \(covered) under \(child)")
+        XCTAssertLessThan(covered.width, child.width - 10, "\(name): the parent steps back narrower than the sheet over it, a deck card: \(covered) under \(child)")
         XCTAssertLessThanOrEqual(covered.minY, child.minY - 11.5, "\(name): the parent's top peeks above the sheet over it: \(covered) under \(child)")
         XCTAssertEqual(covered.minY, child.minY - 12, accuracy: 0.5, "\(name): the parent shows one 12 pt deck band above the sheet over it: \(covered) under \(child)")
-        XCTAssertEqual(covered.width, child.width, accuracy: 0.5, "\(name): the parent is as wide as the sheet over it: \(covered) under \(child)")
+        XCTAssertEqual(covered.width, child.width - 20, accuracy: 0.5, "\(name): the parent is 10 pt narrower per side: \(covered) under \(child)")
         XCTAssertEqual(covered.midX, child.midX, accuracy: 0.5, "\(name): the deck is centred")
         let window = app.window.bounds
         let keyboard = CGRect(x: 0, y: window.maxY - 336, width: window.width, height: 336)

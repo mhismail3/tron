@@ -140,12 +140,12 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   there. A sheet's height never reaches the sheet that presented it. A pushed sheet is measured
   before it rises, so it opens at its final height.
   A child sheet opens over its parent at its own fitted height whatever the parent's size; the
-  sheets behind step back as a deck: the card just behind sits on the front sheet's frame at its full
-  width, its top 12 pt above the front sheet's, each further card adding 0.62 of the step before (the
-  whole deck peeks under 32 pt; more than 6 back are not drawn), and every card's glass grows or shrinks
-  to end at the front sheet's bottom edge, so every point under the front sheet has the same layers and
-  one even tint. So a covered sheet shows only its top band, whatever its own height, and that band is
-  blank glass: a sheet's content fades out over the back
+  sheets behind step back as a deck with Glass Lab's `SheetDeck` geometry: the card just behind sits on
+  the front sheet's frame, its top 12 pt above the front sheet's and 10 pt narrower per side, each further
+  card adding 0.62 of the step before (the whole deck peeks under 32 pt; more than 6 back are not drawn),
+  and every card's glass grows or shrinks to end at the front sheet's bottom edge, so every point under
+  the front sheet has the same layers and one even tint. So a covered sheet shows only its top band,
+  whatever its own height, and that band is blank glass: a sheet's content fades out over the back
   half of its way into the deck (opacity `1 − smoothstep(0.55, 1, depth)`) and back in as it comes
   forward, staying mounted so its scroll position and fields survive.
   A parent only scales, moves and is clipped as a card; its laid-out size never changes, and closing

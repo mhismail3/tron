@@ -8,6 +8,7 @@ enum TronSheetTarget: Equatable {
 
 struct SheetDeck: Equatable, Sendable {
     var peek: CGFloat = 12
+    var inset: CGFloat = 10
     var falloff: CGFloat = 0.62
     var visibleDepth: CGFloat = 6
 
@@ -22,7 +23,9 @@ struct SheetDeck: Equatable, Sendable {
 
     func card(behind front: CGRect, depth: CGFloat) -> CGRect {
         let back = steps(depth)
-        return CGRect(x: front.minX, y: front.minY - peek * back, width: front.width, height: front.height + peek * back)
+        let dx = min(inset * back, front.width * 0.25)
+        return CGRect(x: front.minX + dx, y: front.minY - peek * back, width: front.width - 2 * dx,
+                      height: front.height + peek * back)
     }
 }
 
