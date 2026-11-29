@@ -12,7 +12,6 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall, getCurrentSystemPromp
 import { afterAll, afterEach, vi } from "vitest";
 import { waitFor } from "./wait-for.js";
 import { TrustService } from "../src/kernel/resources/trust-service.js";
-import { HomeTaskStore, type HomeTaskRecord } from "../src/modules/home/home-task-store.js";
 import type { ProfileNoteRecord } from "../src/modules/home/profile-note-contract.js";
 
 import { ProfileStore } from "../src/modules/home/profile-store.js";
@@ -54,69 +53,6 @@ export async function retireFixtures(): Promise<void> {
   const failures = disposals.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
   if (failures.length > 0) throw new Error(`home-profile teardown failed; kept ${kept.join(", ")} for diagnosis`, { cause: new AggregateError(failures, "registry disposal failed") });
   await Promise.all(kept.map((root) => rm(root, { recursive: true, force: true })));
-}
-
-export interface HeldTerminalWrite {
-  requested: Promise<void>;
-  settling: Promise<void>;
-  outcome(): "held" | "accepted" | "refused";
-  release(): void;
-  finished(): Promise<void>;
-}
-
-export function holdTerminalWrite(registry: RuntimeRegistry): HeldTerminalWrite {
-  const update = HomeTaskStore.prototype.update;
-  const work = registry.administrativeWorkRegistry;
-  const settle = work.waitUntilSettled.bind(work);
-  const requested = deferred();
-  const settling = deferred();
-  const released = deferred();
-  const settled = deferred();
-  let requestedWrite = false;
-  let outcome: "held" | "accepted" | "refused" = "held";
-  vi.spyOn(work, "waitUntilSettled").mockImplementation(() => {
-    settling.resolve();
-    return settle();
-  });
-  vi.spyOn(HomeTaskStore.prototype, "update").mockImplementation(async function (this: HomeTaskStore, taskId, change) {
-    if (!(await setsTerminal(this, taskId, change)) || requestedWrite) return update.call(this, taskId, change);
-    requestedWrite = true;
-    requested.resolve();
-    await released.promise;
-    try {
-      const record = await update.call(this, taskId, change);
-      outcome = "accepted";
-      return record;
-    } catch (error) {
-      outcome = "refused";
-      throw error;
-    } finally {
-      settled.resolve();
-    }
-  });
-  return {
-    requested: requested.promise,
-    settling: settling.promise,
-    outcome: () => outcome,
-    release: () => released.resolve(),
-    finished: () => requestedWrite ? settled.promise : Promise.resolve(),
-  };
-}
-
-export async function setsTerminal(store: HomeTaskStore, taskId: string, change: (current: HomeTaskRecord) => HomeTaskRecord): Promise<boolean> {
-  const current = await store.read(taskId);
-  if (!current || current.lifecycle === "terminal") return false;
-  try {
-    return change(structuredClone(current)).lifecycle === "terminal";
-  } catch {
-    return false;
-  }
-}
-
-export function deferred<T = void>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
 }
 
 afterAll(async () => {
@@ -253,23 +189,6 @@ export function profileCall(args: Parameters<typeof fauxToolCall>[1], id: string
 }
 export const say = (text: string): Step => () => fauxAssistantMessage(text);
 
-export interface ProfilePage {
-  status: "read";
-  path: string;
-  items: Array<ListedItem & { path: string; provenance: ProfileNoteRecord["provenance"]; content: Extract<ProfileNoteRecord, { kind: "note" }>["content"] }>;
-  nextCursor?: string;
-}
-export function profileReadResult(messages: Array<Record<string, unknown>>, callId: string): ProfilePage {
-  const result = messages.find(message => message.role === "toolResult" && message.toolCallId === callId)?.details as ProfilePage | undefined;
-  if (result?.status !== "read") throw new Error(`Expected an explicit profile read: ${JSON.stringify(result)}`);
-  return result;
-}
-export async function readProfilePage(f: Fixture, path = "inferred", cursor?: string, includeInactive = false): Promise<ProfilePage> {
-  const callId = command("read-profile");
-  const turn = await homeActivation(f, `Read profile path ${path}.`, [profileCall({ action: "read", path, ...(cursor ? { cursor } : {}), ...(includeInactive ? { includeInactive: true } : {}) }, callId), say("read")]);
-  return profileReadResult(turn.last.messages, callId);
-}
-
 export function profileSection(request: { systemPrompt: string; messages: ReadonlyArray<Record<string, unknown>> }): string {
   const start = request.systemPrompt.indexOf(PROFILE_HEADING);
   const turn = request.messages.flatMap(message => Array.isArray(message.content) ? message.content as Array<{ text?: unknown }> : [])
@@ -283,22 +202,9 @@ export function homeHead(request: { systemPrompt: string; messages: ReadonlyArra
   return `${request.systemPrompt.slice(0, start)}${profileSection(request)}`;
 }
 
-export function latestMaintainerEntryId(f: Fixture): string {
-  const entries = f.slot.canonicalSessionEntries() as Array<{ id: string; type: string; message?: { role?: string } }>;
-  const user = entries.filter((entry) => entry.type === "message" && entry.message?.role === "user").at(-1);
-  if (!user) throw new Error("no maintainer message entry");
-  return user.id;
-}
-
 export async function profileNotes(f: Fixture): Promise<Array<ProfileNoteRecord & { kind: "note" }>> {
   const records = (await f.store.list({ kind: "note", scope: "personal", includeSuppressed: true })).records;
   return records.filter((record): record is ProfileNoteRecord & { kind: "note" } => record.kind === "note" && record.content.tags?.includes("home-profile") === true);
-}
-
-export async function noteAt(f: Fixture, id: string, revisionId?: string): Promise<ProfileNoteRecord & { kind: "note" }> {
-  const record = await f.knowledge.read(id, revisionId, true) as ProfileNoteRecord | null;
-  if (!record || record.kind !== "note") throw new Error(`no note ${id}`);
-  return record;
 }
 
 export const maintainer = { id: "phone", identity: "device:phone", isLocal: false, isSubscribed: () => false, isRevoked: () => false, revokeDevice: () => {} } as unknown as ClientContext;
@@ -307,7 +213,6 @@ export function command(label: string): string {
   commandSeq += 1;
   return `home-profile-${label}-${String(commandSeq).padStart(4, "0")}`;
 }
-export interface ListedItem { id: string; revisionId: string; kind: string; text: string; confirmed: boolean; status: string }
 export interface ChangeAnswer {
   status: string;
   changes: Array<{ changeId: string; key: string; qualifiers: { note: string }; before: Record<string, unknown> | null; after: Record<string, unknown> | null }>;
@@ -325,14 +230,6 @@ export interface HistoryEntry {
   presentation: { label: string; actor: string; display: { before: string; after: string } };
 }
 
-export async function listed(f: Fixture): Promise<ListedItem[]> {
-  return (await f.service.invoke(maintainer, "home.profileList", {}) as unknown as { items: ListedItem[] }).items;
-}
-export async function itemText(f: Fixture, text: string): Promise<ListedItem> {
-  const item = (await listed(f)).find(candidate => candidate.text === text);
-  if (!item) throw new Error(`no profile item "${text}"`);
-  return item;
-}
 export async function history(f: Fixture): Promise<HistoryEntry[]> {
   const entries: HistoryEntry[] = [];
   let cursor: string | undefined;
