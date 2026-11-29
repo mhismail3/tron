@@ -47,7 +47,9 @@ async function settled(client: ProcessClient, sessionId: string, reply: string):
 
 describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
   it("runs a shortcut on the paired iPhone once approved, and refuses foreign, repeated and late results", async () => {
-    const { gateway, phone, mac } = await started();
+    const { gateway, mac } = await started();
+    const phoneToken = (await gateway.pair("Fixture iPhone 2")).token;
+    let phone = await gateway.connect({ token: phoneToken });
     expect((await ok(phone, "system.info", {})).capabilities).toContain("device.v1");
     const manifest = await mac.request("device.manifest", { commandId: "manifest-from-mac", appBuild: "1", capabilities: ["shortcut.run"] });
     expect(manifest.ok, "a Mac-local connection is not a phone").toBe(false);
@@ -64,10 +66,15 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     await ok(phone, "extension.respond", { commandId: "iphone-tap-1", sessionId, interactionId: card.id, hostEpoch: card.hostEpoch,
       presentationRevision: card.presentationRevision, value: { digest: card.review.digest, approved: true } });
     const invoke = await waitFor(async () => phone.events.find((event) => event.topic === "device.invoke")?.payload, "the device.invoke event");
+    const intruder = await gateway.connect({ token: (await gateway.pair("Other iPhone")).token });
+    expect((await intruder.request("device.result", { commandId: "result-intruder", invocationId: invoke.invocationId, outcome: "ok", text: "forged" })).error?.code).toBe("not_found");
     expect(invoke).toMatchObject({ capabilityId: "shortcut.run", input: { name: "Toggle Dark Mode" } });
     expect(Date.parse(invoke.deadline)).toBeGreaterThan(Date.now());
     const foreign = await mac.request("device.result", { commandId: "result-foreign", invocationId: invoke.invocationId, outcome: "ok", text: "forged" });
     expect(foreign.ok).toBe(false);
+    await phone.close();
+    phone = await gateway.connect({ token: phoneToken });
+    await ok(phone, "device.manifest", { commandId: "manifest-phone-2", appBuild: "1", capabilities: ["shortcut.list", "shortcut.run"] });
     await ok(phone, "device.result", { commandId: "result-1", invocationId: invoke.invocationId, outcome: "ok", text: "Dark mode is on" });
     const repeated = await phone.request("device.result", { commandId: "result-1-again", invocationId: invoke.invocationId, outcome: "ok", text: "again" });
     expect(repeated.error?.code).toBe("not_found");
@@ -77,14 +84,14 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
 
     gateway.provider.script(script(run({ name: "Toggle Dark Mode", device: "iphone" }), "run-2", "Second run handled."));
     await ok(mac, "session.prompt", { commandId: "iphone-prompt-2", sessionId, text: "Again." });
-    const second = await waitFor(async () => phone.events.filter((event) => event.topic === "device.invoke")[1]?.payload, "the second invoke, with no second card");
+    const second = await waitFor(async () => phone.events.filter((event) => event.topic === "device.invoke")[0]?.payload, "the second invoke, with no second card");
     await ok(phone, "device.result", { commandId: "result-2", invocationId: second.invocationId, outcome: "ok" });
     session = await settled(phone, sessionId, "Second run handled.");
     expect(toolText(session, "run-2")).toContain("no output");
 
     gateway.provider.script(script(run({ name: "Toggle Dark Mode", device: "iphone", timeoutSeconds: 1 }), "run-3", "Third run handled."));
     await ok(mac, "session.prompt", { commandId: "iphone-prompt-3", sessionId, text: "Once more." });
-    const third = await waitFor(async () => phone.events.filter((event) => event.topic === "device.invoke")[2]?.payload, "the third invoke");
+    const third = await waitFor(async () => phone.events.filter((event) => event.topic === "device.invoke")[1]?.payload, "the third invoke");
     session = await settled(phone, sessionId, "Third run handled.");
     expect(toolText(session, "run-3")).toContain("unknown");
     const late = await phone.request("device.result", { commandId: "result-3-late", invocationId: third.invocationId, outcome: "ok", text: "late" });

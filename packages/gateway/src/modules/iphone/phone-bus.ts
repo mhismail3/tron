@@ -4,24 +4,25 @@ import { decodeDeviceManifest, decodeDeviceResult, type DeviceInvoke, type Devic
 
 export type PhoneAnswer = { outcome: DeviceOutcome | "unavailable"; text?: string };
 type Send = (clientId: string, topic: string, payload: JsonValue) => boolean;
-interface Pending { client: string; settle(answer: PhoneAnswer): void }
+interface Pending { device: string; settle(answer: PhoneAnswer): void }
 
 const MAXIMUM_CAPABILITIES = 32;
 const MAXIMUM_TEXT_BYTES = 48 * 1024;
 
 export class PhoneBus {
-  private readonly manifests = new Map<string, { capabilities: ReadonlySet<string>; at: number }>();
+  private readonly manifests = new Map<string, { device: string; capabilities: ReadonlySet<string>; at: number }>();
   private readonly pending = new Map<string, Pending>();
 
   constructor(private readonly send: Send) {}
 
-  manifest(client: string, params: Record<string, unknown>): JsonValue {
+  manifest(client: string, device: string, params: Record<string, unknown>): JsonValue {
     const { commandId: _commandId, ...body } = params;
     const manifest = decodeDeviceManifest(body);
     if (manifest.capabilities.length > MAXIMUM_CAPABILITIES || manifest.capabilities.some(id => id.length === 0 || id.length > 64)) {
       throw new GatewayError("invalid_request", "Device manifest is out of bounds");
     }
-    this.manifests.set(client, { capabilities: new Set(manifest.capabilities), at: Date.now() });
+    for (const [other, known] of this.manifests) if (known.device === device) this.manifests.delete(other);
+    this.manifests.set(client, { device, capabilities: new Set(manifest.capabilities), at: Date.now() });
     return { accepted: true };
   }
 
@@ -29,11 +30,11 @@ export class PhoneBus {
     return [...this.manifests.values()].some(manifest => manifest.capabilities.has(capabilityId));
   }
 
-  result(client: string, params: Record<string, unknown>): JsonValue {
+  result(device: string, params: Record<string, unknown>): JsonValue {
     const { commandId: _commandId, ...body } = params;
     const result = decodeDeviceResult(body);
     const pending = this.pending.get(result.invocationId);
-    if (!pending || pending.client !== client) throw new GatewayError("not_found", "No pending invocation matches this result");
+    if (!pending || pending.device !== device) throw new GatewayError("not_found", "No pending invocation matches this result");
     this.pending.delete(result.invocationId);
     pending.settle({ outcome: result.outcome, ...(result.text === undefined ? {} : { text: Buffer.from(result.text).subarray(0, MAXIMUM_TEXT_BYTES).toString("utf8") }) });
     return { accepted: true };
@@ -41,7 +42,7 @@ export class PhoneBus {
 
   async invoke(capabilityId: string, input: Record<string, JsonValue>, timeoutMs: number, signal?: AbortSignal): Promise<PhoneAnswer> {
     const candidates = [...this.manifests.entries()].filter(([, manifest]) => manifest.capabilities.has(capabilityId)).sort((a, b) => b[1].at - a[1].at);
-    for (const [client] of candidates) {
+    for (const [client, manifest] of candidates) {
       const invocationId = randomUUID();
       const invoke: DeviceInvoke = { invocationId, capabilityId, input, deadline: new Date(Date.now() + timeoutMs).toISOString() };
       const answer = new Promise<PhoneAnswer>(resolve => {
@@ -54,7 +55,7 @@ export class PhoneBus {
         const aborted = () => finish({ outcome: "unknown", text: "The call was stopped after the iPhone received it." });
         const timer = setTimeout(() => finish({ outcome: "unknown", text: "The iPhone did not answer before the deadline." }), timeoutMs);
         signal?.addEventListener("abort", aborted, { once: true });
-        this.pending.set(invocationId, { client, settle: finish });
+        this.pending.set(invocationId, { device: manifest.device, settle: finish });
       });
       if (this.send(client, "device.invoke", invoke as unknown as JsonValue)) return answer;
       this.pending.get(invocationId)?.settle({ outcome: "unavailable" });
