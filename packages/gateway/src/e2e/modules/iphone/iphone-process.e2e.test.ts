@@ -194,5 +194,36 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("keeps a Tell Tron wake trigger that was returned but never sent, and sends it once later", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-device-events-"));
+    try {
+      const sessionId = "home-session";
+      const file = join(root, "home.jsonl");
+      await writeFile(file, `${JSON.stringify({ type: "session", id: sessionId, version: 3, timestamp: "2026-11-29T00:00:00.000Z", cwd: root })}\n`);
+      const route = { homeId: "home", routeGeneration: 1, sessionId, enabled: true };
+      const inbox = new DeviceEventInbox(() => route, () => {}, async (id) => id === sessionId ? file : undefined);
+      inbox.accept({ commandId: "event-wake", event: "Only", payload: "solo" });
+      const stopped = new AbortController();
+      stopped.abort();
+      const envelope = (signal: AbortSignal) => async () => ({ signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 });
+      await inbox.admit(route, "wake-1", "wake", async () => { throw new Error("nothing is appended for a lone wake trigger"); }, envelope(stopped.signal)).catch(() => undefined);
+      await inbox.committed(sessionId, "wake-1");
+      expect(inbox.pending(route), "the abandoned trigger is still owed").toBe(true);
+      const sent: string[] = [];
+      await inbox.admit(route, "user-1", "user", async (message) => {
+        sent.push(String(message.content));
+        await appendFile(file, `${JSON.stringify({ type: "custom_message", id: "entry-1", parentId: null, timestamp: "2026-11-29T00:00:01.000Z",
+          customType: message.customType, content: message.content, details: message.details, display: true })}\n`);
+      }, envelope(new AbortController().signal));
+      await inbox.committed(sessionId, "user-1");
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toContain("solo");
+      expect(inbox.pending(route)).toBe(false);
+      await inbox.admit(route, "user-2", "user", async () => { throw new Error("a delivered event is never sent again"); }, envelope(new AbortController().signal));
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
