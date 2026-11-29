@@ -99,6 +99,7 @@ export interface SessionContext {
 }
 
 interface RpcContext {
+  readonly client: string;
   readonly identity: string;
   readonly isLocal: boolean;
   readonly signal?: AbortSignal;
