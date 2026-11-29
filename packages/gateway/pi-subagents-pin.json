@@ -1,24 +1,24 @@
 {
   "schemaVersion": 1,
   "name": "pi-subagents",
-  "version": "0.76.1-tron.24",
+  "version": "0.76.1-tron.25",
   "nodeVersion": "24.22.0",
   "npmVersion": "11.19.1",
   "sourceArchive": {
-    "path": "artifacts/pi-subagents-0.76.1-tron.24.tgz",
-    "sha256": "415d344c76f79da874d54bb5edb8e9308046571a7e1de99f1f290f919611015c"
+    "path": "artifacts/pi-subagents-0.76.1-tron.25.tgz",
+    "sha256": "ac49f89d1c22b996c0777a9b6da7cebb3cf972a4ea96cbb812b12d43cbef82a3"
   },
   "lockfile": {
-    "path": "artifacts/pi-subagents-0.76.1-tron.24-package-lock.json",
-    "sha256": "204f863e97c7f9a8c97d72d2805f8ecbc383173cd24daed70f8a88814a4c41b2"
+    "path": "artifacts/pi-subagents-0.76.1-tron.25-package-lock.json",
+    "sha256": "abc604b6545b521bb06815afc0e9c1035f47cc32e8d79c402dbdad110d748891"
   },
   "closure": {
-    "path": "artifacts/pi-subagents-0.76.1-tron.24-closure.tgz",
-    "sha512": "386dc57ec4939ac28cffd39169fe82fc1bb923ad5bac31b428561472544be384ca1da257ed2474e53c0f880e9055212dafaaec15cf9bfa351632a2ec0c957fef"
+    "path": "artifacts/pi-subagents-0.76.1-tron.25-closure.tgz",
+    "sha512": "5f659db18da8ead671ee167b88c731c100da2fb438c9c0f3954fc67e9fe36f7aa872c37b5ce3a29483b6cb67040545d3d7ad1c5ef5528822f31b36761e0b91ce"
   },
   "fork": {
     "repository": null,
-    "commit": "69c6ccf2d8237472ee7eef8cb0524d2323cdcf15"
+    "commit": "65b2f05a7ed09cfb86a935bf37973228cc301ed6"
   },
   "upstream": {
     "package": "pi-subagents",
@@ -28,24 +28,24 @@
   "previous": {
     "schemaVersion": 1,
     "name": "pi-subagents",
-    "version": "0.76.1-tron.23",
+    "version": "0.76.1-tron.24",
     "nodeVersion": "24.22.0",
     "npmVersion": "11.19.1",
     "sourceArchive": {
-      "path": "artifacts/pi-subagents-0.76.1-tron.23.tgz",
-      "sha256": "b9d85e23857ee32a2f51a9b6b4fadf64a4886137b6036065b43694459a01b86f"
+      "path": "artifacts/pi-subagents-0.76.1-tron.24.tgz",
+      "sha256": "415d344c76f79da874d54bb5edb8e9308046571a7e1de99f1f290f919611015c"
     },
     "lockfile": {
-      "path": "artifacts/pi-subagents-0.76.1-tron.23-package-lock.json",
-      "sha256": "f7f62d42ecfecb70d7dac6489ca567101bdd6663c153ece055d185c07b5feec2"
+      "path": "artifacts/pi-subagents-0.76.1-tron.24-package-lock.json",
+      "sha256": "204f863e97c7f9a8c97d72d2805f8ecbc383173cd24daed70f8a88814a4c41b2"
     },
     "closure": {
-      "path": "artifacts/pi-subagents-0.76.1-tron.23-closure.tgz",
-      "sha512": "39ebb68d5e72e7705843e3388265795624721c56f5dd8e281952901ba506635bc08116ac29e9ae45cc27d476d736b31c494df6dd5b53e407cfe4d99c389e5b90"
+      "path": "artifacts/pi-subagents-0.76.1-tron.24-closure.tgz",
+      "sha512": "386dc57ec4939ac28cffd39169fe82fc1bb923ad5bac31b428561472544be384ca1da257ed2474e53c0f880e9055212dafaaec15cf9bfa351632a2ec0c957fef"
     },
     "fork": {
       "repository": null,
-      "commit": "86117b3133b165dff4bae05ee5c36f5f3df264ec"
+      "commit": "69c6ccf2d8237472ee7eef8cb0524d2323cdcf15"
     },
     "upstream": {
       "package": "pi-subagents",
