@@ -1,0 +1,131 @@
+import Foundation
+@testable import TronMobile
+@testable import TronMobileCore
+import XCTest
+
+@MainActor
+final class DeviceCapabilityHostTests: XCTestCase {
+    @MainActor private final class Phone {
+        var opened: [URL] = []
+        var sent: [(String, [String: JSONValue])] = []
+        var connected = true
+        var now = Date(timeIntervalSince1970: 1_000)
+        var opens = true
+    }
+
+    private func host(_ phone: Phone) -> DeviceCapabilityHost {
+        DeviceCapabilityHost(
+            send: { method, params in
+                guard phone.connected else { throw GatewayFailure(code: "disconnected", message: "offline", retryable: true, details: nil) }
+                phone.sent.append((method, params.objectValue ?? [:]))
+            },
+            open: { url in phone.opened.append(url); return phone.opens },
+            now: { phone.now }
+        )
+    }
+
+    private func invoke(_ id: String, _ phone: Phone, name: String = "Toggle Dark Mode & More", input: String? = nil, seconds: TimeInterval = 60) -> DeviceInvoke {
+        var entries: [(String, JsonValue)] = [("name", .string(name))]
+        if let input { entries.append(("input", .string(input))) }
+        return DeviceInvoke(invocationId: id, capabilityId: "shortcut.run", input: WireMap(entries),
+                            deadline: GatewayTimestamp.preciseString(from: phone.now.addingTimeInterval(seconds)))
+    }
+
+    private func callback(_ opened: URL, _ key: String, _ appended: String) throws -> URL {
+        let items = try XCTUnwrap(URLComponents(url: opened, resolvingAgainstBaseURL: false)?.queryItems)
+        let base = try XCTUnwrap(items.first { $0.name == key }?.value)
+        return try XCTUnwrap(URL(string: base + appended))
+    }
+
+    private func fire(_ host: DeviceCapabilityHost, _ url: URL) async throws {
+        let consumed = await host.callback(url)
+        XCTAssertTrue(consumed)
+    }
+
+    private func results(_ phone: Phone) -> [[String: JSONValue]] {
+        phone.sent.filter { $0.0 == "device.result" }.map(\.1)
+    }
+
+    func testRunsTheNamedShortcutOnceAndReturnsItsTextOutput() async throws {
+        let phone = Phone()
+        let host = host(phone)
+        await host.connected(appBuild: "8")
+        XCTAssertEqual(phone.sent.first?.0, "device.manifest")
+        XCTAssertEqual(phone.sent.first?.1["capabilities"], JSONValue.array([.string("shortcut.list"), .string("shortcut.run")]))
+
+        await host.handle(invoke("inv-1", phone, input: "a+b=c"))
+        await host.handle(invoke("inv-1", phone, input: "a+b=c"))
+        XCTAssertEqual(phone.opened.count, 1, "a repeated invoke never runs twice")
+        let opened = try XCTUnwrap(phone.opened.first)
+        let items = try XCTUnwrap(URLComponents(url: opened, resolvingAgainstBaseURL: false)?.queryItems)
+        XCTAssertEqual(opened.scheme, "shortcuts")
+        XCTAssertEqual(items.first { $0.name == "name" }?.value, "Toggle Dark Mode & More")
+        XCTAssertEqual(items.first { $0.name == "text" }?.value, "a+b=c")
+
+        try await fire(host, try callback(opened, "x-success", "&result=Dark%20mode%20is%20on"))
+        try await fire(host, try callback(opened, "x-success", "&result=again"))
+        XCTAssertEqual(results(phone).count, 1, "one invocation is answered once")
+        XCTAssertEqual(results(phone).first?["invocationId"]?.stringValue, "inv-1")
+        XCTAssertEqual(results(phone).first?["outcome"]?.stringValue, "ok")
+        XCTAssertEqual(results(phone).first?["text"]?.stringValue, "Dark mode is on")
+    }
+
+    func testNoOutputErrorAndCancelAreReportedHonestly() async throws {
+        let phone = Phone()
+        let host = host(phone)
+        await host.handle(invoke("quiet", phone))
+        try await fire(host, try callback(phone.opened[0], "x-success", ""))
+        await host.handle(invoke("broken", phone))
+        try await fire(host, try callback(phone.opened[1], "x-error", "&errorMessage=No%20such%20shortcut"))
+        await host.handle(invoke("cancelled", phone))
+        try await fire(host, try callback(phone.opened[2], "x-cancel", ""))
+        XCTAssertEqual(results(phone).map { $0["outcome"]?.stringValue }, ["ok", "error", "refused"])
+        XCTAssertNil(results(phone)[0]["text"], "no output is reported as absent text, never invented")
+        XCTAssertEqual(results(phone)[1]["text"]?.stringValue, "No such shortcut")
+    }
+
+    func testNeverRunsOrAnswersAfterTheDeadline() async throws {
+        let phone = Phone()
+        let host = host(phone)
+        await host.handle(invoke("late", phone, seconds: -1))
+        XCTAssertEqual(phone.opened, [], "an invoke already past its deadline never runs")
+
+        await host.handle(invoke("slow", phone, seconds: 5))
+        let opened = try XCTUnwrap(phone.opened.first)
+        phone.now = phone.now.addingTimeInterval(6)
+        try await fire(host, try callback(opened, "x-success", "&result=too%20late"))
+        XCTAssertEqual(results(phone).count, 0, "a result after the deadline is never sent")
+        await host.handle(invoke("next", phone))
+        XCTAssertEqual(phone.opened.count, 2, "an expired run does not block the next one")
+    }
+
+    func testResultFromABackgroundedRoundTripIsSentAfterReconnectOnlyWithinTheDeadline() async throws {
+        let phone = Phone()
+        let host = host(phone)
+        await host.handle(invoke("away", phone, seconds: 30))
+        phone.connected = false
+        try await fire(host, try callback(phone.opened[0], "x-success", "&result=done"))
+        XCTAssertEqual(results(phone).count, 0)
+        phone.connected = true
+        await host.connected(appBuild: "8")
+        XCTAssertEqual(results(phone).map { $0["text"]?.stringValue }, ["done"])
+
+        await host.handle(invoke("expired", phone, seconds: 30))
+        phone.connected = false
+        try await fire(host, try callback(phone.opened[1], "x-success", "&result=done"))
+        phone.now = phone.now.addingTimeInterval(31)
+        phone.connected = true
+        await host.connected(appBuild: "8")
+        XCTAssertEqual(results(phone).count, 1, "a held result is dropped at its deadline")
+    }
+
+    func testUnrelatedLinksAreNotCallbacksAndAFailedOpenIsAnError() async throws {
+        let phone = Phone()
+        let host = host(phone)
+        let unrelated = await host.callback(try XCTUnwrap(URL(string: "tron://pair?host=x")))
+        XCTAssertFalse(unrelated)
+        phone.opens = false
+        await host.handle(invoke("closed", phone))
+        XCTAssertEqual(results(phone).first?["outcome"]?.stringValue, "error")
+    }
+}
