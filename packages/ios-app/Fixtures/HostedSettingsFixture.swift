@@ -88,7 +88,8 @@ struct HostedSettingsFixture: View {
                                 TerminalSheetChrome(title: "Mac Terminal", phase: .connected, keyboard: terminalKeyboard) { _ in
                                     TerminalSurface(chunks: [TerminalChunk(sequence: 1, data: "fixture$ ")], isInteractive: true,
                                                     keyboard: terminalKeyboard, emulator: terminalEmulator, emulatorIdentity: 0,
-                                                    onSend: { _ in }, onResize: { _, _ in })
+                                                    onSend: { HostedPresentationProbe.record?("terminal-send", String(decoding: $0, as: UTF8.self)) },
+                                                    onResize: { _, _ in })
                                 } menu: { EmptyView() }
                             }
                     } else if HostedLaunch.arguments.contains("-settings-nested") {
