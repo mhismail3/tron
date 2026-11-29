@@ -258,5 +258,32 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("never sends a wake trigger again after the same wake also delivered other owed events", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-device-events-"));
+    try {
+      const sessionId = "home-session";
+      const file = join(root, "home.jsonl");
+      await writeFile(file, `${JSON.stringify({ type: "session", id: sessionId, version: 3, timestamp: "2026-11-29T00:00:00.000Z", cwd: root })}\n`);
+      const route = { homeId: "home", routeGeneration: 1, sessionId, enabled: true };
+      const inbox = new DeviceEventInbox(() => route, () => {}, async (id) => id === sessionId ? file : undefined);
+      inbox.accept({ commandId: "event-a", event: "First", payload: "alpha" });
+      inbox.accept({ commandId: "event-b", event: "Second", payload: "beta" });
+      const envelope = async () => ({ signal: new AbortController().signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 });
+      let line = 0;
+      const persist = async (message: InputMessage) => {
+        await appendFile(file, `${JSON.stringify({ type: "custom_message", id: `entry-${++line}`, parentId: null, timestamp: "2026-11-29T00:00:01.000Z",
+          customType: message.customType, content: message.content, details: message.details, display: true })}\n`);
+      };
+      const trigger = await inbox.admit(route, "wake-1", "wake", async (message) => { await persist(message); await inbox.committed(sessionId, "wake-1"); }, envelope);
+      expect(trigger).toBeDefined();
+      await persist(trigger!.message);
+      await inbox.committed(sessionId, "wake-1");
+      expect(inbox.pending(route, "user"), "both events were delivered").toBe(false);
+      await inbox.admit(route, "user-1", "user", async () => { throw new Error("a delivered event is never sent again"); }, envelope);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
