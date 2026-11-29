@@ -285,5 +285,49 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("ends the empty-wake cooldown by waking Home even when the clock lags the timer, re-arms only after a change, and never cools down with nothing owed", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-device-events-"));
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      const sessionId = "home-session";
+      const file = join(root, "home.jsonl");
+      await writeFile(file, `${JSON.stringify({ type: "session", id: sessionId, version: 3, timestamp: "2026-11-29T00:00:00.000Z", cwd: root })}\n`);
+      const route = { homeId: "home", routeGeneration: 1, sessionId, enabled: true };
+      let wakes = 0;
+      const inbox = new DeviceEventInbox(() => route, () => { wakes += 1; }, async (id) => id === sessionId ? file : undefined);
+      const full = async () => ({ signal: new AbortController().signal, tokens: 0, freshTokens: 0, bytes: 0, entries: 0 });
+      const room = async () => ({ signal: new AbortController().signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 });
+      const never = async () => { throw new Error("nothing fits, so nothing is appended"); };
+
+      inbox.accept({ commandId: "event-stuck", event: "Stuck", payload: "does not fit" });
+      expect(await inbox.admit(route, "wake-1", "wake", never, full)).toBeUndefined();
+      vi.setSystemTime(Date.now() - 5);
+      vi.advanceTimersByTime(60_000);
+      expect(wakes, "the cooldown ends with one wake").toBe(2);
+      expect(inbox.pending(route, "wake"), "that wake is admitted even though the clock lags the timer").toBe(true);
+
+      expect(await inbox.admit(route, "wake-2", "wake", never, full)).toBeUndefined();
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(wakes, "an event that still does not fit is not retried on a timer").toBe(2);
+      expect(inbox.pending(route, "wake")).toBe(false);
+      expect(inbox.pending(route, "user"), "a user turn still carries it").toBe(true);
+      await inbox.admit(route, "user-1", "user", never, full);
+      expect(inbox.pending(route, "wake"), "an admission is a change: the next idle may wake again").toBe(true);
+
+      const trigger = await inbox.admit(route, "wake-3", "wake", never, room);
+      expect(trigger).toBeDefined();
+      await appendFile(file, `${JSON.stringify({ type: "custom_message", id: "entry-1", parentId: null, timestamp: "2026-11-29T00:00:01.000Z",
+        customType: trigger!.message.customType, content: trigger!.message.content, details: trigger!.message.details, display: true })}\n`);
+      expect(await inbox.admit(route, "wake-4", "wake", never, room), "nothing is owed after the delivered trigger").toBeUndefined();
+      const before = wakes;
+      inbox.accept({ commandId: "event-new", event: "New", payload: "fresh" });
+      expect(wakes).toBe(before + 1);
+      expect(inbox.pending(route, "wake"), "a wake that found nothing owed starts no cooldown").toBe(true);
+    } finally {
+      vi.useRealTimers();
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
