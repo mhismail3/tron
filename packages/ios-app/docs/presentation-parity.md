@@ -151,7 +151,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   A parent only scales, moves and is clipped as a card; its laid-out size never changes, and closing
   the child springs it back to its own place. Dragging the front sheet down follows the
   finger at its own height and steps the deck forward with it; a short slow drag springs back, a
-  flick or a drag past half the sheet closes only that sheet. The keyboard lifts the front sheet
+  flick or a drag past half the sheet closes only that sheet. A drag that starts on a view adopting
+  `TronSheetDragExempt` (the terminal surface) never moves the sheet. The keyboard lifts the front sheet
   above it at its own height on the keyboard's curve, capping it below the status bar.
   One app-wide owner, `TronSheetKeyboard`, holds the current local keyboard frame (another app's keyboard
   is ignored); every sheet derives its lift, height and safe-area insets from it at each layout, so no

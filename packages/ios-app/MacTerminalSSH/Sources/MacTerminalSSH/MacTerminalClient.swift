@@ -159,7 +159,7 @@ public enum MacTerminalClient {
         }
         let command = "export PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin; "
             + "if ! command -v tmux >/dev/null 2>&1; then printf 'TRON_TMUX_MISSING\\n'; exit 127; fi; "
-            + "printf 'TRON_TMUX_READY\\n'; exec tmux -L tron-mobile -f /dev/null -u new-session -A -s \(sessionName) \\; set-option -t \(sessionName) status off"
+            + "printf 'TRON_TMUX_READY\\n'; exec tmux -L tron-mobile -f /dev/null -u set-option -g history-limit 50000 \\; set-option -g mouse on \\; new-session -A -s \(sessionName) \\; set-option -t \(sessionName) status off"
         return try await dial(endpoint: endpoint, privateKey: privateKey,
                               request: .shell(term: term, columns: columns, rows: rows, command: command),
                               connectTimeout: connectTimeout)

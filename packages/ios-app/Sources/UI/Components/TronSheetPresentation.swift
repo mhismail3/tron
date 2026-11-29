@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
 
+@MainActor protocol TronSheetDragExempt: UIView {}
+
 enum TronSheetTarget: Equatable {
     case fit(CGFloat)
     case large
@@ -474,7 +476,13 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     }
 
     private func beginsDrag(at point: CGPoint) -> Bool {
-        phase == .shown && isFront
+        guard phase == .shown, isFront else { return false }
+        var view = card.hitTest(point, with: nil)
+        while let current = view, current !== card {
+            if current is TronSheetDragExempt { return false }
+            view = current.superview
+        }
+        return true
     }
 
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {

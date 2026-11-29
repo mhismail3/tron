@@ -418,7 +418,7 @@ struct TerminalControlBar: View {
     }
 }
 
-final class TronNativeTerminalView: TerminalView {
+final class TronNativeTerminalView: TerminalView, TronSheetDragExempt {
     var focusDidChange: ((Bool) -> Void)?
     var allowsTerminalInput = true
     var didLayout: (() -> Void)?
