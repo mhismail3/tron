@@ -61,7 +61,7 @@ export class DeviceEventInbox implements InputTriggerInbox {
       selected.push(message);
     }
     const trigger = delivery === "wake" ? selected.pop() : undefined;
-    if (delivery === "wake" && !trigger) this.coolDown();
+    if (delivery === "wake" && !trigger && this.held.length > 0) this.coolDown();
     if (trigger) this.handedOut.add(trigger.details.eventId);
     for (const message of selected) {
       envelope.signal.throwIfAborted();
