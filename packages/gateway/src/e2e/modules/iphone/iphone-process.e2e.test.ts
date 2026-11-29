@@ -179,14 +179,14 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       const interrupted = inbox.admit(route, "operation-1", "user", async (message) => {
         if (line > 0) throw new Error("the admission stopped mid-delivery");
         await persist(message);
-        await inbox.committed(sessionId, "operation-1");
+        await inbox.committed();
       }, envelope);
       await expect(interrupted).rejects.toThrow("the admission stopped mid-delivery");
-      await inbox.committed(sessionId, "operation-1");
+      await inbox.committed();
       expect(inbox.pending(route), "the undelivered event is still owed").toBe(true);
       const delivered: string[] = [];
       await inbox.admit(route, "operation-2", "user", async (message) => { delivered.push(String(message.content)); await persist(message); }, envelope);
-      await inbox.committed(sessionId, "operation-2");
+      await inbox.committed();
       expect(delivered).toHaveLength(1);
       expect(delivered[0]).toContain("two");
       expect(inbox.pending(route)).toBe(false);
@@ -208,7 +208,7 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       stopped.abort();
       const envelope = (signal: AbortSignal) => async () => ({ signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 });
       await inbox.admit(route, "wake-1", "wake", async () => { throw new Error("nothing is appended for a lone wake trigger"); }, envelope(stopped.signal)).catch(() => undefined);
-      await inbox.committed(sessionId, "wake-1");
+      await inbox.committed();
       expect(inbox.pending(route), "the abandoned trigger is still owed").toBe(true);
       const sent: string[] = [];
       await inbox.admit(route, "user-1", "user", async (message) => {
@@ -216,7 +216,7 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
         await appendFile(file, `${JSON.stringify({ type: "custom_message", id: "entry-1", parentId: null, timestamp: "2026-11-29T00:00:01.000Z",
           customType: message.customType, content: message.content, details: message.details, display: true })}\n`);
       }, envelope(new AbortController().signal));
-      await inbox.committed(sessionId, "user-1");
+      await inbox.committed();
       expect(sent).toHaveLength(1);
       expect(sent[0]).toContain("solo");
       expect(inbox.pending(route)).toBe(false);
@@ -242,12 +242,12 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       const never = async () => { throw new Error("nothing fits, so nothing is appended"); };
       expect(inbox.pending(route, "wake")).toBe(true);
       expect(await inbox.admit(route, "wake-1", "wake", never, full)).toBeUndefined();
-      await inbox.committed(sessionId, "wake-1");
+      await inbox.committed();
       expect(inbox.pending(route, "wake"), "an empty wake is not repeated within the cooldown").toBe(false);
       expect(inbox.pending(route, "user"), "a user turn still carries the owed event").toBe(true);
       for (const operationId of ["user-1", "user-2", "user-3"]) {
         await inbox.admit(route, operationId, "user", never, full);
-        await inbox.committed(sessionId, operationId);
+        await inbox.committed();
       }
       expect(reads, "an event that was never handed out needs no transcript read").toBe(0);
       vi.advanceTimersByTime(60_000);
@@ -275,10 +275,10 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
         await appendFile(file, `${JSON.stringify({ type: "custom_message", id: `entry-${++line}`, parentId: null, timestamp: "2026-11-29T00:00:01.000Z",
           customType: message.customType, content: message.content, details: message.details, display: true })}\n`);
       };
-      const trigger = await inbox.admit(route, "wake-1", "wake", async (message) => { await persist(message); await inbox.committed(sessionId, "wake-1"); }, envelope);
+      const trigger = await inbox.admit(route, "wake-1", "wake", async (message) => { await persist(message); await inbox.committed(); }, envelope);
       expect(trigger).toBeDefined();
       await persist(trigger!.message);
-      await inbox.committed(sessionId, "wake-1");
+      await inbox.committed();
       expect(inbox.pending(route, "user"), "both events were delivered").toBe(false);
       await inbox.admit(route, "user-1", "user", async () => { throw new Error("a delivered event is never sent again"); }, envelope);
     } finally {
@@ -341,7 +341,7 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       const room = async () => ({ signal: new AbortController().signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 });
       const trigger = await inbox.admit(route, "wake-1", "wake", async () => { throw new Error("a lone trigger is not appended"); }, room);
       expect(trigger, "the wake hands the event out while the chapter file does not exist yet").toBeDefined();
-      await inbox.committed(sessionId, "wake-1");
+      await inbox.committed();
       const resent: string[] = [];
       await inbox.admit(route, "user-1", "user", async (message) => { resent.push(String(message.content)); }, room);
       expect(resent, "an event whose delivery cannot be read is not sent again").toEqual([]);
@@ -351,7 +351,7 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
         await appendFile(file, `${JSON.stringify({ type: "custom_message", id: "entry-1", parentId: null, timestamp: "2026-11-29T00:00:01.000Z",
           customType: message.customType, content: message.content, details: message.details, display: true })}\n`);
       }, room);
-      await inbox.committed(sessionId, "user-2");
+      await inbox.committed();
       expect(resent, "once the file proves it absent, it is sent exactly once").toHaveLength(1);
       expect(inbox.pending(route, "user")).toBe(false);
     } finally {

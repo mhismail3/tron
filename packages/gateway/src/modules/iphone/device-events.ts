@@ -48,7 +48,6 @@ export class DeviceEventInbox implements InputTriggerInbox {
   async admit(route: InputTriggerRoute, _operationId: string, delivery: InputDelivery,
     append: (message: InputMessage) => Promise<void>, prepare: () => Promise<InputEnvelope>): Promise<InputTrigger | undefined> {
     await this.dropDelivered(true);
-    for (const [eventId, sessionId] of this.handedOut) if (sessionId !== route.sessionId) this.handedOut.delete(eventId);
     if (delivery === "user") this.changed();
     const envelope = await prepare();
     let { tokens, bytes, entries } = envelope;
