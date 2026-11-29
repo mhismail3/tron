@@ -358,5 +358,43 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("after a chapter change, releases events handed out in the old chapter only once its readable file lacks them", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-device-events-"));
+    try {
+      const header = (id: string) => `${JSON.stringify({ type: "session", id, version: 3, timestamp: "2026-11-29T00:00:00.000Z", cwd: root })}\n`;
+      const entry = (message: InputMessage, id: string) => `${JSON.stringify({ type: "custom_message", id, parentId: null, timestamp: "2026-11-29T00:00:01.000Z",
+        customType: message.customType, content: message.content, details: message.details, display: true })}\n`;
+      const oldFile = join(root, "old.jsonl"), newFile = join(root, "new.jsonl");
+      await writeFile(newFile, header("new-chapter"));
+      let oldReadable = false;
+      const oldRoute = { homeId: "home", routeGeneration: 1, sessionId: "old-chapter", enabled: true };
+      const newRoute = { homeId: "home", routeGeneration: 1, sessionId: "new-chapter", enabled: true };
+      const inbox = new DeviceEventInbox(() => oldRoute, () => {}, async (id) => id === "new-chapter" ? newFile : id === "old-chapter" && oldReadable ? oldFile : undefined);
+      inbox.accept({ commandId: "event-appended", event: "Appended", payload: "absent from the old file" });
+      inbox.accept({ commandId: "event-trigger", event: "Trigger", payload: "in the old file" });
+      const room = async () => ({ signal: new AbortController().signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 });
+      const trigger = await inbox.admit(oldRoute, "wake-old", "wake", async () => {}, room);
+      expect(trigger).toBeDefined();
+      await inbox.committed();
+      const sent: string[] = [];
+      let line = 0;
+      const deliver = async (message: InputMessage) => { sent.push(String(message.content)); await appendFile(newFile, entry(message, `new-${++line}`)); };
+      await inbox.admit(newRoute, "user-new-1", "user", deliver, room);
+      await inbox.committed();
+      expect(sent, "events handed out in an unreadable earlier chapter are not sent again").toEqual([]);
+      await writeFile(oldFile, header("old-chapter") + entry(trigger!.message, "old-1"));
+      oldReadable = true;
+      await inbox.admit(newRoute, "user-new-2", "user", deliver, room);
+      await inbox.committed();
+      expect(sent, "only the event the readable old file lacks is sent, once").toHaveLength(1);
+      expect(sent[0]).toContain("absent from the old file");
+      expect(inbox.pending(newRoute, "user")).toBe(false);
+      await inbox.admit(newRoute, "user-new-3", "user", deliver, room);
+      expect(sent).toHaveLength(1);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });
 
