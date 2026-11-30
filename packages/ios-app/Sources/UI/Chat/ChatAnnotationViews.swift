@@ -331,7 +331,7 @@ struct ChatAnnotationBubbleHost: View {
                         guard Self.returnSaves else { return }
                         defer { lineBreakComment = nil }
                         if new != lineBreakComment { refocusAfterLineBreak = false }
-                        guard new != lineBreakComment, TronTextEntry.typedReturn(from: old, to: new) != nil,
+                        guard new != lineBreakComment, TronTextEntry.isTypedReturn(from: old, to: new),
                               !ChatTextInputFocus.isDictating else { return }
                         comment = old
                         save(old)

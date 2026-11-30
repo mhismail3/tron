@@ -652,6 +652,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.waitForTopSheetToSettle()
             for _ in 0..<30 { await MountedFixture.nextFrame() }
             XCTAssertTrue(sheetChain(app)[1] === chain[1] && sheetChain(app)[0] === chain[0], "The same sheets stay presented")
+            XCTAssertNil(TronSheetStage.stage(of: chain[2]), "The scrubbed-away sheet's stage retires")
             let back = card(chain[1])
             XCTAssertEqual(back.minY, own[1].minY, accuracy: 0.5, "The selected sheet springs to its own height: \(back) vs \(own[1])")
             let parent = card(chain[0])
@@ -681,8 +682,13 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             }
             XCTAssertTrue(begins(child, points().toolbar), "Without a keyboard the toolbar drags the sheet")
             XCTAssertTrue(scrubs(child, points().deck), "Without a keyboard the deck scrubs")
+            let scrub = try XCTUnwrap(HostedPresentationProbe.sheetScrub)
+            _ = scrub(child, .began, 0, 0)
+            _ = scrub(child, .changed, 30, 0)
             stack.keyboard(336)
+            XCTAssertNil(scrub(child, .changed, 60, 0), "A keyboard raised mid-scrub ends the scrub")
             try await stack.assertLifted(336, "the pushed sheet is lifted")
+            XCTAssertEqual(stack.depth, 2, "Ending the scrub for the keyboard closes nothing")
             XCTAssertFalse(begins(child, points().toolbar), "With the keyboard up the sheet does not drag")
             XCTAssertFalse(scrubs(child, points().deck), "With the keyboard up the deck does not scrub")
             stack.keyboard(nil)
@@ -737,8 +743,9 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     func testTextEntryEndsOnTheKeyboardsDoneKeyWithNoBarAboveIt() async throws {
-        XCTAssertEqual(TronTextEntry.typedReturn(from: "one two", to: "one\n two"), "one two", "A typed return in a multi-line field ends entry")
-        XCTAssertNil(TronTextEntry.typedReturn(from: "one", to: "one\ntwo"), "Pasted lines are text, not a return")
+        XCTAssertTrue(TronTextEntry.isTypedReturn(from: "one two", to: "one\n two"), "A typed return in a multi-line field ends entry")
+        XCTAssertFalse(TronTextEntry.isTypedReturn(from: "one", to: "one\ntwo"), "Pasted lines are text, not a return")
+        XCTAssertFalse(TronTextEntry.isTypedReturn(from: "one", to: "one\r\n"), "A pasted line break is text, not a return")
         try await mounted(["-tron-settings-fixture", "-settings-nested"]) { app in
             try await app.activate("Open Settings")
             try await app.until("Settings opens") { sheetChain(app).count == 1 }

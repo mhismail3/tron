@@ -554,6 +554,10 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
             scrubbing = Scrub(top: top, travel: travel, held: held, began: CACurrentMediaTime(), position: top, focus: Int(top))
         case .changed:
             guard var current = scrubbing else { return }
+            if keyboardTop.isFinite {
+                scrubbing = nil
+                return release(to: Int(current.top), held: current.held)
+            }
             current.position = min(max(current.top - translation / current.travel, -1), current.top)
             let focus = Int((current.position + 0.5).rounded(.down))
             if focus != current.focus { TronHaptics.shared.play(.selectionChanged, in: card) }

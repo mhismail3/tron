@@ -551,11 +551,11 @@ extension View {
 }
 
 enum TronTextEntry {
-    static func typedReturn(from old: String, to new: String) -> String? {
-        guard new.count == old.count + 1 else { return nil }
+    static func isTypedReturn(from old: String, to new: String) -> Bool {
+        guard new.count == old.count + 1 else { return false }
         let old = Array(old), new = Array(new)
         let index = zip(old, new).prefix { $0 == $1 }.count
-        return new[index].isNewline && Array(new[(index + 1)...]) == Array(old[index...]) ? String(old) : nil
+        return new[index] == "\n" && Array(new[(index + 1)...]) == Array(old[index...])
     }
 }
 
@@ -572,8 +572,8 @@ private struct TronTextEntryDoneModifier: ViewModifier {
             .submitLabel(.done)
             .onSubmit { onDone(); focus.wrappedValue = false }
             .onChange(of: lines?.wrappedValue) { old, new in
-                guard let lines, let old, let new, let kept = TronTextEntry.typedReturn(from: old, to: new) else { return }
-                lines.wrappedValue = kept
+                guard let lines, let old, let new, TronTextEntry.isTypedReturn(from: old, to: new) else { return }
+                lines.wrappedValue = old
                 onDone()
                 focus.wrappedValue = false
             }
