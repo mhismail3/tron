@@ -17,7 +17,7 @@
 // @swift SessionProcessOverview SessionProcessDelta ProcessTranscriptChanged SessionProcessHistoryPage
 // @swift ExtensionSurfaceKind ExtensionSurfacePlacement ExtensionSurfaceLifecycle ExtensionSurfaceInputMode
 // @swift DeviceInvoke
-// @swift-codable SessionPhase
+// @swift SessionSnapshot SessionTranscriptDelta SessionTreeNode ExtensionPresentationMutation ExtensionFormAnswer
 module Protocol {
   datatype Option<T> = None | Some(v: T)
   datatype Nullable<T> = Null | NonNull(v: T)

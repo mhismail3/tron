@@ -227,7 +227,27 @@ package indirect enum JsonValue: Hashable, Sendable {
     }
   }
 }
-package enum SessionPhase: String, CaseIterable, Codable, Hashable, Sendable {
+package struct ModelRef: Hashable, Sendable {
+  package var provider: String
+  package var id: String
+  package init(provider: String, id: String) {
+    self.provider = provider
+    self.id = id
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ModelRef {
+    let o = try wObj(v, p)
+    let f_provider: String = wAbsent(o.value("provider")) ? "" : try wStr(o.value("provider")!, p + ".provider")
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    return ModelRef(provider: f_provider, id: f_id)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"provider\":" + wEscape(self.provider)
+    s += ",\"id\":" + wEscape(self.id)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum SessionPhase: String, CaseIterable, Hashable, Sendable {
   case idle = "idle"
   case running = "running"
   case compacting = "compacting"
@@ -748,6 +768,114 @@ package struct SessionSummaryUpdate: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package struct ContentPartTextAttachment: Hashable, Sendable {
+  package var name: String
+  package var mimeType: String
+  package var size: Int
+  package init(name: String, mimeType: String, size: Int) {
+    self.name = name
+    self.mimeType = mimeType
+    self.size = size
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ContentPartTextAttachment {
+    let o = try wObj(v, p)
+    let f_name: String = wAbsent(o.value("name")) ? "" : try wStr(o.value("name")!, p + ".name")
+    let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
+    let f_size: Int = wAbsent(o.value("size")) ? 0 : try wInt(o.value("size")!, p + ".size", nat: false)
+    return ContentPartTextAttachment(name: f_name, mimeType: f_mimeType, size: f_size)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"name\":" + wEscape(self.name)
+    s += ",\"mimeType\":" + wEscape(self.mimeType)
+    s += ",\"size\":" + String(self.size)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package indirect enum ContentPart: Hashable, Sendable {
+  case text(id: String, ordinal: Int, text: String, attachment: ContentPartTextAttachment?)
+  case thinking(id: String, ordinal: Int, thinkingRunOrdinal: Int, text: String, redacted: Bool?)
+  case image(id: String, ordinal: Int, mimeType: String, blobId: String)
+  case toolCall(id: String, ordinal: Int, toolCallId: String, name: String, label: String?, arguments: JsonValue, toolSegmentId: String?, groupId: String?, groupIndex: Int?, groupCount: Int?, groupFinalized: Bool?)
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ContentPart {
+    let o = try wObj(v, p)
+    switch o.value("type") {
+    case .string("text")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_ordinal: Int = wAbsent(o.value("ordinal")) ? 0 : try wInt(o.value("ordinal")!, p + ".ordinal", nat: false)
+      let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+      let f_attachment: ContentPartTextAttachment? = wAbsent(o.value("attachment")) ? nil : try ContentPartTextAttachment.decode(o.value("attachment")!, p + ".attachment")
+      return .text(id: f_id, ordinal: f_ordinal, text: f_text, attachment: f_attachment)
+    case .string("thinking")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_ordinal: Int = wAbsent(o.value("ordinal")) ? 0 : try wInt(o.value("ordinal")!, p + ".ordinal", nat: false)
+      let f_thinkingRunOrdinal: Int = wAbsent(o.value("thinkingRunOrdinal")) ? 0 : try wInt(o.value("thinkingRunOrdinal")!, p + ".thinkingRunOrdinal", nat: false)
+      let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+      let f_redacted: Bool? = wAbsent(o.value("redacted")) ? nil : try wBool(o.value("redacted")!, p + ".redacted")
+      return .thinking(id: f_id, ordinal: f_ordinal, thinkingRunOrdinal: f_thinkingRunOrdinal, text: f_text, redacted: f_redacted)
+    case .string("image")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_ordinal: Int = wAbsent(o.value("ordinal")) ? 0 : try wInt(o.value("ordinal")!, p + ".ordinal", nat: false)
+      let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
+      let f_blobId: String = wAbsent(o.value("blobId")) ? "" : try wStr(o.value("blobId")!, p + ".blobId")
+      return .image(id: f_id, ordinal: f_ordinal, mimeType: f_mimeType, blobId: f_blobId)
+    case .string("toolCall")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_ordinal: Int = wAbsent(o.value("ordinal")) ? 0 : try wInt(o.value("ordinal")!, p + ".ordinal", nat: false)
+      let f_toolCallId: String = wAbsent(o.value("toolCallId")) ? "" : try wStr(o.value("toolCallId")!, p + ".toolCallId")
+      let f_name: String = wAbsent(o.value("name")) ? "" : try wStr(o.value("name")!, p + ".name")
+      let f_label: String? = wAbsent(o.value("label")) ? nil : try wStr(o.value("label")!, p + ".label")
+      let f_arguments: JsonValue = o.value("arguments") == nil ? .null_ : try JsonValue.decode(o.value("arguments")!, p + ".arguments")
+      let f_toolSegmentId: String? = wAbsent(o.value("toolSegmentId")) ? nil : try wStr(o.value("toolSegmentId")!, p + ".toolSegmentId")
+      let f_groupId: String? = wAbsent(o.value("groupId")) ? nil : try wStr(o.value("groupId")!, p + ".groupId")
+      let f_groupIndex: Int? = wAbsent(o.value("groupIndex")) ? nil : try wInt(o.value("groupIndex")!, p + ".groupIndex", nat: false)
+      let f_groupCount: Int? = wAbsent(o.value("groupCount")) ? nil : try wInt(o.value("groupCount")!, p + ".groupCount", nat: false)
+      let f_groupFinalized: Bool? = wAbsent(o.value("groupFinalized")) ? nil : try wBool(o.value("groupFinalized")!, p + ".groupFinalized")
+      return .toolCall(id: f_id, ordinal: f_ordinal, toolCallId: f_toolCallId, name: f_name, label: f_label, arguments: f_arguments, toolSegmentId: f_toolSegmentId, groupId: f_groupId, groupIndex: f_groupIndex, groupCount: f_groupCount, groupFinalized: f_groupFinalized)
+    default: throw WireError(path: p + ".type", message: "unknown variant")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .text(let id, let ordinal, let text, let attachment):
+      var s = "{\"type\":" + wEscape("text")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"ordinal\":" + String(ordinal)
+      s += ",\"text\":" + wEscape(text)
+      s += (attachment == nil ? "" : ",\"attachment\":" + attachment!.encode())
+      return s + "}"
+    case .thinking(let id, let ordinal, let thinkingRunOrdinal, let text, let redacted):
+      var s = "{\"type\":" + wEscape("thinking")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"ordinal\":" + String(ordinal)
+      s += ",\"thinkingRunOrdinal\":" + String(thinkingRunOrdinal)
+      s += ",\"text\":" + wEscape(text)
+      s += (redacted == nil ? "" : ",\"redacted\":" + (redacted! ? "true" : "false"))
+      return s + "}"
+    case .image(let id, let ordinal, let mimeType, let blobId):
+      var s = "{\"type\":" + wEscape("image")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"ordinal\":" + String(ordinal)
+      s += ",\"mimeType\":" + wEscape(mimeType)
+      s += ",\"blobId\":" + wEscape(blobId)
+      return s + "}"
+    case .toolCall(let id, let ordinal, let toolCallId, let name, let label, let arguments, let toolSegmentId, let groupId, let groupIndex, let groupCount, let groupFinalized):
+      var s = "{\"type\":" + wEscape("toolCall")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"ordinal\":" + String(ordinal)
+      s += ",\"toolCallId\":" + wEscape(toolCallId)
+      s += ",\"name\":" + wEscape(name)
+      s += (label == nil ? "" : ",\"label\":" + wEscape(label!))
+      s += ",\"arguments\":" + arguments.encode()
+      s += (toolSegmentId == nil ? "" : ",\"toolSegmentId\":" + wEscape(toolSegmentId!))
+      s += (groupId == nil ? "" : ",\"groupId\":" + wEscape(groupId!))
+      s += (groupIndex == nil ? "" : ",\"groupIndex\":" + String(groupIndex!))
+      s += (groupCount == nil ? "" : ",\"groupCount\":" + String(groupCount!))
+      s += (groupFinalized == nil ? "" : ",\"groupFinalized\":" + (groupFinalized! ? "true" : "false"))
+      return s + "}"
+    }
+  }
+}
 package enum Literal1: CaseIterable, Hashable, Sendable {
   case v1
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> Literal1 {
@@ -759,6 +887,1248 @@ package enum Literal1: CaseIterable, Hashable, Sendable {
   package func encode() -> String {
     switch self {
     case .v1: return "1"
+    }
+  }
+}
+package enum ChatDirection: String, CaseIterable, Hashable, Sendable {
+  case inboundContext = "inboundContext"
+  case agentOutput = "agentOutput"
+  case agentInvocation = "agentInvocation"
+  case ambientStatus = "ambientStatus"
+  case hiddenInternal = "hiddenInternal"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChatDirection {
+    switch v {
+    case .string("inboundContext"): return .inboundContext
+    case .string("agentOutput"): return .agentOutput
+    case .string("agentInvocation"): return .agentInvocation
+    case .string("ambientStatus"): return .ambientStatus
+    case .string("hiddenInternal"): return .hiddenInternal
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .inboundContext: return "\"inboundContext\""
+    case .agentOutput: return "\"agentOutput\""
+    case .agentInvocation: return "\"agentInvocation\""
+    case .ambientStatus: return "\"ambientStatus\""
+    case .hiddenInternal: return "\"hiddenInternal\""
+    }
+  }
+}
+package enum ChatContextEffect: String, CaseIterable, Hashable, Sendable {
+  case none = "none"
+  case modelInput = "modelInput"
+  case hiddenModelInput = "hiddenModelInput"
+  case toolResult = "toolResult"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChatContextEffect {
+    switch v {
+    case .string("none"): return .none
+    case .string("modelInput"): return .modelInput
+    case .string("hiddenModelInput"): return .hiddenModelInput
+    case .string("toolResult"): return .toolResult
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .none: return "\"none\""
+    case .modelInput: return "\"modelInput\""
+    case .hiddenModelInput: return "\"hiddenModelInput\""
+    case .toolResult: return "\"toolResult\""
+    }
+  }
+}
+package enum ChatDelivery: String, CaseIterable, Hashable, Sendable {
+  case stored = "stored"
+  case nextTurn = "nextTurn"
+  case steer = "steer"
+  case followUp = "followUp"
+  case triggeredTurn = "triggeredTurn"
+  case continuedTurn = "continuedTurn"
+  case beforeAgentStart = "beforeAgentStart"
+  case toolResult = "toolResult"
+  case unknown = "unknown"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChatDelivery {
+    switch v {
+    case .string("stored"): return .stored
+    case .string("nextTurn"): return .nextTurn
+    case .string("steer"): return .steer
+    case .string("followUp"): return .followUp
+    case .string("triggeredTurn"): return .triggeredTurn
+    case .string("continuedTurn"): return .continuedTurn
+    case .string("beforeAgentStart"): return .beforeAgentStart
+    case .string("toolResult"): return .toolResult
+    case .string("unknown"): return .unknown
+    default: return .unknown
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .stored: return "\"stored\""
+    case .nextTurn: return "\"nextTurn\""
+    case .steer: return "\"steer\""
+    case .followUp: return "\"followUp\""
+    case .triggeredTurn: return "\"triggeredTurn\""
+    case .continuedTurn: return "\"continuedTurn\""
+    case .beforeAgentStart: return "\"beforeAgentStart\""
+    case .toolResult: return "\"toolResult\""
+    case .unknown: return "\"unknown\""
+    }
+  }
+}
+package enum ChatSemanticMetadataVisibility: String, CaseIterable, Hashable, Sendable {
+  case visible = "visible"
+  case hidden = "hidden"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChatSemanticMetadataVisibility {
+    switch v {
+    case .string("visible"): return .visible
+    case .string("hidden"): return .hidden
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .visible: return "\"visible\""
+    case .hidden: return "\"hidden\""
+    }
+  }
+}
+package enum ChatSemanticKind: String, CaseIterable, Hashable, Sendable {
+  case prompt = "prompt"
+  case resourcePrompt = "resourcePrompt"
+  case command = "command"
+  case message = "message"
+  case tool = "tool"
+  case status = "status"
+  case state = "state"
+  case unknown = "unknown"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChatSemanticKind {
+    switch v {
+    case .string("prompt"): return .prompt
+    case .string("resourcePrompt"): return .resourcePrompt
+    case .string("command"): return .command
+    case .string("message"): return .message
+    case .string("tool"): return .tool
+    case .string("status"): return .status
+    case .string("state"): return .state
+    case .string("unknown"): return .unknown
+    default: return .unknown
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .prompt: return "\"prompt\""
+    case .resourcePrompt: return "\"resourcePrompt\""
+    case .command: return "\"command\""
+    case .message: return "\"message\""
+    case .tool: return "\"tool\""
+    case .status: return "\"status\""
+    case .state: return "\"state\""
+    case .unknown: return "\"unknown\""
+    }
+  }
+}
+package enum ChatOriginKind: String, CaseIterable, Hashable, Sendable {
+  case user = "user"
+  case subagent = "subagent"
+  case `extension` = "extension"
+  case process = "process"
+  case gateway = "gateway"
+  case assistant = "assistant"
+  case unknown = "unknown"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChatOriginKind {
+    switch v {
+    case .string("user"): return .user
+    case .string("subagent"): return .subagent
+    case .string("extension"): return .`extension`
+    case .string("process"): return .process
+    case .string("gateway"): return .gateway
+    case .string("assistant"): return .assistant
+    case .string("unknown"): return .unknown
+    default: return .unknown
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .user: return "\"user\""
+    case .subagent: return "\"subagent\""
+    case .`extension`: return "\"extension\""
+    case .process: return "\"process\""
+    case .gateway: return "\"gateway\""
+    case .assistant: return "\"assistant\""
+    case .unknown: return "\"unknown\""
+    }
+  }
+}
+package enum ChatOriginConfidence: String, CaseIterable, Hashable, Sendable {
+  case boundary = "boundary"
+  case receipt = "receipt"
+  case adapter = "adapter"
+  case unknown = "unknown"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChatOriginConfidence {
+    switch v {
+    case .string("boundary"): return .boundary
+    case .string("receipt"): return .receipt
+    case .string("adapter"): return .adapter
+    case .string("unknown"): return .unknown
+    default: return .unknown
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .boundary: return "\"boundary\""
+    case .receipt: return "\"receipt\""
+    case .adapter: return "\"adapter\""
+    case .unknown: return "\"unknown\""
+    }
+  }
+}
+package struct ChatOrigin: Hashable, Sendable {
+  package var kind: ChatOriginKind
+  package var ownerId: String?
+  package var title: String?
+  package var confidence: ChatOriginConfidence
+  package init(kind: ChatOriginKind, ownerId: String? = nil, title: String? = nil, confidence: ChatOriginConfidence) {
+    self.kind = kind
+    self.ownerId = ownerId
+    self.title = title
+    self.confidence = confidence
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChatOrigin {
+    let o = try wObj(v, p)
+    let f_kind: ChatOriginKind = wAbsent(o.value("kind")) ? .unknown : try ChatOriginKind.decode(o.value("kind")!, p + ".kind")
+    let f_ownerId: String? = wAbsent(o.value("ownerId")) ? nil : try wStr(o.value("ownerId")!, p + ".ownerId")
+    let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+    let f_confidence: ChatOriginConfidence = wAbsent(o.value("confidence")) ? .unknown : try ChatOriginConfidence.decode(o.value("confidence")!, p + ".confidence")
+    return ChatOrigin(kind: f_kind, ownerId: f_ownerId, title: f_title, confidence: f_confidence)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"kind\":" + self.kind.encode()
+    s += (self.ownerId == nil ? "" : ",\"ownerId\":" + wEscape(self.ownerId!))
+    s += (self.title == nil ? "" : ",\"title\":" + wEscape(self.title!))
+    s += ",\"confidence\":" + self.confidence.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum InvocationLifecycle: String, CaseIterable, Hashable, Sendable {
+  case staged = "staged"
+  case accepted = "accepted"
+  case running = "running"
+  case waitingForInput = "waitingForInput"
+  case queued = "queued"
+  case retrying = "retrying"
+  case settling = "settling"
+  case completed = "completed"
+  case failed = "failed"
+  case interrupted = "interrupted"
+  case outcomeUnknown = "outcomeUnknown"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> InvocationLifecycle {
+    switch v {
+    case .string("staged"): return .staged
+    case .string("accepted"): return .accepted
+    case .string("running"): return .running
+    case .string("waitingForInput"): return .waitingForInput
+    case .string("queued"): return .queued
+    case .string("retrying"): return .retrying
+    case .string("settling"): return .settling
+    case .string("completed"): return .completed
+    case .string("failed"): return .failed
+    case .string("interrupted"): return .interrupted
+    case .string("outcomeUnknown"): return .outcomeUnknown
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .staged: return "\"staged\""
+    case .accepted: return "\"accepted\""
+    case .running: return "\"running\""
+    case .waitingForInput: return "\"waitingForInput\""
+    case .queued: return "\"queued\""
+    case .retrying: return "\"retrying\""
+    case .settling: return "\"settling\""
+    case .completed: return "\"completed\""
+    case .failed: return "\"failed\""
+    case .interrupted: return "\"interrupted\""
+    case .outcomeUnknown: return "\"outcomeUnknown\""
+    }
+  }
+}
+package enum ResourceInvocationSource: String, CaseIterable, Hashable, Sendable {
+  case skill = "skill"
+  case prompt = "prompt"
+  case `extension` = "extension"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ResourceInvocationSource {
+    switch v {
+    case .string("skill"): return .skill
+    case .string("prompt"): return .prompt
+    case .string("extension"): return .`extension`
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .skill: return "\"skill\""
+    case .prompt: return "\"prompt\""
+    case .`extension`: return "\"extension\""
+    }
+  }
+}
+package struct ResourceInvocation: Hashable, Sendable {
+  package var source: ResourceInvocationSource
+  package var name: String
+  package var arguments: String
+  package init(source: ResourceInvocationSource, name: String, arguments: String) {
+    self.source = source
+    self.name = name
+    self.arguments = arguments
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ResourceInvocation {
+    let o = try wObj(v, p)
+    let f_source: ResourceInvocationSource = wAbsent(o.value("source")) ? try wMissing(p + ".source") : try ResourceInvocationSource.decode(o.value("source")!, p + ".source")
+    let f_name: String = wAbsent(o.value("name")) ? "" : try wStr(o.value("name")!, p + ".name")
+    let f_arguments: String = wAbsent(o.value("arguments")) ? "" : try wStr(o.value("arguments")!, p + ".arguments")
+    return ResourceInvocation(source: f_source, name: f_name, arguments: f_arguments)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"source\":" + self.source.encode()
+    s += ",\"name\":" + wEscape(self.name)
+    s += ",\"arguments\":" + wEscape(self.arguments)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum LiteralTrue: CaseIterable, Hashable, Sendable {
+  case yes
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> LiteralTrue {
+    switch v {
+    case .bool(true): return .yes
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .yes: return "true"
+    }
+  }
+}
+package struct ChatSemanticMetadata: Hashable, Sendable {
+  package var version: Literal1
+  package var direction: ChatDirection
+  package var contextEffect: ChatContextEffect
+  package var delivery: ChatDelivery
+  package var visibility: ChatSemanticMetadataVisibility
+  package var kind: ChatSemanticKind
+  package var origin: ChatOrigin
+  package var invocationId: String?
+  package var operationId: String?
+  package var sequence: Int
+  package var lifecycle: InvocationLifecycle?
+  package var resourceInvocations: [ResourceInvocation]?
+  package var submittedText: String?
+  package var settledInOriginSession: LiteralTrue?
+  package init(version: Literal1, direction: ChatDirection, contextEffect: ChatContextEffect, delivery: ChatDelivery, visibility: ChatSemanticMetadataVisibility, kind: ChatSemanticKind, origin: ChatOrigin, invocationId: String? = nil, operationId: String? = nil, sequence: Int, lifecycle: InvocationLifecycle? = nil, resourceInvocations: [ResourceInvocation]? = nil, submittedText: String? = nil, settledInOriginSession: LiteralTrue? = nil) {
+    self.version = version
+    self.direction = direction
+    self.contextEffect = contextEffect
+    self.delivery = delivery
+    self.visibility = visibility
+    self.kind = kind
+    self.origin = origin
+    self.invocationId = invocationId
+    self.operationId = operationId
+    self.sequence = sequence
+    self.lifecycle = lifecycle
+    self.resourceInvocations = resourceInvocations
+    self.submittedText = submittedText
+    self.settledInOriginSession = settledInOriginSession
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChatSemanticMetadata {
+    let o = try wObj(v, p)
+    let f_version: Literal1 = wAbsent(o.value("version")) ? .v1 : try Literal1.decode(o.value("version")!, p + ".version")
+    let f_direction: ChatDirection = wAbsent(o.value("direction")) ? try wMissing(p + ".direction") : try ChatDirection.decode(o.value("direction")!, p + ".direction")
+    let f_contextEffect: ChatContextEffect = wAbsent(o.value("contextEffect")) ? try wMissing(p + ".contextEffect") : try ChatContextEffect.decode(o.value("contextEffect")!, p + ".contextEffect")
+    let f_delivery: ChatDelivery = wAbsent(o.value("delivery")) ? .unknown : try ChatDelivery.decode(o.value("delivery")!, p + ".delivery")
+    let f_visibility: ChatSemanticMetadataVisibility = wAbsent(o.value("visibility")) ? try wMissing(p + ".visibility") : try ChatSemanticMetadataVisibility.decode(o.value("visibility")!, p + ".visibility")
+    let f_kind: ChatSemanticKind = wAbsent(o.value("kind")) ? .unknown : try ChatSemanticKind.decode(o.value("kind")!, p + ".kind")
+    let f_origin: ChatOrigin = wAbsent(o.value("origin")) ? try ChatOrigin.decode(.object(WireObject([])), p + ".origin") : try ChatOrigin.decode(o.value("origin")!, p + ".origin")
+    let f_invocationId: String? = wAbsent(o.value("invocationId")) ? nil : try wStr(o.value("invocationId")!, p + ".invocationId")
+    let f_operationId: String? = wAbsent(o.value("operationId")) ? nil : try wStr(o.value("operationId")!, p + ".operationId")
+    let f_sequence: Int = wAbsent(o.value("sequence")) ? 0 : try wInt(o.value("sequence")!, p + ".sequence", nat: false)
+    let f_lifecycle: InvocationLifecycle? = wAbsent(o.value("lifecycle")) ? nil : try InvocationLifecycle.decode(o.value("lifecycle")!, p + ".lifecycle")
+    let f_resourceInvocations: [ResourceInvocation]? = wAbsent(o.value("resourceInvocations")) ? nil : try wSeq(o.value("resourceInvocations")!, p + ".resourceInvocations") { x, q in try ResourceInvocation.decode(x, q) }
+    let f_submittedText: String? = wAbsent(o.value("submittedText")) ? nil : try wStr(o.value("submittedText")!, p + ".submittedText")
+    let f_settledInOriginSession: LiteralTrue? = wAbsent(o.value("settledInOriginSession")) ? nil : try LiteralTrue.decode(o.value("settledInOriginSession")!, p + ".settledInOriginSession")
+    return ChatSemanticMetadata(version: f_version, direction: f_direction, contextEffect: f_contextEffect, delivery: f_delivery, visibility: f_visibility, kind: f_kind, origin: f_origin, invocationId: f_invocationId, operationId: f_operationId, sequence: f_sequence, lifecycle: f_lifecycle, resourceInvocations: f_resourceInvocations, submittedText: f_submittedText, settledInOriginSession: f_settledInOriginSession)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"version\":" + self.version.encode()
+    s += ",\"direction\":" + self.direction.encode()
+    s += ",\"contextEffect\":" + self.contextEffect.encode()
+    s += ",\"delivery\":" + self.delivery.encode()
+    s += ",\"visibility\":" + self.visibility.encode()
+    s += ",\"kind\":" + self.kind.encode()
+    s += ",\"origin\":" + self.origin.encode()
+    s += (self.invocationId == nil ? "" : ",\"invocationId\":" + wEscape(self.invocationId!))
+    s += (self.operationId == nil ? "" : ",\"operationId\":" + wEscape(self.operationId!))
+    s += ",\"sequence\":" + String(self.sequence)
+    s += (self.lifecycle == nil ? "" : ",\"lifecycle\":" + self.lifecycle!.encode())
+    s += (self.resourceInvocations == nil ? "" : ",\"resourceInvocations\":" + "[" + self.resourceInvocations!.map { $0.encode() }.joined(separator: ",") + "]")
+    s += (self.submittedText == nil ? "" : ",\"submittedText\":" + wEscape(self.submittedText!))
+    s += (self.settledInOriginSession == nil ? "" : ",\"settledInOriginSession\":" + self.settledInOriginSession!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum TranscriptItemMessageRole: String, CaseIterable, Hashable, Sendable {
+  case user = "user"
+  case assistant = "assistant"
+  case toolResult = "toolResult"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> TranscriptItemMessageRole {
+    switch v {
+    case .string("user"): return .user
+    case .string("assistant"): return .assistant
+    case .string("toolResult"): return .toolResult
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .user: return "\"user\""
+    case .assistant: return "\"assistant\""
+    case .toolResult: return "\"toolResult\""
+    }
+  }
+}
+package enum UpstreamErrorInfoCategory: String, CaseIterable, Hashable, Sendable {
+  case overloaded = "overloaded"
+  case rateLimit = "rate-limit"
+  case usageLimit = "usage-limit"
+  case authentication = "authentication"
+  case entitlement = "entitlement"
+  case forbidden = "forbidden"
+  case unavailable = "unavailable"
+  case network = "network"
+  case timeout = "timeout"
+  case aborted = "aborted"
+  case notFound = "not-found"
+  case unknown = "unknown"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> UpstreamErrorInfoCategory {
+    switch v {
+    case .string("overloaded"): return .overloaded
+    case .string("rate-limit"): return .rateLimit
+    case .string("usage-limit"): return .usageLimit
+    case .string("authentication"): return .authentication
+    case .string("entitlement"): return .entitlement
+    case .string("forbidden"): return .forbidden
+    case .string("unavailable"): return .unavailable
+    case .string("network"): return .network
+    case .string("timeout"): return .timeout
+    case .string("aborted"): return .aborted
+    case .string("not-found"): return .notFound
+    case .string("unknown"): return .unknown
+    default: return .unknown
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .overloaded: return "\"overloaded\""
+    case .rateLimit: return "\"rate-limit\""
+    case .usageLimit: return "\"usage-limit\""
+    case .authentication: return "\"authentication\""
+    case .entitlement: return "\"entitlement\""
+    case .forbidden: return "\"forbidden\""
+    case .unavailable: return "\"unavailable\""
+    case .network: return "\"network\""
+    case .timeout: return "\"timeout\""
+    case .aborted: return "\"aborted\""
+    case .notFound: return "\"not-found\""
+    case .unknown: return "\"unknown\""
+    }
+  }
+}
+package struct UpstreamErrorInfo: Hashable, Sendable {
+  package var message: String
+  package var providerMessage: String
+  package var category: UpstreamErrorInfoCategory
+  package var type: String?
+  package var requestId: String?
+  package var httpStatus: Int?
+  package init(message: String, providerMessage: String, category: UpstreamErrorInfoCategory, type: String? = nil, requestId: String? = nil, httpStatus: Int? = nil) {
+    self.message = message
+    self.providerMessage = providerMessage
+    self.category = category
+    self.type = type
+    self.requestId = requestId
+    self.httpStatus = httpStatus
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> UpstreamErrorInfo {
+    let o = try wObj(v, p)
+    let f_message: String = wAbsent(o.value("message")) ? "" : try wStr(o.value("message")!, p + ".message")
+    let f_providerMessage: String = wAbsent(o.value("providerMessage")) ? "" : try wStr(o.value("providerMessage")!, p + ".providerMessage")
+    let f_category: UpstreamErrorInfoCategory = wAbsent(o.value("category")) ? .unknown : try UpstreamErrorInfoCategory.decode(o.value("category")!, p + ".category")
+    let f_type: String? = wAbsent(o.value("type")) ? nil : try wStr(o.value("type")!, p + ".type")
+    let f_requestId: String? = wAbsent(o.value("requestId")) ? nil : try wStr(o.value("requestId")!, p + ".requestId")
+    let f_httpStatus: Int? = wAbsent(o.value("httpStatus")) ? nil : try wInt(o.value("httpStatus")!, p + ".httpStatus", nat: false)
+    return UpstreamErrorInfo(message: f_message, providerMessage: f_providerMessage, category: f_category, type: f_type, requestId: f_requestId, httpStatus: f_httpStatus)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"message\":" + wEscape(self.message)
+    s += ",\"providerMessage\":" + wEscape(self.providerMessage)
+    s += ",\"category\":" + self.category.encode()
+    s += (self.type == nil ? "" : ",\"type\":" + wEscape(self.type!))
+    s += (self.requestId == nil ? "" : ",\"requestId\":" + wEscape(self.requestId!))
+    s += (self.httpStatus == nil ? "" : ",\"httpStatus\":" + String(self.httpStatus!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum NestedToolExecutionStateStatus: String, CaseIterable, Hashable, Sendable {
+  case running = "running"
+  case completed = "completed"
+  case failed = "failed"
+  case unfinished = "unfinished"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> NestedToolExecutionStateStatus {
+    switch v {
+    case .string("running"): return .running
+    case .string("completed"): return .completed
+    case .string("failed"): return .failed
+    case .string("unfinished"): return .unfinished
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .running: return "\"running\""
+    case .completed: return "\"completed\""
+    case .failed: return "\"failed\""
+    case .unfinished: return "\"unfinished\""
+    }
+  }
+}
+package struct NestedToolExecutionState: Hashable, Sendable {
+  package var id: String
+  package var parentToolCallId: String
+  package var toolName: String
+  package var status: NestedToolExecutionStateStatus
+  package var error: String?
+  package var arguments: JsonValue?
+  package var argumentsBytes: Int?
+  package var durationMs: Int?
+  package init(id: String, parentToolCallId: String, toolName: String, status: NestedToolExecutionStateStatus, error: String? = nil, arguments: JsonValue? = nil, argumentsBytes: Int? = nil, durationMs: Int? = nil) {
+    self.id = id
+    self.parentToolCallId = parentToolCallId
+    self.toolName = toolName
+    self.status = status
+    self.error = error
+    self.arguments = arguments
+    self.argumentsBytes = argumentsBytes
+    self.durationMs = durationMs
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> NestedToolExecutionState {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_parentToolCallId: String = wAbsent(o.value("parentToolCallId")) ? "" : try wStr(o.value("parentToolCallId")!, p + ".parentToolCallId")
+    let f_toolName: String = wAbsent(o.value("toolName")) ? "" : try wStr(o.value("toolName")!, p + ".toolName")
+    let f_status: NestedToolExecutionStateStatus = wAbsent(o.value("status")) ? try wMissing(p + ".status") : try NestedToolExecutionStateStatus.decode(o.value("status")!, p + ".status")
+    let f_error: String? = wAbsent(o.value("error")) ? nil : try wStr(o.value("error")!, p + ".error")
+    let f_arguments: JsonValue? = o.value("arguments") == nil ? nil : try JsonValue.decode(o.value("arguments")!, p + ".arguments")
+    let f_argumentsBytes: Int? = wAbsent(o.value("argumentsBytes")) ? nil : try wInt(o.value("argumentsBytes")!, p + ".argumentsBytes", nat: false)
+    let f_durationMs: Int? = wAbsent(o.value("durationMs")) ? nil : try wInt(o.value("durationMs")!, p + ".durationMs", nat: false)
+    return NestedToolExecutionState(id: f_id, parentToolCallId: f_parentToolCallId, toolName: f_toolName, status: f_status, error: f_error, arguments: f_arguments, argumentsBytes: f_argumentsBytes, durationMs: f_durationMs)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"parentToolCallId\":" + wEscape(self.parentToolCallId)
+    s += ",\"toolName\":" + wEscape(self.toolName)
+    s += ",\"status\":" + self.status.encode()
+    s += (self.error == nil ? "" : ",\"error\":" + wEscape(self.error!))
+    s += (self.arguments == nil ? "" : ",\"arguments\":" + self.arguments!.encode())
+    s += (self.argumentsBytes == nil ? "" : ",\"argumentsBytes\":" + String(self.argumentsBytes!))
+    s += (self.durationMs == nil ? "" : ",\"durationMs\":" + String(self.durationMs!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct NestedToolCallsProjection: Hashable, Sendable {
+  package var calls: [NestedToolExecutionState]
+  package var complete: Bool
+  package init(calls: [NestedToolExecutionState], complete: Bool) {
+    self.calls = calls
+    self.complete = complete
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> NestedToolCallsProjection {
+    let o = try wObj(v, p)
+    let f_calls: [NestedToolExecutionState] = wAbsent(o.value("calls")) ? [] : try wSeq(o.value("calls")!, p + ".calls") { x, q in try NestedToolExecutionState.decode(x, q) }
+    let f_complete: Bool = wAbsent(o.value("complete")) ? false : try wBool(o.value("complete")!, p + ".complete")
+    return NestedToolCallsProjection(calls: f_calls, complete: f_complete)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"calls\":" + "[" + self.calls.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"complete\":" + (self.complete ? "true" : "false")
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum DisplayProjectionSchema: String, CaseIterable, Hashable, Sendable {
+  case tronDisplayV1 = "tron.display.v1"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DisplayProjectionSchema {
+    switch v {
+    case .string("tron.display.v1"): return .tronDisplayV1
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .tronDisplayV1: return "\"tron.display.v1\""
+    }
+  }
+}
+package enum DisplayKind: String, CaseIterable, Hashable, Sendable {
+  case image = "image"
+  case markdown = "markdown"
+  case text = "text"
+  case code = "code"
+  case pdf = "pdf"
+  case html = "html"
+  case video = "video"
+  case audio = "audio"
+  case document = "document"
+  case webpage = "webpage"
+  case hls = "hls"
+  case browserLive = "browser_live"
+  case nativeLive = "native_live"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DisplayKind {
+    switch v {
+    case .string("image"): return .image
+    case .string("markdown"): return .markdown
+    case .string("text"): return .text
+    case .string("code"): return .code
+    case .string("pdf"): return .pdf
+    case .string("html"): return .html
+    case .string("video"): return .video
+    case .string("audio"): return .audio
+    case .string("document"): return .document
+    case .string("webpage"): return .webpage
+    case .string("hls"): return .hls
+    case .string("browser_live"): return .browserLive
+    case .string("native_live"): return .nativeLive
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .image: return "\"image\""
+    case .markdown: return "\"markdown\""
+    case .text: return "\"text\""
+    case .code: return "\"code\""
+    case .pdf: return "\"pdf\""
+    case .html: return "\"html\""
+    case .video: return "\"video\""
+    case .audio: return "\"audio\""
+    case .document: return "\"document\""
+    case .webpage: return "\"webpage\""
+    case .hls: return "\"hls\""
+    case .browserLive: return "\"browser_live\""
+    case .nativeLive: return "\"native_live\""
+    }
+  }
+}
+package enum DisplaySurface: String, CaseIterable, Hashable, Sendable {
+  case sheet = "sheet"
+  case inline = "inline"
+  case floating = "floating"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DisplaySurface {
+    switch v {
+    case .string("sheet"): return .sheet
+    case .string("inline"): return .inline
+    case .string("floating"): return .floating
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .sheet: return "\"sheet\""
+    case .inline: return "\"inline\""
+    case .floating: return "\"floating\""
+    }
+  }
+}
+package enum DisplayInlineTapAction: String, CaseIterable, Hashable, Sendable {
+  case sheet = "sheet"
+  case none = "none"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DisplayInlineTapAction {
+    switch v {
+    case .string("sheet"): return .sheet
+    case .string("none"): return .none
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .sheet: return "\"sheet\""
+    case .none: return "\"none\""
+    }
+  }
+}
+package struct DisplayPresentationPreference: Hashable, Sendable {
+  package var requestedSurface: DisplaySurface
+  package var inlineTapAction: DisplayInlineTapAction
+  package init(requestedSurface: DisplaySurface, inlineTapAction: DisplayInlineTapAction) {
+    self.requestedSurface = requestedSurface
+    self.inlineTapAction = inlineTapAction
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DisplayPresentationPreference {
+    let o = try wObj(v, p)
+    let f_requestedSurface: DisplaySurface = wAbsent(o.value("requestedSurface")) ? try wMissing(p + ".requestedSurface") : try DisplaySurface.decode(o.value("requestedSurface")!, p + ".requestedSurface")
+    let f_inlineTapAction: DisplayInlineTapAction = wAbsent(o.value("inlineTapAction")) ? try wMissing(p + ".inlineTapAction") : try DisplayInlineTapAction.decode(o.value("inlineTapAction")!, p + ".inlineTapAction")
+    return DisplayPresentationPreference(requestedSurface: f_requestedSurface, inlineTapAction: f_inlineTapAction)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"requestedSurface\":" + self.requestedSurface.encode()
+    s += ",\"inlineTapAction\":" + self.inlineTapAction.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum DisplayArtifactKind: String, CaseIterable, Hashable, Sendable {
+  case image = "image"
+  case markdown = "markdown"
+  case text = "text"
+  case code = "code"
+  case pdf = "pdf"
+  case html = "html"
+  case video = "video"
+  case audio = "audio"
+  case document = "document"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DisplayArtifactKind {
+    switch v {
+    case .string("image"): return .image
+    case .string("markdown"): return .markdown
+    case .string("text"): return .text
+    case .string("code"): return .code
+    case .string("pdf"): return .pdf
+    case .string("html"): return .html
+    case .string("video"): return .video
+    case .string("audio"): return .audio
+    case .string("document"): return .document
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .image: return "\"image\""
+    case .markdown: return "\"markdown\""
+    case .text: return "\"text\""
+    case .code: return "\"code\""
+    case .pdf: return "\"pdf\""
+    case .html: return "\"html\""
+    case .video: return "\"video\""
+    case .audio: return "\"audio\""
+    case .document: return "\"document\""
+    }
+  }
+}
+package struct DisplayArtifactDescriptor: Hashable, Sendable {
+  package var id: String
+  package var name: String
+  package var mimeType: String
+  package var size: Int
+  package var kind: DisplayArtifactKind
+  package init(id: String, name: String, mimeType: String, size: Int, kind: DisplayArtifactKind) {
+    self.id = id
+    self.name = name
+    self.mimeType = mimeType
+    self.size = size
+    self.kind = kind
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DisplayArtifactDescriptor {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_name: String = wAbsent(o.value("name")) ? "" : try wStr(o.value("name")!, p + ".name")
+    let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
+    let f_size: Int = wAbsent(o.value("size")) ? 0 : try wInt(o.value("size")!, p + ".size", nat: false)
+    let f_kind: DisplayArtifactKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try DisplayArtifactKind.decode(o.value("kind")!, p + ".kind")
+    return DisplayArtifactDescriptor(id: f_id, name: f_name, mimeType: f_mimeType, size: f_size, kind: f_kind)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"name\":" + wEscape(self.name)
+    s += ",\"mimeType\":" + wEscape(self.mimeType)
+    s += ",\"size\":" + String(self.size)
+    s += ",\"kind\":" + self.kind.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DisplayMarkdownImage: Hashable, Sendable {
+  package var destination: String
+  package var artifact: DisplayArtifactDescriptor
+  package init(destination: String, artifact: DisplayArtifactDescriptor) {
+    self.destination = destination
+    self.artifact = artifact
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DisplayMarkdownImage {
+    let o = try wObj(v, p)
+    let f_destination: String = wAbsent(o.value("destination")) ? "" : try wStr(o.value("destination")!, p + ".destination")
+    let f_artifact: DisplayArtifactDescriptor = wAbsent(o.value("artifact")) ? try wMissing(p + ".artifact") : try DisplayArtifactDescriptor.decode(o.value("artifact")!, p + ".artifact")
+    return DisplayMarkdownImage(destination: f_destination, artifact: f_artifact)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"destination\":" + wEscape(self.destination)
+    s += ",\"artifact\":" + self.artifact.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package indirect enum LiveViewDescriptor: Hashable, Sendable {
+  case tronBrowserLiveViewV1(viewId: String, generation: String, title: String, fallbackText: String)
+  case tronNativeLiveViewV1(viewId: String, generation: String, title: String, fallbackText: String)
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> LiveViewDescriptor {
+    let o = try wObj(v, p)
+    switch o.value("schema") {
+    case .string("tron.browser-live-view.v1")?:
+      let f_viewId: String = wAbsent(o.value("viewId")) ? "" : try wStr(o.value("viewId")!, p + ".viewId")
+      let f_generation: String = wAbsent(o.value("generation")) ? "" : try wStr(o.value("generation")!, p + ".generation")
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_fallbackText: String = wAbsent(o.value("fallbackText")) ? "" : try wStr(o.value("fallbackText")!, p + ".fallbackText")
+      return .tronBrowserLiveViewV1(viewId: f_viewId, generation: f_generation, title: f_title, fallbackText: f_fallbackText)
+    case .string("tron.native-live-view.v1")?:
+      let f_viewId: String = wAbsent(o.value("viewId")) ? "" : try wStr(o.value("viewId")!, p + ".viewId")
+      let f_generation: String = wAbsent(o.value("generation")) ? "" : try wStr(o.value("generation")!, p + ".generation")
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_fallbackText: String = wAbsent(o.value("fallbackText")) ? "" : try wStr(o.value("fallbackText")!, p + ".fallbackText")
+      return .tronNativeLiveViewV1(viewId: f_viewId, generation: f_generation, title: f_title, fallbackText: f_fallbackText)
+    default: throw WireError(path: p + ".schema", message: "unknown variant")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .tronBrowserLiveViewV1(let viewId, let generation, let title, let fallbackText):
+      var s = "{\"schema\":" + wEscape("tron.browser-live-view.v1")
+      s += ",\"viewId\":" + wEscape(viewId)
+      s += ",\"generation\":" + wEscape(generation)
+      s += ",\"title\":" + wEscape(title)
+      s += ",\"fallbackText\":" + wEscape(fallbackText)
+      return s + "}"
+    case .tronNativeLiveViewV1(let viewId, let generation, let title, let fallbackText):
+      var s = "{\"schema\":" + wEscape("tron.native-live-view.v1")
+      s += ",\"viewId\":" + wEscape(viewId)
+      s += ",\"generation\":" + wEscape(generation)
+      s += ",\"title\":" + wEscape(title)
+      s += ",\"fallbackText\":" + wEscape(fallbackText)
+      return s + "}"
+    }
+  }
+}
+package struct DisplayProjection: Hashable, Sendable {
+  package var schema: DisplayProjectionSchema
+  package var displayId: String
+  package var revision: Int
+  package var title: String
+  package var caption: String?
+  package var altText: String
+  package var kind: DisplayKind
+  package var presentation: DisplayPresentationPreference
+  package var eligibleSurfaces: [DisplaySurface]
+  package var fallbackText: String
+  package var artifact: DisplayArtifactDescriptor?
+  package var markdownImages: [DisplayMarkdownImage]?
+  package var remoteURL: String?
+  package var liveView: LiveViewDescriptor?
+  package init(schema: DisplayProjectionSchema, displayId: String, revision: Int, title: String, caption: String? = nil, altText: String, kind: DisplayKind, presentation: DisplayPresentationPreference, eligibleSurfaces: [DisplaySurface], fallbackText: String, artifact: DisplayArtifactDescriptor? = nil, markdownImages: [DisplayMarkdownImage]? = nil, remoteURL: String? = nil, liveView: LiveViewDescriptor? = nil) {
+    self.schema = schema
+    self.displayId = displayId
+    self.revision = revision
+    self.title = title
+    self.caption = caption
+    self.altText = altText
+    self.kind = kind
+    self.presentation = presentation
+    self.eligibleSurfaces = eligibleSurfaces
+    self.fallbackText = fallbackText
+    self.artifact = artifact
+    self.markdownImages = markdownImages
+    self.remoteURL = remoteURL
+    self.liveView = liveView
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DisplayProjection {
+    let o = try wObj(v, p)
+    let f_schema: DisplayProjectionSchema = wAbsent(o.value("schema")) ? .tronDisplayV1 : try DisplayProjectionSchema.decode(o.value("schema")!, p + ".schema")
+    let f_displayId: String = wAbsent(o.value("displayId")) ? "" : try wStr(o.value("displayId")!, p + ".displayId")
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
+    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_caption: String? = wAbsent(o.value("caption")) ? nil : try wStr(o.value("caption")!, p + ".caption")
+    let f_altText: String = wAbsent(o.value("altText")) ? "" : try wStr(o.value("altText")!, p + ".altText")
+    let f_kind: DisplayKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try DisplayKind.decode(o.value("kind")!, p + ".kind")
+    let f_presentation: DisplayPresentationPreference = wAbsent(o.value("presentation")) ? try wMissing(p + ".presentation") : try DisplayPresentationPreference.decode(o.value("presentation")!, p + ".presentation")
+    let f_eligibleSurfaces: [DisplaySurface] = wAbsent(o.value("eligibleSurfaces")) ? [] : try wSeq(o.value("eligibleSurfaces")!, p + ".eligibleSurfaces") { x, q in try DisplaySurface.decode(x, q) }
+    let f_fallbackText: String = wAbsent(o.value("fallbackText")) ? "" : try wStr(o.value("fallbackText")!, p + ".fallbackText")
+    let f_artifact: DisplayArtifactDescriptor? = wAbsent(o.value("artifact")) ? nil : try DisplayArtifactDescriptor.decode(o.value("artifact")!, p + ".artifact")
+    let f_markdownImages: [DisplayMarkdownImage]? = wAbsent(o.value("markdownImages")) ? nil : try wSeq(o.value("markdownImages")!, p + ".markdownImages") { x, q in try DisplayMarkdownImage.decode(x, q) }
+    let f_remoteURL: String? = wAbsent(o.value("remoteURL")) ? nil : try wStr(o.value("remoteURL")!, p + ".remoteURL")
+    let f_liveView: LiveViewDescriptor? = wAbsent(o.value("liveView")) ? nil : try LiveViewDescriptor.decode(o.value("liveView")!, p + ".liveView")
+    return DisplayProjection(schema: f_schema, displayId: f_displayId, revision: f_revision, title: f_title, caption: f_caption, altText: f_altText, kind: f_kind, presentation: f_presentation, eligibleSurfaces: f_eligibleSurfaces, fallbackText: f_fallbackText, artifact: f_artifact, markdownImages: f_markdownImages, remoteURL: f_remoteURL, liveView: f_liveView)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"schema\":" + self.schema.encode()
+    s += ",\"displayId\":" + wEscape(self.displayId)
+    s += ",\"revision\":" + String(self.revision)
+    s += ",\"title\":" + wEscape(self.title)
+    s += (self.caption == nil ? "" : ",\"caption\":" + wEscape(self.caption!))
+    s += ",\"altText\":" + wEscape(self.altText)
+    s += ",\"kind\":" + self.kind.encode()
+    s += ",\"presentation\":" + self.presentation.encode()
+    s += ",\"eligibleSurfaces\":" + "[" + self.eligibleSurfaces.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"fallbackText\":" + wEscape(self.fallbackText)
+    s += (self.artifact == nil ? "" : ",\"artifact\":" + self.artifact!.encode())
+    s += (self.markdownImages == nil ? "" : ",\"markdownImages\":" + "[" + self.markdownImages!.map { $0.encode() }.joined(separator: ",") + "]")
+    s += (self.remoteURL == nil ? "" : ",\"remoteURL\":" + wEscape(self.remoteURL!))
+    s += (self.liveView == nil ? "" : ",\"liveView\":" + self.liveView!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum ExtensionOwnerKind: String, CaseIterable, Hashable, Sendable {
+  case subagent = "subagent"
+  case `extension` = "extension"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionOwnerKind {
+    switch v {
+    case .string("subagent"): return .subagent
+    case .string("extension"): return .`extension`
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .subagent: return "\"subagent\""
+    case .`extension`: return "\"extension\""
+    }
+  }
+}
+package struct ExtensionOwner: Hashable, Sendable {
+  package var id: String
+  package var title: String
+  package var source: String
+  package var kind: ExtensionOwnerKind?
+  package init(id: String, title: String, source: String, kind: ExtensionOwnerKind? = nil) {
+    self.id = id
+    self.title = title
+    self.source = source
+    self.kind = kind
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionOwner {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_source: String = wAbsent(o.value("source")) ? "" : try wStr(o.value("source")!, p + ".source")
+    let f_kind: ExtensionOwnerKind? = wAbsent(o.value("kind")) ? nil : try ExtensionOwnerKind.decode(o.value("kind")!, p + ".kind")
+    return ExtensionOwner(id: f_id, title: f_title, source: f_source, kind: f_kind)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"title\":" + wEscape(self.title)
+    s += ",\"source\":" + wEscape(self.source)
+    s += (self.kind == nil ? "" : ",\"kind\":" + self.kind!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionToolOrigin: Hashable, Sendable {
+  package var source: String
+  package var owner: ExtensionOwner?
+  package init(source: String, owner: ExtensionOwner? = nil) {
+    self.source = source
+    self.owner = owner
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionToolOrigin {
+    let o = try wObj(v, p)
+    let f_source: String = wAbsent(o.value("source")) ? "" : try wStr(o.value("source")!, p + ".source")
+    let f_owner: ExtensionOwner? = wAbsent(o.value("owner")) ? nil : try ExtensionOwner.decode(o.value("owner")!, p + ".owner")
+    return ExtensionToolOrigin(source: f_source, owner: f_owner)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"source\":" + wEscape(self.source)
+    s += (self.owner == nil ? "" : ",\"owner\":" + self.owner!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package indirect enum TranscriptItem: Hashable, Sendable {
+  case message(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, role: TranscriptItemMessageRole, presentationId: String, content: [ContentPart], provider: String?, modelId: String?, thinkingLevel: String?, stopReason: String?, errorMessage: String?, errorInfo: UpstreamErrorInfo?, toolCallId: String?, toolName: String?, toolLabel: String?, isError: Bool?, nestedCalls: NestedToolCallsProjection?, details: JsonValue?, display: DisplayProjection?, usage: JsonValue?, startedAt: String?, completedAt: String?, durationMs: Int?, lastProgressAt: String?, progressSequence: Int?, extensionOrigin: ExtensionToolOrigin?, toolSegmentId: String?, groupId: String?, groupIndex: Int?, groupCount: Int?, groupFinalized: Bool?)
+  case bash(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, command: String, output: String, exitCode: Int?, cancelled: Bool, truncated: Bool, fullOutputPath: String?, excludeFromContext: Bool?, startedAt: String?, completedAt: String?, durationMs: Int?)
+  case customMessage(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, customType: String, content: [ContentPart], details: JsonValue?)
+  case customEntry(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, customType: String, data: JsonValue?)
+  case compaction(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, presentationId: String?, summary: String, tokensBefore: Int?, details: JsonValue?, usage: JsonValue?, fromHook: Bool?)
+  case branchSummary(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, presentationId: String?, summary: String, tokensBefore: Int?, details: JsonValue?, usage: JsonValue?, fromHook: Bool?)
+  case modelChange(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, modelRef: ModelRef)
+  case thinkingChange(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, level: String)
+  case label(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, targetId: String, label: String?)
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> TranscriptItem {
+    let o = try wObj(v, p)
+    switch o.value("kind") {
+    case .string("message")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
+      let f_timestamp: String = wAbsent(o.value("timestamp")) ? "" : try wStr(o.value("timestamp")!, p + ".timestamp")
+      let f_semantic: ChatSemanticMetadata? = wAbsent(o.value("semantic")) ? nil : try ChatSemanticMetadata.decode(o.value("semantic")!, p + ".semantic")
+      let f_role: TranscriptItemMessageRole = wAbsent(o.value("role")) ? try wMissing(p + ".role") : try TranscriptItemMessageRole.decode(o.value("role")!, p + ".role")
+      let f_presentationId: String = wAbsent(o.value("presentationId")) ? "" : try wStr(o.value("presentationId")!, p + ".presentationId")
+      let f_content: [ContentPart] = wAbsent(o.value("content")) ? [] : try wSeq(o.value("content")!, p + ".content") { x, q in try ContentPart.decode(x, q) }
+      let f_provider: String? = wAbsent(o.value("provider")) ? nil : try wStr(o.value("provider")!, p + ".provider")
+      let f_modelId: String? = wAbsent(o.value("modelId")) ? nil : try wStr(o.value("modelId")!, p + ".modelId")
+      let f_thinkingLevel: String? = wAbsent(o.value("thinkingLevel")) ? nil : try wStr(o.value("thinkingLevel")!, p + ".thinkingLevel")
+      let f_stopReason: String? = wAbsent(o.value("stopReason")) ? nil : try wStr(o.value("stopReason")!, p + ".stopReason")
+      let f_errorMessage: String? = wAbsent(o.value("errorMessage")) ? nil : try wStr(o.value("errorMessage")!, p + ".errorMessage")
+      let f_errorInfo: UpstreamErrorInfo? = wAbsent(o.value("errorInfo")) ? nil : try UpstreamErrorInfo.decode(o.value("errorInfo")!, p + ".errorInfo")
+      let f_toolCallId: String? = wAbsent(o.value("toolCallId")) ? nil : try wStr(o.value("toolCallId")!, p + ".toolCallId")
+      let f_toolName: String? = wAbsent(o.value("toolName")) ? nil : try wStr(o.value("toolName")!, p + ".toolName")
+      let f_toolLabel: String? = wAbsent(o.value("toolLabel")) ? nil : try wStr(o.value("toolLabel")!, p + ".toolLabel")
+      let f_isError: Bool? = wAbsent(o.value("isError")) ? nil : try wBool(o.value("isError")!, p + ".isError")
+      let f_nestedCalls: NestedToolCallsProjection? = wAbsent(o.value("nestedCalls")) ? nil : try NestedToolCallsProjection.decode(o.value("nestedCalls")!, p + ".nestedCalls")
+      let f_details: JsonValue? = o.value("details") == nil ? nil : try JsonValue.decode(o.value("details")!, p + ".details")
+      let f_display: DisplayProjection? = wAbsent(o.value("display")) ? nil : try DisplayProjection.decode(o.value("display")!, p + ".display")
+      let f_usage: JsonValue? = o.value("usage") == nil ? nil : try JsonValue.decode(o.value("usage")!, p + ".usage")
+      let f_startedAt: String? = wAbsent(o.value("startedAt")) ? nil : try wStr(o.value("startedAt")!, p + ".startedAt")
+      let f_completedAt: String? = wAbsent(o.value("completedAt")) ? nil : try wStr(o.value("completedAt")!, p + ".completedAt")
+      let f_durationMs: Int? = wAbsent(o.value("durationMs")) ? nil : try wInt(o.value("durationMs")!, p + ".durationMs", nat: false)
+      let f_lastProgressAt: String? = wAbsent(o.value("lastProgressAt")) ? nil : try wStr(o.value("lastProgressAt")!, p + ".lastProgressAt")
+      let f_progressSequence: Int? = wAbsent(o.value("progressSequence")) ? nil : try wInt(o.value("progressSequence")!, p + ".progressSequence", nat: false)
+      let f_extensionOrigin: ExtensionToolOrigin? = wAbsent(o.value("extensionOrigin")) ? nil : try ExtensionToolOrigin.decode(o.value("extensionOrigin")!, p + ".extensionOrigin")
+      let f_toolSegmentId: String? = wAbsent(o.value("toolSegmentId")) ? nil : try wStr(o.value("toolSegmentId")!, p + ".toolSegmentId")
+      let f_groupId: String? = wAbsent(o.value("groupId")) ? nil : try wStr(o.value("groupId")!, p + ".groupId")
+      let f_groupIndex: Int? = wAbsent(o.value("groupIndex")) ? nil : try wInt(o.value("groupIndex")!, p + ".groupIndex", nat: false)
+      let f_groupCount: Int? = wAbsent(o.value("groupCount")) ? nil : try wInt(o.value("groupCount")!, p + ".groupCount", nat: false)
+      let f_groupFinalized: Bool? = wAbsent(o.value("groupFinalized")) ? nil : try wBool(o.value("groupFinalized")!, p + ".groupFinalized")
+      return .message(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, role: f_role, presentationId: f_presentationId, content: f_content, provider: f_provider, modelId: f_modelId, thinkingLevel: f_thinkingLevel, stopReason: f_stopReason, errorMessage: f_errorMessage, errorInfo: f_errorInfo, toolCallId: f_toolCallId, toolName: f_toolName, toolLabel: f_toolLabel, isError: f_isError, nestedCalls: f_nestedCalls, details: f_details, display: f_display, usage: f_usage, startedAt: f_startedAt, completedAt: f_completedAt, durationMs: f_durationMs, lastProgressAt: f_lastProgressAt, progressSequence: f_progressSequence, extensionOrigin: f_extensionOrigin, toolSegmentId: f_toolSegmentId, groupId: f_groupId, groupIndex: f_groupIndex, groupCount: f_groupCount, groupFinalized: f_groupFinalized)
+    case .string("bash")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
+      let f_timestamp: String = wAbsent(o.value("timestamp")) ? "" : try wStr(o.value("timestamp")!, p + ".timestamp")
+      let f_semantic: ChatSemanticMetadata? = wAbsent(o.value("semantic")) ? nil : try ChatSemanticMetadata.decode(o.value("semantic")!, p + ".semantic")
+      let f_command: String = wAbsent(o.value("command")) ? "" : try wStr(o.value("command")!, p + ".command")
+      let f_output: String = wAbsent(o.value("output")) ? "" : try wStr(o.value("output")!, p + ".output")
+      let f_exitCode: Int? = wAbsent(o.value("exitCode")) ? nil : try wInt(o.value("exitCode")!, p + ".exitCode", nat: false)
+      let f_cancelled: Bool = wAbsent(o.value("cancelled")) ? false : try wBool(o.value("cancelled")!, p + ".cancelled")
+      let f_truncated: Bool = wAbsent(o.value("truncated")) ? false : try wBool(o.value("truncated")!, p + ".truncated")
+      let f_fullOutputPath: String? = wAbsent(o.value("fullOutputPath")) ? nil : try wStr(o.value("fullOutputPath")!, p + ".fullOutputPath")
+      let f_excludeFromContext: Bool? = wAbsent(o.value("excludeFromContext")) ? nil : try wBool(o.value("excludeFromContext")!, p + ".excludeFromContext")
+      let f_startedAt: String? = wAbsent(o.value("startedAt")) ? nil : try wStr(o.value("startedAt")!, p + ".startedAt")
+      let f_completedAt: String? = wAbsent(o.value("completedAt")) ? nil : try wStr(o.value("completedAt")!, p + ".completedAt")
+      let f_durationMs: Int? = wAbsent(o.value("durationMs")) ? nil : try wInt(o.value("durationMs")!, p + ".durationMs", nat: false)
+      return .bash(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, command: f_command, output: f_output, exitCode: f_exitCode, cancelled: f_cancelled, truncated: f_truncated, fullOutputPath: f_fullOutputPath, excludeFromContext: f_excludeFromContext, startedAt: f_startedAt, completedAt: f_completedAt, durationMs: f_durationMs)
+    case .string("customMessage")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
+      let f_timestamp: String = wAbsent(o.value("timestamp")) ? "" : try wStr(o.value("timestamp")!, p + ".timestamp")
+      let f_semantic: ChatSemanticMetadata? = wAbsent(o.value("semantic")) ? nil : try ChatSemanticMetadata.decode(o.value("semantic")!, p + ".semantic")
+      let f_customType: String = wAbsent(o.value("customType")) ? "" : try wStr(o.value("customType")!, p + ".customType")
+      let f_content: [ContentPart] = wAbsent(o.value("content")) ? [] : try wSeq(o.value("content")!, p + ".content") { x, q in try ContentPart.decode(x, q) }
+      let f_details: JsonValue? = o.value("details") == nil ? nil : try JsonValue.decode(o.value("details")!, p + ".details")
+      return .customMessage(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, customType: f_customType, content: f_content, details: f_details)
+    case .string("customEntry")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
+      let f_timestamp: String = wAbsent(o.value("timestamp")) ? "" : try wStr(o.value("timestamp")!, p + ".timestamp")
+      let f_semantic: ChatSemanticMetadata? = wAbsent(o.value("semantic")) ? nil : try ChatSemanticMetadata.decode(o.value("semantic")!, p + ".semantic")
+      let f_customType: String = wAbsent(o.value("customType")) ? "" : try wStr(o.value("customType")!, p + ".customType")
+      let f_data: JsonValue? = o.value("data") == nil ? nil : try JsonValue.decode(o.value("data")!, p + ".data")
+      return .customEntry(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, customType: f_customType, data: f_data)
+    case .string("compaction")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
+      let f_timestamp: String = wAbsent(o.value("timestamp")) ? "" : try wStr(o.value("timestamp")!, p + ".timestamp")
+      let f_semantic: ChatSemanticMetadata? = wAbsent(o.value("semantic")) ? nil : try ChatSemanticMetadata.decode(o.value("semantic")!, p + ".semantic")
+      let f_presentationId: String? = wAbsent(o.value("presentationId")) ? nil : try wStr(o.value("presentationId")!, p + ".presentationId")
+      let f_summary: String = wAbsent(o.value("summary")) ? "" : try wStr(o.value("summary")!, p + ".summary")
+      let f_tokensBefore: Int? = wAbsent(o.value("tokensBefore")) ? nil : try wInt(o.value("tokensBefore")!, p + ".tokensBefore", nat: false)
+      let f_details: JsonValue? = o.value("details") == nil ? nil : try JsonValue.decode(o.value("details")!, p + ".details")
+      let f_usage: JsonValue? = o.value("usage") == nil ? nil : try JsonValue.decode(o.value("usage")!, p + ".usage")
+      let f_fromHook: Bool? = wAbsent(o.value("fromHook")) ? nil : try wBool(o.value("fromHook")!, p + ".fromHook")
+      return .compaction(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, presentationId: f_presentationId, summary: f_summary, tokensBefore: f_tokensBefore, details: f_details, usage: f_usage, fromHook: f_fromHook)
+    case .string("branchSummary")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
+      let f_timestamp: String = wAbsent(o.value("timestamp")) ? "" : try wStr(o.value("timestamp")!, p + ".timestamp")
+      let f_semantic: ChatSemanticMetadata? = wAbsent(o.value("semantic")) ? nil : try ChatSemanticMetadata.decode(o.value("semantic")!, p + ".semantic")
+      let f_presentationId: String? = wAbsent(o.value("presentationId")) ? nil : try wStr(o.value("presentationId")!, p + ".presentationId")
+      let f_summary: String = wAbsent(o.value("summary")) ? "" : try wStr(o.value("summary")!, p + ".summary")
+      let f_tokensBefore: Int? = wAbsent(o.value("tokensBefore")) ? nil : try wInt(o.value("tokensBefore")!, p + ".tokensBefore", nat: false)
+      let f_details: JsonValue? = o.value("details") == nil ? nil : try JsonValue.decode(o.value("details")!, p + ".details")
+      let f_usage: JsonValue? = o.value("usage") == nil ? nil : try JsonValue.decode(o.value("usage")!, p + ".usage")
+      let f_fromHook: Bool? = wAbsent(o.value("fromHook")) ? nil : try wBool(o.value("fromHook")!, p + ".fromHook")
+      return .branchSummary(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, presentationId: f_presentationId, summary: f_summary, tokensBefore: f_tokensBefore, details: f_details, usage: f_usage, fromHook: f_fromHook)
+    case .string("modelChange")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
+      let f_timestamp: String = wAbsent(o.value("timestamp")) ? "" : try wStr(o.value("timestamp")!, p + ".timestamp")
+      let f_semantic: ChatSemanticMetadata? = wAbsent(o.value("semantic")) ? nil : try ChatSemanticMetadata.decode(o.value("semantic")!, p + ".semantic")
+      let f_modelRef: ModelRef = wAbsent(o.value("modelRef")) ? try ModelRef.decode(.object(WireObject([])), p + ".modelRef") : try ModelRef.decode(o.value("modelRef")!, p + ".modelRef")
+      return .modelChange(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, modelRef: f_modelRef)
+    case .string("thinkingChange")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
+      let f_timestamp: String = wAbsent(o.value("timestamp")) ? "" : try wStr(o.value("timestamp")!, p + ".timestamp")
+      let f_semantic: ChatSemanticMetadata? = wAbsent(o.value("semantic")) ? nil : try ChatSemanticMetadata.decode(o.value("semantic")!, p + ".semantic")
+      let f_level: String = wAbsent(o.value("level")) ? "" : try wStr(o.value("level")!, p + ".level")
+      return .thinkingChange(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, level: f_level)
+    case .string("label")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
+      let f_timestamp: String = wAbsent(o.value("timestamp")) ? "" : try wStr(o.value("timestamp")!, p + ".timestamp")
+      let f_semantic: ChatSemanticMetadata? = wAbsent(o.value("semantic")) ? nil : try ChatSemanticMetadata.decode(o.value("semantic")!, p + ".semantic")
+      let f_targetId: String = wAbsent(o.value("targetId")) ? "" : try wStr(o.value("targetId")!, p + ".targetId")
+      let f_label: String? = wAbsent(o.value("label")) ? nil : try wStr(o.value("label")!, p + ".label")
+      return .label(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, targetId: f_targetId, label: f_label)
+    default: throw WireError(path: p + ".kind", message: "unknown variant")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .message(let id, let parentId, let timestamp, let semantic, let role, let presentationId, let content, let provider, let modelId, let thinkingLevel, let stopReason, let errorMessage, let errorInfo, let toolCallId, let toolName, let toolLabel, let isError, let nestedCalls, let details, let display, let usage, let startedAt, let completedAt, let durationMs, let lastProgressAt, let progressSequence, let extensionOrigin, let toolSegmentId, let groupId, let groupIndex, let groupCount, let groupFinalized):
+      var s = "{\"kind\":" + wEscape("message")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"parentId\":" + parentId.encode { wEscape($0) }
+      s += ",\"timestamp\":" + wEscape(timestamp)
+      s += (semantic == nil ? "" : ",\"semantic\":" + semantic!.encode())
+      s += ",\"role\":" + role.encode()
+      s += ",\"presentationId\":" + wEscape(presentationId)
+      s += ",\"content\":" + "[" + content.map { $0.encode() }.joined(separator: ",") + "]"
+      s += (provider == nil ? "" : ",\"provider\":" + wEscape(provider!))
+      s += (modelId == nil ? "" : ",\"modelId\":" + wEscape(modelId!))
+      s += (thinkingLevel == nil ? "" : ",\"thinkingLevel\":" + wEscape(thinkingLevel!))
+      s += (stopReason == nil ? "" : ",\"stopReason\":" + wEscape(stopReason!))
+      s += (errorMessage == nil ? "" : ",\"errorMessage\":" + wEscape(errorMessage!))
+      s += (errorInfo == nil ? "" : ",\"errorInfo\":" + errorInfo!.encode())
+      s += (toolCallId == nil ? "" : ",\"toolCallId\":" + wEscape(toolCallId!))
+      s += (toolName == nil ? "" : ",\"toolName\":" + wEscape(toolName!))
+      s += (toolLabel == nil ? "" : ",\"toolLabel\":" + wEscape(toolLabel!))
+      s += (isError == nil ? "" : ",\"isError\":" + (isError! ? "true" : "false"))
+      s += (nestedCalls == nil ? "" : ",\"nestedCalls\":" + nestedCalls!.encode())
+      s += (details == nil ? "" : ",\"details\":" + details!.encode())
+      s += (display == nil ? "" : ",\"display\":" + display!.encode())
+      s += (usage == nil ? "" : ",\"usage\":" + usage!.encode())
+      s += (startedAt == nil ? "" : ",\"startedAt\":" + wEscape(startedAt!))
+      s += (completedAt == nil ? "" : ",\"completedAt\":" + wEscape(completedAt!))
+      s += (durationMs == nil ? "" : ",\"durationMs\":" + String(durationMs!))
+      s += (lastProgressAt == nil ? "" : ",\"lastProgressAt\":" + wEscape(lastProgressAt!))
+      s += (progressSequence == nil ? "" : ",\"progressSequence\":" + String(progressSequence!))
+      s += (extensionOrigin == nil ? "" : ",\"extensionOrigin\":" + extensionOrigin!.encode())
+      s += (toolSegmentId == nil ? "" : ",\"toolSegmentId\":" + wEscape(toolSegmentId!))
+      s += (groupId == nil ? "" : ",\"groupId\":" + wEscape(groupId!))
+      s += (groupIndex == nil ? "" : ",\"groupIndex\":" + String(groupIndex!))
+      s += (groupCount == nil ? "" : ",\"groupCount\":" + String(groupCount!))
+      s += (groupFinalized == nil ? "" : ",\"groupFinalized\":" + (groupFinalized! ? "true" : "false"))
+      return s + "}"
+    case .bash(let id, let parentId, let timestamp, let semantic, let command, let output, let exitCode, let cancelled, let truncated, let fullOutputPath, let excludeFromContext, let startedAt, let completedAt, let durationMs):
+      var s = "{\"kind\":" + wEscape("bash")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"parentId\":" + parentId.encode { wEscape($0) }
+      s += ",\"timestamp\":" + wEscape(timestamp)
+      s += (semantic == nil ? "" : ",\"semantic\":" + semantic!.encode())
+      s += ",\"command\":" + wEscape(command)
+      s += ",\"output\":" + wEscape(output)
+      s += (exitCode == nil ? "" : ",\"exitCode\":" + String(exitCode!))
+      s += ",\"cancelled\":" + (cancelled ? "true" : "false")
+      s += ",\"truncated\":" + (truncated ? "true" : "false")
+      s += (fullOutputPath == nil ? "" : ",\"fullOutputPath\":" + wEscape(fullOutputPath!))
+      s += (excludeFromContext == nil ? "" : ",\"excludeFromContext\":" + (excludeFromContext! ? "true" : "false"))
+      s += (startedAt == nil ? "" : ",\"startedAt\":" + wEscape(startedAt!))
+      s += (completedAt == nil ? "" : ",\"completedAt\":" + wEscape(completedAt!))
+      s += (durationMs == nil ? "" : ",\"durationMs\":" + String(durationMs!))
+      return s + "}"
+    case .customMessage(let id, let parentId, let timestamp, let semantic, let customType, let content, let details):
+      var s = "{\"kind\":" + wEscape("customMessage")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"parentId\":" + parentId.encode { wEscape($0) }
+      s += ",\"timestamp\":" + wEscape(timestamp)
+      s += (semantic == nil ? "" : ",\"semantic\":" + semantic!.encode())
+      s += ",\"customType\":" + wEscape(customType)
+      s += ",\"content\":" + "[" + content.map { $0.encode() }.joined(separator: ",") + "]"
+      s += (details == nil ? "" : ",\"details\":" + details!.encode())
+      return s + "}"
+    case .customEntry(let id, let parentId, let timestamp, let semantic, let customType, let data):
+      var s = "{\"kind\":" + wEscape("customEntry")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"parentId\":" + parentId.encode { wEscape($0) }
+      s += ",\"timestamp\":" + wEscape(timestamp)
+      s += (semantic == nil ? "" : ",\"semantic\":" + semantic!.encode())
+      s += ",\"customType\":" + wEscape(customType)
+      s += (data == nil ? "" : ",\"data\":" + data!.encode())
+      return s + "}"
+    case .compaction(let id, let parentId, let timestamp, let semantic, let presentationId, let summary, let tokensBefore, let details, let usage, let fromHook):
+      var s = "{\"kind\":" + wEscape("compaction")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"parentId\":" + parentId.encode { wEscape($0) }
+      s += ",\"timestamp\":" + wEscape(timestamp)
+      s += (semantic == nil ? "" : ",\"semantic\":" + semantic!.encode())
+      s += (presentationId == nil ? "" : ",\"presentationId\":" + wEscape(presentationId!))
+      s += ",\"summary\":" + wEscape(summary)
+      s += (tokensBefore == nil ? "" : ",\"tokensBefore\":" + String(tokensBefore!))
+      s += (details == nil ? "" : ",\"details\":" + details!.encode())
+      s += (usage == nil ? "" : ",\"usage\":" + usage!.encode())
+      s += (fromHook == nil ? "" : ",\"fromHook\":" + (fromHook! ? "true" : "false"))
+      return s + "}"
+    case .branchSummary(let id, let parentId, let timestamp, let semantic, let presentationId, let summary, let tokensBefore, let details, let usage, let fromHook):
+      var s = "{\"kind\":" + wEscape("branchSummary")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"parentId\":" + parentId.encode { wEscape($0) }
+      s += ",\"timestamp\":" + wEscape(timestamp)
+      s += (semantic == nil ? "" : ",\"semantic\":" + semantic!.encode())
+      s += (presentationId == nil ? "" : ",\"presentationId\":" + wEscape(presentationId!))
+      s += ",\"summary\":" + wEscape(summary)
+      s += (tokensBefore == nil ? "" : ",\"tokensBefore\":" + String(tokensBefore!))
+      s += (details == nil ? "" : ",\"details\":" + details!.encode())
+      s += (usage == nil ? "" : ",\"usage\":" + usage!.encode())
+      s += (fromHook == nil ? "" : ",\"fromHook\":" + (fromHook! ? "true" : "false"))
+      return s + "}"
+    case .modelChange(let id, let parentId, let timestamp, let semantic, let modelRef):
+      var s = "{\"kind\":" + wEscape("modelChange")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"parentId\":" + parentId.encode { wEscape($0) }
+      s += ",\"timestamp\":" + wEscape(timestamp)
+      s += (semantic == nil ? "" : ",\"semantic\":" + semantic!.encode())
+      s += ",\"modelRef\":" + modelRef.encode()
+      return s + "}"
+    case .thinkingChange(let id, let parentId, let timestamp, let semantic, let level):
+      var s = "{\"kind\":" + wEscape("thinkingChange")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"parentId\":" + parentId.encode { wEscape($0) }
+      s += ",\"timestamp\":" + wEscape(timestamp)
+      s += (semantic == nil ? "" : ",\"semantic\":" + semantic!.encode())
+      s += ",\"level\":" + wEscape(level)
+      return s + "}"
+    case .label(let id, let parentId, let timestamp, let semantic, let targetId, let label):
+      var s = "{\"kind\":" + wEscape("label")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"parentId\":" + parentId.encode { wEscape($0) }
+      s += ",\"timestamp\":" + wEscape(timestamp)
+      s += (semantic == nil ? "" : ",\"semantic\":" + semantic!.encode())
+      s += ",\"targetId\":" + wEscape(targetId)
+      s += (label == nil ? "" : ",\"label\":" + wEscape(label!))
+      return s + "}"
+    }
+  }
+}
+package enum ExtensionRunStatus: String, CaseIterable, Hashable, Sendable {
+  case running = "running"
+  case completed = "completed"
+  case failed = "failed"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionRunStatus {
+    switch v {
+    case .string("running"): return .running
+    case .string("completed"): return .completed
+    case .string("failed"): return .failed
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .running: return "\"running\""
+    case .completed: return "\"completed\""
+    case .failed: return "\"failed\""
     }
   }
 }
@@ -892,6 +2262,228 @@ package struct ExtensionRunLifecycle: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package enum ExtensionRunHostStepKind: String, CaseIterable, Hashable, Sendable {
+  case command = "command"
+  case ci = "ci"
+  case gate = "gate"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionRunHostStepKind {
+    switch v {
+    case .string("command"): return .command
+    case .string("ci"): return .ci
+    case .string("gate"): return .gate
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .command: return "\"command\""
+    case .ci: return "\"ci\""
+    case .gate: return "\"gate\""
+    }
+  }
+}
+package enum ExtensionRunHostStepState: String, CaseIterable, Hashable, Sendable {
+  case pending = "pending"
+  case running = "running"
+  case done = "done"
+  case error = "error"
+  case cancelled = "cancelled"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionRunHostStepState {
+    switch v {
+    case .string("pending"): return .pending
+    case .string("running"): return .running
+    case .string("done"): return .done
+    case .string("error"): return .error
+    case .string("cancelled"): return .cancelled
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .pending: return "\"pending\""
+    case .running: return "\"running\""
+    case .done: return "\"done\""
+    case .error: return "\"error\""
+    case .cancelled: return "\"cancelled\""
+    }
+  }
+}
+package enum ExtensionRunHostStepVerdict: String, CaseIterable, Hashable, Sendable {
+  case pass = "pass"
+  case fail = "fail"
+  case inconclusive = "inconclusive"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionRunHostStepVerdict {
+    switch v {
+    case .string("pass"): return .pass
+    case .string("fail"): return .fail
+    case .string("inconclusive"): return .inconclusive
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .pass: return "\"pass\""
+    case .fail: return "\"fail\""
+    case .inconclusive: return "\"inconclusive\""
+    }
+  }
+}
+package struct ExtensionRunHostStep: Hashable, Sendable {
+  package var kind: ExtensionRunHostStepKind
+  package var provider: String?
+  package var role: String?
+  package var state: ExtensionRunHostStepState
+  package var verdict: ExtensionRunHostStepVerdict?
+  package var reasonCode: String?
+  package var detail: String?
+  package var target: String?
+  package var stale: Bool?
+  package var report: String?
+  package init(kind: ExtensionRunHostStepKind, provider: String? = nil, role: String? = nil, state: ExtensionRunHostStepState, verdict: ExtensionRunHostStepVerdict? = nil, reasonCode: String? = nil, detail: String? = nil, target: String? = nil, stale: Bool? = nil, report: String? = nil) {
+    self.kind = kind
+    self.provider = provider
+    self.role = role
+    self.state = state
+    self.verdict = verdict
+    self.reasonCode = reasonCode
+    self.detail = detail
+    self.target = target
+    self.stale = stale
+    self.report = report
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionRunHostStep {
+    let o = try wObj(v, p)
+    let f_kind: ExtensionRunHostStepKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try ExtensionRunHostStepKind.decode(o.value("kind")!, p + ".kind")
+    let f_provider: String? = wAbsent(o.value("provider")) ? nil : try wStr(o.value("provider")!, p + ".provider")
+    let f_role: String? = wAbsent(o.value("role")) ? nil : try wStr(o.value("role")!, p + ".role")
+    let f_state: ExtensionRunHostStepState = wAbsent(o.value("state")) ? try wMissing(p + ".state") : try ExtensionRunHostStepState.decode(o.value("state")!, p + ".state")
+    let f_verdict: ExtensionRunHostStepVerdict? = wAbsent(o.value("verdict")) ? nil : try ExtensionRunHostStepVerdict.decode(o.value("verdict")!, p + ".verdict")
+    let f_reasonCode: String? = wAbsent(o.value("reasonCode")) ? nil : try wStr(o.value("reasonCode")!, p + ".reasonCode")
+    let f_detail: String? = wAbsent(o.value("detail")) ? nil : try wStr(o.value("detail")!, p + ".detail")
+    let f_target: String? = wAbsent(o.value("target")) ? nil : try wStr(o.value("target")!, p + ".target")
+    let f_stale: Bool? = wAbsent(o.value("stale")) ? nil : try wBool(o.value("stale")!, p + ".stale")
+    let f_report: String? = wAbsent(o.value("report")) ? nil : try wStr(o.value("report")!, p + ".report")
+    return ExtensionRunHostStep(kind: f_kind, provider: f_provider, role: f_role, state: f_state, verdict: f_verdict, reasonCode: f_reasonCode, detail: f_detail, target: f_target, stale: f_stale, report: f_report)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"kind\":" + self.kind.encode()
+    s += (self.provider == nil ? "" : ",\"provider\":" + wEscape(self.provider!))
+    s += (self.role == nil ? "" : ",\"role\":" + wEscape(self.role!))
+    s += ",\"state\":" + self.state.encode()
+    s += (self.verdict == nil ? "" : ",\"verdict\":" + self.verdict!.encode())
+    s += (self.reasonCode == nil ? "" : ",\"reasonCode\":" + wEscape(self.reasonCode!))
+    s += (self.detail == nil ? "" : ",\"detail\":" + wEscape(self.detail!))
+    s += (self.target == nil ? "" : ",\"target\":" + wEscape(self.target!))
+    s += (self.stale == nil ? "" : ",\"stale\":" + (self.stale! ? "true" : "false"))
+    s += (self.report == nil ? "" : ",\"report\":" + wEscape(self.report!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionRunChild: Hashable, Sendable {
+  package var id: String
+  package var producerId: String?
+  package var label: String
+  package var childSessionRef: String?
+  package var sessionOwnerId: String?
+  package var status: ExtensionRunStatus
+  package var lifecycle: ExtensionRunLifecycleState?
+  package var attention: ExtensionRunAttention?
+  package var task: String?
+  package var lastActivityAt: String?
+  package var currentTool: String?
+  package var currentToolStartedAt: String?
+  package var currentPath: String?
+  package var model: String?
+  package var thinking: String?
+  package var startedAt: String?
+  package var endedAt: String?
+  package var toolCount: Int?
+  package var turnCount: Int?
+  package var durationMs: Int?
+  package var output: String?
+  package var children: [ExtensionRunChild]?
+  package var hostStep: ExtensionRunHostStep?
+  package init(id: String, producerId: String? = nil, label: String, childSessionRef: String? = nil, sessionOwnerId: String? = nil, status: ExtensionRunStatus, lifecycle: ExtensionRunLifecycleState? = nil, attention: ExtensionRunAttention? = nil, task: String? = nil, lastActivityAt: String? = nil, currentTool: String? = nil, currentToolStartedAt: String? = nil, currentPath: String? = nil, model: String? = nil, thinking: String? = nil, startedAt: String? = nil, endedAt: String? = nil, toolCount: Int? = nil, turnCount: Int? = nil, durationMs: Int? = nil, output: String? = nil, children: [ExtensionRunChild]? = nil, hostStep: ExtensionRunHostStep? = nil) {
+    self.id = id
+    self.producerId = producerId
+    self.label = label
+    self.childSessionRef = childSessionRef
+    self.sessionOwnerId = sessionOwnerId
+    self.status = status
+    self.lifecycle = lifecycle
+    self.attention = attention
+    self.task = task
+    self.lastActivityAt = lastActivityAt
+    self.currentTool = currentTool
+    self.currentToolStartedAt = currentToolStartedAt
+    self.currentPath = currentPath
+    self.model = model
+    self.thinking = thinking
+    self.startedAt = startedAt
+    self.endedAt = endedAt
+    self.toolCount = toolCount
+    self.turnCount = turnCount
+    self.durationMs = durationMs
+    self.output = output
+    self.children = children
+    self.hostStep = hostStep
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionRunChild {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_producerId: String? = wAbsent(o.value("producerId")) ? nil : try wStr(o.value("producerId")!, p + ".producerId")
+    let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+    let f_childSessionRef: String? = wAbsent(o.value("childSessionRef")) ? nil : try wStr(o.value("childSessionRef")!, p + ".childSessionRef")
+    let f_sessionOwnerId: String? = wAbsent(o.value("sessionOwnerId")) ? nil : try wStr(o.value("sessionOwnerId")!, p + ".sessionOwnerId")
+    let f_status: ExtensionRunStatus = wAbsent(o.value("status")) ? try wMissing(p + ".status") : try ExtensionRunStatus.decode(o.value("status")!, p + ".status")
+    let f_lifecycle: ExtensionRunLifecycleState? = wAbsent(o.value("lifecycle")) ? nil : try ExtensionRunLifecycleState.decode(o.value("lifecycle")!, p + ".lifecycle")
+    let f_attention: ExtensionRunAttention? = wAbsent(o.value("attention")) ? nil : try ExtensionRunAttention.decode(o.value("attention")!, p + ".attention")
+    let f_task: String? = wAbsent(o.value("task")) ? nil : try wStr(o.value("task")!, p + ".task")
+    let f_lastActivityAt: String? = wAbsent(o.value("lastActivityAt")) ? nil : try wStr(o.value("lastActivityAt")!, p + ".lastActivityAt")
+    let f_currentTool: String? = wAbsent(o.value("currentTool")) ? nil : try wStr(o.value("currentTool")!, p + ".currentTool")
+    let f_currentToolStartedAt: String? = wAbsent(o.value("currentToolStartedAt")) ? nil : try wStr(o.value("currentToolStartedAt")!, p + ".currentToolStartedAt")
+    let f_currentPath: String? = wAbsent(o.value("currentPath")) ? nil : try wStr(o.value("currentPath")!, p + ".currentPath")
+    let f_model: String? = wAbsent(o.value("model")) ? nil : try wStr(o.value("model")!, p + ".model")
+    let f_thinking: String? = wAbsent(o.value("thinking")) ? nil : try wStr(o.value("thinking")!, p + ".thinking")
+    let f_startedAt: String? = wAbsent(o.value("startedAt")) ? nil : try wStr(o.value("startedAt")!, p + ".startedAt")
+    let f_endedAt: String? = wAbsent(o.value("endedAt")) ? nil : try wStr(o.value("endedAt")!, p + ".endedAt")
+    let f_toolCount: Int? = wAbsent(o.value("toolCount")) ? nil : try wInt(o.value("toolCount")!, p + ".toolCount", nat: false)
+    let f_turnCount: Int? = wAbsent(o.value("turnCount")) ? nil : try wInt(o.value("turnCount")!, p + ".turnCount", nat: false)
+    let f_durationMs: Int? = wAbsent(o.value("durationMs")) ? nil : try wInt(o.value("durationMs")!, p + ".durationMs", nat: false)
+    let f_output: String? = wAbsent(o.value("output")) ? nil : try wStr(o.value("output")!, p + ".output")
+    let f_children: [ExtensionRunChild]? = wAbsent(o.value("children")) ? nil : try wSeq(o.value("children")!, p + ".children") { x, q in try ExtensionRunChild.decode(x, q) }
+    let f_hostStep: ExtensionRunHostStep? = wAbsent(o.value("hostStep")) ? nil : try ExtensionRunHostStep.decode(o.value("hostStep")!, p + ".hostStep")
+    return ExtensionRunChild(id: f_id, producerId: f_producerId, label: f_label, childSessionRef: f_childSessionRef, sessionOwnerId: f_sessionOwnerId, status: f_status, lifecycle: f_lifecycle, attention: f_attention, task: f_task, lastActivityAt: f_lastActivityAt, currentTool: f_currentTool, currentToolStartedAt: f_currentToolStartedAt, currentPath: f_currentPath, model: f_model, thinking: f_thinking, startedAt: f_startedAt, endedAt: f_endedAt, toolCount: f_toolCount, turnCount: f_turnCount, durationMs: f_durationMs, output: f_output, children: f_children, hostStep: f_hostStep)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += (self.producerId == nil ? "" : ",\"producerId\":" + wEscape(self.producerId!))
+    s += ",\"label\":" + wEscape(self.label)
+    s += (self.childSessionRef == nil ? "" : ",\"childSessionRef\":" + wEscape(self.childSessionRef!))
+    s += (self.sessionOwnerId == nil ? "" : ",\"sessionOwnerId\":" + wEscape(self.sessionOwnerId!))
+    s += ",\"status\":" + self.status.encode()
+    s += (self.lifecycle == nil ? "" : ",\"lifecycle\":" + self.lifecycle!.encode())
+    s += (self.attention == nil ? "" : ",\"attention\":" + self.attention!.encode())
+    s += (self.task == nil ? "" : ",\"task\":" + wEscape(self.task!))
+    s += (self.lastActivityAt == nil ? "" : ",\"lastActivityAt\":" + wEscape(self.lastActivityAt!))
+    s += (self.currentTool == nil ? "" : ",\"currentTool\":" + wEscape(self.currentTool!))
+    s += (self.currentToolStartedAt == nil ? "" : ",\"currentToolStartedAt\":" + wEscape(self.currentToolStartedAt!))
+    s += (self.currentPath == nil ? "" : ",\"currentPath\":" + wEscape(self.currentPath!))
+    s += (self.model == nil ? "" : ",\"model\":" + wEscape(self.model!))
+    s += (self.thinking == nil ? "" : ",\"thinking\":" + wEscape(self.thinking!))
+    s += (self.startedAt == nil ? "" : ",\"startedAt\":" + wEscape(self.startedAt!))
+    s += (self.endedAt == nil ? "" : ",\"endedAt\":" + wEscape(self.endedAt!))
+    s += (self.toolCount == nil ? "" : ",\"toolCount\":" + String(self.toolCount!))
+    s += (self.turnCount == nil ? "" : ",\"turnCount\":" + String(self.turnCount!))
+    s += (self.durationMs == nil ? "" : ",\"durationMs\":" + String(self.durationMs!))
+    s += (self.output == nil ? "" : ",\"output\":" + wEscape(self.output!))
+    s += (self.children == nil ? "" : ",\"children\":" + "[" + self.children!.map { $0.encode() }.joined(separator: ",") + "]")
+    s += (self.hostStep == nil ? "" : ",\"hostStep\":" + self.hostStep!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package struct ExtensionRunActivityLifecycleOmissions: Hashable, Sendable {
   package var children: Int
   package var byteLimitExceeded: Bool
@@ -909,6 +2501,106 @@ package struct ExtensionRunActivityLifecycleOmissions: Hashable, Sendable {
     var s = ""
     s += ",\"children\":" + String(self.children)
     s += ",\"byteLimitExceeded\":" + (self.byteLimitExceeded ? "true" : "false")
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionRunActivity: Hashable, Sendable {
+  package var id: String
+  package var activityId: String?
+  package var runId: String?
+  package var toolCallId: String
+  package var source: ExtensionToolOrigin
+  package var title: String
+  package var mode: String?
+  package var status: ExtensionRunStatus
+  package var startedAt: String
+  package var updatedAt: String
+  package var completedAt: String?
+  package var lastActivityAt: String?
+  package var currentTool: String?
+  package var currentToolStartedAt: String?
+  package var currentPath: String?
+  package var toolCount: Int?
+  package var turnCount: Int?
+  package var durationMs: Int?
+  package var output: String?
+  package var children: [ExtensionRunChild]
+  package var lifecycle: ExtensionRunLifecycle?
+  package var lifecycleOmissions: ExtensionRunActivityLifecycleOmissions?
+  package init(id: String, activityId: String? = nil, runId: String? = nil, toolCallId: String, source: ExtensionToolOrigin, title: String, mode: String? = nil, status: ExtensionRunStatus, startedAt: String, updatedAt: String, completedAt: String? = nil, lastActivityAt: String? = nil, currentTool: String? = nil, currentToolStartedAt: String? = nil, currentPath: String? = nil, toolCount: Int? = nil, turnCount: Int? = nil, durationMs: Int? = nil, output: String? = nil, children: [ExtensionRunChild], lifecycle: ExtensionRunLifecycle? = nil, lifecycleOmissions: ExtensionRunActivityLifecycleOmissions? = nil) {
+    self.id = id
+    self.activityId = activityId
+    self.runId = runId
+    self.toolCallId = toolCallId
+    self.source = source
+    self.title = title
+    self.mode = mode
+    self.status = status
+    self.startedAt = startedAt
+    self.updatedAt = updatedAt
+    self.completedAt = completedAt
+    self.lastActivityAt = lastActivityAt
+    self.currentTool = currentTool
+    self.currentToolStartedAt = currentToolStartedAt
+    self.currentPath = currentPath
+    self.toolCount = toolCount
+    self.turnCount = turnCount
+    self.durationMs = durationMs
+    self.output = output
+    self.children = children
+    self.lifecycle = lifecycle
+    self.lifecycleOmissions = lifecycleOmissions
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionRunActivity {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_activityId: String? = wAbsent(o.value("activityId")) ? nil : try wStr(o.value("activityId")!, p + ".activityId")
+    let f_runId: String? = wAbsent(o.value("runId")) ? nil : try wStr(o.value("runId")!, p + ".runId")
+    let f_toolCallId: String = wAbsent(o.value("toolCallId")) ? "" : try wStr(o.value("toolCallId")!, p + ".toolCallId")
+    let f_source: ExtensionToolOrigin = wAbsent(o.value("source")) ? try ExtensionToolOrigin.decode(.object(WireObject([])), p + ".source") : try ExtensionToolOrigin.decode(o.value("source")!, p + ".source")
+    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_mode: String? = wAbsent(o.value("mode")) ? nil : try wStr(o.value("mode")!, p + ".mode")
+    let f_status: ExtensionRunStatus = wAbsent(o.value("status")) ? try wMissing(p + ".status") : try ExtensionRunStatus.decode(o.value("status")!, p + ".status")
+    let f_startedAt: String = wAbsent(o.value("startedAt")) ? "" : try wStr(o.value("startedAt")!, p + ".startedAt")
+    let f_updatedAt: String = wAbsent(o.value("updatedAt")) ? "" : try wStr(o.value("updatedAt")!, p + ".updatedAt")
+    let f_completedAt: String? = wAbsent(o.value("completedAt")) ? nil : try wStr(o.value("completedAt")!, p + ".completedAt")
+    let f_lastActivityAt: String? = wAbsent(o.value("lastActivityAt")) ? nil : try wStr(o.value("lastActivityAt")!, p + ".lastActivityAt")
+    let f_currentTool: String? = wAbsent(o.value("currentTool")) ? nil : try wStr(o.value("currentTool")!, p + ".currentTool")
+    let f_currentToolStartedAt: String? = wAbsent(o.value("currentToolStartedAt")) ? nil : try wStr(o.value("currentToolStartedAt")!, p + ".currentToolStartedAt")
+    let f_currentPath: String? = wAbsent(o.value("currentPath")) ? nil : try wStr(o.value("currentPath")!, p + ".currentPath")
+    let f_toolCount: Int? = wAbsent(o.value("toolCount")) ? nil : try wInt(o.value("toolCount")!, p + ".toolCount", nat: false)
+    let f_turnCount: Int? = wAbsent(o.value("turnCount")) ? nil : try wInt(o.value("turnCount")!, p + ".turnCount", nat: false)
+    let f_durationMs: Int? = wAbsent(o.value("durationMs")) ? nil : try wInt(o.value("durationMs")!, p + ".durationMs", nat: false)
+    let f_output: String? = wAbsent(o.value("output")) ? nil : try wStr(o.value("output")!, p + ".output")
+    let f_children: [ExtensionRunChild] = wAbsent(o.value("children")) ? [] : try wSeq(o.value("children")!, p + ".children") { x, q in try ExtensionRunChild.decode(x, q) }
+    let f_lifecycle: ExtensionRunLifecycle? = wAbsent(o.value("lifecycle")) ? nil : try ExtensionRunLifecycle.decode(o.value("lifecycle")!, p + ".lifecycle")
+    let f_lifecycleOmissions: ExtensionRunActivityLifecycleOmissions? = wAbsent(o.value("lifecycleOmissions")) ? nil : try ExtensionRunActivityLifecycleOmissions.decode(o.value("lifecycleOmissions")!, p + ".lifecycleOmissions")
+    return ExtensionRunActivity(id: f_id, activityId: f_activityId, runId: f_runId, toolCallId: f_toolCallId, source: f_source, title: f_title, mode: f_mode, status: f_status, startedAt: f_startedAt, updatedAt: f_updatedAt, completedAt: f_completedAt, lastActivityAt: f_lastActivityAt, currentTool: f_currentTool, currentToolStartedAt: f_currentToolStartedAt, currentPath: f_currentPath, toolCount: f_toolCount, turnCount: f_turnCount, durationMs: f_durationMs, output: f_output, children: f_children, lifecycle: f_lifecycle, lifecycleOmissions: f_lifecycleOmissions)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += (self.activityId == nil ? "" : ",\"activityId\":" + wEscape(self.activityId!))
+    s += (self.runId == nil ? "" : ",\"runId\":" + wEscape(self.runId!))
+    s += ",\"toolCallId\":" + wEscape(self.toolCallId)
+    s += ",\"source\":" + self.source.encode()
+    s += ",\"title\":" + wEscape(self.title)
+    s += (self.mode == nil ? "" : ",\"mode\":" + wEscape(self.mode!))
+    s += ",\"status\":" + self.status.encode()
+    s += ",\"startedAt\":" + wEscape(self.startedAt)
+    s += ",\"updatedAt\":" + wEscape(self.updatedAt)
+    s += (self.completedAt == nil ? "" : ",\"completedAt\":" + wEscape(self.completedAt!))
+    s += (self.lastActivityAt == nil ? "" : ",\"lastActivityAt\":" + wEscape(self.lastActivityAt!))
+    s += (self.currentTool == nil ? "" : ",\"currentTool\":" + wEscape(self.currentTool!))
+    s += (self.currentToolStartedAt == nil ? "" : ",\"currentToolStartedAt\":" + wEscape(self.currentToolStartedAt!))
+    s += (self.currentPath == nil ? "" : ",\"currentPath\":" + wEscape(self.currentPath!))
+    s += (self.toolCount == nil ? "" : ",\"toolCount\":" + String(self.toolCount!))
+    s += (self.turnCount == nil ? "" : ",\"turnCount\":" + String(self.turnCount!))
+    s += (self.durationMs == nil ? "" : ",\"durationMs\":" + String(self.durationMs!))
+    s += (self.output == nil ? "" : ",\"output\":" + wEscape(self.output!))
+    s += ",\"children\":" + "[" + self.children.map { $0.encode() }.joined(separator: ",") + "]"
+    s += (self.lifecycle == nil ? "" : ",\"lifecycle\":" + self.lifecycle!.encode())
+    s += (self.lifecycleOmissions == nil ? "" : ",\"lifecycleOmissions\":" + self.lifecycleOmissions!.encode())
     return "{" + String(s.dropFirst()) + "}"
   }
 }
@@ -1465,6 +3157,902 @@ package struct SessionProcessHistoryPage: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package enum TranscriptForkBoundaryKind: String, CaseIterable, Hashable, Sendable {
+  case sessionFork = "sessionFork"
+  case subagentFork = "subagentFork"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> TranscriptForkBoundaryKind {
+    switch v {
+    case .string("sessionFork"): return .sessionFork
+    case .string("subagentFork"): return .subagentFork
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .sessionFork: return "\"sessionFork\""
+    case .subagentFork: return "\"subagentFork\""
+    }
+  }
+}
+package struct TranscriptForkBoundary: Hashable, Sendable {
+  package var kind: TranscriptForkBoundaryKind
+  package var inheritedAnchorId: String
+  package var gapOrdinal: Int
+  package init(kind: TranscriptForkBoundaryKind, inheritedAnchorId: String, gapOrdinal: Int) {
+    self.kind = kind
+    self.inheritedAnchorId = inheritedAnchorId
+    self.gapOrdinal = gapOrdinal
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> TranscriptForkBoundary {
+    let o = try wObj(v, p)
+    let f_kind: TranscriptForkBoundaryKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try TranscriptForkBoundaryKind.decode(o.value("kind")!, p + ".kind")
+    let f_inheritedAnchorId: String = wAbsent(o.value("inheritedAnchorId")) ? "" : try wStr(o.value("inheritedAnchorId")!, p + ".inheritedAnchorId")
+    let f_gapOrdinal: Int = wAbsent(o.value("gapOrdinal")) ? 0 : try wInt(o.value("gapOrdinal")!, p + ".gapOrdinal", nat: false)
+    return TranscriptForkBoundary(kind: f_kind, inheritedAnchorId: f_inheritedAnchorId, gapOrdinal: f_gapOrdinal)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"kind\":" + self.kind.encode()
+    s += ",\"inheritedAnchorId\":" + wEscape(self.inheritedAnchorId)
+    s += ",\"gapOrdinal\":" + String(self.gapOrdinal)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum ToolExecutionStateStatus: String, CaseIterable, Hashable, Sendable {
+  case running = "running"
+  case completed = "completed"
+  case failed = "failed"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolExecutionStateStatus {
+    switch v {
+    case .string("running"): return .running
+    case .string("completed"): return .completed
+    case .string("failed"): return .failed
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .running: return "\"running\""
+    case .completed: return "\"completed\""
+    case .failed: return "\"failed\""
+    }
+  }
+}
+package struct ToolExecutionState: Hashable, Sendable {
+  package var toolCallId: String
+  package var toolName: String
+  package var toolLabel: String?
+  package var order: Int
+  package var status: ToolExecutionStateStatus
+  package var arguments: JsonValue
+  package var partialResult: JsonValue?
+  package var result: JsonValue?
+  package var nestedCalls: NestedToolCallsProjection?
+  package var output: String?
+  package var outputTruncated: Bool?
+  package var isError: Bool
+  package var startedAt: String
+  package var updatedAt: String
+  package var lastProgressAt: String
+  package var completedAt: String?
+  package var durationMs: Int?
+  package var progressSequence: Int
+  package var extensionOrigin: ExtensionToolOrigin?
+  package var toolSegmentId: String?
+  package var groupId: String?
+  package var groupIndex: Int?
+  package var groupCount: Int?
+  package var groupFinalized: Bool?
+  package var extensionActivity: ExtensionRunActivity?
+  package var liveActivityRevision: Int?
+  package var extensionActivityAsOf: String?
+  package init(toolCallId: String, toolName: String, toolLabel: String? = nil, order: Int, status: ToolExecutionStateStatus, arguments: JsonValue, partialResult: JsonValue? = nil, result: JsonValue? = nil, nestedCalls: NestedToolCallsProjection? = nil, output: String? = nil, outputTruncated: Bool? = nil, isError: Bool, startedAt: String, updatedAt: String, lastProgressAt: String, completedAt: String? = nil, durationMs: Int? = nil, progressSequence: Int, extensionOrigin: ExtensionToolOrigin? = nil, toolSegmentId: String? = nil, groupId: String? = nil, groupIndex: Int? = nil, groupCount: Int? = nil, groupFinalized: Bool? = nil, extensionActivity: ExtensionRunActivity? = nil, liveActivityRevision: Int? = nil, extensionActivityAsOf: String? = nil) {
+    self.toolCallId = toolCallId
+    self.toolName = toolName
+    self.toolLabel = toolLabel
+    self.order = order
+    self.status = status
+    self.arguments = arguments
+    self.partialResult = partialResult
+    self.result = result
+    self.nestedCalls = nestedCalls
+    self.output = output
+    self.outputTruncated = outputTruncated
+    self.isError = isError
+    self.startedAt = startedAt
+    self.updatedAt = updatedAt
+    self.lastProgressAt = lastProgressAt
+    self.completedAt = completedAt
+    self.durationMs = durationMs
+    self.progressSequence = progressSequence
+    self.extensionOrigin = extensionOrigin
+    self.toolSegmentId = toolSegmentId
+    self.groupId = groupId
+    self.groupIndex = groupIndex
+    self.groupCount = groupCount
+    self.groupFinalized = groupFinalized
+    self.extensionActivity = extensionActivity
+    self.liveActivityRevision = liveActivityRevision
+    self.extensionActivityAsOf = extensionActivityAsOf
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolExecutionState {
+    let o = try wObj(v, p)
+    let f_toolCallId: String = wAbsent(o.value("toolCallId")) ? "" : try wStr(o.value("toolCallId")!, p + ".toolCallId")
+    let f_toolName: String = wAbsent(o.value("toolName")) ? "" : try wStr(o.value("toolName")!, p + ".toolName")
+    let f_toolLabel: String? = wAbsent(o.value("toolLabel")) ? nil : try wStr(o.value("toolLabel")!, p + ".toolLabel")
+    let f_order: Int = wAbsent(o.value("order")) ? 0 : try wInt(o.value("order")!, p + ".order", nat: false)
+    let f_status: ToolExecutionStateStatus = wAbsent(o.value("status")) ? try wMissing(p + ".status") : try ToolExecutionStateStatus.decode(o.value("status")!, p + ".status")
+    let f_arguments: JsonValue = o.value("arguments") == nil ? .null_ : try JsonValue.decode(o.value("arguments")!, p + ".arguments")
+    let f_partialResult: JsonValue? = o.value("partialResult") == nil ? nil : try JsonValue.decode(o.value("partialResult")!, p + ".partialResult")
+    let f_result: JsonValue? = o.value("result") == nil ? nil : try JsonValue.decode(o.value("result")!, p + ".result")
+    let f_nestedCalls: NestedToolCallsProjection? = wAbsent(o.value("nestedCalls")) ? nil : try NestedToolCallsProjection.decode(o.value("nestedCalls")!, p + ".nestedCalls")
+    let f_output: String? = wAbsent(o.value("output")) ? nil : try wStr(o.value("output")!, p + ".output")
+    let f_outputTruncated: Bool? = wAbsent(o.value("outputTruncated")) ? nil : try wBool(o.value("outputTruncated")!, p + ".outputTruncated")
+    let f_isError: Bool = wAbsent(o.value("isError")) ? false : try wBool(o.value("isError")!, p + ".isError")
+    let f_startedAt: String = wAbsent(o.value("startedAt")) ? "" : try wStr(o.value("startedAt")!, p + ".startedAt")
+    let f_updatedAt: String = wAbsent(o.value("updatedAt")) ? "" : try wStr(o.value("updatedAt")!, p + ".updatedAt")
+    let f_lastProgressAt: String = wAbsent(o.value("lastProgressAt")) ? "" : try wStr(o.value("lastProgressAt")!, p + ".lastProgressAt")
+    let f_completedAt: String? = wAbsent(o.value("completedAt")) ? nil : try wStr(o.value("completedAt")!, p + ".completedAt")
+    let f_durationMs: Int? = wAbsent(o.value("durationMs")) ? nil : try wInt(o.value("durationMs")!, p + ".durationMs", nat: false)
+    let f_progressSequence: Int = wAbsent(o.value("progressSequence")) ? 0 : try wInt(o.value("progressSequence")!, p + ".progressSequence", nat: false)
+    let f_extensionOrigin: ExtensionToolOrigin? = wAbsent(o.value("extensionOrigin")) ? nil : try ExtensionToolOrigin.decode(o.value("extensionOrigin")!, p + ".extensionOrigin")
+    let f_toolSegmentId: String? = wAbsent(o.value("toolSegmentId")) ? nil : try wStr(o.value("toolSegmentId")!, p + ".toolSegmentId")
+    let f_groupId: String? = wAbsent(o.value("groupId")) ? nil : try wStr(o.value("groupId")!, p + ".groupId")
+    let f_groupIndex: Int? = wAbsent(o.value("groupIndex")) ? nil : try wInt(o.value("groupIndex")!, p + ".groupIndex", nat: false)
+    let f_groupCount: Int? = wAbsent(o.value("groupCount")) ? nil : try wInt(o.value("groupCount")!, p + ".groupCount", nat: false)
+    let f_groupFinalized: Bool? = wAbsent(o.value("groupFinalized")) ? nil : try wBool(o.value("groupFinalized")!, p + ".groupFinalized")
+    let f_extensionActivity: ExtensionRunActivity? = wAbsent(o.value("extensionActivity")) ? nil : try ExtensionRunActivity.decode(o.value("extensionActivity")!, p + ".extensionActivity")
+    let f_liveActivityRevision: Int? = wAbsent(o.value("liveActivityRevision")) ? nil : try wInt(o.value("liveActivityRevision")!, p + ".liveActivityRevision", nat: false)
+    let f_extensionActivityAsOf: String? = wAbsent(o.value("extensionActivityAsOf")) ? nil : try wStr(o.value("extensionActivityAsOf")!, p + ".extensionActivityAsOf")
+    return ToolExecutionState(toolCallId: f_toolCallId, toolName: f_toolName, toolLabel: f_toolLabel, order: f_order, status: f_status, arguments: f_arguments, partialResult: f_partialResult, result: f_result, nestedCalls: f_nestedCalls, output: f_output, outputTruncated: f_outputTruncated, isError: f_isError, startedAt: f_startedAt, updatedAt: f_updatedAt, lastProgressAt: f_lastProgressAt, completedAt: f_completedAt, durationMs: f_durationMs, progressSequence: f_progressSequence, extensionOrigin: f_extensionOrigin, toolSegmentId: f_toolSegmentId, groupId: f_groupId, groupIndex: f_groupIndex, groupCount: f_groupCount, groupFinalized: f_groupFinalized, extensionActivity: f_extensionActivity, liveActivityRevision: f_liveActivityRevision, extensionActivityAsOf: f_extensionActivityAsOf)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"toolCallId\":" + wEscape(self.toolCallId)
+    s += ",\"toolName\":" + wEscape(self.toolName)
+    s += (self.toolLabel == nil ? "" : ",\"toolLabel\":" + wEscape(self.toolLabel!))
+    s += ",\"order\":" + String(self.order)
+    s += ",\"status\":" + self.status.encode()
+    s += ",\"arguments\":" + self.arguments.encode()
+    s += (self.partialResult == nil ? "" : ",\"partialResult\":" + self.partialResult!.encode())
+    s += (self.result == nil ? "" : ",\"result\":" + self.result!.encode())
+    s += (self.nestedCalls == nil ? "" : ",\"nestedCalls\":" + self.nestedCalls!.encode())
+    s += (self.output == nil ? "" : ",\"output\":" + wEscape(self.output!))
+    s += (self.outputTruncated == nil ? "" : ",\"outputTruncated\":" + (self.outputTruncated! ? "true" : "false"))
+    s += ",\"isError\":" + (self.isError ? "true" : "false")
+    s += ",\"startedAt\":" + wEscape(self.startedAt)
+    s += ",\"updatedAt\":" + wEscape(self.updatedAt)
+    s += ",\"lastProgressAt\":" + wEscape(self.lastProgressAt)
+    s += (self.completedAt == nil ? "" : ",\"completedAt\":" + wEscape(self.completedAt!))
+    s += (self.durationMs == nil ? "" : ",\"durationMs\":" + String(self.durationMs!))
+    s += ",\"progressSequence\":" + String(self.progressSequence)
+    s += (self.extensionOrigin == nil ? "" : ",\"extensionOrigin\":" + self.extensionOrigin!.encode())
+    s += (self.toolSegmentId == nil ? "" : ",\"toolSegmentId\":" + wEscape(self.toolSegmentId!))
+    s += (self.groupId == nil ? "" : ",\"groupId\":" + wEscape(self.groupId!))
+    s += (self.groupIndex == nil ? "" : ",\"groupIndex\":" + String(self.groupIndex!))
+    s += (self.groupCount == nil ? "" : ",\"groupCount\":" + String(self.groupCount!))
+    s += (self.groupFinalized == nil ? "" : ",\"groupFinalized\":" + (self.groupFinalized! ? "true" : "false"))
+    s += (self.extensionActivity == nil ? "" : ",\"extensionActivity\":" + self.extensionActivity!.encode())
+    s += (self.liveActivityRevision == nil ? "" : ",\"liveActivityRevision\":" + String(self.liveActivityRevision!))
+    s += (self.extensionActivityAsOf == nil ? "" : ",\"extensionActivityAsOf\":" + wEscape(self.extensionActivityAsOf!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum RetryStateSource: String, CaseIterable, Hashable, Sendable {
+  case agent = "agent"
+  case compaction = "compaction"
+  case branchSummary = "branchSummary"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> RetryStateSource {
+    switch v {
+    case .string("agent"): return .agent
+    case .string("compaction"): return .compaction
+    case .string("branchSummary"): return .branchSummary
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .agent: return "\"agent\""
+    case .compaction: return "\"compaction\""
+    case .branchSummary: return "\"branchSummary\""
+    }
+  }
+}
+package struct RetryState: Hashable, Sendable {
+  package var source: RetryStateSource
+  package var attempt: Int
+  package var maxAttempts: Double?
+  package var delayMs: Double?
+  package var errorMessage: String?
+  package init(source: RetryStateSource, attempt: Int, maxAttempts: Double? = nil, delayMs: Double? = nil, errorMessage: String? = nil) {
+    self.source = source
+    self.attempt = attempt
+    self.maxAttempts = maxAttempts
+    self.delayMs = delayMs
+    self.errorMessage = errorMessage
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> RetryState {
+    let o = try wObj(v, p)
+    let f_source: RetryStateSource = wAbsent(o.value("source")) ? try wMissing(p + ".source") : try RetryStateSource.decode(o.value("source")!, p + ".source")
+    let f_attempt: Int = wAbsent(o.value("attempt")) ? 0 : try wInt(o.value("attempt")!, p + ".attempt", nat: false)
+    let f_maxAttempts: Double? = wAbsent(o.value("maxAttempts")) ? nil : try wNum(o.value("maxAttempts")!, p + ".maxAttempts")
+    let f_delayMs: Double? = wAbsent(o.value("delayMs")) ? nil : try wNum(o.value("delayMs")!, p + ".delayMs")
+    let f_errorMessage: String? = wAbsent(o.value("errorMessage")) ? nil : try wStr(o.value("errorMessage")!, p + ".errorMessage")
+    return RetryState(source: f_source, attempt: f_attempt, maxAttempts: f_maxAttempts, delayMs: f_delayMs, errorMessage: f_errorMessage)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"source\":" + self.source.encode()
+    s += ",\"attempt\":" + String(self.attempt)
+    s += (self.maxAttempts == nil ? "" : ",\"maxAttempts\":" + wFormat(self.maxAttempts!))
+    s += (self.delayMs == nil ? "" : ",\"delayMs\":" + wFormat(self.delayMs!))
+    s += (self.errorMessage == nil ? "" : ",\"errorMessage\":" + wEscape(self.errorMessage!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum SessionOperationStateKind: String, CaseIterable, Hashable, Sendable {
+  case prompt = "prompt"
+  case command = "command"
+  case compaction = "compaction"
+  case branchSummary = "branchSummary"
+  case bash = "bash"
+  case retry = "retry"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionOperationStateKind {
+    switch v {
+    case .string("prompt"): return .prompt
+    case .string("command"): return .command
+    case .string("compaction"): return .compaction
+    case .string("branchSummary"): return .branchSummary
+    case .string("bash"): return .bash
+    case .string("retry"): return .retry
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .prompt: return "\"prompt\""
+    case .command: return "\"command\""
+    case .compaction: return "\"compaction\""
+    case .branchSummary: return "\"branchSummary\""
+    case .bash: return "\"bash\""
+    case .retry: return "\"retry\""
+    }
+  }
+}
+package struct SessionOperationState: Hashable, Sendable {
+  package var id: String?
+  package var kind: SessionOperationStateKind
+  package var startedAt: String
+  package var reason: String?
+  package var invocationId: String?
+  package var lifecycle: InvocationLifecycle?
+  package init(id: String? = nil, kind: SessionOperationStateKind, startedAt: String, reason: String? = nil, invocationId: String? = nil, lifecycle: InvocationLifecycle? = nil) {
+    self.id = id
+    self.kind = kind
+    self.startedAt = startedAt
+    self.reason = reason
+    self.invocationId = invocationId
+    self.lifecycle = lifecycle
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionOperationState {
+    let o = try wObj(v, p)
+    let f_id: String? = wAbsent(o.value("id")) ? nil : try wStr(o.value("id")!, p + ".id")
+    let f_kind: SessionOperationStateKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try SessionOperationStateKind.decode(o.value("kind")!, p + ".kind")
+    let f_startedAt: String = wAbsent(o.value("startedAt")) ? "" : try wStr(o.value("startedAt")!, p + ".startedAt")
+    let f_reason: String? = wAbsent(o.value("reason")) ? nil : try wStr(o.value("reason")!, p + ".reason")
+    let f_invocationId: String? = wAbsent(o.value("invocationId")) ? nil : try wStr(o.value("invocationId")!, p + ".invocationId")
+    let f_lifecycle: InvocationLifecycle? = wAbsent(o.value("lifecycle")) ? nil : try InvocationLifecycle.decode(o.value("lifecycle")!, p + ".lifecycle")
+    return SessionOperationState(id: f_id, kind: f_kind, startedAt: f_startedAt, reason: f_reason, invocationId: f_invocationId, lifecycle: f_lifecycle)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += (self.id == nil ? "" : ",\"id\":" + wEscape(self.id!))
+    s += ",\"kind\":" + self.kind.encode()
+    s += ",\"startedAt\":" + wEscape(self.startedAt)
+    s += (self.reason == nil ? "" : ",\"reason\":" + wEscape(self.reason!))
+    s += (self.invocationId == nil ? "" : ",\"invocationId\":" + wEscape(self.invocationId!))
+    s += (self.lifecycle == nil ? "" : ",\"lifecycle\":" + self.lifecycle!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionFormOption: Hashable, Sendable {
+  package var id: String
+  package var label: String
+  package var description: String?
+  package init(id: String, label: String, description: String? = nil) {
+    self.id = id
+    self.label = label
+    self.description = description
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionFormOption {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+    let f_description: String? = wAbsent(o.value("description")) ? nil : try wStr(o.value("description")!, p + ".description")
+    return ExtensionFormOption(id: f_id, label: f_label, description: f_description)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"label\":" + wEscape(self.label)
+    s += (self.description == nil ? "" : ",\"description\":" + wEscape(self.description!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionFormQuestion: Hashable, Sendable {
+  package var id: String
+  package var header: String?
+  package var question: String
+  package var context: String?
+  package var options: [ExtensionFormOption]
+  package var multiSelect: Bool
+  package var allowOther: Bool
+  package init(id: String, header: String? = nil, question: String, context: String? = nil, options: [ExtensionFormOption], multiSelect: Bool, allowOther: Bool) {
+    self.id = id
+    self.header = header
+    self.question = question
+    self.context = context
+    self.options = options
+    self.multiSelect = multiSelect
+    self.allowOther = allowOther
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionFormQuestion {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_header: String? = wAbsent(o.value("header")) ? nil : try wStr(o.value("header")!, p + ".header")
+    let f_question: String = wAbsent(o.value("question")) ? "" : try wStr(o.value("question")!, p + ".question")
+    let f_context: String? = wAbsent(o.value("context")) ? nil : try wStr(o.value("context")!, p + ".context")
+    let f_options: [ExtensionFormOption] = wAbsent(o.value("options")) ? [] : try wSeq(o.value("options")!, p + ".options") { x, q in try ExtensionFormOption.decode(x, q) }
+    let f_multiSelect: Bool = wAbsent(o.value("multiSelect")) ? false : try wBool(o.value("multiSelect")!, p + ".multiSelect")
+    let f_allowOther: Bool = wAbsent(o.value("allowOther")) ? false : try wBool(o.value("allowOther")!, p + ".allowOther")
+    return ExtensionFormQuestion(id: f_id, header: f_header, question: f_question, context: f_context, options: f_options, multiSelect: f_multiSelect, allowOther: f_allowOther)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += (self.header == nil ? "" : ",\"header\":" + wEscape(self.header!))
+    s += ",\"question\":" + wEscape(self.question)
+    s += (self.context == nil ? "" : ",\"context\":" + wEscape(self.context!))
+    s += ",\"options\":" + "[" + self.options.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"multiSelect\":" + (self.multiSelect ? "true" : "false")
+    s += ",\"allowOther\":" + (self.allowOther ? "true" : "false")
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ChangeReviewItemsItem: Hashable, Sendable {
+  package var label: String
+  package var before: String
+  package var after: String
+  package var detail: String?
+  package var exact: String?
+  package init(label: String, before: String, after: String, detail: String? = nil, exact: String? = nil) {
+    self.label = label
+    self.before = before
+    self.after = after
+    self.detail = detail
+    self.exact = exact
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChangeReviewItemsItem {
+    let o = try wObj(v, p)
+    let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+    let f_before: String = wAbsent(o.value("before")) ? "" : try wStr(o.value("before")!, p + ".before")
+    let f_after: String = wAbsent(o.value("after")) ? "" : try wStr(o.value("after")!, p + ".after")
+    let f_detail: String? = wAbsent(o.value("detail")) ? nil : try wStr(o.value("detail")!, p + ".detail")
+    let f_exact: String? = wAbsent(o.value("exact")) ? nil : try wStr(o.value("exact")!, p + ".exact")
+    return ChangeReviewItemsItem(label: f_label, before: f_before, after: f_after, detail: f_detail, exact: f_exact)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"label\":" + wEscape(self.label)
+    s += ",\"before\":" + wEscape(self.before)
+    s += ",\"after\":" + wEscape(self.after)
+    s += (self.detail == nil ? "" : ",\"detail\":" + wEscape(self.detail!))
+    s += (self.exact == nil ? "" : ",\"exact\":" + wEscape(self.exact!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum ChangeReviewIntent: String, CaseIterable, Hashable, Sendable {
+  case pushRegistrationRetry = "push-registration-retry"
+  case providerApiKey = "provider-api-key"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChangeReviewIntent {
+    switch v {
+    case .string("push-registration-retry"): return .pushRegistrationRetry
+    case .string("provider-api-key"): return .providerApiKey
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .pushRegistrationRetry: return "\"push-registration-retry\""
+    case .providerApiKey: return "\"provider-api-key\""
+    }
+  }
+}
+package struct ChangeReview: Hashable, Sendable {
+  package var digest: String
+  package var title: String
+  package var requiresTap: Bool
+  package var reason: String?
+  package var intent: ChangeReviewIntent?
+  package var items: [ChangeReviewItemsItem]
+  package init(digest: String, title: String, requiresTap: Bool, reason: String? = nil, intent: ChangeReviewIntent? = nil, items: [ChangeReviewItemsItem]) {
+    self.digest = digest
+    self.title = title
+    self.requiresTap = requiresTap
+    self.reason = reason
+    self.intent = intent
+    self.items = items
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ChangeReview {
+    let o = try wObj(v, p)
+    let f_digest: String = wAbsent(o.value("digest")) ? "" : try wStr(o.value("digest")!, p + ".digest")
+    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_requiresTap: Bool = wAbsent(o.value("requiresTap")) ? false : try wBool(o.value("requiresTap")!, p + ".requiresTap")
+    let f_reason: String? = wAbsent(o.value("reason")) ? nil : try wStr(o.value("reason")!, p + ".reason")
+    let f_intent: ChangeReviewIntent? = wAbsent(o.value("intent")) ? nil : try ChangeReviewIntent.decode(o.value("intent")!, p + ".intent")
+    let f_items: [ChangeReviewItemsItem] = wAbsent(o.value("items")) ? [] : try wSeq(o.value("items")!, p + ".items") { x, q in try ChangeReviewItemsItem.decode(x, q) }
+    return ChangeReview(digest: f_digest, title: f_title, requiresTap: f_requiresTap, reason: f_reason, intent: f_intent, items: f_items)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"digest\":" + wEscape(self.digest)
+    s += ",\"title\":" + wEscape(self.title)
+    s += ",\"requiresTap\":" + (self.requiresTap ? "true" : "false")
+    s += (self.reason == nil ? "" : ",\"reason\":" + wEscape(self.reason!))
+    s += (self.intent == nil ? "" : ",\"intent\":" + self.intent!.encode())
+    s += ",\"items\":" + "[" + self.items.map { $0.encode() }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionFormDescriptor: Hashable, Sendable {
+  package var version: Literal1
+  package var title: String
+  package var questions: [ExtensionFormQuestion]
+  package var allowCancel: Bool
+  package init(version: Literal1, title: String, questions: [ExtensionFormQuestion], allowCancel: Bool) {
+    self.version = version
+    self.title = title
+    self.questions = questions
+    self.allowCancel = allowCancel
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionFormDescriptor {
+    let o = try wObj(v, p)
+    let f_version: Literal1 = wAbsent(o.value("version")) ? .v1 : try Literal1.decode(o.value("version")!, p + ".version")
+    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_questions: [ExtensionFormQuestion] = wAbsent(o.value("questions")) ? [] : try wSeq(o.value("questions")!, p + ".questions") { x, q in try ExtensionFormQuestion.decode(x, q) }
+    let f_allowCancel: Bool = wAbsent(o.value("allowCancel")) ? false : try wBool(o.value("allowCancel")!, p + ".allowCancel")
+    return ExtensionFormDescriptor(version: f_version, title: f_title, questions: f_questions, allowCancel: f_allowCancel)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"version\":" + self.version.encode()
+    s += ",\"title\":" + wEscape(self.title)
+    s += ",\"questions\":" + "[" + self.questions.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"allowCancel\":" + (self.allowCancel ? "true" : "false")
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionFormQuestionAnswer: Hashable, Sendable {
+  package var questionId: String
+  package var optionIds: [String]
+  package var other: String?
+  package init(questionId: String, optionIds: [String], other: String? = nil) {
+    self.questionId = questionId
+    self.optionIds = optionIds
+    self.other = other
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionFormQuestionAnswer {
+    let o = try wObj(v, p)
+    let f_questionId: String = wAbsent(o.value("questionId")) ? "" : try wStr(o.value("questionId")!, p + ".questionId")
+    let f_optionIds: [String] = wAbsent(o.value("optionIds")) ? [] : try wSeq(o.value("optionIds")!, p + ".optionIds") { x, q in try wStr(x, q) }
+    let f_other: String? = wAbsent(o.value("other")) ? nil : try wStr(o.value("other")!, p + ".other")
+    return ExtensionFormQuestionAnswer(questionId: f_questionId, optionIds: f_optionIds, other: f_other)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"questionId\":" + wEscape(self.questionId)
+    s += ",\"optionIds\":" + "[" + self.optionIds.map { wEscape($0) }.joined(separator: ",") + "]"
+    s += (self.other == nil ? "" : ",\"other\":" + wEscape(self.other!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionFormAnswer: Hashable, Sendable {
+  package var version: Literal1
+  package var answers: [ExtensionFormQuestionAnswer]
+  package init(version: Literal1, answers: [ExtensionFormQuestionAnswer]) {
+    self.version = version
+    self.answers = answers
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionFormAnswer {
+    let o = try wObj(v, p)
+    let f_version: Literal1 = wAbsent(o.value("version")) ? .v1 : try Literal1.decode(o.value("version")!, p + ".version")
+    let f_answers: [ExtensionFormQuestionAnswer] = wAbsent(o.value("answers")) ? [] : try wSeq(o.value("answers")!, p + ".answers") { x, q in try ExtensionFormQuestionAnswer.decode(x, q) }
+    return ExtensionFormAnswer(version: f_version, answers: f_answers)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"version\":" + self.version.encode()
+    s += ",\"answers\":" + "[" + self.answers.map { $0.encode() }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package indirect enum ExtensionInteraction: Hashable, Sendable {
+  case change(id: String, hostEpoch: String, presentationRevision: Int, title: String, message: String?, expiresAt: String?, owner: ExtensionOwner?, invocationId: String?, operationId: String?, review: ChangeReview)
+  case select(id: String, hostEpoch: String, presentationRevision: Int, title: String, message: String?, expiresAt: String?, owner: ExtensionOwner?, invocationId: String?, operationId: String?, options: [String])
+  case confirm(id: String, hostEpoch: String, presentationRevision: Int, title: String, message: String?, expiresAt: String?, owner: ExtensionOwner?, invocationId: String?, operationId: String?)
+  case input(id: String, hostEpoch: String, presentationRevision: Int, title: String, message: String?, expiresAt: String?, owner: ExtensionOwner?, invocationId: String?, operationId: String?, placeholder: String?, prefill: String?)
+  case editor(id: String, hostEpoch: String, presentationRevision: Int, title: String, message: String?, expiresAt: String?, owner: ExtensionOwner?, invocationId: String?, operationId: String?, placeholder: String?, prefill: String?)
+  case form(id: String, hostEpoch: String, presentationRevision: Int, title: String, expiresAt: String?, owner: ExtensionOwner?, invocationId: String?, operationId: String?, form: ExtensionFormDescriptor)
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionInteraction {
+    let o = try wObj(v, p)
+    switch o.value("method") {
+    case .string("change")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_hostEpoch: String = wAbsent(o.value("hostEpoch")) ? "" : try wStr(o.value("hostEpoch")!, p + ".hostEpoch")
+      let f_presentationRevision: Int = wAbsent(o.value("presentationRevision")) ? 0 : try wInt(o.value("presentationRevision")!, p + ".presentationRevision", nat: false)
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_message: String? = wAbsent(o.value("message")) ? nil : try wStr(o.value("message")!, p + ".message")
+      let f_expiresAt: String? = wAbsent(o.value("expiresAt")) ? nil : try wStr(o.value("expiresAt")!, p + ".expiresAt")
+      let f_owner: ExtensionOwner? = wAbsent(o.value("owner")) ? nil : try ExtensionOwner.decode(o.value("owner")!, p + ".owner")
+      let f_invocationId: String? = wAbsent(o.value("invocationId")) ? nil : try wStr(o.value("invocationId")!, p + ".invocationId")
+      let f_operationId: String? = wAbsent(o.value("operationId")) ? nil : try wStr(o.value("operationId")!, p + ".operationId")
+      let f_review: ChangeReview = wAbsent(o.value("review")) ? try ChangeReview.decode(.object(WireObject([])), p + ".review") : try ChangeReview.decode(o.value("review")!, p + ".review")
+      return .change(id: f_id, hostEpoch: f_hostEpoch, presentationRevision: f_presentationRevision, title: f_title, message: f_message, expiresAt: f_expiresAt, owner: f_owner, invocationId: f_invocationId, operationId: f_operationId, review: f_review)
+    case .string("select")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_hostEpoch: String = wAbsent(o.value("hostEpoch")) ? "" : try wStr(o.value("hostEpoch")!, p + ".hostEpoch")
+      let f_presentationRevision: Int = wAbsent(o.value("presentationRevision")) ? 0 : try wInt(o.value("presentationRevision")!, p + ".presentationRevision", nat: false)
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_message: String? = wAbsent(o.value("message")) ? nil : try wStr(o.value("message")!, p + ".message")
+      let f_expiresAt: String? = wAbsent(o.value("expiresAt")) ? nil : try wStr(o.value("expiresAt")!, p + ".expiresAt")
+      let f_owner: ExtensionOwner? = wAbsent(o.value("owner")) ? nil : try ExtensionOwner.decode(o.value("owner")!, p + ".owner")
+      let f_invocationId: String? = wAbsent(o.value("invocationId")) ? nil : try wStr(o.value("invocationId")!, p + ".invocationId")
+      let f_operationId: String? = wAbsent(o.value("operationId")) ? nil : try wStr(o.value("operationId")!, p + ".operationId")
+      let f_options: [String] = wAbsent(o.value("options")) ? [] : try wSeq(o.value("options")!, p + ".options") { x, q in try wStr(x, q) }
+      return .select(id: f_id, hostEpoch: f_hostEpoch, presentationRevision: f_presentationRevision, title: f_title, message: f_message, expiresAt: f_expiresAt, owner: f_owner, invocationId: f_invocationId, operationId: f_operationId, options: f_options)
+    case .string("confirm")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_hostEpoch: String = wAbsent(o.value("hostEpoch")) ? "" : try wStr(o.value("hostEpoch")!, p + ".hostEpoch")
+      let f_presentationRevision: Int = wAbsent(o.value("presentationRevision")) ? 0 : try wInt(o.value("presentationRevision")!, p + ".presentationRevision", nat: false)
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_message: String? = wAbsent(o.value("message")) ? nil : try wStr(o.value("message")!, p + ".message")
+      let f_expiresAt: String? = wAbsent(o.value("expiresAt")) ? nil : try wStr(o.value("expiresAt")!, p + ".expiresAt")
+      let f_owner: ExtensionOwner? = wAbsent(o.value("owner")) ? nil : try ExtensionOwner.decode(o.value("owner")!, p + ".owner")
+      let f_invocationId: String? = wAbsent(o.value("invocationId")) ? nil : try wStr(o.value("invocationId")!, p + ".invocationId")
+      let f_operationId: String? = wAbsent(o.value("operationId")) ? nil : try wStr(o.value("operationId")!, p + ".operationId")
+      return .confirm(id: f_id, hostEpoch: f_hostEpoch, presentationRevision: f_presentationRevision, title: f_title, message: f_message, expiresAt: f_expiresAt, owner: f_owner, invocationId: f_invocationId, operationId: f_operationId)
+    case .string("input")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_hostEpoch: String = wAbsent(o.value("hostEpoch")) ? "" : try wStr(o.value("hostEpoch")!, p + ".hostEpoch")
+      let f_presentationRevision: Int = wAbsent(o.value("presentationRevision")) ? 0 : try wInt(o.value("presentationRevision")!, p + ".presentationRevision", nat: false)
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_message: String? = wAbsent(o.value("message")) ? nil : try wStr(o.value("message")!, p + ".message")
+      let f_expiresAt: String? = wAbsent(o.value("expiresAt")) ? nil : try wStr(o.value("expiresAt")!, p + ".expiresAt")
+      let f_owner: ExtensionOwner? = wAbsent(o.value("owner")) ? nil : try ExtensionOwner.decode(o.value("owner")!, p + ".owner")
+      let f_invocationId: String? = wAbsent(o.value("invocationId")) ? nil : try wStr(o.value("invocationId")!, p + ".invocationId")
+      let f_operationId: String? = wAbsent(o.value("operationId")) ? nil : try wStr(o.value("operationId")!, p + ".operationId")
+      let f_placeholder: String? = wAbsent(o.value("placeholder")) ? nil : try wStr(o.value("placeholder")!, p + ".placeholder")
+      let f_prefill: String? = wAbsent(o.value("prefill")) ? nil : try wStr(o.value("prefill")!, p + ".prefill")
+      return .input(id: f_id, hostEpoch: f_hostEpoch, presentationRevision: f_presentationRevision, title: f_title, message: f_message, expiresAt: f_expiresAt, owner: f_owner, invocationId: f_invocationId, operationId: f_operationId, placeholder: f_placeholder, prefill: f_prefill)
+    case .string("editor")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_hostEpoch: String = wAbsent(o.value("hostEpoch")) ? "" : try wStr(o.value("hostEpoch")!, p + ".hostEpoch")
+      let f_presentationRevision: Int = wAbsent(o.value("presentationRevision")) ? 0 : try wInt(o.value("presentationRevision")!, p + ".presentationRevision", nat: false)
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_message: String? = wAbsent(o.value("message")) ? nil : try wStr(o.value("message")!, p + ".message")
+      let f_expiresAt: String? = wAbsent(o.value("expiresAt")) ? nil : try wStr(o.value("expiresAt")!, p + ".expiresAt")
+      let f_owner: ExtensionOwner? = wAbsent(o.value("owner")) ? nil : try ExtensionOwner.decode(o.value("owner")!, p + ".owner")
+      let f_invocationId: String? = wAbsent(o.value("invocationId")) ? nil : try wStr(o.value("invocationId")!, p + ".invocationId")
+      let f_operationId: String? = wAbsent(o.value("operationId")) ? nil : try wStr(o.value("operationId")!, p + ".operationId")
+      let f_placeholder: String? = wAbsent(o.value("placeholder")) ? nil : try wStr(o.value("placeholder")!, p + ".placeholder")
+      let f_prefill: String? = wAbsent(o.value("prefill")) ? nil : try wStr(o.value("prefill")!, p + ".prefill")
+      return .editor(id: f_id, hostEpoch: f_hostEpoch, presentationRevision: f_presentationRevision, title: f_title, message: f_message, expiresAt: f_expiresAt, owner: f_owner, invocationId: f_invocationId, operationId: f_operationId, placeholder: f_placeholder, prefill: f_prefill)
+    case .string("form")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_hostEpoch: String = wAbsent(o.value("hostEpoch")) ? "" : try wStr(o.value("hostEpoch")!, p + ".hostEpoch")
+      let f_presentationRevision: Int = wAbsent(o.value("presentationRevision")) ? 0 : try wInt(o.value("presentationRevision")!, p + ".presentationRevision", nat: false)
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_expiresAt: String? = wAbsent(o.value("expiresAt")) ? nil : try wStr(o.value("expiresAt")!, p + ".expiresAt")
+      let f_owner: ExtensionOwner? = wAbsent(o.value("owner")) ? nil : try ExtensionOwner.decode(o.value("owner")!, p + ".owner")
+      let f_invocationId: String? = wAbsent(o.value("invocationId")) ? nil : try wStr(o.value("invocationId")!, p + ".invocationId")
+      let f_operationId: String? = wAbsent(o.value("operationId")) ? nil : try wStr(o.value("operationId")!, p + ".operationId")
+      let f_form: ExtensionFormDescriptor = wAbsent(o.value("form")) ? try ExtensionFormDescriptor.decode(.object(WireObject([])), p + ".form") : try ExtensionFormDescriptor.decode(o.value("form")!, p + ".form")
+      return .form(id: f_id, hostEpoch: f_hostEpoch, presentationRevision: f_presentationRevision, title: f_title, expiresAt: f_expiresAt, owner: f_owner, invocationId: f_invocationId, operationId: f_operationId, form: f_form)
+    default: throw WireError(path: p + ".method", message: "unknown variant")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .change(let id, let hostEpoch, let presentationRevision, let title, let message, let expiresAt, let owner, let invocationId, let operationId, let review):
+      var s = "{\"method\":" + wEscape("change")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"hostEpoch\":" + wEscape(hostEpoch)
+      s += ",\"presentationRevision\":" + String(presentationRevision)
+      s += ",\"title\":" + wEscape(title)
+      s += (message == nil ? "" : ",\"message\":" + wEscape(message!))
+      s += (expiresAt == nil ? "" : ",\"expiresAt\":" + wEscape(expiresAt!))
+      s += (owner == nil ? "" : ",\"owner\":" + owner!.encode())
+      s += (invocationId == nil ? "" : ",\"invocationId\":" + wEscape(invocationId!))
+      s += (operationId == nil ? "" : ",\"operationId\":" + wEscape(operationId!))
+      s += ",\"review\":" + review.encode()
+      return s + "}"
+    case .select(let id, let hostEpoch, let presentationRevision, let title, let message, let expiresAt, let owner, let invocationId, let operationId, let options):
+      var s = "{\"method\":" + wEscape("select")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"hostEpoch\":" + wEscape(hostEpoch)
+      s += ",\"presentationRevision\":" + String(presentationRevision)
+      s += ",\"title\":" + wEscape(title)
+      s += (message == nil ? "" : ",\"message\":" + wEscape(message!))
+      s += (expiresAt == nil ? "" : ",\"expiresAt\":" + wEscape(expiresAt!))
+      s += (owner == nil ? "" : ",\"owner\":" + owner!.encode())
+      s += (invocationId == nil ? "" : ",\"invocationId\":" + wEscape(invocationId!))
+      s += (operationId == nil ? "" : ",\"operationId\":" + wEscape(operationId!))
+      s += ",\"options\":" + "[" + options.map { wEscape($0) }.joined(separator: ",") + "]"
+      return s + "}"
+    case .confirm(let id, let hostEpoch, let presentationRevision, let title, let message, let expiresAt, let owner, let invocationId, let operationId):
+      var s = "{\"method\":" + wEscape("confirm")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"hostEpoch\":" + wEscape(hostEpoch)
+      s += ",\"presentationRevision\":" + String(presentationRevision)
+      s += ",\"title\":" + wEscape(title)
+      s += (message == nil ? "" : ",\"message\":" + wEscape(message!))
+      s += (expiresAt == nil ? "" : ",\"expiresAt\":" + wEscape(expiresAt!))
+      s += (owner == nil ? "" : ",\"owner\":" + owner!.encode())
+      s += (invocationId == nil ? "" : ",\"invocationId\":" + wEscape(invocationId!))
+      s += (operationId == nil ? "" : ",\"operationId\":" + wEscape(operationId!))
+      return s + "}"
+    case .input(let id, let hostEpoch, let presentationRevision, let title, let message, let expiresAt, let owner, let invocationId, let operationId, let placeholder, let prefill):
+      var s = "{\"method\":" + wEscape("input")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"hostEpoch\":" + wEscape(hostEpoch)
+      s += ",\"presentationRevision\":" + String(presentationRevision)
+      s += ",\"title\":" + wEscape(title)
+      s += (message == nil ? "" : ",\"message\":" + wEscape(message!))
+      s += (expiresAt == nil ? "" : ",\"expiresAt\":" + wEscape(expiresAt!))
+      s += (owner == nil ? "" : ",\"owner\":" + owner!.encode())
+      s += (invocationId == nil ? "" : ",\"invocationId\":" + wEscape(invocationId!))
+      s += (operationId == nil ? "" : ",\"operationId\":" + wEscape(operationId!))
+      s += (placeholder == nil ? "" : ",\"placeholder\":" + wEscape(placeholder!))
+      s += (prefill == nil ? "" : ",\"prefill\":" + wEscape(prefill!))
+      return s + "}"
+    case .editor(let id, let hostEpoch, let presentationRevision, let title, let message, let expiresAt, let owner, let invocationId, let operationId, let placeholder, let prefill):
+      var s = "{\"method\":" + wEscape("editor")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"hostEpoch\":" + wEscape(hostEpoch)
+      s += ",\"presentationRevision\":" + String(presentationRevision)
+      s += ",\"title\":" + wEscape(title)
+      s += (message == nil ? "" : ",\"message\":" + wEscape(message!))
+      s += (expiresAt == nil ? "" : ",\"expiresAt\":" + wEscape(expiresAt!))
+      s += (owner == nil ? "" : ",\"owner\":" + owner!.encode())
+      s += (invocationId == nil ? "" : ",\"invocationId\":" + wEscape(invocationId!))
+      s += (operationId == nil ? "" : ",\"operationId\":" + wEscape(operationId!))
+      s += (placeholder == nil ? "" : ",\"placeholder\":" + wEscape(placeholder!))
+      s += (prefill == nil ? "" : ",\"prefill\":" + wEscape(prefill!))
+      return s + "}"
+    case .form(let id, let hostEpoch, let presentationRevision, let title, let expiresAt, let owner, let invocationId, let operationId, let form):
+      var s = "{\"method\":" + wEscape("form")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"hostEpoch\":" + wEscape(hostEpoch)
+      s += ",\"presentationRevision\":" + String(presentationRevision)
+      s += ",\"title\":" + wEscape(title)
+      s += (expiresAt == nil ? "" : ",\"expiresAt\":" + wEscape(expiresAt!))
+      s += (owner == nil ? "" : ",\"owner\":" + owner!.encode())
+      s += (invocationId == nil ? "" : ",\"invocationId\":" + wEscape(invocationId!))
+      s += (operationId == nil ? "" : ",\"operationId\":" + wEscape(operationId!))
+      s += ",\"form\":" + form.encode()
+      return s + "}"
+    }
+  }
+}
+package enum ExtensionWidgetPlacement: String, CaseIterable, Hashable, Sendable {
+  case aboveEditor = "aboveEditor"
+  case belowEditor = "belowEditor"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionWidgetPlacement {
+    switch v {
+    case .string("aboveEditor"): return .aboveEditor
+    case .string("belowEditor"): return .belowEditor
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .aboveEditor: return "\"aboveEditor\""
+    case .belowEditor: return "\"belowEditor\""
+    }
+  }
+}
+package struct ExtensionWidget: Hashable, Sendable {
+  package var key: String
+  package var revision: Int
+  package var lines: [String]
+  package var placement: ExtensionWidgetPlacement
+  package var owner: ExtensionOwner?
+  package init(key: String, revision: Int, lines: [String], placement: ExtensionWidgetPlacement, owner: ExtensionOwner? = nil) {
+    self.key = key
+    self.revision = revision
+    self.lines = lines
+    self.placement = placement
+    self.owner = owner
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionWidget {
+    let o = try wObj(v, p)
+    let f_key: String = wAbsent(o.value("key")) ? "" : try wStr(o.value("key")!, p + ".key")
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
+    let f_lines: [String] = wAbsent(o.value("lines")) ? [] : try wSeq(o.value("lines")!, p + ".lines") { x, q in try wStr(x, q) }
+    let f_placement: ExtensionWidgetPlacement = wAbsent(o.value("placement")) ? try wMissing(p + ".placement") : try ExtensionWidgetPlacement.decode(o.value("placement")!, p + ".placement")
+    let f_owner: ExtensionOwner? = wAbsent(o.value("owner")) ? nil : try ExtensionOwner.decode(o.value("owner")!, p + ".owner")
+    return ExtensionWidget(key: f_key, revision: f_revision, lines: f_lines, placement: f_placement, owner: f_owner)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"key\":" + wEscape(self.key)
+    s += ",\"revision\":" + String(self.revision)
+    s += ",\"lines\":" + "[" + self.lines.map { wEscape($0) }.joined(separator: ",") + "]"
+    s += ",\"placement\":" + self.placement.encode()
+    s += (self.owner == nil ? "" : ",\"owner\":" + self.owner!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionPresentationDiagnostic: Hashable, Sendable {
+  package var code: String
+  package var message: String
+  package init(code: String, message: String) {
+    self.code = code
+    self.message = message
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionPresentationDiagnostic {
+    let o = try wObj(v, p)
+    let f_code: String = wAbsent(o.value("code")) ? "" : try wStr(o.value("code")!, p + ".code")
+    let f_message: String = wAbsent(o.value("message")) ? "" : try wStr(o.value("message")!, p + ".message")
+    return ExtensionPresentationDiagnostic(code: f_code, message: f_message)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"code\":" + wEscape(self.code)
+    s += ",\"message\":" + wEscape(self.message)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionFrameStyle: Hashable, Sendable {
+  package var bold: LiteralTrue?
+  package var dim: LiteralTrue?
+  package var italic: LiteralTrue?
+  package var underline: LiteralTrue?
+  package var inverse: LiteralTrue?
+  package var strike: LiteralTrue?
+  package var foreground: String?
+  package var background: String?
+  package var link: String?
+  package init(bold: LiteralTrue? = nil, dim: LiteralTrue? = nil, italic: LiteralTrue? = nil, underline: LiteralTrue? = nil, inverse: LiteralTrue? = nil, strike: LiteralTrue? = nil, foreground: String? = nil, background: String? = nil, link: String? = nil) {
+    self.bold = bold
+    self.dim = dim
+    self.italic = italic
+    self.underline = underline
+    self.inverse = inverse
+    self.strike = strike
+    self.foreground = foreground
+    self.background = background
+    self.link = link
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionFrameStyle {
+    let o = try wObj(v, p)
+    let f_bold: LiteralTrue? = wAbsent(o.value("bold")) ? nil : try LiteralTrue.decode(o.value("bold")!, p + ".bold")
+    let f_dim: LiteralTrue? = wAbsent(o.value("dim")) ? nil : try LiteralTrue.decode(o.value("dim")!, p + ".dim")
+    let f_italic: LiteralTrue? = wAbsent(o.value("italic")) ? nil : try LiteralTrue.decode(o.value("italic")!, p + ".italic")
+    let f_underline: LiteralTrue? = wAbsent(o.value("underline")) ? nil : try LiteralTrue.decode(o.value("underline")!, p + ".underline")
+    let f_inverse: LiteralTrue? = wAbsent(o.value("inverse")) ? nil : try LiteralTrue.decode(o.value("inverse")!, p + ".inverse")
+    let f_strike: LiteralTrue? = wAbsent(o.value("strike")) ? nil : try LiteralTrue.decode(o.value("strike")!, p + ".strike")
+    let f_foreground: String? = wAbsent(o.value("foreground")) ? nil : try wStr(o.value("foreground")!, p + ".foreground")
+    let f_background: String? = wAbsent(o.value("background")) ? nil : try wStr(o.value("background")!, p + ".background")
+    let f_link: String? = wAbsent(o.value("link")) ? nil : try wStr(o.value("link")!, p + ".link")
+    return ExtensionFrameStyle(bold: f_bold, dim: f_dim, italic: f_italic, underline: f_underline, inverse: f_inverse, strike: f_strike, foreground: f_foreground, background: f_background, link: f_link)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += (self.bold == nil ? "" : ",\"bold\":" + self.bold!.encode())
+    s += (self.dim == nil ? "" : ",\"dim\":" + self.dim!.encode())
+    s += (self.italic == nil ? "" : ",\"italic\":" + self.italic!.encode())
+    s += (self.underline == nil ? "" : ",\"underline\":" + self.underline!.encode())
+    s += (self.inverse == nil ? "" : ",\"inverse\":" + self.inverse!.encode())
+    s += (self.strike == nil ? "" : ",\"strike\":" + self.strike!.encode())
+    s += (self.foreground == nil ? "" : ",\"foreground\":" + wEscape(self.foreground!))
+    s += (self.background == nil ? "" : ",\"background\":" + wEscape(self.background!))
+    s += (self.link == nil ? "" : ",\"link\":" + wEscape(self.link!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionFrameRun: Hashable, Sendable {
+  package var text: String
+  package var style: ExtensionFrameStyle
+  package init(text: String, style: ExtensionFrameStyle) {
+    self.text = text
+    self.style = style
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionFrameRun {
+    let o = try wObj(v, p)
+    let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+    let f_style: ExtensionFrameStyle = wAbsent(o.value("style")) ? try ExtensionFrameStyle.decode(.object(WireObject([])), p + ".style") : try ExtensionFrameStyle.decode(o.value("style")!, p + ".style")
+    return ExtensionFrameRun(text: f_text, style: f_style)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"text\":" + wEscape(self.text)
+    s += ",\"style\":" + self.style.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionFrameLine: Hashable, Sendable {
+  package var plainText: String
+  package var runs: [ExtensionFrameRun]
+  package init(plainText: String, runs: [ExtensionFrameRun]) {
+    self.plainText = plainText
+    self.runs = runs
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionFrameLine {
+    let o = try wObj(v, p)
+    let f_plainText: String = wAbsent(o.value("plainText")) ? "" : try wStr(o.value("plainText")!, p + ".plainText")
+    let f_runs: [ExtensionFrameRun] = wAbsent(o.value("runs")) ? [] : try wSeq(o.value("runs")!, p + ".runs") { x, q in try ExtensionFrameRun.decode(x, q) }
+    return ExtensionFrameLine(plainText: f_plainText, runs: f_runs)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"plainText\":" + wEscape(self.plainText)
+    s += ",\"runs\":" + "[" + self.runs.map { $0.encode() }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionFrameCursor: Hashable, Sendable {
+  package var row: Int
+  package var column: Int
+  package init(row: Int, column: Int) {
+    self.row = row
+    self.column = column
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionFrameCursor {
+    let o = try wObj(v, p)
+    let f_row: Int = wAbsent(o.value("row")) ? 0 : try wInt(o.value("row")!, p + ".row", nat: false)
+    let f_column: Int = wAbsent(o.value("column")) ? 0 : try wInt(o.value("column")!, p + ".column", nat: false)
+    return ExtensionFrameCursor(row: f_row, column: f_column)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"row\":" + String(self.row)
+    s += ",\"column\":" + String(self.column)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionFrame: Hashable, Sendable {
+  package var width: Int
+  package var height: Int
+  package var lines: [ExtensionFrameLine]
+  package var plainText: String
+  package var cursor: ExtensionFrameCursor?
+  package init(width: Int, height: Int, lines: [ExtensionFrameLine], plainText: String, cursor: ExtensionFrameCursor? = nil) {
+    self.width = width
+    self.height = height
+    self.lines = lines
+    self.plainText = plainText
+    self.cursor = cursor
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionFrame {
+    let o = try wObj(v, p)
+    let f_width: Int = wAbsent(o.value("width")) ? 0 : try wInt(o.value("width")!, p + ".width", nat: false)
+    let f_height: Int = wAbsent(o.value("height")) ? 0 : try wInt(o.value("height")!, p + ".height", nat: false)
+    let f_lines: [ExtensionFrameLine] = wAbsent(o.value("lines")) ? [] : try wSeq(o.value("lines")!, p + ".lines") { x, q in try ExtensionFrameLine.decode(x, q) }
+    let f_plainText: String = wAbsent(o.value("plainText")) ? "" : try wStr(o.value("plainText")!, p + ".plainText")
+    let f_cursor: ExtensionFrameCursor? = wAbsent(o.value("cursor")) ? nil : try ExtensionFrameCursor.decode(o.value("cursor")!, p + ".cursor")
+    return ExtensionFrame(width: f_width, height: f_height, lines: f_lines, plainText: f_plainText, cursor: f_cursor)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"width\":" + String(self.width)
+    s += ",\"height\":" + String(self.height)
+    s += ",\"lines\":" + "[" + self.lines.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"plainText\":" + wEscape(self.plainText)
+    s += (self.cursor == nil ? "" : ",\"cursor\":" + self.cursor!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package enum ExtensionSurfaceKind: String, CaseIterable, Hashable, Sendable {
   case header = "header"
   case footer = "footer"
@@ -1564,6 +4152,47 @@ package enum ExtensionSurfaceLifecycle: String, CaseIterable, Hashable, Sendable
     }
   }
 }
+package enum ExtensionSurfaceProvenanceKind: String, CaseIterable, Hashable, Sendable {
+  case subagent = "subagent"
+  case `extension` = "extension"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionSurfaceProvenanceKind {
+    switch v {
+    case .string("subagent"): return .subagent
+    case .string("extension"): return .`extension`
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .subagent: return "\"subagent\""
+    case .`extension`: return "\"extension\""
+    }
+  }
+}
+package struct ExtensionSurfaceProvenance: Hashable, Sendable {
+  package var source: String?
+  package var path: String?
+  package var kind: ExtensionSurfaceProvenanceKind?
+  package init(source: String? = nil, path: String? = nil, kind: ExtensionSurfaceProvenanceKind? = nil) {
+    self.source = source
+    self.path = path
+    self.kind = kind
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionSurfaceProvenance {
+    let o = try wObj(v, p)
+    let f_source: String? = wAbsent(o.value("source")) ? nil : try wStr(o.value("source")!, p + ".source")
+    let f_path: String? = wAbsent(o.value("path")) ? nil : try wStr(o.value("path")!, p + ".path")
+    let f_kind: ExtensionSurfaceProvenanceKind? = wAbsent(o.value("kind")) ? nil : try ExtensionSurfaceProvenanceKind.decode(o.value("kind")!, p + ".kind")
+    return ExtensionSurfaceProvenance(source: f_source, path: f_path, kind: f_kind)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += (self.source == nil ? "" : ",\"source\":" + wEscape(self.source!))
+    s += (self.path == nil ? "" : ",\"path\":" + wEscape(self.path!))
+    s += (self.kind == nil ? "" : ",\"kind\":" + self.kind!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package enum ExtensionSurfaceInputMode: String, CaseIterable, Hashable, Sendable {
   case none = "none"
   case keys = "keys"
@@ -1582,6 +4211,672 @@ package enum ExtensionSurfaceInputMode: String, CaseIterable, Hashable, Sendable
     case .keys: return "\"keys\""
     case .textAndKeys: return "\"textAndKeys\""
     }
+  }
+}
+package struct ExtensionSurface: Hashable, Sendable {
+  package var id: String
+  package var kind: ExtensionSurfaceKind
+  package var placement: ExtensionSurfacePlacement
+  package var lifecycle: ExtensionSurfaceLifecycle
+  package var targetId: String?
+  package var provenance: ExtensionSurfaceProvenance?
+  package var revision: Int
+  package var focused: Bool
+  package var inputMode: ExtensionSurfaceInputMode
+  package var frame: ExtensionFrame
+  package init(id: String, kind: ExtensionSurfaceKind, placement: ExtensionSurfacePlacement, lifecycle: ExtensionSurfaceLifecycle, targetId: String? = nil, provenance: ExtensionSurfaceProvenance? = nil, revision: Int, focused: Bool, inputMode: ExtensionSurfaceInputMode, frame: ExtensionFrame) {
+    self.id = id
+    self.kind = kind
+    self.placement = placement
+    self.lifecycle = lifecycle
+    self.targetId = targetId
+    self.provenance = provenance
+    self.revision = revision
+    self.focused = focused
+    self.inputMode = inputMode
+    self.frame = frame
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionSurface {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_kind: ExtensionSurfaceKind = wAbsent(o.value("kind")) ? .unknown : try ExtensionSurfaceKind.decode(o.value("kind")!, p + ".kind")
+    let f_placement: ExtensionSurfacePlacement = wAbsent(o.value("placement")) ? try wMissing(p + ".placement") : try ExtensionSurfacePlacement.decode(o.value("placement")!, p + ".placement")
+    let f_lifecycle: ExtensionSurfaceLifecycle = wAbsent(o.value("lifecycle")) ? try wMissing(p + ".lifecycle") : try ExtensionSurfaceLifecycle.decode(o.value("lifecycle")!, p + ".lifecycle")
+    let f_targetId: String? = wAbsent(o.value("targetId")) ? nil : try wStr(o.value("targetId")!, p + ".targetId")
+    let f_provenance: ExtensionSurfaceProvenance? = wAbsent(o.value("provenance")) ? nil : try ExtensionSurfaceProvenance.decode(o.value("provenance")!, p + ".provenance")
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
+    let f_focused: Bool = wAbsent(o.value("focused")) ? false : try wBool(o.value("focused")!, p + ".focused")
+    let f_inputMode: ExtensionSurfaceInputMode = wAbsent(o.value("inputMode")) ? try wMissing(p + ".inputMode") : try ExtensionSurfaceInputMode.decode(o.value("inputMode")!, p + ".inputMode")
+    let f_frame: ExtensionFrame = wAbsent(o.value("frame")) ? try ExtensionFrame.decode(.object(WireObject([])), p + ".frame") : try ExtensionFrame.decode(o.value("frame")!, p + ".frame")
+    return ExtensionSurface(id: f_id, kind: f_kind, placement: f_placement, lifecycle: f_lifecycle, targetId: f_targetId, provenance: f_provenance, revision: f_revision, focused: f_focused, inputMode: f_inputMode, frame: f_frame)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"kind\":" + self.kind.encode()
+    s += ",\"placement\":" + self.placement.encode()
+    s += ",\"lifecycle\":" + self.lifecycle.encode()
+    s += (self.targetId == nil ? "" : ",\"targetId\":" + wEscape(self.targetId!))
+    s += (self.provenance == nil ? "" : ",\"provenance\":" + self.provenance!.encode())
+    s += ",\"revision\":" + String(self.revision)
+    s += ",\"focused\":" + (self.focused ? "true" : "false")
+    s += ",\"inputMode\":" + self.inputMode.encode()
+    s += ",\"frame\":" + self.frame.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionInputLease: Hashable, Sendable {
+  package var id: String
+  package var connectionId: String
+  package var surfaceId: String
+  package var surfaceRevision: Int
+  package var acquiredAt: String
+  package init(id: String, connectionId: String, surfaceId: String, surfaceRevision: Int, acquiredAt: String) {
+    self.id = id
+    self.connectionId = connectionId
+    self.surfaceId = surfaceId
+    self.surfaceRevision = surfaceRevision
+    self.acquiredAt = acquiredAt
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionInputLease {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_connectionId: String = wAbsent(o.value("connectionId")) ? "" : try wStr(o.value("connectionId")!, p + ".connectionId")
+    let f_surfaceId: String = wAbsent(o.value("surfaceId")) ? "" : try wStr(o.value("surfaceId")!, p + ".surfaceId")
+    let f_surfaceRevision: Int = wAbsent(o.value("surfaceRevision")) ? 0 : try wInt(o.value("surfaceRevision")!, p + ".surfaceRevision", nat: false)
+    let f_acquiredAt: String = wAbsent(o.value("acquiredAt")) ? "" : try wStr(o.value("acquiredAt")!, p + ".acquiredAt")
+    return ExtensionInputLease(id: f_id, connectionId: f_connectionId, surfaceId: f_surfaceId, surfaceRevision: f_surfaceRevision, acquiredAt: f_acquiredAt)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"connectionId\":" + wEscape(self.connectionId)
+    s += ",\"surfaceId\":" + wEscape(self.surfaceId)
+    s += ",\"surfaceRevision\":" + String(self.surfaceRevision)
+    s += ",\"acquiredAt\":" + wEscape(self.acquiredAt)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum ExtensionSemanticStateWorkingIndicatorKind: String, CaseIterable, Hashable, Sendable {
+  case default_ = "default"
+  case hidden = "hidden"
+  case static_ = "static"
+  case animated = "animated"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionSemanticStateWorkingIndicatorKind {
+    switch v {
+    case .string("default"): return .default_
+    case .string("hidden"): return .hidden
+    case .string("static"): return .static_
+    case .string("animated"): return .animated
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .default_: return "\"default\""
+    case .hidden: return "\"hidden\""
+    case .static_: return "\"static\""
+    case .animated: return "\"animated\""
+    }
+  }
+}
+package struct ExtensionSemanticStateWorkingIndicator: Hashable, Sendable {
+  package var kind: ExtensionSemanticStateWorkingIndicatorKind
+  package var frames: [String]
+  package var intervalMs: Int?
+  package init(kind: ExtensionSemanticStateWorkingIndicatorKind, frames: [String], intervalMs: Int? = nil) {
+    self.kind = kind
+    self.frames = frames
+    self.intervalMs = intervalMs
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionSemanticStateWorkingIndicator {
+    let o = try wObj(v, p)
+    let f_kind: ExtensionSemanticStateWorkingIndicatorKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try ExtensionSemanticStateWorkingIndicatorKind.decode(o.value("kind")!, p + ".kind")
+    let f_frames: [String] = wAbsent(o.value("frames")) ? [] : try wSeq(o.value("frames")!, p + ".frames") { x, q in try wStr(x, q) }
+    let f_intervalMs: Int? = wAbsent(o.value("intervalMs")) ? nil : try wInt(o.value("intervalMs")!, p + ".intervalMs", nat: false)
+    return ExtensionSemanticStateWorkingIndicator(kind: f_kind, frames: f_frames, intervalMs: f_intervalMs)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"kind\":" + self.kind.encode()
+    s += ",\"frames\":" + "[" + self.frames.map { wEscape($0) }.joined(separator: ",") + "]"
+    s += (self.intervalMs == nil ? "" : ",\"intervalMs\":" + String(self.intervalMs!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionSemanticStateWorking: Hashable, Sendable {
+  package var message: String?
+  package var visible: Bool
+  package var indicator: ExtensionSemanticStateWorkingIndicator
+  package init(message: String? = nil, visible: Bool, indicator: ExtensionSemanticStateWorkingIndicator) {
+    self.message = message
+    self.visible = visible
+    self.indicator = indicator
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionSemanticStateWorking {
+    let o = try wObj(v, p)
+    let f_message: String? = wAbsent(o.value("message")) ? nil : try wStr(o.value("message")!, p + ".message")
+    let f_visible: Bool = wAbsent(o.value("visible")) ? false : try wBool(o.value("visible")!, p + ".visible")
+    let f_indicator: ExtensionSemanticStateWorkingIndicator = wAbsent(o.value("indicator")) ? try wMissing(p + ".indicator") : try ExtensionSemanticStateWorkingIndicator.decode(o.value("indicator")!, p + ".indicator")
+    return ExtensionSemanticStateWorking(message: f_message, visible: f_visible, indicator: f_indicator)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += (self.message == nil ? "" : ",\"message\":" + wEscape(self.message!))
+    s += ",\"visible\":" + (self.visible ? "true" : "false")
+    s += ",\"indicator\":" + self.indicator.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionSemanticState: Hashable, Sendable {
+  package var statuses: WireMap<String>
+  package var statusOwners: WireMap<ExtensionOwner>
+  package var working: ExtensionSemanticStateWorking
+  package var hiddenThinkingLabel: String?
+  package var widgets: [ExtensionWidget]
+  package var title: String?
+  package var toolsExpanded: Bool
+  package var editorRevision: Int
+  package var editorText: String
+  package init(statuses: WireMap<String>, statusOwners: WireMap<ExtensionOwner>, working: ExtensionSemanticStateWorking, hiddenThinkingLabel: String? = nil, widgets: [ExtensionWidget], title: String? = nil, toolsExpanded: Bool, editorRevision: Int, editorText: String) {
+    self.statuses = statuses
+    self.statusOwners = statusOwners
+    self.working = working
+    self.hiddenThinkingLabel = hiddenThinkingLabel
+    self.widgets = widgets
+    self.title = title
+    self.toolsExpanded = toolsExpanded
+    self.editorRevision = editorRevision
+    self.editorText = editorText
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionSemanticState {
+    let o = try wObj(v, p)
+    let f_statuses: WireMap<String> = wAbsent(o.value("statuses")) ? WireMap([]) : try wDict(o.value("statuses")!, p + ".statuses") { x, q in try wStr(x, q) }
+    let f_statusOwners: WireMap<ExtensionOwner> = wAbsent(o.value("statusOwners")) ? WireMap([]) : try wDict(o.value("statusOwners")!, p + ".statusOwners") { x, q in try ExtensionOwner.decode(x, q) }
+    let f_working: ExtensionSemanticStateWorking = wAbsent(o.value("working")) ? try wMissing(p + ".working") : try ExtensionSemanticStateWorking.decode(o.value("working")!, p + ".working")
+    let f_hiddenThinkingLabel: String? = wAbsent(o.value("hiddenThinkingLabel")) ? nil : try wStr(o.value("hiddenThinkingLabel")!, p + ".hiddenThinkingLabel")
+    let f_widgets: [ExtensionWidget] = wAbsent(o.value("widgets")) ? [] : try wSeq(o.value("widgets")!, p + ".widgets") { x, q in try ExtensionWidget.decode(x, q) }
+    let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+    let f_toolsExpanded: Bool = wAbsent(o.value("toolsExpanded")) ? false : try wBool(o.value("toolsExpanded")!, p + ".toolsExpanded")
+    let f_editorRevision: Int = wAbsent(o.value("editorRevision")) ? 0 : try wInt(o.value("editorRevision")!, p + ".editorRevision", nat: false)
+    let f_editorText: String = wAbsent(o.value("editorText")) ? "" : try wStr(o.value("editorText")!, p + ".editorText")
+    return ExtensionSemanticState(statuses: f_statuses, statusOwners: f_statusOwners, working: f_working, hiddenThinkingLabel: f_hiddenThinkingLabel, widgets: f_widgets, title: f_title, toolsExpanded: f_toolsExpanded, editorRevision: f_editorRevision, editorText: f_editorText)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"statuses\":" + self.statuses.encode { wEscape($0) }
+    s += ",\"statusOwners\":" + self.statusOwners.encode { $0.encode() }
+    s += ",\"working\":" + self.working.encode()
+    s += (self.hiddenThinkingLabel == nil ? "" : ",\"hiddenThinkingLabel\":" + wEscape(self.hiddenThinkingLabel!))
+    s += ",\"widgets\":" + "[" + self.widgets.map { $0.encode() }.joined(separator: ",") + "]"
+    s += (self.title == nil ? "" : ",\"title\":" + wEscape(self.title!))
+    s += ",\"toolsExpanded\":" + (self.toolsExpanded ? "true" : "false")
+    s += ",\"editorRevision\":" + String(self.editorRevision)
+    s += ",\"editorText\":" + wEscape(self.editorText)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum Literal3: CaseIterable, Hashable, Sendable {
+  case v3
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> Literal3 {
+    switch v {
+    case .number(3): return .v3
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .v3: return "3"
+    }
+  }
+}
+package struct ExtensionPresentationStateProjectionOmittedSurfacesItem: Hashable, Sendable {
+  package var id: String
+  package var revision: Int
+  package init(id: String, revision: Int) {
+    self.id = id
+    self.revision = revision
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionPresentationStateProjectionOmittedSurfacesItem {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
+    return ExtensionPresentationStateProjectionOmittedSurfacesItem(id: f_id, revision: f_revision)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"revision\":" + String(self.revision)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionPresentationStateProjection: Hashable, Sendable {
+  package var complete: Bool
+  package var omitted: [String]
+  package var omittedSurfaces: [ExtensionPresentationStateProjectionOmittedSurfacesItem]?
+  package init(complete: Bool, omitted: [String], omittedSurfaces: [ExtensionPresentationStateProjectionOmittedSurfacesItem]? = nil) {
+    self.complete = complete
+    self.omitted = omitted
+    self.omittedSurfaces = omittedSurfaces
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionPresentationStateProjection {
+    let o = try wObj(v, p)
+    let f_complete: Bool = wAbsent(o.value("complete")) ? false : try wBool(o.value("complete")!, p + ".complete")
+    let f_omitted: [String] = wAbsent(o.value("omitted")) ? [] : try wSeq(o.value("omitted")!, p + ".omitted") { x, q in try wStr(x, q) }
+    let f_omittedSurfaces: [ExtensionPresentationStateProjectionOmittedSurfacesItem]? = wAbsent(o.value("omittedSurfaces")) ? nil : try wSeq(o.value("omittedSurfaces")!, p + ".omittedSurfaces") { x, q in try ExtensionPresentationStateProjectionOmittedSurfacesItem.decode(x, q) }
+    return ExtensionPresentationStateProjection(complete: f_complete, omitted: f_omitted, omittedSurfaces: f_omittedSurfaces)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"complete\":" + (self.complete ? "true" : "false")
+    s += ",\"omitted\":" + "[" + self.omitted.map { wEscape($0) }.joined(separator: ",") + "]"
+    s += (self.omittedSurfaces == nil ? "" : ",\"omittedSurfaces\":" + "[" + self.omittedSurfaces!.map { $0.encode() }.joined(separator: ",") + "]")
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionPresentationState: Hashable, Sendable {
+  package var version: Literal3
+  package var hostEpoch: String
+  package var revision: Int
+  package var capabilities: [String]
+  package var diagnostics: [ExtensionPresentationDiagnostic]
+  package var semanticState: ExtensionSemanticState
+  package var surfaces: [ExtensionSurface]
+  package var pendingInteractions: [ExtensionInteraction]
+  package var inputLease: ExtensionInputLease?
+  package var projection: ExtensionPresentationStateProjection?
+  package init(version: Literal3, hostEpoch: String, revision: Int, capabilities: [String], diagnostics: [ExtensionPresentationDiagnostic], semanticState: ExtensionSemanticState, surfaces: [ExtensionSurface], pendingInteractions: [ExtensionInteraction], inputLease: ExtensionInputLease? = nil, projection: ExtensionPresentationStateProjection? = nil) {
+    self.version = version
+    self.hostEpoch = hostEpoch
+    self.revision = revision
+    self.capabilities = capabilities
+    self.diagnostics = diagnostics
+    self.semanticState = semanticState
+    self.surfaces = surfaces
+    self.pendingInteractions = pendingInteractions
+    self.inputLease = inputLease
+    self.projection = projection
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionPresentationState {
+    let o = try wObj(v, p)
+    let f_version: Literal3 = wAbsent(o.value("version")) ? .v3 : try Literal3.decode(o.value("version")!, p + ".version")
+    let f_hostEpoch: String = wAbsent(o.value("hostEpoch")) ? "" : try wStr(o.value("hostEpoch")!, p + ".hostEpoch")
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
+    let f_capabilities: [String] = wAbsent(o.value("capabilities")) ? [] : try wSeq(o.value("capabilities")!, p + ".capabilities") { x, q in try wStr(x, q) }
+    let f_diagnostics: [ExtensionPresentationDiagnostic] = wAbsent(o.value("diagnostics")) ? [] : try wSeq(o.value("diagnostics")!, p + ".diagnostics") { x, q in try ExtensionPresentationDiagnostic.decode(x, q) }
+    let f_semanticState: ExtensionSemanticState = wAbsent(o.value("semanticState")) ? try wMissing(p + ".semanticState") : try ExtensionSemanticState.decode(o.value("semanticState")!, p + ".semanticState")
+    let f_surfaces: [ExtensionSurface] = wAbsent(o.value("surfaces")) ? [] : try wSeq(o.value("surfaces")!, p + ".surfaces") { x, q in try ExtensionSurface.decode(x, q) }
+    let f_pendingInteractions: [ExtensionInteraction] = wAbsent(o.value("pendingInteractions")) ? [] : try wSeq(o.value("pendingInteractions")!, p + ".pendingInteractions") { x, q in try ExtensionInteraction.decode(x, q) }
+    let f_inputLease: ExtensionInputLease? = wAbsent(o.value("inputLease")) ? nil : try ExtensionInputLease.decode(o.value("inputLease")!, p + ".inputLease")
+    let f_projection: ExtensionPresentationStateProjection? = wAbsent(o.value("projection")) ? nil : try ExtensionPresentationStateProjection.decode(o.value("projection")!, p + ".projection")
+    return ExtensionPresentationState(version: f_version, hostEpoch: f_hostEpoch, revision: f_revision, capabilities: f_capabilities, diagnostics: f_diagnostics, semanticState: f_semanticState, surfaces: f_surfaces, pendingInteractions: f_pendingInteractions, inputLease: f_inputLease, projection: f_projection)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"version\":" + self.version.encode()
+    s += ",\"hostEpoch\":" + wEscape(self.hostEpoch)
+    s += ",\"revision\":" + String(self.revision)
+    s += ",\"capabilities\":" + "[" + self.capabilities.map { wEscape($0) }.joined(separator: ",") + "]"
+    s += ",\"diagnostics\":" + "[" + self.diagnostics.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"semanticState\":" + self.semanticState.encode()
+    s += ",\"surfaces\":" + "[" + self.surfaces.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"pendingInteractions\":" + "[" + self.pendingInteractions.map { $0.encode() }.joined(separator: ",") + "]"
+    s += (self.inputLease == nil ? "" : ",\"inputLease\":" + self.inputLease!.encode())
+    s += (self.projection == nil ? "" : ",\"projection\":" + self.projection!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum ExtensionSemanticPatchEditorAction: String, CaseIterable, Hashable, Sendable {
+  case set_ = "set"
+  case paste = "paste"
+  case native = "native"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionSemanticPatchEditorAction {
+    switch v {
+    case .string("set"): return .set_
+    case .string("paste"): return .paste
+    case .string("native"): return .native
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .set_: return "\"set\""
+    case .paste: return "\"paste\""
+    case .native: return "\"native\""
+    }
+  }
+}
+package struct ExtensionSemanticPatch: Hashable, Sendable {
+  package var statuses: WireMap<String>?
+  package var statusOwners: WireMap<ExtensionOwner>?
+  package var working: ExtensionSemanticStateWorking?
+  package var hiddenThinkingLabel: Nullable<String>?
+  package var widgets: [ExtensionWidget]?
+  package var title: Nullable<String>?
+  package var toolsExpanded: Bool?
+  package var editorRevision: Int?
+  package var editorText: String?
+  package var editorAction: ExtensionSemanticPatchEditorAction?
+  package var editorDelta: String?
+  package var editorOperationId: String?
+  package init(statuses: WireMap<String>? = nil, statusOwners: WireMap<ExtensionOwner>? = nil, working: ExtensionSemanticStateWorking? = nil, hiddenThinkingLabel: Nullable<String>? = nil, widgets: [ExtensionWidget]? = nil, title: Nullable<String>? = nil, toolsExpanded: Bool? = nil, editorRevision: Int? = nil, editorText: String? = nil, editorAction: ExtensionSemanticPatchEditorAction? = nil, editorDelta: String? = nil, editorOperationId: String? = nil) {
+    self.statuses = statuses
+    self.statusOwners = statusOwners
+    self.working = working
+    self.hiddenThinkingLabel = hiddenThinkingLabel
+    self.widgets = widgets
+    self.title = title
+    self.toolsExpanded = toolsExpanded
+    self.editorRevision = editorRevision
+    self.editorText = editorText
+    self.editorAction = editorAction
+    self.editorDelta = editorDelta
+    self.editorOperationId = editorOperationId
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionSemanticPatch {
+    let o = try wObj(v, p)
+    let f_statuses: WireMap<String>? = wAbsent(o.value("statuses")) ? nil : try wDict(o.value("statuses")!, p + ".statuses") { x, q in try wStr(x, q) }
+    let f_statusOwners: WireMap<ExtensionOwner>? = wAbsent(o.value("statusOwners")) ? nil : try wDict(o.value("statusOwners")!, p + ".statusOwners") { x, q in try ExtensionOwner.decode(x, q) }
+    let f_working: ExtensionSemanticStateWorking? = wAbsent(o.value("working")) ? nil : try ExtensionSemanticStateWorking.decode(o.value("working")!, p + ".working")
+    let f_hiddenThinkingLabel: Nullable<String>? = o.value("hiddenThinkingLabel") == nil ? nil : try wNullable(o.value("hiddenThinkingLabel")!) { x in try wStr(x, p + ".hiddenThinkingLabel") }
+    let f_widgets: [ExtensionWidget]? = wAbsent(o.value("widgets")) ? nil : try wSeq(o.value("widgets")!, p + ".widgets") { x, q in try ExtensionWidget.decode(x, q) }
+    let f_title: Nullable<String>? = o.value("title") == nil ? nil : try wNullable(o.value("title")!) { x in try wStr(x, p + ".title") }
+    let f_toolsExpanded: Bool? = wAbsent(o.value("toolsExpanded")) ? nil : try wBool(o.value("toolsExpanded")!, p + ".toolsExpanded")
+    let f_editorRevision: Int? = wAbsent(o.value("editorRevision")) ? nil : try wInt(o.value("editorRevision")!, p + ".editorRevision", nat: false)
+    let f_editorText: String? = wAbsent(o.value("editorText")) ? nil : try wStr(o.value("editorText")!, p + ".editorText")
+    let f_editorAction: ExtensionSemanticPatchEditorAction? = wAbsent(o.value("editorAction")) ? nil : try ExtensionSemanticPatchEditorAction.decode(o.value("editorAction")!, p + ".editorAction")
+    let f_editorDelta: String? = wAbsent(o.value("editorDelta")) ? nil : try wStr(o.value("editorDelta")!, p + ".editorDelta")
+    let f_editorOperationId: String? = wAbsent(o.value("editorOperationId")) ? nil : try wStr(o.value("editorOperationId")!, p + ".editorOperationId")
+    return ExtensionSemanticPatch(statuses: f_statuses, statusOwners: f_statusOwners, working: f_working, hiddenThinkingLabel: f_hiddenThinkingLabel, widgets: f_widgets, title: f_title, toolsExpanded: f_toolsExpanded, editorRevision: f_editorRevision, editorText: f_editorText, editorAction: f_editorAction, editorDelta: f_editorDelta, editorOperationId: f_editorOperationId)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += (self.statuses == nil ? "" : ",\"statuses\":" + self.statuses!.encode { wEscape($0) })
+    s += (self.statusOwners == nil ? "" : ",\"statusOwners\":" + self.statusOwners!.encode { $0.encode() })
+    s += (self.working == nil ? "" : ",\"working\":" + self.working!.encode())
+    s += (self.hiddenThinkingLabel == nil ? "" : ",\"hiddenThinkingLabel\":" + self.hiddenThinkingLabel!.encode { wEscape($0) })
+    s += (self.widgets == nil ? "" : ",\"widgets\":" + "[" + self.widgets!.map { $0.encode() }.joined(separator: ",") + "]")
+    s += (self.title == nil ? "" : ",\"title\":" + self.title!.encode { wEscape($0) })
+    s += (self.toolsExpanded == nil ? "" : ",\"toolsExpanded\":" + (self.toolsExpanded! ? "true" : "false"))
+    s += (self.editorRevision == nil ? "" : ",\"editorRevision\":" + String(self.editorRevision!))
+    s += (self.editorText == nil ? "" : ",\"editorText\":" + wEscape(self.editorText!))
+    s += (self.editorAction == nil ? "" : ",\"editorAction\":" + self.editorAction!.encode())
+    s += (self.editorDelta == nil ? "" : ",\"editorDelta\":" + wEscape(self.editorDelta!))
+    s += (self.editorOperationId == nil ? "" : ",\"editorOperationId\":" + wEscape(self.editorOperationId!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ExtensionPresentationMutation: Hashable, Sendable {
+  package var version: Literal3
+  package var hostEpoch: String
+  package var revision: Int
+  package var semantic: ExtensionSemanticPatch?
+  package var interactionList: [ExtensionInteraction]?
+  package var surfaceUpserts: [ExtensionSurface]?
+  package var surfaceRemovals: [String]?
+  package var inputLease: Nullable<ExtensionInputLease>?
+  package var capabilities: [String]?
+  package var diagnostics: [ExtensionPresentationDiagnostic]?
+  package init(version: Literal3, hostEpoch: String, revision: Int, semantic: ExtensionSemanticPatch? = nil, interactionList: [ExtensionInteraction]? = nil, surfaceUpserts: [ExtensionSurface]? = nil, surfaceRemovals: [String]? = nil, inputLease: Nullable<ExtensionInputLease>? = nil, capabilities: [String]? = nil, diagnostics: [ExtensionPresentationDiagnostic]? = nil) {
+    self.version = version
+    self.hostEpoch = hostEpoch
+    self.revision = revision
+    self.semantic = semantic
+    self.interactionList = interactionList
+    self.surfaceUpserts = surfaceUpserts
+    self.surfaceRemovals = surfaceRemovals
+    self.inputLease = inputLease
+    self.capabilities = capabilities
+    self.diagnostics = diagnostics
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionPresentationMutation {
+    let o = try wObj(v, p)
+    let f_version: Literal3 = wAbsent(o.value("version")) ? .v3 : try Literal3.decode(o.value("version")!, p + ".version")
+    let f_hostEpoch: String = wAbsent(o.value("hostEpoch")) ? "" : try wStr(o.value("hostEpoch")!, p + ".hostEpoch")
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
+    let f_semantic: ExtensionSemanticPatch? = wAbsent(o.value("semantic")) ? nil : try ExtensionSemanticPatch.decode(o.value("semantic")!, p + ".semantic")
+    let f_interactionList: [ExtensionInteraction]? = wAbsent(o.value("interactionList")) ? nil : try wSeq(o.value("interactionList")!, p + ".interactionList") { x, q in try ExtensionInteraction.decode(x, q) }
+    let f_surfaceUpserts: [ExtensionSurface]? = wAbsent(o.value("surfaceUpserts")) ? nil : try wSeq(o.value("surfaceUpserts")!, p + ".surfaceUpserts") { x, q in try ExtensionSurface.decode(x, q) }
+    let f_surfaceRemovals: [String]? = wAbsent(o.value("surfaceRemovals")) ? nil : try wSeq(o.value("surfaceRemovals")!, p + ".surfaceRemovals") { x, q in try wStr(x, q) }
+    let f_inputLease: Nullable<ExtensionInputLease>? = o.value("inputLease") == nil ? nil : try wNullable(o.value("inputLease")!) { x in try ExtensionInputLease.decode(x, p + ".inputLease") }
+    let f_capabilities: [String]? = wAbsent(o.value("capabilities")) ? nil : try wSeq(o.value("capabilities")!, p + ".capabilities") { x, q in try wStr(x, q) }
+    let f_diagnostics: [ExtensionPresentationDiagnostic]? = wAbsent(o.value("diagnostics")) ? nil : try wSeq(o.value("diagnostics")!, p + ".diagnostics") { x, q in try ExtensionPresentationDiagnostic.decode(x, q) }
+    return ExtensionPresentationMutation(version: f_version, hostEpoch: f_hostEpoch, revision: f_revision, semantic: f_semantic, interactionList: f_interactionList, surfaceUpserts: f_surfaceUpserts, surfaceRemovals: f_surfaceRemovals, inputLease: f_inputLease, capabilities: f_capabilities, diagnostics: f_diagnostics)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"version\":" + self.version.encode()
+    s += ",\"hostEpoch\":" + wEscape(self.hostEpoch)
+    s += ",\"revision\":" + String(self.revision)
+    s += (self.semantic == nil ? "" : ",\"semantic\":" + self.semantic!.encode())
+    s += (self.interactionList == nil ? "" : ",\"interactionList\":" + "[" + self.interactionList!.map { $0.encode() }.joined(separator: ",") + "]")
+    s += (self.surfaceUpserts == nil ? "" : ",\"surfaceUpserts\":" + "[" + self.surfaceUpserts!.map { $0.encode() }.joined(separator: ",") + "]")
+    s += (self.surfaceRemovals == nil ? "" : ",\"surfaceRemovals\":" + "[" + self.surfaceRemovals!.map { wEscape($0) }.joined(separator: ",") + "]")
+    s += (self.inputLease == nil ? "" : ",\"inputLease\":" + self.inputLease!.encode { $0.encode() })
+    s += (self.capabilities == nil ? "" : ",\"capabilities\":" + "[" + self.capabilities!.map { wEscape($0) }.joined(separator: ",") + "]")
+    s += (self.diagnostics == nil ? "" : ",\"diagnostics\":" + "[" + self.diagnostics!.map { $0.encode() }.joined(separator: ",") + "]")
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct SessionStatsTokens: Hashable, Sendable {
+  package var input: Int
+  package var output: Int
+  package var cacheRead: Int
+  package var cacheWrite: Int
+  package var total: Int
+  package init(input: Int, output: Int, cacheRead: Int, cacheWrite: Int, total: Int) {
+    self.input = input
+    self.output = output
+    self.cacheRead = cacheRead
+    self.cacheWrite = cacheWrite
+    self.total = total
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionStatsTokens {
+    let o = try wObj(v, p)
+    let f_input: Int = wAbsent(o.value("input")) ? 0 : try wInt(o.value("input")!, p + ".input", nat: false)
+    let f_output: Int = wAbsent(o.value("output")) ? 0 : try wInt(o.value("output")!, p + ".output", nat: false)
+    let f_cacheRead: Int = wAbsent(o.value("cacheRead")) ? 0 : try wInt(o.value("cacheRead")!, p + ".cacheRead", nat: false)
+    let f_cacheWrite: Int = wAbsent(o.value("cacheWrite")) ? 0 : try wInt(o.value("cacheWrite")!, p + ".cacheWrite", nat: false)
+    let f_total: Int = wAbsent(o.value("total")) ? 0 : try wInt(o.value("total")!, p + ".total", nat: false)
+    return SessionStatsTokens(input: f_input, output: f_output, cacheRead: f_cacheRead, cacheWrite: f_cacheWrite, total: f_total)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"input\":" + String(self.input)
+    s += ",\"output\":" + String(self.output)
+    s += ",\"cacheRead\":" + String(self.cacheRead)
+    s += ",\"cacheWrite\":" + String(self.cacheWrite)
+    s += ",\"total\":" + String(self.total)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct SessionStats: Hashable, Sendable {
+  package var userMessages: Int
+  package var assistantMessages: Int
+  package var toolCalls: Int
+  package var toolResults: Int
+  package var totalMessages: Int
+  package var tokens: SessionStatsTokens
+  package var latestCacheHitRate: Double?
+  package var cost: Double
+  package init(userMessages: Int, assistantMessages: Int, toolCalls: Int, toolResults: Int, totalMessages: Int, tokens: SessionStatsTokens, latestCacheHitRate: Double? = nil, cost: Double) {
+    self.userMessages = userMessages
+    self.assistantMessages = assistantMessages
+    self.toolCalls = toolCalls
+    self.toolResults = toolResults
+    self.totalMessages = totalMessages
+    self.tokens = tokens
+    self.latestCacheHitRate = latestCacheHitRate
+    self.cost = cost
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionStats {
+    let o = try wObj(v, p)
+    let f_userMessages: Int = wAbsent(o.value("userMessages")) ? 0 : try wInt(o.value("userMessages")!, p + ".userMessages", nat: false)
+    let f_assistantMessages: Int = wAbsent(o.value("assistantMessages")) ? 0 : try wInt(o.value("assistantMessages")!, p + ".assistantMessages", nat: false)
+    let f_toolCalls: Int = wAbsent(o.value("toolCalls")) ? 0 : try wInt(o.value("toolCalls")!, p + ".toolCalls", nat: false)
+    let f_toolResults: Int = wAbsent(o.value("toolResults")) ? 0 : try wInt(o.value("toolResults")!, p + ".toolResults", nat: false)
+    let f_totalMessages: Int = wAbsent(o.value("totalMessages")) ? 0 : try wInt(o.value("totalMessages")!, p + ".totalMessages", nat: false)
+    let f_tokens: SessionStatsTokens = wAbsent(o.value("tokens")) ? try SessionStatsTokens.decode(.object(WireObject([])), p + ".tokens") : try SessionStatsTokens.decode(o.value("tokens")!, p + ".tokens")
+    let f_latestCacheHitRate: Double? = wAbsent(o.value("latestCacheHitRate")) ? nil : try wNum(o.value("latestCacheHitRate")!, p + ".latestCacheHitRate")
+    let f_cost: Double = wAbsent(o.value("cost")) ? 0 : try wNum(o.value("cost")!, p + ".cost")
+    return SessionStats(userMessages: f_userMessages, assistantMessages: f_assistantMessages, toolCalls: f_toolCalls, toolResults: f_toolResults, totalMessages: f_totalMessages, tokens: f_tokens, latestCacheHitRate: f_latestCacheHitRate, cost: f_cost)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"userMessages\":" + String(self.userMessages)
+    s += ",\"assistantMessages\":" + String(self.assistantMessages)
+    s += ",\"toolCalls\":" + String(self.toolCalls)
+    s += ",\"toolResults\":" + String(self.toolResults)
+    s += ",\"totalMessages\":" + String(self.totalMessages)
+    s += ",\"tokens\":" + self.tokens.encode()
+    s += (self.latestCacheHitRate == nil ? "" : ",\"latestCacheHitRate\":" + wFormat(self.latestCacheHitRate!))
+    s += ",\"cost\":" + wFormat(self.cost)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct PromptAttachmentState: Hashable, Sendable {
+  package var id: String
+  package var name: String
+  package var mimeType: String
+  package var size: Int
+  package init(id: String, name: String, mimeType: String, size: Int) {
+    self.id = id
+    self.name = name
+    self.mimeType = mimeType
+    self.size = size
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> PromptAttachmentState {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_name: String = wAbsent(o.value("name")) ? "" : try wStr(o.value("name")!, p + ".name")
+    let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
+    let f_size: Int = wAbsent(o.value("size")) ? 0 : try wInt(o.value("size")!, p + ".size", nat: false)
+    return PromptAttachmentState(id: f_id, name: f_name, mimeType: f_mimeType, size: f_size)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"name\":" + wEscape(self.name)
+    s += ",\"mimeType\":" + wEscape(self.mimeType)
+    s += ",\"size\":" + String(self.size)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum QueuedMessageStateBehavior: String, CaseIterable, Hashable, Sendable {
+  case steer = "steer"
+  case followUp = "followUp"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> QueuedMessageStateBehavior {
+    switch v {
+    case .string("steer"): return .steer
+    case .string("followUp"): return .followUp
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .steer: return "\"steer\""
+    case .followUp: return "\"followUp\""
+    }
+  }
+}
+package struct QueuedMessageState: Hashable, Sendable {
+  package var semantic: ChatSemanticMetadata?
+  package var id: String
+  package var behavior: QueuedMessageStateBehavior
+  package var text: String
+  package var attachmentCount: Int
+  package var photoCount: Int?
+  package var fileAttachmentCount: Int?
+  package var attachments: [PromptAttachmentState]?
+  package var resourceInvocations: [ResourceInvocation]?
+  package init(semantic: ChatSemanticMetadata? = nil, id: String, behavior: QueuedMessageStateBehavior, text: String, attachmentCount: Int, photoCount: Int? = nil, fileAttachmentCount: Int? = nil, attachments: [PromptAttachmentState]? = nil, resourceInvocations: [ResourceInvocation]? = nil) {
+    self.semantic = semantic
+    self.id = id
+    self.behavior = behavior
+    self.text = text
+    self.attachmentCount = attachmentCount
+    self.photoCount = photoCount
+    self.fileAttachmentCount = fileAttachmentCount
+    self.attachments = attachments
+    self.resourceInvocations = resourceInvocations
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> QueuedMessageState {
+    let o = try wObj(v, p)
+    let f_semantic: ChatSemanticMetadata? = wAbsent(o.value("semantic")) ? nil : try ChatSemanticMetadata.decode(o.value("semantic")!, p + ".semantic")
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_behavior: QueuedMessageStateBehavior = wAbsent(o.value("behavior")) ? try wMissing(p + ".behavior") : try QueuedMessageStateBehavior.decode(o.value("behavior")!, p + ".behavior")
+    let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+    let f_attachmentCount: Int = wAbsent(o.value("attachmentCount")) ? 0 : try wInt(o.value("attachmentCount")!, p + ".attachmentCount", nat: false)
+    let f_photoCount: Int? = wAbsent(o.value("photoCount")) ? nil : try wInt(o.value("photoCount")!, p + ".photoCount", nat: false)
+    let f_fileAttachmentCount: Int? = wAbsent(o.value("fileAttachmentCount")) ? nil : try wInt(o.value("fileAttachmentCount")!, p + ".fileAttachmentCount", nat: false)
+    let f_attachments: [PromptAttachmentState]? = wAbsent(o.value("attachments")) ? nil : try wSeq(o.value("attachments")!, p + ".attachments") { x, q in try PromptAttachmentState.decode(x, q) }
+    let f_resourceInvocations: [ResourceInvocation]? = wAbsent(o.value("resourceInvocations")) ? nil : try wSeq(o.value("resourceInvocations")!, p + ".resourceInvocations") { x, q in try ResourceInvocation.decode(x, q) }
+    return QueuedMessageState(semantic: f_semantic, id: f_id, behavior: f_behavior, text: f_text, attachmentCount: f_attachmentCount, photoCount: f_photoCount, fileAttachmentCount: f_fileAttachmentCount, attachments: f_attachments, resourceInvocations: f_resourceInvocations)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += (self.semantic == nil ? "" : ",\"semantic\":" + self.semantic!.encode())
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"behavior\":" + self.behavior.encode()
+    s += ",\"text\":" + wEscape(self.text)
+    s += ",\"attachmentCount\":" + String(self.attachmentCount)
+    s += (self.photoCount == nil ? "" : ",\"photoCount\":" + String(self.photoCount!))
+    s += (self.fileAttachmentCount == nil ? "" : ",\"fileAttachmentCount\":" + String(self.fileAttachmentCount!))
+    s += (self.attachments == nil ? "" : ",\"attachments\":" + "[" + self.attachments!.map { $0.encode() }.joined(separator: ",") + "]")
+    s += (self.resourceInvocations == nil ? "" : ",\"resourceInvocations\":" + "[" + self.resourceInvocations!.map { $0.encode() }.joined(separator: ",") + "]")
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct PendingPromptState: Hashable, Sendable {
+  package var semantic: ChatSemanticMetadata?
+  package var id: String
+  package var createdAt: String?
+  package var behavior: QueuedMessageStateBehavior?
+  package var text: String
+  package var attachmentCount: Int
+  package var photoCount: Int?
+  package var fileAttachmentCount: Int?
+  package var attachments: [PromptAttachmentState]?
+  package var resourceInvocations: [ResourceInvocation]?
+  package init(semantic: ChatSemanticMetadata? = nil, id: String, createdAt: String? = nil, behavior: QueuedMessageStateBehavior? = nil, text: String, attachmentCount: Int, photoCount: Int? = nil, fileAttachmentCount: Int? = nil, attachments: [PromptAttachmentState]? = nil, resourceInvocations: [ResourceInvocation]? = nil) {
+    self.semantic = semantic
+    self.id = id
+    self.createdAt = createdAt
+    self.behavior = behavior
+    self.text = text
+    self.attachmentCount = attachmentCount
+    self.photoCount = photoCount
+    self.fileAttachmentCount = fileAttachmentCount
+    self.attachments = attachments
+    self.resourceInvocations = resourceInvocations
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> PendingPromptState {
+    let o = try wObj(v, p)
+    let f_semantic: ChatSemanticMetadata? = wAbsent(o.value("semantic")) ? nil : try ChatSemanticMetadata.decode(o.value("semantic")!, p + ".semantic")
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_createdAt: String? = wAbsent(o.value("createdAt")) ? nil : try wStr(o.value("createdAt")!, p + ".createdAt")
+    let f_behavior: QueuedMessageStateBehavior? = wAbsent(o.value("behavior")) ? nil : try QueuedMessageStateBehavior.decode(o.value("behavior")!, p + ".behavior")
+    let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+    let f_attachmentCount: Int = wAbsent(o.value("attachmentCount")) ? 0 : try wInt(o.value("attachmentCount")!, p + ".attachmentCount", nat: false)
+    let f_photoCount: Int? = wAbsent(o.value("photoCount")) ? nil : try wInt(o.value("photoCount")!, p + ".photoCount", nat: false)
+    let f_fileAttachmentCount: Int? = wAbsent(o.value("fileAttachmentCount")) ? nil : try wInt(o.value("fileAttachmentCount")!, p + ".fileAttachmentCount", nat: false)
+    let f_attachments: [PromptAttachmentState]? = wAbsent(o.value("attachments")) ? nil : try wSeq(o.value("attachments")!, p + ".attachments") { x, q in try PromptAttachmentState.decode(x, q) }
+    let f_resourceInvocations: [ResourceInvocation]? = wAbsent(o.value("resourceInvocations")) ? nil : try wSeq(o.value("resourceInvocations")!, p + ".resourceInvocations") { x, q in try ResourceInvocation.decode(x, q) }
+    return PendingPromptState(semantic: f_semantic, id: f_id, createdAt: f_createdAt, behavior: f_behavior, text: f_text, attachmentCount: f_attachmentCount, photoCount: f_photoCount, fileAttachmentCount: f_fileAttachmentCount, attachments: f_attachments, resourceInvocations: f_resourceInvocations)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += (self.semantic == nil ? "" : ",\"semantic\":" + self.semantic!.encode())
+    s += ",\"id\":" + wEscape(self.id)
+    s += (self.createdAt == nil ? "" : ",\"createdAt\":" + wEscape(self.createdAt!))
+    s += (self.behavior == nil ? "" : ",\"behavior\":" + self.behavior!.encode())
+    s += ",\"text\":" + wEscape(self.text)
+    s += ",\"attachmentCount\":" + String(self.attachmentCount)
+    s += (self.photoCount == nil ? "" : ",\"photoCount\":" + String(self.photoCount!))
+    s += (self.fileAttachmentCount == nil ? "" : ",\"fileAttachmentCount\":" + String(self.fileAttachmentCount!))
+    s += (self.attachments == nil ? "" : ",\"attachments\":" + "[" + self.attachments!.map { $0.encode() }.joined(separator: ",") + "]")
+    s += (self.resourceInvocations == nil ? "" : ",\"resourceInvocations\":" + "[" + self.resourceInvocations!.map { $0.encode() }.joined(separator: ",") + "]")
+    return "{" + String(s.dropFirst()) + "}"
   }
 }
 package struct ContextWindowLimits: Hashable, Sendable {
@@ -1720,6 +5015,617 @@ package struct ModelPage: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package enum ContextWindowPolicySource: String, CaseIterable, Hashable, Sendable {
+  case model = "model"
+  case global = "global"
+  case project = "project"
+  case session = "session"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ContextWindowPolicySource {
+    switch v {
+    case .string("model"): return .model
+    case .string("global"): return .global
+    case .string("project"): return .project
+    case .string("session"): return .session
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .model: return "\"model\""
+    case .global: return "\"global\""
+    case .project: return "\"project\""
+    case .session: return "\"session\""
+    }
+  }
+}
+package struct ContextWindowPolicy: Hashable, Sendable {
+  package var model: ModelRef
+  package var minimum: Int
+  package var maximum: Int
+  package var `default`: Int
+  package var effective: Int
+  package var override: Nullable<Int>
+  package var source: ContextWindowPolicySource
+  package var warning: String?
+  package init(model: ModelRef, minimum: Int, maximum: Int, default: Int, effective: Int, override: Nullable<Int>, source: ContextWindowPolicySource, warning: String? = nil) {
+    self.model = model
+    self.minimum = minimum
+    self.maximum = maximum
+    self.`default` = `default`
+    self.effective = effective
+    self.override = override
+    self.source = source
+    self.warning = warning
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ContextWindowPolicy {
+    let o = try wObj(v, p)
+    let f_model: ModelRef = wAbsent(o.value("model")) ? try ModelRef.decode(.object(WireObject([])), p + ".model") : try ModelRef.decode(o.value("model")!, p + ".model")
+    let f_minimum: Int = wAbsent(o.value("minimum")) ? 0 : try wInt(o.value("minimum")!, p + ".minimum", nat: false)
+    let f_maximum: Int = wAbsent(o.value("maximum")) ? 0 : try wInt(o.value("maximum")!, p + ".maximum", nat: false)
+    let f_default: Int = wAbsent(o.value("default")) ? 0 : try wInt(o.value("default")!, p + ".default", nat: false)
+    let f_effective: Int = wAbsent(o.value("effective")) ? 0 : try wInt(o.value("effective")!, p + ".effective", nat: false)
+    let f_override: Nullable<Int> = o.value("override") == nil ? .null : try wNullable(o.value("override")!) { x in try wInt(x, p + ".override", nat: false) }
+    let f_source: ContextWindowPolicySource = wAbsent(o.value("source")) ? try wMissing(p + ".source") : try ContextWindowPolicySource.decode(o.value("source")!, p + ".source")
+    let f_warning: String? = wAbsent(o.value("warning")) ? nil : try wStr(o.value("warning")!, p + ".warning")
+    return ContextWindowPolicy(model: f_model, minimum: f_minimum, maximum: f_maximum, default: f_default, effective: f_effective, override: f_override, source: f_source, warning: f_warning)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"model\":" + self.model.encode()
+    s += ",\"minimum\":" + String(self.minimum)
+    s += ",\"maximum\":" + String(self.maximum)
+    s += ",\"default\":" + String(self.`default`)
+    s += ",\"effective\":" + String(self.effective)
+    s += ",\"override\":" + self.override.encode { String($0) }
+    s += ",\"source\":" + self.source.encode()
+    s += (self.warning == nil ? "" : ",\"warning\":" + wEscape(self.warning!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum CompactionConfigurationThinkingLevel: String, CaseIterable, Hashable, Sendable {
+  case inherit = "inherit"
+  case off = "off"
+  case minimal = "minimal"
+  case low = "low"
+  case medium = "medium"
+  case high = "high"
+  case xhigh = "xhigh"
+  case max = "max"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> CompactionConfigurationThinkingLevel {
+    switch v {
+    case .string("inherit"): return .inherit
+    case .string("off"): return .off
+    case .string("minimal"): return .minimal
+    case .string("low"): return .low
+    case .string("medium"): return .medium
+    case .string("high"): return .high
+    case .string("xhigh"): return .xhigh
+    case .string("max"): return .max
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .inherit: return "\"inherit\""
+    case .off: return "\"off\""
+    case .minimal: return "\"minimal\""
+    case .low: return "\"low\""
+    case .medium: return "\"medium\""
+    case .high: return "\"high\""
+    case .xhigh: return "\"xhigh\""
+    case .max: return "\"max\""
+    }
+  }
+}
+package enum CompactionConfigurationSourceEnabled: String, CaseIterable, Hashable, Sendable {
+  case global = "global"
+  case project = "project"
+  case session = "session"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> CompactionConfigurationSourceEnabled {
+    switch v {
+    case .string("global"): return .global
+    case .string("project"): return .project
+    case .string("session"): return .session
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .global: return "\"global\""
+    case .project: return "\"project\""
+    case .session: return "\"session\""
+    }
+  }
+}
+package struct CompactionConfigurationSource: Hashable, Sendable {
+  package var enabled: CompactionConfigurationSourceEnabled
+  package var instructions: CompactionConfigurationSourceEnabled
+  package var keepRecentTokens: CompactionConfigurationSourceEnabled
+  package var reserveTokens: CompactionConfigurationSourceEnabled
+  package var thinkingLevel: CompactionConfigurationSourceEnabled
+  package init(enabled: CompactionConfigurationSourceEnabled, instructions: CompactionConfigurationSourceEnabled, keepRecentTokens: CompactionConfigurationSourceEnabled, reserveTokens: CompactionConfigurationSourceEnabled, thinkingLevel: CompactionConfigurationSourceEnabled) {
+    self.enabled = enabled
+    self.instructions = instructions
+    self.keepRecentTokens = keepRecentTokens
+    self.reserveTokens = reserveTokens
+    self.thinkingLevel = thinkingLevel
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> CompactionConfigurationSource {
+    let o = try wObj(v, p)
+    let f_enabled: CompactionConfigurationSourceEnabled = wAbsent(o.value("enabled")) ? try wMissing(p + ".enabled") : try CompactionConfigurationSourceEnabled.decode(o.value("enabled")!, p + ".enabled")
+    let f_instructions: CompactionConfigurationSourceEnabled = wAbsent(o.value("instructions")) ? try wMissing(p + ".instructions") : try CompactionConfigurationSourceEnabled.decode(o.value("instructions")!, p + ".instructions")
+    let f_keepRecentTokens: CompactionConfigurationSourceEnabled = wAbsent(o.value("keepRecentTokens")) ? try wMissing(p + ".keepRecentTokens") : try CompactionConfigurationSourceEnabled.decode(o.value("keepRecentTokens")!, p + ".keepRecentTokens")
+    let f_reserveTokens: CompactionConfigurationSourceEnabled = wAbsent(o.value("reserveTokens")) ? try wMissing(p + ".reserveTokens") : try CompactionConfigurationSourceEnabled.decode(o.value("reserveTokens")!, p + ".reserveTokens")
+    let f_thinkingLevel: CompactionConfigurationSourceEnabled = wAbsent(o.value("thinkingLevel")) ? try wMissing(p + ".thinkingLevel") : try CompactionConfigurationSourceEnabled.decode(o.value("thinkingLevel")!, p + ".thinkingLevel")
+    return CompactionConfigurationSource(enabled: f_enabled, instructions: f_instructions, keepRecentTokens: f_keepRecentTokens, reserveTokens: f_reserveTokens, thinkingLevel: f_thinkingLevel)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"enabled\":" + self.enabled.encode()
+    s += ",\"instructions\":" + self.instructions.encode()
+    s += ",\"keepRecentTokens\":" + self.keepRecentTokens.encode()
+    s += ",\"reserveTokens\":" + self.reserveTokens.encode()
+    s += ",\"thinkingLevel\":" + self.thinkingLevel.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum ResolvedCompactionConfigurationRequestedThinkingLevel: String, CaseIterable, Hashable, Sendable {
+  case off = "off"
+  case minimal = "minimal"
+  case low = "low"
+  case medium = "medium"
+  case high = "high"
+  case xhigh = "xhigh"
+  case max = "max"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ResolvedCompactionConfigurationRequestedThinkingLevel {
+    switch v {
+    case .string("off"): return .off
+    case .string("minimal"): return .minimal
+    case .string("low"): return .low
+    case .string("medium"): return .medium
+    case .string("high"): return .high
+    case .string("xhigh"): return .xhigh
+    case .string("max"): return .max
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .off: return "\"off\""
+    case .minimal: return "\"minimal\""
+    case .low: return "\"low\""
+    case .medium: return "\"medium\""
+    case .high: return "\"high\""
+    case .xhigh: return "\"xhigh\""
+    case .max: return "\"max\""
+    }
+  }
+}
+package struct ResolvedCompactionConfiguration: Hashable, Sendable {
+  package var enabled: Bool
+  package var reserveTokens: Int
+  package var keepRecentTokens: Int
+  package var thinkingLevel: CompactionConfigurationThinkingLevel
+  package var instructions: String
+  package var source: CompactionConfigurationSource
+  package var model: ModelRef?
+  package var requestedThinkingLevel: ResolvedCompactionConfigurationRequestedThinkingLevel
+  package var effectiveThinkingLevel: Nullable<ResolvedCompactionConfigurationRequestedThinkingLevel>
+  package init(enabled: Bool, reserveTokens: Int, keepRecentTokens: Int, thinkingLevel: CompactionConfigurationThinkingLevel, instructions: String, source: CompactionConfigurationSource, model: ModelRef? = nil, requestedThinkingLevel: ResolvedCompactionConfigurationRequestedThinkingLevel, effectiveThinkingLevel: Nullable<ResolvedCompactionConfigurationRequestedThinkingLevel>) {
+    self.enabled = enabled
+    self.reserveTokens = reserveTokens
+    self.keepRecentTokens = keepRecentTokens
+    self.thinkingLevel = thinkingLevel
+    self.instructions = instructions
+    self.source = source
+    self.model = model
+    self.requestedThinkingLevel = requestedThinkingLevel
+    self.effectiveThinkingLevel = effectiveThinkingLevel
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ResolvedCompactionConfiguration {
+    let o = try wObj(v, p)
+    let f_enabled: Bool = wAbsent(o.value("enabled")) ? false : try wBool(o.value("enabled")!, p + ".enabled")
+    let f_reserveTokens: Int = wAbsent(o.value("reserveTokens")) ? 0 : try wInt(o.value("reserveTokens")!, p + ".reserveTokens", nat: false)
+    let f_keepRecentTokens: Int = wAbsent(o.value("keepRecentTokens")) ? 0 : try wInt(o.value("keepRecentTokens")!, p + ".keepRecentTokens", nat: false)
+    let f_thinkingLevel: CompactionConfigurationThinkingLevel = wAbsent(o.value("thinkingLevel")) ? try wMissing(p + ".thinkingLevel") : try CompactionConfigurationThinkingLevel.decode(o.value("thinkingLevel")!, p + ".thinkingLevel")
+    let f_instructions: String = wAbsent(o.value("instructions")) ? "" : try wStr(o.value("instructions")!, p + ".instructions")
+    let f_source: CompactionConfigurationSource = wAbsent(o.value("source")) ? try wMissing(p + ".source") : try CompactionConfigurationSource.decode(o.value("source")!, p + ".source")
+    let f_model: ModelRef? = wAbsent(o.value("model")) ? nil : try ModelRef.decode(o.value("model")!, p + ".model")
+    let f_requestedThinkingLevel: ResolvedCompactionConfigurationRequestedThinkingLevel = wAbsent(o.value("requestedThinkingLevel")) ? try wMissing(p + ".requestedThinkingLevel") : try ResolvedCompactionConfigurationRequestedThinkingLevel.decode(o.value("requestedThinkingLevel")!, p + ".requestedThinkingLevel")
+    let f_effectiveThinkingLevel: Nullable<ResolvedCompactionConfigurationRequestedThinkingLevel> = o.value("effectiveThinkingLevel") == nil ? .null : try wNullable(o.value("effectiveThinkingLevel")!) { x in try ResolvedCompactionConfigurationRequestedThinkingLevel.decode(x, p + ".effectiveThinkingLevel") }
+    return ResolvedCompactionConfiguration(enabled: f_enabled, reserveTokens: f_reserveTokens, keepRecentTokens: f_keepRecentTokens, thinkingLevel: f_thinkingLevel, instructions: f_instructions, source: f_source, model: f_model, requestedThinkingLevel: f_requestedThinkingLevel, effectiveThinkingLevel: f_effectiveThinkingLevel)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"enabled\":" + (self.enabled ? "true" : "false")
+    s += ",\"reserveTokens\":" + String(self.reserveTokens)
+    s += ",\"keepRecentTokens\":" + String(self.keepRecentTokens)
+    s += ",\"thinkingLevel\":" + self.thinkingLevel.encode()
+    s += ",\"instructions\":" + wEscape(self.instructions)
+    s += ",\"source\":" + self.source.encode()
+    s += (self.model == nil ? "" : ",\"model\":" + self.model!.encode())
+    s += ",\"requestedThinkingLevel\":" + self.requestedThinkingLevel.encode()
+    s += ",\"effectiveThinkingLevel\":" + self.effectiveThinkingLevel.encode { $0.encode() }
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct CompactionPolicyProjectionCurrentBudgets: Hashable, Sendable {
+  package var enabled: Bool
+  package var reserveTokens: Int
+  package var keepRecentTokens: Int
+  package init(enabled: Bool, reserveTokens: Int, keepRecentTokens: Int) {
+    self.enabled = enabled
+    self.reserveTokens = reserveTokens
+    self.keepRecentTokens = keepRecentTokens
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> CompactionPolicyProjectionCurrentBudgets {
+    let o = try wObj(v, p)
+    let f_enabled: Bool = wAbsent(o.value("enabled")) ? false : try wBool(o.value("enabled")!, p + ".enabled")
+    let f_reserveTokens: Int = wAbsent(o.value("reserveTokens")) ? 0 : try wInt(o.value("reserveTokens")!, p + ".reserveTokens", nat: false)
+    let f_keepRecentTokens: Int = wAbsent(o.value("keepRecentTokens")) ? 0 : try wInt(o.value("keepRecentTokens")!, p + ".keepRecentTokens", nat: false)
+    return CompactionPolicyProjectionCurrentBudgets(enabled: f_enabled, reserveTokens: f_reserveTokens, keepRecentTokens: f_keepRecentTokens)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"enabled\":" + (self.enabled ? "true" : "false")
+    s += ",\"reserveTokens\":" + String(self.reserveTokens)
+    s += ",\"keepRecentTokens\":" + String(self.keepRecentTokens)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum CompactionPolicyProjectionActiveReason: String, CaseIterable, Hashable, Sendable {
+  case manual = "manual"
+  case threshold = "threshold"
+  case overflow = "overflow"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> CompactionPolicyProjectionActiveReason {
+    switch v {
+    case .string("manual"): return .manual
+    case .string("threshold"): return .threshold
+    case .string("overflow"): return .overflow
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .manual: return "\"manual\""
+    case .threshold: return "\"threshold\""
+    case .overflow: return "\"overflow\""
+    }
+  }
+}
+package struct CompactionPolicyProjectionActive: Hashable, Sendable {
+  package var enabled: Bool
+  package var reserveTokens: Int
+  package var keepRecentTokens: Int
+  package var thinkingLevel: CompactionConfigurationThinkingLevel
+  package var instructions: String
+  package var source: CompactionConfigurationSource
+  package var model: ModelRef?
+  package var requestedThinkingLevel: ResolvedCompactionConfigurationRequestedThinkingLevel
+  package var effectiveThinkingLevel: Nullable<ResolvedCompactionConfigurationRequestedThinkingLevel>
+  package var reason: CompactionPolicyProjectionActiveReason
+  package init(enabled: Bool, reserveTokens: Int, keepRecentTokens: Int, thinkingLevel: CompactionConfigurationThinkingLevel, instructions: String, source: CompactionConfigurationSource, model: ModelRef? = nil, requestedThinkingLevel: ResolvedCompactionConfigurationRequestedThinkingLevel, effectiveThinkingLevel: Nullable<ResolvedCompactionConfigurationRequestedThinkingLevel>, reason: CompactionPolicyProjectionActiveReason) {
+    self.enabled = enabled
+    self.reserveTokens = reserveTokens
+    self.keepRecentTokens = keepRecentTokens
+    self.thinkingLevel = thinkingLevel
+    self.instructions = instructions
+    self.source = source
+    self.model = model
+    self.requestedThinkingLevel = requestedThinkingLevel
+    self.effectiveThinkingLevel = effectiveThinkingLevel
+    self.reason = reason
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> CompactionPolicyProjectionActive {
+    let o = try wObj(v, p)
+    let f_enabled: Bool = wAbsent(o.value("enabled")) ? false : try wBool(o.value("enabled")!, p + ".enabled")
+    let f_reserveTokens: Int = wAbsent(o.value("reserveTokens")) ? 0 : try wInt(o.value("reserveTokens")!, p + ".reserveTokens", nat: false)
+    let f_keepRecentTokens: Int = wAbsent(o.value("keepRecentTokens")) ? 0 : try wInt(o.value("keepRecentTokens")!, p + ".keepRecentTokens", nat: false)
+    let f_thinkingLevel: CompactionConfigurationThinkingLevel = wAbsent(o.value("thinkingLevel")) ? try wMissing(p + ".thinkingLevel") : try CompactionConfigurationThinkingLevel.decode(o.value("thinkingLevel")!, p + ".thinkingLevel")
+    let f_instructions: String = wAbsent(o.value("instructions")) ? "" : try wStr(o.value("instructions")!, p + ".instructions")
+    let f_source: CompactionConfigurationSource = wAbsent(o.value("source")) ? try wMissing(p + ".source") : try CompactionConfigurationSource.decode(o.value("source")!, p + ".source")
+    let f_model: ModelRef? = wAbsent(o.value("model")) ? nil : try ModelRef.decode(o.value("model")!, p + ".model")
+    let f_requestedThinkingLevel: ResolvedCompactionConfigurationRequestedThinkingLevel = wAbsent(o.value("requestedThinkingLevel")) ? try wMissing(p + ".requestedThinkingLevel") : try ResolvedCompactionConfigurationRequestedThinkingLevel.decode(o.value("requestedThinkingLevel")!, p + ".requestedThinkingLevel")
+    let f_effectiveThinkingLevel: Nullable<ResolvedCompactionConfigurationRequestedThinkingLevel> = o.value("effectiveThinkingLevel") == nil ? .null : try wNullable(o.value("effectiveThinkingLevel")!) { x in try ResolvedCompactionConfigurationRequestedThinkingLevel.decode(x, p + ".effectiveThinkingLevel") }
+    let f_reason: CompactionPolicyProjectionActiveReason = wAbsent(o.value("reason")) ? try wMissing(p + ".reason") : try CompactionPolicyProjectionActiveReason.decode(o.value("reason")!, p + ".reason")
+    return CompactionPolicyProjectionActive(enabled: f_enabled, reserveTokens: f_reserveTokens, keepRecentTokens: f_keepRecentTokens, thinkingLevel: f_thinkingLevel, instructions: f_instructions, source: f_source, model: f_model, requestedThinkingLevel: f_requestedThinkingLevel, effectiveThinkingLevel: f_effectiveThinkingLevel, reason: f_reason)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"enabled\":" + (self.enabled ? "true" : "false")
+    s += ",\"reserveTokens\":" + String(self.reserveTokens)
+    s += ",\"keepRecentTokens\":" + String(self.keepRecentTokens)
+    s += ",\"thinkingLevel\":" + self.thinkingLevel.encode()
+    s += ",\"instructions\":" + wEscape(self.instructions)
+    s += ",\"source\":" + self.source.encode()
+    s += (self.model == nil ? "" : ",\"model\":" + self.model!.encode())
+    s += ",\"requestedThinkingLevel\":" + self.requestedThinkingLevel.encode()
+    s += ",\"effectiveThinkingLevel\":" + self.effectiveThinkingLevel.encode { $0.encode() }
+    s += ",\"reason\":" + self.reason.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct CompactionPolicyProjection: Hashable, Sendable {
+  package var next: ResolvedCompactionConfiguration
+  package var currentBudgets: CompactionPolicyProjectionCurrentBudgets
+  package var active: CompactionPolicyProjectionActive?
+  package var extensionMayOverride: Bool
+  package var warning: String?
+  package init(next: ResolvedCompactionConfiguration, currentBudgets: CompactionPolicyProjectionCurrentBudgets, active: CompactionPolicyProjectionActive? = nil, extensionMayOverride: Bool, warning: String? = nil) {
+    self.next = next
+    self.currentBudgets = currentBudgets
+    self.active = active
+    self.extensionMayOverride = extensionMayOverride
+    self.warning = warning
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> CompactionPolicyProjection {
+    let o = try wObj(v, p)
+    let f_next: ResolvedCompactionConfiguration = wAbsent(o.value("next")) ? try wMissing(p + ".next") : try ResolvedCompactionConfiguration.decode(o.value("next")!, p + ".next")
+    let f_currentBudgets: CompactionPolicyProjectionCurrentBudgets = wAbsent(o.value("currentBudgets")) ? try CompactionPolicyProjectionCurrentBudgets.decode(.object(WireObject([])), p + ".currentBudgets") : try CompactionPolicyProjectionCurrentBudgets.decode(o.value("currentBudgets")!, p + ".currentBudgets")
+    let f_active: CompactionPolicyProjectionActive? = wAbsent(o.value("active")) ? nil : try CompactionPolicyProjectionActive.decode(o.value("active")!, p + ".active")
+    let f_extensionMayOverride: Bool = wAbsent(o.value("extensionMayOverride")) ? false : try wBool(o.value("extensionMayOverride")!, p + ".extensionMayOverride")
+    let f_warning: String? = wAbsent(o.value("warning")) ? nil : try wStr(o.value("warning")!, p + ".warning")
+    return CompactionPolicyProjection(next: f_next, currentBudgets: f_currentBudgets, active: f_active, extensionMayOverride: f_extensionMayOverride, warning: f_warning)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"next\":" + self.next.encode()
+    s += ",\"currentBudgets\":" + self.currentBudgets.encode()
+    s += (self.active == nil ? "" : ",\"active\":" + self.active!.encode())
+    s += ",\"extensionMayOverride\":" + (self.extensionMayOverride ? "true" : "false")
+    s += (self.warning == nil ? "" : ",\"warning\":" + wEscape(self.warning!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum SessionConfigurationBlocker: String, CaseIterable, Hashable, Sendable {
+  case running = "running"
+  case queued = "queued"
+  case settling = "settling"
+  case mutation = "mutation"
+  case interaction = "interaction"
+  case unavailable = "unavailable"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionConfigurationBlocker {
+    switch v {
+    case .string("running"): return .running
+    case .string("queued"): return .queued
+    case .string("settling"): return .settling
+    case .string("mutation"): return .mutation
+    case .string("interaction"): return .interaction
+    case .string("unavailable"): return .unavailable
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .running: return "\"running\""
+    case .queued: return "\"queued\""
+    case .settling: return "\"settling\""
+    case .mutation: return "\"mutation\""
+    case .interaction: return "\"interaction\""
+    case .unavailable: return "\"unavailable\""
+    }
+  }
+}
+package struct SessionSnapshotContextUsage: Hashable, Sendable {
+  package var tokens: Nullable<Int>
+  package var contextWindow: Int
+  package var percent: Nullable<Double>
+  package init(tokens: Nullable<Int>, contextWindow: Int, percent: Nullable<Double>) {
+    self.tokens = tokens
+    self.contextWindow = contextWindow
+    self.percent = percent
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionSnapshotContextUsage {
+    let o = try wObj(v, p)
+    let f_tokens: Nullable<Int> = o.value("tokens") == nil ? .null : try wNullable(o.value("tokens")!) { x in try wInt(x, p + ".tokens", nat: false) }
+    let f_contextWindow: Int = wAbsent(o.value("contextWindow")) ? 0 : try wInt(o.value("contextWindow")!, p + ".contextWindow", nat: false)
+    let f_percent: Nullable<Double> = o.value("percent") == nil ? .null : try wNullable(o.value("percent")!) { x in try wNum(x, p + ".percent") }
+    return SessionSnapshotContextUsage(tokens: f_tokens, contextWindow: f_contextWindow, percent: f_percent)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"tokens\":" + self.tokens.encode { String($0) }
+    s += ",\"contextWindow\":" + String(self.contextWindow)
+    s += ",\"percent\":" + self.percent.encode { wFormat($0) }
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct SessionSnapshotDiagnosticsItem: Hashable, Sendable {
+  package var type: String
+  package var message: String
+  package init(type: String, message: String) {
+    self.type = type
+    self.message = message
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionSnapshotDiagnosticsItem {
+    let o = try wObj(v, p)
+    let f_type: String = wAbsent(o.value("type")) ? "" : try wStr(o.value("type")!, p + ".type")
+    let f_message: String = wAbsent(o.value("message")) ? "" : try wStr(o.value("message")!, p + ".message")
+    return SessionSnapshotDiagnosticsItem(type: f_type, message: f_message)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"type\":" + wEscape(self.type)
+    s += ",\"message\":" + wEscape(self.message)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct SessionSnapshot: Hashable, Sendable {
+  package var sessionId: String
+  package var runtimeGeneration: String
+  package var revision: Int
+  package var eventSequence: Int
+  package var phase: SessionPhase
+  package var acceptsQueuedPrompts: Bool
+  package var configurationBlocker: Nullable<SessionConfigurationBlocker>
+  package var forkBoundary: TranscriptForkBoundary?
+  package var name: String?
+  package var cwd: String
+  package var parentSessionId: String?
+  package var model: ModelRef?
+  package var thinkingLevel: String
+  package var availableThinkingLevels: [String]
+  package var contextUsage: SessionSnapshotContextUsage?
+  package var contextWindowPolicy: ContextWindowPolicy?
+  package var compactionPolicy: CompactionPolicyProjection?
+  package var stats: SessionStats
+  package var queueRevision: Int
+  package var queuedItems: [QueuedMessageState]
+  package var pendingPrompt: PendingPromptState?
+  package var compactionQueued: Bool?
+  package var automaticCompactionEnabled: Bool
+  package var transcript: [TranscriptItem]
+  package var transcriptStart: Int
+  package var transcriptTotal: Int
+  package var streaming: TranscriptItem?
+  package var leafEntryId: String?
+  package var operation: SessionOperationState?
+  package var retry: RetryState?
+  package var activeToolSegmentId: String?
+  package var toolExecutions: [ToolExecutionState]
+  package var extensionActivities: [ExtensionRunActivity]?
+  package var extensionActivityOmissions: SessionProcessOverviewOmissions?
+  package var liveActivityRevision: Int
+  package var extensionActivityAsOf: String
+  package var processActivities: [SessionProcessActivity]?
+  package var processOverview: SessionProcessOverview?
+  package var extensionPresentation: ExtensionPresentationState
+  package var diagnostics: [SessionSnapshotDiagnosticsItem]
+  package var archivedAt: String?
+  package init(sessionId: String, runtimeGeneration: String, revision: Int, eventSequence: Int, phase: SessionPhase, acceptsQueuedPrompts: Bool, configurationBlocker: Nullable<SessionConfigurationBlocker>, forkBoundary: TranscriptForkBoundary? = nil, name: String? = nil, cwd: String, parentSessionId: String? = nil, model: ModelRef? = nil, thinkingLevel: String, availableThinkingLevels: [String], contextUsage: SessionSnapshotContextUsage? = nil, contextWindowPolicy: ContextWindowPolicy? = nil, compactionPolicy: CompactionPolicyProjection? = nil, stats: SessionStats, queueRevision: Int, queuedItems: [QueuedMessageState], pendingPrompt: PendingPromptState? = nil, compactionQueued: Bool? = nil, automaticCompactionEnabled: Bool, transcript: [TranscriptItem], transcriptStart: Int, transcriptTotal: Int, streaming: TranscriptItem? = nil, leafEntryId: String? = nil, operation: SessionOperationState? = nil, retry: RetryState? = nil, activeToolSegmentId: String? = nil, toolExecutions: [ToolExecutionState], extensionActivities: [ExtensionRunActivity]? = nil, extensionActivityOmissions: SessionProcessOverviewOmissions? = nil, liveActivityRevision: Int, extensionActivityAsOf: String, processActivities: [SessionProcessActivity]? = nil, processOverview: SessionProcessOverview? = nil, extensionPresentation: ExtensionPresentationState, diagnostics: [SessionSnapshotDiagnosticsItem], archivedAt: String? = nil) {
+    self.sessionId = sessionId
+    self.runtimeGeneration = runtimeGeneration
+    self.revision = revision
+    self.eventSequence = eventSequence
+    self.phase = phase
+    self.acceptsQueuedPrompts = acceptsQueuedPrompts
+    self.configurationBlocker = configurationBlocker
+    self.forkBoundary = forkBoundary
+    self.name = name
+    self.cwd = cwd
+    self.parentSessionId = parentSessionId
+    self.model = model
+    self.thinkingLevel = thinkingLevel
+    self.availableThinkingLevels = availableThinkingLevels
+    self.contextUsage = contextUsage
+    self.contextWindowPolicy = contextWindowPolicy
+    self.compactionPolicy = compactionPolicy
+    self.stats = stats
+    self.queueRevision = queueRevision
+    self.queuedItems = queuedItems
+    self.pendingPrompt = pendingPrompt
+    self.compactionQueued = compactionQueued
+    self.automaticCompactionEnabled = automaticCompactionEnabled
+    self.transcript = transcript
+    self.transcriptStart = transcriptStart
+    self.transcriptTotal = transcriptTotal
+    self.streaming = streaming
+    self.leafEntryId = leafEntryId
+    self.operation = operation
+    self.retry = retry
+    self.activeToolSegmentId = activeToolSegmentId
+    self.toolExecutions = toolExecutions
+    self.extensionActivities = extensionActivities
+    self.extensionActivityOmissions = extensionActivityOmissions
+    self.liveActivityRevision = liveActivityRevision
+    self.extensionActivityAsOf = extensionActivityAsOf
+    self.processActivities = processActivities
+    self.processOverview = processOverview
+    self.extensionPresentation = extensionPresentation
+    self.diagnostics = diagnostics
+    self.archivedAt = archivedAt
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionSnapshot {
+    let o = try wObj(v, p)
+    let f_sessionId: String = wAbsent(o.value("sessionId")) ? "" : try wStr(o.value("sessionId")!, p + ".sessionId")
+    let f_runtimeGeneration: String = wAbsent(o.value("runtimeGeneration")) ? "" : try wStr(o.value("runtimeGeneration")!, p + ".runtimeGeneration")
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
+    let f_eventSequence: Int = wAbsent(o.value("eventSequence")) ? 0 : try wInt(o.value("eventSequence")!, p + ".eventSequence", nat: false)
+    let f_phase: SessionPhase = wAbsent(o.value("phase")) ? try wMissing(p + ".phase") : try SessionPhase.decode(o.value("phase")!, p + ".phase")
+    let f_acceptsQueuedPrompts: Bool = wAbsent(o.value("acceptsQueuedPrompts")) ? false : try wBool(o.value("acceptsQueuedPrompts")!, p + ".acceptsQueuedPrompts")
+    let f_configurationBlocker: Nullable<SessionConfigurationBlocker> = o.value("configurationBlocker") == nil ? .null : try wNullable(o.value("configurationBlocker")!) { x in try SessionConfigurationBlocker.decode(x, p + ".configurationBlocker") }
+    let f_forkBoundary: TranscriptForkBoundary? = wAbsent(o.value("forkBoundary")) ? nil : try TranscriptForkBoundary.decode(o.value("forkBoundary")!, p + ".forkBoundary")
+    let f_name: String? = wAbsent(o.value("name")) ? nil : try wStr(o.value("name")!, p + ".name")
+    let f_cwd: String = wAbsent(o.value("cwd")) ? "" : try wStr(o.value("cwd")!, p + ".cwd")
+    let f_parentSessionId: String? = wAbsent(o.value("parentSessionId")) ? nil : try wStr(o.value("parentSessionId")!, p + ".parentSessionId")
+    let f_model: ModelRef? = wAbsent(o.value("model")) ? nil : try ModelRef.decode(o.value("model")!, p + ".model")
+    let f_thinkingLevel: String = wAbsent(o.value("thinkingLevel")) ? "" : try wStr(o.value("thinkingLevel")!, p + ".thinkingLevel")
+    let f_availableThinkingLevels: [String] = wAbsent(o.value("availableThinkingLevels")) ? [] : try wSeq(o.value("availableThinkingLevels")!, p + ".availableThinkingLevels") { x, q in try wStr(x, q) }
+    let f_contextUsage: SessionSnapshotContextUsage? = wAbsent(o.value("contextUsage")) ? nil : try SessionSnapshotContextUsage.decode(o.value("contextUsage")!, p + ".contextUsage")
+    let f_contextWindowPolicy: ContextWindowPolicy? = wAbsent(o.value("contextWindowPolicy")) ? nil : try ContextWindowPolicy.decode(o.value("contextWindowPolicy")!, p + ".contextWindowPolicy")
+    let f_compactionPolicy: CompactionPolicyProjection? = wAbsent(o.value("compactionPolicy")) ? nil : try CompactionPolicyProjection.decode(o.value("compactionPolicy")!, p + ".compactionPolicy")
+    let f_stats: SessionStats = wAbsent(o.value("stats")) ? try SessionStats.decode(.object(WireObject([])), p + ".stats") : try SessionStats.decode(o.value("stats")!, p + ".stats")
+    let f_queueRevision: Int = wAbsent(o.value("queueRevision")) ? 0 : try wInt(o.value("queueRevision")!, p + ".queueRevision", nat: false)
+    let f_queuedItems: [QueuedMessageState] = wAbsent(o.value("queuedItems")) ? [] : try wSeq(o.value("queuedItems")!, p + ".queuedItems") { x, q in try QueuedMessageState.decode(x, q) }
+    let f_pendingPrompt: PendingPromptState? = wAbsent(o.value("pendingPrompt")) ? nil : try PendingPromptState.decode(o.value("pendingPrompt")!, p + ".pendingPrompt")
+    let f_compactionQueued: Bool? = wAbsent(o.value("compactionQueued")) ? nil : try wBool(o.value("compactionQueued")!, p + ".compactionQueued")
+    let f_automaticCompactionEnabled: Bool = wAbsent(o.value("automaticCompactionEnabled")) ? false : try wBool(o.value("automaticCompactionEnabled")!, p + ".automaticCompactionEnabled")
+    let f_transcript: [TranscriptItem] = wAbsent(o.value("transcript")) ? [] : try wSeq(o.value("transcript")!, p + ".transcript") { x, q in try TranscriptItem.decode(x, q) }
+    let f_transcriptStart: Int = wAbsent(o.value("transcriptStart")) ? 0 : try wInt(o.value("transcriptStart")!, p + ".transcriptStart", nat: false)
+    let f_transcriptTotal: Int = wAbsent(o.value("transcriptTotal")) ? 0 : try wInt(o.value("transcriptTotal")!, p + ".transcriptTotal", nat: false)
+    let f_streaming: TranscriptItem? = wAbsent(o.value("streaming")) ? nil : try TranscriptItem.decode(o.value("streaming")!, p + ".streaming")
+    let f_leafEntryId: String? = wAbsent(o.value("leafEntryId")) ? nil : try wStr(o.value("leafEntryId")!, p + ".leafEntryId")
+    let f_operation: SessionOperationState? = wAbsent(o.value("operation")) ? nil : try SessionOperationState.decode(o.value("operation")!, p + ".operation")
+    let f_retry: RetryState? = wAbsent(o.value("retry")) ? nil : try RetryState.decode(o.value("retry")!, p + ".retry")
+    let f_activeToolSegmentId: String? = wAbsent(o.value("activeToolSegmentId")) ? nil : try wStr(o.value("activeToolSegmentId")!, p + ".activeToolSegmentId")
+    let f_toolExecutions: [ToolExecutionState] = wAbsent(o.value("toolExecutions")) ? [] : try wSeq(o.value("toolExecutions")!, p + ".toolExecutions") { x, q in try ToolExecutionState.decode(x, q) }
+    let f_extensionActivities: [ExtensionRunActivity]? = wAbsent(o.value("extensionActivities")) ? nil : try wSeq(o.value("extensionActivities")!, p + ".extensionActivities") { x, q in try ExtensionRunActivity.decode(x, q) }
+    let f_extensionActivityOmissions: SessionProcessOverviewOmissions? = wAbsent(o.value("extensionActivityOmissions")) ? nil : try SessionProcessOverviewOmissions.decode(o.value("extensionActivityOmissions")!, p + ".extensionActivityOmissions")
+    let f_liveActivityRevision: Int = wAbsent(o.value("liveActivityRevision")) ? 0 : try wInt(o.value("liveActivityRevision")!, p + ".liveActivityRevision", nat: false)
+    let f_extensionActivityAsOf: String = wAbsent(o.value("extensionActivityAsOf")) ? "" : try wStr(o.value("extensionActivityAsOf")!, p + ".extensionActivityAsOf")
+    let f_processActivities: [SessionProcessActivity]? = wAbsent(o.value("processActivities")) ? nil : try wSeq(o.value("processActivities")!, p + ".processActivities") { x, q in try SessionProcessActivity.decode(x, q) }
+    let f_processOverview: SessionProcessOverview? = wAbsent(o.value("processOverview")) ? nil : try SessionProcessOverview.decode(o.value("processOverview")!, p + ".processOverview")
+    let f_extensionPresentation: ExtensionPresentationState = wAbsent(o.value("extensionPresentation")) ? try wMissing(p + ".extensionPresentation") : try ExtensionPresentationState.decode(o.value("extensionPresentation")!, p + ".extensionPresentation")
+    let f_diagnostics: [SessionSnapshotDiagnosticsItem] = wAbsent(o.value("diagnostics")) ? [] : try wSeq(o.value("diagnostics")!, p + ".diagnostics") { x, q in try SessionSnapshotDiagnosticsItem.decode(x, q) }
+    let f_archivedAt: String? = wAbsent(o.value("archivedAt")) ? nil : try wStr(o.value("archivedAt")!, p + ".archivedAt")
+    return SessionSnapshot(sessionId: f_sessionId, runtimeGeneration: f_runtimeGeneration, revision: f_revision, eventSequence: f_eventSequence, phase: f_phase, acceptsQueuedPrompts: f_acceptsQueuedPrompts, configurationBlocker: f_configurationBlocker, forkBoundary: f_forkBoundary, name: f_name, cwd: f_cwd, parentSessionId: f_parentSessionId, model: f_model, thinkingLevel: f_thinkingLevel, availableThinkingLevels: f_availableThinkingLevels, contextUsage: f_contextUsage, contextWindowPolicy: f_contextWindowPolicy, compactionPolicy: f_compactionPolicy, stats: f_stats, queueRevision: f_queueRevision, queuedItems: f_queuedItems, pendingPrompt: f_pendingPrompt, compactionQueued: f_compactionQueued, automaticCompactionEnabled: f_automaticCompactionEnabled, transcript: f_transcript, transcriptStart: f_transcriptStart, transcriptTotal: f_transcriptTotal, streaming: f_streaming, leafEntryId: f_leafEntryId, operation: f_operation, retry: f_retry, activeToolSegmentId: f_activeToolSegmentId, toolExecutions: f_toolExecutions, extensionActivities: f_extensionActivities, extensionActivityOmissions: f_extensionActivityOmissions, liveActivityRevision: f_liveActivityRevision, extensionActivityAsOf: f_extensionActivityAsOf, processActivities: f_processActivities, processOverview: f_processOverview, extensionPresentation: f_extensionPresentation, diagnostics: f_diagnostics, archivedAt: f_archivedAt)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"sessionId\":" + wEscape(self.sessionId)
+    s += ",\"runtimeGeneration\":" + wEscape(self.runtimeGeneration)
+    s += ",\"revision\":" + String(self.revision)
+    s += ",\"eventSequence\":" + String(self.eventSequence)
+    s += ",\"phase\":" + self.phase.encode()
+    s += ",\"acceptsQueuedPrompts\":" + (self.acceptsQueuedPrompts ? "true" : "false")
+    s += ",\"configurationBlocker\":" + self.configurationBlocker.encode { $0.encode() }
+    s += (self.forkBoundary == nil ? "" : ",\"forkBoundary\":" + self.forkBoundary!.encode())
+    s += (self.name == nil ? "" : ",\"name\":" + wEscape(self.name!))
+    s += ",\"cwd\":" + wEscape(self.cwd)
+    s += (self.parentSessionId == nil ? "" : ",\"parentSessionId\":" + wEscape(self.parentSessionId!))
+    s += (self.model == nil ? "" : ",\"model\":" + self.model!.encode())
+    s += ",\"thinkingLevel\":" + wEscape(self.thinkingLevel)
+    s += ",\"availableThinkingLevels\":" + "[" + self.availableThinkingLevels.map { wEscape($0) }.joined(separator: ",") + "]"
+    s += (self.contextUsage == nil ? "" : ",\"contextUsage\":" + self.contextUsage!.encode())
+    s += (self.contextWindowPolicy == nil ? "" : ",\"contextWindowPolicy\":" + self.contextWindowPolicy!.encode())
+    s += (self.compactionPolicy == nil ? "" : ",\"compactionPolicy\":" + self.compactionPolicy!.encode())
+    s += ",\"stats\":" + self.stats.encode()
+    s += ",\"queueRevision\":" + String(self.queueRevision)
+    s += ",\"queuedItems\":" + "[" + self.queuedItems.map { $0.encode() }.joined(separator: ",") + "]"
+    s += (self.pendingPrompt == nil ? "" : ",\"pendingPrompt\":" + self.pendingPrompt!.encode())
+    s += (self.compactionQueued == nil ? "" : ",\"compactionQueued\":" + (self.compactionQueued! ? "true" : "false"))
+    s += ",\"automaticCompactionEnabled\":" + (self.automaticCompactionEnabled ? "true" : "false")
+    s += ",\"transcript\":" + "[" + self.transcript.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"transcriptStart\":" + String(self.transcriptStart)
+    s += ",\"transcriptTotal\":" + String(self.transcriptTotal)
+    s += (self.streaming == nil ? "" : ",\"streaming\":" + self.streaming!.encode())
+    s += (self.leafEntryId == nil ? "" : ",\"leafEntryId\":" + wEscape(self.leafEntryId!))
+    s += (self.operation == nil ? "" : ",\"operation\":" + self.operation!.encode())
+    s += (self.retry == nil ? "" : ",\"retry\":" + self.retry!.encode())
+    s += (self.activeToolSegmentId == nil ? "" : ",\"activeToolSegmentId\":" + wEscape(self.activeToolSegmentId!))
+    s += ",\"toolExecutions\":" + "[" + self.toolExecutions.map { $0.encode() }.joined(separator: ",") + "]"
+    s += (self.extensionActivities == nil ? "" : ",\"extensionActivities\":" + "[" + self.extensionActivities!.map { $0.encode() }.joined(separator: ",") + "]")
+    s += (self.extensionActivityOmissions == nil ? "" : ",\"extensionActivityOmissions\":" + self.extensionActivityOmissions!.encode())
+    s += ",\"liveActivityRevision\":" + String(self.liveActivityRevision)
+    s += ",\"extensionActivityAsOf\":" + wEscape(self.extensionActivityAsOf)
+    s += (self.processActivities == nil ? "" : ",\"processActivities\":" + "[" + self.processActivities!.map { $0.encode() }.joined(separator: ",") + "]")
+    s += (self.processOverview == nil ? "" : ",\"processOverview\":" + self.processOverview!.encode())
+    s += ",\"extensionPresentation\":" + self.extensionPresentation.encode()
+    s += ",\"diagnostics\":" + "[" + self.diagnostics.map { $0.encode() }.joined(separator: ",") + "]"
+    s += (self.archivedAt == nil ? "" : ",\"archivedAt\":" + wEscape(self.archivedAt!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package struct SessionTranscriptDeltaCut: Hashable, Sendable {
   package var baseTranscriptStart: Int
   package var baseLeafEntryId: Nullable<String>
@@ -1741,6 +5647,156 @@ package struct SessionTranscriptDeltaCut: Hashable, Sendable {
     s += ",\"baseTranscriptStart\":" + String(self.baseTranscriptStart)
     s += ",\"baseLeafEntryId\":" + self.baseLeafEntryId.encode { wEscape($0) }
     s += ",\"transcriptStart\":" + String(self.transcriptStart)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct SessionTranscriptDeltaReplacement: Hashable, Sendable {
+  package var index: Int
+  package var item: TranscriptItem
+  package init(index: Int, item: TranscriptItem) {
+    self.index = index
+    self.item = item
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionTranscriptDeltaReplacement {
+    let o = try wObj(v, p)
+    let f_index: Int = wAbsent(o.value("index")) ? 0 : try wInt(o.value("index")!, p + ".index", nat: false)
+    let f_item: TranscriptItem = wAbsent(o.value("item")) ? try wMissing(p + ".item") : try TranscriptItem.decode(o.value("item")!, p + ".item")
+    return SessionTranscriptDeltaReplacement(index: f_index, item: f_item)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"index\":" + String(self.index)
+    s += ",\"item\":" + self.item.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct SessionTranscriptDelta: Hashable, Sendable {
+  package var cut: SessionTranscriptDeltaCut
+  package var replaced: [SessionTranscriptDeltaReplacement]
+  package var snapshot: SessionSnapshot
+  package init(cut: SessionTranscriptDeltaCut, replaced: [SessionTranscriptDeltaReplacement], snapshot: SessionSnapshot) {
+    self.cut = cut
+    self.replaced = replaced
+    self.snapshot = snapshot
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionTranscriptDelta {
+    let o = try wObj(v, p)
+    let f_cut: SessionTranscriptDeltaCut = wAbsent(o.value("cut")) ? try SessionTranscriptDeltaCut.decode(.object(WireObject([])), p + ".cut") : try SessionTranscriptDeltaCut.decode(o.value("cut")!, p + ".cut")
+    let f_replaced: [SessionTranscriptDeltaReplacement] = wAbsent(o.value("replaced")) ? [] : try wSeq(o.value("replaced")!, p + ".replaced") { x, q in try SessionTranscriptDeltaReplacement.decode(x, q) }
+    let f_snapshot: SessionSnapshot = wAbsent(o.value("snapshot")) ? try wMissing(p + ".snapshot") : try SessionSnapshot.decode(o.value("snapshot")!, p + ".snapshot")
+    return SessionTranscriptDelta(cut: f_cut, replaced: f_replaced, snapshot: f_snapshot)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"cut\":" + self.cut.encode()
+    s += ",\"replaced\":" + "[" + self.replaced.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"snapshot\":" + self.snapshot.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum SessionTreeNodeKind: String, CaseIterable, Hashable, Sendable {
+  case message = "message"
+  case bash = "bash"
+  case customMessage = "customMessage"
+  case customEntry = "customEntry"
+  case compaction = "compaction"
+  case branchSummary = "branchSummary"
+  case modelChange = "modelChange"
+  case thinkingChange = "thinkingChange"
+  case label_ = "label"
+  case sessionInfo = "sessionInfo"
+  case contextEdit = "contextEdit"
+  case systemMessage = "systemMessage"
+  case usage = "usage"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionTreeNodeKind {
+    switch v {
+    case .string("message"): return .message
+    case .string("bash"): return .bash
+    case .string("customMessage"): return .customMessage
+    case .string("customEntry"): return .customEntry
+    case .string("compaction"): return .compaction
+    case .string("branchSummary"): return .branchSummary
+    case .string("modelChange"): return .modelChange
+    case .string("thinkingChange"): return .thinkingChange
+    case .string("label"): return .label_
+    case .string("sessionInfo"): return .sessionInfo
+    case .string("contextEdit"): return .contextEdit
+    case .string("systemMessage"): return .systemMessage
+    case .string("usage"): return .usage
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .message: return "\"message\""
+    case .bash: return "\"bash\""
+    case .customMessage: return "\"customMessage\""
+    case .customEntry: return "\"customEntry\""
+    case .compaction: return "\"compaction\""
+    case .branchSummary: return "\"branchSummary\""
+    case .modelChange: return "\"modelChange\""
+    case .thinkingChange: return "\"thinkingChange\""
+    case .label_: return "\"label\""
+    case .sessionInfo: return "\"sessionInfo\""
+    case .contextEdit: return "\"contextEdit\""
+    case .systemMessage: return "\"systemMessage\""
+    case .usage: return "\"usage\""
+    }
+  }
+}
+package struct SessionTreeNode: Hashable, Sendable {
+  package var id: String
+  package var bookmarkTargetId: String?
+  package var parentId: Nullable<String>
+  package var timestamp: String
+  package var kind: SessionTreeNodeKind
+  package var label: String?
+  package var preview: String
+  package var role: TranscriptItemMessageRole?
+  package var depth: Int
+  package var childCount: Int
+  package var isCurrentPath: Bool
+  package init(id: String, bookmarkTargetId: String? = nil, parentId: Nullable<String>, timestamp: String, kind: SessionTreeNodeKind, label: String? = nil, preview: String, role: TranscriptItemMessageRole? = nil, depth: Int, childCount: Int, isCurrentPath: Bool) {
+    self.id = id
+    self.bookmarkTargetId = bookmarkTargetId
+    self.parentId = parentId
+    self.timestamp = timestamp
+    self.kind = kind
+    self.label = label
+    self.preview = preview
+    self.role = role
+    self.depth = depth
+    self.childCount = childCount
+    self.isCurrentPath = isCurrentPath
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionTreeNode {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_bookmarkTargetId: String? = wAbsent(o.value("bookmarkTargetId")) ? nil : try wStr(o.value("bookmarkTargetId")!, p + ".bookmarkTargetId")
+    let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
+    let f_timestamp: String = wAbsent(o.value("timestamp")) ? "" : try wStr(o.value("timestamp")!, p + ".timestamp")
+    let f_kind: SessionTreeNodeKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try SessionTreeNodeKind.decode(o.value("kind")!, p + ".kind")
+    let f_label: String? = wAbsent(o.value("label")) ? nil : try wStr(o.value("label")!, p + ".label")
+    let f_preview: String = wAbsent(o.value("preview")) ? "" : try wStr(o.value("preview")!, p + ".preview")
+    let f_role: TranscriptItemMessageRole? = wAbsent(o.value("role")) ? nil : try TranscriptItemMessageRole.decode(o.value("role")!, p + ".role")
+    let f_depth: Int = wAbsent(o.value("depth")) ? 0 : try wInt(o.value("depth")!, p + ".depth", nat: false)
+    let f_childCount: Int = wAbsent(o.value("childCount")) ? 0 : try wInt(o.value("childCount")!, p + ".childCount", nat: false)
+    let f_isCurrentPath: Bool = wAbsent(o.value("isCurrentPath")) ? false : try wBool(o.value("isCurrentPath")!, p + ".isCurrentPath")
+    return SessionTreeNode(id: f_id, bookmarkTargetId: f_bookmarkTargetId, parentId: f_parentId, timestamp: f_timestamp, kind: f_kind, label: f_label, preview: f_preview, role: f_role, depth: f_depth, childCount: f_childCount, isCurrentPath: f_isCurrentPath)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += (self.bookmarkTargetId == nil ? "" : ",\"bookmarkTargetId\":" + wEscape(self.bookmarkTargetId!))
+    s += ",\"parentId\":" + self.parentId.encode { wEscape($0) }
+    s += ",\"timestamp\":" + wEscape(self.timestamp)
+    s += ",\"kind\":" + self.kind.encode()
+    s += (self.label == nil ? "" : ",\"label\":" + wEscape(self.label!))
+    s += ",\"preview\":" + wEscape(self.preview)
+    s += (self.role == nil ? "" : ",\"role\":" + self.role!.encode())
+    s += ",\"depth\":" + String(self.depth)
+    s += ",\"childCount\":" + String(self.childCount)
+    s += ",\"isCurrentPath\":" + (self.isCurrentPath ? "true" : "false")
     return "{" + String(s.dropFirst()) + "}"
   }
 }
