@@ -23,6 +23,20 @@ and `tools/ownership/*.py`, and runs the command as a worker would:
 5. `--here` reports only the current worktree's residue (untracked, unnamed ignored paths,
    any scratch, worktrees its subagents left) and exits 0 only when it is clean;
    `--here --landing` ignores scratch and subagent trees.
+6. A detached-HEAD worktree belongs to the tool that made it (base
+   checks): it is reported but never pruned, even when merged, clean and idle.
+7. Scratch and evidence in a linked worktree with a live process, local changes or
+   unknown ignored data are another worker's (as is every linked worktree when `lsof` is
+   missing): they are not aged or pruned there; the primary checkout's still are.
+8. Loose files in `.pi/` are agent workflow scratch (Pi's subagent tool writes them there):
+   aged and pruned like `.scratch/`, never reported as residue; tracked `.pi/prompts/`
+   stay untouched.
+9. An ignored directory that holds a named writer's output (`packages/ios-app/build/`,
+   written by `scripts/tron-ios-device`) is split: the writer's paths are known, the
+   rest is residue.
+10. A tracked file that `.gitignore` also matches is reported with its fix.
+11. A merged, idle worktree whose regenerable Gateway payload `bundle-gateway.sh` sealed
+    read-only (`chmod -R a-w`) is still pruned, not silently kept.
 
 The last run's output is kept in `test-results/tidy-cli/` for review.
 """

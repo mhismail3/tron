@@ -372,8 +372,6 @@ describe("Gateway heartbeat pings", () => {
 });
 
 describe("server-pong-backlog", () => {
-  const NO_TAILSCALE_PATH: PeerPathReader = { lookup: async (): Promise<PeerPathLookup> => ({ peerPath: "unknown", peerPathSource: "not-tailscale", peerRelay: "" }) };
-
   const BACKLOG_TOPIC = "test.backlog";
   const BACKLOG_FRAMES = 12;
   const BACKLOG_PAD_BYTES = 256 * 1024;
@@ -383,20 +381,6 @@ describe("server-pong-backlog", () => {
     clients: Map<string, { ready: boolean; socket: WebSocket; outbound: { snapshot(): { queuedFrames: number; writeActive: boolean } } }>;
     send(connection: unknown, value: unknown): boolean;
   };
-
-  const cleanups: Array<() => Promise<void>> = [];
-  afterEach(async () => {
-    await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()));
-  });
-
-  async function unusedPort(): Promise<number> {
-    const probe = createServer();
-    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", resolve));
-    const address = probe.address();
-    if (!address || typeof address === "string") throw new Error("probe did not bind");
-    await new Promise<void>((resolve) => probe.close(() => resolve()));
-    return address.port;
-  }
 
   async function pongAgainstBacklog(): Promise<{ backlogBeforePong: number; pendingAtPing: number }> {
     const root = await mkdtemp(join(tmpdir(), "tron-server-pong-backlog-"));

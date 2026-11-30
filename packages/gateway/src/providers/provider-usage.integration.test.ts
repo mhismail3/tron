@@ -541,7 +541,6 @@ describe("recent-model-usage", () => {
       try {
         await registry.initialize();
         await awaitCatalogCut(registry);
-      await awaitCatalogCut(registry);
         expect(recentModelsOf(registry).entries()).toEqual([]);
       } finally {
         await rm(root, { recursive: true, force: true });

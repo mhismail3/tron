@@ -312,7 +312,6 @@ describe("build-pi-subagents-closure", () => {
 });
 
 describe("check-pi-subagents", () => {
-  const gateway = dirname(dirname(fileURLToPath(import.meta.url)));
   const checker = join(gateway, "scripts/check-pi-subagents.mjs");
   const pinPath = join(gateway, "pi-subagents-pin.json");
 
