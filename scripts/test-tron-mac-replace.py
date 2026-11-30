@@ -29,6 +29,9 @@ Retention only: --retention-only (writes test-results/mac-replace-retention-e2e.
 replacement keeps only its operation and installed build, through real git and read-only payloads).
 Snapshot only: --snapshot-only (writes test-results/mac-replace-snapshot-e2e.json; the staged runner
 clones a fixture home: what the Tron-home registry backs up and every unknown path, nothing else).
+Helpers only: --helpers-only (writes test-results/mac-replace-helpers-e2e.json; bundled fixture installers
+behind a recording administrator dialog: one dialog for every stale helper, absent ones untouched, a dismissed
+dialog leaves them pending without failing, and `mac helpers` / `mac verify` report the result).
 The full command runs every journey.
 """
 import json
@@ -1179,6 +1182,114 @@ def retire_journey():
         print(f'Mac replacement runner retirement E2E: {"passed" if passed else "FAILED"}; {report}', flush=True)
 
 
+HELPER_INSTALLER = """#!/bin/bash
+state="$FIXTURE_HELPERS/$(basename "$(dirname "$0")")"
+case "$1" in
+  check) [ -e "$state" ] || { echo absent; exit 3; }; [ "$(cat "$state")" = new ] && { echo current; exit 0; }; echo stale; exit 1 ;;
+  install) [ "$(id -u)" = "$FIXTURE_ROOT_UID" ] && echo new > "$state" ;;
+  *) exit 64 ;;
+esac
+"""
+
+ADMIN_DIALOG = """#!/bin/bash
+echo "$@" >> "$FIXTURE_HELPERS/dialogs"
+[ -e "$FIXTURE_HELPERS/cancel" ] && { echo 'execution error: User canceled. (-128)' >&2; exit 1; }
+exec /bin/bash -c "$7"
+"""
+
+
+def helpers_journey():
+    """The full path's `helpers` step and `mac helpers`: every stale bundled helper in one administrator dialog."""
+    evidence, started, passed = [], time.time(), False
+    report = REPO / 'test-results/mac-replace-helpers-e2e.json'
+    try:
+        with tempfile.TemporaryDirectory(prefix='tron-mac-helpers-') as directory:
+            root = Path(directory).resolve()
+            state = root / 'installed'
+            state.mkdir()
+            os.environ.update(FIXTURE_HELPERS=str(state), FIXTURE_ROOT_UID=str(os.getuid()))
+            app = root / 'Tron.app'
+            for name in ('Alpha', 'Beta', 'Gamma'):
+                installer = app / 'Contents/Library/Privileged' / name / 'install.sh'
+                installer.parent.mkdir(parents=True)
+                installer.write_text(HELPER_INSTALLER)
+                installer.chmod(0o755)
+            (app / 'Contents/MacOS').mkdir(parents=True)
+            shutil.copyfile('/usr/bin/true', app / 'Contents/MacOS/Tron')
+            (app / 'Contents/MacOS/Tron').chmod(0o755)
+            (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': 'com.tron.mac.helpers-e2e', 'CFBundleExecutable': 'Tron'}))
+            run(['/usr/bin/codesign', '-s', '-', '--force', app])
+            dialog = root / 'osascript'
+            dialog.write_text(ADMIN_DIALOG)
+            dialog.chmod(0o755)
+            platform = MacPlatform(root)
+            platform.installed, platform.osascript = app, str(dialog)
+            (state / 'Alpha').write_text('old')
+            (state / 'Beta').write_text('old')
+            dialogs = lambda: (state / 'dialogs').read_text().splitlines() if (state / 'dialogs').exists() else []
+            check(platform.helper_states() == {'Alpha': 'stale', 'Beta': 'stale', 'Gamma': 'absent'},
+                  'check reports stale and absent helpers without root', evidence)
+
+            (state / 'cancel').write_text('')
+            states = platform.update_helpers(root / 'cancelled.log')
+            check(len(dialogs()) == 1 and states == {'Alpha': 'stale', 'Beta': 'stale', 'Gamma': 'absent'},
+                  f'a dismissed dialog leaves the helpers stale and does not raise: {states}', evidence)
+            runner = replace.Runner.__new__(replace.Runner)
+            runner.platform, runner.data = platform, {}
+            runner.log = lambda step: root / f'{step}.log'
+            detail = runner.step_helpers()
+            check(runner.data['helpersPending'] == ['Alpha', 'Beta'] and 'scripts/tron mac helpers update' in detail,
+                  f'the replacement step records the pending helpers and names the retry: {detail}', evidence)
+            (state / 'cancel').unlink()
+
+            before = len(dialogs())
+            detail = runner.step_helpers()
+            check(len(dialogs()) == before + 1, 'every stale helper is installed in exactly one administrator dialog', evidence)
+            check(' install && ' in dialogs()[-1] and dialogs()[-1].count('install.sh install') == 2 and 'Gamma' not in dialogs()[-1],
+                  f'the dialog runs Alpha and Beta, never the absent Gamma: {dialogs()[-1]}', evidence)
+            check(runner.data['helpersPending'] == [] and platform.helper_states()['Gamma'] == 'absent',
+                  f'both upgraded, Gamma stays an opt-in: {detail}', evidence)
+            before = len(dialogs())
+            platform.update_helpers(root / 'noop.log')
+            check(len(dialogs()) == before, 'nothing stale asks for no authentication', evidence)
+
+            output = subprocess.run([sys.executable, HERE / 'tron_mac_replace.py', '--helpers'], capture_output=True, text=True)
+            check('bundles no privileged helpers' in output.stdout and output.returncode == 0,
+                  'the CLI reports the installed app it inspects', evidence)
+            with tempfile.TemporaryDirectory() as unused:
+                try:
+                    platform.run_helpers(['Delta'], 'install', Path(unused) / 'x.log')
+                    check(False, 'an unknown helper is refused', evidence)
+                except Failure as error:
+                    check('no bundled privileged helper named Delta' in str(error), 'an unknown helper is refused before any dialog', evidence)
+            (state / 'Alpha').write_text('old')
+            verify = subprocess.run(['/bin/bash', '-c', 'source /dev/stdin', 'verify'], input=(
+                'APP=' + shlex_quote(str(app)) + '\nfailures=0\npass() { echo "PASS  $1"; }\nfail() { echo "FAIL  $1"; failures=$((failures+1)); }\n'
+                + verify_helper_block() + '\nexit $failures\n'), capture_output=True, text=True)
+            check(verify.returncode == 1 and 'FAIL  privileged helper Alpha is stale' in verify.stdout
+                  and 'PASS  privileged helper Gamma is not installed' in verify.stdout,
+                  f'mac verify fails a stale helper and passes an absent one: {verify.stdout}', evidence)
+        passed = True
+        return 0
+    except BaseException as error:  # noqa: BLE001 - report then fail
+        evidence.append({'error': repr(error)})
+        return 1
+    finally:
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(json.dumps({'passed': passed, 'seconds': round(time.time() - started, 2), 'evidence': evidence}, indent=2) + '\n')
+        print(f'Mac replacement helpers E2E: {"passed" if passed else "FAILED"}; {report}', flush=True)
+
+
+def shlex_quote(text):
+    return "'" + text.replace("'", "'\\''") + "'"
+
+
+def verify_helper_block():
+    text = (REPO / 'scripts/verify-mac-install.sh').read_text()
+    start = text.index('for installer in "$APP"/Contents/Library/Privileged/')
+    return text[start:text.index('\ndone\n', start) + 6]
+
+
 def fixture_main():
     """`--fixture <config> ...`: the orchestrator CLI/runner against the fixture platform."""
     arguments = sys.argv[1:]
@@ -1197,6 +1308,9 @@ if __name__ == '__main__':
         sys.exit(launch_services_journey())
     if '--snapshot-only' in sys.argv:
         sys.exit(snapshot_journey())
+    helpers_result = helpers_journey()
+    if helpers_result or '--helpers-only' in sys.argv:
+        sys.exit(helpers_result)
     retire_result = retire_journey()
     if retire_result or '--retire-only' in sys.argv:
         sys.exit(retire_result)

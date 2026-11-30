@@ -4,6 +4,10 @@
     scripts/tron mac replace --plan [--json]      which path, and why
     scripts/tron mac replace --start [--json]     start or retry; runs detached under launchd
     scripts/tron mac replace --status [--follow] [--json]
+    scripts/tron mac helpers [update | install|uninstall|enable|disable NAME...]
+
+The full path also upgrades every installed privileged helper the new app bundles
+(`Contents/Library/Privileged/<name>/install.sh`) in one administrator dialog.
 
 The runner is a launchd job of its own, so it survives the Gateway and app it
 replaces. It picks one path: a quick Gateway source rebuild when the active
@@ -27,6 +31,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 import zipfile
@@ -466,6 +471,17 @@ class Runner:
         self.data['result'] = result
         return f'{self.revision[:9]} on protocol {protocol}' + (f', cdhash {result["cdhash"][:12]}' if 'cdhash' in result else '')
 
+    def step_helpers(self):
+        """Never rolls the app back: a dismissed dialog leaves the helpers pending for `scripts/tron mac helpers update`."""
+        try:
+            states = self.platform.update_helpers(self.log('helpers'))
+        except (Failure, OSError, subprocess.TimeoutExpired) as error:
+            return f'helpers not updated ({error}); run: scripts/tron mac helpers update'
+        pending = sorted(name for name, state in states.items() if state not in ('current', 'absent'))
+        self.data['helpersPending'] = pending
+        summary = ', '.join(f'{name} {state}' for name, state in states.items()) or 'none bundled'
+        return summary + (f'; pending {", ".join(pending)}: run scripts/tron mac helpers update' if pending else '')
+
     def step_rebuild(self):
         """Quick path: the Gateway's own LaunchAgent-owned source update, followed to its terminal state."""
         self.require_drain_idle('rebuild')
@@ -490,8 +506,9 @@ class Runner:
         raise Failure('the Gateway source update did not settle within 30 minutes')
 
     def step_finish(self):
-        build = self.data.get('iphoneBuild')
+        build, pending = self.data.get('iphoneBuild'), self.data.get('helpersPending')
         done = 'replacement complete' + (f'; install iPhone build {build["id"]} from {build["page"]} to reconnect' if build else '')
+        done += f'; privileged helpers pending ({", ".join(pending)}): scripts/tron mac helpers update' if pending else ''
         if self.data['path'] != 'full':
             return done
         try:
@@ -816,6 +833,26 @@ def follow(platform, as_json):
         time.sleep(2)
 
 
+def helpers(platform, words):
+    """`scripts/tron mac helpers`: status, `update` (stale ones), or one action on named helpers, in one admin dialog."""
+    log = Path(tempfile.mkdtemp(prefix='tron-mac-helpers-')) / 'helpers.log'
+    if words == ['update']:
+        states = platform.update_helpers(log)
+    elif words:
+        if len(words) < 2:
+            raise Failure('usage: scripts/tron mac helpers [update | install|uninstall|enable|disable NAME...]')
+        if not platform.run_helpers(words[1:], words[0], log):
+            raise Failure(f'the administrator dialog was cancelled or the installer failed; log: {log}')
+        states = platform.helper_states()
+    else:
+        states = platform.helper_states()
+    for name, state in states.items():
+        print(f'{name}: {state}')
+    if not states:
+        print(f'{platform.installed} bundles no privileged helpers')
+    return 0 if all(state in ('current', 'absent') for state in states.values()) else 1
+
+
 def main(platform_factory=MacPlatform, arguments=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     actions = parser.add_mutually_exclusive_group(required=True)
@@ -823,6 +860,7 @@ def main(platform_factory=MacPlatform, arguments=None):
     actions.add_argument('--start', action='store_true', help='start (or retry) the replacement as a detached launchd job')
     actions.add_argument('--status', action='store_true', help='print the current journal')
     actions.add_argument('--run', metavar='OPERATION', help=argparse.SUPPRESS)
+    actions.add_argument('--helpers', nargs='*', metavar='ACTION', help=argparse.SUPPRESS)
     parser.add_argument('--follow', action='store_true', help='with --status: stream the journal until it settles')
     parser.add_argument('--json', action='store_true', help='machine-readable output')
     parser.add_argument('--client-protocol', type=int, help=argparse.SUPPRESS)
@@ -833,6 +871,8 @@ def main(platform_factory=MacPlatform, arguments=None):
         if args.run:
             return run_operation(platform, args.run)
         platform.admit()
+        if args.helpers is not None:
+            return helpers(platform, args.helpers)
         if args.plan:
             decided = plan(platform, root)
             print(json.dumps(decided) if args.json else f'{decided["path"]}: {decided["reason"]}')

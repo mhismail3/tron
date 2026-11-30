@@ -17,7 +17,7 @@ authorization plug-in answers only allow or deny, the same way ChatGPT "Locked u
 | Grant check, single use, unlock, cover, relock triggers | broker `tron-locked-use` (`locked-use/Sources`), a LaunchAgent in the console Aqua session | user |
 | Unlock decision on the lock screen | `TronLockedUse.bundle` SecurityAgent mechanism `TronLockedUse:allow` | `SecurityAgentHelper` (OS-defined) |
 | Relock if the broker dies | `tron-locked-use watchdog`, a separate session leader the broker spawns | user |
-| Install, uninstall, disable | `locked-use/install/install.sh` | root, by the maintainer |
+| Install, uninstall, disable | `locked-use/install/install.sh`, bundled in the app, run by `scripts/tron mac helpers` | root, through one administrator dialog |
 
 The pure logic lives in `LockedUseCore`: `GrantLedger` (grant validity and replay) and `LeaseMachine`
 (every lease transition, emitted as effects). The broker only runs those effects. Cua remains the
@@ -100,8 +100,8 @@ capture or input sent. The once-per-episode iPhone notification is unchanged.
   Gateway; the broker owns it. The broker's own death is covered by the independent watchdog and by
   the launchd restart, which relocks from the lease marker. The OS restores the gamma table when
   the broker exits, so a crash never leaves a black screen behind.
-- **Launch.** The broker starts only as its launchd job (`XPC_SERVICE_NAME=com.tron.locked-use`, no
-  arguments) and its own `watchdog` child. Any other invocation exits 64 before it touches the
+- **Launch.** The broker starts only as its launchd job (parent launchd, `XPC_SERVICE_NAME=com.tron.locked-use`,
+  no arguments) and its own `watchdog` child. Any other invocation exits 64 before it touches the
   audit log or a socket.
 - **Audit.** Every grant, refusal, plug-in answer, unlock and relock is appended and fsynced to
   `LockedUse/audit.log` (append-only `sappnd`). No secret is in it, and no grant nonce beyond 8 hex.
@@ -118,17 +118,19 @@ capture or input sent. The once-per-episode iPhone notification is unchanged.
 
 ## Build, install, verify
 
-```sh
-swift test --package-path packages/mac-app/locked-use
-packages/mac-app/locked-use/build.sh --identity "<codesign identity>" --out <new dir> \
-  --client-label com.tron.server \
-  --client-requirement 'identifier "node-arm64" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.1] exists and certificate leaf[subject.OU] = "MYGKXH6TY4"'
-sudo <dir>/install.sh install     # also: uninstall | disable | enable; <dir>/install.sh status
-```
+The Release app build runs `locked-use/build.sh` with the app's own signing identity and team and
+embeds the result in `Tron.app/Contents/Library/Privileged/LockedUse/`, so the client requirement
+always matches the bundled `node-arm64`. Installing is an explicit opt-in, once:
+`scripts/tron mac helpers install LockedUse` (one administrator dialog). After that, every full
+`scripts/tron mac replace` (and `mac reinstall --verify`) upgrades it when the bundled copy differs,
+in the same single dialog as any other privileged helper ([Mac runbook](development.md)).
+`scripts/tron mac helpers uninstall|disable|enable LockedUse` use the same dialog;
+`install.sh check` (no root) reports `current`, `stale` or `absent`, and `scripts/tron mac verify`
+fails a stale install.
 
 The broker needs Accessibility (post the wake keys, watch input) and Input Monitoring. It asks for
 them through the normal macOS prompts. The client requirement must match the Gateway runtime that
-will be installed. Rebuild and reinstall when that runtime's signing identity changes.
+will be installed; the app build bakes it from the same team, and the replacement upgrades a stale install.
 
 `swift test` for this package is on-demand proof, run with any change to `locked-use/`; the gate does
 not run it. Proof lives in `LockedUseCoreTests` (grant validity, replay, every relock trigger, yield,

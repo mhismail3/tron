@@ -247,6 +247,12 @@ scripts/tron mac replace --status --follow
 - **Verify** requires the running revision and protocol, the app's cdhash and `scripts/tron mac
   verify --require-bundled`. Builds live in `~/.tron-maintenance/replace/builds/<revision>`;
   git and builds run with Homebrew's bin on `PATH` for git-lfs.
+- **Helpers.** After verify, every privileged helper the new app bundles
+  (`Contents/Library/Privileged/<name>`, today [Locked use](locked-use.md)) whose installed copy
+  is stale is upgraded in **one** macOS administrator dialog (password or Touch ID at the Mac).
+  Absent helpers are never installed implicitly: `scripts/tron mac helpers install <name>` is the
+  opt-in. A dismissed dialog never rolls back the app; the finish step names the pending helpers
+  and `scripts/tron mac helpers update` retries. `mac verify` fails a stale helper.
 - **Retention.** A finished full replacement keeps only its own operation (journal and rollback
   set) and the build it installed. It deletes every other build and every older operation's journal
   and rollback set (`previous-app-<n>`, `retired-stable-payloads-<n>`, `state-snapshot-<n>`, an interrupted `partial-state-snapshot-<n>`,
@@ -256,7 +262,7 @@ scripts/tron mac replace --status --follow
   named in `journal.log` and the finish step; it never rolls back a verified install.
 - E2E: `python3 scripts/test-tron-mac-replace.py` (fixture app and job, never Stable;
   `--rpc-only` (includes the drain-blocker runner), `--launch-services-only`, `--quit-only`,
-  `--checkout-only`, `--retention-only`, `--snapshot-only` for single boundaries; artifacts under
+  `--checkout-only`, `--retention-only`, `--snapshot-only`, `--helpers-only` for single boundaries; artifacts under
   `test-results/mac-replace-*.json`).
 
 ## Debug Gateway

@@ -62,7 +62,7 @@ func watchdog() -> Never {
     dispatchMain()
 }
 
-switch Invocation(arguments: CommandLine.arguments, launchdJob: ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"]) {
+switch Invocation(arguments: CommandLine.arguments, launchdJob: getppid() == 1 ? ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] : nil) {
 case .watchdog: watchdog()
 case .broker: break
 case nil:

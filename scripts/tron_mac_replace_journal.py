@@ -15,7 +15,7 @@ import tempfile
 SCHEMA = 1
 KIND = 'tron-mac-replace'
 FULL_STEPS = ('preflight', 'build', 'verify-signature', 'drain-workers', 'stop-gateway',
-              'swap-app', 'start', 'verify', 'finish')
+              'swap-app', 'start', 'verify', 'helpers', 'finish')
 QUICK_STEPS = ('preflight', 'drain-workers', 'rebuild', 'verify', 'finish')
 REUSABLE_STEPS = ('build', 'verify-signature')
 TERMINAL_STATES = ('succeeded', 'failed', 'rolled-back', 'rollback-failed')
@@ -23,7 +23,7 @@ STEP_TITLES = {
     'preflight': 'Preflight', 'build': 'Build signed app', 'verify-signature': 'Verify signature',
     'drain-workers': 'Stop running workers', 'stop-gateway': 'Stop Gateway', 'swap-app': 'Swap app',
     'start': 'Start new app', 'verify': 'Verify Gateway', 'rebuild': 'Rebuild Gateway from source',
-    'finish': 'Finish',
+    'helpers': 'Update privileged helpers', 'finish': 'Finish',
 }
 
 

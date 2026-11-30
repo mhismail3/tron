@@ -15,12 +15,21 @@ status() {
   echo "rule: $(rule | plutil -extract rule json -o - - 2>/dev/null || echo unreadable)"
   echo "right: $(security authorizationdb read "$right" >/dev/null 2>&1 && echo present || echo absent)"
   echo "plugin: $([ -d "$bundle" ] && echo present || echo absent)"
-  echo "broker: $(launchctl print "gui/${SUDO_UID:-$(id -u)}/com.tron.locked-use" >/dev/null 2>&1 && echo loaded || echo not-loaded)"
+  echo "broker: $(launchctl print "gui/$(stat -f %u /dev/console)/com.tron.locked-use" >/dev/null 2>&1 && echo loaded || echo not-loaded)"
   echo "switch: $([ -e "$home/disabled" ] && echo disabled || echo enabled)"
 }
-[ "${1:-}" = status ] && { status; exit 0; }
-[ "$(id -u)" = 0 ] && [ -n "${SUDO_UID:-}" ] && [ "$SUDO_UID" != 0 ] || { echo "run with sudo from the logged-in user's account" >&2; exit 64; }
-user="$SUDO_UID"
+check() {
+  [ -e "$home/tron-locked-use" ] || [ -d "$bundle" ] || [ -e "$agent" ] || { echo absent; exit 3; }
+  cmp -s "$here/tron-locked-use" "$home/tron-locked-use" && cmp -s "$here/config.plist" "$home/config.plist" \
+    && cmp -s "$here/com.tron.locked-use.plist" "$agent" && diff -rq "$here/TronLockedUse.bundle" "$bundle" >/dev/null \
+    && [ "$(security authorizationdb read "$right" 2>/dev/null | plutil -extract mechanisms json -o - - 2>/dev/null)" = '["TronLockedUse:allow"]' ] \
+    && [[ "$(rule | plutil -extract rule json -o - - 2>/dev/null)" == *'"com.tron.locked-use"'* ]] \
+    || { echo stale; exit 1; }
+  echo current
+}
+case "${1:-}" in status) status; exit 0 ;; check) check; exit 0 ;; esac
+user="$(stat -f %u /dev/console)"
+[ "$(id -u)" = 0 ] && [ "$user" != 0 ] || { echo "run as root while the maintainer is logged in at the console" >&2; exit 64; }
 
 restore_rule() {
   if [ -s "$backup" ] && plutil -lint -s "$backup"; then security authorizationdb write system.login.screensaver < "$backup"; fi
@@ -70,6 +79,6 @@ uninstall)
   ;;
 disable) touch "$home/disabled" ;;
 enable) rm -f "$home/disabled" ;;
-*) echo "usage: sudo $0 install|uninstall|disable|enable; $0 status" >&2; exit 64 ;;
+*) echo "usage: $0 install|uninstall|disable|enable (as root); $0 status|check" >&2; exit 64 ;;
 esac
 status

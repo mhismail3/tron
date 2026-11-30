@@ -14,7 +14,12 @@ verified backups, resume and recovery evidence; it never installs or launches an
 
 ## Contract
 
-`scripts/tron mac replace`, `mac reinstall` and `mac verify` are the entry points.
+`scripts/tron mac replace`, `mac reinstall`, `mac helpers` and `mac verify` are the entry points.
+Privileged helpers ship in the app under `Contents/Library/Privileged/<name>/install.sh`
+(`check` without root: exit 0 current, 1 stale, 3 absent). The full replacement's `helpers`
+step and `mac reinstall --verify` install every stale one in one administrator dialog; an
+absent helper is installed only by `mac helpers install <name>`. A dismissed dialog never rolls
+back the app: the journal records the helpers as pending and `mac helpers update` retries.
 Replacement builds fetched main, pins the exact-app Quit request and retains rollback
 material. Manual reinstall requires successful Quit and writer quiescence before
 confirmation; Finder replacement and launch remain operator actions.
@@ -46,6 +51,10 @@ swaps a uniquely identified fixture app under `~/Library/Caches` (Launch Service
 ignores temporary directories) and checks the kept copy is unlaunchable. The full replacement suite
 also builds a private Gateway and swaps a fixture app under its own launchd jobs;
 that heavier lane is distinct from the offline preparation lock.
+
+`--helpers-only` runs bundled fixture installers behind a recording administrator dialog: one
+dialog for every stale helper, absent ones untouched, a dismissed dialog pending, and the
+`mac verify` helper check.
 
 `python3 scripts/test-verify-mac-install.py` uses fixture artifacts and real TLS
 listeners. No test here qualifies a real reinstall; that proof belongs to the
