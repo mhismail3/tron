@@ -44,6 +44,7 @@ export class ChromeBridge {
   static async start(root: string, node: string, log: Log): Promise<ChromeBridge> {
     await materializeChromeBridge(root, node);
     const socketPath = join(root, "s");
+    if (Buffer.byteLength(socketPath) >= 104) throw new Error(`Chrome bridge socket path is too long for macOS: ${socketPath}`);
     await rm(socketPath, { force: true });
     let bridge: ChromeBridge | undefined;
     const server = createServer((socket) => { bridge?.admit(socket, log); });

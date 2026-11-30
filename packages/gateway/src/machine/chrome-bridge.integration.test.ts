@@ -1,6 +1,5 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../test-support/wait-for.js";
@@ -11,7 +10,7 @@ const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
 async function bridge() {
-  const root = await mkdtemp(join(tmpdir(), "tron-chrome-"));
+  const root = await mkdtemp("/tmp/tron-chrome-");
   cleanups.push(() => rm(root, { recursive: true, force: true }));
   const logs: string[] = [];
   const owner = await ChromeBridge.start(root, process.execPath, (_level, message) => { logs.push(message); });
