@@ -45,6 +45,9 @@ final class SessionPresentationStore {
     private var pendingTarget: SessionPresentationIdentity?
     private(set) var snapshot: SessionSnapshot? {
         didSet {
+            toolDurationAnchors = Self.stampingToolDurationAnchors(
+                toolDurationAnchors, from: oldValue, to: snapshot, uptime: ProcessInfo.processInfo.systemUptime
+            )
             let next = snapshot.map(SessionContextPresentation.init)
             if sessionContextPresentation != next { sessionContextPresentation = next }
             let history = snapshot.map(SessionHistoryPresentation.init)
@@ -53,10 +56,11 @@ final class SessionPresentationStore {
             if processPresentation != processes { processPresentation = processes }
             let queue = snapshot.map(SessionQueuePresentation.init)
             if queuePresentation != queue { queuePresentation = queue }
-            let tools = snapshot.map(SessionToolDetailSource.init)
+            let tools = snapshot.map { SessionToolDetailSource($0, durationAnchors: toolDurationAnchors) }
             if toolDetailSource != tools { toolDetailSource = tools }
         }
     }
+    private(set) var toolDurationAnchors: [String: ToolDurationSampleAnchor] = [:]
     private(set) var sessionContextPresentation: SessionContextPresentation?
     private var historyPresentation: SessionHistoryPresentation?
     private var processPresentation: SessionProcessPresentation?
@@ -2190,8 +2194,8 @@ extension SessionPresentationStore {
 
     private static func installingProcessActivities(
         _ snapshot: SessionSnapshot,
-        preserving previous: [PresentedProcessActivity],
-        previousOverview: PresentedProcessOverview?
+        preserving previous: [SessionProcessActivity],
+        previousOverview: SessionProcessOverview?
     ) -> SessionSnapshot {
         var result = snapshot
         var admitted = SessionProcessAdmissionPolicy.admitted(snapshot.processActivities ?? [])
@@ -2218,9 +2222,9 @@ extension SessionPresentationStore {
     }
 
     private static func upsertingProcessActivity(
-        _ activity: PresentedProcessActivity,
-        into activities: [PresentedProcessActivity]
-    ) -> ([PresentedProcessActivity], Bool) {
+        _ activity: SessionProcessActivity,
+        into activities: [SessionProcessActivity]
+    ) -> ([SessionProcessActivity], Bool) {
         var result = activities
         guard let index = result.firstIndex(where: { $0.processId == activity.processId }) else {
             result.append(activity)
@@ -2509,7 +2513,12 @@ extension SessionPresentationStore {
             if let index = snapshot.toolExecutions.firstIndex(where: { $0.toolCallId == tool.toolCallId }) {
                 let currentTool = snapshot.toolExecutions[index]
                 if ToolExecutionStatePolicy.shouldReplace(currentTool, with: tool) {
-                    installedTool = ToolExecutionStatePolicy.mergingLiveEvidence(from: currentTool, into: tool)
+                    installedTool = ToolExecutionStatePolicy.mergingLiveEvidence(
+                        from: currentTool,
+                        currentAnchor: toolDurationAnchors[tool.toolCallId],
+                        into: tool,
+                        candidateUptime: ProcessInfo.processInfo.systemUptime
+                    )
                     snapshot.toolExecutions[index] = installedTool
                     chatTimelineChanged = true
                 } else {
@@ -2776,6 +2785,25 @@ extension SessionPresentationStore {
            let snapshot {
             delegate?.sessionPresentationStoreDidPublishSnapshot(snapshot, target: target)
         }
+    }
+
+    static func stampingToolDurationAnchors(
+        _ anchors: [String: ToolDurationSampleAnchor],
+        from previous: SessionSnapshot?,
+        to next: SessionSnapshot?,
+        uptime: TimeInterval
+    ) -> [String: ToolDurationSampleAnchor] {
+        guard let next else { return [:] }
+        let prior = previous?.sessionId == next.sessionId
+            ? Dictionary(previous!.toolExecutions.map { ($0.toolCallId, $0) }, uniquingKeysWith: { _, latest in latest })
+            : [:]
+        var stamped: [String: ToolDurationSampleAnchor] = [:]
+        for tool in next.toolExecutions {
+            stamped[tool.toolCallId] = prior[tool.toolCallId] == tool
+                ? anchors[tool.toolCallId] ?? ToolDurationSampleAnchor(uptime: uptime)
+                : ToolDurationSampleAnchor(uptime: uptime)
+        }
+        return stamped
     }
 
     static func installingSnapshot(

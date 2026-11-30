@@ -3,15 +3,15 @@ import Observation
 import TronMobileCore
 
 struct SessionProcessHistoryDetail: Codable, Hashable, Sendable {
-    let activity: PresentedProcessActivity
+    let activity: SessionProcessActivity
 }
 
 enum SessionProcessHistoryProjection {
     static func appending(
-        _ existing: [PresentedProcessActivity],
-        _ incoming: [PresentedProcessActivity],
+        _ existing: [SessionProcessActivity],
+        _ incoming: [SessionProcessActivity],
         limit: Int
-    ) -> [PresentedProcessActivity] {
+    ) -> [SessionProcessActivity] {
         guard limit > 0 else { return [] }
         var result = Array(existing.prefix(limit))
         var seen = Set(result.map(\.processId))
@@ -46,9 +46,9 @@ final class SessionProcessHistoryStore {
     private(set) var sessionID: String?
     private(set) var presentationGeneration: Int?
     private(set) var historyRevision: String?
-    private(set) var processes: [PresentedProcessActivity] = []
+    private(set) var processes: [SessionProcessActivity] = []
     private var retainedPageCount = 0
-    private(set) var detail: PresentedProcessActivity?
+    private(set) var detail: SessionProcessActivity?
     private(set) var detailGeneration: Int?
     private(set) var detailRouteID: String?
     private(set) var nextCursor: String?

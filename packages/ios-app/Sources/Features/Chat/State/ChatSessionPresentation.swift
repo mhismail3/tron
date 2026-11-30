@@ -272,6 +272,7 @@ final class ChatSessionPresentation {
 
 struct ChatTranscriptProjectionCapture: Sendable {
     let snapshot: SessionSnapshot
+    let durationAnchors: [String: ToolDurationSampleAnchor]
     let handoff: ChatTranscriptHandoffCommit
     let queuePresentationIDByOperationID: [String: String]
     let tag: ChatTranscriptProjectionTag

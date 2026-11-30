@@ -1164,6 +1164,7 @@ struct ChatView: View {
         }
         let startedWork = transcriptPresentation.submit(
             snapshot: snapshot,
+            durationAnchors: capture.durationAnchors,
             handoff: capture.handoff,
             queuePresentationIDByOperationID: capture.queuePresentationIDByOperationID,
             tag: currentSource
@@ -1382,6 +1383,7 @@ struct ChatView: View {
         )
         return ChatTranscriptProjectionCapture(
             snapshot: snapshot,
+            durationAnchors: model.toolDurationAnchors(for: sessionID),
             handoff: handoff,
             queuePresentationIDByOperationID: queuePresentationIDs,
             tag: tag
@@ -1425,6 +1427,7 @@ struct ChatView: View {
             do {
                 let startedWork = transcriptPresentation.submit(
                     snapshot: snapshot,
+                    durationAnchors: capture.durationAnchors,
                     handoff: capture.handoff,
                     queuePresentationIDByOperationID: capture.queuePresentationIDByOperationID,
                     tag: tag
@@ -2982,7 +2985,7 @@ struct ChatView: View {
     private func updateQueuedMessage(
         _ id: String,
         text: String,
-        behavior: SessionSnapshot.QueuedMessage.Behavior,
+        behavior: QueuedMessageStateBehavior,
         commit: QueuedMessageManagementCommit
     ) async {
         await mutateQueue(affectedID: id, presentedCommit: commit) { items in
@@ -3046,13 +3049,13 @@ struct ChatView: View {
     private func mutateQueue(
         affectedID: String,
         presentedCommit: QueuedMessageManagementCommit? = nil,
-        mutation: (inout [SessionSnapshot.QueuedMessage]) throws -> Void
+        mutation: (inout [QueuedMessageState]) throws -> Void
     ) async {
         guard sessionPresentation.mutatingQueuedMessageIDs.isEmpty,
               let target = presentationTarget,
               let presentationGeneration = sessionPresentation.modelPresentationGeneration else { return }
         let commit: QueuedMessageManagementCommit
-        let previousItems: [SessionSnapshot.QueuedMessage]
+        let previousItems: [QueuedMessageState]
         do {
             guard let source = presentedCommit ?? QueuedMessageManagementPolicy.installedCommit(for: transcriptPresentation.installed) else { return }
             previousItems = source.items

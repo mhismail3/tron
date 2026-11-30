@@ -5,11 +5,11 @@ struct SessionActivitySheet: View {
     let sessionID: String
     let extensionContent: ExtensionRetainedContent
     let omittedExtensionContentCount: Int
-    let processActivities: [PresentedProcessActivity]
+    let processActivities: [SessionProcessActivity]
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tronPresentationActivity) private var presentationActivity
     @Environment(\.scenePhase) private var scenePhase
-    @PresentationState private var selectedProcess: PresentedProcessActivity?
+    @PresentationState private var selectedProcess: SessionProcessActivity?
     @PresentationState private var appSettings = AppLocalBehaviorSettings.shared
 
     var body: some View {
@@ -68,11 +68,11 @@ struct SessionActivitySheet: View {
         .accessibilityIdentifier("session-activity-sheet")
     }
 
-    private var activities: [PresentedProcessActivity] { processActivities }
+    private var activities: [SessionProcessActivity] { processActivities }
 
     private enum Row: Identifiable {
         case heading(String)
-        case process(PresentedProcessActivity)
+        case process(SessionProcessActivity)
         case extensions
 
         var id: String {

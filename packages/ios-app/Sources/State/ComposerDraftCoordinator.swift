@@ -467,7 +467,7 @@ extension ComposerDraftCoordinator {
 
     func queuedSubmissionPresentationID(
         target: SessionPresentationIdentity,
-        message: SessionSnapshot.QueuedMessage
+        message: QueuedMessageState
     ) -> String? {
         guard let scope = scope(for: target) else { return nil }
         if let admission = submissionByScope[scope],
@@ -488,7 +488,7 @@ extension ComposerDraftCoordinator {
 
     func queuedSubmissionPresentationIDs(
         target: SessionPresentationIdentity,
-        queuedMessages: [SessionSnapshot.QueuedMessage]
+        queuedMessages: [QueuedMessageState]
     ) -> [String: String] {
         guard admits(target),
               queuedMessages.count <= SessionSnapshot.maximumQueuedMessages,
@@ -509,7 +509,7 @@ extension ComposerDraftCoordinator {
 
     func hasQueuedSubmission(
         target: SessionPresentationIdentity,
-        queuedMessages: [SessionSnapshot.QueuedMessage]
+        queuedMessages: [QueuedMessageState]
     ) -> Bool {
         queuedMessages.contains {
             queuedSubmissionPresentationID(target: target, message: $0) != nil
@@ -520,7 +520,7 @@ extension ComposerDraftCoordinator {
     func reconcileSubmission(
         target: SessionPresentationIdentity,
         canonicalTranscript: [TranscriptItem],
-        queuedMessages: [SessionSnapshot.QueuedMessage] = [],
+        queuedMessages: [QueuedMessageState] = [],
         runtimeGeneration: String? = nil
     ) -> SubmissionReconciliation {
         let queueIDs = queuedMessages.map(\.id)
@@ -919,7 +919,7 @@ extension ComposerDraftCoordinator {
         target: SessionPresentationIdentity,
         behavior: String?,
         canonicalTranscript: [TranscriptItem] = [],
-        queuedMessages: [SessionSnapshot.QueuedMessage] = [],
+        queuedMessages: [QueuedMessageState] = [],
         runtimeGeneration: String? = nil
     ) async throws {
         let submission = try beginSubmission(
@@ -938,7 +938,7 @@ extension ComposerDraftCoordinator {
         typedInvocation: ComposerResourceInvocation? = nil,
         route: ComposerSubmissionRoute = .session,
         canonicalTranscript: [TranscriptItem] = [],
-        queuedMessages: [SessionSnapshot.QueuedMessage] = [],
+        queuedMessages: [QueuedMessageState] = [],
         runtimeGeneration: String? = nil
     ) throws -> ComposerSubmissionSnapshot {
         try beginSubmissionAdmission(
@@ -1382,7 +1382,7 @@ extension ComposerDraftCoordinator {
         typedInvocation: ComposerResourceInvocation?,
         route: ComposerSubmissionRoute,
         canonicalTranscript: [TranscriptItem],
-        queuedMessages: [SessionSnapshot.QueuedMessage],
+        queuedMessages: [QueuedMessageState],
         runtimeGeneration: String?
     ) throws -> SubmissionAdmission {
         guard let lease, admits(target) else { throw CancellationError() }

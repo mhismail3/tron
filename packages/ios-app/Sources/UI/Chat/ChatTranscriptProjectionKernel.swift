@@ -186,7 +186,7 @@ enum ChatTranscriptProjectionKernel {
                 base = previous
             }
             return foregroundPresentation(
-                resolved(base, live: executions[previous.id]),
+                resolved(base, live: executions[previous.id], anchor: source.durationAnchors[previous.id]),
                 phase: source.phase,
                 acceptsQueuedPrompts: source.acceptsQueuedPrompts,
                 activeToolSegmentId: source.activeToolSegmentId
@@ -248,6 +248,7 @@ enum ChatTranscriptProjectionKernel {
         let assembly = assemble(
             phase: isActive ? .running : .idle,
             toolExecutions: [],
+            durationAnchors: [:],
             acceptsQueuedPrompts: segmentAuthority.hasSegmentMetadata ? false : nil,
             activeToolSegmentId: isActive ? segmentAuthority.activeSegmentId : nil,
             transcriptStart: transcriptStart,
@@ -300,11 +301,13 @@ enum ChatTranscriptProjectionKernel {
 
     static func cold(
         snapshot: SessionSnapshot,
+        durationAnchors: [String: ToolDurationSampleAnchor],
         performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared,
         workRecorder: ChatTranscriptProjectionWorkRecorder? = nil
     ) -> ChatTranscriptProjectionCandidate {
         cold(
             snapshot: snapshot,
+            durationAnchors: durationAnchors,
             isolatesStreamingSuffix: false,
             performanceSignposts: performanceSignposts,
             workRecorder: workRecorder
@@ -313,11 +316,13 @@ enum ChatTranscriptProjectionKernel {
 
     static func coldForWorker(
         snapshot: SessionSnapshot,
+        durationAnchors: [String: ToolDurationSampleAnchor],
         performanceSignposts: any PerformanceSignposting,
         workRecorder: ChatTranscriptProjectionWorkRecorder?
     ) -> ChatTranscriptProjectionCandidate {
         cold(
             snapshot: snapshot,
+            durationAnchors: durationAnchors,
             isolatesStreamingSuffix: true,
             performanceSignposts: performanceSignposts,
             workRecorder: workRecorder
@@ -326,6 +331,7 @@ enum ChatTranscriptProjectionKernel {
 
     private static func cold(
         snapshot: SessionSnapshot,
+        durationAnchors: [String: ToolDurationSampleAnchor],
         isolatesStreamingSuffix: Bool,
         performanceSignposts: any PerformanceSignposting,
         workRecorder: ChatTranscriptProjectionWorkRecorder?
@@ -336,6 +342,7 @@ enum ChatTranscriptProjectionKernel {
             let projection: AssembledProjection
             projection = assembledProjection(
                 snapshot: snapshot,
+                durationAnchors: durationAnchors,
                 fragments: fragments,
                 streamingFragment: streamingFragment,
                 allowsIsolatedStreamingSuffix: isolatesStreamingSuffix
@@ -362,6 +369,7 @@ enum ChatTranscriptProjectionKernel {
 
     static func incremental(
         snapshot: SessionSnapshot,
+        durationAnchors: [String: ToolDurationSampleAnchor],
         previous: ChatTranscriptProjectionCandidate,
         canonicalSourceUnchanged: Bool,
         performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared,
@@ -414,6 +422,7 @@ enum ChatTranscriptProjectionKernel {
         if canonicalSourceUnchanged,
            let patched = toolPayloadPatch(
                 snapshot: snapshot,
+                durationAnchors: durationAnchors,
                 previous: previous,
                 performanceSignposts: performanceSignposts,
                 workRecorder: workRecorder
@@ -435,6 +444,7 @@ enum ChatTranscriptProjectionKernel {
             }
             let projection = assembledProjection(
                 snapshot: snapshot,
+                durationAnchors: durationAnchors,
                 fragments: reuse.fragments,
                 streamingFragment: streamingFragment
             )
@@ -603,6 +613,7 @@ enum ChatTranscriptProjectionKernel {
 
     private static func assembledProjection(
         snapshot: SessionSnapshot,
+        durationAnchors: [String: ToolDurationSampleAnchor],
         fragments: [ChatTranscriptProjectionFragment],
         streamingFragment: ChatTranscriptProjectionFragment?,
         allowsIsolatedStreamingSuffix: Bool = true
@@ -619,6 +630,7 @@ enum ChatTranscriptProjectionKernel {
             canonicalSnapshot.streaming = nil
             let base = assemble(
                 snapshot: canonicalSnapshot,
+                durationAnchors: durationAnchors,
                 fragments: fragments,
                 streamingFragment: nil
             )
@@ -638,6 +650,7 @@ enum ChatTranscriptProjectionKernel {
             baseSnapshot.streaming = nil
             let base = assemble(
                 snapshot: baseSnapshot,
+                durationAnchors: durationAnchors,
                 fragments: fragments,
                 streamingFragment: nil
             )
@@ -654,6 +667,7 @@ enum ChatTranscriptProjectionKernel {
         }
         let assembly = assemble(
             snapshot: snapshot,
+            durationAnchors: durationAnchors,
             fragments: fragments,
             streamingFragment: streamingFragment
         )
@@ -719,6 +733,7 @@ enum ChatTranscriptProjectionKernel {
 
     private static func toolPayloadPatch(
         snapshot: SessionSnapshot,
+        durationAnchors: [String: ToolDurationSampleAnchor],
         previous: ChatTranscriptProjectionCandidate,
         performanceSignposts: any PerformanceSignposting,
         workRecorder: ChatTranscriptProjectionWorkRecorder?
@@ -785,14 +800,14 @@ enum ChatTranscriptProjectionKernel {
                         preconditionFailure("Canonical patch site lost its presentation base")
                     }
                     updated = foregroundPresentation(
-                        resolved(canonical, live: live),
+                        resolved(canonical, live: live, anchor: durationAnchors[callID]),
                         phase: snapshot.phase,
                         acceptsQueuedPrompts: snapshot.acceptsQueuedPrompts,
                         activeToolSegmentId: snapshot.activeToolSegmentId
                     )
                 case .unanchoredRuntime:
                     updated = foregroundPresentation(
-                        livePresentation(live),
+                        livePresentation(live, anchor: durationAnchors[callID]),
                         phase: snapshot.phase,
                         acceptsQueuedPrompts: snapshot.acceptsQueuedPrompts,
                         activeToolSegmentId: snapshot.activeToolSegmentId
@@ -902,12 +917,14 @@ enum ChatTranscriptProjectionKernel {
 
     private static func assemble(
         snapshot: SessionSnapshot,
+        durationAnchors: [String: ToolDurationSampleAnchor],
         fragments: [ChatTranscriptProjectionFragment],
         streamingFragment: ChatTranscriptProjectionFragment?
     ) -> Assembly {
         assemble(
             phase: snapshot.phase,
             toolExecutions: snapshot.toolExecutions,
+            durationAnchors: durationAnchors,
             acceptsQueuedPrompts: snapshot.acceptsQueuedPrompts,
             activeToolSegmentId: snapshot.activeToolSegmentId,
             transcriptStart: snapshot.transcriptStart,
@@ -921,6 +938,7 @@ enum ChatTranscriptProjectionKernel {
     private static func assemble(
         phase: SessionPhase,
         toolExecutions: [ToolExecutionState],
+        durationAnchors: [String: ToolDurationSampleAnchor],
         acceptsQueuedPrompts: Bool?,
         activeToolSegmentId: String?,
         transcriptStart: Int?,
@@ -1195,7 +1213,7 @@ enum ChatTranscriptProjectionKernel {
             guard visibleIDs.contains(fragment.source.id) else { continue }
             let tools = toolPresentations(in: fragment.source, results: results).map { canonical in
                 PreparedTool(
-                    presentation: resolved(canonical, live: liveByID[canonical.id]),
+                    presentation: resolved(canonical, live: liveByID[canonical.id], anchor: durationAnchors[canonical.id]),
                     canonicalBase: canonical,
                     classification: .canonical
                 )
@@ -1213,7 +1231,7 @@ enum ChatTranscriptProjectionKernel {
                 .filter { !anchoredCallIDs.contains($0.id) }
                 .map { canonical in
                     PreparedTool(
-                        presentation: resolved(canonical, live: liveByID[canonical.id]),
+                        presentation: resolved(canonical, live: liveByID[canonical.id], anchor: durationAnchors[canonical.id]),
                         canonicalBase: canonical,
                         classification: .streaming
                     )
@@ -1229,7 +1247,7 @@ enum ChatTranscriptProjectionKernel {
             .sorted(by: ToolExecutionStatePolicy.orderedBefore)
             .map { state in
                 PreparedTool(
-                    presentation: livePresentation(state),
+                    presentation: livePresentation(state, anchor: durationAnchors[state.toolCallId]),
                     canonicalBase: nil,
                     classification: .unanchoredRuntime
                 )
@@ -1552,7 +1570,9 @@ enum ChatTranscriptProjectionKernel {
         return MergedToolRuns(items: mergedItems, origins: mergedOrigins)
     }
 
-    private static func resolved(_ canonical: ChatToolPresentation, live: ToolExecutionState?) -> ChatToolPresentation {
+    private static func resolved(
+        _ canonical: ChatToolPresentation, live: ToolExecutionState?, anchor: ToolDurationSampleAnchor?
+    ) -> ChatToolPresentation {
         guard let live else { return canonical }
         let canonicalIsTerminal = !canonical.isRunning
         let response = canonicalIsTerminal
@@ -1581,7 +1601,7 @@ enum ChatTranscriptProjectionKernel {
             error: error, startedAt: canonical.startedAt ?? live.startedAt,
             completedAt: canonical.completedAt ?? live.completedAt,
             durationMs: ToolTiming.maximum(canonical.durationMs, live.durationMs),
-            durationSampleAnchor: live.durationSampleAnchor,
+            durationSampleAnchor: anchor,
             lastProgressAt: canonical.lastProgressAt ?? live.lastProgressAt ?? live.updatedAt,
             progressSequence: canonical.progressSequence ?? live.progressSequence,
             outputTruncated: live.outputTruncated == true || canonical.outputTruncated,
@@ -1596,7 +1616,7 @@ enum ChatTranscriptProjectionKernel {
         )
     }
 
-    private static func livePresentation(_ tool: ToolExecutionState) -> ChatToolPresentation {
+    private static func livePresentation(_ tool: ToolExecutionState, anchor: ToolDurationSampleAnchor?) -> ChatToolPresentation {
         let response = tool.result.map(JSONValue.init) ?? tool.partialResult.map(JSONValue.init)
         return ChatToolPresentation(
             id: tool.toolCallId,
@@ -1609,7 +1629,7 @@ enum ChatTranscriptProjectionKernel {
             details: response?.objectValue?["details"],
             usage: response?.objectValue?["usage"],
             error: tool.isError, startedAt: tool.startedAt, completedAt: tool.completedAt,
-            durationMs: tool.durationMs, durationSampleAnchor: tool.durationSampleAnchor,
+            durationMs: tool.durationMs, durationSampleAnchor: anchor,
             lastProgressAt: tool.lastProgressAt ?? tool.updatedAt,
             progressSequence: tool.progressSequence, outputTruncated: tool.outputTruncated == true,
             extensionOrigin: tool.extensionOrigin, toolSegmentId: tool.toolSegmentId,

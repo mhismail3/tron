@@ -59,11 +59,13 @@ package struct SessionToolDetailSource: Hashable, Sendable {
     package let acceptsQueuedPrompts: Bool?
     package let activeToolSegmentId: String?
     package let executions: [ToolExecutionState]
+    package let durationAnchors: [String: ToolDurationSampleAnchor]
     package let canonical: [TranscriptItem]
     package let streaming: TranscriptItem?
 
-    package init(_ snapshot: SessionSnapshot) {
+    package init(_ snapshot: SessionSnapshot, durationAnchors: [String: ToolDurationSampleAnchor]) {
         sessionID = snapshot.sessionId
+        self.durationAnchors = durationAnchors
         runtimeGeneration = snapshot.runtimeGeneration
         phase = snapshot.phase
         acceptsQueuedPrompts = snapshot.acceptsQueuedPrompts

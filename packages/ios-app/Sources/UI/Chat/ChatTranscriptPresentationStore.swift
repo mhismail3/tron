@@ -22,7 +22,7 @@ struct ChatTranscriptProjectionTag: Hashable, Sendable {
         let phase: SessionPhase
         let activeToolSegmentId: String?
         let toolExecutions: [ToolExecutionState]
-        let queuedMessages: [SessionSnapshot.QueuedMessage]
+        let queuedMessages: [QueuedMessageState]
         let runtimeItems: [ChatTranscriptRenderItem]
         let hiddenThinkingLabel: String?
         let queueManagementAdmitted: Bool
@@ -377,7 +377,7 @@ struct InstalledChatTranscript: Hashable, Sendable {
     let liveRegion: ChatLiveRegion
     let toolBoundaryFusion: ChatPhysicalToolRunFusion?
     let preparedTextByRenderedID: [String: ChatTextPreparationSnapshot]
-    let queuedMessages: [SessionSnapshot.QueuedMessage]
+    let queuedMessages: [QueuedMessageState]
     let queuePresentationIDByOperationID: [String: String]
     let queueRevision: Int?
     let supportsQueueManagement: Bool
@@ -397,7 +397,7 @@ struct InstalledChatTranscript: Hashable, Sendable {
         toolPayloads: ChatToolPayloadIndex = .init(),
         runtimeItems: [ChatTranscriptRenderItem],
         preparedTextByRenderedID: [String: ChatTextPreparationSnapshot] = [:],
-        queuedMessages: [SessionSnapshot.QueuedMessage] = [],
+        queuedMessages: [QueuedMessageState] = [],
         queuePresentationIDByOperationID: [String: String] = [:],
         queueRevision: Int? = nil,
         supportsQueueManagement: Bool = false,
@@ -969,15 +969,17 @@ private actor ChatTranscriptProjectionWorker {
         let activeToolSegmentId: String?
         let streaming: TranscriptItem?
         let toolExecutions: [ToolExecutionState]
+        let durationAnchors: [String: ToolDurationSampleAnchor]
         let hiddenThinkingLabel: String?
 
-        init(tag: ChatTranscriptProjectionTag, snapshot: SessionSnapshot) {
+        init(tag: ChatTranscriptProjectionTag, snapshot: SessionSnapshot, durationAnchors: [String: ToolDurationSampleAnchor]) {
             canonical = CanonicalKey(tag: tag)
             phase = snapshot.phase
             acceptsQueuedPrompts = snapshot.acceptsQueuedPrompts
             activeToolSegmentId = snapshot.activeToolSegmentId
             streaming = snapshot.streaming
             toolExecutions = snapshot.toolExecutions
+            self.durationAnchors = durationAnchors
             hiddenThinkingLabel = tag.hiddenThinkingLabel
         }
 
@@ -1088,6 +1090,7 @@ private actor ChatTranscriptProjectionWorker {
 
     func build(
         snapshot: SessionSnapshot,
+        durationAnchors: [String: ToolDurationSampleAnchor],
         handoff: ChatTranscriptHandoffCommit,
         queuePresentationIDByOperationID: [String: String],
         tag: ChatTranscriptProjectionTag,
@@ -1105,7 +1108,7 @@ private actor ChatTranscriptProjectionWorker {
             await textPreparationCache.removeAll()
         }
 
-        let projectionKey = ProjectionKey(tag: tag, snapshot: snapshot)
+        let projectionKey = ProjectionKey(tag: tag, snapshot: snapshot, durationAnchors: durationAnchors)
         let canonicalKey = CanonicalKey(tag: tag)
         if let basis, basis.scope == scope, basis.projectionKey == projectionKey,
            basis.preparedTextAvailable {
@@ -1132,6 +1135,7 @@ private actor ChatTranscriptProjectionWorker {
         if let basis, basis.scope == scope {
             candidate = ChatTranscriptProjectionKernel.incremental(
                 snapshot: snapshot,
+                durationAnchors: durationAnchors,
                 previous: basis.candidate,
                 canonicalSourceUnchanged: basis.canonicalKey == canonicalKey,
                 performanceSignposts: performanceSignposts,
@@ -1140,6 +1144,7 @@ private actor ChatTranscriptProjectionWorker {
         } else {
             candidate = ChatTranscriptProjectionKernel.coldForWorker(
                 snapshot: snapshot,
+                durationAnchors: durationAnchors,
                 performanceSignposts: performanceSignposts,
                 workRecorder: workRecorder
             )
@@ -1249,6 +1254,7 @@ private actor ChatTranscriptProjectionWorker {
 final class ChatTranscriptPresentationStore {
     private struct PendingProjection: Sendable {
         let snapshot: SessionSnapshot
+        let durationAnchors: [String: ToolDurationSampleAnchor]
         let handoff: ChatTranscriptHandoffCommit
         let queuePresentationIDByOperationID: [String: String]
         let tag: ChatTranscriptProjectionTag
@@ -1326,12 +1332,13 @@ final class ChatTranscriptPresentationStore {
 
     @discardableResult
     func submit(snapshot: SessionSnapshot, tag: ChatTranscriptProjectionTag) -> Bool {
-        submit(snapshot: snapshot, handoff: .none, tag: tag)
+        submit(snapshot: snapshot, durationAnchors: [:], handoff: .none, tag: tag)
     }
 
     @discardableResult
     func submit(
         snapshot: SessionSnapshot,
+        durationAnchors: [String: ToolDurationSampleAnchor],
         handoff: ChatTranscriptHandoffCommit,
         queuePresentationIDByOperationID: [String: String] = [:],
         tag: ChatTranscriptProjectionTag
@@ -1377,6 +1384,7 @@ final class ChatTranscriptPresentationStore {
         desiredTag = tag
         pending = PendingProjection(
             snapshot: snapshot,
+            durationAnchors: durationAnchors,
             handoff: frozenHandoff,
             queuePresentationIDByOperationID: queuePresentationIDByOperationID,
             tag: tag,
@@ -1582,6 +1590,7 @@ final class ChatTranscriptPresentationStore {
                 self.buildingTag = next.tag
                 guard let built = await self.projectionWorker.build(
                     snapshot: next.snapshot,
+                    durationAnchors: next.durationAnchors,
                     handoff: next.handoff,
                     queuePresentationIDByOperationID: next.queuePresentationIDByOperationID,
                     tag: next.tag,

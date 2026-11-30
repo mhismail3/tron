@@ -129,8 +129,8 @@ enum ChatAttachmentEnvelopePolicy {
 
 enum ChatPromptLifecycleReplacementPolicy {
     static func canonicalHandoffID(
-        previousQueue: [SessionSnapshot.QueuedMessage],
-        incomingQueue: [SessionSnapshot.QueuedMessage],
+        previousQueue: [QueuedMessageState],
+        incomingQueue: [QueuedMessageState],
         excludedOperationIDs: Set<String> = [],
         previousCanonicalIDs: Set<String>,
         previousSourceWindow: InstalledChatTranscript.SourceWindow? = nil,
@@ -228,7 +228,7 @@ enum ChatPromptLifecycleReplacementPolicy {
         )
     }
 
-    static func matches(queue: SessionSnapshot.QueuedMessage, item: TranscriptItem) -> Bool {
+    static func matches(queue: QueuedMessageState, item: TranscriptItem) -> Bool {
         guard (queue.resourceInvocations ?? []) == (item.semantic?.resourceInvocations ?? []) else { return false }
         let text = (item.content ?? []).compactMap { part -> String? in
             guard part.type == .text, part.attachment == nil else { return nil }
@@ -273,7 +273,7 @@ enum ChatPromptBehavior: Hashable, Sendable {
         }
     }
 
-    init(_ behavior: SessionSnapshot.QueuedMessage.Behavior?) {
+    init(_ behavior: QueuedMessageStateBehavior?) {
         switch behavior {
         case .steer: self = .steer
         case .followUp: self = .followUp
@@ -338,7 +338,7 @@ struct ChatPendingPromptPresentation: Equatable, Hashable, Identifiable, Sendabl
     let id: String
     let createdAt: String?
     let text: String
-    let behavior: SessionSnapshot.QueuedMessage.Behavior?
+    let behavior: QueuedMessageStateBehavior?
     let attachmentCount: Int
     let photoCount: Int?
     let fileAttachmentCount: Int?
@@ -2132,18 +2132,6 @@ enum ChatUnreadResponsePolicy {
 enum ChatTranscriptPresentation {
     static func items(in snapshot: SessionSnapshot) -> [TranscriptItem] {
         ChatTranscriptProjectionKernel.visibleItems(in: snapshot)
-    }
-
-    static func timeline(
-        in snapshot: SessionSnapshot,
-        performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared,
-        workRecorder: ChatTranscriptProjectionWorkRecorder? = nil
-    ) -> ChatTranscriptTimeline {
-        ChatTranscriptProjectionKernel.cold(
-            snapshot: snapshot,
-            performanceSignposts: performanceSignposts,
-            workRecorder: workRecorder
-        ).timeline
     }
 
     static func messageParts(in item: TranscriptItem) -> [ChatMessagePart] {

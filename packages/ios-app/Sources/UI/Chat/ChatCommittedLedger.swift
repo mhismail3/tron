@@ -46,14 +46,14 @@ struct ChatCommittedLedger: Hashable, Sendable {
 struct ChatLiveRegion: Hashable, Sendable {
     let items: [ChatTranscriptRenderItem]
     let handoff: ChatTranscriptHandoffCommit
-    let queuedMessages: [SessionSnapshot.QueuedMessage]
+    let queuedMessages: [QueuedMessageState]
     let queuePresentationIDByOperationID: [String: String]
 
     init(
         timelineItems: [ChatTranscriptRenderItem],
         runtimeItems: [ChatTranscriptRenderItem],
         handoff: ChatTranscriptHandoffCommit,
-        queuedMessages: [SessionSnapshot.QueuedMessage],
+        queuedMessages: [QueuedMessageState],
         queuePresentationIDByOperationID: [String: String]
     ) {
         items = timelineItems + runtimeItems

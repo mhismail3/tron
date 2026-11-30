@@ -5,21 +5,21 @@ import XCTest
 final class GatewayDecisionOwnershipTests: XCTestCase {
     private let observed = "2026-11-24T00:00:00.000Z"
 
-    private func activity(_ id: String, visibility: PresentedProcessVisibility, lifecycle: PresentedProcessLifecycle) -> PresentedProcessActivity {
-        PresentedProcessActivity(processId: id, kind: .subagent, executionMode: .asynchronous, source: .delegatedAgent,
+    private func activity(_ id: String, visibility: SessionProcessVisibility, lifecycle: SessionProcessLifecycle) -> SessionProcessActivity {
+        SessionProcessActivity(processId: id, kind: .subagent, executionMode: .asynchronous, source: .delegatedAgent,
                                  lifecycle: lifecycle, visibility: visibility, title: id)
     }
 
     func testTheAppInstallsTheGatewaysDecidedProcessOverviewAndRecency() {
         var snapshot = SnapshotCacheFixtureGateway.snapshot()
-        let running = activity("running", visibility: .active, lifecycle: PresentedProcessLifecycle(state: .running, sequence: 1, observedAt: observed))
-        let recent = activity("recent", visibility: .recent, lifecycle: PresentedProcessLifecycle(
+        let running = activity("running", visibility: .active, lifecycle: SessionProcessLifecycle(state: .running, sequence: 1, observedAt: observed))
+        let recent = activity("recent", visibility: .recent, lifecycle: SessionProcessLifecycle(
             state: .completed, sequence: 2, observedAt: observed, terminalAt: observed, recentUntil: "2026-11-24T00:01:00.000Z"))
         snapshot.processActivities = [running, recent]
-        snapshot.processOverview = PresentedProcessOverview(revision: 1, asOf: observed, activeCount: 3, recentCount: 1, problemCount: 0,
+        snapshot.processOverview = SessionProcessOverview(revision: 1, asOf: observed, activeCount: 3, recentCount: 1, problemCount: 0,
                                                             visibility: .active, nearestExpiry: "2026-11-24T00:01:00.000Z")
         XCTAssertTrue(SessionProcessAdmissionPolicy.admitsSnapshotFacts(snapshot), "The app installs the Gateway's counts and expiry as sent")
-        snapshot.processOverview = PresentedProcessOverview(revision: 1, asOf: observed, activeCount: -1, recentCount: 1, problemCount: 0,
+        snapshot.processOverview = SessionProcessOverview(revision: 1, asOf: observed, activeCount: -1, recentCount: 1, problemCount: 0,
                                                             visibility: .active)
         XCTAssertFalse(SessionProcessAdmissionPolicy.admitsSnapshotFacts(snapshot), "Bounds admission of untrusted input stays")
     }
@@ -185,7 +185,7 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
         guard case .transcriptDelta(let mismatched)? = foreign.preparedSessionEvent?.data else { return XCTFail("The replacement decodes") }
         XCTAssertNil(mismatched.applied(to: base), "A replacement must keep the retained row's identity")
         var badFacts = next
-        badFacts.processOverview = PresentedProcessOverview(revision: 1, asOf: observed, activeCount: -1, recentCount: 0, problemCount: 0,
+        badFacts.processOverview = SessionProcessOverview(revision: 1, asOf: observed, activeCount: -1, recentCount: 0, problemCount: 0,
                                                             visibility: .active)
         let refusedFacts = try JSONDecoder.gateway.decode(GatewayEvent.self, from: transcriptDeltaFrame(base: base, next: badFacts))
         guard case .invalid? = refusedFacts.preparedSessionEvent?.data else {
@@ -285,7 +285,7 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
     func testProcessHistoryPagesDecodeThroughTheGeneratedPageAndRefuseMalformedPagesAsInvalidResponses() throws {
         let method = "session.processHistory.list"
         let row = try JSONValue.encode(activity("running", visibility: .active,
-                                                lifecycle: PresentedProcessLifecycle(state: .running, sequence: 1, observedAt: observed)))
+                                                lifecycle: SessionProcessLifecycle(state: .running, sequence: 1, observedAt: observed)))
         let valid: [String: JSONValue] = ["activities": .array([row]), "historyRevision": .string("rev"), "nextCursor": .string("rev:q:1")]
         let decoded = try GatewayResponseDecoding.decode(.object(valid), method: method, SessionProcessHistoryPage.admitted)
         XCTAssertEqual(decoded.activities.map(\.processId), ["running"])

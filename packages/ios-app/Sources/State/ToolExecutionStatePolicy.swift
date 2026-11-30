@@ -1,3 +1,4 @@
+import Foundation
 import TronMobileCore
 
 enum ToolExecutionStatePolicy {
@@ -10,14 +11,18 @@ enum ToolExecutionStatePolicy {
 
     static func mergingLiveEvidence(
         from current: ToolExecutionState,
-        into candidate: ToolExecutionState
+        currentAnchor: ToolDurationSampleAnchor? = nil,
+        into candidate: ToolExecutionState,
+        candidateUptime: TimeInterval? = nil
     ) -> ToolExecutionState {
         let candidateOutput = nonempty(candidate.output)
         let output = candidateOutput ?? current.output
         let outputTruncated = candidateOutput == nil
             ? current.outputTruncated
             : (candidate.outputTruncated == true ? true : nil)
-        let durationMs = reconciledDuration(current: current, candidate: candidate)
+        let durationMs = reconciledDuration(
+            current: current, currentAnchor: currentAnchor, candidate: candidate, candidateUptime: candidateUptime
+        )
         return ToolExecutionState(
             toolCallId: candidate.toolCallId,
             toolName: candidate.toolName,
@@ -35,7 +40,6 @@ enum ToolExecutionStatePolicy {
             lastProgressAt: candidate.lastProgressAt ?? current.lastProgressAt,
             completedAt: candidate.completedAt ?? current.completedAt,
             durationMs: durationMs,
-            durationSampleAnchor: candidate.durationSampleAnchor,
             progressSequence: candidate.progressSequence,
             extensionOrigin: candidate.extensionOrigin ?? current.extensionOrigin,
             extensionActivity: candidate.extensionActivity ?? (candidate.status == .running ? current.extensionActivity : nil),
@@ -79,15 +83,14 @@ enum ToolExecutionStatePolicy {
 
     private static func reconciledDuration(
         current: ToolExecutionState,
-        candidate: ToolExecutionState
+        currentAnchor: ToolDurationSampleAnchor?,
+        candidate: ToolExecutionState,
+        candidateUptime: TimeInterval?
     ) -> Int? {
         var currentDuration = current.durationMs
         if current.status == .running, candidate.status == .running,
-           let sampled = currentDuration {
-            currentDuration = current.durationSampleAnchor.advancing(
-                sampled,
-                toUptime: candidate.durationSampleAnchor.uptime
-            )
+           let sampled = currentDuration, let currentAnchor, let candidateUptime {
+            currentDuration = currentAnchor.advancing(sampled, toUptime: candidateUptime)
         }
         return maximumDuration(currentDuration, candidate.durationMs)
     }

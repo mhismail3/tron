@@ -5,14 +5,14 @@ import TronMobileCore
 enum HostedSubagentParityFixture {
     static func historyProcesses(sequence: Int, stage: Int,
                                  outcome: SessionProcessLifecycleState = .completed,
-                                 resumed: Bool = true) -> [PresentedProcessActivity] {
+                                 resumed: Bool = true) -> [SessionProcessActivity] {
         let now = Date.now
         func row(_ id: String, _ title: String, _ state: SessionProcessLifecycleState,
-                 settled: Bool = false) -> PresentedProcessActivity {
+                 settled: Bool = false) -> SessionProcessActivity {
             let terminal = state.isTerminal || settled
             let age = id == "completed" ? 1 : (Int(id.replacingOccurrences(of: "earlier-", with: "")).map { $0 + 1 } ?? 0)
             let observedAt = now.addingTimeInterval(-Double(age))
-            return PresentedProcessActivity(
+            return SessionProcessActivity(
                 processId: id, kind: .subagent, executionMode: .asynchronous, source: .delegatedAgent,
                 lifecycle: .init(state: state, sequence: sequence,
                     observedAt: observedAt.ISO8601Format(), terminalAt: terminal ? observedAt.ISO8601Format() : nil,

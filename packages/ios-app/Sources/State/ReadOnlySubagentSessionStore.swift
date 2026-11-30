@@ -183,7 +183,7 @@ final class ReadOnlySubagentSessionStore {
     private(set) var nextEntryID: String?
     private(set) var leafEntryID: String?
     private(set) var forkBoundary: TranscriptForkBoundary?
-    private(set) var liveActivity: PresentedProcessActivity?
+    private(set) var liveActivity: SessionProcessActivity?
 
     init(client: GatewayClient) { self.client = client }
 
@@ -227,7 +227,7 @@ final class ReadOnlySubagentSessionStore {
         processID: String,
         presentationGeneration: Int,
         parentSubscriptionToken: String,
-        activity: PresentedProcessActivity? = nil
+        activity: SessionProcessActivity? = nil
     ) {
         recoveryAttempts = 0
         selectedToolCallID = activity?.processId == processID ? activity?.toolCallId : nil
@@ -246,7 +246,7 @@ final class ReadOnlySubagentSessionStore {
         processID: String,
         presentationGeneration: Int,
         parentSubscriptionToken: String,
-        activity: PresentedProcessActivity?
+        activity: SessionProcessActivity?
     ) {
         let retainTranscript = self.parentSessionID == parentSessionID && self.processID == processID
             && self.presentationGeneration == presentationGeneration
@@ -439,7 +439,7 @@ final class ReadOnlySubagentSessionStore {
         }
     }
 
-    func invalidate(_ change: PresentedProcessTranscriptChanged) {
+    func invalidate(_ change: ProcessTranscriptChanged) {
         let ownsLiveLease = change.leaseId == leaseID
         let ownsOpening = change.leaseId == openingViewerID
         guard ownsLiveLease || ownsOpening else { return }
@@ -600,7 +600,7 @@ final class ReadOnlySubagentSessionStore {
              activity: liveActivity)
     }
 
-    func updateLiveActivity(_ activity: PresentedProcessActivity?) {
+    func updateLiveActivity(_ activity: SessionProcessActivity?) {
         guard let processID else { return }
         let wasActive = liveActivity?.lifecycle.isActiveWork == true
         let hadChildBinding = liveActivity?.childSessionRef != nil

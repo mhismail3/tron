@@ -250,7 +250,7 @@ final class AppModel {
     var mcpConfigurationRevision = 0
     let notificationInbox: NotificationInboxCoordinator
     private(set) var pushNavigationRequest: PushNavigationRequest?
-    private var processTranscriptInvalidationSinks: [UUID: (PresentedProcessTranscriptChanged) -> Void] = [:]
+    private var processTranscriptInvalidationSinks: [UUID: (ProcessTranscriptChanged) -> Void] = [:]
     var actionablePushNavigationRequest: PushNavigationRequest? {
         guard didStart, sceneAllowsCatalogRefresh, pushNavigationActivationReady else { return nil }
         return pushNavigationRequest
@@ -694,6 +694,10 @@ extension AppModel {
         sessionPresentation.transcriptSnapshot(for: sessionID)
     }
 
+    func toolDurationAnchors(for sessionID: String) -> [String: ToolDurationSampleAnchor] {
+        sessionPresentation.snapshot?.sessionId == sessionID ? sessionPresentation.toolDurationAnchors : [:]
+    }
+
     func displayArtifactFile(
         id: String,
         sessionID: String,
@@ -833,7 +837,7 @@ extension AppModel {
     }
 
     @discardableResult
-    func registerProcessTranscriptInvalidationSink(_ sink: @escaping (PresentedProcessTranscriptChanged) -> Void) -> UUID {
+    func registerProcessTranscriptInvalidationSink(_ sink: @escaping (ProcessTranscriptChanged) -> Void) -> UUID {
         let id = UUID()
         processTranscriptInvalidationSinks[id] = sink
         return id
@@ -3016,7 +3020,7 @@ extension AppModel {
         typedInvocation: ComposerResourceInvocation? = nil,
         route: ComposerSubmissionRoute = .session,
         canonicalTranscript: [TranscriptItem] = [],
-        queuedMessages: [SessionSnapshot.QueuedMessage] = [],
+        queuedMessages: [QueuedMessageState] = [],
         runtimeGeneration: String? = nil
     ) throws -> ComposerSubmissionSnapshot {
         guard admitsLiveSessionCommands(target) else { throw CancellationError() }
@@ -3047,7 +3051,7 @@ extension AppModel {
         behavior: String? = nil,
         typedInvocation: ComposerResourceInvocation? = nil,
         canonicalTranscript: [TranscriptItem] = [],
-        queuedMessages: [SessionSnapshot.QueuedMessage] = [],
+        queuedMessages: [QueuedMessageState] = [],
         runtimeGeneration: String? = nil
     ) async throws {
         let submission = try beginComposerSubmission(
@@ -3102,7 +3106,7 @@ extension AppModel {
     func replaceQueue(
         sessionID: String,
         expectedRevision: Int,
-        items: [SessionSnapshot.QueuedMessage]
+        items: [QueuedMessageState]
     ) async throws {
         guard let target = presentationTarget(for: sessionID),
               admitsLiveSessionCommands(target) else { throw CancellationError() }

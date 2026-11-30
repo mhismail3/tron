@@ -244,11 +244,11 @@ final class SessionMutationService {
     func replaceQueue(
         sessionID: String,
         expectedRevision: Int,
-        items: [SessionSnapshot.QueuedMessage]
+        items: [QueuedMessageState]
     ) async throws {
         struct Item: Codable {
             let id: String
-            let behavior: SessionSnapshot.QueuedMessage.Behavior
+            let behavior: QueuedMessageStateBehavior
             let text: String
         }
         struct Params: Codable {
@@ -259,7 +259,7 @@ final class SessionMutationService {
         }
         struct Response: Codable {
             let queueRevision: Int
-            let items: [SessionSnapshot.QueuedMessage]
+            let items: [QueuedMessageState]
         }
         let commandID = uuidSource.next().uuidString
         let params = Params(

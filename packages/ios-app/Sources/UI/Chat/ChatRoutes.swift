@@ -31,7 +31,7 @@ struct ChatRoutes: ViewModifier {
         QueuedMessageManagementCommit,
         String,
         String,
-        SessionSnapshot.QueuedMessage.Behavior
+        QueuedMessageStateBehavior
     ) -> Void
     let onRemoveQueuedMessage: (QueuedMessageManagementCommit, String) -> Void
     @Binding var cameraPresented: Bool
@@ -41,7 +41,7 @@ struct ChatRoutes: ViewModifier {
     @Binding var activityPresented: Bool
     let extensionContent: ExtensionRetainedContent
     let omittedExtensionContentCount: Int
-    let processActivities: [PresentedProcessActivity]
+    let processActivities: [SessionProcessActivity]
     @Binding var interaction: ExtensionInteraction?
     let onInteractionClosed: (ExtensionInteraction) -> Void
     @Binding var filesPresented: Bool

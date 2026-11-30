@@ -10,7 +10,7 @@ struct ProcessHistorySheet: View {
     @Environment(\.tronPresentationActivity) private var presentationActivity
     @PresentationState private var store: SessionProcessHistoryStore?
     @PresentationState private var generation = 0
-    @PresentationState private var selectedProcess: PresentedProcessActivity?
+    @PresentationState private var selectedProcess: SessionProcessActivity?
 
     var body: some View {
         NavigationStack {
@@ -60,14 +60,14 @@ struct ProcessHistorySheet: View {
         }
     }
 
-    private var mountedProcesses: [PresentedProcessActivity] {
+    private var mountedProcesses: [SessionProcessActivity] {
         SessionProcessAdmissionPolicy.admitted(
             model.sessionProcessPresentation(for: sessionID)?.activities ?? []
         )
     }
 
     private struct HistoryRow: Identifiable {
-        let process: PresentedProcessActivity
+        let process: SessionProcessActivity
         let position: Int
         var id: String { process.id }
     }
@@ -187,7 +187,7 @@ enum SessionProcessRowTone: Equatable, Sendable {
 }
 
 enum SessionProcessRowPresentation {
-    @MainActor static func listContent(_ process: PresentedProcessActivity, now: Date = .now,
+    @MainActor static func listContent(_ process: SessionProcessActivity, now: Date = .now,
                                        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TronListRowContent {
         let output = (outputPreview(process.outputTail)?.text ?? "")
             .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -212,7 +212,7 @@ enum SessionProcessRowPresentation {
             accessibilityValueHoldsDetails: true)
     }
 
-    @MainActor static func activityContent(_ process: PresentedProcessActivity, now: Date = .now,
+    @MainActor static func activityContent(_ process: SessionProcessActivity, now: Date = .now,
                                            uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TronListRowContent {
         var content = listContent(process, now: now, uptime: uptime)
         if let status = content.status {
@@ -233,7 +233,7 @@ enum SessionProcessRowPresentation {
         return content
     }
 
-    private static func metadataLine(for process: PresentedProcessActivity, relativeTo now: Date? = nil) -> String? {
+    private static func metadataLine(for process: SessionProcessActivity, relativeTo now: Date? = nil) -> String? {
         let parts = [
             process.model.map { ModelDisplayFormatting.model($0.split(separator: "/").last.map(String.init) ?? $0) },
             process.thinking.map { "\($0.capitalized) thinking" },
@@ -242,7 +242,7 @@ enum SessionProcessRowPresentation {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private static func countsLine(for process: PresentedProcessActivity) -> String? {
+    private static func countsLine(for process: SessionProcessActivity) -> String? {
         let parts = [
             process.toolCount.map { countLabel($0, singular: "tool") },
             process.turnCount.map { countLabel($0, singular: "turn") },
@@ -265,7 +265,7 @@ enum SessionProcessRowPresentation {
     private static let maximumActionCharacters = 96
     private static let absentValues: Set<String> = ["null", "undefined"]
 
-    static func tone(for lifecycle: PresentedProcessLifecycle) -> SessionProcessRowTone {
+    static func tone(for lifecycle: SessionProcessLifecycle) -> SessionProcessRowTone {
         switch lifecycle.state {
         case .queued, .running: .inProgress
         case .paused: lifecycle.isSettled ? .pausedSettled : .inProgress
@@ -274,7 +274,7 @@ enum SessionProcessRowPresentation {
         }
     }
 
-    static func statusText(for lifecycle: PresentedProcessLifecycle) -> String {
+    static func statusText(for lifecycle: SessionProcessLifecycle) -> String {
         switch lifecycle.state {
         case .running: "Live"
         case .paused: lifecycle.isSettled ? "Paused" : "Pausing…"
@@ -290,7 +290,7 @@ enum SessionProcessRowPresentation {
     }
 
     static func startedText(
-        for process: PresentedProcessActivity,
+        for process: SessionProcessActivity,
         relativeTo now: Date = .now,
         locale: Locale = .current,
         timeZone: TimeZone = .current
@@ -300,7 +300,7 @@ enum SessionProcessRowPresentation {
     }
 
     static func elapsedMilliseconds(
-        for process: PresentedProcessActivity,
+        for process: SessionProcessActivity,
         at now: Date = .now,
         uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) -> Int? {
@@ -324,7 +324,7 @@ enum SessionProcessRowPresentation {
         "\(count) \(count == 1 ? singular : "\(singular)s")"
     }
 
-    static func latestAction(for process: PresentedProcessActivity) -> String? {
+    static func latestAction(for process: SessionProcessActivity) -> String? {
         let tool = normalized(process.currentTool)
         let path = normalized(process.currentPathBasename)
         switch (tool, path) {
@@ -349,14 +349,14 @@ enum SessionProcessRowPresentation {
 
 enum ReadOnlySubagentStopControlPolicy {
     static func isVisible(
-        lifecycle: PresentedProcessLifecycle,
+        lifecycle: SessionProcessLifecycle,
         supportsAbort: Bool
     ) -> Bool {
         lifecycle.isActiveWork && supportsAbort
     }
 
     static func isEnabled(
-        lifecycle: PresentedProcessLifecycle,
+        lifecycle: SessionProcessLifecycle,
         hasAbortAuthority: Bool,
         supportsAbort: Bool,
         isConnected: Bool,
@@ -377,7 +377,7 @@ private struct ReadOnlySubagentOpenIdentity: Hashable {
 
 struct ReadOnlySubagentSessionSheet: View {
     let parentSessionID: String
-    let process: PresentedProcessActivity
+    let process: SessionProcessActivity
 
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
@@ -476,14 +476,14 @@ struct ReadOnlySubagentSessionSheet: View {
         )
     }
 
-    private var mountedActivity: PresentedProcessActivity? {
+    private var mountedActivity: SessionProcessActivity? {
         SessionProcessProjection.mountedActivity(
             selected: process,
             activities: model.sessionProcessPresentation(for: parentSessionID)?.activities ?? []
         )
     }
 
-    private var currentActivity: PresentedProcessActivity {
+    private var currentActivity: SessionProcessActivity {
         mountedActivity ?? store?.liveActivity ?? process
     }
 
