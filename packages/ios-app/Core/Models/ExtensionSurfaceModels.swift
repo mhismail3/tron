@@ -1,72 +1,12 @@
 import Foundation
 
-private struct ExtensionDynamicCodingKey: CodingKey {
-    package let stringValue: String
-    package let intValue: Int? = nil
-    package init?(stringValue: String) { self.stringValue = stringValue }
-    package init?(intValue: Int) { return nil }
-}
-
-private extension KeyedDecodingContainer {
-    func decodeBoundedArray<T: Decodable>(_ type: T.Type, forKey key: Key, maximum: Int) throws -> [T] {
-        var container = try superDecoder(forKey: key).unkeyedContainer()
-        var result: [T] = []
-        result.reserveCapacity(min(container.count ?? 0, maximum))
-        while !container.isAtEnd {
-            guard result.count < maximum else {
-                throw DecodingError.dataCorruptedError(forKey: key, in: self, debugDescription: "Extension collection exceeds its bounded capacity")
-            }
-            result.append(try container.decode(T.self))
-        }
-        return result
-    }
-
-    func decodeBoundedArrayIfPresent<T: Decodable>(_ type: T.Type, forKey key: Key, maximum: Int) throws -> [T]? {
-        guard contains(key), try !decodeNil(forKey: key) else { return nil }
-        return try decodeBoundedArray(type, forKey: key, maximum: maximum)
-    }
-
-    func decodeBoundedStringDictionary(forKey key: Key, maximum: Int) throws -> [String: String] {
-        let container = try superDecoder(forKey: key).container(keyedBy: ExtensionDynamicCodingKey.self)
-        guard container.allKeys.count <= maximum else {
-            throw DecodingError.dataCorruptedError(forKey: key, in: self, debugDescription: "Extension dictionary exceeds its bounded capacity")
-        }
-        return try Dictionary(uniqueKeysWithValues: container.allKeys.map { ($0.stringValue, try container.decode(String.self, forKey: $0)) })
-    }
-
-    func decodeBoundedStringDictionaryIfPresent(forKey key: Key, maximum: Int) throws -> [String: String]? {
-        guard contains(key), try !decodeNil(forKey: key) else { return nil }
-        return try decodeBoundedStringDictionary(forKey: key, maximum: maximum)
-    }
-
-    func decodeBoundedString(forKey key: Key, maximumBytes: Int) throws -> String {
-        let value = try decode(String.self, forKey: key)
-        guard value.utf8.count <= maximumBytes else {
-            throw DecodingError.dataCorruptedError(forKey: key, in: self, debugDescription: "Extension string exceeds its bounded capacity")
-        }
-        return value
-    }
-
-    func decodeBoundedStringIfPresent(forKey key: Key, maximumBytes: Int) throws -> String? {
-        guard contains(key), try !decodeNil(forKey: key) else { return nil }
-        return try decodeBoundedString(forKey: key, maximumBytes: maximumBytes)
-    }
-}
-
 package struct ExtensionFormOption: Codable, Hashable, Sendable, Identifiable {
     package let id: String
     package let label: String
     package let description: String?
 
-    private enum CodingKeys: String, CodingKey { case id, label, description }
     package init(id: String, label: String, description: String? = nil) {
         self.id = id; self.label = label; self.description = description
-    }
-    package init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decodeBoundedString(forKey: .id, maximumBytes: 256)
-        label = try container.decodeBoundedString(forKey: .label, maximumBytes: 2 * 1_024)
-        description = try container.decodeBoundedStringIfPresent(forKey: .description, maximumBytes: 2 * 1_024)
     }
 }
 
@@ -79,20 +19,9 @@ package struct ExtensionFormQuestion: Codable, Hashable, Sendable, Identifiable 
     package let multiSelect: Bool
     package let allowOther: Bool
 
-    private enum CodingKeys: String, CodingKey { case id, header, question, context, options, multiSelect, allowOther }
     package init(id: String, header: String? = nil, question: String, context: String? = nil, options: [ExtensionFormOption], multiSelect: Bool, allowOther: Bool) {
         self.id = id; self.header = header; self.question = question; self.context = context
         self.options = options; self.multiSelect = multiSelect; self.allowOther = allowOther
-    }
-    package init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decodeBoundedString(forKey: .id, maximumBytes: 256)
-        header = try container.decodeBoundedStringIfPresent(forKey: .header, maximumBytes: 256)
-        question = try container.decodeBoundedString(forKey: .question, maximumBytes: 4 * 1_024)
-        context = try container.decodeBoundedStringIfPresent(forKey: .context, maximumBytes: 32 * 1_024)
-        options = try container.decodeBoundedArray(ExtensionFormOption.self, forKey: .options, maximum: 4)
-        multiSelect = try container.decode(Bool.self, forKey: .multiSelect)
-        allowOther = try container.decode(Bool.self, forKey: .allowOther)
     }
 }
 
@@ -102,16 +31,8 @@ package struct ExtensionFormDescriptor: Codable, Hashable, Sendable {
     package let questions: [ExtensionFormQuestion]
     package let allowCancel: Bool
 
-    private enum CodingKeys: String, CodingKey { case version, title, questions, allowCancel }
     package init(version: Int, title: String, questions: [ExtensionFormQuestion], allowCancel: Bool) {
         self.version = version; self.title = title; self.questions = questions; self.allowCancel = allowCancel
-    }
-    package init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        version = try container.decode(Int.self, forKey: .version)
-        title = try container.decodeBoundedString(forKey: .title, maximumBytes: 4 * 1_024)
-        questions = try container.decodeBoundedArray(ExtensionFormQuestion.self, forKey: .questions, maximum: 8)
-        allowCancel = try container.decode(Bool.self, forKey: .allowCancel)
     }
 }
 
@@ -211,15 +132,6 @@ package struct ChangeReview: Codable, Hashable, Sendable {
         package init(label: String, before: String, after: String, detail: String? = nil, exact: String? = nil) {
             self.label = label; self.before = before; self.after = after; self.detail = detail; self.exact = exact
         }
-        private enum CodingKeys: String, CodingKey { case label, before, after, detail, exact }
-        package init(from decoder: Decoder) throws {
-            let c = try decoder.container(keyedBy: CodingKeys.self)
-            label = try c.decodeBoundedString(forKey: .label, maximumBytes: 4 * 1_024)
-            before = try c.decodeBoundedString(forKey: .before, maximumBytes: 32 * 1_024)
-            after = try c.decodeBoundedString(forKey: .after, maximumBytes: 32 * 1_024)
-            detail = try c.decodeBoundedStringIfPresent(forKey: .detail, maximumBytes: 32 * 1_024)
-            exact = try c.decodeBoundedStringIfPresent(forKey: .exact, maximumBytes: 32 * 1_024)
-        }
     }
     package enum Intent: String, Codable, Hashable, Sendable {
         case pushRegistrationRetry = "push-registration-retry"
@@ -231,15 +143,13 @@ package struct ChangeReview: Codable, Hashable, Sendable {
     package let reason: String?
     package let intent: Intent?
     package let items: [Item]
-    private enum CodingKeys: String, CodingKey { case digest, title, requiresTap, reason, intent, items }
-    package init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: CodingKeys.self)
-        digest = try c.decodeBoundedString(forKey: .digest, maximumBytes: 64)
-        title = try c.decodeBoundedString(forKey: .title, maximumBytes: 4 * 1_024)
-        requiresTap = try c.decode(Bool.self, forKey: .requiresTap)
-        reason = try c.decodeBoundedStringIfPresent(forKey: .reason, maximumBytes: 32 * 1_024)
-        intent = try c.decodeIfPresent(Intent.self, forKey: .intent)
-        items = try c.decodeBoundedArray(Item.self, forKey: .items, maximum: 50)
+
+    package var admitted: Bool {
+        digest.utf8.count <= 64 && title.utf8.count <= 4 * 1_024 && (reason?.utf8.count ?? 0) <= 32 * 1_024
+            && items.count <= 50 && items.allSatisfy { item in
+                item.label.utf8.count <= 4 * 1_024 && [item.before, item.after, item.detail ?? "", item.exact ?? ""]
+                    .allSatisfy { $0.utf8.count <= 32 * 1_024 }
+            }
     }
 }
 
@@ -265,33 +175,6 @@ package struct ExtensionInteraction: Codable, Hashable, Identifiable, Sendable {
         self.id = id; self.hostEpoch = hostEpoch; self.presentationRevision = presentationRevision; self.method = method
         self.title = title; self.message = message; self.options = options; self.placeholder = placeholder; self.prefill = prefill; self.expiresAt = expiresAt; self.form = form; self.review = review
         self.owner = owner; self.invocationId = invocationId; self.operationId = operationId
-    }
-    private enum CodingKeys: String, CodingKey { case id, hostEpoch, presentationRevision, method, title, message, options, placeholder, prefill, expiresAt, form, review, owner, invocationId, operationId }
-    package init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(String.self, forKey: .id)
-        hostEpoch = try container.decode(String.self, forKey: .hostEpoch)
-        presentationRevision = try container.decode(Int.self, forKey: .presentationRevision)
-        method = try container.decode(Method.self, forKey: .method)
-        title = try container.decode(String.self, forKey: .title)
-        message = try container.decodeIfPresent(String.self, forKey: .message)
-        options = try container.decodeBoundedArrayIfPresent(String.self, forKey: .options, maximum: 64)
-        placeholder = try container.decodeIfPresent(String.self, forKey: .placeholder)
-        prefill = try container.decodeIfPresent(String.self, forKey: .prefill)
-        expiresAt = try container.decodeIfPresent(String.self, forKey: .expiresAt)
-        form = try container.decodeIfPresent(ExtensionFormDescriptor.self, forKey: .form)
-        review = try container.decodeIfPresent(ChangeReview.self, forKey: .review)
-        owner = try container.decodeIfPresent(ExtensionOwner.self, forKey: .owner)
-        invocationId = try container.decodeIfPresent(String.self, forKey: .invocationId)
-        operationId = try container.decodeIfPresent(String.self, forKey: .operationId)
-        guard invocationId.map({ !$0.isEmpty && $0.utf8.count <= 256 }) ?? true,
-              operationId.map({ !$0.isEmpty && $0.utf8.count <= 256 }) ?? true else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .invocationId,
-                in: container,
-                debugDescription: "Extension interaction causality is invalid"
-            )
-        }
     }
 }
 
@@ -333,15 +216,6 @@ package struct ExtensionWidget: Codable, Hashable, Identifiable, Sendable {
     package init(key: String, revision: Int? = nil, lines: [String], placement: Placement, owner: ExtensionOwner? = nil) {
         self.key = key; self.revision = revision; self.lines = lines; self.placement = placement; self.owner = owner
     }
-    private enum CodingKeys: String, CodingKey { case key, revision, lines, placement, owner }
-    package init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        key = try container.decode(String.self, forKey: .key)
-        revision = try container.decodeIfPresent(Int.self, forKey: .revision)
-        lines = try container.decodeBoundedArray(String.self, forKey: .lines, maximum: 12)
-        placement = try container.decode(Placement.self, forKey: .placement)
-        owner = try container.decodeIfPresent(ExtensionOwner.self, forKey: .owner)
-    }
 }
 
 package struct ExtensionPresentationDiagnostic: Codable, Hashable, Sendable {
@@ -359,13 +233,6 @@ package struct ExtensionSemanticState: Codable, Hashable, Sendable {
 
             package init(kind: Kind, frames: [String], intervalMs: Int? = nil) {
                 self.kind = kind; self.frames = frames; self.intervalMs = intervalMs
-            }
-            private enum CodingKeys: String, CodingKey { case kind, frames, intervalMs }
-            package init(from decoder: Decoder) throws {
-                let container = try decoder.container(keyedBy: CodingKeys.self)
-                kind = try container.decode(Kind.self, forKey: .kind)
-                frames = try container.decodeBoundedArray(String.self, forKey: .frames, maximum: 32)
-                intervalMs = try container.decodeIfPresent(Int.self, forKey: .intervalMs)
             }
         }
         package var message: String?
@@ -395,11 +262,11 @@ package struct ExtensionSemanticState: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey { case statuses, statusOwners, working, hiddenThinkingLabel, widgets, title, toolsExpanded, editorRevision, editorText }
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        statuses = try container.decodeBoundedStringDictionary(forKey: .statuses, maximum: 32)
+        statuses = try container.decode([String: String].self, forKey: .statuses)
         statusOwners = try container.decodeIfPresent([String: ExtensionOwner].self, forKey: .statusOwners) ?? [:]
         working = try container.decode(Working.self, forKey: .working)
         hiddenThinkingLabel = try container.decodeIfPresent(String.self, forKey: .hiddenThinkingLabel)
-        widgets = try container.decodeBoundedArray(ExtensionWidget.self, forKey: .widgets, maximum: 24)
+        widgets = try container.decode([ExtensionWidget].self, forKey: .widgets)
         title = try container.decodeIfPresent(String.self, forKey: .title)
         toolsExpanded = try container.decode(Bool.self, forKey: .toolsExpanded)
         editorRevision = try container.decode(Int.self, forKey: .editorRevision)
@@ -453,12 +320,6 @@ package struct ExtensionFrameLine: Codable, Hashable, Sendable {
     package var plainText: String
     package var runs: [ExtensionFrameRun]
     package init(plainText: String, runs: [ExtensionFrameRun]) { self.plainText = plainText; self.runs = runs }
-    private enum CodingKeys: String, CodingKey { case plainText, runs }
-    package init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        plainText = try container.decode(String.self, forKey: .plainText)
-        runs = try container.decodeBoundedArray(ExtensionFrameRun.self, forKey: .runs, maximum: 4_096)
-    }
 }
 package struct ExtensionFrameCursor: Codable, Hashable, Sendable { var row: Int; var column: Int }
 package struct ExtensionFrame: Codable, Hashable, Sendable {
@@ -469,15 +330,6 @@ package struct ExtensionFrame: Codable, Hashable, Sendable {
     package var cursor: ExtensionFrameCursor?
     package init(width: Int, height: Int, lines: [ExtensionFrameLine], plainText: String, cursor: ExtensionFrameCursor? = nil) {
         self.width = width; self.height = height; self.lines = lines; self.plainText = plainText; self.cursor = cursor
-    }
-    private enum CodingKeys: String, CodingKey { case width, height, lines, plainText, cursor }
-    package init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        width = try container.decode(Int.self, forKey: .width)
-        height = try container.decode(Int.self, forKey: .height)
-        lines = try container.decodeBoundedArray(ExtensionFrameLine.self, forKey: .lines, maximum: 120)
-        plainText = try container.decode(String.self, forKey: .plainText)
-        cursor = try container.decodeIfPresent(ExtensionFrameCursor.self, forKey: .cursor)
     }
 }
 
@@ -600,13 +452,6 @@ package struct ExtensionPresentationState: Codable, Hashable, Sendable {
         package init(complete: Bool, omitted: [String], omittedSurfaces: [OmittedSurface]? = nil) {
             self.complete = complete; self.omitted = omitted; self.omittedSurfaces = omittedSurfaces
         }
-        private enum CodingKeys: String, CodingKey { case complete, omitted, omittedSurfaces }
-        package init(from decoder: Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            complete = try container.decode(Bool.self, forKey: .complete)
-            omitted = try container.decodeBoundedArray(String.self, forKey: .omitted, maximum: 16)
-            omittedSurfaces = try container.decodeBoundedArrayIfPresent(OmittedSurface.self, forKey: .omittedSurfaces, maximum: 64)
-        }
     }
     package var version: Int
     package var hostEpoch: String
@@ -621,20 +466,6 @@ package struct ExtensionPresentationState: Codable, Hashable, Sendable {
     package init(version: Int, hostEpoch: String, revision: Int, capabilities: [String], diagnostics: [ExtensionPresentationDiagnostic], semanticState: ExtensionSemanticState, surfaces: [ExtensionSurface], pendingInteractions: [ExtensionInteraction], inputLease: ExtensionInputLease? = nil, projection: Projection? = nil) {
         self.version = version; self.hostEpoch = hostEpoch; self.revision = revision; self.capabilities = capabilities; self.diagnostics = diagnostics
         self.semanticState = semanticState; self.surfaces = surfaces; self.pendingInteractions = pendingInteractions; self.inputLease = inputLease; self.projection = projection
-    }
-    private enum CodingKeys: String, CodingKey { case version, hostEpoch, revision, capabilities, diagnostics, semanticState, surfaces, pendingInteractions, inputLease, projection }
-    package init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        version = try container.decode(Int.self, forKey: .version)
-        hostEpoch = try container.decode(String.self, forKey: .hostEpoch)
-        revision = try container.decode(Int.self, forKey: .revision)
-        capabilities = try container.decodeBoundedArray(String.self, forKey: .capabilities, maximum: 128)
-        diagnostics = try container.decodeBoundedArray(ExtensionPresentationDiagnostic.self, forKey: .diagnostics, maximum: 64)
-        semanticState = try container.decode(ExtensionSemanticState.self, forKey: .semanticState)
-        surfaces = try container.decodeBoundedArray(ExtensionSurface.self, forKey: .surfaces, maximum: 64)
-        pendingInteractions = try container.decodeBoundedArray(ExtensionInteraction.self, forKey: .pendingInteractions, maximum: 8)
-        inputLease = try container.decodeIfPresent(ExtensionInputLease.self, forKey: .inputLease)
-        projection = try container.decodeIfPresent(Projection.self, forKey: .projection)
     }
 }
 
@@ -658,12 +489,12 @@ package struct ExtensionSemanticPatch: Codable, Hashable, Sendable {
     }
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        statuses = try container.decodeBoundedStringDictionaryIfPresent(forKey: .statuses, maximum: 32)
+        statuses = try container.decodeIfPresent([String: String].self, forKey: .statuses)
         statusOwners = try container.decodeIfPresent([String: ExtensionOwner].self, forKey: .statusOwners)
         working = try container.decodeIfPresent(ExtensionSemanticState.Working.self, forKey: .working)
         hiddenThinkingLabel = container.contains(.hiddenThinkingLabel)
             ? try container.decode(JSONValue.self, forKey: .hiddenThinkingLabel) : nil
-        widgets = try container.decodeBoundedArrayIfPresent(ExtensionWidget.self, forKey: .widgets, maximum: 24)
+        widgets = try container.decodeIfPresent([ExtensionWidget].self, forKey: .widgets)
         title = container.contains(.title) ? try container.decode(JSONValue.self, forKey: .title) : nil
         toolsExpanded = try container.decodeIfPresent(Bool.self, forKey: .toolsExpanded)
         editorRevision = try container.decodeIfPresent(Int.self, forKey: .editorRevision)
@@ -712,13 +543,13 @@ package struct ExtensionPresentationMutation: Codable, Hashable, Sendable {
         hostEpoch = try container.decode(String.self, forKey: .hostEpoch)
         revision = try container.decode(Int.self, forKey: .revision)
         semantic = try container.decodeIfPresent(ExtensionSemanticPatch.self, forKey: .semantic)
-        interactionList = try container.decodeBoundedArrayIfPresent(ExtensionInteraction.self, forKey: .interactionList, maximum: 8)
-        surfaceUpserts = try container.decodeBoundedArrayIfPresent(ExtensionSurface.self, forKey: .surfaceUpserts, maximum: 64)
-        surfaceRemovals = try container.decodeBoundedArrayIfPresent(String.self, forKey: .surfaceRemovals, maximum: 64)
+        interactionList = try container.decodeIfPresent([ExtensionInteraction].self, forKey: .interactionList)
+        surfaceUpserts = try container.decodeIfPresent([ExtensionSurface].self, forKey: .surfaceUpserts)
+        surfaceRemovals = try container.decodeIfPresent([String].self, forKey: .surfaceRemovals)
         inputLeasePresent = container.contains(.inputLease)
         inputLease = inputLeasePresent ? try container.decode(JSONValue.self, forKey: .inputLease) : nil
-        capabilities = try container.decodeBoundedArrayIfPresent(String.self, forKey: .capabilities, maximum: 128)
-        diagnostics = try container.decodeBoundedArrayIfPresent(ExtensionPresentationDiagnostic.self, forKey: .diagnostics, maximum: 64)
+        capabilities = try container.decodeIfPresent([String].self, forKey: .capabilities)
+        diagnostics = try container.decodeIfPresent([ExtensionPresentationDiagnostic].self, forKey: .diagnostics)
     }
     package func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
@@ -758,6 +589,7 @@ package enum ExtensionPresentationPolicy {
               state.capabilities.allSatisfy({ boundedSafe($0, 512) }),
               state.diagnostics.allSatisfy({ boundedSafe($0.code, 512) && boundedSafe($0.message, 32 * 1_024, newlines: true) }),
               admit(state.semanticState),
+              (state.projection?.omitted.count ?? 0) <= 16,
               state.projection?.omittedSurfaces.map({ omitted in
                   omitted.count <= maximumSurfaces && Set(omitted.map(\.id)).count == omitted.count
                     && omitted.allSatisfy({ boundedSafe($0.id, 512) && $0.revision > 0 })
@@ -778,7 +610,12 @@ package enum ExtensionPresentationPolicy {
               mutation.revision > 0, mutation.revision <= maximumSafeRevision,
               (mutation.surfaceUpserts ?? []).count <= maximumSurfaces,
               (mutation.surfaceUpserts ?? []).allSatisfy(admit),
+              (mutation.surfaceRemovals ?? []).count <= maximumSurfaces,
               (mutation.surfaceRemovals ?? []).allSatisfy({ !$0.isEmpty }),
+              (mutation.capabilities ?? []).count <= 128, (mutation.diagnostics ?? []).count <= 64,
+              (mutation.semantic?.statuses ?? [:]).count <= 32, (mutation.semantic?.widgets ?? []).count <= 24,
+              (mutation.semantic?.widgets ?? []).allSatisfy({ $0.lines.count <= 12 }),
+              (mutation.semantic?.working?.indicator?.frames.count ?? 0) <= 32,
               Set((mutation.surfaceUpserts ?? []).map(\.id)).count == (mutation.surfaceUpserts ?? []).count,
               Set(mutation.surfaceRemovals ?? []).count == (mutation.surfaceRemovals ?? []).count,
               mutation.inputLease.map({ value in
@@ -828,6 +665,8 @@ package enum ExtensionPresentationPolicy {
 
     private static func admit(_ interaction: ExtensionInteraction, hostEpoch: String, maximumRevision: Int) -> Bool {
         guard interaction.hostEpoch == hostEpoch, interaction.presentationRevision > 0,
+              interaction.invocationId.map({ !$0.isEmpty && $0.utf8.count <= 256 }) ?? true,
+              interaction.operationId.map({ !$0.isEmpty && $0.utf8.count <= 256 }) ?? true,
               interaction.presentationRevision <= maximumRevision,
               boundedSafe(interaction.id, 512), boundedSafe(interaction.title, 4 * 1_024, newlines: true),
               interaction.message.map({ boundedSafe($0, 32 * 1_024, newlines: true) }) ?? true,
