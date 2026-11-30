@@ -155,4 +155,4 @@ rows). Locks: `run.lock`, `run-markers.lock` (`.integration.test.ts`).
   [delegated activity](../kernel/delegation/delegated-activity.md).
 - Settings applied through the slot: [admin](../admin/README.md). Home:
   [home](../modules/home/README.md). Terminal alerts: [notifications](../notifications/README.md).
-- SDK upgrades and the behavior trace: [Pi SDK maintenance](../../docs/pi-sdk-maintenance.md).
+- SDK upgrades: [Pi SDK maintenance](../../docs/pi-sdk-maintenance.md).

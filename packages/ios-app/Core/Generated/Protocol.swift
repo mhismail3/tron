@@ -305,8 +305,8 @@ package enum SessionCreationOriginKind: String, CaseIterable, Hashable, Sendable
   }
 }
 package struct SessionCreationOrigin: Hashable, Sendable {
-  package let kind: SessionCreationOriginKind
-  package let automationId: String
+  package var kind: SessionCreationOriginKind
+  package var automationId: String
   package init(kind: SessionCreationOriginKind, automationId: String) {
     self.kind = kind
     self.automationId = automationId
@@ -421,14 +421,14 @@ package enum AdministrativeDrainBlockerSummaryState: String, CaseIterable, Hasha
   }
 }
 package struct AdministrativeDrainBlockerSummary: Hashable, Sendable {
-  package let id: String
-  package let category: AdministrativeDrainBlockerCategory
-  package let sessionId: String?
-  package let method: String?
-  package let state: AdministrativeDrainBlockerSummaryState
-  package let admittedAt: String?
-  package let progressAt: String?
-  package let ageMs: Double?
+  package var id: String
+  package var category: AdministrativeDrainBlockerCategory
+  package var sessionId: String?
+  package var method: String?
+  package var state: AdministrativeDrainBlockerSummaryState
+  package var admittedAt: String?
+  package var progressAt: String?
+  package var ageMs: Double?
   package init(id: String, category: AdministrativeDrainBlockerCategory, sessionId: String? = nil, method: String? = nil, state: AdministrativeDrainBlockerSummaryState, admittedAt: String? = nil, progressAt: String? = nil, ageMs: Double? = nil) {
     self.id = id
     self.category = category
@@ -465,14 +465,14 @@ package struct AdministrativeDrainBlockerSummary: Hashable, Sendable {
   }
 }
 package struct AdministrativeDrainSnapshot: Hashable, Sendable {
-  package let drainId: String
-  package let revision: Int
-  package let phase: AdministrativeDrainPhase
-  package let blockerCount: Int
-  package let blockerCounts: WireMap<Int>
-  package let blockers: [AdministrativeDrainBlockerSummary]
-  package let omittedCount: Int
-  package let suspectProjectionCount: Int
+  package var drainId: String
+  package var revision: Int
+  package var phase: AdministrativeDrainPhase
+  package var blockerCount: Int
+  package var blockerCounts: WireMap<Int>
+  package var blockers: [AdministrativeDrainBlockerSummary]
+  package var omittedCount: Int
+  package var suspectProjectionCount: Int
   package init(drainId: String, revision: Int, phase: AdministrativeDrainPhase, blockerCount: Int, blockerCounts: WireMap<Int>, blockers: [AdministrativeDrainBlockerSummary], omittedCount: Int, suspectProjectionCount: Int) {
     self.drainId = drainId
     self.revision = revision
@@ -509,13 +509,13 @@ package struct AdministrativeDrainSnapshot: Hashable, Sendable {
   }
 }
 package struct GatewayRestartResponse: Hashable, Sendable {
-  package let restarting: Bool
-  package let scheduled: Bool
-  package let restartNow: Bool?
-  package let activeSessionIds: [String]?
-  package let drainId: String?
-  package let drainRevision: Int?
-  package let drain: AdministrativeDrainSnapshot
+  package var restarting: Bool
+  package var scheduled: Bool
+  package var restartNow: Bool?
+  package var activeSessionIds: [String]?
+  package var drainId: String?
+  package var drainRevision: Int?
+  package var drain: AdministrativeDrainSnapshot
   package init(restarting: Bool, scheduled: Bool, restartNow: Bool? = nil, activeSessionIds: [String]? = nil, drainId: String? = nil, drainRevision: Int? = nil, drain: AdministrativeDrainSnapshot) {
     self.restarting = restarting
     self.scheduled = scheduled
@@ -549,27 +549,27 @@ package struct GatewayRestartResponse: Hashable, Sendable {
   }
 }
 package struct SessionSummary: Hashable, Sendable {
-  package let id: String
-  package let name: String?
-  package let cwd: String
-  package let kind: SessionKind
-  package let parentSessionId: String?
-  package let creationOrigin: SessionCreationOrigin?
-  package let homeTaskId: String?
-  package let createdAt: String
-  package let updatedAt: String
-  package let activeSince: String?
-  package let messageCount: Int
-  package let firstMessage: String
-  package let phase: SessionPhase
-  package let foregroundPhase: SessionPhase?
-  package let hasActiveSubagents: Bool
-  package let waitingForUser: Bool
-  package let summaryRevision: Int
-  package let completionRevision: Int
-  package let attentionRevision: Int
-  package let isUnread: Bool
-  package let archivedAt: String?
+  package var id: String
+  package var name: String?
+  package var cwd: String
+  package var kind: SessionKind
+  package var parentSessionId: String?
+  package var creationOrigin: SessionCreationOrigin?
+  package var homeTaskId: String?
+  package var createdAt: String
+  package var updatedAt: String
+  package var activeSince: String?
+  package var messageCount: Int
+  package var firstMessage: String
+  package var phase: SessionPhase
+  package var foregroundPhase: SessionPhase?
+  package var hasActiveSubagents: Bool
+  package var waitingForUser: Bool
+  package var summaryRevision: Int
+  package var completionRevision: Int
+  package var attentionRevision: Int
+  package var isUnread: Bool
+  package var archivedAt: String?
   package init(id: String, name: String? = nil, cwd: String, kind: SessionKind = .user, parentSessionId: String? = nil, creationOrigin: SessionCreationOrigin? = nil, homeTaskId: String? = nil, createdAt: String, updatedAt: String, activeSince: String? = nil, messageCount: Int, firstMessage: String, phase: SessionPhase, foregroundPhase: SessionPhase? = nil, hasActiveSubagents: Bool = false, waitingForUser: Bool = false, summaryRevision: Int = 0, completionRevision: Int = 0, attentionRevision: Int = 0, isUnread: Bool = false, archivedAt: String? = nil) {
     self.id = id
     self.name = name
@@ -645,12 +645,12 @@ package struct SessionSummary: Hashable, Sendable {
   }
 }
 package struct SessionListPage: Hashable, Sendable {
-  package let sessions: [SessionSummary]
-  package let listRevision: Int
-  package let projectionToken: String
-  package let nextCursor: String?
-  package let archivedCount: Int?
-  package let notModified: Bool?
+  package var sessions: [SessionSummary]
+  package var listRevision: Int
+  package var projectionToken: String
+  package var nextCursor: String?
+  package var archivedCount: Int?
+  package var notModified: Bool?
   package init(sessions: [SessionSummary], listRevision: Int, projectionToken: String, nextCursor: String? = nil, archivedCount: Int? = nil, notModified: Bool? = nil) {
     self.sessions = sessions
     self.listRevision = listRevision
@@ -681,20 +681,20 @@ package struct SessionListPage: Hashable, Sendable {
   }
 }
 package struct SessionSummaryUpdate: Hashable, Sendable {
-  package let sessionId: String
-  package let summaryRevision: Int
-  package let phase: SessionPhase
-  package let foregroundPhase: SessionPhase?
-  package let hasActiveSubagents: Bool
-  package let waitingForUser: Bool
-  package let name: String?
-  package let updatedAt: String
-  package let activeSince: String?
-  package let messageCount: Int
-  package let firstMessage: String
-  package let completionRevision: Int
-  package let attentionRevision: Int
-  package let isUnread: Bool
+  package var sessionId: String
+  package var summaryRevision: Int
+  package var phase: SessionPhase
+  package var foregroundPhase: SessionPhase?
+  package var hasActiveSubagents: Bool
+  package var waitingForUser: Bool
+  package var name: String?
+  package var updatedAt: String
+  package var activeSince: String?
+  package var messageCount: Int
+  package var firstMessage: String
+  package var completionRevision: Int
+  package var attentionRevision: Int
+  package var isUnread: Bool
   package init(sessionId: String, summaryRevision: Int, phase: SessionPhase, foregroundPhase: SessionPhase? = nil, hasActiveSubagents: Bool = false, waitingForUser: Bool = false, name: String? = nil, updatedAt: String, activeSince: String? = nil, messageCount: Int, firstMessage: String, completionRevision: Int = 0, attentionRevision: Int = 0, isUnread: Bool = false) {
     self.sessionId = sessionId
     self.summaryRevision = summaryRevision
@@ -841,16 +841,16 @@ package enum ExtensionRunVisibility: String, CaseIterable, Hashable, Sendable {
   }
 }
 package struct ExtensionRunLifecycle: Hashable, Sendable {
-  package let version: Literal1
-  package let state: ExtensionRunLifecycleState
-  package let attention: ExtensionRunAttention
-  package let sequence: Int
-  package let observedAt: String
-  package let producerUpdatedAt: String?
-  package let terminalAt: String?
-  package let recentUntil: String?
-  package let visibility: ExtensionRunVisibility?
-  package let remainingMs: Int?
+  package var version: Literal1
+  package var state: ExtensionRunLifecycleState
+  package var attention: ExtensionRunAttention
+  package var sequence: Int
+  package var observedAt: String
+  package var producerUpdatedAt: String?
+  package var terminalAt: String?
+  package var recentUntil: String?
+  package var visibility: ExtensionRunVisibility?
+  package var remainingMs: Int?
   package init(version: Literal1, state: ExtensionRunLifecycleState, attention: ExtensionRunAttention, sequence: Int, observedAt: String, producerUpdatedAt: String? = nil, terminalAt: String? = nil, recentUntil: String? = nil, visibility: ExtensionRunVisibility? = nil, remainingMs: Int? = nil) {
     self.version = version
     self.state = state
@@ -893,8 +893,8 @@ package struct ExtensionRunLifecycle: Hashable, Sendable {
   }
 }
 package struct ExtensionRunActivityLifecycleOmissions: Hashable, Sendable {
-  package let children: Int
-  package let byteLimitExceeded: Bool
+  package var children: Int
+  package var byteLimitExceeded: Bool
   package init(children: Int, byteLimitExceeded: Bool) {
     self.children = children
     self.byteLimitExceeded = byteLimitExceeded
@@ -1057,14 +1057,14 @@ package enum SessionProcessVisibility: String, CaseIterable, Hashable, Sendable 
   }
 }
 package struct SessionProcessLifecycle: Hashable, Sendable {
-  package let version: Literal1
-  package let state: SessionProcessState
-  package let attention: SessionProcessAttention
-  package let sequence: Int
-  package let observedAt: String
-  package let producerUpdatedAt: String?
-  package let terminalAt: String?
-  package let recentUntil: String?
+  package var version: Literal1
+  package var state: SessionProcessState
+  package var attention: SessionProcessAttention
+  package var sequence: Int
+  package var observedAt: String
+  package var producerUpdatedAt: String?
+  package var terminalAt: String?
+  package var recentUntil: String?
   package init(version: Literal1, state: SessionProcessState, attention: SessionProcessAttention, sequence: Int, observedAt: String, producerUpdatedAt: String? = nil, terminalAt: String? = nil, recentUntil: String? = nil) {
     self.version = version
     self.state = state
@@ -1101,30 +1101,30 @@ package struct SessionProcessLifecycle: Hashable, Sendable {
   }
 }
 package struct SessionProcessActivity: Hashable, Sendable {
-  package let version: Literal1
-  package let processId: String
-  package let kind: SessionProcessKind
-  package let executionMode: SessionProcessExecutionMode
-  package let source: SessionProcessSource
-  package let parentProcessId: String?
-  package let lifecycle: SessionProcessLifecycle
-  package let visibility: SessionProcessVisibility
-  package let startedAt: String?
-  package let durationMs: Int?
-  package let title: String
-  package let command: String?
-  package let currentTool: String?
-  package let currentPathBasename: String?
-  package let model: String?
-  package let thinking: String?
-  package let outputTail: String?
-  package let outputTruncated: Bool
-  package let toolCount: Int?
-  package let turnCount: Int?
-  package let childCount: Int?
-  package let toolCallId: String?
-  package let runId: String?
-  package let childSessionRef: String?
+  package var version: Literal1
+  package var processId: String
+  package var kind: SessionProcessKind
+  package var executionMode: SessionProcessExecutionMode
+  package var source: SessionProcessSource
+  package var parentProcessId: String?
+  package var lifecycle: SessionProcessLifecycle
+  package var visibility: SessionProcessVisibility
+  package var startedAt: String?
+  package var durationMs: Int?
+  package var title: String
+  package var command: String?
+  package var currentTool: String?
+  package var currentPathBasename: String?
+  package var model: String?
+  package var thinking: String?
+  package var outputTail: String?
+  package var outputTruncated: Bool
+  package var toolCount: Int?
+  package var turnCount: Int?
+  package var childCount: Int?
+  package var toolCallId: String?
+  package var runId: String?
+  package var childSessionRef: String?
   package init(version: Literal1, processId: String, kind: SessionProcessKind, executionMode: SessionProcessExecutionMode, source: SessionProcessSource, parentProcessId: String? = nil, lifecycle: SessionProcessLifecycle, visibility: SessionProcessVisibility, startedAt: String? = nil, durationMs: Int? = nil, title: String, command: String? = nil, currentTool: String? = nil, currentPathBasename: String? = nil, model: String? = nil, thinking: String? = nil, outputTail: String? = nil, outputTruncated: Bool, toolCount: Int? = nil, turnCount: Int? = nil, childCount: Int? = nil, toolCallId: String? = nil, runId: String? = nil, childSessionRef: String? = nil) {
     self.version = version
     self.processId = processId
@@ -1249,9 +1249,9 @@ package enum SessionProcessOverviewOmissionsReason: String, CaseIterable, Hashab
   }
 }
 package struct SessionProcessOverviewOmissions: Hashable, Sendable {
-  package let count: Int
-  package let bytes: Int
-  package let reason: SessionProcessOverviewOmissionsReason
+  package var count: Int
+  package var bytes: Int
+  package var reason: SessionProcessOverviewOmissionsReason
   package init(count: Int, bytes: Int, reason: SessionProcessOverviewOmissionsReason) {
     self.count = count
     self.bytes = bytes
@@ -1273,16 +1273,16 @@ package struct SessionProcessOverviewOmissions: Hashable, Sendable {
   }
 }
 package struct SessionProcessOverview: Hashable, Sendable {
-  package let version: Literal1
-  package let revision: Int
-  package let asOf: String
-  package let activeCount: Int
-  package let recentCount: Int
-  package let problemCount: Int
-  package let visibility: SessionProcessOverviewVisibility
-  package let nearestExpiry: String?
-  package let omissions: SessionProcessOverviewOmissions?
-  package let extensionChildOmissions: ExtensionRunActivityLifecycleOmissions?
+  package var version: Literal1
+  package var revision: Int
+  package var asOf: String
+  package var activeCount: Int
+  package var recentCount: Int
+  package var problemCount: Int
+  package var visibility: SessionProcessOverviewVisibility
+  package var nearestExpiry: String?
+  package var omissions: SessionProcessOverviewOmissions?
+  package var extensionChildOmissions: ExtensionRunActivityLifecycleOmissions?
   package init(version: Literal1, revision: Int, asOf: String, activeCount: Int, recentCount: Int, problemCount: Int, visibility: SessionProcessOverviewVisibility, nearestExpiry: String? = nil, omissions: SessionProcessOverviewOmissions? = nil, extensionChildOmissions: ExtensionRunActivityLifecycleOmissions? = nil) {
     self.version = version
     self.revision = revision
@@ -1325,11 +1325,11 @@ package struct SessionProcessOverview: Hashable, Sendable {
   }
 }
 package struct SessionProcessDelta: Hashable, Sendable {
-  package let activity: SessionProcessActivity?
-  package let removedProcessIds: [String]?
-  package let processRevision: Int
-  package let processAsOf: String
-  package let overview: SessionProcessOverview
+  package var activity: SessionProcessActivity?
+  package var removedProcessIds: [String]?
+  package var processRevision: Int
+  package var processAsOf: String
+  package var overview: SessionProcessOverview
   package init(activity: SessionProcessActivity? = nil, removedProcessIds: [String]? = nil, processRevision: Int, processAsOf: String, overview: SessionProcessOverview) {
     self.activity = activity
     self.removedProcessIds = removedProcessIds
@@ -1357,13 +1357,13 @@ package struct SessionProcessDelta: Hashable, Sendable {
   }
 }
 package struct ProcessTranscriptChanged: Hashable, Sendable {
-  package let leaseId: String
-  package let processId: String?
-  package let revision: String?
-  package let total: Int?
-  package let leafEntryId: String?
-  package let closed: Bool?
-  package let reason: String?
+  package var leaseId: String
+  package var processId: String?
+  package var revision: String?
+  package var total: Int?
+  package var leafEntryId: String?
+  package var closed: Bool?
+  package var reason: String?
   package init(leaseId: String, processId: String? = nil, revision: String? = nil, total: Int? = nil, leafEntryId: String? = nil, closed: Bool? = nil, reason: String? = nil) {
     self.leaseId = leaseId
     self.processId = processId
@@ -1414,9 +1414,9 @@ package enum SessionProcessHistoryPageOmissionsReason: String, CaseIterable, Has
   }
 }
 package struct SessionProcessHistoryPageOmissions: Hashable, Sendable {
-  package let count: Int
-  package let bytes: Int
-  package let reason: SessionProcessHistoryPageOmissionsReason
+  package var count: Int
+  package var bytes: Int
+  package var reason: SessionProcessHistoryPageOmissionsReason
   package init(count: Int, bytes: Int, reason: SessionProcessHistoryPageOmissionsReason) {
     self.count = count
     self.bytes = bytes
@@ -1438,10 +1438,10 @@ package struct SessionProcessHistoryPageOmissions: Hashable, Sendable {
   }
 }
 package struct SessionProcessHistoryPage: Hashable, Sendable {
-  package let activities: [SessionProcessActivity]
-  package let historyRevision: String
-  package let nextCursor: String?
-  package let omissions: SessionProcessHistoryPageOmissions?
+  package var activities: [SessionProcessActivity]
+  package var historyRevision: String
+  package var nextCursor: String?
+  package var omissions: SessionProcessHistoryPageOmissions?
   package init(activities: [SessionProcessActivity], historyRevision: String, nextCursor: String? = nil, omissions: SessionProcessHistoryPageOmissions? = nil) {
     self.activities = activities
     self.historyRevision = historyRevision
@@ -1585,10 +1585,10 @@ package enum ExtensionSurfaceInputMode: String, CaseIterable, Hashable, Sendable
   }
 }
 package struct ContextWindowLimits: Hashable, Sendable {
-  package let minimum: Int
-  package let maximum: Int
-  package let `default`: Int
-  package let longContextThreshold: Int?
+  package var minimum: Int
+  package var maximum: Int
+  package var `default`: Int
+  package var longContextThreshold: Int?
   package init(minimum: Int, maximum: Int, default: Int, longContextThreshold: Int? = nil) {
     self.minimum = minimum
     self.maximum = maximum
@@ -1613,8 +1613,8 @@ package struct ContextWindowLimits: Hashable, Sendable {
   }
 }
 package struct ModelTokenPrice: Hashable, Sendable {
-  package let input: Double
-  package let output: Double
+  package var input: Double
+  package var output: Double
   package init(input: Double, output: Double) {
     self.input = input
     self.output = output
@@ -1633,20 +1633,20 @@ package struct ModelTokenPrice: Hashable, Sendable {
   }
 }
 package struct ModelSummary: Hashable, Sendable {
-  package let provider: String
-  package let providerName: String
-  package let id: String
-  package let name: String
-  package let latest: Bool
-  package let virtual: Bool
-  package let reasoning: Bool
-  package let input: [String]
-  package let contextWindow: Int
-  package let contextWindowLimits: ContextWindowLimits?
-  package let maxTokens: Int
-  package let available: Bool
-  package let releaseDate: String?
-  package let cost: ModelTokenPrice?
+  package var provider: String
+  package var providerName: String
+  package var id: String
+  package var name: String
+  package var latest: Bool
+  package var virtual: Bool
+  package var reasoning: Bool
+  package var input: [String]
+  package var contextWindow: Int
+  package var contextWindowLimits: ContextWindowLimits?
+  package var maxTokens: Int
+  package var available: Bool
+  package var releaseDate: String?
+  package var cost: ModelTokenPrice?
   package init(provider: String, providerName: String, id: String, name: String, latest: Bool, virtual: Bool, reasoning: Bool, input: [String], contextWindow: Int, contextWindowLimits: ContextWindowLimits? = nil, maxTokens: Int, available: Bool, releaseDate: String? = nil, cost: ModelTokenPrice? = nil) {
     self.provider = provider
     self.providerName = providerName
@@ -1701,8 +1701,8 @@ package struct ModelSummary: Hashable, Sendable {
   }
 }
 package struct ModelPage: Hashable, Sendable {
-  package let models: [ModelSummary]
-  package let nextCursor: String?
+  package var models: [ModelSummary]
+  package var nextCursor: String?
   package init(models: [ModelSummary], nextCursor: String? = nil) {
     self.models = models
     self.nextCursor = nextCursor
@@ -1721,9 +1721,9 @@ package struct ModelPage: Hashable, Sendable {
   }
 }
 package struct SessionTranscriptDeltaCut: Hashable, Sendable {
-  package let baseTranscriptStart: Int
-  package let baseLeafEntryId: Nullable<String>
-  package let transcriptStart: Int
+  package var baseTranscriptStart: Int
+  package var baseLeafEntryId: Nullable<String>
+  package var transcriptStart: Int
   package init(baseTranscriptStart: Int, baseLeafEntryId: Nullable<String>, transcriptStart: Int) {
     self.baseTranscriptStart = baseTranscriptStart
     self.baseLeafEntryId = baseLeafEntryId
@@ -1802,16 +1802,16 @@ package enum CommandInfoResourceOrigin: String, CaseIterable, Hashable, Sendable
   }
 }
 package struct CommandInfo: Hashable, Sendable {
-  package let name: String
-  package let title: String?
-  package let description: String?
-  package let argumentHint: String?
-  package let source: CommandInfoSource
-  package let sourcePath: String?
-  package let resourceSource: String?
-  package let resourceScope: CommandInfoResourceScope?
-  package let resourceOrigin: CommandInfoResourceOrigin?
-  package let distribution: ResourceDistribution?
+  package var name: String
+  package var title: String?
+  package var description: String?
+  package var argumentHint: String?
+  package var source: CommandInfoSource
+  package var sourcePath: String?
+  package var resourceSource: String?
+  package var resourceScope: CommandInfoResourceScope?
+  package var resourceOrigin: CommandInfoResourceOrigin?
+  package var distribution: ResourceDistribution?
   package init(name: String, title: String? = nil, description: String? = nil, argumentHint: String? = nil, source: CommandInfoSource, sourcePath: String? = nil, resourceSource: String? = nil, resourceScope: CommandInfoResourceScope? = nil, resourceOrigin: CommandInfoResourceOrigin? = nil, distribution: ResourceDistribution? = nil) {
     self.name = name
     self.title = title
@@ -1854,19 +1854,19 @@ package struct CommandInfo: Hashable, Sendable {
   }
 }
 package struct CommandDetail: Hashable, Sendable {
-  package let name: String
-  package let title: String?
-  package let description: String?
-  package let argumentHint: String?
-  package let source: CommandInfoSource
-  package let sourcePath: String?
-  package let resourceSource: String?
-  package let resourceScope: CommandInfoResourceScope?
-  package let resourceOrigin: CommandInfoResourceOrigin?
-  package let distribution: ResourceDistribution?
-  package let content: String?
-  package let contentBytes: Int?
-  package let contentTruncated: Bool?
+  package var name: String
+  package var title: String?
+  package var description: String?
+  package var argumentHint: String?
+  package var source: CommandInfoSource
+  package var sourcePath: String?
+  package var resourceSource: String?
+  package var resourceScope: CommandInfoResourceScope?
+  package var resourceOrigin: CommandInfoResourceOrigin?
+  package var distribution: ResourceDistribution?
+  package var content: String?
+  package var contentBytes: Int?
+  package var contentTruncated: Bool?
   package init(name: String, title: String? = nil, description: String? = nil, argumentHint: String? = nil, source: CommandInfoSource, sourcePath: String? = nil, resourceSource: String? = nil, resourceScope: CommandInfoResourceScope? = nil, resourceOrigin: CommandInfoResourceOrigin? = nil, distribution: ResourceDistribution? = nil, content: String? = nil, contentBytes: Int? = nil, contentTruncated: Bool? = nil) {
     self.name = name
     self.title = title
@@ -1918,7 +1918,7 @@ package struct CommandDetail: Hashable, Sendable {
   }
 }
 package struct SessionCommands: Hashable, Sendable {
-  package let commands: [CommandInfo]
+  package var commands: [CommandInfo]
   package init(commands: [CommandInfo]) {
     self.commands = commands
   }
@@ -1980,15 +1980,15 @@ package enum HomeProfileListItemStatus: String, CaseIterable, Hashable, Sendable
   }
 }
 package struct HomeProfileListItem: Hashable, Sendable {
-  package let id: String
-  package let revisionId: String
-  package let kind: HomeProfileListItemKind
-  package let path: String
-  package let text: String
-  package let confirmed: Bool
-  package let status: HomeProfileListItemStatus
-  package let createdAt: String
-  package let updatedAt: String
+  package var id: String
+  package var revisionId: String
+  package var kind: HomeProfileListItemKind
+  package var path: String
+  package var text: String
+  package var confirmed: Bool
+  package var status: HomeProfileListItemStatus
+  package var createdAt: String
+  package var updatedAt: String
   package init(id: String, revisionId: String, kind: HomeProfileListItemKind, path: String, text: String, confirmed: Bool, status: HomeProfileListItemStatus, createdAt: String, updatedAt: String) {
     self.id = id
     self.revisionId = revisionId
@@ -2028,8 +2028,8 @@ package struct HomeProfileListItem: Hashable, Sendable {
   }
 }
 package struct HomeProfileList: Hashable, Sendable {
-  package let items: [HomeProfileListItem]
-  package let unclassified: Int
+  package var items: [HomeProfileListItem]
+  package var unclassified: Int
   package init(items: [HomeProfileListItem], unclassified: Int) {
     self.items = items
     self.unclassified = unclassified
@@ -2071,12 +2071,12 @@ package enum HomeChapterSummaryState: String, CaseIterable, Hashable, Sendable {
   }
 }
 package struct HomeChapterContents: Hashable, Sendable {
-  package let firstAt: String?
-  package let lastAt: String?
-  package let userMessages: Int
-  package let homeReplies: Int
-  package let tasksDelegated: Int
-  package let topics: [String]
+  package var firstAt: String?
+  package var lastAt: String?
+  package var userMessages: Int
+  package var homeReplies: Int
+  package var tasksDelegated: Int
+  package var topics: [String]
   package init(firstAt: String? = nil, lastAt: String? = nil, userMessages: Int, homeReplies: Int, tasksDelegated: Int, topics: [String]) {
     self.firstAt = firstAt
     self.lastAt = lastAt
@@ -2107,16 +2107,16 @@ package struct HomeChapterContents: Hashable, Sendable {
   }
 }
 package struct HomeChapterSummary: Hashable, Sendable {
-  package let sessionId: String
-  package let ordinal: Int
-  package let state: HomeChapterSummaryState
-  package let createdAt: String
-  package let activationStarted: Bool
-  package let sessionPresent: Bool
-  package let sealedAt: String?
-  package let bytes: Int?
-  package let entries: Int?
-  package let contents: HomeChapterContents?
+  package var sessionId: String
+  package var ordinal: Int
+  package var state: HomeChapterSummaryState
+  package var createdAt: String
+  package var activationStarted: Bool
+  package var sessionPresent: Bool
+  package var sealedAt: String?
+  package var bytes: Int?
+  package var entries: Int?
+  package var contents: HomeChapterContents?
   package init(sessionId: String, ordinal: Int, state: HomeChapterSummaryState, createdAt: String, activationStarted: Bool, sessionPresent: Bool, sealedAt: String? = nil, bytes: Int? = nil, entries: Int? = nil, contents: HomeChapterContents? = nil) {
     self.sessionId = sessionId
     self.ordinal = ordinal
@@ -2159,10 +2159,10 @@ package struct HomeChapterSummary: Hashable, Sendable {
   }
 }
 package struct HomeChapterListLimits: Hashable, Sendable {
-  package let softBytes: Int
-  package let softEntries: Int
-  package let hardBytes: Int
-  package let hardEntries: Int
+  package var softBytes: Int
+  package var softEntries: Int
+  package var hardBytes: Int
+  package var hardEntries: Int
   package init(softBytes: Int, softEntries: Int, hardBytes: Int, hardEntries: Int) {
     self.softBytes = softBytes
     self.softEntries = softEntries
@@ -2187,11 +2187,11 @@ package struct HomeChapterListLimits: Hashable, Sendable {
   }
 }
 package struct HomeChapterList: Hashable, Sendable {
-  package let homeId: String
-  package let generation: Int
-  package let enabled: Bool
-  package let limits: HomeChapterListLimits
-  package let chapters: [HomeChapterSummary]
+  package var homeId: String
+  package var generation: Int
+  package var enabled: Bool
+  package var limits: HomeChapterListLimits
+  package var chapters: [HomeChapterSummary]
   package init(homeId: String, generation: Int, enabled: Bool, limits: HomeChapterListLimits, chapters: [HomeChapterSummary]) {
     self.homeId = homeId
     self.generation = generation
@@ -2219,10 +2219,10 @@ package struct HomeChapterList: Hashable, Sendable {
   }
 }
 package struct HomeMemoryEvidence: Hashable, Sendable {
-  package let index: Int
-  package let sessionId: String
-  package let entryId: String
-  package let sourceDigest: String
+  package var index: Int
+  package var sessionId: String
+  package var entryId: String
+  package var sourceDigest: String
   package init(index: Int, sessionId: String, entryId: String, sourceDigest: String) {
     self.index = index
     self.sessionId = sessionId
@@ -2330,11 +2330,11 @@ package enum HomeMemoryItemDisplayStatus: String, CaseIterable, Hashable, Sendab
   }
 }
 package struct HomeMemoryItemDisplay: Hashable, Sendable {
-  package let kind: HomeMemoryItemDisplayKind
-  package let toolName: String?
-  package let target: String?
-  package let toolCount: Int?
-  package let status: HomeMemoryItemDisplayStatus?
+  package var kind: HomeMemoryItemDisplayKind
+  package var toolName: String?
+  package var target: String?
+  package var toolCount: Int?
+  package var status: HomeMemoryItemDisplayStatus?
   package init(kind: HomeMemoryItemDisplayKind, toolName: String? = nil, target: String? = nil, toolCount: Int? = nil, status: HomeMemoryItemDisplayStatus? = nil) {
     self.kind = kind
     self.toolName = toolName
@@ -2376,10 +2376,10 @@ package enum HomeMemoryItemProjectionFormat: String, CaseIterable, Hashable, Sen
   }
 }
 package struct HomeMemoryItemProjection: Hashable, Sendable {
-  package let format: HomeMemoryItemProjectionFormat
-  package let text: String
-  package let omitted: Bool
-  package let omissions: [String]
+  package var format: HomeMemoryItemProjectionFormat
+  package var text: String
+  package var omitted: Bool
+  package var omissions: [String]
   package init(format: HomeMemoryItemProjectionFormat, text: String, omitted: Bool, omissions: [String]) {
     self.format = format
     self.text = text
@@ -2418,9 +2418,9 @@ package enum HomeMemoryItemSummaryFormat: String, CaseIterable, Hashable, Sendab
   }
 }
 package struct HomeMemoryItemSummary: Hashable, Sendable {
-  package let format: HomeMemoryItemSummaryFormat
-  package let text: String
-  package let truncated: Bool
+  package var format: HomeMemoryItemSummaryFormat
+  package var text: String
+  package var truncated: Bool
   package init(format: HomeMemoryItemSummaryFormat, text: String, truncated: Bool) {
     self.format = format
     self.text = text
@@ -2442,14 +2442,14 @@ package struct HomeMemoryItemSummary: Hashable, Sendable {
   }
 }
 package struct HomeMemoryItem: Hashable, Sendable {
-  package let index: Int
-  package let kind: HomeMemoryItemKind
-  package let attribution: HomeMemoryItemAttribution
-  package let timestamp: String?
-  package let evidence: HomeMemoryEvidence
-  package let display: HomeMemoryItemDisplay?
-  package let projection: HomeMemoryItemProjection
-  package let summary: Nullable<HomeMemoryItemSummary>
+  package var index: Int
+  package var kind: HomeMemoryItemKind
+  package var attribution: HomeMemoryItemAttribution
+  package var timestamp: String?
+  package var evidence: HomeMemoryEvidence
+  package var display: HomeMemoryItemDisplay?
+  package var projection: HomeMemoryItemProjection
+  package var summary: Nullable<HomeMemoryItemSummary>
   package init(index: Int, kind: HomeMemoryItemKind, attribution: HomeMemoryItemAttribution, timestamp: String? = nil, evidence: HomeMemoryEvidence, display: HomeMemoryItemDisplay? = nil, projection: HomeMemoryItemProjection, summary: Nullable<HomeMemoryItemSummary>) {
     self.index = index
     self.kind = kind
@@ -2486,16 +2486,16 @@ package struct HomeMemoryItem: Hashable, Sendable {
   }
 }
 package struct HomeMemoryViewLine: Hashable, Sendable {
-  package let inCurrentView: Bool
-  package let startsIndividualMessages: Bool
-  package let start: Int
-  package let span: Int
-  package let text: Nullable<String>
-  package let truncated: Bool
-  package let kind: HomeMemoryItemKind?
-  package let firstAt: String?
-  package let lastAt: String?
-  package let item: HomeMemoryItem?
+  package var inCurrentView: Bool
+  package var startsIndividualMessages: Bool
+  package var start: Int
+  package var span: Int
+  package var text: Nullable<String>
+  package var truncated: Bool
+  package var kind: HomeMemoryItemKind?
+  package var firstAt: String?
+  package var lastAt: String?
+  package var item: HomeMemoryItem?
   package init(inCurrentView: Bool, startsIndividualMessages: Bool, start: Int, span: Int, text: Nullable<String>, truncated: Bool, kind: HomeMemoryItemKind? = nil, firstAt: String? = nil, lastAt: String? = nil, item: HomeMemoryItem? = nil) {
     self.inCurrentView = inCurrentView
     self.startsIndividualMessages = startsIndividualMessages
@@ -2538,11 +2538,11 @@ package struct HomeMemoryViewLine: Hashable, Sendable {
   }
 }
 package struct HomeMemoryView: Hashable, Sendable {
-  package let homeId: String
-  package let revision: String
-  package let totalMessages: Int
-  package let lines: [HomeMemoryViewLine]
-  package let nextCursor: String?
+  package var homeId: String
+  package var revision: String
+  package var totalMessages: Int
+  package var lines: [HomeMemoryViewLine]
+  package var nextCursor: String?
   package init(homeId: String, revision: String, totalMessages: Int, lines: [HomeMemoryViewLine], nextCursor: String? = nil) {
     self.homeId = homeId
     self.revision = revision
@@ -2584,14 +2584,14 @@ package enum HomeMemoryEvidencePageFormat: String, CaseIterable, Hashable, Senda
   }
 }
 package struct HomeMemoryEvidencePage: Hashable, Sendable {
-  package let format: HomeMemoryEvidencePageFormat
-  package let evidence: HomeMemoryEvidence
-  package let text: String
-  package let offset: Int
-  package let nextOffset: Int?
-  package let previousOffset: Int?
-  package let totalCharacters: Int
-  package let metadata: WireMap<JsonValue>
+  package var format: HomeMemoryEvidencePageFormat
+  package var evidence: HomeMemoryEvidence
+  package var text: String
+  package var offset: Int
+  package var nextOffset: Int?
+  package var previousOffset: Int?
+  package var totalCharacters: Int
+  package var metadata: WireMap<JsonValue>
   package init(format: HomeMemoryEvidencePageFormat, evidence: HomeMemoryEvidence, text: String, offset: Int, nextOffset: Int? = nil, previousOffset: Int? = nil, totalCharacters: Int, metadata: WireMap<JsonValue>) {
     self.format = format
     self.evidence = evidence
@@ -2674,10 +2674,10 @@ package enum HomeStatusHostPressureLevel: String, CaseIterable, Hashable, Sendab
   }
 }
 package struct HomeStatusHostPressure: Hashable, Sendable {
-  package let level: HomeStatusHostPressureLevel
-  package let load1PerCpu: Double
-  package let eventLoopUtilization: Double
-  package let sampledAt: String
+  package var level: HomeStatusHostPressureLevel
+  package var load1PerCpu: Double
+  package var eventLoopUtilization: Double
+  package var sampledAt: String
   package init(level: HomeStatusHostPressureLevel, load1PerCpu: Double, eventLoopUtilization: Double, sampledAt: String) {
     self.level = level
     self.load1PerCpu = load1PerCpu
@@ -2702,7 +2702,7 @@ package struct HomeStatusHostPressure: Hashable, Sendable {
   }
 }
 package struct HomeStatusWorkers: Hashable, Sendable {
-  package let running: Int
+  package var running: Int
   package init(running: Int) {
     self.running = running
   }
@@ -2790,9 +2790,9 @@ package enum HomeContextBreakdownActivationKind: String, CaseIterable, Hashable,
   }
 }
 package struct HomeContextBreakdownActivation: Hashable, Sendable {
-  package let state: HomeContextBreakdownActivationState
-  package let kind: HomeContextBreakdownActivationKind
-  package let startedAt: String
+  package var state: HomeContextBreakdownActivationState
+  package var kind: HomeContextBreakdownActivationKind
+  package var startedAt: String
   package init(state: HomeContextBreakdownActivationState, kind: HomeContextBreakdownActivationKind, startedAt: String) {
     self.state = state
     self.kind = kind
@@ -2843,9 +2843,9 @@ package enum HomeContextSectionId: String, CaseIterable, Hashable, Sendable {
   }
 }
 package struct HomeContextSection: Hashable, Sendable {
-  package let id: HomeContextSectionId
-  package let tokens: Int
-  package let count: Int?
+  package var id: HomeContextSectionId
+  package var tokens: Int
+  package var count: Int?
   package init(id: HomeContextSectionId, tokens: Int, count: Int? = nil) {
     self.id = id
     self.tokens = tokens
@@ -2867,10 +2867,10 @@ package struct HomeContextSection: Hashable, Sendable {
   }
 }
 package struct HomeContextBreakdown: Hashable, Sendable {
-  package let activation: HomeContextBreakdownActivation
-  package let contextWindow: Int
-  package let effectiveTokens: Int
-  package let sections: [HomeContextSection]
+  package var activation: HomeContextBreakdownActivation
+  package var contextWindow: Int
+  package var effectiveTokens: Int
+  package var sections: [HomeContextSection]
   package init(activation: HomeContextBreakdownActivation, contextWindow: Int, effectiveTokens: Int, sections: [HomeContextSection]) {
     self.activation = activation
     self.contextWindow = contextWindow
@@ -2937,8 +2937,8 @@ package indirect enum HomeContextProjection: Hashable, Sendable {
   }
 }
 package struct HomeStatusReadiness: Hashable, Sendable {
-  package let ready: Bool
-  package let gaps: [String]
+  package var ready: Bool
+  package var gaps: [String]
   package init(ready: Bool, gaps: [String]) {
     self.ready = ready
     self.gaps = gaps
@@ -2983,8 +2983,8 @@ package enum HomeStatusRecoveryAction: String, CaseIterable, Hashable, Sendable 
   }
 }
 package struct HomeStatusRecovery: Hashable, Sendable {
-  package let action: HomeStatusRecoveryAction
-  package let reason: String?
+  package var action: HomeStatusRecoveryAction
+  package var reason: String?
   package init(action: HomeStatusRecoveryAction, reason: String? = nil) {
     self.action = action
     self.reason = reason
@@ -3023,10 +3023,10 @@ package enum HomeStatusChapterRecoveryDecision: String, CaseIterable, Hashable, 
   }
 }
 package struct HomeStatusChapter: Hashable, Sendable {
-  package let count: Int
-  package let currentBytes: Int?
-  package let currentEntries: Int?
-  package let recoveryDecision: HomeStatusChapterRecoveryDecision
+  package var count: Int
+  package var currentBytes: Int?
+  package var currentEntries: Int?
+  package var recoveryDecision: HomeStatusChapterRecoveryDecision
   package init(count: Int, currentBytes: Int? = nil, currentEntries: Int? = nil, recoveryDecision: HomeStatusChapterRecoveryDecision) {
     self.count = count
     self.currentBytes = currentBytes
@@ -3051,8 +3051,8 @@ package struct HomeStatusChapter: Hashable, Sendable {
   }
 }
 package struct HomeMemoryStatusEpisodicNodesByLevelItem: Hashable, Sendable {
-  package let level: Double
-  package let count: Double
+  package var level: Double
+  package var count: Double
   package init(level: Double, count: Double) {
     self.level = level
     self.count = count
@@ -3071,10 +3071,10 @@ package struct HomeMemoryStatusEpisodicNodesByLevelItem: Hashable, Sendable {
   }
 }
 package struct HomeMemoryStatusEpisodicNodes: Hashable, Sendable {
-  package let total: Double
-  package let free: Double
-  package let summary: Double
-  package let byLevel: [HomeMemoryStatusEpisodicNodesByLevelItem]
+  package var total: Double
+  package var free: Double
+  package var summary: Double
+  package var byLevel: [HomeMemoryStatusEpisodicNodesByLevelItem]
   package init(total: Double, free: Double, summary: Double, byLevel: [HomeMemoryStatusEpisodicNodesByLevelItem]) {
     self.total = total
     self.free = free
@@ -3099,11 +3099,11 @@ package struct HomeMemoryStatusEpisodicNodes: Hashable, Sendable {
   }
 }
 package struct HomeMemoryStatusEpisodicViewPartsItem: Hashable, Sendable {
-  package let address: String
-  package let start: Double
-  package let messages: Double
-  package let bytes: Double
-  package let built: Bool
+  package var address: String
+  package var start: Double
+  package var messages: Double
+  package var bytes: Double
+  package var built: Bool
   package init(address: String, start: Double, messages: Double, bytes: Double, built: Bool) {
     self.address = address
     self.start = start
@@ -3131,12 +3131,12 @@ package struct HomeMemoryStatusEpisodicViewPartsItem: Hashable, Sendable {
   }
 }
 package struct HomeMemoryStatusEpisodicView: Hashable, Sendable {
-  package let parts: [HomeMemoryStatusEpisodicViewPartsItem]
-  package let truncatedParts: Double
-  package let bytes: Double
-  package let budgetBytes: Double
-  package let built: Int
-  package let unbuilt: Int
+  package var parts: [HomeMemoryStatusEpisodicViewPartsItem]
+  package var truncatedParts: Double
+  package var bytes: Double
+  package var budgetBytes: Double
+  package var built: Int
+  package var unbuilt: Int
   package init(parts: [HomeMemoryStatusEpisodicViewPartsItem], truncatedParts: Double, bytes: Double, budgetBytes: Double, built: Int, unbuilt: Int) {
     self.parts = parts
     self.truncatedParts = truncatedParts
@@ -3167,8 +3167,8 @@ package struct HomeMemoryStatusEpisodicView: Hashable, Sendable {
   }
 }
 package struct HomeMemoryStatusEpisodicCoverage: Hashable, Sendable {
-  package let admitted: Double
-  package let summarized: Double
+  package var admitted: Double
+  package var summarized: Double
   package init(admitted: Double, summarized: Double) {
     self.admitted = admitted
     self.summarized = summarized
@@ -3187,7 +3187,7 @@ package struct HomeMemoryStatusEpisodicCoverage: Hashable, Sendable {
   }
 }
 package struct HomeMemoryStatusEpisodicPump: Hashable, Sendable {
-  package let busy: Double
+  package var busy: Double
   package init(busy: Double) {
     self.busy = busy
   }
@@ -3203,8 +3203,8 @@ package struct HomeMemoryStatusEpisodicPump: Hashable, Sendable {
   }
 }
 package struct HomeMemoryStatusEpisodicBlocked: Hashable, Sendable {
-  package let reason: String
-  package let detail: String?
+  package var reason: String
+  package var detail: String?
   package init(reason: String, detail: String? = nil) {
     self.reason = reason
     self.detail = detail
@@ -3223,10 +3223,10 @@ package struct HomeMemoryStatusEpisodicBlocked: Hashable, Sendable {
   }
 }
 package struct HomeMemoryStatusEpisodicTokensSinceOpen: Hashable, Sendable {
-  package let input: Double
-  package let output: Double
-  package let cacheRead: Double
-  package let cacheWrite: Double
+  package var input: Double
+  package var output: Double
+  package var cacheRead: Double
+  package var cacheWrite: Double
   package init(input: Double, output: Double, cacheRead: Double, cacheWrite: Double) {
     self.input = input
     self.output = output
@@ -3251,8 +3251,8 @@ package struct HomeMemoryStatusEpisodicTokensSinceOpen: Hashable, Sendable {
   }
 }
 package struct HomeMemoryStatusEpisodicTokens: Hashable, Sendable {
-  package let used: Double
-  package let sinceOpen: HomeMemoryStatusEpisodicTokensSinceOpen
+  package var used: Double
+  package var sinceOpen: HomeMemoryStatusEpisodicTokensSinceOpen
   package init(used: Double, sinceOpen: HomeMemoryStatusEpisodicTokensSinceOpen) {
     self.used = used
     self.sinceOpen = sinceOpen
@@ -3271,15 +3271,15 @@ package struct HomeMemoryStatusEpisodicTokens: Hashable, Sendable {
   }
 }
 package struct HomeMemoryStatusEpisodic: Hashable, Sendable {
-  package let sourceSessionId: String
-  package let generation: Double
-  package let messages: Int
-  package let nodes: HomeMemoryStatusEpisodicNodes
-  package let view: HomeMemoryStatusEpisodicView
-  package let coverage: HomeMemoryStatusEpisodicCoverage
-  package let pump: HomeMemoryStatusEpisodicPump
-  package let blocked: Nullable<HomeMemoryStatusEpisodicBlocked>
-  package let tokens: HomeMemoryStatusEpisodicTokens
+  package var sourceSessionId: String
+  package var generation: Double
+  package var messages: Int
+  package var nodes: HomeMemoryStatusEpisodicNodes
+  package var view: HomeMemoryStatusEpisodicView
+  package var coverage: HomeMemoryStatusEpisodicCoverage
+  package var pump: HomeMemoryStatusEpisodicPump
+  package var blocked: Nullable<HomeMemoryStatusEpisodicBlocked>
+  package var tokens: HomeMemoryStatusEpisodicTokens
   package init(sourceSessionId: String, generation: Double, messages: Int, nodes: HomeMemoryStatusEpisodicNodes, view: HomeMemoryStatusEpisodicView, coverage: HomeMemoryStatusEpisodicCoverage, pump: HomeMemoryStatusEpisodicPump, blocked: Nullable<HomeMemoryStatusEpisodicBlocked>, tokens: HomeMemoryStatusEpisodicTokens) {
     self.sourceSessionId = sourceSessionId
     self.generation = generation
@@ -3319,14 +3319,14 @@ package struct HomeMemoryStatusEpisodic: Hashable, Sendable {
   }
 }
 package struct HomeMemoryStatus: Hashable, Sendable {
-  package let paused: Bool?
-  package let configured: Bool
-  package let `open`: Bool
-  package let models: [String]?
-  package let spentTokens: Int?
-  package let episodic: HomeMemoryStatusEpisodic?
-  package let blocked: String?
-  package let reason: String?
+  package var paused: Bool?
+  package var configured: Bool
+  package var `open`: Bool
+  package var models: [String]?
+  package var spentTokens: Int?
+  package var episodic: HomeMemoryStatusEpisodic?
+  package var blocked: String?
+  package var reason: String?
   package init(paused: Bool? = nil, configured: Bool, open: Bool, models: [String]? = nil, spentTokens: Int? = nil, episodic: HomeMemoryStatusEpisodic? = nil, blocked: String? = nil, reason: String? = nil) {
     self.paused = paused
     self.configured = configured
@@ -3363,27 +3363,27 @@ package struct HomeMemoryStatus: Hashable, Sendable {
   }
 }
 package struct HomeStatus: Hashable, Sendable {
-  package let taskRecovery: HomeStatusTaskRecovery
-  package let hostPressure: HomeStatusHostPressure
-  package let workers: HomeStatusWorkers
-  package let phase: HomeStatusPhase
-  package let activation: HomeContextProjection
-  package let readiness: HomeStatusReadiness
-  package let recovery: HomeStatusRecovery
-  package let available: Bool
-  package let reason: String?
-  package let enabled: Bool
-  package let homeId: String?
-  package let sessionId: String?
-  package let openSessionId: String?
-  package let bindingRevision: Double?
-  package let generation: Int?
-  package let routeGeneration: Int?
-  package let chapter: HomeStatusChapter?
-  package let live: Bool
-  package let sessionPresent: Bool
-  package let waitingForUser: Bool?
-  package let memory: HomeMemoryStatus
+  package var taskRecovery: HomeStatusTaskRecovery
+  package var hostPressure: HomeStatusHostPressure
+  package var workers: HomeStatusWorkers
+  package var phase: HomeStatusPhase
+  package var activation: HomeContextProjection
+  package var readiness: HomeStatusReadiness
+  package var recovery: HomeStatusRecovery
+  package var available: Bool
+  package var reason: String?
+  package var enabled: Bool
+  package var homeId: String?
+  package var sessionId: String?
+  package var openSessionId: String?
+  package var bindingRevision: Double?
+  package var generation: Int?
+  package var routeGeneration: Int?
+  package var chapter: HomeStatusChapter?
+  package var live: Bool
+  package var sessionPresent: Bool
+  package var waitingForUser: Bool?
+  package var memory: HomeMemoryStatus
   package init(taskRecovery: HomeStatusTaskRecovery, hostPressure: HomeStatusHostPressure, workers: HomeStatusWorkers, phase: HomeStatusPhase, activation: HomeContextProjection, readiness: HomeStatusReadiness, recovery: HomeStatusRecovery, available: Bool, reason: String? = nil, enabled: Bool, homeId: String? = nil, sessionId: String? = nil, openSessionId: String? = nil, bindingRevision: Double? = nil, generation: Int? = nil, routeGeneration: Int? = nil, chapter: HomeStatusChapter? = nil, live: Bool, sessionPresent: Bool, waitingForUser: Bool? = nil, memory: HomeMemoryStatus) {
     self.taskRecovery = taskRecovery
     self.hostPressure = hostPressure
@@ -3459,8 +3459,8 @@ package struct HomeStatus: Hashable, Sendable {
   }
 }
 package struct HomeTaskCounts: Hashable, Sendable {
-  package let active: Double
-  package let finished: Double
+  package var active: Double
+  package var finished: Double
   package init(active: Double, finished: Double) {
     self.active = active
     self.finished = finished
@@ -3479,9 +3479,9 @@ package struct HomeTaskCounts: Hashable, Sendable {
   }
 }
 package struct HomeTaskCheckinRequestRefs: Hashable, Sendable {
-  package let branch: String?
-  package let commit: String?
-  package let issue: String?
+  package var branch: String?
+  package var commit: String?
+  package var issue: String?
   package init(branch: String? = nil, commit: String? = nil, issue: String? = nil) {
     self.branch = branch
     self.commit = commit
@@ -3537,10 +3537,10 @@ package enum HomeTaskWaitUntil: String, CaseIterable, Hashable, Sendable {
   }
 }
 package struct HomeTaskWaitFor: Hashable, Sendable {
-  package let home: String?
-  package let task: String?
-  package let until: HomeTaskWaitUntil?
-  package let heavy: Bool?
+  package var home: String?
+  package var task: String?
+  package var until: HomeTaskWaitUntil?
+  package var heavy: Bool?
   package init(home: String? = nil, task: String? = nil, until: HomeTaskWaitUntil? = nil, heavy: Bool? = nil) {
     self.home = home
     self.task = task
@@ -3588,20 +3588,20 @@ package enum HomeTaskCheckinAttention: String, CaseIterable, Hashable, Sendable 
   }
 }
 package struct HomeTaskCheckin: Hashable, Sendable {
-  package let step: String
-  package let done: String
-  package let next: String
-  package let blocker: String?
-  package let refs: HomeTaskCheckinRequestRefs?
-  package let needsAttention: Bool?
-  package let heavy: HomeTaskHeavyPhase?
-  package let waitFor: HomeTaskWaitFor?
-  package let id: String
-  package let taskId: String
-  package let sessionId: String
-  package let operationId: String
-  package let at: String
-  package let attention: HomeTaskCheckinAttention
+  package var step: String
+  package var done: String
+  package var next: String
+  package var blocker: String?
+  package var refs: HomeTaskCheckinRequestRefs?
+  package var needsAttention: Bool?
+  package var heavy: HomeTaskHeavyPhase?
+  package var waitFor: HomeTaskWaitFor?
+  package var id: String
+  package var taskId: String
+  package var sessionId: String
+  package var operationId: String
+  package var at: String
+  package var attention: HomeTaskCheckinAttention
   package init(step: String, done: String, next: String, blocker: String? = nil, refs: HomeTaskCheckinRequestRefs? = nil, needsAttention: Bool? = nil, heavy: HomeTaskHeavyPhase? = nil, waitFor: HomeTaskWaitFor? = nil, id: String, taskId: String, sessionId: String, operationId: String, at: String, attention: HomeTaskCheckinAttention = .none) {
     self.step = step
     self.done = done
@@ -3705,11 +3705,11 @@ package enum HomeTaskOutcome: String, CaseIterable, Hashable, Sendable {
   }
 }
 package struct HomeTaskSummarySpend: Hashable, Sendable {
-  package let sourceDigest: String
-  package let inputTokens: Int
-  package let outputTokens: Int
-  package let cacheReadTokens: Int?
-  package let cacheWriteTokens: Int?
+  package var sourceDigest: String
+  package var inputTokens: Int
+  package var outputTokens: Int
+  package var cacheReadTokens: Int?
+  package var cacheWriteTokens: Int?
   package init(sourceDigest: String, inputTokens: Int, outputTokens: Int, cacheReadTokens: Int? = nil, cacheWriteTokens: Int? = nil) {
     self.sourceDigest = sourceDigest
     self.inputTokens = inputTokens
@@ -3737,19 +3737,19 @@ package struct HomeTaskSummarySpend: Hashable, Sendable {
   }
 }
 package struct HomeTaskSummary: Hashable, Sendable {
-  package let title: String
-  package let project: String
-  package let taskId: String
-  package let createdAt: Int
-  package let updatedAt: Int
-  package let sessionId: Nullable<String>
-  package let target: String
-  package let lifecycle: HomeTaskLifecycle
-  package let outcome: Nullable<HomeTaskOutcome>
-  package let spend: Nullable<HomeTaskSummarySpend>
-  package let attention: Bool
-  package let checkins: [HomeTaskCheckin]
-  package let pendingGrant: Bool
+  package var title: String
+  package var project: String
+  package var taskId: String
+  package var createdAt: Int
+  package var updatedAt: Int
+  package var sessionId: Nullable<String>
+  package var target: String
+  package var lifecycle: HomeTaskLifecycle
+  package var outcome: Nullable<HomeTaskOutcome>
+  package var spend: Nullable<HomeTaskSummarySpend>
+  package var attention: Bool
+  package var checkins: [HomeTaskCheckin]
+  package var pendingGrant: Bool
   package init(title: String, project: String, taskId: String, createdAt: Int, updatedAt: Int, sessionId: Nullable<String>, target: String, lifecycle: HomeTaskLifecycle, outcome: Nullable<HomeTaskOutcome>, spend: Nullable<HomeTaskSummarySpend>, attention: Bool, checkins: [HomeTaskCheckin], pendingGrant: Bool) {
     self.title = title
     self.project = project
@@ -3801,8 +3801,8 @@ package struct HomeTaskSummary: Hashable, Sendable {
   }
 }
 package struct HomeTaskTerminalEvidence: Hashable, Sendable {
-  package let outcome: HomeTaskOutcome
-  package let reason: String
+  package var outcome: HomeTaskOutcome
+  package var reason: String
   package init(outcome: HomeTaskOutcome, reason: String) {
     self.outcome = outcome
     self.reason = reason
@@ -3821,7 +3821,7 @@ package struct HomeTaskTerminalEvidence: Hashable, Sendable {
   }
 }
 package struct HomeTaskIntent: Hashable, Sendable {
-  package let text: String
+  package var text: String
   package init(text: String) {
     self.text = text
   }
@@ -3869,11 +3869,11 @@ package enum HomeTaskWakeState: String, CaseIterable, Hashable, Sendable {
   }
 }
 package struct HomeTaskWakeDelivery: Hashable, Sendable {
-  package let sessionId: String
-  package let operationId: String
-  package let generation: Int
-  package let routeGeneration: Int
-  package let messageDigest: String
+  package var sessionId: String
+  package var operationId: String
+  package var generation: Int
+  package var routeGeneration: Int
+  package var messageDigest: String
   package init(sessionId: String, operationId: String, generation: Int, routeGeneration: Int, messageDigest: String) {
     self.sessionId = sessionId
     self.operationId = operationId
@@ -3901,9 +3901,9 @@ package struct HomeTaskWakeDelivery: Hashable, Sendable {
   }
 }
 package struct HomeTaskWake: Hashable, Sendable {
-  package let state: HomeTaskWakeState
-  package let routeGeneration: Int
-  package let delivery: Nullable<HomeTaskWakeDelivery>
+  package var state: HomeTaskWakeState
+  package var routeGeneration: Int
+  package var delivery: Nullable<HomeTaskWakeDelivery>
   package init(state: HomeTaskWakeState, routeGeneration: Int, delivery: Nullable<HomeTaskWakeDelivery>) {
     self.state = state
     self.routeGeneration = routeGeneration
@@ -3925,8 +3925,8 @@ package struct HomeTaskWake: Hashable, Sendable {
   }
 }
 package struct HomeTaskSubagents: Hashable, Sendable {
-  package let started: Int
-  package let stoppedAtEnd: Nullable<Int>
+  package var started: Int
+  package var stoppedAtEnd: Nullable<Int>
   package init(started: Int, stoppedAtEnd: Nullable<Int>) {
     self.started = started
     self.stoppedAtEnd = stoppedAtEnd
@@ -3945,11 +3945,11 @@ package struct HomeTaskSubagents: Hashable, Sendable {
   }
 }
 package struct HomeTaskSubagentRun: Hashable, Sendable {
-  package let runId: String
-  package let agent: String
-  package let state: ExtensionRunLifecycleState
-  package let startedAt: String
-  package let lastActivityAt: Nullable<String>
+  package var runId: String
+  package var agent: String
+  package var state: ExtensionRunLifecycleState
+  package var startedAt: String
+  package var lastActivityAt: Nullable<String>
   package init(runId: String, agent: String, state: ExtensionRunLifecycleState, startedAt: String, lastActivityAt: Nullable<String>) {
     self.runId = runId
     self.agent = agent
@@ -3977,8 +3977,8 @@ package struct HomeTaskSubagentRun: Hashable, Sendable {
   }
 }
 package struct HomeTaskSubagentRuns: Hashable, Sendable {
-  package let total: Int
-  package let runs: [HomeTaskSubagentRun]
+  package var total: Int
+  package var runs: [HomeTaskSubagentRun]
   package init(total: Int, runs: [HomeTaskSubagentRun]) {
     self.total = total
     self.runs = runs
@@ -3997,8 +3997,8 @@ package struct HomeTaskSubagentRuns: Hashable, Sendable {
   }
 }
 package struct HomeTaskWorkerModel: Hashable, Sendable {
-  package let provider: String
-  package let id: String
+  package var provider: String
+  package var id: String
   package init(provider: String, id: String) {
     self.provider = provider
     self.id = id
@@ -4017,24 +4017,24 @@ package struct HomeTaskWorkerModel: Hashable, Sendable {
   }
 }
 package struct HomeTaskStatusResult: Hashable, Sendable {
-  package let taskId: String
-  package let homeId: String
-  package let createdAt: Int
-  package let updatedAt: Int
-  package let intent: HomeTaskIntent
-  package let title: String
-  package let project: String
-  package let sessionId: Nullable<String>
-  package let target: String
-  package let lifecycle: HomeTaskLifecycle
-  package let operationId: Nullable<String>
-  package let spend: Nullable<HomeTaskSummarySpend>
-  package let terminalEvidence: Nullable<HomeTaskTerminalEvidence>
-  package let wake: Nullable<HomeTaskWake>
-  package let workerModel: Nullable<HomeTaskWorkerModel>
-  package let subagents: HomeTaskSubagents
-  package let subagentRuns: HomeTaskSubagentRuns
-  package let checkins: [HomeTaskCheckin]
+  package var taskId: String
+  package var homeId: String
+  package var createdAt: Int
+  package var updatedAt: Int
+  package var intent: HomeTaskIntent
+  package var title: String
+  package var project: String
+  package var sessionId: Nullable<String>
+  package var target: String
+  package var lifecycle: HomeTaskLifecycle
+  package var operationId: Nullable<String>
+  package var spend: Nullable<HomeTaskSummarySpend>
+  package var terminalEvidence: Nullable<HomeTaskTerminalEvidence>
+  package var wake: Nullable<HomeTaskWake>
+  package var workerModel: Nullable<HomeTaskWorkerModel>
+  package var subagents: HomeTaskSubagents
+  package var subagentRuns: HomeTaskSubagentRuns
+  package var checkins: [HomeTaskCheckin]
   package init(taskId: String, homeId: String, createdAt: Int, updatedAt: Int, intent: HomeTaskIntent, title: String, project: String, sessionId: Nullable<String>, target: String, lifecycle: HomeTaskLifecycle, operationId: Nullable<String>, spend: Nullable<HomeTaskSummarySpend>, terminalEvidence: Nullable<HomeTaskTerminalEvidence>, wake: Nullable<HomeTaskWake>, workerModel: Nullable<HomeTaskWorkerModel>, subagents: HomeTaskSubagents, subagentRuns: HomeTaskSubagentRuns, checkins: [HomeTaskCheckin]) {
     self.taskId = taskId
     self.homeId = homeId
@@ -4101,14 +4101,14 @@ package struct HomeTaskStatusResult: Hashable, Sendable {
   }
 }
 package struct HomeTaskHistoryItem: Hashable, Sendable {
-  package let id: String
-  package let at: String
-  package let taskId: String
-  package let operationId: Nullable<String>
-  package let operationNumber: Int
-  package let lifecycle: HomeTaskLifecycle
-  package let outcome: Nullable<HomeTaskOutcome>
-  package let checkin: HomeTaskCheckin?
+  package var id: String
+  package var at: String
+  package var taskId: String
+  package var operationId: Nullable<String>
+  package var operationNumber: Int
+  package var lifecycle: HomeTaskLifecycle
+  package var outcome: Nullable<HomeTaskOutcome>
+  package var checkin: HomeTaskCheckin?
   package init(id: String, at: String, taskId: String, operationId: Nullable<String>, operationNumber: Int, lifecycle: HomeTaskLifecycle, outcome: Nullable<HomeTaskOutcome>, checkin: HomeTaskCheckin? = nil) {
     self.id = id
     self.at = at
@@ -4145,10 +4145,10 @@ package struct HomeTaskHistoryItem: Hashable, Sendable {
   }
 }
 package struct HomeTaskHistoryPage: Hashable, Sendable {
-  package let items: [HomeTaskHistoryItem]
-  package let total: Int
-  package let complete: Bool
-  package let nextCursor: String?
+  package var items: [HomeTaskHistoryItem]
+  package var total: Int
+  package var complete: Bool
+  package var nextCursor: String?
   package init(items: [HomeTaskHistoryItem], total: Int, complete: Bool, nextCursor: String? = nil) {
     self.items = items
     self.total = total
@@ -4173,9 +4173,9 @@ package struct HomeTaskHistoryPage: Hashable, Sendable {
   }
 }
 package struct HomeTaskPage: Hashable, Sendable {
-  package let items: [HomeTaskSummary]
-  package let nextCursor: String?
-  package let counts: HomeTaskCounts
+  package var items: [HomeTaskSummary]
+  package var nextCursor: String?
+  package var counts: HomeTaskCounts
   package init(items: [HomeTaskSummary], nextCursor: String? = nil, counts: HomeTaskCounts) {
     self.items = items
     self.nextCursor = nextCursor
@@ -4197,10 +4197,10 @@ package struct HomeTaskPage: Hashable, Sendable {
   }
 }
 package struct DeviceInvoke: Hashable, Sendable {
-  package let invocationId: String
-  package let capabilityId: String
-  package let input: WireMap<JsonValue>
-  package let deadline: String
+  package var invocationId: String
+  package var capabilityId: String
+  package var input: WireMap<JsonValue>
+  package var deadline: String
   package init(invocationId: String, capabilityId: String, input: WireMap<JsonValue>, deadline: String) {
     self.invocationId = invocationId
     self.capabilityId = capabilityId

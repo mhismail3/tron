@@ -310,13 +310,3 @@ resizes images, so the Gateway keeps the upload and never resizes twice; an unse
 `cacheWarming` is `run.cacheWarming`'s declared default (`off`), not Pi's, in `createSettingsManager`. Every Pi union Tron
 switches over ends in a `never` default (`compatibility-manifest.ts`, `projection.ts`,
 `history.ts`, `runtime-slot.ts`; node kinds `satisfies Record<…>`), so a new member fails `npm run build`.
-
-## Pi SDK behavior trace
-
-`src/e2e/sessions/sdk-behavior-trace.integration.test.ts` locks what the pinned SDK makes Tron emit,
-persist and send: one faux-provider scenario through the real `RuntimeRegistry`/`RuntimeSlot`
-with codemode, tool search and MCP (text and thinking, direct and nested tools,
-`models.classify()` and `image()`, MCP tools, steer and follow-up, abort, manual compaction, a
-Chat model change), asserting each tool succeeds, nested image and classifier results, and the
-persisted codemode image path; a busy-loop replay must pass the same assertions. Run
-`npm run test:sdk-behavior-trace`.

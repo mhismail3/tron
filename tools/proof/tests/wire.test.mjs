@@ -264,7 +264,7 @@ test("Swift field defaults and the Codable opt-in: what the generator emits and 
   const swift = emit("// @swift-codable Phase", "count: int := 0, on: Option<bool> := Some(false), lvl: Level := Level.two");
   assert.match(swift, /^package enum Phase: String, CaseIterable, Codable, Hashable, Sendable \{$/m);
   assert.equal((swift.match(/Codable/g) ?? []).length, 1, "only the listed enum takes Codable");
-  assert.match(swift, /package let on: Bool$/m);
+  assert.match(swift, /package var on: Bool$/m);
   assert.match(swift, /let f_on: Bool = wAbsent\(o\.value\("on"\)\) \? false :/);
   assert.match(swift, /let f_count: Int = wAbsent\(o\.value\("count"\)\) \? 0 :/);
   assert.match(swift, /count: Int = 0, on: Bool = false, lvl: Level = \.two\)/);
