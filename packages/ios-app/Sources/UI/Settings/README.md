@@ -67,8 +67,7 @@ providers, models, extensions, MCP servers, connected services, paired Macs and 
   tap (trust, privacy or spend widening, installs, irreversible effects) opens the shared
   `ChangeReviewSheet`; Approve commits once bound to the shown digest, Cancel sends nothing.
   Its title and Approve use `tronPrimary`; Cancel is red. Generic questions retain their own accent; theme never changes approval authority.
-- **Providers.** Configured above Available. A configured row opens its details only from its round info button;
-  the row itself is not a button. Connect/Configure opens one sheet showing every
+- **Providers.** Configured above Available. Connect/Configure opens one sheet showing every
   advertised method; the visible sheet owns the operation's prompts, and an answered choice
   restarts with `replaceOperationId` (`ProviderAuthSelectionTrail`). Usage rows reserve a skeleton
   only when `usageSupported`; `localOnly` shows Unlimited; `usageLentTo` hides the lender row.
