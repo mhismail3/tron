@@ -1557,7 +1557,7 @@ enum ChatTranscriptProjectionKernel {
         let canonicalIsTerminal = !canonical.isRunning
         let response = canonicalIsTerminal
             ? canonical.response
-            : (live.result ?? live.partialResult ?? canonical.response)
+            : (live.result.map(JSONValue.init) ?? live.partialResult.map(JSONValue.init) ?? canonical.response)
         let liveOutput = live.output.flatMap { $0.isEmpty ? nil : $0 }
         let content = canonicalIsTerminal ? canonical.content : (liveOutput ?? canonical.content)
         let title = canonicalIsTerminal
@@ -1567,17 +1567,17 @@ enum ChatTranscriptProjectionKernel {
         let subtitle = canonicalIsTerminal ? canonical.subtitle : liveToolSubtitle(live.status)
         let error = canonicalIsTerminal ? canonical.error : live.isError
         let fallbackContent = content.isEmpty && response == nil
-            ? (canonical.fallbackContent ?? canonical.request ?? live.arguments) : nil
+            ? (canonical.fallbackContent ?? canonical.request ?? JSONValue(live.arguments)) : nil
         return ChatToolPresentation(
             id: canonical.id,
             title: title,
             toolName: toolName,
-            subtitle: subtitle, request: canonical.request ?? live.arguments,
+            subtitle: subtitle, request: canonical.request ?? JSONValue(live.arguments),
             response: response, content: content,
             fallbackContent: fallbackContent,
-            nestedCalls: canonical.nestedCalls ?? live.nestedCalls,
-            details: canonical.details ?? live.result?.objectValue?["details"],
-            usage: canonical.usage ?? live.result?.objectValue?["usage"],
+            nestedCalls: canonical.nestedCalls ?? live.nestedCalls.map(JSONValue.init),
+            details: canonical.details ?? live.result.map(JSONValue.init)?.objectValue?["details"],
+            usage: canonical.usage ?? live.result.map(JSONValue.init)?.objectValue?["usage"],
             error: error, startedAt: canonical.startedAt ?? live.startedAt,
             completedAt: canonical.completedAt ?? live.completedAt,
             durationMs: ToolTiming.maximum(canonical.durationMs, live.durationMs),
@@ -1597,15 +1597,15 @@ enum ChatTranscriptProjectionKernel {
     }
 
     private static func livePresentation(_ tool: ToolExecutionState) -> ChatToolPresentation {
-        let response = tool.result ?? tool.partialResult
+        let response = tool.result.map(JSONValue.init) ?? tool.partialResult.map(JSONValue.init)
         return ChatToolPresentation(
             id: tool.toolCallId,
             title: tool.toolLabel ?? tool.toolName,
             toolName: tool.toolName,
             subtitle: liveToolSubtitle(tool.status),
-            request: tool.arguments, response: response, content: tool.output ?? "",
-            fallbackContent: tool.output == nil && response == nil ? tool.arguments : nil,
-            nestedCalls: tool.nestedCalls,
+            request: JSONValue(tool.arguments), response: response, content: tool.output ?? "",
+            fallbackContent: tool.output == nil && response == nil ? JSONValue(tool.arguments) : nil,
+            nestedCalls: tool.nestedCalls.map(JSONValue.init),
             details: response?.objectValue?["details"],
             usage: response?.objectValue?["usage"],
             error: tool.isError, startedAt: tool.startedAt, completedAt: tool.completedAt,
@@ -1618,7 +1618,7 @@ enum ChatTranscriptProjectionKernel {
         )
     }
 
-    private static func liveToolSubtitle(_ status: ToolExecutionState.Status) -> String {
+    private static func liveToolSubtitle(_ status: ToolExecutionStateStatus) -> String {
         switch status { case .running: "Running"; case .completed: "Completed"; case .failed: "Failed" }
     }
 
@@ -1673,12 +1673,12 @@ enum ChatTranscriptProjectionKernel {
                         id: part.toolCallId ?? part.id,
                         title: part.label ?? result.toolLabel ?? part.name ?? result.toolName ?? "Tool",
                         toolName: part.name ?? result.toolName,
-                        subtitle: result.isError == true ? "Failed" : "Completed", request: part.arguments,
-                        response: result.details, content: result.text,
-                        fallbackContent: result.text.isEmpty ? result.details : nil,
-                        nestedCalls: result.nestedCalls,
-                        details: result.details,
-                        usage: result.usage,
+                        subtitle: result.isError == true ? "Failed" : "Completed", request: part.arguments.map(JSONValue.init),
+                        response: result.details.map(JSONValue.init), content: result.text,
+                        fallbackContent: result.text.isEmpty ? result.details.map(JSONValue.init) : nil,
+                        nestedCalls: result.nestedCalls.map(JSONValue.init),
+                        details: result.details.map(JSONValue.init),
+                        usage: result.usage.map(JSONValue.init),
                         error: result.isError == true, startedAt: result.startedAt ?? item.timestamp,
                         completedAt: result.completedAt ?? result.timestamp,
                         durationMs: result.durationMs,
@@ -1710,8 +1710,8 @@ enum ChatTranscriptProjectionKernel {
         ChatToolPresentation(
             id: item.toolCallId ?? item.id, title: item.toolLabel ?? item.toolName ?? "Tool result",
             toolName: item.toolName, subtitle: item.isError == true ? "Failed" : "Completed", request: nil,
-            response: item.details, content: item.text, fallbackContent: item.text.isEmpty ? item.details : nil,
-            nestedCalls: item.nestedCalls, details: item.details, usage: item.usage,
+            response: item.details.map(JSONValue.init), content: item.text, fallbackContent: item.text.isEmpty ? item.details.map(JSONValue.init) : nil,
+            nestedCalls: item.nestedCalls.map(JSONValue.init), details: item.details.map(JSONValue.init), usage: item.usage.map(JSONValue.init),
             error: item.isError == true, startedAt: item.startedAt,
             completedAt: item.completedAt ?? item.timestamp, durationMs: item.durationMs,
             lastProgressAt: item.lastProgressAt, progressSequence: item.progressSequence,
