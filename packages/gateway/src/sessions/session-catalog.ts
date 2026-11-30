@@ -62,6 +62,7 @@ export interface SessionCatalogReconcileOutcome {
   modified: number;
   unproven: number;
   durationMs: number;
+  reason?: "capacity";
   trigger?: "watcher-overflow";
 }
 
@@ -87,6 +88,7 @@ export interface SessionCatalogIdentity {
 export interface SessionCatalogScan {
   catalogRoot: string;
   complete: boolean;
+  capacityReached: boolean;
   candidates: readonly SessionCatalogCandidate[];
   unproven?: readonly string[];
 }
@@ -597,6 +599,7 @@ export class SessionCatalog {
     if (this.closed) return;
     const startedAt = Date.now();
     const removalFloor = this.removalGeneration;
+    let scan: SessionCatalogScan | undefined;
     const report = (outcome: SessionCatalogReconcileOutcome["outcome"], files: number, diff?: RowDiff, unproven = 0): void => {
       this.reportFirstReconcile?.();
       this.options.onReconciled?.({
@@ -608,9 +611,9 @@ export class SessionCatalog {
         unproven,
         durationMs: Date.now() - startedAt,
         ...(trigger ? { trigger } : {}),
+        ...(scan?.capacityReached ? { reason: "capacity" as const } : {}),
       });
     };
-    let scan: SessionCatalogScan;
     try {
       scan = await this.options.source.scan();
     } catch {
@@ -632,12 +635,16 @@ export class SessionCatalog {
     }
     const reconciled = await this.reconcileRows(scan, cutRoot);
     if (this.closed) return;
+    if (scan.capacityReached) {
+      const walked = new Set(reconciled.rows.map((row) => resolve(row.path)));
+      for (const [path, row] of this.rowsByPath) if (!walked.has(path)) reconciled.rows.push(row);
+    }
     this.rememberUnprovenIds(scan, reconciled.withoutRow);
-    const unknownMembership = reconciled.withoutRow.length > 0;
+    const unknownMembership = scan.capacityReached || reconciled.withoutRow.length > 0;
     this.unknownMembership = unknownMembership;
     if (unknownMembership) {
       this.reconciledCut = false;
-      this.scheduleIncompleteRetry();
+      if (!scan.capacityReached) this.scheduleIncompleteRetry();
     } else {
       this.incompleteRetryAttempts = 0;
       this.reconciledCut = true;

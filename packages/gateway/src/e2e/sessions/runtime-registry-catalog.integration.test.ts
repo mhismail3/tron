@@ -102,15 +102,73 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       await bounded("entries", 3, 1),
       await bounded("bytes", 3, 2, 1),
     ]) {
-      expect(over.reconciled.at(-1)?.outcome).toBe("failed");
-      expect(over.reconciled.at(-1)?.files).toBe(0);
-      expect(catalogOwner(over.registry).hasCompleteCut()).toBe(false);
-      await expect(over.registry.catalog("all")).rejects.toMatchObject({ code: "busy", retryable: true });
+      expect(over.reconciled.at(-1)).toMatchObject({ outcome: "incomplete", reason: "capacity", files: 0 });
+      expect(catalogOwner(over.registry).hasReconciledCut()).toBe(false);
+      await expect(over.registry.catalog("all")).resolves.toMatchObject({ sessions: [] });
+      await expect(over.registry.sessionIDsForStorageMaintenance()).rejects.toMatchObject({ code: "busy", retryable: true });
     }
 
     const withinBudget = await bounded("within", 3, 2);
     expect(withinBudget.reconciled.at(-1)?.outcome).toBe("reconciled");
     await expect(withinBudget.registry.catalog("all")).resolves.toMatchObject({ sessions: [] });
+  });
+
+  it("walks a long catalog root within its byte budget and degrades to a bounded partial cut at walk capacity", async () => {
+    const root = await temporaryRoot("tron-catalog-discovery-partial-");
+    const agentDir = join(root, "r".repeat(200), "agent");
+    const catalog = join(agentDir, "sessions");
+    await Promise.all([mkdir(join(catalog, "first"), { recursive: true }), mkdir(join(catalog, "second"), { recursive: true })]);
+    const managers = [SessionManager.create(root, join(catalog, "first")), SessionManager.create(root, join(catalog, "second"))];
+    for (const manager of managers) manager.appendMessage(fauxAssistantMessage("partial catalog fixture"));
+    const ids = managers.map((manager) => manager.getSessionId()).sort();
+    const bounded = async (label: string, limits: Partial<typeof DEFAULT_CATALOG_DISCOVERY_LIMITS>) => {
+      const reconciled: SessionCatalogReconcileOutcome[] = [];
+      const registry = await createTestRegistry({
+        agentDir,
+        tronHome: join(root, `tron-${label}`),
+        idleRuntimeMs: 60_000,
+        trust: new TrustService(agentDir),
+        broadcast: () => {},
+        sessionSummaryChanged: () => {},
+        sessionListChanged: () => {},
+        catalogDiscoveryLimits: limits,
+        catalogReconciled: (outcome) => reconciled.push(outcome),
+      });
+      registries.push(registry);
+      await registry.initialize();
+      await catalogOwner(registry).whenReconciled();
+      return { registry, reconciled };
+    };
+
+    const longRoot = await bounded("long-root", { maximumTraversalBytes: 1_024 });
+    expect(Buffer.byteLength(await realpath(catalog)) * 5, "absolute walk paths exceed the budget that root-relative paths fit").toBeGreaterThan(1_024);
+    expect(longRoot.reconciled.at(-1)).toMatchObject({ outcome: "reconciled", files: 2 });
+    expect((await longRoot.registry.catalog("all")).sessions.map((session) => session.id).sort()).toEqual(ids);
+
+    const fresh = await bounded("entries", { maximumEntries: 3 });
+    expect(fresh.reconciled.at(-1)).toMatchObject({ outcome: "incomplete", reason: "capacity", files: 1 });
+    const listed = (await fresh.registry.catalog("all")).sessions.map((session) => session.id);
+    expect(listed).toHaveLength(1);
+    expect(ids).toContain(listed[0]);
+
+    const indexed = await bounded("indexed", {});
+    expect((await indexed.registry.catalog("all")).sessions.map((session) => session.id).sort()).toEqual(ids);
+    await indexed.registry.dispose();
+    const partial = await bounded("indexed", { maximumEntries: 3 });
+    expect(partial.reconciled.at(-1)).toMatchObject({ outcome: "incomplete", reason: "capacity", files: 1 });
+    expect((await partial.registry.catalog("all")).sessions.map((session) => session.id).sort(), "a partial walk keeps rows it did not reach").toEqual(ids);
+    expect(catalogOwner(partial.registry).hasReconciledCut()).toBe(false);
+    await expect(partial.registry.sessionIDsForStorageMaintenance()).rejects.toMatchObject({ code: "busy", retryable: true });
+    const unreached = randomUUID();
+    const notReady = { code: "busy", retryable: true, diagnosticReason: "catalog_not_ready" };
+    await expect(partial.registry.requirePersistedUserSession(unreached)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.workspaceForSession(unreached)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.setArchived(unreached, true)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.setAttention(unreached, true)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.sessionFile(unreached)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.ownedOperationRecoveryEvidence(unreached, randomUUID())).rejects.toMatchObject(notReady);
+    await expect(partial.registry.readTaskWorkerTranscript(unreached)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.sessionPresent(unreached), "Home designation never concludes absence from a partial cut").resolves.toBe(true);
   });
 
   it("ignores JSONL symlinks outside the canonical catalog root", async () => {
@@ -212,7 +270,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       .mockImplementation(async () => ({
         catalogRoot: await realpath(dirname(dirname(fixture.sessionFile))),
         digest: "incomplete", factsDigest: "incomplete", identitiesByPath: new Map(),
-        complete: false, unprovenPaths: new Set(), unstableCanonicalFiles: false,
+        complete: false, capacityReached: false, unprovenPaths: new Set(), unstableCanonicalFiles: false,
       }));
     try {
       await catalogOwner(fixture.registry).reconcile();
@@ -277,9 +335,9 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     };
 
     const tooSmall = await bounded("sessions-1", 1);
-    expect(tooSmall.reconciled.at(-1)).toMatchObject({ outcome: "failed" });
-    expect(tooSmall.owner.hasCompleteCut()).toBe(false);
-    await expect(tooSmall.registry.catalog("all")).rejects.toMatchObject({ code: "busy", retryable: true });
+    expect(tooSmall.reconciled.at(-1)).toMatchObject({ outcome: "incomplete", reason: "capacity", files: 1 });
+    expect(tooSmall.owner.hasReconciledCut()).toBe(false);
+    expect((await tooSmall.registry.catalog("all")).sessions).toHaveLength(1);
 
     const enough = await bounded("sessions-2", 2);
     expect(enough.reconciled.at(-1)).toMatchObject({ outcome: "reconciled" });
@@ -677,7 +735,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       .mockImplementation(async () => ({
         catalogRoot: await realpath(dirname(dirname(fixture.sessionFile))),
         digest: "incomplete", factsDigest: "incomplete", identitiesByPath: new Map(),
-        complete: false, unprovenPaths: new Set(), unstableCanonicalFiles: false,
+        complete: false, capacityReached: false, unprovenPaths: new Set(), unstableCanonicalFiles: false,
       }));
     try {
       await catalog.reconcile();
@@ -1367,7 +1425,6 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
         normalizationConcurrency: 4,
       },
       catalogDirectory: () => directory,
-      catalogCapacityExceeded: () => { throw new Error("scaled catalog bound exceeded"); },
       isLiveRuntimeOwnedPath: () => false,
       canonicalSessionPath: (path) => realpath(path),
       delegatedTopologyParentPath: () => undefined,
@@ -1952,7 +2009,6 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const discovery = new CatalogDiscovery({
       limits: DEFAULT_CATALOG_DISCOVERY_LIMITS,
       catalogDirectory: () => catalogRoot,
-      catalogCapacityExceeded: () => { throw new Error("catalog capacity exceeded"); },
       isLiveRuntimeOwnedPath: () => false,
       canonicalSessionPath: (path) => realpath(path).catch(() => path),
       delegatedTopologyParentPath: () => undefined,
