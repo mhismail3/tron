@@ -62,14 +62,16 @@ struct ProviderSetupRow: View {
     private var row: some View {
         Group {
             if provider.configured {
-                Button { showsConfiguration = true } label: {
-                    rowContents {
-                        detailsPill
+                rowContents {
+                    Button { showsConfiguration = true } label: {
+                        TronInlineActionLabel("", icon: "info", accent: settingsTheme?.accent ?? .tronPrimary)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Circle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Details for \(provider.displayName)")
+                    .accessibilityValue(usageAccessibilityValue)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Details for \(provider.displayName)")
-                .accessibilityValue(usageAccessibilityValue)
             } else {
                 rowContents {
                     Button { showsConfiguration = true } label: {
@@ -84,11 +86,6 @@ struct ProviderSetupRow: View {
         .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
         .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? TronSpacing.md : TronSpacing.sm)
         .frame(maxWidth: .infinity, minHeight: TronSettingsLayoutPolicy.rowMinimumHeight, alignment: .leading)
-    }
-
-    private var detailsPill: some View {
-        TronInlineActionLabel("Details", accent: settingsTheme?.accent ?? .tronPrimary)
-            .fixedSize(horizontal: true, vertical: false)
     }
 
     @ViewBuilder
