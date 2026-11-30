@@ -155,7 +155,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   `TronSheetDragExempt` (the terminal surface) never moves the sheet. A downward drag that starts on the
   deck's peeking strips above the front sheet (not on the front sheet) scrubs the stack like a Rolodex:
   every sheet holds the front sheet's frame (a stack caught in motion meets the finger on a 0.2 s spring)
-  while sheets flip away one per ~sheet height of finger travel,
+  while sheets flip away one per 60–144 pt of finger travel (the room below the deck shared out),
   with a selection tick per sheet; release keeps the sheet in focus in front and closes the ones above it,
   a fling down completes the sheet in transit, and scrubbing past the first sheet closes them all; on
   release each remaining sheet springs to its own size. One sheet, a modal sheet in the stack or a raised
