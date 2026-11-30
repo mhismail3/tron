@@ -94,7 +94,7 @@ Profile settings layer is K6 behavior, not a reach-in.
 
 | Today (`runtime-slot.ts`) | Destination |
 |---|---|
-| `agentDir`, `blobs`, `exports`, `archivedAt`, `beforeRunAdmission`, `sessionAudience`, `isSessionPresented`, `resolveForkBoundary`, `markers`, `workRegistry`, `extensionActivityRecency`, `processActivityRecency` | kernel-internal (K1/K2/K7) |
+| `agentDir`, `blobs`, `exports`, `archivedAt`, `beforeRunAdmission`, `sessionAudience`, `isSessionPresented`, `resolveForkBoundary`, `markers`, `workRegistry`, `abandonRuntimeDisposal`, `extensionActivityRecency`, `processActivityRecency` | kernel-internal (K1/K2/K7) |
 | `createModelRuntime`, `homeModelRuntime`, `openAIModelEligibility` | K8 `PiServices.modelRuntime(profile)` + `modelRuntimeInstalled` |
 | `runtimeDisposalTimedOut`, `persistenceDiagnostic`, `compactionDiagnostic`, `stopSteeringDiagnostic`, `manualCompactionAdopted`, `codemodeDiagnostic`, `extensionArtifactWarning`, `resources` | one `KernelDiagnostics` sink and the platform `ResourceRecorder`, given by composition |
 | `displayArtifacts`, `browserLiveViews`, `knowledge`, `connections`, `swiftApps`, `notifications`, `scheduleToolOperations`, `sessionSearch`, `sessionRead`, `homeWebTransport`, `workspace`, `machineId`, `mcpAuth` | closed over by the owning module's extension (§3); `mcpAuth` by the module implementing K3's `McpAuthPort` |

@@ -105,6 +105,7 @@ import { tronHomePath } from "../../foundation/tron-home-layout.js";
 
 const MAX_READ_ONLY_SUBAGENT_SESSION_BYTES = 64 * 1_024 * 1_024;
 const CATALOG_SUMMARY_ATTEMPTS = 3;
+const ABANDONED_DISPOSAL_JOIN_MS = 15_000;
 
 const LIVE_RUNTIME_BYTE_BUDGET = 1_536 * 1_024 * 1_024;
 
@@ -477,6 +478,7 @@ export class RuntimeRegistry implements SessionOperations {
   private readonly slotAdmissionIdleWaiters: Array<() => void> = [];
   private administrativeDrainStarted = false;
   private readonly workRegistry: GatewayWorkRegistry;
+  private readonly abandonedDisposals = new Set<Promise<void>>();
   private drainId: string;
   private drainRevision = 0;
   private drainPhase: AdministrativeDrainPhase = "idle";
@@ -1272,6 +1274,11 @@ export class RuntimeRegistry implements SessionOperations {
       ...(this.options.homeTaskDiagnostic ? { homeTaskDiagnostic: this.options.homeTaskDiagnostic } : {}),
       resolveForkBoundary: (manager: SessionManager) => this.resolveForkBoundary(manager),
       ...(this.options.runtimeDisposeTimeout ? { runtimeDisposalTimedOut: this.options.runtimeDisposeTimeout } : {}),
+      abandonRuntimeDisposal: (disposal: Promise<void>) => {
+        const settled = disposal.catch(() => {});
+        this.abandonedDisposals.add(settled);
+        void settled.then(() => this.abandonedDisposals.delete(settled));
+      },
     };
   }
 
@@ -3722,7 +3729,17 @@ export class RuntimeRegistry implements SessionOperations {
       throw new AggregateError(failures, "One or more session runtimes failed to shut down");
     }
     await this.disposeSharedStores();
+    await this.joinAbandonedDisposals();
     this.shutdownState = "disposed";
+  }
+
+  private async joinAbandonedDisposals(): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.all(this.abandonedDisposals),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, ABANDONED_DISPOSAL_JOIN_MS); }),
+    ]);
+    clearTimeout(timer);
   }
 
   private async disposeSharedStores(): Promise<void> {
