@@ -180,9 +180,10 @@ function serviceWorker(pageFunction: typeof page): void {
     screenshot: async (args) => {
       const tab = await owned(args.tab);
       await placement(tab);
+      const showing = async () => (await chrome.tabs.query({ windowId: tab.windowId, active: true }))[0]?.id === tab.id;
+      if (!await showing()) throw new Error("Another tab became active before the screenshot; nothing was captured");
       const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 70 });
-      const [shown] = await chrome.tabs.query({ windowId: tab.windowId, active: true });
-      if (shown?.id !== tab.id) throw new Error("Another tab became active during the screenshot; nothing is returned");
+      if (!await showing()) throw new Error("Another tab became active during the screenshot; nothing is returned");
       return { dataUrl };
     },
     close: async (args) => { await chrome.tabs.remove((await owned(args.tab)).id); return { closed: args.tab }; },

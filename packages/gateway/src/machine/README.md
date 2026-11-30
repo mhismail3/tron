@@ -126,15 +126,19 @@ The iPhone pins the private host identity at enrollment
   Chrome window whose frame matches (`chrome-operator.ts`); a one-shot `pointerdown` listener
   confirms the page saw a trusted event on the target. Typing is paced (40 ms/key), printable
   text only, refuses password fields (the ref and the focused field) and needs the field focused
-  in the key window. Every non-link, non-tab, non-field control (buttons, `role=button`,
+  in the key window; a failed readback after typing is reported as "typed, readback failed", never
+  as not sent. `press` sends no key into a focused password field. Every non-link, non-tab, non-field control (buttons, `role=button`,
   submits) and any control labelled post/send/buy/sign in/delete/etc., and Return in a
   non-search field or rich editor, needs the user's tap on a native change card first. After the
   tap the target is re-read and must be unchanged (same URL, element, frame and point within
-  2 px), else nothing is sent. With no card or a decline nothing is sent. Every result is
-  prefixed as untrusted web content. Input reaches only the one Chrome window whose frame
+  2 px), else nothing is sent. With no card or a decline nothing is sent. Every result and every
+  error (which may quote page labels) is prefixed as untrusted web content. A screenshot is
+  returned only when the Tron tab was the active tab both before and after the capture. Input reaches only the one Chrome window whose frame
   matches the Tron window, and only while it is on screen. Group membership is by the title
   "Tron", and confinement is enforced only in the extension's service worker; the extension
   itself holds `<all_urls>`.
+- The module lists `chrome` among its tools only when the bridge started; otherwise the tool is
+  not registered and a warning is logged.
 - **Chrome bridge** (`chrome-bridge.ts`): at start the Gateway rewrites
   `<tronHome>/state/chrome-bridge` (0700: `extension/`, `host.mjs`, `host`) and listens on its
   0600 Unix socket `s`. Chrome launches `host` for the native host manifest
