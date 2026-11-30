@@ -265,7 +265,7 @@ struct HomeProfileItemEditor: View {
                 TronSettingsGroup("Text", detail: "One line, as Home applies it.", accent: accent) {
                     TextField("Item text", text: $text, axis: .vertical)
                         .lineLimit(2...8)
-                        .tronTextEntryDone(keyboardToolbar: true)
+                        .tronTextEntryDone(lines: $text)
                         .textFieldStyle(.plain)
                         .font(TronTypography.body)
                         .foregroundStyle(Color.tronTextPrimary)
@@ -326,7 +326,7 @@ struct HomeProfileRetireEditor: View {
                 TronSettingsGroup("Reason", detail: "Optional. Shown with the change in Changes.", accent: accent) {
                     TextField("Why it no longer holds", text: $reason, axis: .vertical)
                         .lineLimit(1...4)
-                        .tronTextEntryDone(keyboardToolbar: true)
+                        .tronTextEntryDone(lines: $reason)
                         .textFieldStyle(.plain)
                         .font(TronTypography.body)
                         .foregroundStyle(Color.tronTextPrimary)

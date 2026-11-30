@@ -61,7 +61,7 @@ export class CuaComputerClient {
   private windowReferences: { pid: number; window: number; snapshot: string } | undefined;
   private readonly activity = new DisplayActivity();
 
-  constructor(private readonly binding: NativeCaptureBinding, private readonly admit: () => Promise<void>) {}
+  constructor(private readonly binding: NativeCaptureBinding, private readonly admit: (unlock: boolean) => Promise<void>) {}
 
   async endTurn(): Promise<void> {
     await this.pending?.catch(() => {});
@@ -125,7 +125,7 @@ export class CuaComputerClient {
         if (this.closed) throw new Error("Computer session ended before help publication");
         return { status: "completed", output: { documentation: publicHelp(help.stdout) }, endpointGeneration: "metadata" };
       }
-      await this.admit();
+      await this.admit(true);
       this.activity.hold();
       if (!this.endpoint || (observation && this.refreshEndpoint)) {
         if (!observation) throw new Error("Observe before establishing a computer endpoint");
@@ -168,7 +168,7 @@ export class CuaComputerClient {
       const parsed = parseCuaOutput(call.stdout, endpoint.generation, observation ? "observation" : "action");
       const result: CuaComputerResult = call.failed && parsed.status === "completed" ? { ...parsed, status: "outcomeUnknown" } : parsed;
       if (signal?.aborted || this.closed) throw new Error("Computer operation interrupted; it may have completed. Do not replay it");
-      if (imagePath) await this.admit();
+      if (imagePath) await this.admit(false);
       let image: CuaComputerResult["image"];
       const output = result.output as Record<string, unknown>;
       if (imagePath && output.screenshot_file_path === imagePath && (tool === "get_desktop_state" || output.screenshot_frame_valid === true)) {

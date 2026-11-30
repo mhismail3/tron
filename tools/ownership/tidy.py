@@ -38,7 +38,7 @@ REGENERABLE = {
     "packages/push-relay/node_modules", "packages/push-relay/dist", "packages/push-relay/dist-sandbox",
     "packages/push-relay/.wrangler", "packages/ios-app/TronMobile.xcodeproj", "packages/mac-app/TronMac.xcodeproj",
     "packages/ios-app/MacTerminalSSH/.build", "packages/mac-app/.build", "packages/mac-app/build",
-    "packages/mac-app/native-computer-control/.build", "packages/mac-app/native-computer-control/build",
+    "packages/mac-app/locked-use/.build", "packages/mac-app/native-computer-control/.build", "packages/mac-app/native-computer-control/build",
     "packages/mac-app/Sources/Resources/Gateway",
     "packages/mac-app/Sources/Resources/Library/LoginItems/Tron Agent.app/Contents/MacOS",
     "packages/mac-app/Sources/Resources/Library/LoginItems/Tron Agent.app/Contents/Resources",

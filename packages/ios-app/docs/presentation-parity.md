@@ -152,8 +152,16 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   the child springs it back to its own place. Dragging the front sheet down follows the
   finger at its own height and steps the deck forward with it; a short slow drag springs back, a
   flick or a drag past half the sheet closes only that sheet. A drag that starts on a view adopting
-  `TronSheetDragExempt` (the terminal surface) never moves the sheet. The keyboard lifts the front sheet
-  above it at its own height on the keyboard's curve, capping it below the status bar.
+  `TronSheetDragExempt` (the terminal surface) never moves the sheet. A downward drag that starts on the
+  deck's peeking strips above the front sheet (not on the front sheet) scrubs the stack like a Rolodex:
+  every sheet holds the front sheet's frame (a stack caught in motion meets the finger on a 0.2 s spring)
+  while sheets flip away one per 60–144 pt of finger travel (the room below the deck shared out),
+  with a selection tick per sheet; release keeps the sheet in focus in front and closes the ones above it,
+  a fling down completes the sheet in transit, and scrubbing past the first sheet closes them all; on
+  release each remaining sheet springs to its own size. One sheet, a modal sheet in the stack or a raised
+  keyboard turns the scrub off. While the keyboard is up neither the drag nor the scrub begins. The keyboard
+  lifts the front sheet above it at its own height on the keyboard's curve, capping it below the status
+  bar, and every card's bottom corners take the keyboard's 27 pt corner radius until it goes down.
   One app-wide owner, `TronSheetKeyboard`, holds the current local keyboard frame (another app's keyboard
   is ignored); every sheet derives its lift, height and safe-area insets from it at each layout, so no
   sheet caches keyboard state and any sequence that ends with the keyboard down settles at the
@@ -229,8 +237,10 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   the cluster stacks under the text column.
 - **Reset.** Settings, the chat model card and Controls use the preview/confirmation/receipted
   `settings.change` unset at the writable layer. Inherited values have no reset; nothing invents a default locally.
-- **Text entry** ends through `tronTextEntryDone` (return reads Done; multi-line or
-  return-less keyboards show Done above the keyboard). Entry guidance is the schema's `entry`
+- **Text entry** ends through `tronTextEntryDone`: the keyboard's own return key is the Done key
+  (`.submitLabel(.done)`, drawn as a checkmark on iOS 26 keyboards); there is no Done bar above the
+  keyboard. A multi-line field passes its text as `lines`, so return ends editing instead of adding a line.
+  Whole-number fields use the numbers-and-punctuation keyboard, since the number pad has no return key. Entry guidance is the schema's `entry`
   (`hint`, `example`); iOS writes no per-key guidance. Free text shows a muted `(empty)`
   placeholder.
 - **Accents.** The settings accent flows from `SettingsView` through every progressive sheet; a

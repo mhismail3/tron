@@ -542,47 +542,41 @@ extension View {
     }
 
     func tronTextEntryDone(
-        keyboardToolbar: Bool = false,
+        lines: Binding<String>? = nil,
         focus: FocusState<Bool>.Binding? = nil,
         onDone: @escaping () -> Void = {}
     ) -> some View {
-        modifier(TronTextEntryDoneModifier(keyboardToolbar: keyboardToolbar, external: focus, onDone: onDone))
+        modifier(TronTextEntryDoneModifier(lines: lines, external: focus, onDone: onDone))
+    }
+}
+
+enum TronTextEntry {
+    static func isTypedReturn(from old: String, to new: String) -> Bool {
+        guard new.count == old.count + 1 else { return false }
+        let old = Array(old), new = Array(new)
+        let index = zip(old, new).prefix { $0 == $1 }.count
+        return new[index] == "\n" && Array(new[(index + 1)...]) == Array(old[index...])
     }
 }
 
 private struct TronTextEntryDoneModifier: ViewModifier {
-    let keyboardToolbar: Bool
+    let lines: Binding<String>?
     let external: FocusState<Bool>.Binding?
     let onDone: () -> Void
     @FocusState private var owned: Bool
-    @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
     func body(content: Content) -> some View {
         let focus = external ?? $owned
-        if keyboardToolbar {
-            content
-                .focused(focus)
-                .toolbar {
-                    if focus.wrappedValue {
-                        ToolbarItemGroup(placement: .keyboard) {
-                            Spacer()
-                            Button("Done") { onDone(); focus.wrappedValue = false }
-                                .buttonStyle(.borderless)
-                                .controlSize(.regular)
-                                .font(.body)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .tronToolbarAction()
-                                .accessibilityIdentifier("text-entry-done")
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    }
-                }
-        } else {
-            content
-                .focused(focus)
-                .submitLabel(.done)
-                .onSubmit { onDone(); focus.wrappedValue = false }
-        }
+        content
+            .focused(focus)
+            .submitLabel(.done)
+            .onSubmit { onDone(); focus.wrappedValue = false }
+            .onChange(of: lines?.wrappedValue) { old, new in
+                guard let lines, let old, let new, TronTextEntry.isTypedReturn(from: old, to: new) else { return }
+                lines.wrappedValue = old
+                onDone()
+                focus.wrappedValue = false
+            }
     }
 }
 

@@ -273,12 +273,16 @@ private struct ArtifactViewer: View {
     }
 }
 
-private struct ArtifactWebView: UIViewRepresentable {
+struct ArtifactWebView: UIViewRepresentable {
     let url: URL
     let external: @MainActor (URL) -> Void
     let failed: @MainActor (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(origin: url, external: external, failed: failed) }
+
+    static func captureDecision(_ type: WKMediaCaptureType) -> WKPermissionDecision {
+        type == .microphone ? .prompt : .deny
+    }
 
     func makeUIView(context: Context) -> TronTopBlurWebView {
         let view = TronTopBlurWebView(frame: .zero, configuration: WKWebViewConfiguration())
@@ -325,6 +329,11 @@ private struct ArtifactWebView: UIViewRepresentable {
                      for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
             if navigationAction.targetFrame == nil { webView.load(navigationAction.request) }
             return nil
+        }
+
+        func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
+                     type: WKMediaCaptureType, decisionHandler: @escaping @MainActor @Sendable (WKPermissionDecision) -> Void) {
+            decisionHandler(ArtifactWebView.captureDecision(type))
         }
 
         private func report(_ error: any Error) {

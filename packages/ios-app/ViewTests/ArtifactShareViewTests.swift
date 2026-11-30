@@ -1,4 +1,5 @@
 import UIKit
+import WebKit
 import XCTest
 @testable import TronMobile
 
@@ -17,6 +18,14 @@ final class ArtifactShareViewTests: ShuffledTestCase {
                 MountedFixture.elements(in: app.top).contains { $0.accessibilityLabel?.hasPrefix("The page could not be shared") == true }
             }
         }
+    }
+
+    func testArtifactPageMayAskForTheMicrophoneAndNothingElse() {
+        let purpose = Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") as? String
+        XCTAssertFalse(purpose?.isEmpty ?? true, "Without a microphone purpose string iOS aborts the app when a page calls getUserMedia")
+        XCTAssertEqual(ArtifactWebView.captureDecision(.microphone), .prompt, "The page's microphone request gets the system prompt")
+        XCTAssertEqual(ArtifactWebView.captureDecision(.camera), .deny, "No camera from an artifact page")
+        XCTAssertEqual(ArtifactWebView.captureDecision(.cameraAndMicrophone), .deny, "No camera from an artifact page")
     }
 
     func testSharedFileIsThePageNamedAfterItsTitle() async throws {

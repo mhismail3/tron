@@ -24,6 +24,7 @@
     "Sources/Wizard": {"name": "wizard", "layer": "L4", "verify": ["scripts/tron test mac"]},
     "Tests": {"name": "integration-tests", "layer": "L5"},
     "docs": {"name": "docs", "layer": "L5"},
+    "locked-use": {"name": "locked-use", "layer": "L3"},
     "native-computer-control": {"name": "native-computer-control", "layer": "L3"},
     "native-gateway-client": {"name": "native-gateway-client", "layer": "L3"}
   }

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>class</key>
+	<string>evaluate-mechanisms</string>
+	<key>comment</key>
+	<string>Tron Locked use: allows only while the Tron Locked use broker holds a fresh Gateway grant for an active computer-use turn.</string>
+	<key>mechanisms</key>
+	<array>
+		<string>TronLockedUse:allow</string>
+	</array>
+	<key>shared</key>
+	<false/>
+	<key>tries</key>
+	<integer>1</integer>
+</dict>
+</plist>
