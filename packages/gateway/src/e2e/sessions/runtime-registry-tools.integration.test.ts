@@ -20,6 +20,7 @@ import {
   RuntimeRegistry,
 } from "../../kernel/session/runtime-registry.js";
 import { waitFor } from "../../../test-support/wait-for.js";
+import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
 import { catalogOwner, createColdRegistryFixture, initializeRegistry, temporaryRoot } from "../../../test-support/runtime-registry-fixture.js";
 function subscribeAudience(registry: RuntimeRegistry, sessionId: string): void {
   registry.subscribe("test-audience", sessionId);
@@ -1202,6 +1203,49 @@ export default function (pi) {
     await waitFor(() => slot.snapshot().phase === "idle", "the aborted turn to settle");
     expect(slot.snapshot().extensionPresentation.pendingInteractions).toEqual([]);
     expect(slot.administrativeDrainBlockers()).toEqual([]);
+  });
+
+  it("refuses nine ask_user questions and round-trips all eight answers of an eight-question form", async () => {
+    const root = await temporaryRoot("tron-ask-user-eight-");
+    const agentDir = join(root, "agent"), cwd = join(root, "workspace");
+    await Promise.all([mkdir(agentDir), mkdir(cwd)]);
+    const questions = (count: number) => Array.from({ length: count }, (_, index) => ({
+      header: `Q${index + 1}`, question: `Question ${index + 1}?`, options: [{ label: `Yes ${index + 1}` }, { label: `No ${index + 1}` }],
+    }));
+    const results: { isError: boolean; text: string; details: unknown }[] = [];
+    const capture = (context: { messages: unknown[] }) => {
+      const last = droppingAnyTurnFrame(context.messages as never).at(-1) as { role?: string; isError?: boolean; content?: unknown; details?: unknown };
+      if (last.role === "toolResult") results.push({ isError: last.isError === true, text: contentText(last.content as never), details: last.details });
+    };
+    const faux = fauxProvider({ provider: "tron-ask-user-eight", tokensPerSecond: 10_000 });
+    faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("ask_user", { questions: questions(9) }, { id: "ask-nine" })], { stopReason: "toolUse" }),
+      (context) => { capture(context); return fauxAssistantMessage([fauxToolCall("ask_user", { questions: questions(8) }, { id: "ask-eight" })], { stopReason: "toolUse" }); },
+      (context) => { capture(context); return fauxAssistantMessage("done"); },
+    ]);
+    const runtime = await ModelRuntime.create({ modelsPath: null, refreshOnCreate: false });
+    runtime.registerNativeProvider(faux.provider);
+    const registry = await createTestRegistry({ agentDir, tronHome: join(root, "tron"), idleRuntimeMs: 60_000, trust: new TrustService(agentDir),
+      modelRuntimeFactory: async () => runtime, broadcast: () => {}, sessionSummaryChanged: () => {}, sessionListChanged: () => {} });
+    registries.push(registry);
+    await initializeRegistry(registry);
+    const slot = await registry.create(cwd);
+    const model = faux.getModel();
+    await slot.setModel(model.provider, model.id);
+    const prompting = slot.prompt("ask eight questions");
+    await waitFor(() => slot.snapshot().extensionPresentation.pendingInteractions.some((item) => item.method === "form"), "the eight-question form");
+    const pending = slot.snapshot().extensionPresentation.pendingInteractions.find((item) => item.method === "form")!;
+    expect(pending.method === "form" && pending.form.questions.map((question) => question.question)).toEqual(questions(8).map((question) => question.question));
+    slot.respondToInteraction(pending.id, pending.hostEpoch, pending.presentationRevision, {
+      version: 1, answers: questions(8).map((_, index) => ({ questionId: `question-${index}`, optionIds: [`question-${index}-option-${index % 2}`] })),
+    }, false);
+    await prompting;
+    await waitFor(() => results.length === 2, "both ask_user results");
+    expect(results[0]!.isError).toBe(true);
+    expect(results[1]!.isError).toBe(false);
+    expect(results[1]!.text.split("\n")).toEqual(questions(8).map((question, index) => `"${question.question}" = "${question.options[index % 2]!.label}"`));
+    expect((results[1]!.details as { answers: Record<string, unknown> }).answers).toEqual(Object.fromEntries(questions(8)
+      .map((question, index) => [question.question, { selected: [question.options[index % 2]!.label], other: null }])));
   });
 
   it("permits one delayed agent start owned by an accepted extension command during drain", async () => {
