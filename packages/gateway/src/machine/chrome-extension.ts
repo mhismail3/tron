@@ -1,10 +1,13 @@
+import { createHash } from "node:crypto";
+
 declare const chrome: any;
 
-export const CHROME_EXTENSION_KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArpHopD8/76WIe+6oWGqlLQGPENc+ozeyWrBmQV8JoW1srDp4WslawfuShMRVlxKpbpPIF12Ujz7aXE33D2WrOLVQok/xWnw797y9bXGDcBmGXJ9aWEeAolnyHl4FuN+sxaLQ2zMbgqHIr1HSZKG9DRhYRTuuI/174OIU4blKUcjNdSifDJsk07WJbiMjh9lmiAPuYasgNU7yQGCCajndazOAdL2RrTwISO34QmgFOgkbEjKrKnG/+t91mDnwRRaz5zcNLibydIfndb8lIw5ylpTMteMZTboScMbv3ap+deZBu/Xi5stiEbcXuK07u/rlBPy56EOzOV4JHn3Mrh9CXwIDAQAB";
+const CHROME_EXTENSION_KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArpHopD8/76WIe+6oWGqlLQGPENc+ozeyWrBmQV8JoW1srDp4WslawfuShMRVlxKpbpPIF12Ujz7aXE33D2WrOLVQok/xWnw797y9bXGDcBmGXJ9aWEeAolnyHl4FuN+sxaLQ2zMbgqHIr1HSZKG9DRhYRTuuI/174OIU4blKUcjNdSifDJsk07WJbiMjh9lmiAPuYasgNU7yQGCCajndazOAdL2RrTwISO34QmgFOgkbEjKrKnG/+t91mDnwRRaz5zcNLibydIfndb8lIw5ylpTMteMZTboScMbv3ap+deZBu/Xi5stiEbcXuK07u/rlBPy56EOzOV4JHn3Mrh9CXwIDAQAB";
 export const CHROME_EXTENSION_ID = "bgoloklnklafbmglpamkemgljkblkgdn";
 export const CHROME_HOST_NAME = "com.tron.chrome_bridge";
 
-async function page(operation: string, ref: string, text: string, timeout: number): Promise<unknown> {
+async function page(operation: string, ref: string, text: string, timeout: number, x: number, y: number): Promise<{ ok?: unknown; error?: string }> {
+  const work = async (): Promise<unknown> => {
   const scope = globalThis as any, doc = scope.document;
   const describe = (element: any) => {
     const tag = String(element.tagName).toLowerCase(), type = String(element.type ?? "").toLowerCase();
@@ -40,29 +43,37 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
   if (operation === "point") {
     const element = referenced();
     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
-    const rect = element.getBoundingClientRect(), x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+    const rect = element.getBoundingClientRect();
+    x = rect.left + rect.width / 2; y = rect.top + rect.height / 2;
     const top = doc.elementFromPoint(x, y);
     if (!top || !(top === element || element.contains(top))) throw new Error(`covered: <${top ? String(top.tagName).toLowerCase() : "nothing"}> is over the target; take a new snapshot`);
-    scope.__tron.disarm?.();
+    scope.__tronHit?.();
     const record = (event: any) => {
-      scope.__tron.disarm?.();
+      scope.__tronHit?.();
       void chrome.runtime.sendMessage({ hit: { trusted: event.isTrusted === true, target: event.target === element || element.contains(event.target) } });
     };
     scope.addEventListener("pointerdown", record, true);
-    scope.__tron.disarm = () => { scope.removeEventListener("pointerdown", record, true); scope.__tron.disarm = undefined; };
-    return { target: describe(element), x, y, innerWidth: scope.innerWidth, innerHeight: scope.innerHeight };
+    scope.__tronHit = () => { scope.removeEventListener("pointerdown", record, true); scope.__tronHit = undefined; };
+    return { target: describe(element), x, y, innerHeight: scope.innerHeight };
   }
+  const typed = () => {
+    const active = doc.activeElement;
+    if (!active || active === doc.body || !describe(active).editable) return null;
+    const element = scope.__tron?.elements?.[Number(ref.replace(/^e/u, ""))], under = doc.elementFromPoint(x, y);
+    const here = (element?.isConnected && (active === element || element.contains(active))) || (under !== null && (under === active || active.contains(under) || under.contains(active)));
+    if (!here) return null;
+    if (describe(active).password) throw new Error("The focused field is a password field; Tron does not type there");
+    return active;
+  };
   if (operation === "focus") {
-    const active = doc.activeElement, typing = active !== null && active !== doc.body && describe(active).editable;
-    const element = typing ? active : referenced();
-    const focused = typing || (active !== null && element.contains(active));
-    if (focused && typeof active.select === "function") active.select();
-    else if (focused) scope.getSelection()?.selectAllChildren(active);
-    return { focused };
+    const field = typed();
+    if (field && typeof field.select === "function") field.select();
+    else if (field) scope.getSelection()?.selectAllChildren(field);
+    return { focused: field !== null };
   }
   if (operation === "value") {
-    const active = doc.activeElement;
-    const field = active && active !== doc.body && describe(active).editable ? active : referenced();
+    const field = typed();
+    if (!field) throw new Error("The typed field is no longer focused; read the page before typing again");
     return { value: String(typeof field.value === "string" ? field.value : field.innerText).slice(0, 4000) };
   }
   if (operation === "active") {
@@ -75,6 +86,9 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     if (found || Date.now() >= deadline) return { found, title: doc.title, url: scope.location.href };
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
+  };
+  try { return { ok: await work() }; }
+  catch (error) { return { error: error instanceof Error ? error.message : String(error) }; }
 }
 
 function serviceWorker(pageFunction: typeof page): void {
@@ -102,8 +116,11 @@ function serviceWorker(pageFunction: typeof page): void {
   });
   const run = async (tab: number, operation: string, args: any) => {
     const [result] = await chrome.scripting.executeScript({ target: { tabId: tab }, world: "ISOLATED", func: pageFunction,
-      args: [operation, String(args.ref ?? ""), String(args.text ?? ""), Math.min(Number(args.timeoutMs) || 10_000, 20_000)] });
-    return result?.result ?? null;
+      args: [operation, String(args.ref ?? ""), String(args.text ?? ""), Math.min(Number(args.timeoutMs) || 10_000, 20_000), Number(args.x) || 0, Number(args.y) || 0] });
+    const outcome = result?.result;
+    if (!outcome) throw new Error("The page could not be read; it may be loading or restricted");
+    if (typeof outcome.error === "string") throw new Error(outcome.error);
+    return outcome.ok;
   };
   const placement = async (tab: any, focus = false) => {
     await chrome.tabs.update(tab.id, { active: true });
@@ -115,6 +132,7 @@ function serviceWorker(pageFunction: typeof page): void {
   };
 
   const operations: Record<string, (args: any) => Promise<unknown>> = {
+    version: async () => chrome.runtime.getManifest().version,
     tabs: async () => {
       const tron = await group();
       return tron ? (await chrome.tabs.query({ groupId: tron.id })).map(view) : [];
@@ -155,19 +173,23 @@ function serviceWorker(pageFunction: typeof page): void {
       for (let attempt = 0; attempt < 10 && !hits.has(tab.id); attempt++) await new Promise((resolve) => setTimeout(resolve, 100));
       const hit = hits.get(tab.id) ?? null;
       hits.delete(tab.id);
-      return { hit, url: (await chrome.tabs.get(tab.id)).url };
+      return { hit };
     },
     focus: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab.id, "focus", args) as object) }; },
     active: async (args) => { const tab = await owned(args.tab), where = await placement(tab, true); return { ...where, ...(await run(tab.id, "active", args) as object) }; },
     screenshot: async (args) => {
       const tab = await owned(args.tab);
       await placement(tab);
-      return { dataUrl: await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 70 }) };
+      const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 70 });
+      const [shown] = await chrome.tabs.query({ windowId: tab.windowId, active: true });
+      if (shown?.id !== tab.id) throw new Error("Another tab became active during the screenshot; nothing is returned");
+      return { dataUrl };
     },
     close: async (args) => { await chrome.tabs.remove((await owned(args.tab)).id); return { closed: args.tab }; },
   };
 
   const handle = async (message: any) => {
+    if (message?.op === "reload") { chrome.runtime.reload(); return; }
     try {
       const operation = operations[message?.op];
       if (typeof message?.id !== "string" || !operation) throw new Error("Unknown Chrome bridge operation");
@@ -195,13 +217,15 @@ function serviceWorker(pageFunction: typeof page): void {
 }
 
 export function chromeExtensionFiles(): Record<string, string> {
+  const worker = `(${serviceWorker.toString()})(${page.toString()});\n`;
+  const version = `1.${parseInt(createHash("sha256").update(worker).digest("hex").slice(0, 8), 16) % 65536}`;
   return {
     "manifest.json": `${JSON.stringify({
-      manifest_version: 3, name: "Tron", version: "1.0", key: CHROME_EXTENSION_KEY, minimum_chrome_version: "120",
+      manifest_version: 3, name: "Tron", version, key: CHROME_EXTENSION_KEY, minimum_chrome_version: "120",
       description: "Lets Tron read and operate only the tabs in its own Tron tab group, through the Tron app on this Mac.",
       permissions: ["nativeMessaging", "tabs", "tabGroups", "scripting", "alarms"], host_permissions: ["<all_urls>"],
       background: { service_worker: "service-worker.js" },
     }, null, 2)}\n`,
-    "service-worker.js": `(${serviceWorker.toString()})(${page.toString()});\n`,
+    "service-worker.js": worker,
   };
 }

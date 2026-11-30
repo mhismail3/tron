@@ -3,7 +3,8 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../test-support/wait-for.js";
-import { CHROME_EXTENSION_ID, ChromeBridge } from "./chrome-bridge.js";
+import { ChromeBridge } from "./chrome-bridge.js";
+import { CHROME_EXTENSION_ID, chromeExtensionFiles } from "./chrome-extension.js";
 import { ChromeOperator } from "./chrome-operator.js";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -39,12 +40,20 @@ function chrome(root: string, origin: string) {
   return { host, received, send };
 }
 
+async function extension(root: string) {
+  const peer = chrome(root, `chrome-extension://${CHROME_EXTENSION_ID}/`);
+  await waitFor(() => peer.received.length === 1);
+  expect(peer.received.shift()).toEqual({ id: "version", op: "version", args: {} });
+  peer.send({ id: "version", ok: true, result: (JSON.parse(chromeExtensionFiles()["manifest.json"]!) as { version: string }).version });
+  return peer;
+}
+
 describe("Chrome bridge native host boundary", () => {
   it("relays a request to the pinned extension and its reply back through Chrome's framing", async () => {
     const { root, owner } = await bridge();
     expect((await stat(root)).mode & 0o777).toBe(0o700);
     expect(JSON.parse(await readFile(join(root, "extension/manifest.json"), "utf8")).permissions).toEqual(["nativeMessaging", "tabs", "tabGroups", "scripting", "alarms"]);
-    const peer = chrome(root, `chrome-extension://${CHROME_EXTENSION_ID}/`);
+    const peer = await extension(root);
     await waitFor(() => owner.connected());
     const pending = owner.request("tabs", {});
     await waitFor(() => peer.received.length === 1);
@@ -59,6 +68,16 @@ describe("Chrome bridge native host boundary", () => {
     await expect(failing).rejects.toThrow("Tab 7 is not in the Tron tab group");
   });
 
+  it("asks a stale extension to reload instead of admitting it", async () => {
+    const { root, owner } = await bridge();
+    const stale = chrome(root, `chrome-extension://${CHROME_EXTENSION_ID}/`);
+    await waitFor(() => stale.received.length === 1);
+    stale.send({ id: "version", ok: true, result: "0.0" });
+    await waitFor(() => stale.received.length === 2);
+    expect(stale.received).toEqual([{ id: "version", op: "version", args: {} }, { op: "reload" }]);
+    expect(owner.connected()).toBe(false);
+  });
+
   it("refuses a host launched for any other extension origin", async () => {
     const { root, owner, logs } = await bridge();
     chrome(root, "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/");
@@ -69,7 +88,7 @@ describe("Chrome bridge native host boundary", () => {
 
   it("fails a pending request as uncertain when Chrome's host goes away", async () => {
     const { root, owner } = await bridge();
-    const peer = chrome(root, `chrome-extension://${CHROME_EXTENSION_ID}/`);
+    const peer = await extension(root);
     await waitFor(() => owner.connected());
     const pending = owner.request("open", { url: "https://example.com/" });
     await waitFor(() => peer.received.length === 1);
@@ -80,14 +99,15 @@ describe("Chrome bridge native host boundary", () => {
 });
 
 describe("Chrome operator authorization", () => {
-  const page = { title: "Studio", url: "https://example.com/compose", zoom: 1, keyWindow: true, window: { left: 0, top: 0, width: 1000, height: 800 }, x: 10, y: 10, innerWidth: 1000, innerHeight: 700 };
+  const page = { title: "Studio", url: "https://example.com/compose", zoom: 1, keyWindow: true, window: { left: 0, top: 0, width: 1000, height: 800 }, x: 10, y: 10, innerHeight: 700 };
   const target = (label: string, extra: Record<string, unknown> = {}) => ({ label, tag: "button", type: "button", role: "", form: false, search: false, contentEditable: false, editable: false, password: false, ...extra });
-  function operator(point: Record<string, unknown>, active: Record<string, unknown> | null = null) {
+  function operator(point: Record<string, unknown>, active: Record<string, unknown> | null = null, after?: Record<string, unknown>) {
     const sent: string[] = [];
     const bridge = { request: async (op: string) => {
       sent.push(op);
-      if (op === "point") return { ...page, target: point };
-      if (op === "active") return { ...page, target: active };
+      const later = after !== undefined && sent.filter(entry => entry === op).length > 1;
+      if (op === "point") return later ? { ...page, ...after } : { ...page, target: point };
+      if (op === "active") return later ? { ...page, ...after } : { ...page, target: active };
       if (op === "hit") return { hit: { trusted: true, target: true } };
       throw new Error(`unexpected ${op}`);
     } };
@@ -110,6 +130,26 @@ describe("Chrome operator authorization", () => {
     const enter = operator(target(""), target("Message", { tag: "div", contentEditable: true, editable: true }));
     await expect(enter.operator.run({ action: "press", tab: 1, key: "return" }, undefined)).rejects.toThrow("needs the user's tap");
     expect(enter.sent.filter(entry => entry.startsWith("cua:"))).toEqual([]);
+  });
+
+  it("sends nothing when the approved target moves or changes before the input", async () => {
+    const moved = operator(target("Post", { form: true, type: "submit" }), null, { target: target("Post", { form: true, type: "submit" }), x: 400, y: 300 });
+    await expect(moved.operator.run({ action: "click", tab: 1, ref: "e3" }, async () => true)).rejects.toThrow("page changed");
+    expect(moved.sent.filter(entry => entry.startsWith("cua:"))).toEqual([]);
+    const swapped = operator(target(""), target("Message", { tag: "div", contentEditable: true, editable: true }), { target: target("Delete account") });
+    await expect(swapped.operator.run({ action: "press", tab: 1, key: "return" }, async () => true)).rejects.toThrow("focused element changed");
+    expect(swapped.sent.filter(entry => entry.startsWith("cua:"))).toEqual([]);
+    const approved = operator(target("Post", { form: true, type: "submit" }));
+    await expect(approved.operator.run({ action: "click", tab: 1, ref: "e3" }, async () => true)).resolves.toMatchObject({ text: expect.stringContaining("trusted pointer event") });
+    expect(approved.sent).toContain("cua:click");
+  });
+
+  it("gates unlabelled buttons and refuses line breaks in typed text", async () => {
+    const button = operator(target("Go"));
+    await expect(button.operator.run({ action: "click", tab: 1, ref: "e2" }, undefined)).rejects.toThrow("needs the user's tap");
+    const field = operator(target("Comment", { tag: "textarea", type: "textarea", editable: true }));
+    await expect(field.operator.run({ action: "type", tab: 1, ref: "e1", text: "hello\n" }, async () => true)).rejects.toThrow("printable");
+    expect([...button.sent, ...field.sent].filter(entry => entry.startsWith("cua:"))).toEqual([]);
   });
 
   it("clicks an ordinary control without asking and never types into a password field", async () => {

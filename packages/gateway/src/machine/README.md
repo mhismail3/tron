@@ -124,11 +124,17 @@ The iPhone pins the private host identity at enrollment
   (`captureVisibleTab`), close. Clicks and typing are never synthetic DOM events: the extension
   reports the target's on-screen point and Cua sends real Mac mouse/key input to the exact
   Chrome window whose frame matches (`chrome-operator.ts`); a one-shot `pointerdown` listener
-  confirms the page saw a trusted event on the target. Typing is paced (40 ms/key), refuses
-  password fields and needs the field focused in the key window. A click on a form submit
-  or a control labelled post/send/buy/sign in/delete/etc., and Return in a non-search form
-  field or rich editor, needs the user's tap on a native change card first; with no card or
-  a decline nothing is sent. Page text is returned with an untrusted-content prefix.
+  confirms the page saw a trusted event on the target. Typing is paced (40 ms/key), printable
+  text only, refuses password fields (the ref and the focused field) and needs the field focused
+  in the key window. Every non-link, non-tab, non-field control (buttons, `role=button`,
+  submits) and any control labelled post/send/buy/sign in/delete/etc., and Return in a
+  non-search field or rich editor, needs the user's tap on a native change card first. After the
+  tap the target is re-read and must be unchanged (same URL, element, frame and point within
+  2 px), else nothing is sent. With no card or a decline nothing is sent. Every result is
+  prefixed as untrusted web content. Input reaches only the one Chrome window whose frame
+  matches the Tron window, and only while it is on screen. Group membership is by the title
+  "Tron", and confinement is enforced only in the extension's service worker; the extension
+  itself holds `<all_urls>`.
 - **Chrome bridge** (`chrome-bridge.ts`): at start the Gateway rewrites
   `<tronHome>/state/chrome-bridge` (0700: `extension/`, `host.mjs`, `host`) and listens on its
   0600 Unix socket `s`. Chrome launches `host` for the native host manifest
@@ -136,7 +142,10 @@ The iPhone pins the private host identity at enrollment
   length-prefixed frames over the socket after a handshake carrying the origin Chrome passed it,
   and the bridge refuses any other origin. The socket's user-only permissions are the
   authentication boundary; no TCP port exists. One peer at a time; a disconnect fails pending
-  requests as effect unknown; each request has a 30 s deadline.
+  requests as effect unknown; each request has a 30 s deadline. On connect the bridge asks the
+  extension for its version (a hash of the rendered worker) and admits it only when it matches the
+  Gateway's; a stale extension is told to reload itself, and if it stays stale the user presses
+  Reload on it in chrome://extensions.
   `scripts/tron chrome-bridge install-host --home <tron-home> [--chrome-dir <dir>]` writes the
   host manifest into a Chrome user-data directory's `NativeMessagingHosts` (Chrome reads it from
   a custom `--user-data-dir` too); the user loads `extension/` once with chrome://extensions,

@@ -3,7 +3,8 @@ import { access, mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
-import { CHROME_HOST_NAME, chromeHostManifest } from "./chrome-bridge.js";
+import { chromeHostManifest } from "./chrome-bridge.js";
+import { CHROME_HOST_NAME } from "./chrome-extension.js";
 
 async function main(): Promise<void> {
   const [command, flag, home, ...rest] = process.argv.slice(2);
