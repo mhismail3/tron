@@ -9,7 +9,7 @@ package enum ExtensionInteractionResponsePolicy {
     }
 
     package static func formError(_ answer: ExtensionFormAnswer, descriptor: ExtensionFormDescriptor) -> String? {
-        guard answer.version == 1, answer.answers.count == descriptor.questions.count else {
+        guard answer.answers.count == descriptor.questions.count else {
             return "Every question needs an answer."
         }
         let byQuestion = Dictionary(grouping: answer.answers, by: \.questionId)
@@ -42,7 +42,7 @@ package enum ExtensionInteractionResponsePolicy {
                 return "Choose an answer for every question."
             }
         }
-        guard let encoded = try? JSONEncoder.gateway.encode(answer), encoded.count <= maximumResponseBytes else {
+        guard answer.encode().utf8.count <= maximumResponseBytes else {
             return "The answer is too large (maximum 192 KiB)."
         }
         return nil
@@ -57,11 +57,74 @@ package enum ExtensionInteractionResponsePolicy {
     }
 }
 
-package enum ExtensionProviderKind: String, Codable, Hashable, Sendable {
-    case subagent, `extension`, unknown
-    package init(from decoder: Decoder) throws {
-        self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+extension ChangeReview {
+    package var admitted: Bool {
+        digest.utf8.count <= 64 && title.utf8.count <= 4 * 1_024 && (reason?.utf8.count ?? 0) <= 32 * 1_024
+            && items.count <= 50 && items.allSatisfy { item in
+                item.label.utf8.count <= 4 * 1_024 && [item.before, item.after, item.detail ?? "", item.exact ?? ""]
+                    .allSatisfy { $0.utf8.count <= 32 * 1_024 }
+            }
     }
+}
+
+extension ExtensionInteraction: Identifiable {
+    package enum Method: String, Sendable { case select, confirm, input, editor, form, change }
+
+    package var method: Method {
+        switch self {
+        case .select: .select
+        case .confirm: .confirm
+        case .input: .input
+        case .editor: .editor
+        case .form: .form
+        case .change: .change
+        }
+    }
+
+    private var common: (id: String, hostEpoch: String, presentationRevision: Int, title: String, expiresAt: String?,
+                         owner: ExtensionOwner?, invocationId: String?, operationId: String?) {
+        switch self {
+        case let .change(id, hostEpoch, revision, title, _, expiresAt, owner, invocationId, operationId, _),
+             let .select(id, hostEpoch, revision, title, _, expiresAt, owner, invocationId, operationId, _),
+             let .confirm(id, hostEpoch, revision, title, _, expiresAt, owner, invocationId, operationId),
+             let .input(id, hostEpoch, revision, title, _, expiresAt, owner, invocationId, operationId, _, _),
+             let .editor(id, hostEpoch, revision, title, _, expiresAt, owner, invocationId, operationId, _, _),
+             let .form(id, hostEpoch, revision, title, expiresAt, owner, invocationId, operationId, _):
+            (id, hostEpoch, revision, title, expiresAt, owner, invocationId, operationId)
+        }
+    }
+
+    package var id: String { common.id }
+    package var hostEpoch: String { common.hostEpoch }
+    package var presentationRevision: Int { common.presentationRevision }
+    package var title: String { common.title }
+    package var expiresAt: String? { common.expiresAt }
+    package var owner: ExtensionOwner? { common.owner }
+    package var invocationId: String? { common.invocationId }
+    package var operationId: String? { common.operationId }
+    package var message: String? {
+        switch self {
+        case let .change(_, _, _, _, message, _, _, _, _, _), let .select(_, _, _, _, message, _, _, _, _, _),
+             let .confirm(_, _, _, _, message, _, _, _, _), let .input(_, _, _, _, message, _, _, _, _, _, _),
+             let .editor(_, _, _, _, message, _, _, _, _, _, _): message
+        case .form: nil
+        }
+    }
+    package var options: [String]? { if case let .select(_, _, _, _, _, _, _, _, _, options) = self { options } else { nil } }
+    package var placeholder: String? {
+        switch self {
+        case let .input(_, _, _, _, _, _, _, _, _, placeholder, _), let .editor(_, _, _, _, _, _, _, _, _, placeholder, _): placeholder
+        default: nil
+        }
+    }
+    package var prefill: String? {
+        switch self {
+        case let .input(_, _, _, _, _, _, _, _, _, _, prefill), let .editor(_, _, _, _, _, _, _, _, _, _, prefill): prefill
+        default: nil
+        }
+    }
+    package var form: ExtensionFormDescriptor? { if case let .form(_, _, _, _, _, _, _, _, form) = self { form } else { nil } }
+    package var review: ChangeReview? { if case let .change(_, _, _, _, _, _, _, _, _, review) = self { review } else { nil } }
 }
 
 package enum ExtensionPresentationPolicy {
@@ -75,8 +138,7 @@ package enum ExtensionPresentationPolicy {
     static let maximumPresentationBytes = 700 * 1_024
 
     package static func admit(_ state: ExtensionPresentationState) -> Bool {
-        guard state.version == 3,
-              !state.hostEpoch.isEmpty,
+        guard !state.hostEpoch.isEmpty,
               state.revision >= 0, state.revision <= maximumSafeRevision,
               state.surfaces.count <= maximumSurfaces,
               Set(state.surfaces.map(\.id)).count == state.surfaces.count,
@@ -98,30 +160,26 @@ package enum ExtensionPresentationPolicy {
                     && (state.surfaces.contains(where: { $0.id == lease.surfaceId && $0.revision == lease.surfaceRevision })
                       || state.projection?.omittedSurfaces?.contains(where: { $0.id == lease.surfaceId && $0.revision == lease.surfaceRevision }) == true)
               }) ?? true,
-              let data = try? JSONEncoder.gateway.encode(state),
-              data.count <= maximumPresentationBytes else { return false }
+              state.encode().utf8.count <= maximumPresentationBytes else { return false }
         return true
     }
 
     package static func admit(_ mutation: ExtensionPresentationMutation) -> Bool {
-        guard mutation.version == 3, !mutation.hostEpoch.isEmpty,
+        guard !mutation.hostEpoch.isEmpty,
               mutation.revision > 0, mutation.revision <= maximumSafeRevision,
               (mutation.surfaceUpserts ?? []).count <= maximumSurfaces,
               (mutation.surfaceUpserts ?? []).allSatisfy(admit),
               (mutation.surfaceRemovals ?? []).count <= maximumSurfaces,
               (mutation.surfaceRemovals ?? []).allSatisfy({ !$0.isEmpty }),
               (mutation.capabilities ?? []).count <= 128, (mutation.diagnostics ?? []).count <= 64,
-              (mutation.semantic?.statuses ?? [:]).count <= 32, (mutation.semantic?.widgets ?? []).count <= 24,
+              (mutation.semantic?.statuses?.entries.count ?? 0) <= 32, (mutation.semantic?.widgets ?? []).count <= 24,
               (mutation.semantic?.widgets ?? []).allSatisfy({ $0.lines.count <= 12 }),
-              (mutation.semantic?.working?.indicator?.frames.count ?? 0) <= 32,
+              (mutation.semantic?.working?.indicator.frames.count ?? 0) <= 32,
               Set((mutation.surfaceUpserts ?? []).map(\.id)).count == (mutation.surfaceUpserts ?? []).count,
               Set(mutation.surfaceRemovals ?? []).count == (mutation.surfaceRemovals ?? []).count,
-              mutation.inputLease.map({ value in
-                  value == .null || ((try? value.decode(ExtensionInputLease.self)).map(admit) ?? false)
-              }) ?? true else { return false }
-        if let semantic = mutation.semantic,
-           semantic.statusOwners?.count ?? 0 > 32
-            || semantic.statusOwners?.allSatisfy({ !$0.key.isEmpty && admit($0.value) }) == false { return false }
+              mutation.inputLease?.value.map(admit) ?? true else { return false }
+        if let owners = mutation.semantic?.statusOwners?.entries,
+           owners.count > 32 || !owners.allSatisfy({ !$0.0.isEmpty && admit($0.1) }) { return false }
         if let interactionList = mutation.interactionList,
            (interactionList.count > 8 || !interactionList.allSatisfy({ admit($0, hostEpoch: mutation.hostEpoch, maximumRevision: mutation.revision) })) { return false }
         return true
@@ -141,20 +199,19 @@ package enum ExtensionPresentationPolicy {
     }
 
     private static func admit(_ state: ExtensionSemanticState) -> Bool {
-        guard state.statuses.count <= 32, state.statusOwners.count <= 32, state.widgets.count <= 24,
-              state.statusOwners.allSatisfy({ key, owner in state.statuses[key] != nil && admit(owner) }),
-              state.statuses.allSatisfy({ !$0.key.isEmpty && boundedSafe($0.key, 256) && boundedSafe($0.value, 4 * 1_024, newlines: true) }),
+        let indicator = state.working.indicator
+        guard state.statuses.entries.count <= 32, state.statusOwners.entries.count <= 32, state.widgets.count <= 24,
+              state.statusOwners.entries.allSatisfy({ key, owner in state.statuses[key] != nil && admit(owner) }),
+              state.statuses.entries.allSatisfy({ !$0.0.isEmpty && boundedSafe($0.0, 256) && boundedSafe($0.1, 4 * 1_024, newlines: true) }),
               state.working.message.map({ boundedSafe($0, 8 * 1_024, newlines: true) }) ?? true,
-              state.working.indicator.map({ indicator in
-                  indicator.frames.count <= 32 && indicator.frames.allSatisfy({ boundedSafe($0, 256) })
-                    && indicator.intervalMs.map({ $0 > 0 }) ?? true
-              }) ?? true,
+              indicator.frames.count <= 32, indicator.frames.allSatisfy({ boundedSafe($0, 256) }),
+              indicator.intervalMs.map({ $0 > 0 }) ?? true,
               state.hiddenThinkingLabel.map({ boundedSafe($0, 4 * 1_024, newlines: true) }) ?? true,
               state.title.map({ boundedSafe($0, 4 * 1_024, newlines: true) }) ?? true,
               state.editorRevision >= 0, boundedSafe(state.editorText, 192 * 1_024, newlines: true),
               Set(state.widgets.map(\.key)).count == state.widgets.count,
               state.widgets.allSatisfy({ widget in
-                  !widget.key.isEmpty && boundedSafe(widget.key, 256) && (widget.revision ?? 0) > 0
+                  !widget.key.isEmpty && boundedSafe(widget.key, 256) && widget.revision > 0
                     && widget.owner.map(admit) ?? true
                     && widget.lines.count <= 12 && widget.lines.allSatisfy({ boundedSafe($0, 512) })
               }) else { return false }
@@ -171,19 +228,13 @@ package enum ExtensionPresentationPolicy {
               interaction.placeholder.map({ boundedSafe($0, 4 * 1_024) }) ?? true,
               interaction.prefill.map({ boundedSafe($0, 192 * 1_024, newlines: true) }) ?? true,
               interaction.expiresAt.map({ GatewayTimestamp.parse($0) != nil }) ?? true,
-              (interaction.method != .select || (interaction.options?.isEmpty == false && interaction.placeholder == nil && interaction.prefill == nil && interaction.form == nil)),
-              (interaction.method != .confirm || (interaction.options == nil && interaction.placeholder == nil && interaction.prefill == nil && interaction.form == nil)),
-              (interaction.method != .input || (interaction.options == nil && interaction.form == nil)),
-              (interaction.method != .editor || (interaction.options == nil && interaction.form == nil)),
-              (interaction.method != .form || (interaction.options == nil && interaction.placeholder == nil && interaction.prefill == nil && interaction.message == nil && interaction.form.map({ admitForm($0) && $0.title == interaction.title }) == true)),
-              (interaction.method == .form || interaction.form == nil),
-              (interaction.method == .change || interaction.review == nil),
-              (interaction.method != .change || (interaction.options == nil && interaction.placeholder == nil && interaction.prefill == nil && interaction.message == nil && interaction.form == nil && interaction.review.map({ admitReview($0) && $0.title == interaction.title }) == true)),
               interaction.options.map({ options in
-                  interaction.method == .select && options.count <= 64 && Set(options).count == options.count
+                  !options.isEmpty && options.count <= 64 && Set(options).count == options.count
                     && options.allSatisfy({ boundedSafe($0, 2 * 1_024) })
-              }) ?? true else { return false }
-        return (try? JSONEncoder.gateway.encode(interaction).count).map { $0 <= 192 * 1_024 } ?? false
+              }) ?? true,
+              interaction.form.map({ admitForm($0) && $0.title == interaction.title }) ?? true,
+              interaction.review.map({ admitReview($0) && $0.title == interaction.title && interaction.message == nil }) ?? true else { return false }
+        return interaction.encode().utf8.count <= 192 * 1_024
     }
 
     private static func admitReview(_ review: ChangeReview) -> Bool {
@@ -197,12 +248,11 @@ package enum ExtensionPresentationPolicy {
                     && boundedSafe(item.after, 32 * 1_024, newlines: true)
                     && (item.detail.map { boundedSafe($0, 32 * 1_024, newlines: true) } ?? true)
                     && (item.exact.map { boundedSafe($0, 32 * 1_024, newlines: true) } ?? true)
-            } && ((try? JSONEncoder.gateway.encode(review).count).map { $0 <= 32 * 1_024 } ?? false)
+            } && review.encode().utf8.count <= 32 * 1_024
     }
 
     private static func admitForm(_ descriptor: ExtensionFormDescriptor) -> Bool {
-        guard descriptor.version == 1,
-              !descriptor.title.isEmpty, boundedSafe(descriptor.title, 4 * 1_024, newlines: true),
+        guard !descriptor.title.isEmpty, boundedSafe(descriptor.title, 4 * 1_024, newlines: true),
               (1...8).contains(descriptor.questions.count),
               Set(descriptor.questions.map(\.id)).count == descriptor.questions.count,
               Set(descriptor.questions.map(\.question)).count == descriptor.questions.count else { return false }
@@ -240,8 +290,7 @@ package enum ExtensionPresentationPolicy {
               runs <= maximumRuns,
               surface.kind != .unknown || !surface.frame.plainText.isEmpty,
               surface.frame.lines.allSatisfy(admit),
-              let frameData = try? JSONEncoder.gateway.encode(surface.frame),
-              frameData.count <= maximumFrameBytes else { return false }
+              surface.frame.encode().utf8.count <= maximumFrameBytes else { return false }
         if let cursor = surface.frame.cursor {
             guard cursor.row >= 0, cursor.row < surface.frame.height,
                   cursor.column >= 0, cursor.column <= surface.frame.width else { return false }
@@ -254,9 +303,7 @@ package enum ExtensionPresentationPolicy {
               line.plainText == line.runs.map(\.text).joined() else { return false }
         return line.runs.allSatisfy { run in
             let style = run.style
-            let flags = [style.bold, style.dim, style.italic, style.underline, style.inverse, style.strike]
             return !containsUnsafeControl(run.text)
-                && flags.compactMap { $0 }.allSatisfy { $0 }
                 && [style.foreground, style.background].compactMap { $0 }.allSatisfy(validColor)
                 && (style.link.map(validLink) ?? true)
         }
