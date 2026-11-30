@@ -4,11 +4,11 @@
   "version": "0.42.0",
   "artifact": {
     "path": "third_party/agent-browser/agent-browser-0.42.0-tron.1.tgz",
-    "integrity": "sha512-aMGGs3O69lID/Ism1isxy8PmxMxCxvz6R4C7l1/urpjbLqSkH/AauGF4gSzrv8MsBjOdz/9fHhFt1UK7RFL4zA=="
+    "integrity": "sha512-AgIhg3AfLs5ww2egUkx4GPfwljqhKi9MmMr4TLjUrfrrr4fEJ9Y7xuEUAf37+aHqx7quPE8NIGkQBTKYHLGiNw=="
   },
   "patch": {
     "path": "third_party/agent-browser/tron.patch",
-    "sha256": "9a270fc0d2b988738d82d7bf9444ac106600d083b983da0909cf5cce5ee99a55"
+    "sha256": "1b0e163c69de36da6650c9e15d13f987b859b969be6a58ee2f110d42672b35ac"
   },
   "license": {
     "path": "third_party/agent-browser/LICENSE",

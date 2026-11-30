@@ -252,7 +252,6 @@ enum ChatTranscriptProjectionKernel {
             activeToolSegmentId: isActive ? segmentAuthority.activeSegmentId : nil,
             transcriptStart: transcriptStart,
             transcriptTotal: transcriptTotal,
-            preservesRunningState: false,
             forkBoundary: forkBoundary,
             fragments: transcript.map(fragment),
             streamingFragment: nil
@@ -789,16 +788,14 @@ enum ChatTranscriptProjectionKernel {
                         resolved(canonical, live: live),
                         phase: snapshot.phase,
                         acceptsQueuedPrompts: snapshot.acceptsQueuedPrompts,
-                        activeToolSegmentId: snapshot.activeToolSegmentId,
-                        preservesRunningState: snapshot.isCachedProjection == true
+                        activeToolSegmentId: snapshot.activeToolSegmentId
                     )
                 case .unanchoredRuntime:
                     updated = foregroundPresentation(
                         livePresentation(live),
                         phase: snapshot.phase,
                         acceptsQueuedPrompts: snapshot.acceptsQueuedPrompts,
-                        activeToolSegmentId: snapshot.activeToolSegmentId,
-                        preservesRunningState: snapshot.isCachedProjection == true
+                        activeToolSegmentId: snapshot.activeToolSegmentId
                     )
                 }
                 var tools = currentRun.tools
@@ -915,7 +912,6 @@ enum ChatTranscriptProjectionKernel {
             activeToolSegmentId: snapshot.activeToolSegmentId,
             transcriptStart: snapshot.transcriptStart,
             transcriptTotal: snapshot.transcriptTotal,
-            preservesRunningState: snapshot.isCachedProjection == true,
             forkBoundary: snapshot.forkBoundary,
             fragments: fragments,
             streamingFragment: streamingFragment
@@ -929,7 +925,6 @@ enum ChatTranscriptProjectionKernel {
         activeToolSegmentId: String?,
         transcriptStart: Int?,
         transcriptTotal: Int?,
-        preservesRunningState: Bool,
         forkBoundary: TranscriptForkBoundary? = nil,
         fragments: [ChatTranscriptProjectionFragment],
         streamingFragment: ChatTranscriptProjectionFragment?
@@ -974,8 +969,7 @@ enum ChatTranscriptProjectionKernel {
                         prepared.presentation,
                         phase: phase,
                         acceptsQueuedPrompts: acceptsQueuedPrompts,
-                        activeToolSegmentId: activeToolSegmentId,
-                        preservesRunningState: preservesRunningState
+                        activeToolSegmentId: activeToolSegmentId
                     ),
                     canonicalBase: prepared.canonicalBase,
                     classification: prepared.classification
@@ -1632,10 +1626,9 @@ enum ChatTranscriptProjectionKernel {
         _ tool: ChatToolPresentation,
         phase: SessionPhase,
         acceptsQueuedPrompts: Bool?,
-        activeToolSegmentId: String?,
-        preservesRunningState: Bool = false
+        activeToolSegmentId: String?
     ) -> ChatToolPresentation {
-        guard !preservesRunningState, tool.isRunning else { return tool }
+        guard tool.isRunning else { return tool }
         let isSupersededInvocation: Bool
         if tool.subtitle != "Invocation" {
             isSupersededInvocation = false

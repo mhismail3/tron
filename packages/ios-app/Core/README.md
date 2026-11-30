@@ -79,12 +79,13 @@ the hosted test targets link.
 - **Models.** Model identity is always `(provider, id)`. Cross-file references are plain value
   composition; no model is a second cache or reducer. Extension activity lifecycle presentation
   records temporarily retain their existing Encodable representation for handwritten snapshot
-  containers and byte budgets; their Decodable initializers keep generated ExtensionRun lifecycle
-  decoding and exact numeric projection inside decodeWire's corruption-error boundary.
+  containers and byte budgets; their Decodable initializers delegate to generated ExtensionRun
+  lifecycle decoding inside decodeWire's corruption-error boundary.
   Process lifecycle/activity/overview/delta/transcript-change
   records, their enums and process/extension omission records follow that split: generated decoding
-  and exact integer projection stay inside the shared decodeWire corruption-error boundary;
-  existing hand encoders retain their field sets and byte budgets. The local duration sample anchor
+  stays inside the shared decodeWire corruption-error boundary, and their counts, revisions and
+  durations are protocol `int`s, so the generated decoder itself refuses a fraction or an unsafe
+  integer at its path; existing hand encoders retain their field sets and byte budgets. The local duration sample anchor
   stays client-owned and outside the activity encoder. These adapters are S7 deletion debt tracked
   in #2380; generated records have no Encodable bridge. The four nested surface enums (`Kind`, `Placement`,
   `Lifecycle`, `InputMode`) use the same temporary split: generated surface enum decoding,

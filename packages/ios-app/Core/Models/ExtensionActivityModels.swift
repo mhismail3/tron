@@ -61,8 +61,7 @@ package struct ExtensionActivityLifecycle: Codable, Hashable, Sendable {
         self = try JSONValue(from: decoder).decodeWire { input, path in
             let value = try ExtensionRunLifecycle.decode(input, path)
             guard let state = ExtensionActivityLifecycleState(rawValue: value.state.rawValue),
-                  let attention = ExtensionActivityAttention(rawValue: value.attention.rawValue),
-                  let sequence = Int(exactly: value.sequence) else {
+                  let attention = ExtensionActivityAttention(rawValue: value.attention.rawValue) else {
                 throw WireError(path: path, message: "invalid lifecycle projection")
             }
             let visibility = try value.visibility.map { wire in
@@ -71,13 +70,9 @@ package struct ExtensionActivityLifecycle: Codable, Hashable, Sendable {
                 }
                 return visibility
             }
-            let remainingMs = try value.remainingMs.map { wire in
-                guard let remaining = Int(exactly: wire) else { throw WireError(path: path + ".remainingMs", message: "expected integer") }
-                return remaining
-            }
-            return Self(state: state, attention: attention, sequence: sequence, observedAt: value.observedAt,
+            return Self(state: state, attention: attention, sequence: value.sequence, observedAt: value.observedAt,
                         producerUpdatedAt: value.producerUpdatedAt, terminalAt: value.terminalAt,
-                        recentUntil: value.recentUntil, visibility: visibility, remainingMs: remainingMs)
+                        recentUntil: value.recentUntil, visibility: visibility, remainingMs: value.remainingMs)
         }
     }
 
@@ -98,10 +93,7 @@ package struct ExtensionActivityOmissions: Codable, Hashable, Sendable {
     package init(from decoder: Decoder) throws {
         self = try JSONValue(from: decoder).decodeWire { input, path in
             let value = try SessionProcessOverviewOmissions.decode(input, path)
-            guard let count = Int(exactly: value.count), let bytes = Int(exactly: value.bytes) else {
-                throw WireError(path: path, message: "invalid extension activity omission integers")
-            }
-            return Self(count: count, bytes: bytes, reason: value.reason.rawValue)
+            return Self(count: value.count, bytes: value.bytes, reason: value.reason.rawValue)
         }
     }
 }

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BACKGROUND_MODEL, SCRIPTED_MODEL, SCRIPTED_PROVIDER, startGatewayProcess, type GatewayProcess, type ProcessClient } from "../../../../test-support/gateway-process.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { DeviceEventInbox } from "../../../modules/iphone/device-events.js";
+import { GatewayError } from "../../../errors.js";
 import type { InputMessage } from "../../../kernel/host/input-admission.js";
 
 const gateways: GatewayProcess[] = [];
@@ -391,6 +392,40 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
       expect(sent[0]).toContain("absent from the old file");
       expect(inbox.pending(newRoute, "user")).toBe(false);
       await inbox.admit(newRoute, "user-new-3", "user", deliver, room);
+      expect(sent).toHaveLength(1);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps a stored event held while the catalog cannot yet prove its Home chapter, then drops it once", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-device-events-"));
+    try {
+      const sessionId = "home-session";
+      const file = join(root, "home.jsonl");
+      await writeFile(file, `${JSON.stringify({ type: "session", id: sessionId, version: 3, timestamp: "2026-11-29T00:00:00.000Z", cwd: root })}\n`);
+      const route = { homeId: "home", routeGeneration: 1, sessionId, enabled: true };
+      let proven = false;
+      const inbox = new DeviceEventInbox(() => route, () => {}, async (id) => {
+        if (!proven) throw new GatewayError("busy", "Session membership is not fully proven yet", true, undefined, "catalog_not_ready");
+        return id === sessionId ? file : undefined;
+      });
+      inbox.accept({ commandId: "event-unproven", event: "Unproven", payload: "stored while the catalog is partial" });
+      const room = async () => ({ signal: new AbortController().signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 });
+      const sent: string[] = [];
+      const deliver = async (message: InputMessage) => {
+        sent.push(String(message.content));
+        await appendFile(file, `${JSON.stringify({ type: "custom_message", id: "entry-1", parentId: null, timestamp: "2026-11-29T00:00:01.000Z",
+          customType: message.customType, content: message.content, details: message.details, display: true })}\n`);
+      };
+      await inbox.admit(route, "user-1", "user", deliver, room);
+      await expect(inbox.committed(), "cleanup after a stored message never throws for an unproven chapter").resolves.toBeUndefined();
+      await inbox.admit(route, "user-2", "user", deliver, room);
+      expect(sent, "the handed-out event is not resent while unproven").toHaveLength(1);
+      proven = true;
+      await inbox.committed();
+      expect(inbox.pending(route, "user")).toBe(false);
+      await inbox.admit(route, "user-3", "user", deliver, room);
       expect(sent).toHaveLength(1);
     } finally {
       await rm(root, { recursive: true, force: true });

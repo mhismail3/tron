@@ -240,6 +240,7 @@ export interface RuntimeSlotDependencies {
   machineId?: string;
   extensionArtifactWarning?: (warning: { reason: ExtensionArtifactRejectionReason; owner: string }) => void;
   runtimeDisposalTimedOut?: (graceMs: number) => void;
+  abandonRuntimeDisposal: (disposal: Promise<void>) => void;
   persistenceDiagnostic?: (sessionId: string, code: string) => void;
   compactionDiagnostic?: (diagnostic: { sessionId: string; operationId?: string; reason: "manual" | "threshold" | "overflow"; outcome: "success" | "failure" | "cancelled"; errorMessage?: string }) => void;
   stopSteeringDiagnostic?: (diagnostic: { sessionId: string; queuedSteerCount: number; outcome: "started" | "completed" | "stopped" | "failed" | "unknown" }) => void;
@@ -4342,7 +4343,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
 
     try { this.dependencies.runtimeDisposalTimedOut?.(graceMs); } catch { }
     this.runtime.session.dispose();
-    void disposal.catch(() => {});
+    this.dependencies.abandonRuntimeDisposal(disposal);
   }
 
   public assertNoTrustReload(): void {

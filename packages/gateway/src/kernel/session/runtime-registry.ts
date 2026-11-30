@@ -105,6 +105,7 @@ import { tronHomePath } from "../../foundation/tron-home-layout.js";
 
 const MAX_READ_ONLY_SUBAGENT_SESSION_BYTES = 64 * 1_024 * 1_024;
 const CATALOG_SUMMARY_ATTEMPTS = 3;
+const ABANDONED_DISPOSAL_JOIN_MS = 15_000;
 
 const LIVE_RUNTIME_BYTE_BUDGET = 1_536 * 1_024 * 1_024;
 
@@ -477,6 +478,7 @@ export class RuntimeRegistry implements SessionOperations {
   private readonly slotAdmissionIdleWaiters: Array<() => void> = [];
   private administrativeDrainStarted = false;
   private readonly workRegistry: GatewayWorkRegistry;
+  private readonly abandonedDisposals = new Set<Promise<void>>();
   private drainId: string;
   private drainRevision = 0;
   private drainPhase: AdministrativeDrainPhase = "idle";
@@ -1095,7 +1097,7 @@ export class RuntimeRegistry implements SessionOperations {
     if (liveOnlySlot && !liveOnlySlot.isDisposed && liveOnlySlot.persistedSessionFile === undefined) {
       return { generation: this.catalogAcquisitionInvalidationGeneration, liveOnlySlot };
     }
-    throw new GatewayError("not_found", "Tron session was not found");
+    throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Tron session was not found");
   }
 
   private lifecycles(): KernelLifecycleObserver[] {
@@ -1272,6 +1274,11 @@ export class RuntimeRegistry implements SessionOperations {
       ...(this.options.homeTaskDiagnostic ? { homeTaskDiagnostic: this.options.homeTaskDiagnostic } : {}),
       resolveForkBoundary: (manager: SessionManager) => this.resolveForkBoundary(manager),
       ...(this.options.runtimeDisposeTimeout ? { runtimeDisposalTimedOut: this.options.runtimeDisposeTimeout } : {}),
+      abandonRuntimeDisposal: (disposal: Promise<void>) => {
+        const settled = disposal.catch(() => {});
+        this.abandonedDisposals.add(settled);
+        void settled.then(() => this.abandonedDisposals.delete(settled));
+      },
     };
   }
 
@@ -1292,7 +1299,6 @@ export class RuntimeRegistry implements SessionOperations {
     const options: CatalogDiscoveryOptions = {
       limits: this.catalogDiscoveryLimits(),
       catalogDirectory: () => this.catalogDirectory(),
-      catalogCapacityExceeded: () => this.catalogCapacityExceeded(),
       isLiveRuntimeOwnedPath: (path, sessionID) => this.isLiveRuntimeOwnedPath(path, sessionID),
       canonicalSessionPath: (path) => this.canonicalSessionPath(path),
       delegatedTopologyParentPath: delegatedSessionParentPath,
@@ -1432,7 +1438,7 @@ export class RuntimeRegistry implements SessionOperations {
   async workspaceForSession(sessionId: string): Promise<string> {
     const { acquisition, entry } = await this.catalogMembership(sessionId);
     this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
-    if (!entry) throw new GatewayError("not_found", "Tron session was not found");
+    if (!entry) throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Tron session was not found");
     return (await this.options.trust.requireResolved(entry.canonicalCwd)).cwd;
   }
 
@@ -1468,6 +1474,10 @@ export class RuntimeRegistry implements SessionOperations {
     await this.awaitFirstCatalogCut();
     const { acquisition, entry } = await this.catalogMembership(sessionId);
     this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
+    if (!entry) {
+      const refusal = this.unprovenSessionRefusal(sessionId);
+      if (refusal) throw refusal;
+    }
     if (!entry || entry.structuralSubagent) return {};
     let manager: SessionManager;
     try {
@@ -1531,6 +1541,7 @@ export class RuntimeRegistry implements SessionOperations {
         return {
           catalogRoot: evidence.catalogRoot,
           complete: evidence.complete,
+          capacityReached: evidence.capacityReached,
           candidates: [...evidence.identitiesByPath].map(([path, identity]) => ({
             path, id: identity.id, cwd: identity.cwd, fileIdentity: identity.fileIdentity,
             size: identity.size, mtimeMs: identity.mtimeMs,
@@ -2767,7 +2778,7 @@ export class RuntimeRegistry implements SessionOperations {
       this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
       const slot = this.slots.get(sessionId);
       if (!entry && (!slot || slot.persistedSessionFile !== undefined)) {
-        throw new GatewayError("not_found", "Tron session was not found");
+        throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Tron session was not found");
       }
       if (entry?.structuralSubagent) {
         throw new GatewayError("conflict", "Archive the originating user session instead of mutating its runtime-owned subagent session");
@@ -3309,7 +3320,11 @@ export class RuntimeRegistry implements SessionOperations {
     const found = indexed();
     if (found) return found;
     await this.sessionCatalog.awaitQueuedChanges();
-    return indexed();
+    const settled = indexed();
+    if (settled) return settled;
+    const refusal = this.unprovenSessionRefusal(sessionId);
+    if (refusal) throw refusal;
+    return undefined;
   }
 
   async taskWorkerModel(sessionId: string): Promise<{ provider: string; id: string } | undefined> {
@@ -3376,7 +3391,7 @@ export class RuntimeRegistry implements SessionOperations {
     await this.sessionCatalog.whenReconciled();
     const { acquisition, entry: root } = await this.catalogMembership(sessionId);
     this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
-    if (!root) throw new GatewayError("not_found", "Task worker session is unavailable");
+    if (!root) throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Task worker session is unavailable");
     const catalogRoot = await realpath(this.catalogDirectory());
     const byPath = new Map([...acquisition.entriesByID.values()].map(entry => [entry.path, entry]));
     const owned = new Set([sessionId]);
@@ -3394,7 +3409,10 @@ export class RuntimeRegistry implements SessionOperations {
     }
     const selected = subagentSessionId ?? sessionId;
     this.requireUnambiguousSessionId(selected, acquisition.ambiguousIDs);
-    if (!owned.has(selected)) throw new GatewayError("not_found", "Subagent session does not belong to this task worker");
+    if (!owned.has(selected)) {
+      throw (!acquisition.entriesByID.has(selected) ? this.unprovenSessionRefusal(selected) : undefined)
+        ?? new GatewayError("not_found", "Subagent session does not belong to this task worker");
+    }
     const subagents = [...owned].filter(id => id !== sessionId).sort();
     const live = this.slots.get(selected);
     if (live) {
@@ -3471,7 +3489,8 @@ export class RuntimeRegistry implements SessionOperations {
   async sessionPresent(sessionId: string): Promise<boolean> {
     if (this.slots.has(sessionId)) return true;
     try {
-      return (await this.catalogMembership(sessionId)).entry !== undefined;
+      return (await this.catalogMembership(sessionId)).entry !== undefined
+        || this.unprovenSessionRefusal(sessionId) !== undefined;
     } catch {
       return true;
     }
@@ -3710,7 +3729,17 @@ export class RuntimeRegistry implements SessionOperations {
       throw new AggregateError(failures, "One or more session runtimes failed to shut down");
     }
     await this.disposeSharedStores();
+    await this.joinAbandonedDisposals();
     this.shutdownState = "disposed";
+  }
+
+  private async joinAbandonedDisposals(): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.all(this.abandonedDisposals),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, ABANDONED_DISPOSAL_JOIN_MS); }),
+    ]);
+    clearTimeout(timer);
   }
 
   private async disposeSharedStores(): Promise<void> {

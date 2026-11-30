@@ -614,7 +614,6 @@ package struct SessionSnapshot: Codable, Hashable, Sendable {
     package var processActivities: [PresentedProcessActivity]? = nil
     package var extensionPresentation: ExtensionPresentationState
     var diagnostics: [RuntimeDiagnostic]
-    package var isCachedProjection: Bool? = nil
     package var contextWindowPolicy: ContextWindowPolicy? = nil
     package var compactionPolicy: CompactionPolicyProjection? = nil
     var archivedAt: String? = nil
@@ -632,7 +631,7 @@ package struct SessionSnapshot: Codable, Hashable, Sendable {
         extensionActivityOmissions: ExtensionActivityOmissions? = nil, liveActivityRevision: Int? = nil,
         extensionActivityAsOf: String? = nil, processOverview: PresentedProcessOverview? = nil,
         processActivities: [PresentedProcessActivity]? = nil, extensionPresentation: ExtensionPresentationState,
-        diagnostics: [RuntimeDiagnostic], isCachedProjection: Bool? = nil,
+        diagnostics: [RuntimeDiagnostic],
         contextWindowPolicy: ContextWindowPolicy? = nil, compactionPolicy: CompactionPolicyProjection? = nil,
         archivedAt: String? = nil
     ) {
@@ -674,7 +673,6 @@ package struct SessionSnapshot: Codable, Hashable, Sendable {
         self.processActivities = processActivities
         self.extensionPresentation = extensionPresentation
         self.diagnostics = diagnostics
-        self.isCachedProjection = isCachedProjection
         self.contextWindowPolicy = contextWindowPolicy
         self.compactionPolicy = compactionPolicy
         self.archivedAt = archivedAt

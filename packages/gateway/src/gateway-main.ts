@@ -465,11 +465,20 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
     `Catalog metadata index ${shard ? `shard ${shard} holds ${bytes} of ${limit} bytes` : `holds ${rows} of ${limit} rows`}; saves still succeed, and are refused past the limit`,
     { event: "catalog-index.pressure", source: "sessions", counts: { ...(shard ? { shard: Number.parseInt(shard, 16) } : {}), rows, ...(bytes !== undefined ? { bytes } : {}), limit } },
   ),
-  catalogReconciled: ({ outcome, files, added, removed, modified, unproven, durationMs, trigger }) => logger.log(
-    outcome === "reconciled" ? "info" : "warning",
-    `Session catalog ${outcome}${trigger ? ` (${trigger})` : ""}: ${added} added, ${removed} removed, ${modified} modified, ${unproven} unproven over ${files} files in ${durationMs}ms`,
-    { event: "catalog.reconciled", source: "sessions", outcome, ...(trigger ? { trigger } : {}), durationMs, counts: { files, added, removed, modified, unproven } },
-  ),
+  catalogReconciled: ({ outcome, files, added, removed, modified, unproven, durationMs, trigger, reason }) => {
+    logger.log(
+      outcome === "reconciled" ? "info" : "warning",
+      `Session catalog ${outcome}${trigger ? ` (${trigger})` : ""}${reason ? ` at discovery ${reason}` : ""}: ${added} added, ${removed} removed, ${modified} modified, ${unproven} unproven over ${files} files in ${durationMs}ms`,
+      { event: "catalog.reconciled", source: "sessions", outcome, ...(trigger ? { trigger } : {}), ...(reason ? { reason } : {}), durationMs, counts: { files, added, removed, modified, unproven } },
+    );
+    if (outcome !== "reconciled") return;
+    automations.resumeDeferredRecovery().then((resumed) => {
+      if (resumed) logger.log("info", "Automation recovery resumed after the session catalog reconciled", { event: "automation.recovery-resumed", source: "automations" });
+    }, (error) => {
+      if (error instanceof GatewayError && error.diagnosticReason === "catalog_not_ready") return;
+      logger.log("warning", "Automation recovery failed after the session catalog reconciled", { event: "automation.recovery-resume-failed", source: "automations", error });
+    });
+  },
   catalogChanged: ({ sessionId, outcome, durationMs }) => logger.log(
     "debug",
     `Catalog row ${outcome} for ${sessionId} in ${durationMs}ms`,

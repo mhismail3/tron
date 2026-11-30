@@ -182,8 +182,9 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const internals = slot as unknown as {
       runtime: { dispose: () => Promise<void>; session: { dispose: () => void } };
     };
+    let settleDisposal!: () => void;
     const gracefulDispose = vi.spyOn(internals.runtime, "dispose")
-      .mockImplementation(() => new Promise<void>(() => {}));
+      .mockImplementation(() => new Promise<void>((resolve) => { settleDisposal = resolve; }));
     const forceDispose = vi.spyOn(internals.runtime.session, "dispose");
 
     const eviction = (registry as unknown as { evictIdle: () => Promise<void> }).evictIdle();
@@ -199,6 +200,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     expect(slot.isDisposed).toBe(true);
     expect(reopened).not.toBe(slot);
     expect(reopened.id).toBe(sessionId);
+    settleDisposal();
   });
 
   it("cancels an idle eviction when a selected slot is acquired or subscribed before disposal", async () => {
