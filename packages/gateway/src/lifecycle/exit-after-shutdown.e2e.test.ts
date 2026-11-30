@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
-import { waitFor } from "../../test-support/wait-for.js";
+import { WAIT_HANG_BOUND_MS, waitFor } from "../../test-support/wait-for.js";
 
 const gatewayRoot = fileURLToPath(new URL("../..", import.meta.url));
 const resolverPreload = join(gatewayRoot, "test-support", "source-ts-resolver-preload.mjs");
@@ -113,7 +113,7 @@ async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: 
   const method = options.method ?? "gateway.restart";
   if (options.wedgedSession) {
     await authenticatedRequest({
-      host: "127.0.0.1", port, token, timeoutMs: 10_000, method: "session.create", params: { commandId: "exit-after-shutdown-session", cwd: join(root, "home") },
+      host: "127.0.0.1", port, token, timeoutMs: WAIT_HANG_BOUND_MS, method: "session.create", params: { commandId: "exit-after-shutdown-session", cwd: join(root, "home") },
     });
   }
   if (method === "SIGTERM") child.kill("SIGTERM");
