@@ -13,6 +13,7 @@ const gatewayDir = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 function run(command, args, options = {}) {
   const result = spawnSync(command, args, { stdio: options.capture ? ["ignore", "pipe", "inherit"] : "inherit", encoding: "utf8", ...options });
+  if (result.error) throw new Error(`${command} ${args.join(" ")} could not start: ${result.error.message}`);
   if (result.status !== 0) throw new Error(`${command} ${args.join(" ")} failed (exit ${result.status ?? result.signal})`);
   return (result.stdout ?? "").trim();
 }
@@ -49,7 +50,7 @@ try {
   const env = { ...process.env, CARGO_INCREMENTAL: "0", MACOSX_DEPLOYMENT_TARGET: "11.0", SOURCE_DATE_EPOCH: "0",
     RUSTFLAGS: [`--remap-path-prefix=${source}=/agent-browser`, `--remap-path-prefix=${homedir()}/.cargo=/cargo`, `--remap-path-prefix=${homedir()}/.rustup=/rustup`].join(" ") };
   for (const target of pin.targets) {
-    run("cargo", [`+${pin.toolchain.rust}`, "build", "--release", "--locked", "--manifest-path", "cli/Cargo.toml", "--target", target], { cwd: source, env });
+    run("rustup", ["run", pin.toolchain.rust, "cargo", "build", "--release", "--locked", "--manifest-path", "cli/Cargo.toml", "--target", target], { cwd: source, env });
   }
 
   run("npm", ["pack", `agent-browser@${pin.version}`, "--pack-destination", work, "--registry=https://registry.npmjs.org/"], { cwd: work, capture: true });
