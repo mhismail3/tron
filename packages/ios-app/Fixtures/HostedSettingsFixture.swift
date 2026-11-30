@@ -85,7 +85,7 @@ struct HostedSettingsFixture: View {
                     } else if HostedLaunch.arguments.contains("-settings-terminal") {
                         Button("Open Terminal") { nestedSettings = true }
                             .tronManagedSheet(isPresented: $nestedSettings, identity: "fixture.terminal") {
-                                TerminalSheetChrome(title: "Mac Terminal", phase: .connected, keyboard: terminalKeyboard) { _ in
+                                TerminalSheetChrome(title: "Mac Terminal", phase: .connected) { _ in
                                     TerminalSurface(chunks: [TerminalChunk(sequence: 1, data: "fixture$ ")], isInteractive: true,
                                                     keyboard: terminalKeyboard, emulator: terminalEmulator, emulatorIdentity: 0,
                                                     onSend: { HostedPresentationProbe.record?("terminal-send", String(decoding: $0, as: UTF8.self)) },

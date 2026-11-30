@@ -30,6 +30,9 @@ neither Tron.app nor the Gateway owns its process or connection.
   50000-line `history-limit` (applies to new windows). The stable session name is
   derived from the Mac/device IDs. Missing tmux is an explicit setup error;
   there is no plain-shell fallback or custom shell-host protocol.
+- The key bar is the terminal's input accessory: it shows only with the keyboard, outside the sheet,
+  riding the keyboard's top through every show, hide, height change and interactive dismissal. The
+  keyboard frame includes it, so the sheet lifts above it.
 - Drags on the terminal surface never move the sheet. With mouse reporting on, one finger drags
   (tmux selection) and two fingers send one wheel step per line of travel (tmux scrollback);
   with touch scrolling on, both scroll locally.

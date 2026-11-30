@@ -19,7 +19,6 @@ extension Array where Element == TerminalChunk {
 @Observable
 final class TerminalKeyboardController {
     private weak var terminalView: TronNativeTerminalView?
-    var isKeyboardPresented = false
     var isExtendedKeyboardPresented = false
     var isControlModifierEnabled = false
     var isTouchScrollingEnabled = false
@@ -27,7 +26,7 @@ final class TerminalKeyboardController {
     func attach(_ view: TronNativeTerminalView) {
         guard terminalView !== view else { return }
         terminalView = view
-        view.inputAccessoryView = nil
+        view.inputAccessoryView = TerminalKeyBarAccessory(keyboard: self)
         applyExtendedKeyboard(to: view)
         sync(from: view)
     }
@@ -35,7 +34,6 @@ final class TerminalKeyboardController {
     func detach(_ view: TronNativeTerminalView) {
         guard terminalView === view else { return }
         terminalView = nil
-        isKeyboardPresented = false
         isControlModifierEnabled = false
     }
 
@@ -199,7 +197,6 @@ struct NativeTerminal: UIViewRepresentable {
         terminal.layer.backgroundColor = UIColor.clear.cgColor
         terminal.nativeBackgroundColor = .clear
         applyColors(to: terminal)
-        terminal.inputAccessoryView = nil
         connect(terminal, coordinator: context.coordinator)
         applySoftEdges(to: terminal)
         #if HOSTED_TEST
@@ -209,9 +206,6 @@ struct NativeTerminal: UIViewRepresentable {
     }
 
     private func connect(_ terminal: TronNativeTerminalView, coordinator: Coordinator) {
-        terminal.focusDidChange = { [weak keyboard] isPresented in
-            keyboard?.isKeyboardPresented = isPresented
-        }
         keyboard.attach(terminal)
         terminal.didLayout = { [weak terminal, weak coordinator] in
             guard let terminal, let coordinator else { return }
@@ -252,7 +246,6 @@ struct NativeTerminal: UIViewRepresentable {
         guard view.terminalDelegate === coordinator else { return }
         if !coordinator.emulator.owns(view) { _ = view.resignFirstResponder() }
         coordinator.keyboard.detach(view)
-        view.focusDidChange = nil
         view.didLayout = nil
         view.terminalDelegate = nil
     }
@@ -347,8 +340,7 @@ struct TerminalControlBar: View {
             in: Capsule()
         )
         .padding(.horizontal, 8)
-        .padding(.top, 12)
-        .padding(.bottom, 5)
+        .padding(.bottom, 6)
     }
 
     private var scrollingControls: some View {
@@ -418,8 +410,33 @@ struct TerminalControlBar: View {
     }
 }
 
+final class TerminalKeyBarAccessory: UIView {
+    private let host: UIHostingController<TerminalControlBar>
+
+    init(keyboard: TerminalKeyboardController) {
+        host = UIHostingController(rootView: TerminalControlBar(keyboard: keyboard))
+        super.init(frame: .zero)
+        autoresizingMask = .flexibleHeight
+        host.sizingOptions = .intrinsicContentSize
+        host.safeAreaRegions = []
+        host.view.backgroundColor = .clear
+        host.view.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(host.view)
+        NSLayoutConstraint.activate([
+            host.view.topAnchor.constraint(equalTo: topAnchor),
+            host.view.leadingAnchor.constraint(equalTo: leadingAnchor),
+            host.view.trailingAnchor.constraint(equalTo: trailingAnchor),
+            host.view.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override var intrinsicContentSize: CGSize { .zero }
+}
+
 final class TronNativeTerminalView: TerminalView, TronSheetDragExempt {
-    var focusDidChange: ((Bool) -> Void)?
     var allowsTerminalInput = true
     var didLayout: (() -> Void)?
     private let wheel = UIPanGestureRecognizer()
@@ -475,13 +492,6 @@ final class TronNativeTerminalView: TerminalView, TronSheetDragExempt {
         #if HOSTED_TEST
         getTerminal().setCursorStyle(.steadyBlock)
         #endif
-        if result { focusDidChange?(true) }
-        return result
-    }
-
-    override func resignFirstResponder() -> Bool {
-        let result = super.resignFirstResponder()
-        if result { focusDidChange?(false) }
         return result
     }
 }

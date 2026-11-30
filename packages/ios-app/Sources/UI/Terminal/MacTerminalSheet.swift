@@ -13,7 +13,7 @@ struct MacTerminalSheet: View {
     private var controller: MacTerminalController { model.macTerminal }
 
     var body: some View {
-        TerminalSheetChrome(title: "Mac Terminal", phase: controller.phase, keyboard: keyboard) { accent in
+        TerminalSheetChrome(title: "Mac Terminal", phase: controller.phase) { accent in
             content(accent: accent)
                 .tronConfirmation("Mac Terminal", isPresented: removalErrorPresented, cancelTitle: "OK") {
                     EmptyView()
