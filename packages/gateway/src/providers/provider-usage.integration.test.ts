@@ -2,9 +2,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { ModelRuntime, createEventBus } from "@earendil-works/pi-coding-agent";
-import type { Credential, CredentialInfo, CredentialStore } from "@earendil-works/pi-ai";
+import { join, basename, dirname } from "node:path";
+import { ModelRuntime, createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
+import { type Credential, type CredentialInfo, type CredentialStore, fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../transport/gateway-service.js";
 import { AuthBroker } from "../admin/auth-broker.js";
@@ -14,7 +14,10 @@ import { projectionSource } from "./model-queue-extension.js";
 import { createProviderModelRuntime } from "./provider-runtime.js";
 import { ProviderUsageOwner } from "./provider-usage.js";
 import { waitFor } from "../../test-support/wait-for.js";
-
+import { createTestRegistry, recentModelsOf } from "../../test-support/gateway-registry.js";
+import { TrustService } from "../kernel/resources/trust-service.js";
+import { MAXIMUM_RECENT_MODELS, type RecentModelUsage } from "./recent-models.js";
+import { RuntimeRegistry } from "../kernel/session/runtime-registry.js";
 const client = { id: "provider-usage", identity: "device:provider-usage", isLocal: false, isSubscribed: () => false, isRevoked: () => false, revokeDevice: () => {} } as unknown as ClientContext;
 const usageBody = {
   usage: {
@@ -456,5 +459,164 @@ describe("Antigravity usage from its provider extension", () => {
       delete (globalThis as { antigravityQuotaRequest?: unknown }).antigravityQuotaRequest;
       await rm(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("recent-model-usage", () => {
+  async function awaitCatalogCut(registry: RuntimeRegistry): Promise<void> {
+    await (registry as unknown as { sessionCatalog: { whenPublished(): Promise<void> } })
+      .sessionCatalog.whenPublished();
+  }
+
+  describe("recent model usage", { concurrent: false }, () => {
+    const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
+    const registries: RuntimeRegistry[] = [];
+
+    afterEach(async () => {
+      await Promise.all(registries.splice(0).map((registry) => registry.dispose()));
+      if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
+      else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
+    });
+
+    async function fixture(label: string, seed?: RecentModelUsage[]) {
+      const root = await mkdtemp(join(tmpdir(), `tron-recent-models-${label}-`));
+      const agentDir = join(root, "agent");
+      const tronHome = join(root, "tron");
+      const cwd = join(root, "workspace");
+      const sessionDirectory = join(agentDir, "sessions", "workspace");
+      await Promise.all([mkdir(sessionDirectory, { recursive: true }), mkdir(tronHome, { recursive: true }), mkdir(cwd, { recursive: true })]);
+      process.env.PI_CODING_AGENT_DIR = agentDir;
+      const manager = SessionManager.create(cwd, sessionDirectory);
+      manager.appendMessage(fauxAssistantMessage("recent usage fixture"));
+      const parentFile = manager.getSessionFile()!;
+      const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+      await mkdir(forksDirectory, { recursive: true });
+      const child = SessionManager.forkFrom(parentFile, cwd, forksDirectory);
+      child.appendMessage(fauxAssistantMessage("delegated child"));
+      if (seed) {
+        await mkdir(join(tronHome, "state"), { recursive: true });
+        await writeFile(join(tronHome, "state", "model-recents.json"), `${JSON.stringify({ version: 1, models: seed }, null, 2)}\n`, "utf8");
+      }
+      const faux = fauxProvider({ provider: `tron-recent-${label}`, models: [{ id: "recent-a" }, { id: "recent-b" }], tokensPerSecond: 10_000 });
+      faux.setResponses([fauxAssistantMessage("done")]);
+      const runtime = await ModelRuntime.create({ modelsPath: null, refreshOnCreate: false });
+      runtime.registerNativeProvider(faux.provider);
+      const changes: string[] = [];
+      const recentChangeListeners = new Set<() => void>();
+      const registry = await createTestRegistry({
+        agentDir,
+        tronHome,
+        idleRuntimeMs: 60_000,
+        modelRuntimeFactory: async () => runtime,
+        trust: new TrustService(agentDir),
+        broadcast: () => {},
+        sessionSummaryChanged: () => {},
+        sessionListChanged: () => {},
+        recentModelsChanged: () => {
+          changes.push("models.recentChanged");
+          for (const listener of recentChangeListeners) listener();
+          recentChangeListeners.clear();
+        },
+      });
+      registries.push(registry);
+      await registry.initialize();
+      await awaitCatalogCut(registry);
+      return {
+        root, registry, faux, parentId: manager.getSessionId(), childId: child.getSessionId(), changes,
+        nextRecentChange: () => new Promise<void>((resolve) => recentChangeListeners.add(resolve)),
+      };
+    }
+
+    async function run(slot: Awaited<ReturnType<RuntimeRegistry["acquire"]>>, model: { provider: string; id: string }, prompt: string): Promise<void> {
+      await slot.setModel(model.provider, model.id);
+      await slot.prompt(prompt);
+      await waitFor(() => !slot.isBusy, "the slot to go idle");
+    }
+
+    it("orders, dedupes, and bounds recency from admitted user runs, and excludes subagents", async () => {
+      const seed: RecentModelUsage[] = Array.from({ length: MAXIMUM_RECENT_MODELS }, (_, index) => ({
+        provider: "seeded",
+        id: `model-${String(index).padStart(2, "0")}`,
+        lastUsedAt: new Date(Date.UTC(2026, 0, 1, 0, index)).toISOString(),
+      }));
+      const fixture_ = await fixture("ordering", seed);
+      const modelA = fixture_.faux.getModel("recent-a")!;
+      const modelB = fixture_.faux.getModel("recent-b")!;
+      try {
+        const slot = await fixture_.registry.acquire(fixture_.parentId);
+        const firstRecorded = fixture_.nextRecentChange();
+        await run(slot, modelA, "first");
+        await firstRecorded;
+        expect(recentModelsOf(fixture_.registry).entries()[0]).toMatchObject({ id: "recent-a" });
+        expect(recentModelsOf(fixture_.registry).entries()).toHaveLength(MAXIMUM_RECENT_MODELS);
+        expect(recentModelsOf(fixture_.registry).entries().map((model) => model.id).slice(0, 3)).toEqual(["recent-a", "model-00", "model-01"]);
+        expect(recentModelsOf(fixture_.registry).entries().some((model) => model.id === "model-11")).toBe(false);
+
+        const secondRecorded = fixture_.nextRecentChange();
+        await run(slot, modelB, "second");
+        await secondRecorded;
+        expect(recentModelsOf(fixture_.registry).entries().map((model) => model.id).slice(0, 3)).toEqual(["recent-b", "recent-a", "model-00"]);
+
+        const thirdRecorded = fixture_.nextRecentChange();
+        await run(slot, modelA, "third");
+        await thirdRecorded;
+        const usage = recentModelsOf(fixture_.registry).entries();
+        expect(usage.map((model) => model.id).slice(0, 3)).toEqual(["recent-a", "recent-b", "model-00"]);
+        expect(new Set(usage.map((model) => `${model.provider}/${model.id}`)).size).toBe(usage.length);
+        expect(usage.every((model) => Number.isFinite(Date.parse(model.lastUsedAt)))).toBe(true);
+        expect(fixture_.changes.length).toBeGreaterThan(0);
+
+        await expect(fixture_.registry.acquire(fixture_.childId)).rejects.toMatchObject({
+          code: "conflict",
+          message: expect.stringContaining("Subagent sessions are informational"),
+        });
+        expect(recentModelsOf(fixture_.registry).entries().map((model) => model.id).slice(0, 3)).toEqual(["recent-a", "recent-b", "model-00"]);
+      } finally {
+        await rm(fixture_.root, { recursive: true, force: true });
+      }
+    });
+
+    it("settles the recorded preference before disposal releases the state directory", async () => {
+      const fixture_ = await fixture("disposal");
+      const model = fixture_.faux.getModel("recent-a")!;
+      try {
+        const slot = await fixture_.registry.acquire(fixture_.parentId);
+        await run(slot, model, "record before disposal");
+        const path = join(fixture_.root, "tron", "state", "model-recents.json");
+        await fixture_.registry.dispose();
+        const document = JSON.parse(await readFile(path, "utf8")) as { models: Array<{ id: string }> };
+        expect(document.models.map((entry) => entry.id)).toContain("recent-a");
+        const store = recentModelsOf(fixture_.registry);
+        expect(await store.record("session-archive-fixture", "faux-1")).toBe(false);
+        expect(JSON.parse(await readFile(path, "utf8"))).toEqual(document);
+      } finally {
+        await rm(fixture_.root, { recursive: true, force: true });
+      }
+    });
+
+    it("replaces a malformed preference document instead of failing startup", async () => {
+      const root = await mkdtemp(join(tmpdir(), "tron-recent-models-malformed-"));
+      const agentDir = join(root, "agent");
+      const tronHome = join(root, "tron");
+      await Promise.all([mkdir(agentDir, { recursive: true }), mkdir(join(tronHome, "state"), { recursive: true })]);
+      await writeFile(join(tronHome, "state", "model-recents.json"), "{ not json", "utf8");
+      const registry = await createTestRegistry({
+        agentDir,
+        tronHome,
+        idleRuntimeMs: 60_000,
+        trust: new TrustService(agentDir),
+        broadcast: () => {},
+        sessionSummaryChanged: () => {},
+        sessionListChanged: () => {},
+      });
+      registries.push(registry);
+      try {
+        await registry.initialize();
+        await awaitCatalogCut(registry);
+        expect(recentModelsOf(registry).entries()).toEqual([]);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
   });
 });

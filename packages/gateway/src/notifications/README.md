@@ -125,8 +125,7 @@ document holds no policy.
 ```bash
 scripts/tron gate --check
 scripts/tron test gateway src/notifications/notification-inbox.integration.test.ts \
-  src/e2e/sessions/runtime-terminal-notifications.integration.test.ts \
-  src/e2e/sessions/runtime-registry-notification-read.integration.test.ts
+  src/e2e/sessions/runtime-terminal-notifications.integration.test.ts
 ```
 
 `runtime-terminal-notifications.integration.test.ts` drives a local fake relay and the

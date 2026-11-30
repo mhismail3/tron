@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { TrustService } from "../../kernel/resources/trust-service.js";
 import { SettingsStoreAdapter } from "../../admin/settings-model.js";
-import { SettingsChangePath } from "../../kernel/settings/settings-change.js";
+import { SettingsChangePath, type SubjectWrite } from "../../kernel/settings/settings-change.js";
 import { SettingsModel } from "../../kernel/settings/settings-model.js";
 import { SettingsChangeRecord, type ChangeEntry } from "../../kernel/settings/settings-record.js";
 import { maintainerChange } from "../../../test-support/native-change.js";
@@ -27,19 +27,23 @@ import { settingsInventorySource } from "../../../test-support/settings-dependen
 import { ModelConfigService } from "../../admin/model-config-service.js";
 import { AuthBroker } from "../../admin/auth-broker.js";
 import { GlobalProviderResources } from "../../admin/global-provider-resources.js";
-import { type SettingsStores } from "../../kernel/settings/settings-types.js";
+import type { SettingsStores } from "../../kernel/settings/settings-types.js";
 import { composedBelow, readBinding } from "../../kernel/settings/settings-resolver.js";
-import { type Resolution, type SettingsInventory } from "../../kernel/settings/tool-contract.js";
+import type { Resolution, SettingsInventory } from "../../kernel/settings/tool-contract.js";
 import { keyForHome, type KeyDeclaration } from "../../kernel/settings/settings-schema.js";
-import { instanceId } from "../../kernel/settings/scope-resolution.js";
-const { KEYS } = TEST_SETTINGS_SCHEMA;
+import { instanceId, scopeAdmitted } from "../../kernel/settings/scope-resolution.js";
 import { getSupportedThinkingLevels } from "../../kernel/pi/ai.js";
-import { scopeAdmitted } from "../../kernel/settings/scope-resolution.js";
 import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
 import { waitFor } from "../../../test-support/wait-for.js";
 import { fsEventsProbe } from "../../../test-support/fs-events.js";
+import { fixture as fixtureSettingsChange, disposeFixtures } from "../../../test-support/home-task-fixture.js";
+import { workspaceModule } from "../../workspace/workspace-module.js";
+import { ProfileStore } from "../../modules/home/profile-store.js";
+import { HomeProfileItems } from "../../modules/home/home-profile.js";
+const { KEYS } = TEST_SETTINGS_SCHEMA;
+
 const ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-change.json");
 const EVERY_KEY_ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-every-key.json");
 const transcript: Array<{ case: string; detail: unknown }> = [];
@@ -1796,4 +1800,51 @@ describe("every key at every allowed layer", () => {
     const gaps = report.filter(entry => entry.layer === only && !["round-trip", "verified read-only", "verified unserved: no writer", "native mutation: real sshd Gateway round trips"].includes(String(entry.result)) && !String(entry.result).startsWith("Home applier"));
     expect(gaps).toEqual([]);
   }, 60_000);
+});
+
+describe("settings-change", () => {
+  const fixture = fixtureSettingsChange;
+
+
+  let knowledge: ProfileStore | undefined;
+  afterEach(async () => { knowledge = undefined; await disposeFixtures(); });
+
+  it("prepares a cold-readable, idempotent Home audit without applying domain writes", async () => {
+    const f = await fixture(false, false, undefined, false, undefined, { knowledge: () => knowledge });
+    knowledge = new ProfileStore(f.registry.moduleHost.contract(workspaceModule));
+    const changes = f.settings.settingsChanges;
+    const context = { commandId: "prepared-profile-command", actor: { kind: "ui" as const, id: "fixture" }, reason: "Profile placement" };
+    const replayAt = "2026-01-01T12:00:00.000Z";
+    const writes: SubjectWrite[] = [
+      { id: "prepared-first", before: null, after: { text: "First" }, direction: "widen" },
+      { id: "prepared-second", before: { text: "Old" }, after: { text: "Second" }, direction: "widen", undoOf: "prior-change" },
+    ];
+    const profile = new HomeProfileItems(() => knowledge);
+    const before = [...await profile.values(writes.map(write => write.id))];
+    const ref = await changes.prepareSubjectAudit(writes, context, replayAt);
+    expect(await changes.prepareSubjectAudit(writes, context, replayAt)).toEqual(ref);
+    expect(await changes.readPreparedSubjectAudit(ref)).toEqual({ writes, context, replayAt });
+    expect([...await profile.values(writes.map(write => write.id))]).toEqual(before);
+    expect((await changes.history({ key: "home.profile.item" }, { kind: "ui", id: "maintainer" })).entries.map(entry => entry.status)).toEqual(["started", "started"]);
+    await expect(changes.prepareSubjectAudit([{ ...writes[0]!, direction: "narrow" }], context, replayAt)).rejects.toMatchObject({ code: "invalid_request" });
+    await expect(changes.prepareSubjectAudit([{ ...writes[0]!, after: { text: "Conflicting" } }, writes[1]!], context, replayAt))
+      .rejects.toMatchObject({ code: "conflict" });
+    await expect(changes.readPreparedSubjectAudit({ ...ref, digest: "0".repeat(64) })).rejects.toMatchObject({ code: "conflict" });
+
+    const cold = await f.restartToReadiness();
+    knowledge = new ProfileStore(cold.moduleHost.contract(workspaceModule));
+    const coldChanges = f.settings.settingsChanges;
+    expect(await coldChanges.readPreparedSubjectAudit(ref)).toEqual({ writes, context, replayAt });
+    const published = await coldChanges.publishSubjectAudit(writes, context, replayAt);
+    expect(published.status).toBe("applied");
+    expect((await coldChanges.history({ key: "home.profile.item" }, { kind: "ui", id: "maintainer" })).entries.filter(entry => entry.status === "applied")).toHaveLength(2);
+    expect(await coldChanges.prepareSubjectAudit(writes, context, replayAt)).toEqual(ref);
+    const retained = [];
+    let cursor: string | undefined;
+    do {
+      const page = await coldChanges.history({ key: "home.profile.item", ...(cursor ? { cursor } : {}) }, { kind: "ui", id: "maintainer" });
+      retained.push(...page.entries); cursor = page.nextCursor;
+    } while (cursor);
+    expect(retained.filter(entry => entry.status === "started")).toHaveLength(2);
+  });
 });
