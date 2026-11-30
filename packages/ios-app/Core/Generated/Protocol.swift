@@ -809,7 +809,7 @@ package indirect enum ContentPart: Hashable, Sendable {
     case .string("thinking")?:
       let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
       let f_ordinal: Int = wAbsent(o.value("ordinal")) ? 0 : try wInt(o.value("ordinal")!, p + ".ordinal", nat: false)
-      let f_thinkingRunOrdinal: Int = wAbsent(o.value("thinkingRunOrdinal")) ? 0 : try wInt(o.value("thinkingRunOrdinal")!, p + ".thinkingRunOrdinal", nat: false)
+      let f_thinkingRunOrdinal: Int = wAbsent(o.value("thinkingRunOrdinal")) ? try wMissing(p + ".thinkingRunOrdinal") : try wInt(o.value("thinkingRunOrdinal")!, p + ".thinkingRunOrdinal", nat: false)
       let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
       let f_redacted: Bool? = wAbsent(o.value("redacted")) ? nil : try wBool(o.value("redacted")!, p + ".redacted")
       return .thinking(id: f_id, ordinal: f_ordinal, thinkingRunOrdinal: f_thinkingRunOrdinal, text: f_text, redacted: f_redacted)
