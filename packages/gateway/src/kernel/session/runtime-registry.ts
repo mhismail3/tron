@@ -3687,7 +3687,7 @@ export class RuntimeRegistry implements SessionOperations {
     this.administrativeDrainSnapshot();
   }
 
-  async dispose(): Promise<void> {
+  async dispose(abandonedDisposalDeadline?: number): Promise<void> {
     if (this.shutdownState === "disposed") return;
     if (this.disposalPromise) return this.disposalPromise;
 
@@ -3695,7 +3695,7 @@ export class RuntimeRegistry implements SessionOperations {
     if (this.evictionTimer) clearInterval(this.evictionTimer);
     if (this.artifactDiscoveryTimer) clearInterval(this.artifactDiscoveryTimer);
     for (const lifecycle of this.lifecycles()) lifecycle.closing();
-    const operation = this.performDispose();
+    const operation = this.performDispose(abandonedDisposalDeadline);
     this.disposalPromise = operation;
     try {
       await operation;
@@ -3705,7 +3705,7 @@ export class RuntimeRegistry implements SessionOperations {
     }
   }
 
-  private async performDispose(): Promise<void> {
+  private async performDispose(abandonedDisposalDeadline: number | undefined): Promise<void> {
     await this.freshness.close();
     await this.waitForSlotAdmissionsIdle();
     const entries = await this.mutex.run(() => [...this.slots.entries()]);
@@ -3729,15 +3729,15 @@ export class RuntimeRegistry implements SessionOperations {
       throw new AggregateError(failures, "One or more session runtimes failed to shut down");
     }
     await this.disposeSharedStores();
-    await this.joinAbandonedDisposals();
+    await this.joinAbandonedDisposals(abandonedDisposalDeadline);
     this.shutdownState = "disposed";
   }
 
-  private async joinAbandonedDisposals(): Promise<void> {
+  private async joinAbandonedDisposals(deadline = performance.now() + ABANDONED_DISPOSAL_JOIN_MS): Promise<void> {
     let timer: NodeJS.Timeout | undefined;
     await Promise.race([
       Promise.all(this.abandonedDisposals),
-      new Promise<void>((resolve) => { timer = setTimeout(resolve, ABANDONED_DISPOSAL_JOIN_MS); }),
+      new Promise<void>((resolve) => { timer = setTimeout(resolve, Math.max(0, deadline - performance.now())); }),
     ]);
     clearTimeout(timer);
   }

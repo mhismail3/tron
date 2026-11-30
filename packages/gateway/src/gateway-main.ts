@@ -563,6 +563,8 @@ let stopping = false;
 let sessionSearchWarmTask: Promise<void> | undefined;
 let uploadStoragePressure: "normal" | "low" | "exhausted" = "normal";
 const STORAGE_MAINTENANCE_INTERVAL_MS = 10 * 60_000;
+const FORCED_SHUTDOWN_EXIT_MS = 15_000;
+const SHUTDOWN_RESERVE_AFTER_RUNTIME_JOIN_MS = 2_000;
 function recordShutdownStep(step: string, durationMs: number): void {
   logger.log("info", `Gateway shutdown step ${step} took ${Math.round(durationMs)} ms`, {
     event: "gateway.shutdown-step", source: "lifecycle", step, durationMs,
@@ -579,7 +581,7 @@ async function shutdown(reason: string, exitCode = 0, drainAcceptedWork = false)
     event: "gateway.stopped", source: "lifecycle", code: String(code), pid: process.pid, durationMs: performance.now() - stoppingAt,
   });
   logger.log("info", `Stopping gateway (${reason})`, { event: "gateway.stopping", source: "lifecycle" });
-  const forced = drainAcceptedWork ? undefined : setTimeout(() => { recordStopped(1); exitAfterShutdown(1, gatewayLogPath); }, 15_000);
+  const forced = drainAcceptedWork ? undefined : setTimeout(() => { recordStopped(1); exitAfterShutdown(1, gatewayLogPath); }, FORCED_SHUTDOWN_EXIT_MS);
   forced?.unref();
   try {
     automations.beginDrain();
@@ -617,7 +619,8 @@ async function shutdown(reason: string, exitCode = 0, drainAcceptedWork = false)
     await shutdownStep("search-warm-settle", async () => { await sessionSearchWarmTask?.catch(() => {}); }, recordShutdownStep);
     sessionSearchWarmTask = undefined;
     await shutdownStep("search-close", async () => { await sessionSearch?.close(); }, recordShutdownStep);
-    await shutdownStep("sessions-dispose", () => sessions.dispose(), recordShutdownStep);
+    await shutdownStep("sessions-dispose", () => sessions.dispose(forced
+      ? stoppingAt + FORCED_SHUTDOWN_EXIT_MS - SHUTDOWN_RESERVE_AFTER_RUNTIME_JOIN_MS : undefined), recordShutdownStep);
     await shutdownStep("modules-stop", () => modules.stop(), recordShutdownStep);
     await shutdownStep("model-runtime-settle", () => modelRuntime.settleCredentialWrites(), recordShutdownStep);
     await shutdownStep("command-receipts-dispose", () => receipts.dispose(), recordShutdownStep);

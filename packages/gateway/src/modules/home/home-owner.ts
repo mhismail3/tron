@@ -1110,6 +1110,7 @@ export class HomeOwner {
   }
 
   private async requireEnabledMemory(): Promise<HomeRecord> {
+    if (this.disposed) throw new GatewayError("conflict", "Tron Home was disposed");
     this.assertAvailable();
     const record = this.record;
     if (!record) throw new GatewayError("not_found", "Tron Home is not designated");
