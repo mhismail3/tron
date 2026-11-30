@@ -590,15 +590,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 return nil
             }
 
-            var notes: [String] = []
-            let tokens = [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification,
-                          UIResponder.keyboardWillChangeFrameNotification].map { name in
-                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
-                    let info = note.userInfo ?? [:]
-                    notes.append("\(note.name.rawValue.replacingOccurrences(of: "UIKeyboard", with: "")) \(info[UIResponder.keyboardAnimationDurationUserInfoKey] ?? "-") \((info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue.minY ?? -1) begin \((info[UIResponder.keyboardFrameBeginUserInfoKey] as? NSValue)?.cgRectValue ?? .null) end \((info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .null) local \(info[UIResponder.keyboardIsLocalUserInfoKey] ?? "-") keys \(info.keys.map { "\($0)" }.sorted()) stack \(Thread.callStackSymbols.prefix(28).map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).prefix(1).joined() })")
-                }
-            }
-            defer { tokens.forEach(NotificationCenter.default.removeObserver) }
             XCTAssertTrue(terminal.becomeFirstResponder())
             _ = try await app.still("the keyboard comes up") {
                 keys.window == nil ? nil : [onScreen(keys).minY, card(sheet).maxY].map(Double.init)
@@ -613,10 +604,16 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 XCTAssertLessThan(keyboardTop - key.maxY, 12, "\(label) rests on the keyboard's top: key \(key) keyboard \(keyboardTop)")
             }
             let gap = keyboardTop - lifted.maxY
-            XCTAssertGreaterThan(gap, 42, "The sheet lifts above the whole key bar: gap \(gap) \(notes) accessory \(terminal.inputAccessoryView.map { onScreen($0) } ?? .null)")
+            XCTAssertGreaterThan(gap, 42, "The sheet lifts above the whole key bar: gap \(gap)")
+            let bare = NSValue(cgRect: onScreen(keys))
+            NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [
+                UIResponder.keyboardFrameBeginUserInfoKey: bare, UIResponder.keyboardFrameEndUserInfoKey: bare,
+                UIResponder.keyboardIsLocalUserInfoKey: true, UIResponder.keyboardAnimationDurationUserInfoKey: 0.0,
+            ])
+            try await app.until("a scene update re-announces the keyboard") { true }
+            XCTAssertEqual(card(sheet).maxY, lifted.maxY, accuracy: 0.5, "A re-announced keyboard that did not move leaves the sheet above the key bar")
 
             for show in [false, true] {
-                notes.removeAll()
                 UIView.setAnimationsEnabled(true)
                 _ = show ? terminal.becomeFirstResponder() : terminal.resignFirstResponder()
                 var samples: [String] = []
@@ -625,7 +622,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                     guard keys.window != nil else { continue }
                     let now = onScreen(keys).minY - card(sheet).maxY
                     samples.append(String(format: "%.1f", now))
-                    XCTAssertEqual(now, gap, accuracy: 2, "The sheet and the key bar move with the keyboard as one (\(show ? "show" : "hide")): \(samples) \(notes)")
+                    XCTAssertEqual(now, gap, accuracy: 2, "The sheet and the key bar move with the keyboard as one (\(show ? "show" : "hide")): \(samples)")
                 }
                 UIView.setAnimationsEnabled(false)
                 try await app.until("the keyboard settles") { show == (keys.window != nil) }
