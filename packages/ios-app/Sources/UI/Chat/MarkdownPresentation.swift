@@ -328,7 +328,9 @@ enum MarkdownPresentation: Sendable {
                     let value = next.trimmingCharacters(in: .whitespacesAndNewlines)
                     if value.isEmpty || codeFence(value) != nil || heading(value) != nil
                         || value.hasPrefix(">") || listItemComponents(next) != nil
-                        || isRule(value) || (rendersImages && value.wholeMatch(of: /^!\[([^\]\n]*)\]\(([^)\s]+)\)$/) != nil) {
+                        || isRule(value) || (rendersImages && value.wholeMatch(of: /^!\[([^\]\n]*)\]\(([^)\s]+)\)$/) != nil)
+                        || (next.contains("|") && !next.hasPrefix("    ") && !next.hasPrefix("\t") && index + 1 < lines.count && isTableSeparator(lines[index + 1].text)
+                            && cells(next).count == cells(lines[index + 1].text).count) {
                         break
                     }
                     paragraph.append(next)
