@@ -1,5 +1,6 @@
 import { displayOwnerOf, createTestRegistry } from "../../../test-support/gateway-registry.js";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -192,6 +193,56 @@ describe("MCP auth through a live Gateway session", () => {
     await mkdir(join(process.cwd(), "test-results"), { recursive: true });
     await writeFile(artifactPath, `${JSON.stringify(artifact, null, 2)}\n`);
   }, 45_000);
+
+  it("saves an OAuth refresh that outlives runtime disposal before the registry dispose resolves", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tron-mcp-late-refresh-")); roots.push(root);
+    const agentDir = join(root, "agent"), cwd = join(root, "workspace");
+    await Promise.all([mkdir(agentDir, { recursive: true }), mkdir(cwd, { recursive: true })]);
+    let origin = "", refreshing = false, release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const fixture = createServer(async (req, res) => {
+      const url = new URL(req.url ?? "/", origin);
+      if (url.pathname.startsWith("/.well-known/oauth-protected-resource")) return reply(res, 200, { resource: `${origin}/mcp`, authorization_servers: [origin] });
+      if (url.pathname.startsWith("/.well-known/oauth-authorization-server")) return reply(res, 200, {
+        issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`, response_types_supported: ["code"],
+        grant_types_supported: ["authorization_code", "refresh_token"], token_endpoint_auth_methods_supported: ["none"], code_challenge_methods_supported: ["S256"],
+      });
+      if (url.pathname === "/token") {
+        await requestBody(req); refreshing = true; await held;
+        return reply(res, 200, { access_token: "rotated-token", token_type: "Bearer", refresh_token: "rotated-refresh", expires_in: 3600 });
+      }
+      res.writeHead(404); res.end();
+    });
+    servers.push(fixture);
+    await new Promise<void>((resolve) => fixture.listen(0, "127.0.0.1", resolve));
+    origin = `http://127.0.0.1:${(fixture.address() as { port: number }).port}`;
+    const key = `mcp__fixture|${origin}/mcp`, authPath = join(agentDir, "mcp-auth.json");
+    await writeFile(join(agentDir, "mcp.json"), JSON.stringify({ mcpServers: { fixture: { url: `${origin}/mcp`, exposure: "direct" } } }));
+    await writeFile(authPath, JSON.stringify({ [key]: { serverUrl: `${origin}/mcp`,
+      clientInformation: { client_id: "fixture-client", redirect_uris: ["http://127.0.0.1:1/callback"] },
+      tokens: { access_token: "expired-token", token_type: "Bearer", refresh_token: "spent-refresh" }, tokensExpireAt: Date.now() - 60_000 } }));
+    vi.stubEnv("PI_CODING_AGENT_DIR", agentDir);
+    const runtime = await ModelRuntime.create({ modelsPath: null, refreshOnCreate: false, allowModelNetwork: false });
+    runtime.registerNativeProvider(fauxProvider({ provider: "mcp-late-refresh" }).provider);
+    const registry = await createTestRegistry({
+      agentDir, tronHome: join(root, "tron"), idleRuntimeMs: 60_000, trust: new TrustService(agentDir),
+      modelRuntimeFactory: async () => runtime,
+      broadcast: () => {}, sessionSummaryChanged: () => {}, sessionListChanged: () => {},
+    });
+    registries.push(registry); await registry.initialize();
+    await registry.create(cwd);
+    await waitFor(() => refreshing, "the OAuth refresh to reach the token endpoint");
+    const internals = registry as unknown as { disposeSharedStores: () => Promise<void> };
+    const disposeSharedStores = internals.disposeSharedStores.bind(registry);
+    let storesDisposed = false;
+    internals.disposeSharedStores = async () => { await disposeSharedStores(); storesDisposed = true; };
+    const disposing = registry.dispose();
+    await waitFor(() => storesDisposed, "the registry to dispose its shared stores", { boundMs: 15_000 });
+    release();
+    await disposing;
+    const stored = JSON.parse(readFileSync(authPath, "utf8"));
+    expect(stored[key].tokens).toMatchObject({ access_token: "rotated-token", refresh_token: "rotated-refresh" });
+  }, 30_000);
 
   it("fails closed when chat invokes /mcp login without a Tron operation", async () => {
     const root = await mkdtemp(join(tmpdir(), "tron-mcp-login-unowned-")); roots.push(root);
