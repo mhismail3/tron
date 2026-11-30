@@ -21,7 +21,7 @@ enum SessionCompactionControlPolicy {
 
     static func canRequest(
         phase: SessionPhase,
-        operationKind: SessionOperationState.Kind? = nil,
+        operationKind: SessionOperationStateKind? = nil,
         compactionQueued: Bool,
         submitting: Bool,
         exporting: Bool = false
@@ -75,10 +75,10 @@ enum SessionContextUsagePresentation: Equatable {
     case available(used: Int, window: Int, percent: Double)
     case unavailable
 
-    init(_ usage: ContextUsage?) {
+    init(_ usage: SessionSnapshotContextUsage?) {
         guard let usage,
-              let used = usage.tokens,
-              let percent = usage.percent,
+              let used = usage.tokens.value,
+              let percent = usage.percent.value,
               usage.contextWindow > 0 else {
             self = .unavailable
             return

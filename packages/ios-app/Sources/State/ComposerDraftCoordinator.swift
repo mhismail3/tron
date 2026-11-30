@@ -424,7 +424,7 @@ extension ComposerDraftCoordinator {
 
     func matchesPendingPrompt(
         target: SessionPresentationIdentity,
-        pending: SessionSnapshot.PendingPrompt
+        pending: PendingPromptState
     ) -> Bool {
         guard let scope = scope(for: target),
               let admission = submissionByScope[scope] else { return false }
@@ -444,9 +444,9 @@ extension ComposerDraftCoordinator {
            pendingFileCount != admission.submittedAttachments.count - photoCount { return false }
         if let pendingAttachments = pending.attachments {
             let submitted = admission.submittedAttachments.compactMap { attachment
-                -> SessionSnapshot.PromptAttachment? in
+                -> PromptAttachmentState? in
                 guard let uploadID = attachment.gatewayUploadID else { return nil }
-                return SessionSnapshot.PromptAttachment(
+                return PromptAttachmentState(
                     id: uploadID,
                     name: attachment.name,
                     mimeType: attachment.mimeType,

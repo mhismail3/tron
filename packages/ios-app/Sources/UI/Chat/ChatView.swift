@@ -240,6 +240,7 @@ struct ChatView: View {
             extensionContent: extensionRetainedContent,
             omittedExtensionContentCount: omittedExtensionContentCount,
             processActivities: model.sessionProcessPresentation(for: sessionID)?.activities ?? [],
+            processDurationAnchors: model.sessionProcessPresentation(for: sessionID)?.durationSampleAnchors ?? [:],
             interaction: interactionBinding,
             onInteractionClosed: closeInteractionPresentation,
             filesPresented: attachmentPresentationBinding(for: .files),
@@ -2641,8 +2642,8 @@ struct ChatView: View {
     }
 
     private func contextPercentage(_ snapshot: SessionSnapshot) -> Int {
-        if let percent = snapshot.contextUsage?.percent { return min(max(Int(percent.rounded()), 0), 100) }
-        guard let usage = snapshot.contextUsage, usage.contextWindow > 0, let tokens = usage.tokens else { return 0 }
+        if let percent = snapshot.contextUsage?.percent.value { return min(max(Int(percent.rounded()), 0), 100) }
+        guard let usage = snapshot.contextUsage, usage.contextWindow > 0, let tokens = usage.tokens.value else { return 0 }
         return min(max(Int((Double(tokens) / Double(usage.contextWindow) * 100).rounded()), 0), 100)
     }
 

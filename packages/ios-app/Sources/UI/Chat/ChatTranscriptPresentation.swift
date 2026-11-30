@@ -343,10 +343,10 @@ struct ChatPendingPromptPresentation: Equatable, Hashable, Identifiable, Sendabl
     let photoCount: Int?
     let fileAttachmentCount: Int?
     let resourceInvocations: [ComposerResourceInvocation]
-    var attachments: [SessionSnapshot.PromptAttachment]? = nil
+    var attachments: [PromptAttachmentState]? = nil
     let isCompacting: Bool
 
-    init(snapshot: SessionSnapshot.PendingPrompt, isCompacting: Bool) {
+    init(snapshot: PendingPromptState, isCompacting: Bool) {
         id = snapshot.id
         createdAt = snapshot.createdAt
         behavior = snapshot.behavior
@@ -354,7 +354,7 @@ struct ChatPendingPromptPresentation: Equatable, Hashable, Identifiable, Sendabl
         attachmentCount = snapshot.attachmentCount
         photoCount = snapshot.photoCount
         fileAttachmentCount = snapshot.fileAttachmentCount
-        resourceInvocations = snapshot.resourceInvocations ?? []
+        resourceInvocations = (snapshot.resourceInvocations ?? []).map(ComposerResourceInvocation.init)
         attachments = snapshot.attachments
         self.isCompacting = isCompacting
     }
@@ -411,7 +411,7 @@ enum ChatCanonicalSubmissionAliasPolicy {
 
 enum ChatPendingCanonicalSuppressionPolicy {
     static func canonicalIDs(
-        for pending: SessionSnapshot.PendingPrompt,
+        for pending: PendingPromptState,
         in transcript: [TranscriptItem]
     ) -> Set<String> {
         let exact = transcript.compactMap { item -> String? in
@@ -449,7 +449,7 @@ enum ChatPendingCanonicalSuppressionPolicy {
         in transcript: [TranscriptItem]
     ) -> Set<String> {
         canonicalIDs(
-            for: SessionSnapshot.PendingPrompt(
+            for: PendingPromptState(
                 id: pending.id,
                 createdAt: pending.createdAt,
                 behavior: pending.behavior,
@@ -458,7 +458,7 @@ enum ChatPendingCanonicalSuppressionPolicy {
                 photoCount: pending.photoCount,
                 fileAttachmentCount: pending.fileAttachmentCount,
                 attachments: pending.attachments,
-                resourceInvocations: pending.resourceInvocations.isEmpty ? nil : pending.resourceInvocations
+                resourceInvocations: pending.resourceInvocations.isEmpty ? nil : pending.resourceInvocations.map(ResourceInvocation.init)
             ),
             in: transcript
         )
@@ -478,14 +478,14 @@ enum ChatPendingCanonicalSuppressionPolicy {
     }
 
     static func suppresses(
-        _ pending: SessionSnapshot.PendingPrompt,
+        _ pending: PendingPromptState,
         in transcript: [TranscriptItem]
     ) -> Bool {
         !canonicalIDs(for: pending, in: transcript).isEmpty
     }
 
     private static func matches(
-        _ pending: SessionSnapshot.PendingPrompt,
+        _ pending: PendingPromptState,
         item: TranscriptItem
     ) -> Bool {
         guard (pending.resourceInvocations ?? []) == (item.semantic?.resourceInvocations ?? []) else { return false }
@@ -1328,7 +1328,7 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
             )
         case .customEntry:
             guard item.semantic?.kind == .status,
-                  let data = item.customData?.objectValue,
+                  let data = item.customData.map(JSONValue.init)?.objectValue,
                   let message = data["message"]?.stringValue,
                   !message.isEmpty else { return nil }
             let severity: String
@@ -1384,9 +1384,9 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
         ), !working.usesAmbientBottomIndicator,
            !canonicalCompactionInstalled {
             let exactNextOrdinal: Int? = {
+                let start = snapshot.transcriptStart
+                let total = snapshot.transcriptTotal
                 guard snapshot.phase == .compacting,
-                      let start = snapshot.transcriptStart,
-                      let total = snapshot.transcriptTotal,
                       start >= 0, total >= start,
                       total - start == snapshot.transcript.count else { return nil }
                 return total
@@ -1417,9 +1417,9 @@ struct ChatNotificationPresentation: Hashable, Identifiable, Sendable {
     private static func currentCanonicalCompactionIsInstalled(
         in snapshot: SessionSnapshot
     ) -> Bool {
+        let start = snapshot.transcriptStart
+        let total = snapshot.transcriptTotal
         guard snapshot.phase == .compacting || snapshot.compactionQueued == true,
-              let start = snapshot.transcriptStart,
-              let total = snapshot.transcriptTotal,
               start >= 0, total >= start,
               total - start == snapshot.transcript.count,
               Set(snapshot.transcript.map(\.id)).count == snapshot.transcript.count else {
@@ -2138,12 +2138,11 @@ enum ChatTranscriptPresentation {
         if item.role == .user,
            let text = item.semantic?.submittedText {
             let originalText = item.content?.first { $0.type == .text && $0.attachment == nil }
-            let input = ContentPart(
+            let input = ContentPart.text(
                 id: originalText?.id ?? "\(item.id):prompt-input",
                 ordinal: originalText?.ordinal ?? 0,
-                thinkingRunOrdinal: nil, type: .text, text: text,
-                attachment: nil, redacted: nil, mimeType: nil, blobId: nil,
-                toolCallId: nil, name: nil, arguments: nil
+                text: text,
+                attachment: nil
             )
             return [.content(input)] + (item.content ?? [])
                 .filter { $0.type != .text || $0.attachment != nil }

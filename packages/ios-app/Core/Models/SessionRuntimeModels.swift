@@ -83,8 +83,10 @@ extension SessionSnapshot {
 }
 
 extension ResourceInvocation {
-    var isTransportValid: Bool {
-        ComposerResourceInvocation(source: ComposerResourceInvocation.Source(rawValue: source.rawValue)!, name: name, arguments: arguments).isTransportValid
+    var isTransportValid: Bool { ComposerResourceInvocation(self).isTransportValid }
+
+    package init(_ invocation: ComposerResourceInvocation) {
+        self.init(source: ResourceInvocationSource(rawValue: invocation.source.rawValue)!, name: invocation.name, arguments: invocation.arguments)
     }
 }
 
@@ -155,6 +157,10 @@ package struct ComposerResourceInvocation: Codable, Equatable, Hashable, Sendabl
         self.source = source
         self.name = name
         self.arguments = arguments
+    }
+
+    package init(_ invocation: ResourceInvocation) {
+        self.init(source: Source(rawValue: invocation.source.rawValue)!, name: invocation.name, arguments: invocation.arguments)
     }
     package var isTransportValid: Bool {
         !name.isEmpty

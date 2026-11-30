@@ -534,3 +534,47 @@ package struct GatewayHello: Decodable, Sendable {
 package struct EmptyParams: Codable, Sendable {
     package init() {}
 }
+
+package struct GatewaySessionOpenResponse {
+    package let session: SessionSnapshot
+    package let syncToken: String
+    package let subscriptionToken: String
+    package let completionRevision: Int
+
+    package static func decode(_ v: WireJSON, _ p: String) throws -> Self {
+        let o = try wObj(v, p)
+        func field(_ key: String) throws -> WireJSON {
+            guard let value = o.value(key) else { throw WireError(path: p + "." + key, message: "missing") }
+            return value
+        }
+        let session = try SessionSnapshot.decode(try field("session"), p + ".session")
+        func invalid(_ key: String, _ message: String) -> WireError {
+            WireError(path: p + ".session." + key, message: message)
+        }
+        guard SessionSnapshotTranscriptAdmissionPolicy.admit(session) else {
+            throw invalid("transcript", "Invalid transcript snapshot")
+        }
+        guard ExtensionPresentationPolicy.admit(session.extensionPresentation) else {
+            throw invalid("extensionPresentation", "Invalid extension presentation snapshot")
+        }
+        guard ExtensionActivityAdmissionPolicy.admitsSnapshotFacts(session) else {
+            throw invalid("extensionActivities", "Invalid extension activity snapshot")
+        }
+        guard SessionProcessAdmissionPolicy.admitsSnapshotFacts(session) else {
+            throw invalid("processOverview", "Invalid process activity snapshot")
+        }
+        let syncToken = try wStr(try field("syncToken"), p + ".syncToken")
+        let subscriptionToken = try wStr(try field("subscriptionToken"), p + ".subscriptionToken")
+        let completionRevision = try o.value("completionRevision").map {
+            try wInt($0, p + ".completionRevision", nat: true)
+        } ?? 0
+        guard GatewayTokenAdmissionPolicy.admit(syncToken) else {
+            throw WireError(path: p + ".syncToken", message: "Invalid sync token")
+        }
+        guard GatewayTokenAdmissionPolicy.admit(subscriptionToken) else {
+            throw WireError(path: p + ".subscriptionToken", message: "Invalid subscription token")
+        }
+        return Self(session: session, syncToken: syncToken, subscriptionToken: subscriptionToken,
+                    completionRevision: completionRevision)
+    }
+}

@@ -192,12 +192,8 @@ struct ChatTranscriptProjectionTag: Hashable, Sendable {
         self.canonicalGeneration = canonicalGeneration ?? (authoritySnapshot ?? snapshot).revision
         self.timelineGeneration = timelineGeneration ?? (authoritySnapshot ?? snapshot).eventSequence
         transcriptStart = snapshot.transcriptStart
-        if let start = snapshot.transcriptStart {
-            let (end, overflow) = start.addingReportingOverflow(snapshot.transcript.count)
-            visibleTranscriptEnd = overflow ? nil : end
-        } else {
-            visibleTranscriptEnd = nil
-        }
+        let (end, overflow) = snapshot.transcriptStart.addingReportingOverflow(snapshot.transcript.count)
+        visibleTranscriptEnd = overflow ? nil : end
         transcriptTotal = snapshot.transcriptTotal
         transcriptCount = snapshot.transcript.count
         firstTranscriptID = snapshot.transcript.first?.id
@@ -350,14 +346,14 @@ struct InstalledChatTranscript: Hashable, Sendable {
             let maximum = ChatTranscriptPageRequest.maximumItemCount
             let dropped = max(0, sourceCount - maximum)
             ids = Array(snapshot.transcript.suffix(maximum).map(\.id))
-            if let sourceStart, sourceStart >= 0 {
+            if sourceStart >= 0 {
                 let (boundedStart, overflow) = sourceStart.addingReportingOverflow(dropped)
                 start = overflow ? nil : boundedStart
             } else {
                 start = nil
             }
             total = snapshot.transcriptTotal
-            hasExactBounds = if let sourceStart, let total,
+            hasExactBounds = if let total,
                                 sourceStart >= 0, total >= sourceStart {
                 total - sourceStart == sourceCount
             } else {

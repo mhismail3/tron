@@ -26,7 +26,7 @@ struct ChatProviderErrorOccurrence: Hashable, Identifiable, Sendable {
     struct Identity: Hashable {
         let provider: String?
         let model: String?
-        let category: String?
+        let category: UpstreamErrorInfoCategory?
         let type: String?
         let message: String
     }

@@ -117,7 +117,10 @@ struct ProcessHistorySheet: View {
                 .padding(.bottom, 4)
             } row: { row in
                 TronFeedCard {
-                    TronListButton(SessionProcessRowPresentation.listContent(row.process), identifier: "subagent-row-\(row.process.id)") {
+                    TronListButton(SessionProcessRowPresentation.listContent(
+                        row.process,
+                        anchor: model.sessionProcessPresentation(for: sessionID)?.durationSampleAnchors[row.process.processId]
+                    ), identifier: "subagent-row-\(row.process.id)") {
                         selectedProcess = row.process
                     }
                 }
@@ -187,7 +190,7 @@ enum SessionProcessRowTone: Equatable, Sendable {
 }
 
 enum SessionProcessRowPresentation {
-    @MainActor static func listContent(_ process: SessionProcessActivity, now: Date = .now,
+    @MainActor static func listContent(_ process: SessionProcessActivity, anchor: ToolDurationSampleAnchor?, now: Date = .now,
                                        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TronListRowContent {
         let output = (outputPreview(process.outputTail)?.text ?? "")
             .split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
@@ -202,7 +205,7 @@ enum SessionProcessRowPresentation {
         let status = process.lifecycle.state == .running ? "Running" : statusText(for: process.lifecycle)
         var tags: [TronListTag] = []
         if !process.executionMode.displayName.isEmpty { tags.append(TronListTag(text: process.executionMode == .asynchronous ? "Async" : process.executionMode.displayName)) }
-        if let elapsed = elapsedMilliseconds(for: process, at: now, uptime: uptime) { tags.append(TronListTag(text: durationText(elapsed), mono: true)) }
+        if let elapsed = elapsedMilliseconds(for: process, anchor: anchor, at: now, uptime: uptime) { tags.append(TronListTag(text: durationText(elapsed), mono: true)) }
         return TronListRowContent(
             title: process.title, status: TronListStatus(text: status, tone: accent, live: process.lifecycle.isActiveWork),
             subtext: preview, tags: tags,
@@ -212,9 +215,9 @@ enum SessionProcessRowPresentation {
             accessibilityValueHoldsDetails: true)
     }
 
-    @MainActor static func activityContent(_ process: SessionProcessActivity, now: Date = .now,
+    @MainActor static func activityContent(_ process: SessionProcessActivity, anchor: ToolDurationSampleAnchor?, now: Date = .now,
                                            uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) -> TronListRowContent {
-        var content = listContent(process, now: now, uptime: uptime)
+        var content = listContent(process, anchor: anchor, now: now, uptime: uptime)
         if let status = content.status {
             content.status = TronListStatus(text: statusText(for: process.lifecycle), tone: status.tone, live: status.live)
         }
@@ -224,7 +227,7 @@ enum SessionProcessRowPresentation {
         content.detailLines = [metadataLine(for: process), countsLine(for: process), action].compactMap { $0 }
         content.accessibilityValueOverride = [
             statusText(for: process.lifecycle),
-            elapsedMilliseconds(for: process, at: now, uptime: uptime).map(durationText),
+            elapsedMilliseconds(for: process, anchor: anchor, at: now, uptime: uptime).map(durationText),
             metadataLine(for: process, relativeTo: now),
             countsLine(for: process),
             latestAction(for: process),
@@ -252,7 +255,7 @@ enum SessionProcessRowPresentation {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private static func outputLabel(for state: SessionProcessLifecycleState) -> String {
+    private static func outputLabel(for state: SessionProcessState) -> String {
         switch state {
         case .running: "LIVE OUTPUT"
         case .queued, .paused: "LATEST OUTPUT"
@@ -301,13 +304,14 @@ enum SessionProcessRowPresentation {
 
     static func elapsedMilliseconds(
         for process: SessionProcessActivity,
+        anchor: ToolDurationSampleAnchor?,
         at now: Date = .now,
         uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
     ) -> Int? {
         if process.lifecycle.state == .running {
             return ToolTiming.runningDuration(
                 sampledDuration: process.durationMs,
-                sampleAnchor: process.durationSampleAnchor,
+                sampleAnchor: anchor,
                 startedAt: process.startedAt,
                 at: now,
                 uptime: uptime

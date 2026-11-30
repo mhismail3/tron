@@ -4,19 +4,19 @@ import UIKit
 
 enum SessionForkPosition: String, Equatable, Sendable { case before, at }
 enum SessionForkChoicePolicy {
-    static func supportsBefore(_ role: TranscriptItem.Role?) -> Bool { role == .user }
+    static func supportsBefore(_ role: TranscriptItemMessageRole?) -> Bool { role == .user }
 }
 
 enum SessionHistoryPolicy {
     static func canNavigate(node: SessionTreeNode, leafID: String?) -> Bool { node.role == .user || node.id != leafID }
     static func leavesLaterWork(node: SessionTreeNode, leafID: String?) -> Bool { node.id != leafID }
-    static func canBookmark(_ node: SessionTreeNode) -> Bool { node.kind != "label" || node.bookmarkTargetId != nil }
+    static func canBookmark(_ node: SessionTreeNode) -> Bool { node.kind != .label_ || node.bookmarkTargetId != nil }
     static func bookmarkEntryID(_ node: SessionTreeNode) -> String { node.bookmarkTargetId ?? node.id }
     static func bookmarkTitle(_ node: SessionTreeNode) -> String {
-        node.label != nil ? "Edit Bookmark" : node.kind == "label" ? "Restore Bookmark" : "Add Bookmark"
+        node.label != nil ? "Edit Bookmark" : node.kind == .label_ ? "Restore Bookmark" : "Add Bookmark"
     }
     static func navigationTitle(for node: SessionTreeNode) -> String {
-        node.role == .user ? "Edit From This Prompt" : !node.isCurrentPath || node.kind == "branchSummary" ? "Continue on Branch" : "Continue From Here"
+        node.role == .user ? "Edit From This Prompt" : !node.isCurrentPath || node.kind == .branchSummary ? "Continue on Branch" : "Continue From Here"
     }
     static func navigationDetail(for node: SessionTreeNode) -> String {
         node.role == .user ? "Move to immediately before this prompt and restore it to the composer for editing."
@@ -27,7 +27,7 @@ enum SessionHistoryPolicy {
 enum SessionHistoryPreview {
     static let maximumCharacters = 240
     static func preview(_ node: SessionTreeNode) -> String {
-        plain(node.kind == "thinkingChange" ? ThinkingLevelPresentation.title(node.preview) : node.preview)
+        plain(node.kind == .thinkingChange ? ThinkingLevelPresentation.title(node.preview) : node.preview)
     }
     static func title(_ node: SessionTreeNode) -> String { preview(node) }
     static func plain(_ value: String) -> String {
@@ -57,15 +57,15 @@ struct SessionHistoryRowPresentation: Identifiable {
         else if node.role == .toolResult { kindLabel = "Tool result" }
         else {
             kindLabel = switch node.kind {
-            case "branchSummary": "Branch"
-            case "label": "Bookmark"
-            case "compaction": "Compaction"
-            case "modelChange": "Model"
-            case "thinkingChange": "Thinking level"
-            case "bash": "Shell"
-            case "sessionInfo": "Session"
-            case "contextEdit": "Context edit"
-            case "systemMessage": "System context"
+            case .branchSummary: "Branch"
+            case .label_: "Bookmark"
+            case .compaction: "Compaction"
+            case .modelChange: "Model"
+            case .thinkingChange: "Thinking level"
+            case .bash: "Shell"
+            case .sessionInfo: "Session"
+            case .contextEdit: "Context edit"
+            case .systemMessage: "System context"
             default: "Log"
             }
         }
@@ -77,15 +77,15 @@ struct SessionHistoryRowPresentation: Identifiable {
         if node.role == .assistant { return ("text.bubble", .tronPrimary) }
         if node.role == .toolResult { return ("arrow.uturn.left", .tronSlate) }
         return switch node.kind {
-        case "branchSummary": ("arrow.triangle.branch", .tronPurple)
-        case "label": ("bookmark", .tronAmber)
-        case "compaction": ("archivebox", .tronPurple)
-        case "modelChange": ("cpu", .tronSlate)
-        case "thinkingChange": ("brain", .tronSlate)
-        case "bash": ("apple.terminal", .tronSlate)
-        case "sessionInfo": ("bolt", .tronAmber)
-        case "contextEdit": ("scissors", .tronInfo)
-        case "systemMessage": ("gearshape", .tronInfo)
+        case .branchSummary: ("arrow.triangle.branch", .tronPurple)
+        case .label_: ("bookmark", .tronAmber)
+        case .compaction: ("archivebox", .tronPurple)
+        case .modelChange: ("cpu", .tronSlate)
+        case .thinkingChange: ("brain", .tronSlate)
+        case .bash: ("apple.terminal", .tronSlate)
+        case .sessionInfo: ("bolt", .tronAmber)
+        case .contextEdit: ("scissors", .tronInfo)
+        case .systemMessage: ("gearshape", .tronInfo)
         default: ("doc.text", .tronSlate)
         }
     }

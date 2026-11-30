@@ -1630,8 +1630,8 @@ extension SessionPresentationStore {
             }
             let response = try GatewayResponseDecoding.decode(
                 responseValue,
-                as: GatewaySessionOpenResponse.self,
-                method: "session.open"
+                method: "session.open",
+                GatewaySessionOpenResponse.decode
             )
             guard response.session.sessionId == sessionID else {
                 throw GatewayFailure(

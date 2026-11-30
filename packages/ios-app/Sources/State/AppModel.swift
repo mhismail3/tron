@@ -3168,7 +3168,7 @@ extension AppModel {
         guard sessionPresentation.hasInstalledSubscription(for: original.sessionId),
               let current = authoritativeSnapshot(for: original.sessionId) else { return false }
         return current.runtimeGeneration == original.runtimeGeneration && current.model == original.model
-            && current.configurationBlocker == .ready && !current.phase.isActive
+            && current.configurationBlocker == .null && !current.phase.isActive
     }
 
     func renameSession(_ sessionID: String, name: String) async throws {
@@ -3608,7 +3608,7 @@ extension AppModel {
     private func modelConfigurationFence(_ snapshot: SessionSnapshot?) throws -> JSONValue? {
         guard let snapshot else { return nil }
         return .object(["runtimeGeneration": .string(snapshot.runtimeGeneration),
-                        "model": try snapshot.model.map(JSONValue.encode) ?? .null,
+                        "model": try snapshot.model.map { try JSONValue.wire($0.encode()) } ?? .null,
                         "revision": .number(Double(snapshot.revision))])
     }
 

@@ -191,12 +191,12 @@ struct QueuedMessageAttachmentChip: Equatable, Identifiable, Sendable {
 
     let id: String
     let kind: Kind
-    let attachment: SessionSnapshot.PromptAttachment?
+    let attachment: PromptAttachmentState?
 
     init(
         id: String,
         kind: Kind,
-        attachment: SessionSnapshot.PromptAttachment? = nil
+        attachment: PromptAttachmentState? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -258,7 +258,7 @@ enum QueuedMessageAttachmentPresentation {
         attachmentCount: Int,
         photoCount: Int?,
         fileAttachmentCount: Int?,
-        attachments: [SessionSnapshot.PromptAttachment]? = nil
+        attachments: [PromptAttachmentState]? = nil
     ) -> [QueuedMessageAttachmentChip] {
         if let attachments,
            attachments.count == attachmentCount,
@@ -308,7 +308,7 @@ struct QueuedMessageAttachmentChipRow: View {
 
     private struct FilePreviewRequest: Identifiable {
         let id = UUID()
-        let attachment: SessionSnapshot.PromptAttachment?
+        let attachment: PromptAttachmentState?
         let identity: ChatMediaIdentity?
     }
 
@@ -426,7 +426,7 @@ struct QueuedMessageRow: View {
     private var card: some View {
         let attachmentChips = QueuedMessageAttachmentPresentation.chips(for: message)
         return VStack(alignment: .trailing, spacing: 4) {
-            CanonicalResourceChips(owner: message.id, resources: message.resourceInvocations ?? [])
+            CanonicalResourceChips(owner: message.id, resources: (message.resourceInvocations ?? []).map(ComposerResourceInvocation.init))
             ChatPromptCard(
                 behavior: behavior,
                 text: displayText,
