@@ -92,7 +92,7 @@ final class ProfileChatRun: ProfileScenarioRun {
     }
 
     private func scriptChatOpening() throws {
-        let session = try JSONValue.encode(snapshot)
+        let session = try JSONValue.wire(snapshot.encode())
         let summary = JSONValue.array([try JSONValue.wire(SessionSummary(
             id: snapshot.sessionId, name: snapshot.name, cwd: snapshot.cwd, parentSessionId: nil,
             createdAt: "2026-09-01T10:00:00.000Z", updatedAt: "2026-09-01T10:05:00.000Z",
@@ -152,7 +152,7 @@ final class ProfileChatRun: ProfileScenarioRun {
         }
         ProfileScenarioLedger.shared.add("rpc.transcript_pages")
         var page: [String: JSONValue] = [
-            "items": try JSONValue.encode(items), "start": .number(Double(start)), "end": .number(Double(before)),
+            "items": .array(try items.map { try JSONValue.wire($0.encode()) }), "start": .number(Double(start)), "end": .number(Double(before)),
             "total": .number(Double(total)), "runtimeGeneration": .string(current.runtimeGeneration),
         ]
         if let leaf = current.leafEntryId { page["leafEntryId"] = .string(leaf) }
@@ -422,7 +422,7 @@ enum ProfileTranscript {
 
     static func snapshotEvent(_ snapshot: SessionSnapshot, offset: Duration) throws -> ProfileScriptedFrame {
         ProfileScriptedFrame(offset: offset, topic: "session.snapshot",
-                             data: try frame(topic: "session.snapshot", sessionID: snapshot.sessionId, payload: JSONValue.encode(snapshot)),
+                             data: try frame(topic: "session.snapshot", sessionID: snapshot.sessionId, payload: JSONValue.wire(snapshot.encode())),
                              eventSequence: snapshot.eventSequence)
     }
 
