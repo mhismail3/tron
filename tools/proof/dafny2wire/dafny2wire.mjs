@@ -268,7 +268,7 @@ export function emitSwift(declared, source, codable = []) {
         `  package func encode() -> String {`, `    switch self {`, ...ty.ctors.map((c) => `    case .${swiftName(lc(c.name))}: return ${sw(JSON.stringify(c.wire))}`), `    }`, `  }`, `}`);
     } else if (ty.kind === "record") {
       const c = ty.ctors[0];
-      out.push(`package struct ${ty.name}: Hashable, Sendable {`, ...present(c).map((f) => `  package let ${swiftName(f.wire)}: ${swType(f.type)}`),
+      out.push(`package struct ${ty.name}: Hashable, Sendable {`, ...present(c).map((f) => `  package var ${swiftName(f.wire)}: ${swType(f.type)}`),
         `  package init(${present(c).map((f) => `${label(f.wire)}: ${swType(f.type)}${f.type.kind === "Option" ? " = nil" : f.fallback ? ` = ${swFallback(f)}` : ""}`).join(", ")}) {`,
         ...present(c).map((f) => `    self.${swiftName(f.wire)} = ${swiftName(f.wire)}`), `  }`,
         `  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ${ty.name} {`, `    let o = try wObj(v, p)`, ...decLets(c, "    "),
