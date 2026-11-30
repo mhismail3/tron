@@ -419,7 +419,7 @@ PY
 check_owner com.tron.server 9847 "$HOME/.tron" "Tron Agent" stable ""
 
 for installer in "$APP"/Contents/Library/Privileged/*/install.sh; do
-  [[ -e "$installer" ]] || continue
+  [[ -e "$installer" && "$REQUIRE_BUNDLED" == false ]] || continue
   helper="$(basename "$(dirname "$installer")")"
   state="$("$installer" check 2>/dev/null)"
   case "$state" in

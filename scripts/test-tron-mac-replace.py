@@ -1264,7 +1264,7 @@ def helpers_journey():
                     check('no bundled privileged helper named Delta' in str(error), 'an unknown helper is refused before any dialog', evidence)
             (state / 'Alpha').write_text('old')
             verify = subprocess.run(['/bin/bash', '-c', 'source /dev/stdin', 'verify'], input=(
-                'APP=' + shlex_quote(str(app)) + '\nfailures=0\npass() { echo "PASS  $1"; }\nfail() { echo "FAIL  $1"; failures=$((failures+1)); }\n'
+                'APP=' + shlex_quote(str(app)) + '\nREQUIRE_BUNDLED=false\nfailures=0\npass() { echo "PASS  $1"; }\nfail() { echo "FAIL  $1"; failures=$((failures+1)); }\n'
                 + verify_helper_block() + '\nexit $failures\n'), capture_output=True, text=True)
             check(verify.returncode == 1 and 'FAIL  privileged helper Alpha is stale' in verify.stdout
                   and 'PASS  privileged helper Gamma is not installed' in verify.stdout,

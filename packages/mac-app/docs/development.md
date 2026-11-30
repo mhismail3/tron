@@ -252,7 +252,9 @@ scripts/tron mac replace --status --follow
   is stale is upgraded in **one** macOS administrator dialog (password or Touch ID at the Mac).
   Absent helpers are never installed implicitly: `scripts/tron mac helpers install <name>` is the
   opt-in. A dismissed dialog never rolls back the app; the finish step names the pending helpers
-  and `scripts/tron mac helpers update` retries. `mac verify` fails a stale helper.
+  and `scripts/tron mac helpers update` retries. `mac verify` fails a stale helper; the
+  replacement's own `verify --require-bundled` leaves helpers to this step, so a pending helper never
+  rolls back the app.
 - **Retention.** A finished full replacement keeps only its own operation (journal and rollback
   set) and the build it installed. It deletes every other build and every older operation's journal
   and rollback set (`previous-app-<n>`, `retired-stable-payloads-<n>`, `state-snapshot-<n>`, an interrupted `partial-state-snapshot-<n>`,

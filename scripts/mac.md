@@ -20,6 +20,7 @@ Privileged helpers ship in the app under `Contents/Library/Privileged/<name>/ins
 step and `mac reinstall --verify` install every stale one in one administrator dialog; an
 absent helper is installed only by `mac helpers install <name>`. A dismissed dialog never rolls
 back the app: the journal records the helpers as pending and `mac helpers update` retries.
+`mac verify` fails a stale helper; `--require-bundled` (the replacement's own verify) skips it.
 Replacement builds fetched main, pins the exact-app Quit request and retains rollback
 material. Manual reinstall requires successful Quit and writer quiescence before
 confirmation; Finder replacement and launch remain operator actions.
