@@ -22,7 +22,7 @@ same_code() {
   local info requirement
   info="$(codesign -dvvv "$1" 2>&1)"
   requirement="$(codesign -d -r- "$1" 2>/dev/null | sed -n 's/^designated => //p')"
-  [ -n "$requirement" ] && codesign --verify --strict -R "=cdhash H\"$(sed -n 's/^CDHash=//p' <<<"$info")\" and \
+  codesign --verify --strict "$1" >/dev/null 2>&1 && codesign --verify --strict -R "=cdhash H\"$(sed -n 's/^CDHash=//p' <<<"$info")\" and \
 certificate leaf[subject.OU] = \"$(sed -n 's/^TeamIdentifier=//p' <<<"$info")\" and $requirement" "$2" >/dev/null 2>&1
 }
 check() {

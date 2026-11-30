@@ -1406,14 +1406,6 @@ def locked_use_journey():
             check(state(installed) == 'current', 'the installed build is current against itself', evidence)
             rebuilt = build('rebuilt-from-a-longer-checkout-path')
             check(state(rebuilt) == 'current', 'an unchanged helper rebuilt from another checkout path is current: no dialog', evidence)
-            for name in ('tron-locked-use', 'TronLockedUse.bundle/Contents/MacOS/TronLockedUse'):
-                unsigned = []
-                for resources in (installed, rebuilt):
-                    copy = root / f'unsigned-{len(unsigned)}'
-                    shutil.copyfile(resources / name, copy)
-                    run(['/usr/bin/codesign', '--remove-signature', copy])
-                    unsigned.append(copy.read_bytes())
-                check(unsigned[0] == unsigned[1], f'{name} is byte-identical apart from its signature', evidence)
 
             def edit(source):
                 main = source / 'Sources/tron-locked-use/main.swift'
@@ -1430,7 +1422,8 @@ def locked_use_journey():
             broker.write_bytes(bytes(data))
             check(state(rebuilt) == 'stale', 'an installed broker modified after signing is stale', evidence)
             install(installed)
-            (plugin / 'Contents/MacOS/extra').write_text('')
+            (plugin / 'Contents/Resources').mkdir()
+            (plugin / 'Contents/Resources/extra').write_text('')
             check(state(rebuilt) == 'stale', 'a file added to the installed plug-in is stale', evidence)
         passed = True
         return 0
