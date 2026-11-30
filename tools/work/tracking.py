@@ -43,12 +43,11 @@ query($issue: ID!, $cursor: String) {
 }
 """
 
-_RELATIONS = """
-query($issue: ID!) {
+_RELATION = """
+query($issue: ID!, $cursor: String) {
   node(id: $issue) {
     ... on Issue {
-      subIssues(first: 100) { nodes { id } }
-      blockedBy(first: 100) { nodes { id } }
+      FIELD(first: 100, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { id } }
     }
   }
 }
@@ -351,9 +350,15 @@ def _write_fields(gh: Gh, project: dict, item_id: str, number: int,
     print(f"updated issue #{number} Project fields: {', '.join(completed)}")
 
 
-def _relation(gh: Gh, issue_id: str) -> dict:
-    result = gh.graphql(_RELATIONS, issue=issue_id)["node"]
-    return result
+def _related(gh: Gh, issue_id: str, field: str) -> List[str]:
+    found: List[str] = []
+    cursor = None
+    while True:
+        page = gh.graphql(_RELATION.replace("FIELD", field), issue=issue_id, cursor=cursor)["node"][field]
+        found.extend(node["id"] for node in page["nodes"])
+        if not page["pageInfo"]["hasNextPage"]:
+            return found
+        cursor = page["pageInfo"]["endCursor"]
 
 
 def add_parent(gh: Gh, repo: Path, config: dict, child_number: int, epic_number: int,
@@ -386,7 +391,7 @@ def add_parent(gh: Gh, repo: Path, config: dict, child_number: int, epic_number:
         config["issues"]["epicLabel"] in epic_labels or module_parent
     ):
         raise TrackingError("parent links require an epic parent or an open maintenance module other than the child")
-    if any(node["id"] == child["node_id"] for node in _relation(gh, epic["node_id"])["subIssues"]["nodes"]):
+    if child["node_id"] in _related(gh, epic["node_id"], "subIssues"):
         print(f"issue #{child_number} is already a sub-issue of #{epic_number}")
         return
     gh.graphql(
@@ -415,7 +420,7 @@ def add_blocker(gh: Gh, repo: Path, config: dict, issue_number: int, blocker_num
     owner, name = _repository(gh)
     issue = _issue(gh, f"{owner}/{name}", issue_number)
     blocker = _issue(gh, f"{owner}/{name}", blocker_number)
-    if any(node["id"] == blocker["node_id"] for node in _relation(gh, issue["node_id"])["blockedBy"]["nodes"]):
+    if blocker["node_id"] in _related(gh, issue["node_id"], "blockedBy"):
         print(f"issue #{issue_number} is already blocked by #{blocker_number}")
         return
     gh.graphql(

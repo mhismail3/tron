@@ -84,7 +84,7 @@ def main():
                 build_code = "import sys; sys.path.insert(0, sys.argv[1] + '/scripts'); from tron_mac_replace_platform import MacPlatform; MacPlatform(home=sys.argv[2]).build(sys.argv[1], sys.argv[3], sys.argv[4])"
                 status = run(source, [sys.executable, source / "scripts/ios-test-process.py",
                     "--log", result / "build-process.log", "--evidence-dir", result / "build-process",
-                    "--overall-seconds", "3600", "--no-output-seconds", "3600", "--",
+                    "--overall-seconds", "3600", "--no-output-seconds", "300", "--",
                     sys.executable, "-c", build_code, ROOT, platform.home, revision, result / "build.log"], "build-driver.log")
                 app = platform.built_app(revision)
                 if status == 0:
