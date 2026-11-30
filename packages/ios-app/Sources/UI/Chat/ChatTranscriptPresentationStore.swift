@@ -25,7 +25,6 @@ struct ChatTranscriptProjectionTag: Hashable, Sendable {
         let queuedMessages: [SessionSnapshot.QueuedMessage]
         let runtimeItems: [ChatTranscriptRenderItem]
         let hiddenThinkingLabel: String?
-        let isCachedProjection: Bool
         let queueManagementAdmitted: Bool
         let visibleSessionFacts: ChatVisibleSessionFacts
         let transcript: [TranscriptItem]
@@ -44,7 +43,6 @@ struct ChatTranscriptProjectionTag: Hashable, Sendable {
             queuedMessages = snapshot.displayedQueuedMessages
             runtimeItems = ChatTranscriptProjectionKernel.runtimeItems(in: snapshot)
             self.hiddenThinkingLabel = hiddenThinkingLabel
-            isCachedProjection = snapshot.isCachedProjection == true
             self.queueManagementAdmitted = queueManagementAdmitted
             visibleSessionFacts = ChatVisibleSessionFacts(snapshot: snapshot)
             transcript = Array(snapshot.transcript.suffix(ChatTranscriptPageRequest.maximumItemCount))
@@ -972,7 +970,6 @@ private actor ChatTranscriptProjectionWorker {
         let streaming: TranscriptItem?
         let toolExecutions: [ToolExecutionState]
         let hiddenThinkingLabel: String?
-        let isCachedProjection: Bool
 
         init(tag: ChatTranscriptProjectionTag, snapshot: SessionSnapshot) {
             canonical = CanonicalKey(tag: tag)
@@ -982,7 +979,6 @@ private actor ChatTranscriptProjectionWorker {
             streaming = snapshot.streaming
             toolExecutions = snapshot.toolExecutions
             hiddenThinkingLabel = tag.hiddenThinkingLabel
-            isCachedProjection = snapshot.isCachedProjection == true
         }
 
         var textPreparationKey: TextPreparationKey {
@@ -991,8 +987,7 @@ private actor ChatTranscriptProjectionWorker {
                 acceptsQueuedPrompts: acceptsQueuedPrompts,
                 activeToolSegmentId: activeToolSegmentId,
                 streaming: streaming,
-                hiddenThinkingLabel: hiddenThinkingLabel,
-                isCachedProjection: isCachedProjection
+                hiddenThinkingLabel: hiddenThinkingLabel
             )
         }
     }
@@ -1004,7 +999,6 @@ private actor ChatTranscriptProjectionWorker {
         let activeToolSegmentId: String?
         let streaming: TranscriptItem?
         let hiddenThinkingLabel: String?
-        let isCachedProjection: Bool
     }
 
     private struct Basis: Sendable {
@@ -1139,8 +1133,7 @@ private actor ChatTranscriptProjectionWorker {
             candidate = ChatTranscriptProjectionKernel.incremental(
                 snapshot: snapshot,
                 previous: basis.candidate,
-                canonicalSourceUnchanged: basis.canonicalKey == canonicalKey
-                    && basis.projectionKey.isCachedProjection == projectionKey.isCachedProjection,
+                canonicalSourceUnchanged: basis.canonicalKey == canonicalKey,
                 performanceSignposts: performanceSignposts,
                 workRecorder: workRecorder
             )
