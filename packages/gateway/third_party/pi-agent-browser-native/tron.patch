@@ -267,10 +267,10 @@ index 0f54a91..3652e5c 100644
 +		await currentOwnedBrowser()?.settings(this.input.toolArgs, this.env, this.identity);
 diff --git a/extensions/agent-browser/lib/owned-browser.ts b/extensions/agent-browser/lib/owned-browser.ts
 new file mode 100644
-index 0000000..d2a3e43
+index 0000000..1f75c65
 --- /dev/null
 +++ b/extensions/agent-browser/lib/owned-browser.ts
-@@ -0,0 +1,436 @@
+@@ -0,0 +1,439 @@
 +import { AsyncLocalStorage } from "node:async_hooks";
 +import { join, dirname, resolve } from "node:path";
 +import { randomUUID } from "node:crypto";
@@ -379,13 +379,16 @@ index 0000000..d2a3e43
 +	}
 +}
 +
++const STARTUP_FLAG = "--no-startup-window";
++
 +function nonceArgs(
 +	args: readonly string[],
 +	env: NodeJS.ProcessEnv,
 +	token: string,
 +): readonly string[] {
 +	const occurrence = scanUpstreamGlobalFlagOccurrences(args, "--args").at(-1);
-+	const value = [occurrence?.value ?? env.AGENT_BROWSER_ARGS ?? "", ...BACKGROUND_FLAGS, `--tron-owned-launch=${token}`].join(",");
++	const requested = (occurrence?.value ?? env.AGENT_BROWSER_ARGS ?? "").split(",").filter((flag) => flag.length > 0 && flag !== STARTUP_FLAG);
++	const value = [STARTUP_FLAG, ...requested, ...BACKGROUND_FLAGS, `--tron-owned-launch=${token}`].join(",");
 +	const changed = [...args];
 +	if (occurrence) {
 +		if ((args[occurrence.index] ?? "").startsWith("--args=")) {

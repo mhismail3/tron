@@ -3409,7 +3409,10 @@ export class RuntimeRegistry implements SessionOperations {
     }
     const selected = subagentSessionId ?? sessionId;
     this.requireUnambiguousSessionId(selected, acquisition.ambiguousIDs);
-    if (!owned.has(selected)) throw new GatewayError("not_found", "Subagent session does not belong to this task worker");
+    if (!owned.has(selected)) {
+      throw (!acquisition.entriesByID.has(selected) ? this.unprovenSessionRefusal(selected) : undefined)
+        ?? new GatewayError("not_found", "Subagent session does not belong to this task worker");
+    }
     const subagents = [...owned].filter(id => id !== sessionId).sort();
     const live = this.slots.get(selected);
     if (live) {

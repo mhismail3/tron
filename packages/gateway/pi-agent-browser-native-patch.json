@@ -4,11 +4,11 @@
   "version": "0.9.19-tron.1",
   "artifact": {
     "path": "third_party/pi-agent-browser-native/pi-agent-browser-native-0.9.19-tron.1.tgz",
-    "integrity": "sha512-y+hE/bACJ3Rqa28YLaysiFXzOMfKpZ2aovJH6glgETRq5OznZ2Y8OmztEKnctNi1cdkKlnvW9UaC0eEyvsgPNA=="
+    "integrity": "sha512-wC4f8Grah9s4V6QVPUhaVyhc6dlx6p8M7kte4Q57GJLCUqdzx4dkXJ9enBI5Ziu2obIfjADYGs5RTz5+wClAlw=="
   },
   "patch": {
     "path": "third_party/pi-agent-browser-native/tron.patch",
-    "sha256": "28255cff7506798e3852d7103ced1fe865c432c2fa40bafe86fd449250cd3235"
+    "sha256": "223447887d88b0d6601eba0f91351efa9f74b3f68f9a67341099ba695772dca5"
   },
   "license": {
     "path": "third_party/pi-agent-browser-native/LICENSE",
