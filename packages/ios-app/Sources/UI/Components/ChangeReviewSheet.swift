@@ -51,11 +51,7 @@ struct ChangeReviewSheet: View {
                     TronGlassCard {
                         Button { showingTechnicalDetails = true } label: {
                             TronSettingsRow(icon: "info.circle", title: "Technical details",
-                                            subtitle: "Exact values, scope and digest") {
-                                Image(systemName: "chevron.right")
-                                    .font(TronTypography.buttonSM)
-                                    .foregroundStyle(Color.tronTextMuted)
-                            }
+                                            subtitle: "Exact values, scope and digest")
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("change-review-technical-details")
