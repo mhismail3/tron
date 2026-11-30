@@ -836,21 +836,24 @@ def follow(platform, as_json):
 def helpers(platform, words):
     """`scripts/tron mac helpers`: status, `update` (stale ones), or one action on named helpers, in one admin dialog."""
     log = Path(tempfile.mkdtemp(prefix='tron-mac-helpers-')) / 'helpers.log'
-    if words == ['update']:
-        states = platform.update_helpers(log)
-    elif words:
-        if len(words) < 2:
-            raise Failure('usage: scripts/tron mac helpers [update | install|uninstall|enable|disable NAME...]')
-        if not platform.run_helpers(words[1:], words[0], log):
-            raise Failure(f'the administrator dialog was cancelled or the installer failed; log: {log}')
-        states = platform.helper_states()
-    else:
-        states = platform.helper_states()
+    states = helper_command(platform, words, log)
+    shutil.rmtree(log.parent, ignore_errors=True)
     for name, state in states.items():
         print(f'{name}: {state}')
     if not states:
         print(f'{platform.installed} bundles no privileged helpers')
     return 0 if all(state in ('current', 'absent') for state in states.values()) else 1
+
+
+def helper_command(platform, words, log):
+    if words == ['update']:
+        return platform.update_helpers(log)
+    if words:
+        if len(words) < 2:
+            raise Failure('usage: scripts/tron mac helpers [update | install|uninstall|enable|disable NAME...]')
+        if not platform.run_helpers(words[1:], words[0], log):
+            raise Failure(f'the administrator dialog was cancelled or the installer failed; log: {log}')
+    return platform.helper_states()
 
 
 def main(platform_factory=MacPlatform, arguments=None):

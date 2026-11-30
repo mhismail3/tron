@@ -167,7 +167,7 @@ targets:
                 --client-label com.tron.server --out "$LOCKED_USE" \
                 --client-requirement "identifier \"node-arm64\" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.1] exists and certificate leaf[subject.OU] = \"$DEVELOPMENT_TEAM\"" >/dev/null
               mkdir -p "$DST/Privileged"
-              ditto "$LOCKED_USE" "$DST/Privileged/LockedUse"
+              ditto "$LOCKED_USE" "$DST/Privileged/LockedUse.bundle"
             fi
             codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Resources/TronSearchEmbeddingHelper"
             codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$DST/Native/tron-native-capture.node"

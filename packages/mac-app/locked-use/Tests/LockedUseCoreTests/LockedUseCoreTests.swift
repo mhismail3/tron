@@ -262,16 +262,16 @@ private func nonce(_ n: Int) -> String { String(format: "%032x", n) }
 }
 
 @Suite struct ConsoleTests {
-    private let lockScreen: [[String: Any]] = [["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": 2004, "kCGWindowAlpha": 1.0],
-                                               ["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": 2001, "kCGWindowAlpha": 0.4]]
+    private let lockScreen: [[String: Any]] = [["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": NSNumber(value: 2004), "kCGWindowAlpha": NSNumber(value: 1)],
+                                               ["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": NSNumber(value: 2001), "kCGWindowAlpha": NSNumber(value: 0.4)]]
 
     @Test func theFadingLockScreenIsRevealingNotUnlocked() {
         #expect(Console(screenLocked: true, displayAsleep: false, windows: lockScreen) == .locked)
         #expect(Console(screenLocked: false, displayAsleep: false, windows: lockScreen) == .revealing)
         #expect(Console(screenLocked: false, displayAsleep: true, windows: []) == .asleep)
-        let desktop: [[String: Any]] = [["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": 8, "kCGWindowAlpha": 1.0],
-                                        ["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": 2004, "kCGWindowAlpha": 0.0],
-                                        ["kCGWindowOwnerName": "Dock", "kCGWindowLayer": 2004, "kCGWindowAlpha": 1.0]]
+        let desktop: [[String: Any]] = [["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": NSNumber(value: 8), "kCGWindowAlpha": NSNumber(value: 1)],
+                                        ["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": NSNumber(value: 2004), "kCGWindowAlpha": NSNumber(value: 0)],
+                                        ["kCGWindowOwnerName": "Dock", "kCGWindowLayer": NSNumber(value: 2004), "kCGWindowAlpha": NSNumber(value: 1)]]
         #expect(Console(screenLocked: false, displayAsleep: false, windows: desktop) == .unlocked)
     }
 }

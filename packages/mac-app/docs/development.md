@@ -248,7 +248,7 @@ scripts/tron mac replace --status --follow
   verify --require-bundled`. Builds live in `~/.tron-maintenance/replace/builds/<revision>`;
   git and builds run with Homebrew's bin on `PATH` for git-lfs.
 - **Helpers.** After verify, every privileged helper the new app bundles
-  (`Contents/Library/Privileged/<name>`, today [Locked use](locked-use.md)) whose installed copy
+  (`Contents/Library/Privileged/<name>.bundle`, today [Locked use](locked-use.md)) whose installed copy
   is stale is upgraded in **one** macOS administrator dialog (password or Touch ID at the Mac).
   Absent helpers are never installed implicitly: `scripts/tron mac helpers install <name>` is the
   opt-in. A dismissed dialog never rolls back the app; the finish step names the pending helpers

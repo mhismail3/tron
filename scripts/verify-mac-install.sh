@@ -418,9 +418,9 @@ PY
 
 check_owner com.tron.server 9847 "$HOME/.tron" "Tron Agent" stable ""
 
-for installer in "$APP"/Contents/Library/Privileged/*/install.sh; do
+for installer in "$APP"/Contents/Library/Privileged/*.bundle/Contents/Resources/install.sh; do
   [[ -e "$installer" && "$REQUIRE_BUNDLED" == false ]] || continue
-  helper="$(basename "$(dirname "$installer")")"
+  helper="$(basename "${installer%/Contents/Resources/install.sh}" .bundle)"
   state="$("$installer" check 2>/dev/null)"
   case "$state" in
     current) pass "privileged helper $helper matches the installed app" ;;

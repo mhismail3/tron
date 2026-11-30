@@ -475,7 +475,7 @@ class MacPlatform:
         require(not self.writers(), 'writer-present: stop standalone clients, workers and package operations before retry')
 
     def verify_installed(self, require_bundled=False):
-        command([REPO / 'scripts/tron', 'mac', 'helpers', 'update'], 'privileged-helpers', timeout=900, accepted=(0, 1))
+        command([REPO / 'scripts/tron', 'mac', 'helpers', 'update'], 'privileged-helpers', timeout=900)
         command([REPO / 'scripts/verify-mac-install.sh', *(['--require-bundled'] if require_bundled else [])], 'installed-verification',
                 env=dict(os.environ, TRON_APP_PATH=str(self.installed)))
         command(['/usr/bin/python3', REPO / 'scripts/tron-fsevents-guard', 'install'],

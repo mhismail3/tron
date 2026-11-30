@@ -119,7 +119,7 @@ capture or input sent. The once-per-episode iPhone notification is unchanged.
 ## Build, install, verify
 
 The Release app build runs `locked-use/build.sh` with the app's own signing identity and team and
-embeds the result in `Tron.app/Contents/Library/Privileged/LockedUse/`, so the client requirement
+embeds the result in `Tron.app/Contents/Library/Privileged/LockedUse.bundle` (signed `com.tron.helper.LockedUse`, team-pinned), so the client requirement
 always matches the bundled `node-arm64`. Installing is an explicit opt-in, once:
 `scripts/tron mac helpers install LockedUse` (one administrator dialog). After that, every full
 `scripts/tron mac replace` (and `mac reinstall --verify`) upgrades it when the bundled copy differs,

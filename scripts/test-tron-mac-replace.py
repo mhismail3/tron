@@ -1183,7 +1183,7 @@ def retire_journey():
 
 
 HELPER_INSTALLER = """#!/bin/bash
-state="$FIXTURE_HELPERS/$(basename "$(dirname "$0")")"
+state="$FIXTURE_HELPERS/$(basename "$(cd "$(dirname "$0")/../.." && pwd)" .bundle)"
 case "$1" in
   check) [ -e "$state" ] || { echo absent; exit 3; }; [ "$(cat "$state")" = new ] && { echo current; exit 0; }; echo stale; exit 1 ;;
   install) [ "$(id -u)" = "$FIXTURE_ROOT_UID" ] && echo new > "$state" ;;
@@ -1210,10 +1210,13 @@ def helpers_journey():
             os.environ.update(FIXTURE_HELPERS=str(state), FIXTURE_ROOT_UID=str(os.getuid()))
             app = root / 'Tron.app'
             for name in ('Alpha', 'Beta', 'Gamma'):
-                installer = app / 'Contents/Library/Privileged' / name / 'install.sh'
+                bundle = app / 'Contents/Library/Privileged' / f'{name}.bundle'
+                installer = bundle / 'Contents/Resources/install.sh'
                 installer.parent.mkdir(parents=True)
                 installer.write_text(HELPER_INSTALLER)
                 installer.chmod(0o755)
+                (bundle / 'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': f'com.tron.helper.{name}', 'CFBundlePackageType': 'BNDL'}))
+                run(['/usr/bin/codesign', '-s', '-', '--force', '-i', f'com.tron.helper.{name}', bundle])
             (app / 'Contents/MacOS').mkdir(parents=True)
             shutil.copyfile('/usr/bin/true', app / 'Contents/MacOS/Tron')
             (app / 'Contents/MacOS/Tron').chmod(0o755)
@@ -1222,11 +1225,34 @@ def helpers_journey():
             dialog = root / 'osascript'
             dialog.write_text(ADMIN_DIALOG)
             dialog.chmod(0o755)
-            platform = MacPlatform(root)
-            platform.installed, platform.osascript = app, str(dialog)
-            (state / 'Alpha').write_text('old')
-            (state / 'Beta').write_text('old')
             dialogs = lambda: (state / 'dialogs').read_text().splitlines() if (state / 'dialogs').exists() else []
+            unsigned = MacPlatform(root)
+            unsigned.installed, unsigned.osascript = app, str(dialog)
+            (state / 'Alpha').write_text('old')
+            try:
+                unsigned.run_helpers(['Alpha'], 'install', root / 'unsigned.log')
+                check(False, 'an app without a team signature is refused', evidence)
+            except Failure as error:
+                check('not team-signed' in str(error) and not dialogs(),
+                      f'an app without a team signature never reaches the administrator dialog: {error}', evidence)
+
+            class TeamPlatform(MacPlatform):
+                def helper_requirement(self, name):
+                    return f'identifier "com.tron.helper.{name}"'
+
+            platform = TeamPlatform(root)
+            platform.installed, platform.osascript = app, str(dialog)
+            tampered = app / 'Contents/Library/Privileged/Alpha.bundle/Contents/Resources/install.sh'
+            original = tampered.read_text()
+            tampered.write_text(original + 'echo injected\n')
+            try:
+                platform.run_helpers(['Alpha'], 'install', root / 'tampered.log')
+                check(False, 'a modified helper bundle is refused', evidence)
+            except Failure:
+                check(not dialogs() and (state / 'Alpha').read_text() == 'old',
+                      'a helper modified after signing is refused before any dialog', evidence)
+            tampered.write_text(original)
+            (state / 'Beta').write_text('old')
             check(platform.helper_states() == {'Alpha': 'stale', 'Beta': 'stale', 'Gamma': 'absent'},
                   'check reports stale and absent helpers without root', evidence)
 
@@ -1245,8 +1271,9 @@ def helpers_journey():
             before = len(dialogs())
             detail = runner.step_helpers()
             check(len(dialogs()) == before + 1, 'every stale helper is installed in exactly one administrator dialog', evidence)
-            check(' install && ' in dialogs()[-1] and dialogs()[-1].count('install.sh install') == 2 and 'Gamma' not in dialogs()[-1],
-                  f'the dialog runs Alpha and Beta, never the absent Gamma: {dialogs()[-1]}', evidence)
+            check(dialogs()[-1].count('install.sh install') == 2 and dialogs()[-1].count('codesign --verify') == 2
+                  and 'Gamma' not in dialogs()[-1] and '/tmp/tron-helper.' in dialogs()[-1],
+                  f'one dialog verifies and runs private copies of Alpha and Beta, never the absent Gamma: {dialogs()[-1]}', evidence)
             check(runner.data['helpersPending'] == [] and platform.helper_states()['Gamma'] == 'absent',
                   f'both upgraded, Gamma stays an opt-in: {detail}', evidence)
             before = len(dialogs())

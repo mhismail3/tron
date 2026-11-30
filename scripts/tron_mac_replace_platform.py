@@ -474,25 +474,43 @@ class MacPlatform:
     def replace_app_bytes(self, candidate, destination, log):
         run(['/usr/bin/ditto', candidate, destination], log, timeout=900)
 
+    def helper_bundles(self):
+        root = self.installed / PRIVILEGED
+        return {path.stem: path for path in sorted(root.glob('*.bundle'))} if root.is_dir() else {}
+
     def helper_states(self):
         """Each bundled privileged helper's installer `check`: current, stale, absent, or unreadable."""
-        root = self.installed / PRIVILEGED
         states = {}
-        for helper in sorted(root.iterdir()) if root.is_dir() else []:
-            code, out, err = capture([helper / 'install.sh', 'check'], timeout=60)
-            states[helper.name] = HELPER_STATES.get(code, f'unreadable ({(err or out).strip()[-200:]})')
+        for name, bundle in self.helper_bundles().items():
+            code, out, err = capture([bundle / 'Contents/Resources/install.sh', 'check'], timeout=60)
+            states[name] = HELPER_STATES.get(code, f'unreadable ({(err or out).strip()[-200:]})')
         return states
 
+    def helper_requirement(self, name):
+        _, out, err = capture(['/usr/bin/codesign', '-d', '--verbose=2', self.installed])
+        team = re.search(r'^TeamIdentifier=([A-Z0-9]{10})$', out + err, re.M)
+        if not team:
+            raise Failure(f'{self.installed} is not team-signed; refusing to run its privileged helpers as root')
+        return f'identifier "com.tron.helper.{name}" and anchor apple generic and certificate leaf[subject.OU] = "{team[1]}"'
+
     def run_helpers(self, names, action, log):
-        """Run each named bundled installer as root in one administrator authentication; False when it was not given."""
+        """Run each named bundled installer as root in one administrator authentication; False when it was not given.
+
+        Root copies each bundle into its own private directory, verifies that copy against the team-pinned
+        requirement, and runs only the verified copy."""
+        bundles = self.helper_bundles()
         if action not in HELPER_ACTIONS or not names:
             raise Failure(f'helper action must be one of {", ".join(HELPER_ACTIONS)} for at least one helper')
-        root = self.installed / PRIVILEGED
-        known = {path.name for path in root.iterdir()} if root.is_dir() else set()
-        if not set(names) <= known:
-            raise Failure(f'no bundled privileged helper named {", ".join(sorted(set(names) - known))} in {self.installed}')
-        run(['/usr/bin/codesign', '--verify', '--deep', '--strict', self.installed], log, timeout=600)
-        script = ' && '.join(f'{shlex.quote(str(self.installed / PRIVILEGED / name / "install.sh"))} {action}' for name in names)
+        if not set(names) <= set(bundles):
+            raise Failure(f'no bundled privileged helper named {", ".join(sorted(set(names) - set(bundles)))} in {self.installed}')
+        steps = []
+        for name in names:
+            requirement = '=' + self.helper_requirement(name)
+            run(['/usr/bin/codesign', '--verify', '--deep', '--strict', '-R', requirement, bundles[name]], log, timeout=600)
+            copy = f'"$d"/{shlex.quote(name)}.bundle'
+            steps.append(f'/usr/bin/ditto {shlex.quote(str(bundles[name]))} {copy} && /usr/bin/codesign --verify --deep --strict '
+                         f'-R {shlex.quote(requirement)} {copy} && {copy}/Contents/Resources/install.sh {action}')
+        script = 'd="$(/usr/bin/mktemp -d /tmp/tron-helper.XXXXXX)" && (' + ' && '.join(steps) + '); r=$?; /bin/rm -rf "$d"; exit $r'
         prompt = f'Tron needs an administrator to {action} {", ".join(names)}.'
         try:
             return run([self.osascript, *ADMIN_SCRIPT, script, prompt], log, timeout=self.admin_timeout, check=False) == 0
@@ -501,8 +519,7 @@ class MacPlatform:
 
     def update_helpers(self, log):
         """Upgrade every stale bundled helper in one prompt; an absent helper stays an explicit opt-in."""
-        stale = [name for name, state in self.helper_states().items() if state not in ('current', 'absent')]
+        stale = [name for name, state in self.helper_states().items() if state == 'stale']
         if stale:
             self.run_helpers(stale, 'install', log)
         return self.helper_states()
-
