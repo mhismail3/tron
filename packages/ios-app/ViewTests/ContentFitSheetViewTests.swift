@@ -566,6 +566,68 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testTerminalKeyBarRidesTheKeyboardOutsideTheSheet() async throws {
+        try await mounted(["-tron-settings-fixture", "-settings-terminal"]) { app in
+            try await app.activate("Open Terminal")
+            try await app.until("the terminal sheet opens") { sheetChain(app).count == 1 }
+            try await app.waitForTopSheetToSettle()
+            let sheet = sheetChain(app)[0]
+            let resting = card(sheet)
+            let terminal = try XCTUnwrap(MountedFixture.views(TronNativeTerminalView.self, in: app.top).first)
+            let keys = UIView(frame: CGRect(x: 0, y: 0, width: app.window.bounds.width, height: 300))
+            keys.autoresizingMask = .flexibleWidth
+            terminal.inputView = keys
+            defer { terminal.inputView = nil; _ = terminal.resignFirstResponder() }
+            @MainActor func onScreen(_ view: UIView) -> CGRect {
+                let layer = view.layer.presentation() ?? view.layer
+                return layer.convert(layer.bounds, to: nil)
+            }
+            @MainActor func bar(_ label: String) -> NSObject? {
+                for scene in UIApplication.shared.connectedScenes {
+                    guard let scene = scene as? UIWindowScene else { continue }
+                    for window in scene.windows { if let node = app.element(label, in: window) { return node } }
+                }
+                return nil
+            }
+
+            XCTAssertTrue(terminal.becomeFirstResponder())
+            _ = try await app.still("the keyboard comes up") {
+                keys.window == nil ? nil : [onScreen(keys).minY, card(sheet).maxY].map(Double.init)
+            }
+            let keyboardTop = onScreen(keys).minY
+            let lifted = card(sheet)
+            XCTAssertNil(app.element("Dismiss keyboard", in: app.top), "No key of the bar stays inside the sheet")
+            for label in ["Escape", "Dismiss keyboard"] {
+                let key = try XCTUnwrap(bar(label), "\(label) is on screen with the keyboard").accessibilityFrame
+                XCTAssertGreaterThan(key.minY, lifted.maxY, "\(label) sits below the sheet's bottom, outside it: key \(key) sheet \(lifted)")
+                XCTAssertLessThanOrEqual(key.maxY, keyboardTop + 0.5, "\(label) sits on the keyboard, not under it: key \(key) keyboard \(keyboardTop)")
+                XCTAssertLessThan(keyboardTop - key.maxY, 12, "\(label) rests on the keyboard's top: key \(key) keyboard \(keyboardTop)")
+            }
+            let gap = keyboardTop - lifted.maxY
+            XCTAssertGreaterThan(gap, 42, "The sheet lifts above the whole key bar: gap \(gap)")
+
+            for show in [false, true] {
+                UIView.setAnimationsEnabled(true)
+                _ = show ? terminal.becomeFirstResponder() : terminal.resignFirstResponder()
+                var samples: [String] = []
+                for _ in 0..<45 {
+                    await MountedFixture.nextFrame()
+                    guard keys.window != nil else { continue }
+                    let now = onScreen(keys).minY - card(sheet).maxY
+                    samples.append(String(format: "%.1f", now))
+                    XCTAssertEqual(now, gap, accuracy: 2, "The sheet and the key bar move with the keyboard as one (\(show ? "show" : "hide")): \(samples)")
+                }
+                UIView.setAnimationsEnabled(false)
+                try await app.until("the keyboard settles") { show == (keys.window != nil) }
+            }
+
+            _ = terminal.resignFirstResponder()
+            try await app.until("the keyboard goes down") { keys.window == nil && bar("Dismiss keyboard") == nil }
+            try await app.waitForTopSheetToSettle()
+            XCTAssertEqual(card(sheet).maxY, resting.maxY, accuracy: 0.5, "The sheet returns to where it rested")
+        }
+    }
+
     func testTwoFingerPansScrollTmuxWithWheelStepsWhileOneFingerStillDrags() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-terminal"]) { app in
             try await app.activate("Open Terminal")
