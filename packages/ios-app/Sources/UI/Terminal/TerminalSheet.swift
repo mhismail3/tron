@@ -28,7 +28,6 @@ enum TerminalConnectionPhase: Equatable {
 struct TerminalSheetChrome<Content: View, MenuContent: View>: View {
     let title: String
     let phase: TerminalConnectionPhase
-    let keyboard: TerminalKeyboardController
     @ViewBuilder let content: (SwiftUI.Color) -> Content
     @ViewBuilder let menu: () -> MenuContent
     @Environment(\.dismiss) private var dismiss
@@ -77,7 +76,6 @@ struct TerminalSheetChrome<Content: View, MenuContent: View>: View {
         }
         .tronTopBlur(.sheet)
         .tint(accent)
-        .animation(.easeOut(duration: 0.16), value: keyboard.isKeyboardPresented)
     }
 }
 
@@ -101,11 +99,5 @@ struct TerminalSurface: View {
             onResize: onResize
         )
         .padding(.horizontal, 8)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if keyboard.isKeyboardPresented {
-                TerminalControlBar(keyboard: keyboard)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
     }
 }

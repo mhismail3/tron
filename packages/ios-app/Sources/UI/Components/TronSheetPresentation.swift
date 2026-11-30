@@ -48,9 +48,11 @@ final class TronSheetKeyboard {
                 guard info[UIResponder.keyboardIsLocalUserInfoKey] as? Bool != false else { return }
                 let hidden = note.name == UIResponder.keyboardWillHideNotification
                 let frame = hidden ? nil : (info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
+                let begin = (info[UIResponder.keyboardFrameBeginUserInfoKey] as? NSValue)?.cgRectValue
                 let duration = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0
                 let curve = info[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
                 MainActor.assumeIsolated {
+                    if frame != nil, begin == frame, TronSheetKeyboard.shared.screenFrame != nil { return }
                     TronSheetKeyboard.shared.screenFrame = frame
                     TronSheetStage.keyboardMoved(duration: duration, curve: curve)
                 }
