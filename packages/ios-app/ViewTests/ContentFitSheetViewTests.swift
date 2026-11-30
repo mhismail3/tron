@@ -589,6 +589,13 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 }
                 return nil
             }
+            @MainActor func screen(_ name: String) {
+                let windows = (app.window.windowScene?.windows ?? []).filter { !$0.isHidden }.sorted { $0.windowLevel < $1.windowLevel }
+                let shot = XCTAttachment(image: UIGraphicsImageRenderer(bounds: app.window.bounds).image { _ in
+                    for window in windows { window.drawHierarchy(in: window.frame, afterScreenUpdates: true) }
+                })
+                shot.name = "terminal-key-bar-\(name)"; shot.lifetime = .keepAlways; add(shot)
+            }
 
             XCTAssertTrue(terminal.becomeFirstResponder())
             _ = try await app.still("the keyboard comes up") {
@@ -604,6 +611,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 XCTAssertLessThan(keyboardTop - key.maxY, 12, "\(label) rests on the keyboard's top: key \(key) keyboard \(keyboardTop)")
             }
             let gap = keyboardTop - lifted.maxY
+            screen("keyboard-up")
             XCTAssertGreaterThan(gap, 42, "The sheet lifts above the whole key bar: gap \(gap)")
             let bare = NSValue(cgRect: onScreen(keys))
             NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [
@@ -632,6 +640,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("the keyboard goes down") { keys.window == nil && bar("Dismiss keyboard") == nil }
             try await app.waitForTopSheetToSettle()
             XCTAssertEqual(card(sheet).maxY, resting.maxY, accuracy: 0.5, "The sheet returns to where it rested")
+            screen("keyboard-down")
         }
     }
 
