@@ -1,101 +1,13 @@
 import Foundation
 
-package enum ExtensionActivityLifecycleState: String, Codable, CaseIterable, Sendable {
-    case queued, running, paused, completed, failed, stopped, rejected, unknown
-    package init(from decoder: Decoder) throws {
-        let value = try JSONValue(from: decoder).decodeWire(ExtensionRunLifecycleState.decode)
-        guard let state = Self(rawValue: value.rawValue) else { throw WireError(path: "$", message: "unknown lifecycle state") }
-        self = state
-    }
-
+extension ExtensionRunLifecycleState {
     var isTerminal: Bool { switch self { case .completed, .failed, .stopped, .rejected: true; default: false } }
     var isCurrent: Bool { switch self { case .queued, .running, .paused: true; default: false } }
     var displayName: String { rawValue == "unknown" ? "Unknown" : rawValue.capitalized }
 }
 
-package enum ExtensionActivityAttention: String, Codable, CaseIterable, Sendable {
-    case none, activeLongRunning, needsAttention
-
-    package init(from decoder: Decoder) throws {
-        let value = try JSONValue(from: decoder).decodeWire(ExtensionRunAttention.decode)
-        guard let attention = Self(rawValue: value.rawValue) else { throw WireError(path: "$", message: "unknown lifecycle attention") }
-        self = attention
-    }
-}
-
-package enum ExtensionActivityVisibility: String, Codable, CaseIterable, Sendable {
-    case current, recent, historical, unknown
-
-    package init(from decoder: Decoder) throws {
-        let value = try JSONValue(from: decoder).decodeWire(ExtensionRunVisibility.decode)
-        guard let visibility = Self(rawValue: value.rawValue) else { throw WireError(path: "$", message: "unknown lifecycle visibility") }
-        self = visibility
-    }
-}
-
-package struct ExtensionActivityLifecycle: Codable, Hashable, Sendable {
-    let version: Int
-    package let state: ExtensionActivityLifecycleState
-    let attention: ExtensionActivityAttention
-    package let sequence: Int
-    let observedAt: String
-    let producerUpdatedAt: String?
-    package let terminalAt: String?
-    let recentUntil: String?
-    let visibility: ExtensionActivityVisibility?
-    let remainingMs: Int?
-
-    package init(version: Int = 1, state: ExtensionActivityLifecycleState,
-         attention: ExtensionActivityAttention = .none, sequence: Int,
-         observedAt: String, producerUpdatedAt: String? = nil,
-         terminalAt: String? = nil, recentUntil: String? = nil,
-         visibility: ExtensionActivityVisibility? = nil, remainingMs: Int? = nil) {
-        self.version = version; self.state = state; self.attention = attention
-        self.sequence = sequence; self.observedAt = observedAt
-        self.producerUpdatedAt = producerUpdatedAt; self.terminalAt = terminalAt
-        self.recentUntil = recentUntil; self.visibility = visibility
-        self.remainingMs = remainingMs
-    }
-
-    package init(from decoder: Decoder) throws {
-        self = try JSONValue(from: decoder).decodeWire { input, path in
-            let value = try ExtensionRunLifecycle.decode(input, path)
-            guard let state = ExtensionActivityLifecycleState(rawValue: value.state.rawValue),
-                  let attention = ExtensionActivityAttention(rawValue: value.attention.rawValue) else {
-                throw WireError(path: path, message: "invalid lifecycle projection")
-            }
-            let visibility = try value.visibility.map { wire in
-                guard let visibility = ExtensionActivityVisibility(rawValue: wire.rawValue) else {
-                    throw WireError(path: path + ".visibility", message: "unknown lifecycle visibility")
-                }
-                return visibility
-            }
-            return Self(state: state, attention: attention, sequence: value.sequence, observedAt: value.observedAt,
-                        producerUpdatedAt: value.producerUpdatedAt, terminalAt: value.terminalAt,
-                        recentUntil: value.recentUntil, visibility: visibility, remainingMs: value.remainingMs)
-        }
-    }
-
+extension ExtensionRunLifecycle {
     package var isTerminal: Bool { state.isTerminal }
-}
-
-package struct ExtensionActivityOmissions: Codable, Hashable, Sendable {
-    let count: Int
-    let bytes: Int
-    let reason: String
-
-    init(count: Int, bytes: Int, reason: String) {
-        self.count = count
-        self.bytes = bytes
-        self.reason = reason
-    }
-
-    package init(from decoder: Decoder) throws {
-        self = try JSONValue(from: decoder).decodeWire { input, path in
-            let value = try SessionProcessOverviewOmissions.decode(input, path)
-            return Self(count: value.count, bytes: value.bytes, reason: value.reason.rawValue)
-        }
-    }
 }
 
 package enum ExtensionActivityAdmissionPolicy {
@@ -128,7 +40,7 @@ package enum ExtensionActivityAdmissionPolicy {
             guard admits(child, depth: 0, budget: &descendantBudget) else { return false }
         }
         if let lifecycle = activity.lifecycle {
-            guard lifecycle.version == 1, lifecycle.sequence >= 0,
+            guard lifecycle.sequence >= 0,
                   bounded(lifecycle.observedAt, 128), GatewayTimestamp.parse(lifecycle.observedAt) != nil,
                   lifecycle.producerUpdatedAt.map({ bounded($0, 128) && GatewayTimestamp.parse($0) != nil }) ?? true,
                   lifecycle.terminalAt.map({ bounded($0, 128) && GatewayTimestamp.parse($0) != nil }) ?? true,
@@ -139,7 +51,7 @@ package enum ExtensionActivityAdmissionPolicy {
         guard activity.children.allSatisfy({ child in
             childIDs.insert(child.id).inserted
         }) else { return false }
-        guard let encoded = try? JSONEncoder.gateway.encode(activity), encoded.count <= maximumEncodedBytes else { return false }
+        guard activity.encode().utf8.count <= maximumEncodedBytes else { return false }
         return true
     }
 
@@ -181,7 +93,6 @@ package enum ExtensionActivityAdmissionPolicy {
         return omissions.count >= 0 && omissions.count <= 2_048
             && omissions.bytes >= 0
             && omissions.bytes <= maximumEncodedBytes
-            && ["count", "bytes", "countAndBytes"].contains(omissions.reason)
     }
 
     private static func admits(_ owner: ExtensionOwner) -> Bool {
