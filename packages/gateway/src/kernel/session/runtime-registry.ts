@@ -3710,7 +3710,6 @@ export class RuntimeRegistry implements SessionOperations {
     await this.waitForSlotAdmissionsIdle();
     const entries = await this.mutex.run(() => [...this.slots.entries()]);
     const results = await Promise.allSettled(entries.map(([, slot]) => slot.shutdown()));
-    await this.joinAbandonedDisposals(abandonedDisposalDeadline);
     await Promise.allSettled([this.artifactDiscoveryInFlight]);
     this.artifactDiscovery.close();
     const failures: unknown[] = [];
@@ -3730,6 +3729,7 @@ export class RuntimeRegistry implements SessionOperations {
       throw new AggregateError(failures, "One or more session runtimes failed to shut down");
     }
     await this.disposeSharedStores();
+    await this.joinAbandonedDisposals(abandonedDisposalDeadline);
     this.shutdownState = "disposed";
   }
 
