@@ -9,9 +9,18 @@ extension GatewayClient {
         private let pin: String?
         private var closeTask: Task<Void, Never>?
 
-        package struct Wire: Decodable {
+        package struct Wire {
             let leaseId: String
             let descriptor: LiveViewDescriptor
+
+            static func decode(_ v: WireJSON, _ p: String) throws -> Self {
+                let o = try wObj(v, p)
+                guard let leaseId = o.value("leaseId"), let descriptor = o.value("descriptor") else {
+                    throw WireError(path: p, message: "a live lease without its id or descriptor")
+                }
+                return Self(leaseId: try wStr(leaseId, p + ".leaseId"),
+                            descriptor: try LiveViewDescriptor.decode(descriptor, p + ".descriptor"))
+            }
         }
 
         package init(wire: Wire, request: URLRequest, transport: BoundedHTTPDataTransport, pin: String? = nil) throws {

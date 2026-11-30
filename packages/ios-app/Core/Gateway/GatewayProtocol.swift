@@ -106,7 +106,7 @@ package struct GatewayFailure: Codable, Error, Hashable, Sendable, LocalizedErro
 }
 
 package enum PreparedSessionEventData: Sendable, Equatable {
-    case configuration(SessionConfigurationBlocker)
+    case configuration(SessionConfigurationBlocker?)
     case progress(TranscriptItem)
     case compaction(TranscriptItem)
     case toolProgress(ToolExecutionState)
@@ -256,9 +256,18 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
         }
     }
 
-    private struct RebaselinePayload: Decodable {
+    private struct RebaselinePayload {
         let snapshot: SessionSnapshot
         let subscriptionToken: String
+
+        static func decode(_ v: WireJSON, _ p: String) throws -> Self {
+            let o = try wObj(v, p)
+            guard let snapshot = o.value("snapshot"), let token = o.value("subscriptionToken") else {
+                throw WireError(path: p, message: "a rebaseline without its snapshot or subscription token")
+            }
+            return Self(snapshot: try SessionSnapshot.decode(snapshot, p + ".snapshot"),
+                        subscriptionToken: try wStr(token, p + ".subscriptionToken"))
+        }
     }
 
     private protocol PayloadAdapter {
@@ -298,10 +307,10 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
                   NotificationInboxAdmissionPolicy.admits(change) else { return .none }
             return .notificationInboxChanged(change)
         case "session.snapshot":
-            guard let snapshot = try? adapter.decode(SessionSnapshot.self), admitsSnapshot(snapshot) else { return .none }
+            guard let snapshot = try? adapter.decodeWire(SessionSnapshot.decode), admitsSnapshot(snapshot) else { return .none }
             return .sessionSnapshot(snapshot)
         case "session.rebaseline":
-            guard let payload = try? adapter.decode(RebaselinePayload.self),
+            guard let payload = try? adapter.decodeWire(RebaselinePayload.decode),
                   GatewayTokenAdmissionPolicy.admit(payload.subscriptionToken),
                   admitsSnapshot(payload.snapshot) else { return .none }
             return .sessionRebaseline(PreparedSessionRebaseline(snapshot: payload.snapshot, subscriptionToken: payload.subscriptionToken))
@@ -315,25 +324,27 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
             switch topic {
             case "session.configuration":
                 if let value = envelope.data.objectValue?["configurationBlocker"],
-                   let blocker = try? value.decode(SessionConfigurationBlocker.self) { preparedData = .configuration(blocker) }
+                   let blocker = try? value.decodeWire({ v, p in try wNullable(v) { try SessionConfigurationBlocker.decode($0, p) } }) {
+                    preparedData = .configuration(blocker.value)
+                }
                 else { preparedData = .invalid }
             case "session.progress":
                 if let message = envelope.data.objectValue?["message"], message != .null,
-                   let item = try? message.decode(TranscriptItem.self),
+                   let item = try? message.decodeWire(TranscriptItem.decode),
                    SessionSnapshotTranscriptAdmissionPolicy.admitsItem(item) {
                     preparedData = .progress(item)
                 }
                 else { preparedData = .invalid }
             case "session.compaction":
                 if let value = envelope.data.objectValue?["item"], value != .null,
-                   let item = try? value.decode(TranscriptItem.self), item.kind == .compaction,
+                   let item = try? value.decodeWire(TranscriptItem.decode), item.kind == .compaction,
                    SessionSnapshotTranscriptAdmissionPolicy.admitsItem(item) {
                     preparedData = .compaction(item)
                 } else {
                     preparedData = .invalid
                 }
             case "session.transcriptDelta":
-                if let delta = try? SessionTranscriptDelta.decode(envelope.data),
+                if let delta = try? envelope.data.decodeWire(SessionTranscriptDelta.validated),
                    delta.snapshot.runtimeGeneration == envelope.runtimeGeneration,
                    delta.snapshot.eventSequence == envelope.eventSequence,
                    delta.snapshot.revision == envelope.revision,
@@ -342,11 +353,11 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
                     preparedData = .transcriptDelta(delta)
                 } else { preparedData = .invalid }
             case "session.toolProgress":
-                if let tool = try? envelope.data.decode(ToolExecutionState.self),
+                if let tool = try? envelope.data.decodeWire(ToolExecutionState.decode),
                    ExtensionActivityAdmissionPolicy.admitsToolFacts(tool) { preparedData = .toolProgress(tool) }
                 else { preparedData = .invalid }
             case "session.extensionActivity":
-                if let delta = try? envelope.data.decode(ExtensionActivityDelta.self),
+                if let delta = try? envelope.data.decodeWire(ExtensionActivityDelta.decode),
                    ExtensionActivityAdmissionPolicy.admitsDelta(delta) { preparedData = .extensionActivity(delta) }
                 else { preparedData = .invalid }
             case "session.processActivity":
@@ -354,7 +365,7 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
                    SessionProcessAdmissionPolicy.admits(delta) { preparedData = .processActivity(delta) }
                 else { preparedData = .invalid }
             case "session.extensionPresentation":
-                if let mutation = try? envelope.data.decode(ExtensionPresentationMutation.self),
+                if let mutation = try? envelope.data.decodeWire(ExtensionPresentationMutation.decode),
                    ExtensionPresentationPolicy.admit(mutation) { preparedData = .extensionPresentation(mutation) }
                 else { preparedData = .invalid }
             default: preparedData = .raw

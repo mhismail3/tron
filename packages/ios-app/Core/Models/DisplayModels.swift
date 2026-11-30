@@ -158,6 +158,13 @@ package enum DisplayRemoteURLPolicy {
 
 extension DisplayKind {
     package var isLive: Bool { self == .browserLive || self == .nativeLive }
+    var liveViewCapability: String? {
+        switch self {
+        case .browserLive: "browser-live-view.v1"
+        case .nativeLive: "native-live-view.v1"
+        default: nil
+        }
+    }
 }
 
 extension LiveViewDescriptor {
