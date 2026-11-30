@@ -67,8 +67,14 @@ public final class LeaseMachine {
     public var awaitingPlugin: Bool { if case let .unlocking(lease) = state { !lease.allowed } else { false } }
 
     public func request(connection: Int, grant text: String, console: Console, hidIdleMs: Int64 = .max, nowMs: Int64) -> [Effect] {
-        let settled = console == .locked ? observed(.locked, nowMs: nowMs) + observed(.locked, nowMs: nowMs) : []
+        let settled = console == .locked ? settleLocked(nowMs: nowMs) : []
+        if settled.contains(.close(connection)) { return settled }
         return settled + admit(connection: connection, grant: text, console: console, hidIdleMs: hidIdleMs, nowMs: nowMs)
+    }
+
+    private func settleLocked(nowMs: Int64) -> [Effect] {
+        let ending = observed(.locked, nowMs: nowMs)
+        return ending + (phase == "relocking" ? observed(.locked, nowMs: nowMs) : [])
     }
 
     private func admit(connection: Int, grant text: String, console: Console, hidIdleMs: Int64, nowMs: Int64) -> [Effect] {

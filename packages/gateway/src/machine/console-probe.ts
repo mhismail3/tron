@@ -49,7 +49,7 @@ export class ConsoleGate {
     let refusal: string | undefined;
     if (turn && this.lockedUse.holds()) refusal = await this.lockedUse.unlock(turn);
     let cause = await consoleCause();
-    if (cause && turn && !refusal && this.lockedUse.installed()) {
+    if (cause === "mac_locked" && turn && !refusal && this.lockedUse.installed()) {
       refusal = await this.lockedUse.unlock(turn, true);
       cause = await consoleCause();
     }
@@ -58,12 +58,12 @@ export class ConsoleGate {
       this.episode = true;
       void this.notify(sessionId, cause).catch(() => {});
     }
-    throw new ConsoleUnavailableError(cause, turn && this.lockedUse.installed() ? refusal ?? "relocked" : undefined);
+    throw new ConsoleUnavailableError(cause, cause === "mac_locked" && turn && this.lockedUse.installed() ? refusal ?? "relocked" : undefined);
   }
 
-  busy<T>(work: () => Promise<T>): Promise<T> {
+  async busy<T>(work: () => Promise<T>): Promise<T> {
     this.lockedUse.activity(1);
-    return work().finally(() => this.lockedUse.activity(-1));
+    try { return await work(); } finally { this.lockedUse.activity(-1); }
   }
 
   endTurn(turn: string): Promise<void> { return this.lockedUse.end(turn); }

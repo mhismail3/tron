@@ -138,9 +138,11 @@ static const char *ask_broker(void) {
     long long deadline = now_ms() + DEADLINE_MS;
     __block const char *verdict = "timeout";
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    dispatch_retain(done);
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
         verdict = ask_broker_unbounded(deadline);
         dispatch_semaphore_signal(done);
+        dispatch_release(done);
     });
     int64_t wait_ms = (int64_t)(deadline - now_ms() + 50);
     long timed_out = dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, (wait_ms > 0 ? wait_ms : 0) * (int64_t)NSEC_PER_MSEC));

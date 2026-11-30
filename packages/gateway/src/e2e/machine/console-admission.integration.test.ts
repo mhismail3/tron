@@ -206,12 +206,17 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     const broker = await lockedUseBroker();
     const f = await fixture();
     boundary.console = { locked: true, asleep: false };
-    await f.turn([desktop("first"), desktop("second")]);
+    await f.turn([desktop("first"), ["refused", "computer", { tool: "not_a_tool", arguments: {} }], desktop("second")]);
     for (const id of ["first", "second"]) {
       expect(f.result(id).isError).not.toBe(true);
       expect(JSON.stringify(f.result(id).content)).toContain("image/png");
     }
-    expect(broker.lines).toEqual(["GRANT", "IDLE", "BUSY", "IDLE", "END"]);
+    expect(f.result("refused").isError).toBe(true);
+    expect(broker.lines.filter(line => line === "GRANT")).toHaveLength(1);
+    expect(broker.lines[0]).toBe("GRANT");
+    expect(broker.lines.at(-1)).toBe("END");
+    expect(broker.lines.at(-2)).toBe("IDLE");
+    expect(broker.lines.filter(line => line === "BUSY").length + 1).toBe(broker.lines.filter(line => line === "IDLE").length);
     expect(boundary.console.locked).toBe(true);
     await f.turn([desktop("next")]);
     expect(f.result("next").isError).not.toBe(true);

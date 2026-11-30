@@ -221,6 +221,15 @@ private func nonce(_ n: Int) -> String { String(format: "%032x", n) }
         #expect(m.request(connection: 5, grant: grant(nonce: nonce(5), issued: epoch + 65_300), console: .locked, nowMs: epoch + 65_400).suffix(2) == [.cover, .wake])
     }
 
+    @Test func aGrantOnTheConnectionWhoseLeaseTheLockEndedIsNotAdmittedOnAClosingConnection() {
+        let m = machine()
+        unlocked(m)
+        let effects = m.request(connection: 7, grant: grant(nonce: nonce(70)), console: .locked, nowMs: epoch + 2_000)
+        #expect(effects.contains(.reply(7, "ENDED locked-externally")) && effects.contains(.close(7)))
+        #expect(!effects.contains(.wake))
+        #expect(m.phase == "idle" && !m.covered)
+    }
+
     @Test func aStaleConnectionCannotEndAnotherLease() {
         let m = machine()
         unlocked(m)

@@ -60,7 +60,7 @@ export class LockedUse {
       this.turns.add(turn);
       return undefined;
     }
-    if (!joining) this.drop();
+    if (reply === undefined || !joining) this.drop();
     return reply === undefined ? "no-answer" : reply.replace(/^(DENY|ENDED) /u, "");
   }
 

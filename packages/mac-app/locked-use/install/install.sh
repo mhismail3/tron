@@ -57,7 +57,7 @@ install)
   [ -S "$home/run/client.sock" ] && [ -S "$home/run/plugin.sock" ]
   security authorizationdb write "$right" < "$here/right.plist"
   cp "$backup" "$home/rule.tmp"
-  rules="$(plutil -extract rule json -o - "$backup" | /usr/bin/python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin) if x!="com.tron.locked-use"]; print(json.dumps(["com.tron.locked-use"]+r))')"
+  rules="$(plutil -extract rule json -o - "$backup" | /usr/bin/python3 -c 'import json,sys; r=json.load(sys.stdin); assert isinstance(r, list) and all(isinstance(x, str) for x in r), r; r=[x for x in r if x!="com.tron.locked-use"]; assert r, r; print(json.dumps(["com.tron.locked-use"]+r))')"
   plutil -replace rule -json "$rules" "$home/rule.tmp"
   plutil -replace k-of-n -integer 1 "$home/rule.tmp"
   security authorizationdb write system.login.screensaver < "$home/rule.tmp"

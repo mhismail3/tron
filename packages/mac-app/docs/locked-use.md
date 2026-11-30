@@ -25,7 +25,8 @@ only executor of observation and input.
 
 ## Flow
 
-1. A `computer` call reaches `ConsoleGate.admit(session, turn)` while the console is locked.
+1. A `computer` call reaches `ConsoleGate.admit(session, turn)` while the console is locked (a
+   sleeping display on an unlocked console is not unlocked; it stays `display_asleep`).
    `LockedUse` opens `client.sock` and sends `GRANT {"v":1,"turn","nonce","issued","expires"}`.
    The turn is `<session>/<uuid>`, which is new for each agent turn. The nonce is 128 random bits.
    The grant lives 10 s.
@@ -66,7 +67,8 @@ only executor of observation and input.
    | Broker SIGKILL or crash | the watchdog sees its pipe close and relocks; launchd restarts the broker, which relocks again from its lease marker |
 
 After physical input, Locked use yields to the person at the Mac for 60 s. It also refuses
-(`user-present`) while HID input newer than 10 s exists that did not come from its own wake keys.
+(`user-present`) while HID input is newer than 10 s, except input within 1 s after its own last relock
+(its own wake keys).
 An unlock that fails to happen within 5 s backs off for 60 s (`unlock-failing`). Every refusal
 reaches the model as `mac_locked: … and Locked use could not unlock it (<reason>)`, with no
 capture or input sent. The once-per-episode iPhone notification is unchanged.
@@ -120,7 +122,8 @@ The broker needs Accessibility (post the wake keys, watch input) and Input Monit
 them through the normal macOS prompts. The client requirement must match the Gateway runtime that
 will be installed. Rebuild and reinstall when that runtime's signing identity changes.
 
-Proof lives in `LockedUseCoreTests` (grant validity, replay, every relock trigger, yield,
+`swift test` for this package is on-demand proof, run with any change to `locked-use/`; the gate does
+not run it. Proof lives in `LockedUseCoreTests` (grant validity, replay, every relock trigger, yield,
 back-off) and in `console-admission.integration.test.ts`. That test drives a broker socket through a
 real Gateway/Pi turn: grant shape and freshness, single use per unlock, turn-end and Stop relock,
 and a truthful `mac_locked` refusal. A disposable macOS VM run covers the OS boundary: plug-in,
