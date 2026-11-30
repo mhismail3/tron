@@ -1,11 +1,11 @@
 diff --git a/cli/src/native/cdp/types.rs b/cli/src/native/cdp/types.rs
-index 18364e89156a639b113902b3736384c25abe1700..2ef3bf25307912bcdb8eeeb8138e027ce44ac176 100644
+index 36b0e6e786cb6347659cb398b12958ece7fb9a9e..73bf00e2dc49d3dcd513ec58e4815729738f399a 100644
 --- a/cli/src/native/cdp/types.rs
 +++ b/cli/src/native/cdp/types.rs
-@@ -490,6 +490,10 @@ pub struct DispatchKeyEventParams {
-     pub windows_virtual_key_code: Option<i32>,
-     #[serde(skip_serializing_if = "Option::is_none")]
+@@ -505,6 +505,10 @@ pub struct DispatchKeyEventParams {
      pub modifiers: Option<i32>,
+     #[serde(skip_serializing_if = "Option::is_none")]
+     pub location: Option<i32>,
 +    /// Editing commands the page runs for this key, such as `selectAll`. macOS
 +    /// Cmd chords need them because CDP key events bypass the native bindings.
 +    #[serde(skip_serializing_if = "Option::is_none")]
@@ -14,10 +14,10 @@ index 18364e89156a639b113902b3736384c25abe1700..2ef3bf25307912bcdb8eeeb8138e027c
  
  #[derive(Debug, Serialize)]
 diff --git a/cli/src/native/e2e_tests.rs b/cli/src/native/e2e_tests.rs
-index 70939b19a75e7d23abd0e1090e0ab88c10e6f133..b03f3251876be8c949a50cdd5b05a09de2886e95 100644
+index e1e5c18843dca8da9d8a78c1747faf21377f3a58..cb7202015e4e616e7fb26eac6f9bb6f535b86bb5 100644
 --- a/cli/src/native/e2e_tests.rs
 +++ b/cli/src/native/e2e_tests.rs
-@@ -3865,6 +3865,7 @@ async fn e2e_press_dispatches_single_keystroke() {
+@@ -7260,6 +7260,7 @@ async fn e2e_press_dispatches_single_keystroke() {
  
      for (i, (key, expected)) in [
          ("a", "a/KeyA"),
@@ -25,7 +25,7 @@ index 70939b19a75e7d23abd0e1090e0ab88c10e6f133..b03f3251876be8c949a50cdd5b05a09d
          ("Escape", "Escape/Escape"),
          ("End", "End/End"),
          ("Enter", "Enter/Enter"),
-@@ -3906,6 +3907,89 @@ async fn e2e_press_dispatches_single_keystroke() {
+@@ -7585,6 +7586,89 @@ async fn e2e_press_chord_dispatches_modifier_key_events() {
      assert_success(&resp);
  }
  
@@ -116,26 +116,26 @@ index 70939b19a75e7d23abd0e1090e0ab88c10e6f133..b03f3251876be8c949a50cdd5b05a09d
  // Raw mouse regressions
  // ---------------------------------------------------------------------------
 diff --git a/cli/src/native/interaction.rs b/cli/src/native/interaction.rs
-index 315e0712e313c46e4010e72522a67d73a102b4c7..c2d132682c2cb2ca525ae001a93ab31e1dc10af3 100644
+index ec3d45349f3011a6f20165645b19f30fa14fe80d..f6d4a62b39289813b9e5e33cf5ef70aa56ee82c7 100644
 --- a/cli/src/native/interaction.rs
 +++ b/cli/src/native/interaction.rs
-@@ -300,6 +300,7 @@ pub async fn type_text_into_active_context(
-                         unmodified_text: text_str,
+@@ -367,6 +367,7 @@ pub async fn type_text_into_active_context(
                          windows_virtual_key_code: Some(key_code),
                          modifiers: None,
+                         location: None,
 +                        commands: None,
                      },
                      Some(session_id),
                  )
-@@ -316,6 +317,7 @@ pub async fn type_text_into_active_context(
-                         unmodified_text: None,
+@@ -384,6 +385,7 @@ pub async fn type_text_into_active_context(
                          windows_virtual_key_code: Some(key_code),
                          modifiers: None,
+                         location: None,
 +                        commands: None,
                      },
                      Some(session_id),
                  )
-@@ -347,6 +349,28 @@ pub async fn press_key(client: &CdpClient, session_id: &str, key: &str) -> Resul
+@@ -415,6 +417,28 @@ pub async fn press_key(client: &CdpClient, session_id: &str, key: &str) -> Resul
      press_key_with_modifiers(client, session_id, key, None).await
  }
  
@@ -164,31 +164,28 @@ index 315e0712e313c46e4010e72522a67d73a102b4c7..c2d132682c2cb2ca525ae001a93ab31e
  /// Dispatch a keyDown+keyUp sequence for `key` with an optional CDP modifier bitmask.
  ///
  /// Modifier values follow the CDP `Input.dispatchKeyEvent` spec:
-@@ -370,6 +394,7 @@ pub async fn press_key_with_modifiers(
-     } else {
-         key_text(&key_name)
-     };
-+    let commands = modifiers.and_then(|m| macos_editing_commands(&key_name, m));
+@@ -480,7 +504,11 @@ pub async fn press_key_with_chord_and_held(
+     let up_modifiers = nonzero_modifiers(active_modifiers & !(own_bit & !held_modifiers));
  
-     client
-         .send_command_typed::<_, Value>(
-@@ -382,6 +407,7 @@ pub async fn press_key_with_modifiers(
-                 unmodified_text: text.clone(),
-                 windows_virtual_key_code: Some(key_code),
-                 modifiers,
-+                commands,
-             },
-             Some(session_id),
-         )
-@@ -398,6 +424,7 @@ pub async fn press_key_with_modifiers(
-                 unmodified_text: None,
-                 windows_virtual_key_code: Some(key_code),
-                 modifiers,
-+                commands: None,
-             },
-             Some(session_id),
-         )
-@@ -1301,6 +1328,40 @@ fn named_key_info(key: &str) -> (String, String, i32) {
+     let key_result = async {
+-        dispatch_single_key_event(client, session_id, key, "keyDown", down_modifiers).await?;
++        let mut key_down = single_key_event_params(key, "keyDown", down_modifiers);
++        key_down.commands = macos_editing_commands(key, active_modifiers);
++        client
++            .send_command_typed::<_, Value>("Input.dispatchKeyEvent", &key_down, Some(session_id))
++            .await?;
+         dispatch_single_key_event(client, session_id, key, "keyUp", up_modifiers).await
+     }
+     .await;
+@@ -583,6 +611,7 @@ fn single_key_event_params(
+         unmodified_text: if is_down { unmodified_text } else { None },
+         windows_virtual_key_code: Some(key_code),
+         modifiers,
++        commands: None,
+     }
+ }
+ 
+@@ -1400,6 +1429,40 @@ fn with_own_modifier_bit(key_name: &str, modifiers: Option<i32>) -> Option<i32>
  mod tests {
      use super::*;
  
@@ -230,10 +227,10 @@ index 315e0712e313c46e4010e72522a67d73a102b4c7..c2d132682c2cb2ca525ae001a93ab31e
      /// windowsVirtualKeyCode) triple for every character in Playwright's
      /// USKeyboardLayout.  The expected values below are taken verbatim from
 diff --git a/cli/src/output.rs b/cli/src/output.rs
-index a89c6a33085e7e97cc126f3df1c9ca6190c3ddbd..5961efb212b45d535221a3f7615aba2f3674156c 100644
+index 8f2e5e152fb33716f487e4d0777cecec5d321e06..36cc3daab00f26c977f61a55d5ac1302a6adb956 100644
 --- a/cli/src/output.rs
 +++ b/cli/src/output.rs
-@@ -2478,6 +2478,10 @@ Special Keys:
+@@ -2799,6 +2799,10 @@ Special Keys:
  Modifiers (combine with +):
    Control, Alt, Shift, Meta
  
@@ -245,7 +242,7 @@ index a89c6a33085e7e97cc126f3df1c9ca6190c3ddbd..5961efb212b45d535221a3f7615aba2f
    --json               Output as JSON
    --session <name>     Session name: Unicode letters/numbers, hyphens, and underscores only
 diff --git a/docs/content/docs/commands.mdx b/docs/content/docs/commands.mdx
-index dd88a6abc8ada4fb5fcd71c0fb15d137590bd49c..b08f0c4c699b10c94e00c4138f11f44506782b72 100644
+index a2bec3fe5cccc62a7dc3f42502bbf28be2c42fe1..600c527e6f66ac22e266306b57d50538d49a9032 100644
 --- a/docs/content/docs/commands.mdx
 +++ b/docs/content/docs/commands.mdx
 @@ -5,6 +5,8 @@ navTitle: "Commands"
@@ -258,14 +255,14 @@ index dd88a6abc8ada4fb5fcd71c0fb15d137590bd49c..b08f0c4c699b10c94e00c4138f11f445
  
  When the top-level Chrome/CDP `eval` result is a value JSON cannot represent, plain output prints its exact JavaScript token, including `NaN`, `Infinity`, `-Infinity`, `-0`, BigInt literals, and `undefined`. With `--json`, `data.result` stays `null` and sibling `data.unserializable` contains the token. MCP text prints the token, and structured responses expose it at `structuredContent.response.data.unserializable`.
 diff --git a/packages/dashboard/next.config.ts b/packages/dashboard/next.config.ts
-index 33aa316f068968cc5cefe18fd41f4360b51ff286..00ec1d5b3e9f049652b29ceb402c35fe28e3206f 100644
+index 33aa316f068968cc5cefe18fd41f4360b51ff286..49f32b8e78ab450060dd69dc0962a6431d3f9b1f 100644
 --- a/packages/dashboard/next.config.ts
 +++ b/packages/dashboard/next.config.ts
 @@ -4,6 +4,7 @@ const DAEMON_ORIGIN = process.env.DAEMON_URL || "http://localhost:4848";
  
  const config: NextConfig = {
    output: "export",
-+  generateBuildId: async () => "agent-browser-0.42.0",
++  generateBuildId: async () => "agent-browser-0.45.0",
    images: { unoptimized: true },
    devIndicators: false,
    env: {
@@ -313,15 +310,15 @@ index 7ed8114d72579f8da0f2dc408bd36fba39283bf5..ae7461078df72e937b1998067d1ec43c
  
  **Step 3: Reuse in automation**
 diff --git a/skill-data/core/references/commands.md b/skill-data/core/references/commands.md
-index cb067c4f3b0ea5c6eff513bbc90a3c46cec23500..d28640c0154a0124ca3dba4d49a7e1887629f867 100644
+index ac34cb9d09f13a96de3d74b45a1ddaa925ba7669..1f030456c039f5e1124070b452f0257c0ce51356 100644
 --- a/skill-data/core/references/commands.md
 +++ b/skill-data/core/references/commands.md
-@@ -95,6 +95,8 @@ agent-browser drag @e1 @e2        # Drag and drop
- agent-browser upload @e1 file.pdf # Upload files
+@@ -109,6 +109,8 @@ agent-browser drag @e1 @e2        # Drag and drop
+ agent-browser upload @e1 file.pdf # Upload files (relative to cwd; errors: file_not_found, not_file_input)
  ```
  
 +On macOS, `press Meta+a` selects all text in the focused input or editable content. `Meta+c`, `Meta+x`, `Meta+v`, `Meta+z`, and `Meta+Shift+z` dispatch copy, cut, paste, undo, and redo.
 +
- For `fill` and `type`, put options before the optional `--` marker. Text after the marker is literal, including values that look like flags. For example, `agent-browser fill @e2 -- --json` fills with `--json`, and `agent-browser type @e2 --clear --delay 10 -- --clear` clears the field, then types `--clear`. MCP `agent_browser_fill` and `agent_browser_type` pass typed `text` values literally, so they do not need the marker.
+ On Firefox, HTML5 drag-and-drop uses synthetic DOM events, so handlers that require trusted drag events are unsupported; other pointer dragging uses native pointer input.
  
- Visible-label matching treats non-breaking and ordinary spaces equivalently.
+ Firefox cancels an HTTP auth challenge that the session has no credentials for, so the page loads the server's 401 response instead of waiting on a browser prompt. Run `set credentials` before you open the page.

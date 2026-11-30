@@ -78,7 +78,7 @@ partial failure). It never synchronizes empty metadata just to erase it immediat
 **Browser live view** (`browser-live-view.v1`). `agent_browser` stays the only
 automation owner. Its `get cdp-url` result carries an opaque `browser_live` source that
 `display` consumes without connecting; live sources default to floating. Authority is the nonreplaceable `builtin:agent-browser` factory backed by the
-pinned, digested native artifact, with engine 0.42.0. User Git/npm browser packages
+pinned, digested native artifact, with engine 0.45.0. User Git/npm browser packages
 cannot replace that owner. Native launch records validate the actual loopback listener,
 process start identity, profile and issued launch nonce before attachment.
 `browser-fork-receipts.integration.test.ts` exercises actual packaged open/get-CDP,
