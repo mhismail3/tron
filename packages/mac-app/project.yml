@@ -160,6 +160,15 @@ targets:
               codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$HELPER"
             done
             codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$NATIVE_DST"
+            if [ "$CONFIGURATION" = Release ]; then
+              LOCKED_USE="$DERIVED_FILE_DIR/locked-use"
+              rm -rf "$LOCKED_USE"
+              env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" ${DEVELOPER_DIR:+DEVELOPER_DIR="$DEVELOPER_DIR"} "$SRCROOT/locked-use/build.sh" --identity "$SIGN_IDENTITY" \
+                --client-label com.tron.server --out "$LOCKED_USE" \
+                --client-requirement "identifier \"node-arm64\" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.1] exists and certificate leaf[subject.OU] = \"$DEVELOPMENT_TEAM\"" >/dev/null
+              mkdir -p "$DST/Privileged"
+              ditto "$LOCKED_USE" "$DST/Privileged/LockedUse.bundle"
+            fi
             codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Resources/TronSearchEmbeddingHelper"
             codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$DST/Native/tron-native-capture.node"
             PAYLOAD_HASHER="$DST/LoginItems/Tron Agent.app/Contents/MacOS/tron"

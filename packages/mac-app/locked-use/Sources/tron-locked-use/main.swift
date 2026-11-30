@@ -29,8 +29,8 @@ let lockFunction: LockFunction? = {
 func session() -> [String: Any] { CGSessionCopyCurrentDictionary() as? [String: Any] ?? [:] }
 
 func console() -> Console {
-    if (session()["CGSSessionScreenIsLocked"] as? Bool) == true { return .locked }
-    return CGDisplayIsAsleep(CGMainDisplayID()) != 0 ? .asleep : .unlocked
+    Console(screenLocked: (session()["CGSSessionScreenIsLocked"] as? Bool) == true, displayAsleep: CGDisplayIsAsleep(CGMainDisplayID()) != 0,
+            windows: CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [])
 }
 
 func lockUntilLocked() -> Bool {
@@ -62,7 +62,13 @@ func watchdog() -> Never {
     dispatchMain()
 }
 
-if CommandLine.arguments.dropFirst().first == "watchdog" { watchdog() }
+switch Invocation(arguments: CommandLine.arguments, launchdJob: getppid() == 1 ? ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] : nil) {
+case .watchdog: watchdog()
+case .broker: break
+case nil:
+    fputs("tron-locked-use runs only as the com.tron.locked-use launchd job; see packages/mac-app/docs/locked-use.md\n", stderr)
+    exit(64)
+}
 
 func rootOwned(_ path: String) -> Bool {
     var info = stat()

@@ -20,7 +20,8 @@ and [payload staging and selection](scripts/README.md).
 - `Sources/Support/Pairing/`: invitation URL and QR. `Sources/Resources/Library/`: the
   Login Item and LaunchAgent skeletons. `Sources/NativeHost/`: the permission host.
 - `locked-use/`: the Locked use broker, SecurityAgent plug-in and installer
-  ([Locked use](docs/locked-use.md)); built and installed separately, inert until installed.
+  ([Locked use](docs/locked-use.md)); bundled in the Release app under `Contents/Library/Privileged/`,
+  inert until installed with `scripts/tron mac helpers install LockedUse`.
 
 User-facing names are Tron or Tron Agent; `com.tron.server` stays the internal launchd label.
 The wrapper writes redacted JSONL to `<Tron home>/logs/mac.jsonl` through `TronLog` (a serial

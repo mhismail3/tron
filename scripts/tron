@@ -71,6 +71,8 @@ Commands:
   mac verify [--require-bundled]    Verify installed app, payload, LaunchAgent, and PID
   mac replace --plan|--start|--status [--follow] [--json]
                                     One-tap app replacement (also from iPhone Settings)
+  mac helpers [update | install|uninstall|enable|disable NAME...]
+                                    Bundled privileged helpers, one admin dialog
   mac reinstall --app <Release.app> [--select-bundled-offline|--confirm-offline|--verify|--status|--restart|--abandon|--finish]
                                     Resumable manual reinstall preparation
   checkpoint [--test-mode|--prepare-reinstall]
@@ -373,6 +375,9 @@ case "$cmd" in
         ;;
       replace)
         exec /usr/bin/python3 "$ROOT/scripts/tron_mac_replace.py" "${@:2}"
+        ;;
+      helpers)
+        exec /usr/bin/python3 "$ROOT/scripts/tron_mac_replace.py" --helpers "${@:2}"
         ;;
       *) usage >&2; exit 64 ;;
     esac

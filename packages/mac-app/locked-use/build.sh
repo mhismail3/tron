@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-usage() { echo "usage: build.sh --identity <codesign identity> --client-requirement <requirement> --client-label <launchd label> --out <new dir>" >&2; exit 64; }
+usage() { echo "usage: build.sh --identity <codesign identity> --client-requirement <requirement> --client-label <launchd label> --out <new LockedUse.bundle>" >&2; exit 64; }
 identity= requirement= label= out=
 while (($#)); do
   case "$1" in
@@ -26,4 +26,10 @@ plutil -insert ClientRequirement -string "$requirement" "$out/config.plist"
 plutil -insert ClientLabel -string "$label" "$out/config.plist"
 cp "$src/install/install.sh" "$src/install/right.plist" "$src/install/com.tron.locked-use.plist" "$out/"
 rm -rf "$out/build"
+mkdir -p "$out/Contents/Resources"
+for part in tron-locked-use TronLockedUse.bundle config.plist install.sh right.plist com.tron.locked-use.plist; do mv "$out/$part" "$out/Contents/Resources/"; done
+plutil -create xml1 "$out/Contents/Info.plist"
+plutil -insert CFBundleIdentifier -string com.tron.helper.LockedUse "$out/Contents/Info.plist"
+plutil -insert CFBundlePackageType -string BNDL "$out/Contents/Info.plist"
+codesign -f -s "$identity" -i com.tron.helper.LockedUse --timestamp=none "$out"
 echo "$out"

@@ -15,6 +15,7 @@ from pathlib import Path
 import plistlib
 import pwd
 import re
+import shlex
 import subprocess
 import stat
 import tempfile
@@ -26,6 +27,12 @@ from tron_mac_replace_rpc import RPC_CLIENT, RpcError
 from tron_rebuild_lock import inherited_fd
 
 REPO = Path(__file__).resolve().parent.parent
+PRIVILEGED = 'Contents/Library/Privileged'
+TEAM = 'MYGKXH6TY4'
+HELPER_STATES = {0: 'current', 1: 'stale', 3: 'absent'}
+HELPER_ACTIONS = ('install', 'uninstall', 'enable', 'disable')
+ADMIN_SCRIPT = ['-e', 'on run argv', '-e', 'do shell script (item 1 of argv) with prompt (item 2 of argv) with administrator privileges',
+                '-e', 'end run']
 BUILD_PATH = '/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin'
 
 
@@ -87,6 +94,8 @@ class MacPlatform:
     gateway_label = 'com.tron.server'
     helper_label = 'com.tron.mac.native-host'
     port = 9847
+    osascript = '/usr/bin/osascript'
+    admin_timeout = 10 * 60
     quit_timeout = 45 * 60
     drain_settle_timeout = 5 * 60
     start_timeout = 5 * 60
@@ -465,3 +474,54 @@ class MacPlatform:
 
     def replace_app_bytes(self, candidate, destination, log):
         run(['/usr/bin/ditto', candidate, destination], log, timeout=900)
+
+    def helper_bundles(self):
+        root = self.installed / PRIVILEGED
+        return {path.stem: path for path in sorted(root.glob('*.bundle'))} if root.is_dir() else {}
+
+    def helper_states(self):
+        """Each bundled privileged helper's installer `check`: current, stale, absent, or unreadable."""
+        states = {}
+        for name, bundle in self.helper_bundles().items():
+            code, out, err = capture([bundle / 'Contents/Resources/install.sh', 'check'], timeout=60)
+            states[name] = HELPER_STATES.get(code, f'unreadable ({(err or out).strip()[-200:]})')
+        return states
+
+    def helper_requirement(self, name):
+        _, out, err = capture(['/usr/bin/codesign', '-d', '--verbose=2', self.installed])
+        team = re.search(r'^TeamIdentifier=([A-Z0-9]{10})$', out + err, re.M)
+        if not team or team[1] != TEAM:
+            raise Failure(f'{self.installed} is not signed by Tron\'s team {TEAM}; refusing to run its privileged helpers as root')
+        return f'identifier "com.tron.helper.{name}" and anchor apple generic and certificate leaf[subject.OU] = "{TEAM}"'
+
+    def run_helpers(self, names, action, log):
+        """Run each named bundled installer as root in one administrator authentication; False when it was not given.
+
+        Root copies each bundle into its own private directory, verifies that copy against the team-pinned
+        requirement, and runs only the verified copy."""
+        bundles = self.helper_bundles()
+        if action not in HELPER_ACTIONS or not names:
+            raise Failure(f'helper action must be one of {", ".join(HELPER_ACTIONS)} for at least one helper')
+        unknown = sorted(name for name in names if not re.fullmatch(r'[A-Za-z][A-Za-z0-9]*', name) or name not in bundles)
+        if unknown:
+            raise Failure(f'no bundled privileged helper named {", ".join(unknown)} in {self.installed}')
+        steps = []
+        for name in names:
+            requirement = '=' + self.helper_requirement(name)
+            run(['/usr/bin/codesign', '--verify', '--deep', '--strict', '-R', requirement, bundles[name]], log, timeout=600)
+            copy = f'"$d"/{shlex.quote(name)}.bundle'
+            steps.append(f'/usr/bin/ditto {shlex.quote(str(bundles[name]))} {copy} && /usr/bin/codesign --verify --deep --strict '
+                         f'-R {shlex.quote(requirement)} {copy} && {copy}/Contents/Resources/install.sh {action}')
+        script = 'd="$(/usr/bin/mktemp -d /tmp/tron-helper.XXXXXX)" && (' + ' && '.join(steps) + '); r=$?; /bin/rm -rf "$d"; exit $r'
+        prompt = f'Tron needs an administrator to {action} {", ".join(names)}.'
+        try:
+            return run([self.osascript, *ADMIN_SCRIPT, script, prompt], log, timeout=self.admin_timeout, check=False) == 0
+        except Failure:
+            return False
+
+    def update_helpers(self, log):
+        """Upgrade every stale bundled helper in one prompt; an absent helper stays an explicit opt-in."""
+        stale = [name for name, state in self.helper_states().items() if state == 'stale']
+        if stale:
+            self.run_helpers(stale, 'install', log)
+        return self.helper_states()

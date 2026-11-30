@@ -418,6 +418,17 @@ PY
 
 check_owner com.tron.server 9847 "$HOME/.tron" "Tron Agent" stable ""
 
+for installer in "$APP"/Contents/Library/Privileged/*.bundle/Contents/Resources/install.sh; do
+  [[ -e "$installer" && "$REQUIRE_BUNDLED" == false ]] || continue
+  helper="$(basename "${installer%/Contents/Resources/install.sh}" .bundle)"
+  state="$("$installer" check 2>/dev/null)"
+  case "$state" in
+    current) pass "privileged helper $helper matches the installed app" ;;
+    absent) pass "privileged helper $helper is not installed (opt-in: scripts/tron mac helpers install $helper)" ;;
+    *) fail "privileged helper $helper is ${state:-unreadable}; run scripts/tron mac helpers update" ;;
+  esac
+done
+
 observe_debug() {
   local legacy_output listener_pids listener_pid lifecycle lifecycle_state expected_port expected_home
   local supervisor_pid supervisor_start actual_supervisor_start child_pid child_start actual_start
