@@ -92,6 +92,7 @@ struct TerminalSurface: View {
         NativeTerminal(
             chunks: chunks,
             isInteractive: isInteractive,
+            theme: AppearanceSettings.shared.themeColor,
             keyboard: keyboard,
             emulator: emulator,
             emulatorIdentity: emulatorIdentity,
