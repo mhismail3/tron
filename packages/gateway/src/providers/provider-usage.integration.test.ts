@@ -1,4 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ModelRuntime, createEventBus } from "@earendil-works/pi-coding-agent";
@@ -8,6 +10,7 @@ import { GatewayService, type ClientContext, type GatewayServiceDependencies } f
 import { AuthBroker } from "../admin/auth-broker.js";
 import { GlobalProviderResources } from "../admin/global-provider-resources.js";
 import { ModelQueueOwner } from "./model-queue.js";
+import { projectionSource } from "./model-queue-extension.js";
 import { createProviderModelRuntime } from "./provider-runtime.js";
 import { ProviderUsageOwner } from "./provider-usage.js";
 import { waitFor } from "../../test-support/wait-for.js";
@@ -302,6 +305,38 @@ describe("Anthropic usage under Pi's built-in OAuth", () => {
   });
 });
 
+describe("model queue limits from a real provider response", () => {
+  it("benches a model for exactly the Retry-After of a 429 whose body names no end, then reuses it", async () => {
+    const root = await mkdtemp(join(tmpdir(), "gateway-retry-after-"));
+    const server = createServer((_request, response) => {
+      response.writeHead(429, { "content-type": "application/json", "retry-after": "5" });
+      response.end(JSON.stringify({ error: { type: "rate_limit_error", message: "Too many requests" } }));
+    });
+    await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+    try {
+      await mkdir(join(root, "agent"), { recursive: true });
+      await writeFile(join(root, "agent", "models.json"), JSON.stringify({ providers: { "local-openai": {
+        baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, api: "openai-completions", apiKey: "local-test-key",
+        models: [{ id: "plain", name: "Plain", reasoning: false, input: ["text"], contextWindow: 100_000, maxTokens: 1_000 }] } } }));
+      const runtime = await createProviderModelRuntime(join(root, "agent"));
+      let clock = Date.parse("2026-11-30T12:00:00Z");
+      const queue = new ModelQueueOwner({ tronHome: root, runtime, usage: { read: async () => ({ providers: [] }) } as never,
+        queue: async () => ["local-openai/plain"], now: () => clock });
+      await expect(queue.complete("background", () => ({ context: { messages: [{ role: "user", content: "hi", timestamp: 0 }] } }),
+        { caller: { taskId: "retry-after" }, kind: "background" })).rejects.toMatchObject({ limited: true });
+      const usable = async () => (await queue.availability("background")).models[0]!.available;
+      const limited = clock;
+      clock = limited + 4_999;
+      expect(await usable()).toBe(false);
+      clock = limited + 5_000;
+      expect(await usable()).toBe(true);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("Antigravity usage from its provider extension", () => {
   it("discovers the catalog at OAuth sign-in, reads the extension's quota reply, keeps only Gemini quota groups and lets an exhausted window skip the queue", async () => {
     const root = await mkdtemp(join(tmpdir(), "gateway-antigravity-usage-"));
@@ -343,7 +378,8 @@ describe("Antigravity usage from its provider extension", () => {
     await GlobalProviderResources.create({ cwd: root, agentDir, modelRuntime: runtime, auth, eventBus: events, log: () => {}, broadcast: () => {} });
     let clock = Date.parse("2026-11-25T00:30:00Z");
     const providerUsage = new ProviderUsageOwner({ now: () => clock, timeoutMs: 200, events });
-    const queue = new ModelQueueOwner({ tronHome: root, runtime, usage: providerUsage, queue: async () => ["antigravity-acp/gemini-4-neon"], now: () => clock });
+    const projectionPath = join(root, "state", "model-queue.json");
+    const queue = new ModelQueueOwner({ tronHome: root, runtime, usage: providerUsage, queue: async () => ["antigravity-acp/gemini-4-neon"], projectionPath, now: () => clock });
     const service = new GatewayService({ display: {} as never,
       config: { machineId: "machine", machineGroupID: "group", machineName: "Mac", tronHome: root },
       modelRuntime: runtime, broadcast: () => {}, providerUsage,
@@ -369,7 +405,20 @@ describe("Antigravity usage from its provider extension", () => {
 
       fivePercentRemaining = 4;
       clock += 61_000;
-      expect((await queue.availability("subagent")).models).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: false, reason: "5h usage 96%" }]);
+      expect((await queue.availability("subagent")).models).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: true }]);
+
+      fivePercentRemaining = 0;
+      clock += 61_000;
+      expect((await queue.availability("subagent")).models).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: false, reason: "5h usage 100%" }]);
+      await queue.publishProjection();
+      const child = projectionSource(projectionPath, () => clock);
+      expect(JSON.parse(await readFile(projectionPath, "utf8")).unavailable).toEqual({
+        "antigravity-acp/gemini-4-neon": { reason: "5h usage 100%", until: Date.parse("2026-11-25T05:27:00.000Z") } });
+      expect(await child.availability("subagent")).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: false, reason: "5h usage 100%" }]);
+      const window = clock;
+      clock = Date.parse("2026-11-25T05:27:00.000Z");
+      expect(await child.availability("subagent")).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: true }]);
+      clock = window;
 
       answering = false;
       clock += 61_000;
@@ -379,6 +428,29 @@ describe("Antigravity usage from its provider extension", () => {
       });
       expect((await queue.availability("subagent")).models).toEqual([{ model: "antigravity-acp/gemini-4-neon", available: true }]);
       expect(requests).toBe(before + 1);
+
+      const usable = async () => (await queue.availability("subagent")).models[0]!.available;
+      const limited = clock;
+      queue.source().record("subagent", "antigravity-acp/gemini-4-neon", '429 {"error":{"type":"rate_limit_error","message":"Rate limit reached; please try again in 5s"}}');
+      expect(await usable()).toBe(false);
+      clock = limited + 4_999;
+      expect(await usable()).toBe(false);
+      clock = limited + 5_000;
+      expect(await usable()).toBe(true);
+
+      queue.source().record("subagent", "antigravity-acp/gemini-4-neon", '429 Too Many Requests; retry-after: 0');
+      expect(await usable()).toBe(true);
+      queue.source().record("subagent", "antigravity-acp/gemini-4-neon", `429 {"error":{"type":"usage_limit_reached","resets_at":${(clock - 1_000) / 1_000}}}`);
+      expect(await usable()).toBe(true);
+
+      const resetsAt = clock + 2 * 3_600_000;
+      queue.source().record("subagent", "antigravity-acp/gemini-4-neon", `429 {"error":{"type":"usage_limit_reached","message":"The usage limit has been reached","resets_at":${resetsAt / 1_000}}}`);
+      queue.source().record("subagent", "antigravity-acp/gemini-4-neon", "429 Too Many Requests; retry-after: 5");
+      clock = resetsAt - 1;
+      expect(await usable()).toBe(false);
+      clock = resetsAt;
+      expect(await usable()).toBe(true);
+      await queue.publishProjection();
     } finally {
       service.dispose();
       delete (globalThis as { antigravityQuotaRequest?: unknown }).antigravityQuotaRequest;
