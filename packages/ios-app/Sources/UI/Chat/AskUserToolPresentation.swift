@@ -302,17 +302,6 @@ struct AskUserCompletedFormView: View {
         let answer = answerByQuestionID[question.id]
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                if let context = question.context, !context.isEmpty {
-                    TronMarkdownView(
-                        text: context,
-                        streaming: false,
-                        textStyle: ChatSelectableTextStyle(
-                            size: TronTypography.sizeBodySM,
-                            color: .tronTextSecondary
-                        ),
-                        selectableText: true
-                    )
-                }
                 TronMarkdownView(
                     text: question.question,
                     streaming: false,
@@ -323,6 +312,17 @@ struct AskUserCompletedFormView: View {
                     ),
                     selectableText: true
                 )
+                if let context = question.context, !context.isEmpty {
+                    TronMarkdownView(
+                        text: context,
+                        streaming: false,
+                        textStyle: ChatSelectableTextStyle(
+                            size: TronTypography.sizeBody3,
+                            color: .tronTextSecondary
+                        ),
+                        selectableText: true
+                    )
+                }
                 VStack(spacing: 10) {
                     ForEach(question.options) { option in
                         readOnlyOption(option, question: question, selected: answer?.optionIds.contains(option.id) == true)
@@ -356,7 +356,7 @@ struct AskUserCompletedFormView: View {
                     .foregroundStyle(Color.tronTextPrimary)
                 if let description = option.description, !description.isEmpty {
                     Text(description)
-                        .font(TronTypography.bodySM)
+                        .font(TronTypography.sans(size: TronTypography.sizeBody3))
                         .foregroundStyle(Color.tronTextSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
