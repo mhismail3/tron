@@ -5,7 +5,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { waitFor } from "../../test-support/wait-for.js";
 
 const gatewayRoot = fileURLToPath(new URL("../..", import.meta.url));
@@ -39,9 +39,14 @@ async function readLog(tronHome: string): Promise<LogRecord[]> {
 
 type ExitHang = false | "exit-listener" | "threadpool-worker";
 
-async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: "gateway.restart" | "gateway.stop"; legacyHome?: boolean }) {
+async function newRoot(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), "tron-exit-after-shutdown-"));
   roots.push(root);
+  return root;
+}
+
+async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: "gateway.restart" | "gateway.stop"; legacyHome?: boolean; root?: string }) {
+  const root = options.root ?? await newRoot();
   const tronHome = join(root, "tron");
   const payloadRoot = join(root, "payload");
   for (const directory of ["home", "tmp", "agent", join("payload", "app", "dist")]) {
@@ -125,25 +130,22 @@ async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: 
   }
 }
 
-afterEach(async () => {
-  for (const child of children.splice(0)) {
-    if (child.exitCode !== null || child.signalCode !== null) continue;
+afterAll(async () => {
+  await Promise.all(children.filter((child) => child.exitCode === null && child.signalCode === null).map(async (child) => {
     const exited = once(child, "exit");
     child.kill("SIGKILL");
     await exited;
-  }
-});
-
-afterAll(async () => {
+  }));
   await mkdir(dirname(reportPath), { recursive: true });
   await writeFile(reportPath, `${JSON.stringify({ issues: [729, 816, 1120], runs: report }, null, 2)}\n`);
   await Promise.all(roots.map((root) => rm(root, { recursive: true, force: true })));
 });
 
-describe("Gateway exit after a supervised restart", () => {
+describe.concurrent("Gateway exit after a supervised restart", () => {
   it("refuses a legacy home before creating new canonical state", async () => {
-    await expect(restartSupervisedGateway({ hangExit: false, legacyHome: true })).rejects.toThrow(/home-layout migrate/);
-    const tronHome = join(roots.at(-1)!, "tron");
+    const root = await newRoot();
+    await expect(restartSupervisedGateway({ hangExit: false, legacyHome: true, root })).rejects.toThrow(/home-layout migrate/);
+    const tronHome = join(root, "tron");
     expect(await readFile(join(tronHome, "gateway", "only-copy"), "utf8")).toBe("legacy state");
     await expect(readFile(join(tronHome, "state", "gateway.json"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(readFile(join(tronHome, "state", "layout.json"))).rejects.toMatchObject({ code: "ENOENT" });
