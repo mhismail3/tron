@@ -329,7 +329,7 @@ enum MarkdownPresentation: Sendable {
                     if value.isEmpty || codeFence(value) != nil || heading(value) != nil
                         || value.hasPrefix(">") || listItemComponents(next) != nil
                         || isRule(value) || (rendersImages && value.wholeMatch(of: /^!\[([^\]\n]*)\]\(([^)\s]+)\)$/) != nil)
-                        || (next.contains("|") && index + 1 < lines.count && isTableSeparator(lines[index + 1].text)
+                        || (next.contains("|") && !next.hasPrefix("    ") && !next.hasPrefix("\t") && index + 1 < lines.count && isTableSeparator(lines[index + 1].text)
                             && cells(next).count == cells(lines[index + 1].text).count) {
                         break
                     }
