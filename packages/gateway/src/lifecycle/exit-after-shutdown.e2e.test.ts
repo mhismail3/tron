@@ -197,13 +197,13 @@ describe.concurrent("Gateway exit after a supervised restart", () => {
     expect(result.records.some(record => record.event === "gateway.stopped" && record.pid === result.pid && record.code === "0")).toBe(true);
   });
 
-  it("releases the runtime lock before the forced exit when a runtime disposal never settles", async () => {
+  it("completes shutdown before the forced exit when a runtime disposal never settles", async () => {
     const result = await restartSupervisedGateway({ hangExit: false, method: "SIGTERM", wedgedSession: true });
     report.push({ case: "wedged runtime disposal", code: result.code, signal: result.signal, exitMs: result.exitMs });
     const steps = result.records.filter(record => record.event === "gateway.shutdown-step").map(record => record.step);
     expect(result.records.some(record => record.event === "runtime.dispose-timeout")).toBe(true);
-    expect({ code: result.code, signal: result.signal, lockReleased: steps.includes("runtime-lock-release") })
-      .toEqual({ code: 75, signal: null, lockReleased: true });
+    expect({ code: result.code, signal: result.signal, steps: steps.slice(steps.indexOf("sessions-dispose")) })
+      .toEqual({ code: 75, signal: null, steps: ["sessions-dispose", "modules-stop", "model-runtime-settle", "command-receipts-dispose", "runtime-lock-release"] });
   });
 
   it("exits normally after an intentional stop", async () => {
