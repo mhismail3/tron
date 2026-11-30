@@ -1,6 +1,8 @@
 import SwiftUI
 import UIKit
 
+@MainActor protocol TronSheetDragExempt: UIView {}
+
 enum TronSheetTarget: Equatable {
     case fit(CGFloat)
     case large
@@ -171,6 +173,10 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         #if HOSTED_TEST
         HostedPresentationProbe.sheetDrag = { controller, state, translation, velocity in
             TronSheetStage.stage(of: controller)?.drag(state, translation: translation, velocity: velocity)
+        }
+        HostedPresentationProbe.sheetDragBegins = { controller, point in
+            guard let stage = TronSheetStage.stage(of: controller) else { return false }
+            return stage.beginsDrag(at: stage.card.convert(point, from: nil))
         }
         #endif
     }
@@ -466,7 +472,17 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         guard gesture === pan else { return true }
         let velocity = pan.velocity(in: containerView)
-        return phase == .shown && isFront && abs(velocity.y) > abs(velocity.x)
+        return abs(velocity.y) > abs(velocity.x) && beginsDrag(at: pan.location(in: card))
+    }
+
+    private func beginsDrag(at point: CGPoint) -> Bool {
+        guard phase == .shown, isFront else { return false }
+        var view = card.hitTest(point, with: nil)
+        while let current = view, current !== card {
+            if current is TronSheetDragExempt { return false }
+            view = current.superview
+        }
+        return true
     }
 
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
