@@ -9,15 +9,13 @@ import { splitModelRef } from "../kernel/settings/tool-contract.js";
 import type { ProviderUsageOwner } from "./provider-usage.js";
 import { isVirtualModel } from "./virtual-model.js";
 import {
-  exhaustedText, isUsageLimitError, isUsageLimitReason, usageLimitReason,
+  exhaustedText, isUsageLimitError, isUsageLimitReason, usageLimitReason, usageLimitSkip,
   type ModelQueueRole, type ModelQueueSource, type QueueModelState,
 } from "./model-queue-extension.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 import { ModelUsageLedger, ModelUsageLedgerError, type ModelUsageCaller, type ModelUsageIdentity } from "./model-usage-ledger.js";
 
 const MODEL_QUEUE_SKIP_PERCENT = 95;
-const RECORD_MS = 15 * 60_000;
-const PROJECTED_USAGE_MS = 10 * 60_000;
 const PROJECTION_BYTES = 64 * 1024;
 
 export function modelQueueProjectionPath(tronHome: string): string { return tronHomePath(tronHome, "state/model-queue.json"); }
@@ -83,23 +81,27 @@ export class ModelQueueOwner {
   queue(role: ModelQueueRole): Promise<readonly string[]> { return this.options.queue(role); }
 
   async availability(role: ModelQueueRole, signal?: AbortSignal, selected?: readonly string[]): Promise<QueueAvailability> {
+    const models = await this.states(role, signal, selected);
+    return { role, models: models.map(({ until: _until, ...entry }) => entry) };
+  }
+
+  private async states(role: ModelQueueRole, signal?: AbortSignal, selected?: readonly string[]): Promise<Array<QueueModelState & { until?: number }>> {
     const queue = selected ?? await this.options.queue(role);
-    const usage = new Map<string, Promise<string | undefined>>();
+    const usage = new Map<string, Promise<{ reason: string; until?: number } | undefined>>();
+    const at = this.now();
     const usageSkip = (provider: string) => {
-      if (!usage.has(provider)) usage.set(provider, this.usageSkip(provider, signal));
+      if (!usage.has(provider)) usage.set(provider, this.usageSkip(provider, at, signal));
       return usage.get(provider)!;
     };
-    const at = this.now();
-    const models = await Promise.all(queue.map(async (model): Promise<QueueModelState> => {
+    return Promise.all(queue.map(async (model) => {
       const ref = splitModelRef(model);
       const registered = ref ? this.options.runtime.getModel(ref.provider, ref.id) : undefined;
-      const reason = !ref || !registered ? "not registered"
-        : isVirtualModel(registered) ? "virtual model"
-          : !await this.hasAuth(ref.provider) ? "no credentials"
+      const skip = !ref || !registered ? { reason: "not registered" }
+        : isVirtualModel(registered) ? { reason: "virtual model" }
+          : !await this.hasAuth(ref.provider) ? { reason: "no credentials" }
             : this.recordFor(model, at) ?? await usageSkip(ref.provider);
-      return reason ? { model, available: false, reason } : { model, available: true };
+      return skip ? { model, available: false, ...skip } : { model, available: true };
     }));
-    return { role, models };
   }
 
   async select(role: ModelQueueRole, signal?: AbortSignal): Promise<{ model: Model<Api>; availability: QueueAvailability }> {
@@ -110,9 +112,11 @@ export class ModelQueueOwner {
     return { model: this.options.runtime.getModel(ref.provider, ref.id)!, availability };
   }
 
-  recordUsageLimit(role: ModelQueueRole, model: string, reason: string): void {
-    this.records.set(model, { reason, until: this.now() + RECORD_MS });
-    this.options.log?.({ event: "model-queue.skip", role, model, reason });
+  recordUsageLimit(role: ModelQueueRole, model: string, error: string): void {
+    const skip = usageLimitSkip(error, this.now());
+    if (!skip || (this.records.get(model)?.until ?? 0) >= skip.until) return;
+    this.records.set(model, skip);
+    this.options.log?.({ event: "model-queue.skip", role, model, reason: skip.reason });
     void this.publishProjection().catch(() => {});
   }
 
@@ -141,9 +145,8 @@ export class ModelQueueOwner {
       }
       await this.withUsageLedger(() => this.usageLedger.record(identity, message.stopReason, message.usage), true);
       if (message.stopReason === "error" && isUsageLimitError(message.errorMessage)) {
-        const reason = usageLimitReason(message.errorMessage!);
-        this.recordUsageLimit(role, entry.model, reason);
-        Object.assign(entry, { available: false, reason });
+        this.recordUsageLimit(role, entry.model, message.errorMessage!);
+        Object.assign(entry, { available: false, reason: usageLimitReason(message.errorMessage!) });
         continue;
       }
       return { message, model };
@@ -154,7 +157,7 @@ export class ModelQueueOwner {
   source(selection?: (role: ModelQueueRole) => readonly string[] | undefined): ModelQueueSource {
     return {
       availability: async role => (await this.availability(role, undefined, selection?.(role))).models,
-      record: (role, model, reason) => this.recordUsageLimit(role, model, reason),
+      record: (role, model, error) => this.recordUsageLimit(role, model, error),
     };
   }
 
@@ -163,19 +166,16 @@ export class ModelQueueOwner {
     if (!base) return;
     const path = task ? modelQueueSessionProjectionPath(base, task.sessionId) : base;
     const run = this.publishing.then(async () => {
-      const availability = await this.availability("subagent", undefined, task?.queue);
-      const at = this.now();
-      const unavailable: Record<string, { reason: string; until: number }> = {};
-      for (const entry of availability.models) if (!entry.available) {
-        const record = this.records.get(entry.model);
-        unavailable[entry.model] = record && record.until > at ? record
-          : { reason: entry.reason ?? "unavailable", until: at + PROJECTED_USAGE_MS };
+      const models = await this.states("subagent", undefined, task?.queue);
+      const unavailable: Record<string, { reason: string; until?: number }> = {};
+      for (const entry of models) if (!entry.available) {
+        unavailable[entry.model] = { reason: entry.reason ?? "unavailable", ...(entry.until === undefined ? {} : { until: entry.until }) };
       }
-      const document = JSON.stringify({ version: 1, queues: { subagent: availability.models.map(entry => entry.model) }, unavailable });
+      const document = JSON.stringify({ version: 1, queues: { subagent: models.map(entry => entry.model) }, unavailable });
       if (Buffer.byteLength(document) > PROJECTION_BYTES) throw new GatewayError("conflict", "Model queue projection exceeds its byte limit");
       await writeProjectionFile(path, document);
       this.options.log?.({ event: "model-queue.projection", role: "subagent", scope: task ? "task-launch" : "global",
-        ...(task ? { sessionId: task.sessionId } : {}), status: "published", models: availability.models.map(entry => entry.model) });
+        ...(task ? { sessionId: task.sessionId } : {}), status: "published", models: models.map(entry => entry.model) });
     });
     this.publishing = run.catch(() => {});
     try { await run; }
@@ -226,18 +226,25 @@ export class ModelQueueOwner {
     try { return await this.options.runtime.checkAuth(provider) !== undefined; } catch { return false; }
   }
 
-  private recordFor(model: string, at: number): string | undefined {
+  private recordFor(model: string, at: number): { reason: string; until: number } | undefined {
     const record = this.records.get(model);
     if (record && record.until <= at) this.records.delete(model);
-    return record && record.until > at ? record.reason : undefined;
+    return record && record.until > at ? record : undefined;
   }
 
-  private async usageSkip(provider: string, signal?: AbortSignal): Promise<string | undefined> {
+  private async usageSkip(provider: string, at: number, signal?: AbortSignal): Promise<{ reason: string; until?: number } | undefined> {
     try {
       const snapshot = (await this.options.usage.read(this.options.runtime, provider, signal)).providers[0];
       if (!snapshot || snapshot.status !== "available" || snapshot.stale) return undefined;
-      const full = snapshot.windows.find(window => window.usedPercent !== null && window.usedPercent >= MODEL_QUEUE_SKIP_PERCENT);
-      return full ? `${full.label} usage ${Math.round(full.usedPercent!)}%` : undefined;
+      for (const window of snapshot.windows) {
+        if (window.usedPercent === null) continue;
+        const reset = window.resetsAt === null ? NaN : Date.parse(window.resetsAt);
+        const known = reset > at;
+        if (window.usedPercent >= (known ? 100 : MODEL_QUEUE_SKIP_PERCENT)) {
+          return { reason: `${window.label} usage ${Math.round(window.usedPercent)}%`, ...(known ? { until: reset } : {}) };
+        }
+      }
+      return undefined;
     } catch {
       return undefined;
     }

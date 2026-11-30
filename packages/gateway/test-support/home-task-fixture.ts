@@ -1,10 +1,10 @@
 import { createTestRegistry, homeOwnerOf } from "./gateway-registry.js";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
-import { vi } from "vitest";
+import { afterAll, vi } from "vitest";
 import { TrustService } from "../src/kernel/resources/trust-service.js";
 import { NotificationService } from "../src/notifications/notification-service.js";
 import { NotificationGrantStore } from "../src/notifications/grant-store.js";
@@ -21,7 +21,9 @@ import type { ProviderUsageOwner } from "../src/providers/provider-usage.js";
 import { HOOK_HANG_BOUND_MS, waitFor } from "./wait-for.js";
 
 const SCRATCH = tmpdir();
-const fixtures: Array<{ registry: RuntimeRegistry; root: string; gateway: ModelRuntime }> = [];
+const fixtures: Array<{ registry: RuntimeRegistry; root: string; gateway: ModelRuntime; managed: boolean }> = [];
+const managedRoots: string[] = [];
+afterAll(async () => { for (const root of managedRoots.splice(0)) await rm(root, { recursive: true, force: true }); });
 export async function disposeFixtures(): Promise<void> {
   const failures: unknown[] = [];
   try {
@@ -31,7 +33,10 @@ export async function disposeFixtures(): Promise<void> {
         await fixture.registry.administrativeWorkRegistry.waitUntilSettled();
         await fixture.gateway.settleCredentialWrites();
         const outlived = await awaitRunnersExited(fixture.root).then(() => undefined, (error: unknown) => error);
-        await rm(fixture.root, { recursive: true, force: true });
+        if (fixture.managed && !outlived) {
+          await keepManagedCaches(fixture.root);
+          managedRoots.push(fixture.root);
+        } else await rm(fixture.root, { recursive: true, force: true });
         if (outlived) throw outlived;
       } catch (error) { failures.push(error); }
     }
@@ -39,6 +44,19 @@ export async function disposeFixtures(): Promise<void> {
     vi.unstubAllEnvs();
   }
   if (failures.length) throw failures[0];
+}
+
+async function keepManagedCaches(root: string): Promise<void> {
+  const kept = ["pi-subagents", "pi-subagents-transform-cache"].map(name => join(root, "tron", "cache", name));
+  const prune = async (directory: string): Promise<void> => {
+    for (const name of await readdir(directory)) {
+      const path = join(directory, name);
+      if (kept.includes(path)) continue;
+      if (kept.some(keep => keep.startsWith(path + sep))) await prune(path);
+      else await rm(path, { recursive: true, force: true });
+    }
+  };
+  await prune(root);
 }
 
 async function awaitRunnersExited(root: string): Promise<void> {
@@ -80,7 +98,7 @@ export interface FixtureOptions {
 
 export async function fixture(unmanagedProvider = false, codemode = false, contextWindow?: number, managed = false, models?: Record<string, unknown>, options: FixtureOptions = {}) {
   const knowledge = options.knowledge ?? (() => undefined);
-  const root = await mkdtemp(join(SCRATCH, "tron-task-dispatch-"));
+  const root = (managed ? managedRoots.pop() : undefined) ?? await mkdtemp(join(SCRATCH, "tron-task-dispatch-"));
   const agentDir = join(root, "agent");
   const cwd = join(root, "project");
   const tronHome = join(root, "tron");
@@ -172,7 +190,7 @@ export async function fixture(unmanagedProvider = false, codemode = false, conte
     home: () => homeOwnerOf(registry), knowledge,
     ...(options.settingsNow ? { now: options.settingsNow } : {}) });
   await settings.settingsChanges.start();
-  const owned = { registry, root, gateway };
+  const owned = { registry, root, gateway, managed };
   fixtures.push(owned);
   await bringUpToReadiness(registry);
   await homeOwnerOf(registry).recoverTasks();

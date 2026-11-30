@@ -12,6 +12,6 @@
     "gateway/core"
   ],
   "verify": [
-    "scripts/tron test gateway src/e2e/kernel/settings/settings-change.preparation.test.ts"
+    "scripts/tron test gateway src/e2e/admin/settings-change.integration.test.ts"
   ]
 }

@@ -107,9 +107,6 @@
     "src/e2e/notifications/notifications-queue.lock.integration.test.ts": {
       "timeout-literal": 6
     },
-    "src/e2e/protocol/client-event-schemas.lock.integration.test.ts": {
-      "timeout-literal": 1
-    },
     "src/e2e/security/mac-terminal.e2e.test.ts": {
       "sleep": 2,
       "timeout-literal": 6

@@ -171,7 +171,7 @@ leaves every branch merged, deleted, or under 30 days old. Other stores keep the
 ## Verify
 
 `scripts/tron test tooling tools/ownership/tests/test-ownership.py tools/ownership/tests/test-layout.py
-tools/ownership/tests/test-tidy.py tools/ownership/tests/test-tidy-scope.py`
+tools/ownership/tests/test-tidy.py`
 runs the CLIs against disposable Git repositories: ownership (valid layouts, coverage and
 schema violations, placement, Git-only discovery), one case per layout rule and the
 shrink-only lists, and tidy's report, `--here`, prune safety and

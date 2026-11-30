@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "package": "agent-browser",
-  "version": "0.42.0",
+  "version": "0.45.0",
   "artifact": {
-    "path": "third_party/agent-browser/agent-browser-0.42.0-tron.1.tgz",
-    "integrity": "sha512-AgIhg3AfLs5ww2egUkx4GPfwljqhKi9MmMr4TLjUrfrrr4fEJ9Y7xuEUAf37+aHqx7quPE8NIGkQBTKYHLGiNw=="
+    "path": "third_party/agent-browser/agent-browser-0.45.0-tron.1.tgz",
+    "integrity": "sha512-YRcX/YXvyiDaB9JRgFRGI7U7A0xsbO9nJdIqTgxt+bS8IKosBwf+IjOZvVUOGkczM7/JLZgC711GawlUh36z1g=="
   },
   "patch": {
     "path": "third_party/agent-browser/tron.patch",
-    "sha256": "1b0e163c69de36da6650c9e15d13f987b859b969be6a58ee2f110d42672b35ac"
+    "sha256": "024fca6f531c0f3f612c922d64f64012c177ca54b5dac7ffa752b89c685f269a"
   },
   "license": {
     "path": "third_party/agent-browser/LICENSE",
@@ -16,9 +16,9 @@
   },
   "upstream": {
     "repository": "https://github.com/vercel-labs/agent-browser.git",
-    "tag": "v0.42.0",
-    "tagCommit": "e7519957b9067c541825afa21a792fbe1f483047",
-    "registryIntegrity": "sha512-4njBSXKDH75hu+xSOJE4msKFQPIrwcyREFgr/tfDWQ4+vWiibNvEbxA5cH3cbAFG3vJa9vhGCPV2fLp5Py6NzA=="
+    "tag": "v0.45.0",
+    "tagCommit": "f0a98351ec920bd826b22c98dacf8414f04b9832",
+    "registryIntegrity": "sha512-lzdtbRwTthLy/2FyxYBWpiI7rg6CGojoVjym1UP59hWwdTYDGSO13XwzQiEvYaInvDstHmNC5UBW7rXp6vMXMA=="
   },
   "targets": [
     "aarch64-apple-darwin",
