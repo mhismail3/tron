@@ -161,7 +161,7 @@ describe("packaged agent-browser receipts", () => {
       }
       const auth=await readFile((await step("guidance-auth",["skills","get","core","--ref","authentication"])).details.fullOutputPath,"utf8");
       expect(auth).toContain("owned-launch prepare");
-      expect(auth).not.toMatch(/remote-debugging-port|--auto-connect state save/);
+      expect(auth).not.toMatch(/remote-debugging-port|--auto-connect state save|state load|--state\b/);
       const slack=await step("guidance-slack",["skills","get","slack"]);
       expect(slack).toMatchObject({isError:false});
       expect(JSON.stringify(slack)).toContain("Slack");
