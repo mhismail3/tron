@@ -26,6 +26,8 @@ type AutomationRecoveryStep = (
 
 export class AutomationService {
   readonly homeTrigger: AutomationHomeTrigger | undefined;
+  private deferred = false;
+  private draining = false;
 
   constructor(
     readonly store: AutomationStore,
@@ -38,6 +40,22 @@ export class AutomationService {
   }
 
   async initialize(): Promise<void> {
+    this.deferred = false;
+    try {
+      await this.recover();
+    } catch (error) {
+      this.deferred = !this.draining && error instanceof GatewayError && error.retryable && error.diagnosticReason === "catalog_not_ready";
+      throw error;
+    }
+  }
+
+  async resumeDeferredRecovery(): Promise<boolean> {
+    if (!this.deferred) return false;
+    await this.initialize();
+    return true;
+  }
+
+  private async recover(): Promise<void> {
     let startedAt = performance.now();
     await this.store.initialize();
     await this.homeTrigger?.initialize();
@@ -48,10 +66,14 @@ export class AutomationService {
     startedAt = performance.now();
     await this.scheduler.recover();
     this.onRecoveryStep("scheduler-recover", performance.now() - startedAt);
-    this.scheduler.start();
+    if (!this.draining) this.scheduler.start();
   }
 
-  beginDrain(): void { this.scheduler.beginDrain(); }
+  beginDrain(): void {
+    this.draining = true;
+    this.deferred = false;
+    this.scheduler.beginDrain();
+  }
   async requestShutdownCancellation(): Promise<void> { await this.scheduler.cancelActiveForShutdown(); }
   async dispose(): Promise<void> { await this.scheduler.dispose(); }
 
