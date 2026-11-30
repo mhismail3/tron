@@ -168,6 +168,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await expect(partial.registry.sessionFile(unreached)).rejects.toMatchObject(notReady);
     await expect(partial.registry.ownedOperationRecoveryEvidence(unreached, randomUUID())).rejects.toMatchObject(notReady);
     await expect(partial.registry.readTaskWorkerTranscript(unreached)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.readTaskWorkerTranscript(ids[0]!, unreached), "an unreached subagent is unproven, not absent").rejects.toMatchObject(notReady);
     await expect(partial.registry.sessionPresent(unreached), "Home designation never concludes absence from a partial cut").resolves.toBe(true);
   });
 
@@ -724,6 +725,47 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     );
     await expect(service.initialize()).resolves.toBeUndefined();
     expect(blocked).toEqual([]);
+  });
+
+  it("resumes automation recovery deferred by a partial cut once the catalog reconciles", async () => {
+    const root = await temporaryRoot("tron-automation-deferred-");
+    const agentDir = join(root, "agent");
+    const catalog = join(agentDir, "sessions");
+    await Promise.all([mkdir(join(catalog, "first"), { recursive: true }), mkdir(join(catalog, "second"), { recursive: true })]);
+    for (const directory of ["first", "second"]) SessionManager.create(root, join(catalog, directory)).appendMessage(fauxAssistantMessage("deferred automation fixture"));
+    let service: AutomationService | undefined;
+    const resumed: Promise<unknown>[] = [];
+    const registry = await createTestRegistry({
+      agentDir,
+      tronHome: join(root, "tron"),
+      idleRuntimeMs: 60_000,
+      trust: new TrustService(agentDir),
+      broadcast: () => {},
+      sessionSummaryChanged: () => {},
+      sessionListChanged: () => {},
+      catalogDiscoveryLimits: { maximumEntries: 3 },
+      catalogReconciled: () => { if (service) resumed.push(service.resumeDeferredRecovery()); },
+    });
+    registries.push(registry);
+    await registry.initialize();
+    await catalogOwner(registry).whenReconciled();
+    const target = randomUUID();
+    const blocked: Array<[string, string]> = [];
+    let started = 0;
+    const store = {
+      initialize: async () => {},
+      snapshot: () => [{ id: "automation-deferred", activation: "active", target: { kind: "existingSession", sessionId: target } }],
+      blockTarget: async (sessionId: string, reason: string) => { blocked.push([sessionId, reason]); },
+    };
+    service = new AutomationService(store as never, { recover: async () => {}, start: () => { started += 1; } } as never, registry);
+    await expect(service.initialize()).rejects.toMatchObject({ code: "busy", diagnosticReason: "catalog_not_ready" });
+    expect(started).toBe(0);
+    await rm(join(catalog, "second"), { recursive: true, force: true });
+    await catalogOwner(registry).reconcile();
+    await Promise.all(resumed);
+    expect(catalogOwner(registry).hasReconciledCut()).toBe(true);
+    expect(blocked, "the retried reconciliation proves the target absent").toEqual([[target, "target-session-unavailable"]]);
+    expect(started).toBe(1);
   });
 
   it("keeps the published rows through an incomplete pass and authorizes nothing destructive", async () => {

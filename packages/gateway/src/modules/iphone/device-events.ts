@@ -96,7 +96,13 @@ export class DeviceEventInbox implements InputTriggerInbox {
   private async dropDelivered(current: string | undefined): Promise<void> {
     const releaseAbsent = current !== undefined;
     for (const sessionId of new Set(this.handedOut.values())) {
-      const path = await this.sessionFile(sessionId);
+      let path: string | undefined;
+      try {
+        path = await this.sessionFile(sessionId);
+      } catch (error) {
+        if (error instanceof GatewayError && error.diagnosticReason === "catalog_not_ready") continue;
+        throw error;
+      }
       if (!path) continue;
       const delivered = new Set<string>();
       try {

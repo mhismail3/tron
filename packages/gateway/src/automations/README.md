@@ -154,7 +154,8 @@ uses those same identity codecs as the scheduler, executor and cold catalog.
 | `agent-admission-rejected` | run failure reason | A scheduled literal extension command is refused using its original action text. The runtime-registry refusal journey checks absent command effects, work, protection and marker; an explicit user command still executes. |
 | `automation.dispatch-failed` | warning | Dispatch, recovery or settlement failed (`automation-diagnostic.ts`): `referenceHash` (automation ID, or `scheduler` for a scan) and optional `operationHash` (run ID), 16 hex characters of SHA-256 |
 | `automation.recovery-step` | info | One part of recovery finished: `step` (`store`, `reconcile-targets`, `scheduler-recover`), `durationMs`; target count and slowest target kind in the message |
-| `automation.recovery-deferred` | warning | Initialization ran before the catalog's first cut, so targets are re-checked next start: `reason=catalog_not_ready` |
+| `automation.recovery-deferred` | warning | Initialization ran before the catalog could prove a target, so recovery waits: `reason=catalog_not_ready` |
+| `automation.recovery-resumed`; `automation.recovery-resume-failed` | info; warning | The next reconciled catalog cut reran deferred recovery and started the scheduler, or that rerun failed for a reason other than `catalog_not_ready` (which stays deferred) |
 
 ## Verify
 
