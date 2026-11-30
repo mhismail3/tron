@@ -1244,7 +1244,7 @@ def helpers_journey():
                 unsigned.run_helpers(['Bad"'], 'install', root / 'quoted.log')
                 check(False, 'a helper name that is not a plain word is refused', evidence)
             except Failure as error:
-                check('no bundled privileged helper named' in str(error) and not dialogs(),
+                check('no bundled privileged helper named Bad"' in str(error) and not dialogs(),
                       'a helper name with a quote never reaches a code requirement or dialog', evidence)
             shutil.rmtree(app / 'Contents/Library/Privileged/Bad".bundle')
             run(['/usr/bin/codesign', '-s', '-', '--force', app])

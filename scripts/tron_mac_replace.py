@@ -854,7 +854,8 @@ def helper_command(platform, words, log):
         if len(words) < 2:
             raise Failure('usage: scripts/tron mac helpers [update | install|uninstall|enable|disable NAME...]')
         if not platform.run_helpers(words[1:], words[0], log):
-            raise Failure(f'the administrator dialog was cancelled or the installer failed; log: {log}')
+            tail = log.read_text()[-600:] if log.exists() else ''
+            raise Failure(f'the administrator dialog was cancelled or the installer failed:\n{tail}')
     return platform.helper_states()
 
 

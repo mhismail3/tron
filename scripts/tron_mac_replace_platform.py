@@ -502,8 +502,9 @@ class MacPlatform:
         bundles = self.helper_bundles()
         if action not in HELPER_ACTIONS or not names:
             raise Failure(f'helper action must be one of {", ".join(HELPER_ACTIONS)} for at least one helper')
-        if not all(re.fullmatch(r'[A-Za-z][A-Za-z0-9]*', name) for name in names) or not set(names) <= set(bundles):
-            raise Failure(f'no bundled privileged helper named {", ".join(sorted(set(names) - set(bundles)))} in {self.installed}')
+        unknown = sorted(name for name in names if not re.fullmatch(r'[A-Za-z][A-Za-z0-9]*', name) or name not in bundles)
+        if unknown:
+            raise Failure(f'no bundled privileged helper named {", ".join(unknown)} in {self.installed}')
         steps = []
         for name in names:
             requirement = '=' + self.helper_requirement(name)
