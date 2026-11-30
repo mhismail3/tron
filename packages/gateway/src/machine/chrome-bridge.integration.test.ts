@@ -8,6 +8,7 @@ import { ChromeBridge } from "./chrome-bridge.js";
 import { CHROME_EXTENSION_ID, chromeExtensionFiles } from "./chrome-extension.js";
 import { ChromeOperator } from "./chrome-operator.js";
 import { ConsoleGate } from "./console-probe.js";
+import { LockedUse } from "./locked-use.js";
 import { createComputerModule } from "../display/computer-module.js";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -253,10 +254,10 @@ describe("Chrome extension and module", () => {
     const root = await mkdtemp("/tmp/tron-chrome-");
     cleanups.push(() => rm(root, { recursive: true, force: true }));
     const host = (tronHome: string) => ({ tronHome, log: { log: () => {} }, contract: () => { throw new Error("no contracts"); } }) as never;
-    const failed = createComputerModule(new ConsoleGate(async () => {}));
+    const failed = createComputerModule(new ConsoleGate(async () => {}, new LockedUse("/nonexistent/locked-use.sock")));
     await (await failed.start(host(join(root, "h".repeat(100))))).stop?.();
     expect(failed.tools).toEqual(["computer"]);
-    const started = createComputerModule(new ConsoleGate(async () => {}));
+    const started = createComputerModule(new ConsoleGate(async () => {}, new LockedUse("/nonexistent/locked-use.sock")));
     await (await started.start(host(join(root, "home")))).stop?.();
     expect(started.tools).toEqual(["computer", "chrome"]);
   });

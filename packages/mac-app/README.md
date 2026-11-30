@@ -7,7 +7,7 @@ under `Sources/` and `scripts/` has its own `<name>.module.json`
 
 It does not own sessions, agent state or the Gateway protocol. See
 [development](docs/development.md) (build, test, reinstall, release),
-[computer control](docs/computer-control.md), the [native host](Sources/NativeHost/README.md)
+[computer control](docs/computer-control.md), [Locked use](docs/locked-use.md), the [native host](Sources/NativeHost/README.md)
 and [payload staging and selection](scripts/README.md).
 
 ## Owners
@@ -19,6 +19,8 @@ and [payload staging and selection](scripts/README.md).
   restart and stop clients, one response-envelope decoder), `Paths/` (identities, paths).
 - `Sources/Support/Pairing/`: invitation URL and QR. `Sources/Resources/Library/`: the
   Login Item and LaunchAgent skeletons. `Sources/NativeHost/`: the permission host.
+- `locked-use/`: the Locked use broker, SecurityAgent plug-in and installer
+  ([Locked use](docs/locked-use.md)); built and installed separately, inert until installed.
 
 User-facing names are Tron or Tron Agent; `com.tron.server` stays the internal launchd label.
 The wrapper writes redacted JSONL to `<Tron home>/logs/mac.jsonl` through `TronLog` (a serial

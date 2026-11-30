@@ -3,6 +3,7 @@ import { Type } from "../kernel/pi/ai.js";
 import type { ExtensionFactory } from "../kernel/pi/coding-agent.js";
 import { CuaComputerClient } from "../machine/cua-client.js";
 import type { ConsoleGate } from "../machine/console-probe.js";
+import { lockedUseTurn } from "../machine/locked-use.js";
 import type { ChromeBridge } from "../machine/chrome-bridge.js";
 import { ChromeOperator, type ChromeConfirm } from "../machine/chrome-operator.js";
 import { nativeChangeConfirmer, type NativeChangeRequest } from "../kernel/host/native-change.js";
@@ -20,10 +21,13 @@ const CHROME_PARAMETERS = Type.Object({
 
 export function createTronComputerExtension(input: { sessionId: () => string; gate: ConsoleGate; chrome?: ChromeBridge | undefined; requestChange: NativeChangeRequest }): ExtensionFactory {
   return (pi) => {
-    const computer = new CuaComputerClient({ canonicalSessionID: input.sessionId(), runtimeLoadID: randomUUID() }, () => input.gate.admit(input.sessionId()));
-    pi.on("session_shutdown", async () => { await computer.close(); });
-    pi.on("before_agent_start", async () => { computer.invalidateObservation(); });
-    pi.on("agent_end", async () => { await computer.endTurn(); });
+    let turn = lockedUseTurn(input.sessionId(), randomUUID());
+    const computer = new CuaComputerClient({ canonicalSessionID: input.sessionId(), runtimeLoadID: randomUUID() },
+      (unlock) => input.gate.admit(input.sessionId(), unlock ? turn : undefined));
+    const finish = async () => { try { await computer.endTurn(); } finally { await input.gate.endTurn(turn); } };
+    pi.on("session_shutdown", async () => { try { await computer.close(); } finally { await input.gate.endTurn(turn); } });
+    pi.on("before_agent_start", async () => { computer.invalidateObservation(); turn = lockedUseTurn(input.sessionId(), randomUUID()); });
+    pi.on("agent_end", finish);
     pi.registerTool({
       name: "computer", label: "Mac computer",
       annotations: { openWorldHint: true },
@@ -39,7 +43,7 @@ export function createTronComputerExtension(input: { sessionId: () => string; ga
       parameters: Type.Object({ tool: Type.String({ minLength: 1, maxLength: 64 }), arguments: Type.Record(Type.String(), Type.Unknown()) }, { additionalProperties: false }),
       executionMode: "sequential",
       execute: async (_id, params, signal) => {
-        const result = await computer.invoke(params.tool, params.arguments, signal);
+        const result = await input.gate.busy(() => computer.invoke(params.tool, params.arguments, signal));
         if (signal?.aborted) { computer.invalidateObservation(); signal.throwIfAborted(); }
         const text = JSON.stringify(result.output);
         if (result.status === "refused") throw new Error(`Computer action refused: ${text.slice(0, 8192)}`);
@@ -55,7 +59,7 @@ export function createTronComputerExtension(input: { sessionId: () => string; ga
     });
     const bridge = input.chrome;
     if (!bridge) return;
-    const operator = new ChromeOperator(bridge, (tool, args, signal) => computer.invoke(tool, args, signal));
+    const operator = new ChromeOperator(bridge, (tool, args, signal) => input.gate.busy(() => computer.invoke(tool, args, signal)));
     pi.registerTool({
       name: "chrome", label: "Your Chrome",
       exposure: "deferred",
