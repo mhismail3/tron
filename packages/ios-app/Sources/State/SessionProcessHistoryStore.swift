@@ -2,16 +2,12 @@ import Foundation
 import Observation
 import TronMobileCore
 
-struct SessionProcessHistoryDetail: Codable, Hashable, Sendable {
-    let activity: PresentedProcessActivity
-}
-
 enum SessionProcessHistoryProjection {
     static func appending(
-        _ existing: [PresentedProcessActivity],
-        _ incoming: [PresentedProcessActivity],
+        _ existing: [SessionProcessActivity],
+        _ incoming: [SessionProcessActivity],
         limit: Int
-    ) -> [PresentedProcessActivity] {
+    ) -> [SessionProcessActivity] {
         guard limit > 0 else { return [] }
         var result = Array(existing.prefix(limit))
         var seen = Set(result.map(\.processId))
@@ -46,9 +42,9 @@ final class SessionProcessHistoryStore {
     private(set) var sessionID: String?
     private(set) var presentationGeneration: Int?
     private(set) var historyRevision: String?
-    private(set) var processes: [PresentedProcessActivity] = []
+    private(set) var processes: [SessionProcessActivity] = []
     private var retainedPageCount = 0
-    private(set) var detail: PresentedProcessActivity?
+    private(set) var detail: SessionProcessActivity?
     private(set) var detailGeneration: Int?
     private(set) var detailRouteID: String?
     private(set) var nextCursor: String?
@@ -116,7 +112,7 @@ final class SessionProcessHistoryStore {
                     let limit: Int
                     let kind = "subagent"
                 }
-                let (page, activities) = try GatewayResponseDecoding.decode(
+                let page = try GatewayResponseDecoding.decode(
                     try await client.requestValue(
                         "session.processHistory.list",
                         Params(sessionId: sessionID, cursor: cursor, limit: 50)
@@ -124,6 +120,7 @@ final class SessionProcessHistoryStore {
                     method: "session.processHistory.list",
                     SessionProcessHistoryPage.admitted
                 )
+                let activities = page.activities
                 guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
                     guard let self,
@@ -148,7 +145,7 @@ final class SessionProcessHistoryStore {
                         self.status = .conflict
                         return
                     }
-                    let bytes = (try? JSONEncoder.gateway.encode(activities).count) ?? .max
+                    let bytes = SessionProcessAdmissionPolicy.encodedBytes(activities)
                     guard self.retainedPageCount < Self.maximumRetainedPages,
                           self.seenProcessIDs.count <= Self.maximumRetainedItems,
                           self.retainedHistoryBytes <= Self.maximumRetainedBytes - bytes else {
@@ -231,9 +228,14 @@ final class SessionProcessHistoryStore {
             }
             do {
                 struct Params: Encodable { let sessionId, processId: String; let historyRevision: String? }
-                let response: SessionProcessHistoryDetail = try await client.request(
+                let value = try await client.requestValue(
                     "session.processHistory.get",
                     Params(sessionId: sessionID, processId: processID, historyRevision: revision)
+                )
+                let activity = try GatewayResponseDecoding.decode(
+                    value.objectValue?["activity"] ?? .null,
+                    method: "session.processHistory.get",
+                    SessionProcessActivity.decode
                 )
                 guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
@@ -242,10 +244,10 @@ final class SessionProcessHistoryStore {
                           self.sessionID == sessionID,
                           self.presentationGeneration == presentationGeneration,
                           self.historyRevision == revision,
-                          response.activity.processId == processID,
-                          response.activity.kind == .subagent,
-                          SessionProcessAdmissionPolicy.admits(response.activity) else { return }
-                    self.detail = response.activity
+                          activity.processId == processID,
+                          activity.kind == .subagent,
+                          SessionProcessAdmissionPolicy.admits(activity) else { return }
+                    self.detail = activity
                     self.detailGeneration = generation
                     self.detailRouteID = routeID
                 }

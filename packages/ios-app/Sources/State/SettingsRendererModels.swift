@@ -35,7 +35,7 @@ struct SettingsChangeResult: Decodable, Equatable, Sendable {
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         status = try container.decodeIfPresent(String.self, forKey: .status)
-        review = try container.decodeIfPresent(ChangeReview.self, forKey: .review)
+        review = try container.decodeIfPresent(JSONValue.self, forKey: .review).map { try $0.decodeWire(ChangeReview.decode) }
         if let review, !review.admitted {
             throw DecodingError.dataCorruptedError(forKey: .review, in: container, debugDescription: "Invalid change review")
         }

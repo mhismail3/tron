@@ -72,7 +72,7 @@ struct ChatLiveHapticLedger {
     static func isWorkerMessage(_ item: TranscriptItem) -> Bool {
         guard item.kind == .customMessage, item.semantic?.direction != .hiddenInternal else { return false }
         return item.customType == "tron.home-task-result.v1" || InboundContextMessagePresentation(
-            origin: item.semantic?.origin, customType: item.customType, details: item.details
+            origin: item.semantic?.origin, customType: item.customType, details: item.details.map(JSONValue.init)
         ).tone == .subagent
     }
 

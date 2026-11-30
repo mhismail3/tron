@@ -6,8 +6,8 @@ import UIKit
 
 struct ChatComposerView: View {
     let sessionFacts: ChatVisibleSessionFacts?
-    let processOverview: PresentedProcessOverview?
-    let processActivities: [PresentedProcessActivity]?
+    let processOverview: SessionProcessOverview?
+    let processActivities: [SessionProcessActivity]?
     let extensionRetainedContent: ExtensionRetainedContent
     let pendingAttachments: [PendingAttachment]
     let selectedResources: [ComposerResourceEntry]

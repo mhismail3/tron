@@ -51,10 +51,10 @@ enum ExtensionRetainedContentPolicy {
     }
 
     static func presentableStatuses(
-        _ statuses: [String: String]?
+        _ statuses: WireMap<String>?
     ) -> [(key: String, text: String)] {
-        (statuses ?? [:]).keys.sorted().compactMap { key in
-            let text = presentableStatusText(statuses?[key] ?? "")
+        (statuses?.entries ?? []).sorted { $0.0 < $1.0 }.compactMap { key, value in
+            let text = presentableStatusText(value)
             return text.isEmpty ? nil : (key, text)
         }
     }
@@ -69,8 +69,8 @@ enum ExtensionRetainedContentPolicy {
     static func content(
         widgets: [ExtensionWidget]?,
         surfaces: [ExtensionSurface]?,
-        statuses: [String: String]? = nil,
-        statusOwners: [String: ExtensionOwner]? = nil
+        statuses: WireMap<String>? = nil,
+        statusOwners: WireMap<ExtensionOwner>? = nil
     ) -> ExtensionRetainedContent {
         var entries: [ExtensionRetainedContent.Entry] = []
         for widget in widgets ?? [] {

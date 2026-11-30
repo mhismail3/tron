@@ -89,8 +89,8 @@ private final class SnapshotCacheFixtureDriver {
     }
 
     var runtimeHasTranscript: Bool {
-        guard let snapshot = model.selectedSnapshot, let data = try? JSONEncoder.gateway.encode(snapshot) else { return false }
-        return String(decoding: data, as: UTF8.self).contains(SnapshotCacheFixtureGateway.transcriptMarker)
+        guard let snapshot = model.selectedSnapshot else { return false }
+        return snapshot.encode().contains(SnapshotCacheFixtureGateway.transcriptMarker)
     }
 
     func start() async {
@@ -183,16 +183,15 @@ private final class SnapshotCacheFixtureDriver {
     private func phaseFrames() {
         var members: [String] = [], decoded: [String] = []
         for raw in ["idle", "running", "compacting", "retrying", "interrupted"] {
-            guard let sessionPhase = SessionPhase(rawValue: raw),
-                  let frame = try? JSONEncoder.gateway.encode(SnapshotCacheFixtureGateway.snapshot(phase: sessionPhase)) else { continue }
-            let text = String(decoding: frame, as: UTF8.self)
+            guard let sessionPhase = SessionPhase(rawValue: raw) else { continue }
+            let text = SnapshotCacheFixtureGateway.snapshot(phase: sessionPhase).encode()
             members += text.components(separatedBy: "\"phase\":").dropFirst().map { String($0.prefix(while: { $0 != "," && $0 != "}" })) }
-            decoded.append((try? JSONDecoder.gateway.decode(SessionSnapshot.self, from: frame).phase.rawValue) ?? "<refused>")
+            decoded.append((try? SessionSnapshot.decode(wParse(text)).phase.rawValue) ?? "<refused>")
         }
-        let idle = (try? JSONEncoder.gateway.encode(SnapshotCacheFixtureGateway.snapshot())).map { String(decoding: $0, as: UTF8.self) } ?? ""
-        let unknown = Data(idle.replacingOccurrences(of: "\"phase\":\"idle\"", with: "\"phase\":\"brandNew\"").utf8)
-        let object: [String: Any] = ["members": members, "decoded": decoded,
-            "unknownRefused": (try? JSONDecoder.gateway.decode(SessionSnapshot.self, from: unknown)) == nil && idle.contains("\"phase\":\"idle\"")]
+        let idle = SnapshotCacheFixtureGateway.snapshot().encode()
+        let unknown = idle.replacingOccurrences(of: "\"phase\":\"idle\"", with: "\"phase\":\"brandNew\"")
+        let unknownRefused = (try? SessionSnapshot.decode(wParse(unknown))) == nil && idle.contains("\"phase\":\"idle\"")
+        let object: [String: Any] = ["members": members, "decoded": decoded, "unknownRefused": unknownRefused]
         if let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) { report = String(decoding: data, as: UTF8.self) }
     }
 

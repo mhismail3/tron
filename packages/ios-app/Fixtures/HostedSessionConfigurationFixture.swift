@@ -24,15 +24,15 @@ struct HostedSessionConfigurationFixture: View {
         try! profiles.save(profile, token: "fixture-token")
         snapshot = SessionSnapshot(
             sessionId: "configuration-fixture", runtimeGeneration: "fixture-runtime", revision: 1, eventSequence: 1,
-            phase: .running, configurationBlocker: .running, name: "Configuration fixture", cwd: "/workspace",
+            phase: .running, acceptsQueuedPrompts: true, configurationBlocker: .nonNull(.running), name: "Configuration fixture", cwd: "/workspace",
             parentSessionId: nil, model: ModelRef(provider: "fixture", id: "model"),
             thinkingLevel: "off", availableThinkingLevels: ["off", "high"], contextUsage: HostedManageSessionReview.contextUsage,
             stats: SessionStats(userMessages: 0, assistantMessages: 0, toolCalls: 0, toolResults: 0, totalMessages: 0,
                 tokens: .init(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0), latestCacheHitRate: nil, cost: 0),
             queueRevision: 0, queuedItems: [], automaticCompactionEnabled: true, transcript: [], transcriptStart: 0,
-            transcriptTotal: 0, streaming: nil, leafEntryId: HostedLargeHistory.enabled ? HostedLargeHistory.leafID : nil, operation: nil, retry: nil, toolExecutions: [],
-            extensionPresentation: ExtensionPresentationState(version: 3, hostEpoch: "fixture-host", revision: 1,
-                capabilities: [], diagnostics: [], semanticState: .init(statuses: [:], working: .init(message: nil, visible: false),
+            transcriptTotal: 0, streaming: nil, leafEntryId: HostedLargeHistory.enabled ? HostedLargeHistory.leafID : nil, operation: nil, retry: nil, toolExecutions: [], liveActivityRevision: 0, extensionActivityAsOf: "2026-01-01T00:00:00.000Z",
+            extensionPresentation: ExtensionPresentationState(version: .v3, hostEpoch: "fixture-host", revision: 1,
+                capabilities: [], diagnostics: [], semanticState: .init(statuses: WireMap([]), statusOwners: WireMap([]), working: .init(visible: false, indicator: .init(kind: .default_, frames: [])),
                     hiddenThinkingLabel: nil, widgets: [], title: nil, toolsExpanded: false, editorRevision: 0, editorText: ""),
                 surfaces: [], pendingInteractions: []), diagnostics: [])
         socket = HostedSessionConfigurationSocket(snapshot: snapshot)
@@ -170,18 +170,18 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
             snapshot.name = params["name"]?.stringValue
             snapshot.revision += 1; snapshot.eventSequence += 1
             try enqueue(.object(["type": .string("event"), "topic": .string("session.snapshot"),
-                "sessionId": .string(snapshot.sessionId), "payload": try JSONValue.encode(snapshot)]))
+                "sessionId": .string(snapshot.sessionId), "payload": try JSONValue.wire(snapshot.encode())]))
             result = .object(["updated": .bool(true)])
         case "session.label":
             bookmarkLabel = params["label"]?.stringValue
             result = .object(["updated": .bool(true)])
         case "session.abort":
             snapshot.phase = .idle
-            snapshot.configurationBlocker = .settling
+            snapshot.configurationBlocker = .nonNull(.settling)
             snapshot.eventSequence += 1
             snapshot.revision += 1
             try enqueue(.object(["type": .string("event"), "topic": .string("session.snapshot"),
-                "sessionId": .string(snapshot.sessionId), "payload": try JSONValue.encode(snapshot)]))
+                "sessionId": .string(snapshot.sessionId), "payload": try JSONValue.wire(snapshot.encode())]))
             result = .object(["aborted": .bool(true)])
         case "settings.resolve" where HostedSettingsReviewSchema.scopeReview:
             result = Self.scopeReviewResolution()
@@ -197,7 +197,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
                 "value": .bool(true), "display": .string("On"), "layer": .string("global"),
                 "applied": .bool(false), "badges": .array([]),
                 "layers": .array([.object(["layer": .string("session")]), .object(["layer": .string("global")])]),
-            ]), HostedSettingsReviewSchema.key("model.ref[role=chat]", "model", try JSONValue.encode(snapshot.model), snapshot.model?.id == "alternative" ? "Alternative Model" : "Fixture Model", layer: "session"),
+            ]), HostedSettingsReviewSchema.key("model.ref[role=chat]", "model", try snapshot.model.map { try JSONValue.wire($0.encode()) } ?? .null, snapshot.model?.id == "alternative" ? "Alternative Model" : "Fixture Model", layer: "session"),
                 HostedSettingsReviewSchema.key("model.contextWindow", "model", .number(200_000), "200K tokens", qualifiers: ["model": "\(snapshot.model?.provider ?? "fixture")/\(snapshot.model?.id ?? "model")"]),
                 HostedSettingsReviewSchema.key("model.queue[role=background]", "workers", .array([.string("fixture/memory-a"), .string("fixture/memory-b")]), "2 models")
             ] + HostedSettingsReviewSchema.additionalKeys.filter {
@@ -225,7 +225,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
                       params["target"]?.objectValue?["sessionId"]?.stringValue == snapshot.sessionId,
                       params["commandId"]?.stringValue != nil,
                       params["fence"]?.objectValue?["runtimeGeneration"]?.stringValue == snapshot.runtimeGeneration,
-                      params["fence"]?.objectValue?["model"] == (try JSONValue.encode(snapshot.model)) else {
+                      params["fence"]?.objectValue?["model"] == (try snapshot.model.map { try JSONValue.wire($0.encode()) } ?? .null) else {
                     throw GatewayFailure(code: "invalid_request", message: "Model change lacked its session fence", retryable: false, details: nil)
                 }
                 let scenario = HostedLaunch.arguments.first { $0.hasPrefix("-model-ack-") } ?? "-model-ack-snapshot-first"
@@ -255,7 +255,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
                     let response: JSONValue = .object(["type": .string("response"), "id": .string(id), "ok": .bool(true),
                         "result": fixtureSettingsChangeResult(key: "model.ref[role=chat]", revision: receiptRevision)])
                     let projection: JSONValue = .object(["type": .string("event"), "topic": .string("session.snapshot"),
-                        "sessionId": .string(snapshot.sessionId), "payload": try JSONValue.encode(snapshot)])
+                        "sessionId": .string(snapshot.sessionId), "payload": try JSONValue.wire(snapshot.encode())])
                     try enqueue(scenario == "-model-ack-receipt-first" ? response : projection)
                     try await Task.sleep(for: .seconds(1))
                     try enqueue(scenario == "-model-ack-receipt-first" ? projection : response)
@@ -266,7 +266,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
                 guard params["target"]?.objectValue?["sessionId"]?.stringValue == snapshot.sessionId,
                       change?["key"]?.stringValue == "model.thinking[role=chat]", change?["layer"]?.stringValue == "session",
                       params["fence"]?.objectValue?["runtimeGeneration"]?.stringValue == snapshot.runtimeGeneration,
-                      params["fence"]?.objectValue?["model"] == (try JSONValue.encode(snapshot.model)) else {
+                      params["fence"]?.objectValue?["model"] == (try snapshot.model.map { try JSONValue.wire($0.encode()) } ?? .null) else {
                     throw GatewayFailure(code: "invalid_request", message: "Expected a fenced Chat reset", retryable: false, details: nil)
                 }
                 if params["dryRun"]?.boolValue == true {
@@ -277,7 +277,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
                     snapshot.eventSequence += 1
                     decisions.append("reset:chat:\(snapshot.sessionId)")
                     try enqueue(.object(["type": .string("event"), "topic": .string("session.snapshot"),
-                        "sessionId": .string(snapshot.sessionId), "payload": try JSONValue.encode(snapshot)]))
+                        "sessionId": .string(snapshot.sessionId), "payload": try JSONValue.wire(snapshot.encode())]))
                     result = fixtureSettingsChangeResult(key: "model.thinking[role=chat]", revision: snapshot.revision)
                 }
                 break
@@ -291,7 +291,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
         case "session.processHistory.list" where HostedLaunch.arguments.contains("-history-long"):
             try await Task.sleep(for: .milliseconds(750))
             result = .object(["historyRevision": .string("fixture-history"),
-                            "activities": try JSONValue.encode(HostedSubagentParityFixture.historyProcesses(sequence: 1, stage: 6, resumed: false)),
+                            "activities": .array(try HostedSubagentParityFixture.historyProcesses(sequence: 1, stage: 6, resumed: false).map { try JSONValue.wire($0.encode()) }),
                             "nextCursor": .null])
         case "session.history.list" where HostedLargeHistory.enabled:
             result = try HostedLargeHistory.page(params, runtime: snapshot.runtimeGeneration)
@@ -302,8 +302,8 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
                 nodes: [], older: nil, newer: nil, totalEntries: 0))
         case "session.history.list":
             result = try JSONValue.encode(SessionHistoryPage(runtimeGeneration: snapshot.runtimeGeneration,
-                nodes: [SessionTreeNode(id: "fixture-prompt", parentId: nil, timestamp: "2026-01-01T00:00:00Z",
-                    kind: "message", label: bookmarkLabel, preview: "Nested history prompt", role: .user,
+                nodes: [SessionTreeNode(id: "fixture-prompt", parentId: .null, timestamp: "2026-01-01T00:00:00Z",
+                    kind: .message, label: bookmarkLabel, preview: "Nested history prompt", role: .user,
                     depth: 0, childCount: 0, isCurrentPath: true)], older: nil, newer: nil, totalEntries: 1))
         case "mcp.list":
             let needsAuth = HostedLaunch.arguments.contains("-mcp-needs-auth")
@@ -327,7 +327,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
         if let gate = modelReceiptGate { modelReceiptGate = nil; gate.resume() } else { releasedModelReceipts += 1 }
     }
     func releaseSettlement() throws {
-        snapshot.configurationBlocker = .ready
+        snapshot.configurationBlocker = .null
         snapshot.eventSequence += 1
         try enqueue(.object(["type": .string("event"), "topic": .string("session.configuration"),
             "sessionId": .string(snapshot.sessionId), "payload": .object([
@@ -341,7 +341,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
         snapshot.eventSequence += 1
         snapshot.thinkingLevel = "off"
         try enqueue(.object(["type": .string("event"), "topic": .string("session.snapshot"),
-            "sessionId": .string(snapshot.sessionId), "payload": try JSONValue.encode(snapshot)]))
+            "sessionId": .string(snapshot.sessionId), "payload": try JSONValue.wire(snapshot.encode())]))
         try enqueue(.object(["type": .string("response"), "id": .string(pendingThinking.id), "ok": .bool(true),
             "result": fixtureSettingsChangeResult(key: "model.thinking[role=chat]", revision: pendingThinking.revision)]))
         return true
@@ -355,7 +355,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
                 totalMessages: 1 + 2 * step, tokens: .init(input: step * 1_000, output: step * 100, cacheRead: 0, cacheWrite: 0,
                 total: step * 1_100), latestCacheHitRate: nil, cost: 0)
             try? enqueue(.object(["type": .string("event"), "topic": .string("session.snapshot"),
-                "sessionId": .string(snapshot.sessionId), "payload": (try? JSONValue.encode(snapshot)) ?? .null]))
+                "sessionId": .string(snapshot.sessionId), "payload": (try? JSONValue.wire(snapshot.encode())) ?? .null]))
             try? await Task.sleep(for: .milliseconds(250))
         }
     }

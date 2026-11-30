@@ -224,7 +224,7 @@ struct ExtensionFormSheet: View {
                 )
 
                 VStack(spacing: 10) {
-                    ForEach(question.options) { option in
+                    ForEach(question.options, id: \.id) { option in
                         optionRow(option, question: question)
                     }
                     if question.allowOther { otherRow(question) }
@@ -471,8 +471,7 @@ struct ExtensionFormSheet: View {
         guard canSubmit, let form else { return }
         let answer = draft.answer(for: form)
         guard ExtensionInteractionResponsePolicy.formError(answer, descriptor: form) == nil,
-              let data = try? JSONEncoder.gateway.encode(answer),
-              let value = try? JSONDecoder.gateway.decode(JSONValue.self, from: data) else { return }
+              let value = try? JSONValue.wire(answer.encode()) else { return }
         respond(value: value, cancelled: false)
     }
 

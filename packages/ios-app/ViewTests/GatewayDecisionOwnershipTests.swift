@@ -5,34 +5,34 @@ import XCTest
 final class GatewayDecisionOwnershipTests: XCTestCase {
     private let observed = "2026-11-24T00:00:00.000Z"
 
-    private func activity(_ id: String, visibility: PresentedProcessVisibility, lifecycle: PresentedProcessLifecycle) -> PresentedProcessActivity {
-        PresentedProcessActivity(processId: id, kind: .subagent, executionMode: .asynchronous, source: .delegatedAgent,
-                                 lifecycle: lifecycle, visibility: visibility, title: id)
+    private func activity(_ id: String, visibility: SessionProcessVisibility, lifecycle: SessionProcessLifecycle) -> SessionProcessActivity {
+        SessionProcessActivity(version: .v1, processId: id, kind: .subagent, executionMode: .asynchronous, source: .delegatedAgent,
+                                 lifecycle: lifecycle, visibility: visibility, title: id, outputTruncated: false)
     }
 
     func testTheAppInstallsTheGatewaysDecidedProcessOverviewAndRecency() {
         var snapshot = SnapshotCacheFixtureGateway.snapshot()
-        let running = activity("running", visibility: .active, lifecycle: PresentedProcessLifecycle(state: .running, sequence: 1, observedAt: observed))
-        let recent = activity("recent", visibility: .recent, lifecycle: PresentedProcessLifecycle(
-            state: .completed, sequence: 2, observedAt: observed, terminalAt: observed, recentUntil: "2026-11-24T00:01:00.000Z"))
+        let running = activity("running", visibility: .active, lifecycle: SessionProcessLifecycle(version: .v1, state: .running, attention: .none, sequence: 1, observedAt: observed))
+        let recent = activity("recent", visibility: .recent, lifecycle: SessionProcessLifecycle(
+            version: .v1, state: .completed, attention: .none, sequence: 2, observedAt: observed, terminalAt: observed, recentUntil: "2026-11-24T00:01:00.000Z"))
         snapshot.processActivities = [running, recent]
-        snapshot.processOverview = PresentedProcessOverview(revision: 1, asOf: observed, activeCount: 3, recentCount: 1, problemCount: 0,
+        snapshot.processOverview = SessionProcessOverview(version: .v1, revision: 1, asOf: observed, activeCount: 3, recentCount: 1, problemCount: 0,
                                                             visibility: .active, nearestExpiry: "2026-11-24T00:01:00.000Z")
         XCTAssertTrue(SessionProcessAdmissionPolicy.admitsSnapshotFacts(snapshot), "The app installs the Gateway's counts and expiry as sent")
-        snapshot.processOverview = PresentedProcessOverview(revision: 1, asOf: observed, activeCount: -1, recentCount: 1, problemCount: 0,
+        snapshot.processOverview = SessionProcessOverview(version: .v1, revision: 1, asOf: observed, activeCount: -1, recentCount: 1, problemCount: 0,
                                                             visibility: .active)
         XCTAssertFalse(SessionProcessAdmissionPolicy.admitsSnapshotFacts(snapshot), "Bounds admission of untrusted input stays")
     }
 
-    private func extensionActivity(_ id: String, updatedAt: String, lifecycle: ExtensionActivityLifecycle,
-                                   status: ExtensionRunActivity.Status = .completed, title: String? = nil,
+    private func extensionActivity(_ id: String, updatedAt: String, lifecycle: ExtensionRunLifecycle,
+                                   status: ExtensionRunStatus = .completed, title: String? = nil,
                                    children: [ExtensionRunChild] = []) -> ExtensionRunActivity {
         ExtensionRunActivity(id: id, toolCallId: id, source: ExtensionToolOrigin(source: "project"), title: title ?? id,
                              status: status, startedAt: observed, updatedAt: updatedAt, children: children, lifecycle: lifecycle)
     }
 
     func testTheAppInstallsTheGatewaysDecidedExtensionLifecycleRecencyAndOrder() {
-        let decided = ExtensionActivityLifecycle(state: .completed, sequence: 2, observedAt: observed, terminalAt: observed,
+        let decided = ExtensionRunLifecycle(version: .v1, state: .completed, attention: .none, sequence: 2, observedAt: observed, terminalAt: observed,
                                                  recentUntil: "2026-11-23T23:59:00.000Z", visibility: .unknown)
         let unknownChild = ExtensionRunChild(id: "child", label: "child", status: .running, lifecycle: .unknown)
         let sent = extensionActivity("decided", updatedAt: observed, lifecycle: decided, status: .running, children: [unknownChild])
@@ -43,7 +43,7 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
 
         let gatewayOrder = (0..<33).map { index in
             extensionActivity("activity-\(index)", updatedAt: String(format: "2026-11-24T00:00:%02d.000Z", 59 - index),
-                              lifecycle: ExtensionActivityLifecycle(state: .completed, sequence: 1, observedAt: observed,
+                              lifecycle: ExtensionRunLifecycle(version: .v1, state: .completed, attention: .none, sequence: 1, observedAt: observed,
                                                                     terminalAt: observed, recentUntil: index.isMultiple(of: 2) ? "2026-11-24T00:15:00.000Z" : nil,
                                                                     visibility: index.isMultiple(of: 2) ? .recent : .historical,
                                                                     remainingMs: index.isMultiple(of: 2) ? 60_000 : nil))
@@ -54,11 +54,12 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
 
     func testLiveOutputRendersAsTheGatewaySentIt() {
         let tool = { (output: String, truncated: Bool?) in
-            ToolExecutionState(toolCallId: "call", toolName: "bash", status: .running, arguments: .object([:]), partialResult: nil,
-                               result: nil, output: output, outputTruncated: truncated, isError: false, startedAt: self.observed, updatedAt: self.observed)
+            ToolExecutionState(toolCallId: "call", toolName: "bash", order: 0, status: .running, arguments: .object(WireMap([])),
+                               output: output, outputTruncated: truncated, isError: false, startedAt: self.observed, updatedAt: self.observed,
+                               lastProgressAt: self.observed, progressSequence: 1)
         }
         let sent = "… earlier live output truncated by gateway …\n" + String(repeating: "x", count: 120 * 1_024)
-        let merged = ToolExecutionStatePolicy.mergingLiveEvidence(from: tool("before", nil), into: tool(sent, true))
+        let merged = ToolExecutionStatePolicy.mergingLiveEvidence(from: tool("before", nil), currentAnchor: nil, into: tool(sent, true), candidateUptime: nil)
         XCTAssertEqual(merged.output, sent)
         XCTAssertEqual(merged.outputTruncated, true)
     }
@@ -71,7 +72,7 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
         snapshot.model = ModelRef(provider: "fixture", id: "large")
         snapshot.contextWindowPolicy = ContextWindowPolicy(model: ModelRef(provider: "fixture", id: "large"), minimum: 4_096,
                                                            maximum: 200_000_000, default: 1_000_000, effective: 150_000_000,
-                                                           override: nil, source: "model", warning: nil)
+                                                           override: .null, source: .model)
         XCTAssertTrue(SessionSnapshotTranscriptAdmissionPolicy.admit(snapshot), "A session snapshot shows the Gateway's limits as sent")
         var catalog = ModelCatalogAccumulator()
         try catalog.append([model], hasNextPage: false)
@@ -108,22 +109,23 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
     }
 
     private func transcriptItem(_ id: String, _ text: String) throws -> TranscriptItem {
-        try JSONDecoder.gateway.decode(TranscriptItem.self, from: JSONSerialization.data(withJSONObject: [
+        try JSONValue.wire(String(decoding: JSONSerialization.data(withJSONObject: [
             "id": id, "presentationId": id, "timestamp": observed, "kind": "message", "role": "assistant",
-            "content": [["id": "\(id)-text", "ordinal": 0, "type": "text", "text": text]]] as [String: Any]))
+            "content": [["id": "\(id)-text", "ordinal": 0, "type": "text", "text": text]]] as [String: Any]), as: UTF8.self))
+            .decodeWire(TranscriptItem.decode)
     }
 
     private func transcriptDeltaFrame(base: SessionSnapshot, next: SessionSnapshot, replaced: [(Int, TranscriptItem)] = [],
                                       extra: [String: JSONValue] = [:]) throws -> Data {
         var sparse = next
-        sparse.transcript = Array(next.transcript.dropFirst(base.transcriptTotal! - next.transcriptStart!))
+        sparse.transcript = Array(next.transcript.dropFirst(base.transcriptTotal - next.transcriptStart))
         sparse.transcriptStart = base.transcriptTotal
         var data: [String: JSONValue] = [
-            "cut": .object(["baseTranscriptStart": .number(Double(base.transcriptStart!)),
+            "cut": .object(["baseTranscriptStart": .number(Double(base.transcriptStart)),
                             "baseLeafEntryId": base.leafEntryId.map(JSONValue.string) ?? .null,
-                            "transcriptStart": .number(Double(next.transcriptStart!))]),
-            "replaced": .array(try replaced.map { .object(["index": .number(Double($0.0)), "item": try JSONValue.encode($0.1)]) }),
-            "snapshot": try JSONValue.encode(sparse),
+                            "transcriptStart": .number(Double(next.transcriptStart))]),
+            "replaced": .array(try replaced.map { .object(["index": .number(Double($0.0)), "item": try JSONValue.wire($0.1.encode())]) }),
+            "snapshot": try JSONValue.wire(sparse.encode()),
         ]
         data.merge(extra) { $1 }
         return try JSONEncoder.gateway.encode(JSONValue.object([
@@ -134,9 +136,9 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
 
     private func advanced(_ base: SessionSnapshot, appending items: [TranscriptItem], replacing replaced: [(Int, TranscriptItem)] = []) -> SessionSnapshot {
         var next = base
-        for (index, item) in replaced { next.transcript[index - base.transcriptStart!] = item }
+        for (index, item) in replaced { next.transcript[index - base.transcriptStart] = item }
         next.transcript += items
-        next.transcriptTotal = base.transcriptTotal! + items.count
+        next.transcriptTotal = base.transcriptTotal + items.count
         next.leafEntryId = items.last?.id ?? base.leafEntryId
         next.eventSequence += 1
         next.revision += 1
@@ -185,7 +187,7 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
         guard case .transcriptDelta(let mismatched)? = foreign.preparedSessionEvent?.data else { return XCTFail("The replacement decodes") }
         XCTAssertNil(mismatched.applied(to: base), "A replacement must keep the retained row's identity")
         var badFacts = next
-        badFacts.processOverview = PresentedProcessOverview(revision: 1, asOf: observed, activeCount: -1, recentCount: 0, problemCount: 0,
+        badFacts.processOverview = SessionProcessOverview(version: .v1, revision: 1, asOf: observed, activeCount: -1, recentCount: 0, problemCount: 0,
                                                             visibility: .active)
         let refusedFacts = try JSONDecoder.gateway.decode(GatewayEvent.self, from: transcriptDeltaFrame(base: base, next: badFacts))
         guard case .invalid? = refusedFacts.preparedSessionEvent?.data else {
@@ -265,14 +267,14 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
         let method = "fixture.extensionLifecycle"
         let valid: [String: JSONValue] = ["version": .number(1), "state": .string("running"), "attention": .string("none"),
                                           "sequence": .number(1), "observedAt": .string(observed), "remainingMs": .number(5)]
-        let decoded = try GatewayResponseDecoding.decode(.object(valid), as: ExtensionActivityLifecycle.self, method: method)
+        let decoded = try GatewayResponseDecoding.decode(.object(valid), method: method, ExtensionRunLifecycle.decode)
         XCTAssertEqual(decoded.sequence, 1)
         XCTAssertEqual(decoded.remainingMs, 5)
         for field in ["sequence", "remainingMs"] {
             for invalid in [0.5, 1e30] {
                 var malformed = valid
                 malformed[field] = .number(invalid)
-                XCTAssertThrowsError(try GatewayResponseDecoding.decode(.object(malformed), as: ExtensionActivityLifecycle.self, method: method)) { error in
+                XCTAssertThrowsError(try GatewayResponseDecoding.decode(.object(malformed), method: method, ExtensionRunLifecycle.decode)) { error in
                     let failure = error as? GatewayFailure
                     XCTAssertEqual(failure?.code, "invalid_response", "\(field)=\(invalid) escaped as \(error)")
                     XCTAssertEqual(failure?.details?.objectValue?["method"]?.stringValue, method)
@@ -284,12 +286,12 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
 
     func testProcessHistoryPagesDecodeThroughTheGeneratedPageAndRefuseMalformedPagesAsInvalidResponses() throws {
         let method = "session.processHistory.list"
-        let row = try JSONValue.encode(activity("running", visibility: .active,
-                                                lifecycle: PresentedProcessLifecycle(state: .running, sequence: 1, observedAt: observed)))
+        let row = try JSONValue.wire(activity("running", visibility: .active,
+                                                lifecycle: SessionProcessLifecycle(version: .v1, state: .running, attention: .none, sequence: 1, observedAt: observed)).encode())
         let valid: [String: JSONValue] = ["activities": .array([row]), "historyRevision": .string("rev"), "nextCursor": .string("rev:q:1")]
         let decoded = try GatewayResponseDecoding.decode(.object(valid), method: method, SessionProcessHistoryPage.admitted)
         XCTAssertEqual(decoded.activities.map(\.processId), ["running"])
-        XCTAssertEqual(decoded.page.nextCursor, "rev:q:1")
+        XCTAssertEqual(decoded.nextCursor, "rev:q:1")
         let malformed: [(String, JSONValue?)] = [
             ("activities", nil), ("activities", .array([row, row])), ("historyRevision", .string("")),
             ("omissions", .object(["count": .number(0.5), "bytes": .number(1), "reason": .string("bytes")])),

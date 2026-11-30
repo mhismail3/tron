@@ -377,3 +377,9 @@ extension JSONDecoder {
         return decoder
     }
 }
+
+extension JSONValue {
+    package init(_ nested: NestedToolCallsProjection) {
+        self = (try? JsonValue.decode(wParse(nested.encode()))).map(JSONValue.init) ?? .null
+    }
+}
