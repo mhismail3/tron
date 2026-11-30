@@ -6,7 +6,6 @@ import io
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -158,8 +157,6 @@ class GateTests(unittest.TestCase):
         for integrity, reinstalled in (('sha512-old', True), ('sha512-new', False)):
             (root / 'packages/gateway/node_modules/.package-lock.json').write_text(json.dumps(
                 {'packages': {'node_modules/pi': {**entry, 'integrity': integrity}}}))
-            shutil.rmtree(tree / 'packages/gateway/node_modules', ignore_errors=True)
-            (tree / 'packages/gateway/node_modules').unlink(missing_ok=True)
             ran = mock.Mock(root=root, cleanup=[], steps=[])
             ran.run.return_value = subprocess.CompletedProcess([], 0, node + '\n', '')
             with redirect_stdout(io.StringIO()):

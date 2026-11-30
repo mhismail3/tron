@@ -212,7 +212,7 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
         (gateway / 'node_modules').symlink_to(modules)
     else:
         began = time.monotonic()
-        result = gate.run([str(Path(node).parent / 'npm'), 'ci', '--no-audit', '--no-fund', '--prefer-offline'], cwd=gateway,
+        result = gate.run([str(Path(node).parent / 'npm'), 'ci', '--include=dev', '--no-audit', '--no-fund', '--prefer-offline'], cwd=gateway,
                           env=clean_environment(PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH']))
         gate.steps.append({'name': 'npm-ci', 'seconds': round(time.monotonic() - began, 2), 'code': result.returncode})
         print(f'gate: installed dependencies differ from the merged lockfile; npm ci {gate.steps[-1]["seconds"]}s', flush=True)
