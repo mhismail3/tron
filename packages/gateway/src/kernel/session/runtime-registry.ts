@@ -1292,7 +1292,6 @@ export class RuntimeRegistry implements SessionOperations {
     const options: CatalogDiscoveryOptions = {
       limits: this.catalogDiscoveryLimits(),
       catalogDirectory: () => this.catalogDirectory(),
-      catalogCapacityExceeded: () => this.catalogCapacityExceeded(),
       isLiveRuntimeOwnedPath: (path, sessionID) => this.isLiveRuntimeOwnedPath(path, sessionID),
       canonicalSessionPath: (path) => this.canonicalSessionPath(path),
       delegatedTopologyParentPath: delegatedSessionParentPath,
@@ -1531,6 +1530,7 @@ export class RuntimeRegistry implements SessionOperations {
         return {
           catalogRoot: evidence.catalogRoot,
           complete: evidence.complete,
+          capacityReached: evidence.capacityReached,
           candidates: [...evidence.identitiesByPath].map(([path, identity]) => ({
             path, id: identity.id, cwd: identity.cwd, fileIdentity: identity.fileIdentity,
             size: identity.size, mtimeMs: identity.mtimeMs,
