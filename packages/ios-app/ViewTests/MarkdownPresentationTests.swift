@@ -24,4 +24,14 @@ final class MarkdownPresentationTests: ShuffledTestCase {
         }
         XCTAssertEqual(inline.source, "intro\n| not a table |\nmore")
     }
+
+    func testIndentedTableLinesDoNotInterruptParagraph() {
+        let source = "intro\n    | a | b |\n    |---|---|"
+        let blocks = MarkdownPresentation.Document(source: source).blocks
+        XCTAssertEqual(blocks.count, 1)
+        guard case .paragraph(let inline) = blocks.first?.kind else {
+            return XCTFail("expected one paragraph, got \(blocks.map(\.kind))")
+        }
+        XCTAssertEqual(inline.source, source)
+    }
 }
