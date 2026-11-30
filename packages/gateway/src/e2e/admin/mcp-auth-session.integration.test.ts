@@ -242,7 +242,7 @@ describe("MCP auth through a live Gateway session", () => {
     await disposing;
     const stored = JSON.parse(readFileSync(authPath, "utf8"));
     expect(stored[key].tokens).toMatchObject({ access_token: "rotated-token", refresh_token: "rotated-refresh" });
-  }, 30_000);
+  });
 
   it("fails closed when chat invokes /mcp login without a Tron operation", async () => {
     const root = await mkdtemp(join(tmpdir(), "tron-mcp-login-unowned-")); roots.push(root);
