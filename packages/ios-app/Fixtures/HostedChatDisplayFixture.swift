@@ -645,17 +645,19 @@ private actor HostedHomeShellGateway {
             openedSessions.append(sessionID)
             if let latency = HostedHomePushTap.openLatency { try? await Task.sleep(for: latency) }
             var snapshot = SessionSnapshot(sessionId: sessionID, runtimeGeneration: "fixture-runtime", revision: 1, eventSequence: 1,
-                phase: foreground.queueEnabled || phase == "active" ? .running : .idle, name: sessionID.hasPrefix("home-") ? "Home fixture chat" : "Ordinary session chat", cwd: "/workspace",
-                parentSessionId: nil, model: nil, thinkingLevel: "medium", availableThinkingLevels: [], contextUsage: nil,
+                phase: foreground.queueEnabled || phase == "active" ? .running : .idle, acceptsQueuedPrompts: true, configurationBlocker: .null,
+                name: sessionID.hasPrefix("home-") ? "Home fixture chat" : "Ordinary session chat", cwd: "/workspace",
+                thinkingLevel: "medium", availableThinkingLevels: [],
                 stats: SessionStats(userMessages: 0, assistantMessages: 0, toolCalls: 0, toolResults: 0, totalMessages: 0,
-                    tokens: .init(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0), latestCacheHitRate: nil, cost: 0),
-                queueRevision: foreground.queueRevision, queuedItems: foreground.queuedItems, automaticCompactionEnabled: true, transcript: [], transcriptStart: nil,
-                transcriptTotal: nil, streaming: nil, leafEntryId: nil,
-                operation: phase == "active" ? try! JSONValue.object(["id": .string("home-operation"), "kind": .string("prompt"),
-                    "startedAt": .string("2026-01-01T00:00:00Z"), "lifecycle": .string("running")]).decode(SessionOperationState.self) : nil,
-                retry: nil, toolExecutions: [],
-                extensionPresentation: ExtensionPresentationState(version: 3, hostEpoch: "fixture", revision: 1, capabilities: [], diagnostics: [],
-                    semanticState: .init(statuses: [:], working: .init(message: nil, visible: false), hiddenThinkingLabel: nil, widgets: [], title: nil, toolsExpanded: false, editorRevision: 0, editorText: ""),
+                    tokens: .init(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0), cost: 0),
+                queueRevision: foreground.queueRevision, queuedItems: foreground.queuedItems, automaticCompactionEnabled: true,
+                transcript: [], transcriptStart: 0, transcriptTotal: 0,
+                operation: phase == "active" ? SessionOperationState(id: "home-operation", kind: .prompt,
+                    startedAt: "2026-01-01T00:00:00Z", lifecycle: .running) : nil,
+                toolExecutions: [], liveActivityRevision: 0, extensionActivityAsOf: "2026-01-01T00:00:00.000Z",
+                extensionPresentation: ExtensionPresentationState(version: .v3, hostEpoch: "fixture", revision: 1, capabilities: [], diagnostics: [],
+                    semanticState: .init(statuses: WireMap([]), statusOwners: WireMap([]), working: .init(visible: false, indicator: .init(kind: .default_, frames: [])),
+                        widgets: [], toolsExpanded: false, editorRevision: 0, editorText: ""),
                     surfaces: [], pendingInteractions: []), diagnostics: [])
             if sessionID.hasPrefix("home-") { applyHomeChatConfiguration(to: &snapshot) }
             if sessionID == "home-session", HostedLaunch.arguments.contains("-home-tool-transcript") {
@@ -666,13 +668,13 @@ private actor HostedHomeShellGateway {
                 snapshot.transcriptTotal = transcript.count
             }
             if sessionID == "home-session" { homeSnapshot = snapshot }
-            return (.object(["session": try! JSONValue.encode(snapshot), "syncToken": .string("fixture-sync"),
+            return (.object(["session": try! JSONValue.wire(snapshot.encode()), "syncToken": .string("fixture-sync"),
                 "subscriptionToken": .string("fixture-subscription"), "completionRevision": .number(HostedLaunch.arguments.contains("-home-dashboard-behavior") ? 1 : 0)]), nil)
         case "session.transcript" where HostedLaunch.arguments.contains("-home-tool-paged-transcript"):
             let transcript = HostedHomeToolFixture.transcript
             let before = min(transcript.count, max(0, params["before"]?.intValue ?? 0))
             return (.object([
-                "items": try! JSONValue.encode(Array(transcript.prefix(before))),
+                "items": .array(transcript.prefix(before).map { try! JSONValue.wire($0.encode()) }),
                 "start": .number(0), "end": .number(Double(before)), "total": .number(Double(transcript.count)),
                 "nextEntryId": before < transcript.count ? .string(transcript[before].id) : .null,
                 "runtimeGeneration": .string("fixture-runtime"), "leafEntryId": .null,
@@ -849,14 +851,12 @@ private actor HostedHomeShellGateway {
         snapshot.model = model
         snapshot.thinkingLevel = "high"
         snapshot.availableThinkingLevels = ["off", "low", "medium", "high"]
-        snapshot.contextUsage = try! JSONValue.object(["tokens": .number(30_800), "contextWindow": .number(1_000_000),
-            "percent": .number(3.08)]).decode(ContextUsage.self)
+        snapshot.contextUsage = SessionSnapshotContextUsage(tokens: .nonNull(30_800), contextWindow: 1_000_000, percent: .nonNull(3.08))
         snapshot.stats = SessionStats(userMessages: 6, assistantMessages: 6, toolCalls: 4, toolResults: 4, totalMessages: 12,
             tokens: .init(input: 412_000, output: 38_000, cacheRead: 1_230_000, cacheWrite: 96_000, total: 1_776_000),
             latestCacheHitRate: 91.4, cost: 9.37)
-        snapshot.contextWindowPolicy = try! JSONValue.object(["model": try! JSONValue.encode(model), "minimum": .number(8_192),
-            "maximum": .number(1_000_000), "default": .number(200_000), "effective": .number(1_000_000), "override": .null,
-            "source": .string("model"), "warning": .null]).decode(ContextWindowPolicy.self)
+        snapshot.contextWindowPolicy = ContextWindowPolicy(model: model, minimum: 8_192, maximum: 1_000_000, default: 200_000,
+            effective: 1_000_000, override: .null, source: .model)
     }
     private func nowMilliseconds() -> Double {
         (Date.now.timeIntervalSince1970 * 1000).rounded(.down)
@@ -1075,7 +1075,7 @@ private actor HostedHomeShellSocket: GatewaySocketConnection {
             guard !closed, let snapshot = await gateway.advanceLiveHomeSession(),
                   let event = try? JSONEncoder.gateway.encode(JSONValue.object([
                       "type": .string("event"), "topic": .string("session.snapshot"), "sessionId": .string(snapshot.sessionId),
-                      "subscriptionToken": .string("fixture-subscription"), "payload": try JSONValue.encode(snapshot)])) else { continue }
+                      "subscriptionToken": .string("fixture-subscription"), "payload": try JSONValue.wire(snapshot.encode())])) else { continue }
             deliver(event)
         }
     }

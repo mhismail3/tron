@@ -170,17 +170,17 @@ actor HostedIntegrationsGateway {
             let sessionID = params["sessionId"]?.stringValue ?? "integration-fixture-chat"
             let snapshot = SessionSnapshot(
                 sessionId: sessionID, runtimeGeneration: "fixture-runtime", revision: 1, eventSequence: 1,
-                phase: .idle, name: "Integration fixture chat", cwd: "/fixture", parentSessionId: nil, model: nil,
+                phase: .idle, acceptsQueuedPrompts: true, configurationBlocker: .null, name: "Integration fixture chat", cwd: "/fixture", parentSessionId: nil, model: nil,
                 thinkingLevel: "medium", availableThinkingLevels: [], contextUsage: nil,
                 stats: SessionStats(userMessages: 0, assistantMessages: 0, toolCalls: 0, toolResults: 0, totalMessages: 0,
                     tokens: .init(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0), latestCacheHitRate: nil, cost: 0),
-                queueRevision: 0, queuedItems: [], automaticCompactionEnabled: true, transcript: [], transcriptStart: nil,
-                transcriptTotal: nil, streaming: nil, leafEntryId: nil, operation: nil, retry: nil, toolExecutions: [],
-                extensionPresentation: ExtensionPresentationState(version: 3, hostEpoch: "fixture-host", revision: 1,
-                    capabilities: [], diagnostics: [], semanticState: .init(statuses: [:], working: .init(message: nil, visible: false),
+                queueRevision: 0, queuedItems: [], automaticCompactionEnabled: true, transcript: [], transcriptStart: 0,
+                transcriptTotal: 0, streaming: nil, leafEntryId: nil, operation: nil, retry: nil, toolExecutions: [], liveActivityRevision: 0, extensionActivityAsOf: "2026-01-01T00:00:00.000Z",
+                extensionPresentation: ExtensionPresentationState(version: .v3, hostEpoch: "fixture-host", revision: 1,
+                    capabilities: [], diagnostics: [], semanticState: .init(statuses: WireMap([]), statusOwners: WireMap([]), working: .init(visible: false, indicator: .init(kind: .default_, frames: [])),
                     hiddenThinkingLabel: nil, widgets: [], title: nil, toolsExpanded: false, editorRevision: 0, editorText: ""),
                     surfaces: [], pendingInteractions: []), diagnostics: [])
-            return (.object(["session": try! JSONValue.encode(snapshot), "syncToken": .string("fixture-sync"),
+            return (.object(["session": try! JSONValue.wire(snapshot.encode()), "syncToken": .string("fixture-sync"),
                 "subscriptionToken": .string("fixture-subscription"), "completionRevision": .number(0)]), nil)
         }
         if method == "session.sync" { return (.object(["synchronized": .bool(true)]), nil) }

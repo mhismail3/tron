@@ -5,9 +5,8 @@ import TronMobileCore
 enum HostedManageSessionReview {
     static var enabled: Bool { HostedLaunch.arguments.contains("-manage-session-review") }
 
-    static var contextUsage: ContextUsage? {
-        guard enabled else { return nil }
-        return try? JSONDecoder.gateway.decode(ContextUsage.self, from: Data(#"{"tokens":311000,"contextWindow":1000000,"percent":31.1}"#.utf8))
+    static var contextUsage: SessionSnapshotContextUsage? {
+        enabled ? SessionSnapshotContextUsage(tokens: .nonNull(311_000), contextWindow: 1_000_000, percent: .nonNull(31.1)) : nil
     }
 
     static func handles(_ method: String) -> Bool {

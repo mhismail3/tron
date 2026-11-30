@@ -15,19 +15,19 @@ enum HostedLargeHistory {
     private static let anchor = Date.now
 
     private static func node(_ ordinal: Int) -> SessionTreeNode {
-        let kinds: [(kind: String, role: TranscriptItem.Role?, preview: String)] = [
-            ("message", .user, "Regenerate the settings goldens and show me the before and after for entry \(ordinal + 1)."),
-            ("message", .assistant, "Rebased onto origin/main and reran verify --changed. Only the settings-session goldens differ, from the new group cards."),
-            ("message", .toolResult, "2,214 lines · TronSettingsRow, TronGlassSurfaceModifier, TronStatusPill"),
-            ("bash", nil, "scripts/tron verify --changed — 3 suites, 41 tests passed in 2m 12s"),
-            ("message", .assistant, "The glass cards read as one family once the kind tint is gone; the icon carries the kind on its own."),
-            ("compaction", nil, "Compacted 1,912 messages: restructure plan, slice ownership, lock rules and the RuntimeSlot move."),
-            ("modelChange", nil, "anthropic/claude-opus-5-5"),
+        let kinds: [(kind: SessionTreeNodeKind, role: TranscriptItemMessageRole?, preview: String)] = [
+            (.message, .user, "Regenerate the settings goldens and show me the before and after for entry \(ordinal + 1)."),
+            (.message, .assistant, "Rebased onto origin/main and reran verify --changed. Only the settings-session goldens differ, from the new group cards."),
+            (.message, .toolResult, "2,214 lines · TronSettingsRow, TronGlassSurfaceModifier, TronStatusPill"),
+            (.bash, nil, "scripts/tron verify --changed — 3 suites, 41 tests passed in 2m 12s"),
+            (.message, .assistant, "The glass cards read as one family once the kind tint is gone; the icon carries the kind on its own."),
+            (.compaction, nil, "Compacted 1,912 messages: restructure plan, slice ownership, lock rules and the RuntimeSlot move."),
+            (.modelChange, nil, "anthropic/claude-opus-5-5"),
         ]
         let shape = kinds[ordinal % kinds.count]
         let timestamp = anchor.addingTimeInterval(-Double(total - 1 - ordinal) * 60)
         return SessionTreeNode(
-            id: id(ordinal), parentId: ordinal == 0 ? nil : id(ordinal - 1),
+            id: id(ordinal), parentId: ordinal == 0 ? .null : .nonNull(id(ordinal - 1)),
             timestamp: timestamp.formatted(.iso8601), kind: shape.kind,
             label: ordinal == total - 2 ? "golden review ready" : nil,
             preview: shape.preview, role: shape.role, depth: ordinal,
@@ -55,7 +55,7 @@ enum HostedLargeHistory {
             runtimeGeneration: runtime, entryId: entryID, text: text, offset: 0, nextOffset: nil, previousOffset: nil,
             totalCharacters: text.utf16.count,
             metadata: .object(["role": shape.role.map { .string($0.rawValue) } ?? .null, "timestamp": .string(shape.timestamp),
-                               "type": .string(shape.kind)])))
+                               "type": .string(shape.kind.rawValue)])))
     }
 }
 #endif
