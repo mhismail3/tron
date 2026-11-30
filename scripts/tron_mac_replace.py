@@ -7,7 +7,7 @@
     scripts/tron mac helpers [update | install|uninstall|enable|disable NAME...]
 
 The full path also upgrades every installed privileged helper the new app bundles
-(`Contents/Library/Privileged/<name>/install.sh`) in one administrator dialog.
+(signed `Contents/Library/Privileged/<name>.bundle`) in one administrator dialog.
 
 The runner is a launchd job of its own, so it survives the Gateway and app it
 replaces. It picks one path: a quick Gateway source rebuild when the active
