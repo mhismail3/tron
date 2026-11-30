@@ -226,7 +226,7 @@ package struct SessionContextPresentation: Hashable, Sendable {
     package let stats: SessionStats
     package let lastTranscriptKind: TranscriptItem.Kind?
     package let automaticCompactionEnabled: Bool
-    package let processOverview: PresentedProcessOverview?
+    package let processOverview: SessionProcessOverview?
     package let model: ModelRef?
     package let thinkingLevel: String
     package let availableThinkingLevels: [String]

@@ -112,7 +112,7 @@ package enum PreparedSessionEventData: Sendable, Equatable {
     case toolProgress(ToolExecutionState)
     case transcriptDelta(SessionTranscriptDelta)
     case extensionActivity(ExtensionActivityDelta)
-    case processActivity(PresentedProcessDelta)
+    case processActivity(SessionProcessDelta)
     case extensionPresentation(ExtensionPresentationMutation)
     case raw
     case invalid
@@ -144,7 +144,7 @@ package enum GatewayEventPreparation: Sendable, Equatable {
     case sessionSnapshot(SessionSnapshot)
     case sessionRebaseline(PreparedSessionRebaseline)
     case sessionEvent(PreparedSessionEvent)
-    case processTranscriptChanged(PresentedProcessTranscriptChanged)
+    case processTranscriptChanged(ProcessTranscriptChanged)
     case automationChanged(AutomationChanged)
     case notificationInboxChanged(NotificationInboxChanged)
 }
@@ -306,7 +306,7 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
                   admitsSnapshot(payload.snapshot) else { return .none }
             return .sessionRebaseline(PreparedSessionRebaseline(snapshot: payload.snapshot, subscriptionToken: payload.subscriptionToken))
         case "session.processTranscript.changed":
-            guard let changed = try? adapter.decode(PresentedProcessTranscriptChanged.self),
+            guard let changed = try? adapter.decodeWire(ProcessTranscriptChanged.decode),
                   SessionProcessAdmissionPolicy.admits(changed) else { return .none }
             return .processTranscriptChanged(changed)
         case let topic where topic.hasPrefix("session.") && topic != "session.listChanged":
@@ -350,7 +350,7 @@ package struct GatewayEvent: Decodable, Sendable, Equatable {
                    ExtensionActivityAdmissionPolicy.admitsDelta(delta) { preparedData = .extensionActivity(delta) }
                 else { preparedData = .invalid }
             case "session.processActivity":
-                if let delta = try? envelope.data.decode(PresentedProcessDelta.self),
+                if let delta = try? envelope.data.decodeWire(SessionProcessDelta.decode),
                    SessionProcessAdmissionPolicy.admits(delta) { preparedData = .processActivity(delta) }
                 else { preparedData = .invalid }
             case "session.extensionPresentation":

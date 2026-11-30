@@ -16,14 +16,25 @@ package struct SessionHistoryPresentation: Hashable, Sendable {
 
 package struct SessionProcessPresentation: Hashable, Sendable {
     package let sessionID: String
-    package let activities: [PresentedProcessActivity]
+    package let activities: [SessionProcessActivity]
+    package let durationSampleAnchors: [String: ToolDurationSampleAnchor]
 
-    package init(_ snapshot: SessionSnapshot, previous: Self? = nil) {
+    package init(_ snapshot: SessionSnapshot, previous: Self? = nil,
+                 uptime: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         sessionID = snapshot.sessionId
-        let previousActivities = previous?.sessionID == sessionID ? previous?.activities ?? [] : []
-        activities = (snapshot.processActivities ?? []).map { process in
-            process.retainingDurationSample(from: previousActivities.first { $0.processId == process.processId })
-        }
+        activities = snapshot.processActivities ?? []
+        let prior = previous?.sessionID == sessionID ? previous : nil
+        durationSampleAnchors = Dictionary(activities.map { process in
+            (process.processId, prior?.retainedAnchor(for: process) ?? ToolDurationSampleAnchor(uptime: uptime))
+        }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private func retainedAnchor(for process: SessionProcessActivity) -> ToolDurationSampleAnchor? {
+        guard let previous = activities.first(where: { $0.processId == process.processId }),
+              process.runId == previous.runId, process.startedAt == previous.startedAt,
+              process.lifecycle.state == .running, previous.lifecycle.state == .running,
+              process.durationMs != nil, process.durationMs == previous.durationMs else { return nil }
+        return durationSampleAnchors[process.processId]
     }
 }
 
