@@ -279,7 +279,7 @@ class Runner:
     def stop_workers(self):
         """Stop running Home workers through the task stop path; sessions, worktrees and claims stay."""
         platform, active, cursor = self.platform, [], None
-        for _ in range(40):
+        while True:
             page = platform.rpc('home.taskList', {'limit': 50, **({'cursor': cursor} if cursor else {})})
             active += [task for task in page.get('items', []) if task.get('lifecycle') == 'active' and task.get('sessionId')]
             cursor = page.get('nextCursor')

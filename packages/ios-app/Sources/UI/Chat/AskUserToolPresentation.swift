@@ -105,7 +105,7 @@ struct AskUserToolPresentation: Equatable, Sendable {
               Set(result.keys).isSubset(of: ["title", "questions", "answers", "cancelled"]),
               let cancelled = result["cancelled"]?.boolValue,
               let rawQuestions = result["questions"]?.arrayValue,
-              (1...4).contains(rawQuestions.count),
+              (1...8).contains(rawQuestions.count),
               let answersObject = result["answers"]?.objectValue else { return nil }
 
         var questions: [ExtensionFormQuestion] = []

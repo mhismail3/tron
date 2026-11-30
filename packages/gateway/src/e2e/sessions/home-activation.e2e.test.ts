@@ -89,7 +89,7 @@ const MODEL = { provider: PROVIDER, id: MODEL_ID };
 const OTHER_MODEL = { provider: PROVIDER, id: OTHER_MODEL_ID };
 const SUMMARY_MARKER = "HOME-SUMMARY";
 const USAGE_LIMIT_ERROR = "429 You have hit your ChatGPT usage limit (usage_limit_reached). Try again in 3 days.";
-const QUEUE_USAGE_LIMIT_RECORD_MS = 15 * 60_000;
+const USAGE_LIMIT_RESET_MS = 3 * 86_400_000;
 const FILLER = "these are earlier home words ".repeat(40);
 const REPORT_PATH = "test-results/home-activation/report.json";
 
@@ -2825,7 +2825,7 @@ describe("Tron Home activations end to end", () => {
     const blockedWhileLimited = (await homeOwnerOf(f.registry).memoryStatus()).blocked;
 
     limit.reached = false;
-    clock.now += QUEUE_USAGE_LIMIT_RECORD_MS + 1;
+    clock.now += USAGE_LIMIT_RESET_MS;
     f.faux.setResponses([responsesOf(f, requests)("usage activation three response")]);
     await slot.prompt(longInput("usage activation three"));
     await waitUntil(() => slot.snapshot().configurationBlocker === null);

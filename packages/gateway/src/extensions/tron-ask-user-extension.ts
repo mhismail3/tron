@@ -48,7 +48,7 @@ const parameters = Type.Object({
     }, { additionalProperties: false }), { minItems: 2, maxItems: 4 }),
     multiSelect: Type.Optional(Type.Boolean()),
     allowOther: Type.Optional(Type.Boolean()),
-  }, { additionalProperties: false }), { minItems: 1, maxItems: 4 }),
+  }, { additionalProperties: false }), { minItems: 1, maxItems: 8 }),
 }, { additionalProperties: false });
 
 export function createTronAskUserExtension(): ExtensionFactory {
@@ -61,7 +61,7 @@ export function createTronAskUserExtension(): ExtensionFactory {
       promptSnippet: "Ask the user for a bounded set of choices when a decision is required.",
       promptGuidelines: [
         "Use ask_user only when the user's answer is required to continue; do not use it for ordinary conversational questions.",
-        "Provide two to four concrete options per question and keep the form to four questions or fewer.",
+        "Provide two to four concrete options per question and keep the form to eight questions or fewer.",
         "Put any command, URL, path, ID or other text the user may need to copy in a normal assistant message before asking (or in the question's context as a fenced code block), not only in the question sentence.",
       ],
       parameters,

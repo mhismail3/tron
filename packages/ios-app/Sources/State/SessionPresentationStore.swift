@@ -726,6 +726,9 @@ extension SessionPresentationStore {
                 leafEntryId = try values.decodeIfPresent(String.self, forKey: .leafEntryId)
                 forkBoundary = try values.decodeIfPresent(TranscriptForkBoundary.self, forKey: .forkBoundary)
                 leafEntryIdPresent = values.contains(.leafEntryId)
+                guard items.allSatisfy(\.admitted), forkBoundary?.admitted ?? true else {
+                    throw DecodingError.dataCorruptedError(forKey: .items, in: values, debugDescription: "Invalid transcript page")
+                }
             }
         }
         let maximumAttempt = optional ? 0 : 2

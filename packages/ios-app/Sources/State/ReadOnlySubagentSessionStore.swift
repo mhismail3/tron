@@ -16,7 +16,7 @@ struct ProcessTranscriptPage: Codable, Hashable, Sendable {
         nextEntryId: String?, leafEntryId: String?, forkBoundary: TranscriptForkBoundary? = nil
     ) throws {
         guard Self.valid(items: items, start: start, end: end, total: total,
-                         nextEntryId: nextEntryId, leafEntryId: leafEntryId) else {
+                         nextEntryId: nextEntryId, leafEntryId: leafEntryId, forkBoundary: forkBoundary) else {
             throw GatewayFailure(code: "invalid_response", message: "Invalid read-only process transcript page", retryable: true, details: nil)
         }
         self.items = items; self.start = start; self.end = end; self.total = total
@@ -33,7 +33,7 @@ struct ProcessTranscriptPage: Codable, Hashable, Sendable {
         let leafEntryId = try values.decodeIfPresent(String.self, forKey: .leafEntryId)
         let forkBoundary = try values.decodeIfPresent(TranscriptForkBoundary.self, forKey: .forkBoundary)
         guard Self.valid(items: items, start: start, end: end, total: total,
-                         nextEntryId: nextEntryId, leafEntryId: leafEntryId) else {
+                         nextEntryId: nextEntryId, leafEntryId: leafEntryId, forkBoundary: forkBoundary) else {
             throw DecodingError.dataCorruptedError(forKey: .items, in: values, debugDescription: "Invalid read-only process transcript page")
         }
         self.items = items; self.start = start; self.end = end; self.total = total
@@ -42,9 +42,9 @@ struct ProcessTranscriptPage: Codable, Hashable, Sendable {
 
     private static func valid(
         items: [TranscriptItem], start: Int, end: Int, total: Int,
-        nextEntryId: String?, leafEntryId: String?
+        nextEntryId: String?, leafEntryId: String?, forkBoundary: TranscriptForkBoundary?
     ) -> Bool {
-        start >= 0 && end >= start && total >= end && end - start == items.count
+        (forkBoundary?.admitted ?? true) && start >= 0 && end >= start && total >= end && end - start == items.count
             && SessionSnapshotTranscriptAdmissionPolicy.admitsPage(items)
             && (nextEntryId.map { !$0.isEmpty && $0.utf8.count <= 512 } ?? true)
             && (leafEntryId.map { !$0.isEmpty && $0.utf8.count <= 512 } ?? true)
