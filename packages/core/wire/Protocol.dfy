@@ -14,7 +14,7 @@
 // @swift SessionCommands CommandDetail ModelPage
 // @swift SessionPhase SessionSummaryUpdate SessionListPage SessionTranscriptDeltaCut
 // @swift ExtensionRunLifecycle SessionProcessLifecycle SessionProcessActivity
-// @swift SessionProcessOverview SessionProcessDelta ProcessTranscriptChanged
+// @swift SessionProcessOverview SessionProcessDelta ProcessTranscriptChanged SessionProcessHistoryPage
 // @swift ExtensionSurfaceKind ExtensionSurfacePlacement ExtensionSurfaceLifecycle ExtensionSurfaceInputMode
 // @swift DeviceInvoke
 // @swift-codable SessionPhase
@@ -808,7 +808,7 @@ module Protocol {
   datatype SessionProcessHistoryPageOmissionsReason = bytes | countAndBytes
 
   // @wire
-  datatype SessionProcessHistoryPageOmissions = SessionProcessHistoryPageOmissions(count: real, bytes: real, reason: SessionProcessHistoryPageOmissionsReason)
+  datatype SessionProcessHistoryPageOmissions = SessionProcessHistoryPageOmissions(count: int, bytes: int, reason: SessionProcessHistoryPageOmissionsReason)
 
   // @wire
   datatype SessionProcessHistoryPage = SessionProcessHistoryPage(

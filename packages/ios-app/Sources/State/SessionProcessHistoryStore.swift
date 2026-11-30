@@ -2,63 +2,6 @@ import Foundation
 import Observation
 import TronMobileCore
 
-struct SessionProcessHistoryPage: Codable, Hashable, Sendable {
-    let activities: [PresentedProcessActivity]
-    let historyRevision: String
-    let nextCursor: String?
-    let omissions: SessionProcessOmissions?
-    let aggregateBytes: Int?
-
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        let raw = try values.decode([JSONValue].self, forKey: .activities)
-        guard raw.count <= 50 else {
-            throw DecodingError.dataCorruptedError(forKey: .activities, in: values, debugDescription: "Process history page exceeds 50 rows")
-        }
-        let decoded = raw.compactMap { try? $0.decode(PresentedProcessActivity.self) }
-        guard decoded.count == raw.count else {
-            throw DecodingError.dataCorruptedError(forKey: .activities, in: values, debugDescription: "Malformed process history row")
-        }
-        var seen = Set<String>()
-        let admitted = decoded.filter {
-            $0.kind == .subagent
-                && SessionProcessAdmissionPolicy.admits($0)
-                && seen.insert($0.processId).inserted
-        }
-        guard admitted.count == decoded.count else {
-            throw DecodingError.dataCorruptedError(forKey: .activities, in: values, debugDescription: "Malformed or duplicate process history row")
-        }
-        let encodedBytes = (try? JSONEncoder.gateway.encode(admitted))?.count ?? .max
-        guard encodedBytes <= SessionProcessAdmissionPolicy.maximumEncodedBytes else {
-            throw DecodingError.dataCorruptedError(forKey: .activities, in: values, debugDescription: "Process history page exceeds byte bound")
-        }
-        activities = admitted
-        let revision = try values.decode(String.self, forKey: .historyRevision)
-        guard !revision.isEmpty, revision.utf8.count <= 128 else {
-            throw DecodingError.dataCorruptedError(forKey: .historyRevision, in: values, debugDescription: "Invalid process history revision")
-        }
-        historyRevision = revision
-        nextCursor = try values.decodeIfPresent(String.self, forKey: .nextCursor)
-        if let nextCursor, nextCursor.isEmpty || nextCursor.utf8.count > 256 {
-            throw DecodingError.dataCorruptedError(forKey: .nextCursor, in: values, debugDescription: "Invalid process history cursor")
-        }
-        omissions = try values.decodeIfPresent(SessionProcessOmissions.self, forKey: .omissions)
-        if let omissions, omissions.count < 0 || omissions.bytes < 0
-            || omissions.bytes > SessionProcessAdmissionPolicy.maximumEncodedBytes
-            || !["count", "bytes", "countAndBytes"].contains(omissions.reason) {
-            throw DecodingError.dataCorruptedError(forKey: .omissions, in: values, debugDescription: "Invalid process history omissions")
-        }
-        aggregateBytes = try values.decodeIfPresent(Int.self, forKey: .aggregateBytes)
-        if let aggregateBytes, aggregateBytes < 0 || aggregateBytes > SessionProcessAdmissionPolicy.maximumEncodedBytes {
-            throw DecodingError.dataCorruptedError(forKey: .aggregateBytes, in: values, debugDescription: "Invalid process history aggregate bytes")
-        }
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case activities, historyRevision, nextCursor, omissions, aggregateBytes
-    }
-}
-
 struct SessionProcessHistoryDetail: Codable, Hashable, Sendable {
     let activity: PresentedProcessActivity
 }
@@ -173,9 +116,13 @@ final class SessionProcessHistoryStore {
                     let limit: Int
                     let kind = "subagent"
                 }
-                let page: SessionProcessHistoryPage = try await client.request(
-                    "session.processHistory.list",
-                    Params(sessionId: sessionID, cursor: cursor, limit: 50)
+                let (page, activities) = try GatewayResponseDecoding.decode(
+                    try await client.requestValue(
+                        "session.processHistory.list",
+                        Params(sessionId: sessionID, cursor: cursor, limit: 50)
+                    ),
+                    method: "session.processHistory.list",
+                    SessionProcessHistoryPage.admitted
                 )
                 guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
@@ -195,15 +142,13 @@ final class SessionProcessHistoryStore {
                             return
                         }
                     }
-                    let incomingIDs = page.activities.map(\.processId)
+                    let incomingIDs = activities.map(\.processId)
                     guard Set(incomingIDs).count == incomingIDs.count,
                           incomingIDs.allSatisfy({ self.seenProcessIDs.insert($0).inserted }) else {
                         self.status = .conflict
                         return
                     }
-                    let bytes = page.aggregateBytes
-                        ?? (try? JSONEncoder.gateway.encode(page.activities).count)
-                        ?? .max
+                    let bytes = (try? JSONEncoder.gateway.encode(activities).count) ?? .max
                     guard self.retainedPageCount < Self.maximumRetainedPages,
                           self.seenProcessIDs.count <= Self.maximumRetainedItems,
                           self.retainedHistoryBytes <= Self.maximumRetainedBytes - bytes else {
@@ -214,7 +159,7 @@ final class SessionProcessHistoryStore {
                     self.historyRevision = page.historyRevision
                     self.processes = SessionProcessHistoryProjection.appending(
                         self.processes,
-                        page.activities,
+                        activities,
                         limit: Self.maximumRetainedItems
                     )
                     self.retainedPageCount += 1

@@ -1396,6 +1396,75 @@ package struct ProcessTranscriptChanged: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package enum SessionProcessHistoryPageOmissionsReason: String, CaseIterable, Hashable, Sendable {
+  case bytes = "bytes"
+  case countAndBytes = "countAndBytes"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionProcessHistoryPageOmissionsReason {
+    switch v {
+    case .string("bytes"): return .bytes
+    case .string("countAndBytes"): return .countAndBytes
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .bytes: return "\"bytes\""
+    case .countAndBytes: return "\"countAndBytes\""
+    }
+  }
+}
+package struct SessionProcessHistoryPageOmissions: Hashable, Sendable {
+  package let count: Int
+  package let bytes: Int
+  package let reason: SessionProcessHistoryPageOmissionsReason
+  package init(count: Int, bytes: Int, reason: SessionProcessHistoryPageOmissionsReason) {
+    self.count = count
+    self.bytes = bytes
+    self.reason = reason
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionProcessHistoryPageOmissions {
+    let o = try wObj(v, p)
+    let f_count: Int = wAbsent(o.value("count")) ? 0 : try wInt(o.value("count")!, p + ".count", nat: false)
+    let f_bytes: Int = wAbsent(o.value("bytes")) ? 0 : try wInt(o.value("bytes")!, p + ".bytes", nat: false)
+    let f_reason: SessionProcessHistoryPageOmissionsReason = wAbsent(o.value("reason")) ? try wMissing(p + ".reason") : try SessionProcessHistoryPageOmissionsReason.decode(o.value("reason")!, p + ".reason")
+    return SessionProcessHistoryPageOmissions(count: f_count, bytes: f_bytes, reason: f_reason)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"count\":" + String(self.count)
+    s += ",\"bytes\":" + String(self.bytes)
+    s += ",\"reason\":" + self.reason.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct SessionProcessHistoryPage: Hashable, Sendable {
+  package let activities: [SessionProcessActivity]
+  package let historyRevision: String
+  package let nextCursor: String?
+  package let omissions: SessionProcessHistoryPageOmissions?
+  package init(activities: [SessionProcessActivity], historyRevision: String, nextCursor: String? = nil, omissions: SessionProcessHistoryPageOmissions? = nil) {
+    self.activities = activities
+    self.historyRevision = historyRevision
+    self.nextCursor = nextCursor
+    self.omissions = omissions
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionProcessHistoryPage {
+    let o = try wObj(v, p)
+    let f_activities: [SessionProcessActivity] = wAbsent(o.value("activities")) ? [] : try wSeq(o.value("activities")!, p + ".activities") { x, q in try SessionProcessActivity.decode(x, q) }
+    let f_historyRevision: String = wAbsent(o.value("historyRevision")) ? "" : try wStr(o.value("historyRevision")!, p + ".historyRevision")
+    let f_nextCursor: String? = wAbsent(o.value("nextCursor")) ? nil : try wStr(o.value("nextCursor")!, p + ".nextCursor")
+    let f_omissions: SessionProcessHistoryPageOmissions? = wAbsent(o.value("omissions")) ? nil : try SessionProcessHistoryPageOmissions.decode(o.value("omissions")!, p + ".omissions")
+    return SessionProcessHistoryPage(activities: f_activities, historyRevision: f_historyRevision, nextCursor: f_nextCursor, omissions: f_omissions)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"activities\":" + "[" + self.activities.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"historyRevision\":" + wEscape(self.historyRevision)
+    s += (self.nextCursor == nil ? "" : ",\"nextCursor\":" + wEscape(self.nextCursor!))
+    s += (self.omissions == nil ? "" : ",\"omissions\":" + self.omissions!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package enum ExtensionSurfaceKind: String, CaseIterable, Hashable, Sendable {
   case header = "header"
   case footer = "footer"
