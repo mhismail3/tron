@@ -266,49 +266,6 @@ index 33aa316f068968cc5cefe18fd41f4360b51ff286..49f32b8e78ab450060dd69dc0962a643
    images: { unoptimized: true },
    devIndicators: false,
    env: {
-diff --git a/skill-data/core/references/authentication.md b/skill-data/core/references/authentication.md
-index 7ed8114d72579f8da0f2dc408bd36fba39283bf5..ae7461078df72e937b1998067d1ec43cd9e53e9c 100644
---- a/skill-data/core/references/authentication.md
-+++ b/skill-data/core/references/authentication.md
-@@ -22,30 +22,22 @@ Login flows, session persistence, OAuth, 2FA, and authenticated browsing.
- 
- ## Import Auth from Your Browser
- 
--The fastest way to authenticate is to reuse cookies from a Chrome session you are already logged into.
-+The fastest way to authenticate is to reuse cookies from a Chrome profile you are already logged into. Tron admits only recorded owned launches: a browser started with a debug port outside them is refused with `owned_launch_required`.
- 
--**Step 1: Start Chrome with remote debugging**
-+**Step 1: Launch a recorded signed-in profile**
- 
- ```bash
--# macOS
--"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --remote-debugging-port=9222
--
--# Linux
--google-chrome --remote-debugging-port=9222
--
--# Windows
--"C:\Program Files\Google\Chrome\Application\chrome.exe" --remote-debugging-port=9222
-+# <profileDir>: a private directory holding a .tron-owned-profile marker
-+agent-browser owned-launch prepare <profileDir>
-+# launch Chrome with the returned args, log in, then record and connect
-+agent-browser owned-launch record <launchId> <pid> <profileDir>
-+agent-browser connect <endpoint>
- ```
- 
--Log in to your target site(s) in this Chrome window as you normally would.
--
--> **Security note:** `--remote-debugging-port` exposes full browser control on localhost. Any local process can connect and read cookies, execute JS, etc. Only use on trusted machines and close Chrome when done.
--
- **Step 2: Grab the auth state**
- 
- ```bash
--# Auto-discover the running Chrome and save its cookies + localStorage
--agent-browser --auto-connect state save ./my-auth.json
-+agent-browser state save ./my-auth.json
- ```
- 
- **Step 3: Reuse in automation**
 diff --git a/skill-data/core/references/commands.md b/skill-data/core/references/commands.md
 index ac34cb9d09f13a96de3d74b45a1ddaa925ba7669..1f030456c039f5e1124070b452f0257c0ce51356 100644
 --- a/skill-data/core/references/commands.md

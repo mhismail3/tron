@@ -34,7 +34,7 @@ Approvals list. Neither is applied automatically.
 | --- | --- | --- |
 | `pi-coding-agent` | `pi-coding-agent-patch.json` (`removeWhen`) | one numbered `third_party/pi-coding-agent/tron.patch`; queue form at its next bump |
 | `pi-agent-browser-native` | `pi-agent-browser-native-patch.json` | ownership admission over the exact native commit; no separate fork or loader |
-| `agent-browser` (engine) | `agent-browser-patch.json` (`removeWhen`) | `third_party/agent-browser/tron.patch` over tag v0.45.0: macOS Meta editing chords send CDP editing commands (#2481); the core authentication guide routes signed-in state through `owned-launch prepare|record` (#2693) |
+| `agent-browser` (engine) | `agent-browser-patch.json` (`removeWhen`) | `third_party/agent-browser/tron.patch` over tag v0.45.0: macOS Meta editing chords send CDP editing commands (#2481) |
 | `pi-subagents` | `pi-subagents-pin.json` | fork commits on v0.76.1, each with tests and a drop condition in TRON-PATCHES.md in the fork; queue form at its next bump |
 
 ## Version authority and checks
@@ -186,7 +186,7 @@ registry 0.45.0 package, its per-platform optionalDependencies stripped, with da
 v0.45.0 plus `third_party/agent-browser/tron.patch`, which also fixes the dashboard's Next.js build
 ID so the build reproduces (other platforms dropped); reproduce or rewrite it with
 `scripts/tron-node exec node packages/gateway/scripts/build-agent-browser-engine.mjs [--write]`
-(needs the pinned Node, npm, pnpm, Rust with both darwin targets and macOS SDK). The managed builtin
+(needs the pinned Node, npm, pnpm, rustup with the pinned Rust and both darwin targets, and macOS SDK). The managed builtin
 refuses to load when either artifact or its lock entry differs from its pin; the engine's installed
 version check only catches a different release, since stock and patched both report 0.45.0.
 
@@ -199,7 +199,7 @@ launcher. A persistent producer profile (the studio's signed-in Chrome) passes i
 `prepare <path>` and `record <launchId> <pid> <path>`; it must be a private directory outside the
 owned profile and launch root holding an operator-placed `.tron-owned-profile` marker. Admission rests
 on that marker and the live launch checks (`prepare` stores no launch id); the receipt lapses when
-that browser exits, and `cleanup` never deletes it. Personal profiles, state imports and cookie/profile copying are unavailable, and `skills get electron` and `skills get --all` are refused because the engine's Electron guidance relaunches apps with a debug port;
+that browser exits, and `cleanup` never deletes it. Personal profiles, state imports and cookie/profile copying are unavailable, and `skills get electron`, `skills get --all`, `skills get core --full` and `skills get core --ref authentication` are refused because that engine guidance relaunches apps with a debug port or imports state;
 existing personal-Chrome logins do not transfer. New owned-profile logins persist across browser
 and Gateway restarts: the owned browser always launches under its profile-bound root session with
 native restore, saving cookie and storage state under the private browser HOME

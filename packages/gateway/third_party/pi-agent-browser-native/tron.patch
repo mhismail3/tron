@@ -99,7 +99,7 @@ index bd123ee..ab7ff63 100644
 -- desktop Electron targets using `agent_browser_electron` for discover → isolated launch → attach → probe/cleanup, or raw `args: ["connect", …]` when the operator launches the real app with a debug port for signed-in state (see [`TOOL_CONTRACT.md`](TOOL_CONTRACT.md#agent_browser_electron) and [`COMMAND_REFERENCE.md`](COMMAND_REFERENCE.md#electron-desktop-apps))
 +- desktop Electron targets using `agent_browser_electron` for discover → isolated launch → attach → probe/cleanup, or, for signed-in state, a recorded owned launch (`owned-launch prepare|record`, then `connect`) (see [`TOOL_CONTRACT.md`](TOOL_CONTRACT.md#agent_browser_electron) and [`COMMAND_REFERENCE.md`](COMMAND_REFERENCE.md#electron-desktop-apps))
 diff --git a/docs/TOOL_CONTRACT.md b/docs/TOOL_CONTRACT.md
-index 87f7dc9..5eb00ae 100644
+index 87f7dc9..9436b41 100644
 --- a/docs/TOOL_CONTRACT.md
 +++ b/docs/TOOL_CONTRACT.md
 @@ -229 +229 @@ URL-less `open` is executed as native `get url`, including effective raw/stdin b
@@ -112,7 +112,7 @@ index 87f7dc9..5eb00ae 100644
 -- For Electron desktop apps, load agent_browser_electron (tool_search, or call it from codemode) for wrapper-owned discovery, isolated launch, status, compact probe, and cleanup: list first, treat likely-sensitive annotations as hints rather than enforcement, launch with the default snapshot handoff unless handoff: "tabs" is the safer diagnostic starting point, use agent_browser_electron probe or snapshot -i/agent_browser_qa attached:true for current-session state, and always cleanup the returned launchId when done. agent_browser_electron launch uses an isolated temporary profile; it does not reuse the app's normal signed-in profile or attach to an already-running authenticated app. For signed-in local app state, host-launch the normal app with --remote-debugging-port when appropriate, then use raw args connect <port|url>; after connect, run get url to verify the active target before page-content reads, inspect tab list, select the stable tab id such as tab t2, verify it again with get url, then run a condition wait or snapshot -i before using refs. close commands (`close`, `quit`, or `exit`) only close the browser/CDP session; leave manually launched app shutdown, profile cleanup, and explicit artifacts to the host owner.
 -- For provider or specialized app workflows, load version-matched upstream guidance with skills get agentcore|electron|slack|dogfood|vercel-sandbox|derive-client through the native tool; add --full when you need references/templates, and use skills get --all only for broad skill audits. Use derive-client when recording HAR traffic to generate a standalone API client; prefer network har start (text bodies by default) or network har start --content all|none before multi-step capture. For accessibility audits use a11y or a11y --tags wcag2a,wcag2aa (CDP browsers only). Hosted sandbox workflows should use upstream @agent-browser/sandbox helpers outside this wrapper. Provider launches such as -p ios, --provider browserbase/kernel/browseruse/browserless/agentcore, and iOS --device are upstream-owned setup paths; use sessionMode fresh when switching providers and expect external credentials or local Appium/Xcode setup to be required.
 +- For Electron desktop apps, load agent_browser_electron (tool_search, or call it from codemode) for wrapper-owned discovery, isolated launch, status, compact probe, and cleanup: list first, treat likely-sensitive annotations as hints rather than enforcement, launch with the default snapshot handoff unless handoff: "tabs" is the safer diagnostic starting point, use agent_browser_electron probe or snapshot -i/agent_browser_qa attached:true for current-session state, and always cleanup the returned launchId when done. agent_browser_electron launch uses an isolated temporary profile; it does not reuse the app's normal signed-in profile or attach to an already-running authenticated app. For signed-in state, Tron admits only recorded owned launches: owned-launch prepare <profileDir>, launch Chrome with the returned args, owned-launch record <launchId> <pid> <profileDir>, then connect the returned endpoint; a debug-port attach to a normal app or browser is refused (owned_launch_required). After connect, run get url to verify the active target before page-content reads, inspect tab list, select the stable tab id such as tab t2, verify it again with get url, then run a condition wait or snapshot -i before using refs. close commands (`close`, `quit`, or `exit`) only close the browser/CDP session; leave manually launched app shutdown, profile cleanup, and explicit artifacts to the host owner.
-+- For provider or specialized app workflows, load version-matched upstream guidance with skills get agentcore|slack|dogfood|vercel-sandbox|derive-client through the native tool; add --full when you need references/templates. Owned mode refuses skills get electron and skills get --all, whose debug-port relaunch route it does not admit; use agent_browser_electron or a recorded owned launch. Use derive-client when recording HAR traffic to generate a standalone API client; prefer network har start (text bodies by default) or network har start --content all|none before multi-step capture. For accessibility audits use a11y or a11y --tags wcag2a,wcag2aa (CDP browsers only). Hosted sandbox workflows should use upstream @agent-browser/sandbox helpers outside this wrapper. Provider launches such as -p ios, --provider browserbase/kernel/browseruse/browserless/agentcore, and iOS --device are upstream-owned setup paths; use sessionMode fresh when switching providers and expect external credentials or local Appium/Xcode setup to be required.
++- For provider or specialized app workflows, load version-matched upstream guidance with skills get agentcore|slack|dogfood|vercel-sandbox|derive-client through the native tool; add --full when you need references/templates. Owned mode refuses skills get electron, skills get --all, skills get core --full and skills get core --ref authentication, whose debug-port relaunch and state-import routes it does not admit; use agent_browser_electron or a recorded owned launch. Use derive-client when recording HAR traffic to generate a standalone API client; prefer network har start (text bodies by default) or network har start --content all|none before multi-step capture. For accessibility audits use a11y or a11y --tags wcag2a,wcag2aa (CDP browsers only). Hosted sandbox workflows should use upstream @agent-browser/sandbox helpers outside this wrapper. Provider launches such as -p ios, --provider browserbase/kernel/browseruse/browserless/agentcore, and iOS --device are upstream-owned setup paths; use sessionMode fresh when switching providers and expect external credentials or local Appium/Xcode setup to be required.
 @@ -380 +380 @@ Enable `electron`. Inputs are flat `{ action, ...fields, outputPath? }`; caller
 -`handoff` defaults to `snapshot`; `tabs` verifies/discovers targets without an interactive snapshot, and `connect` stops after attach. `targetType` is `page` by default, or `webview`/`any`. CDP readiness and debug-port liveness require `/json/version` to contain a nonempty, non-whitespace `Browser` or `browser` string; other version metadata is optional. Launch cannot reuse the normal signed-in app profile or an existing app; use host launch plus direct native `connect` for that. Windows launch requires a verifiable path rather than scan-based name resolution; this is not Windows qualification evidence.
 +`handoff` defaults to `snapshot`; `tabs` verifies/discovers targets without an interactive snapshot, and `connect` stops after attach. `targetType` is `page` by default, or `webview`/`any`. CDP readiness and debug-port liveness require `/json/version` to contain a nonempty, non-whitespace `Browser` or `browser` string; other version metadata is optional. Launch cannot reuse the normal signed-in app profile or an existing app; for signed-in state, use `owned-launch prepare <profileDir>`, launch the browser with the returned args, `owned-launch record <launchId> <pid> <profileDir>`, then `connect` the returned endpoint; a debug-port attach to a normal app or browser is refused (`owned_launch_required`). Windows launch requires a verifiable path rather than scan-based name resolution; this is not Windows qualification evidence.
@@ -267,10 +267,10 @@ index 0f54a91..3652e5c 100644
 +		await currentOwnedBrowser()?.settings(this.input.toolArgs, this.env, this.identity);
 diff --git a/extensions/agent-browser/lib/owned-browser.ts b/extensions/agent-browser/lib/owned-browser.ts
 new file mode 100644
-index 0000000..1f75c65
+index 0000000..cf5fa67
 --- /dev/null
 +++ b/extensions/agent-browser/lib/owned-browser.ts
-@@ -0,0 +1,439 @@
+@@ -0,0 +1,449 @@
 +import { AsyncLocalStorage } from "node:async_hooks";
 +import { join, dirname, resolve } from "node:path";
 +import { randomUUID } from "node:crypto";
@@ -352,7 +352,17 @@ index 0000000..1f75c65
 +
 +function unownedGuidance(args: readonly string[]): boolean {
 +	const command = tokens(args);
-+	return command[0] === "skills" && command.some((value) => value === "electron" || value === "--all");
++	if (command[0] !== "skills") {
++		return false;
++	}
++	const refs = command.flatMap((value, index) =>
++		value === "--ref" ? [command[index + 1] ?? ""] : value.startsWith("--ref=") ? [value.slice(6)] : [],
++	);
++	return (
++		command.some((value) => value === "electron" || value === "--all") ||
++		(command.includes("core") &&
++			(command.includes("--full") || refs.some((ref) => /^(?:\.\/)?(?:references\/)?authentication(?:\.md)?$/.test(ref))))
++	);
 +}
 +
 +function dangerousCommand(args: readonly string[]): boolean {
@@ -1262,7 +1272,7 @@ index eacb0c1..07f00b1 100644
 +	});
 +}
 diff --git a/package-lock.json b/package-lock.json
-index f844dfb..85c810c 100644
+index f844dfb..efcc796 100644
 --- a/package-lock.json
 +++ b/package-lock.json
 @@ -3 +3 @@
@@ -1272,12 +1282,117 @@ index f844dfb..85c810c 100644
 -			"version": "0.9.19",
 +			"version": "0.9.19-tron.1",
 @@ -11,0 +12 @@
-+				"agent-browser": "0.42.0",
-@@ -3056,0 +3058,13 @@
++				"agent-browser": "0.45.0",
+@@ -64,0 +66,104 @@
++		"node_modules/@agent-browser/cli-darwin-arm64": {
++			"version": "0.45.0",
++			"resolved": "https://registry.npmjs.org/@agent-browser/cli-darwin-arm64/-/cli-darwin-arm64-0.45.0.tgz",
++			"integrity": "sha512-5oXJso0waXDJ4JhRlf0HMFWPfzCVGCDsAmQKrN05cDluqCCUj55ImWK0XEtiFkjwdJDpHJIJV3f6OOJD+K85Bg==",
++			"cpu": [
++				"arm64"
++			],
++			"license": "Apache-2.0",
++			"optional": true,
++			"os": [
++				"darwin"
++			]
++		},
++		"node_modules/@agent-browser/cli-darwin-x64": {
++			"version": "0.45.0",
++			"resolved": "https://registry.npmjs.org/@agent-browser/cli-darwin-x64/-/cli-darwin-x64-0.45.0.tgz",
++			"integrity": "sha512-ILY9co+hxsupMFvKsh+qi3+5I2QiDM44eEgf/3S8scKpP4rVX/vXEk6gScJQ9fw4qQyg37A58JLqbVSZbKUsbw==",
++			"cpu": [
++				"x64"
++			],
++			"license": "Apache-2.0",
++			"optional": true,
++			"os": [
++				"darwin"
++			]
++		},
++		"node_modules/@agent-browser/cli-linux-arm64-gnu": {
++			"version": "0.45.0",
++			"resolved": "https://registry.npmjs.org/@agent-browser/cli-linux-arm64-gnu/-/cli-linux-arm64-gnu-0.45.0.tgz",
++			"integrity": "sha512-CpYFt3QaKtnKoytgXHt/pdQjN5ZSC179YrXXhLATEGxNhyJgfuSyHGPrAtfSJ1EKDEWwhcf7Lm1yn7UKBiT8XQ==",
++			"cpu": [
++				"arm64"
++			],
++			"libc": [
++				"glibc"
++			],
++			"license": "Apache-2.0",
++			"optional": true,
++			"os": [
++				"linux"
++			]
++		},
++		"node_modules/@agent-browser/cli-linux-arm64-musl": {
++			"version": "0.45.0",
++			"resolved": "https://registry.npmjs.org/@agent-browser/cli-linux-arm64-musl/-/cli-linux-arm64-musl-0.45.0.tgz",
++			"integrity": "sha512-LN9wXyxic18Lotfdm0K3KN/Q5dHkYJgXL+ppx4PyGMe2p0mGdOmvQsrNLF+e2iyk9+KLWWN8Y7DnJ9kejrGs3w==",
++			"cpu": [
++				"arm64"
++			],
++			"libc": [
++				"musl"
++			],
++			"license": "Apache-2.0",
++			"optional": true,
++			"os": [
++				"linux"
++			]
++		},
++		"node_modules/@agent-browser/cli-linux-x64-gnu": {
++			"version": "0.45.0",
++			"resolved": "https://registry.npmjs.org/@agent-browser/cli-linux-x64-gnu/-/cli-linux-x64-gnu-0.45.0.tgz",
++			"integrity": "sha512-3Ep+BDxFHLEqPElw/68w1OWJNs+/ucQ9RvJ47O2weqsXCLvjiDF2pmVhteXcMgbH0hUI3QK6+LG3/2ZIuC2jBQ==",
++			"cpu": [
++				"x64"
++			],
++			"libc": [
++				"glibc"
++			],
++			"license": "Apache-2.0",
++			"optional": true,
++			"os": [
++				"linux"
++			]
++		},
++		"node_modules/@agent-browser/cli-linux-x64-musl": {
++			"version": "0.45.0",
++			"resolved": "https://registry.npmjs.org/@agent-browser/cli-linux-x64-musl/-/cli-linux-x64-musl-0.45.0.tgz",
++			"integrity": "sha512-Tv3kZpTPFUZ7HFJj4yv5RX7ZkYaopnV9ARanKqpNI2H+hyHpV1Nb9icVLyshZdUCMRyU5rem6+YD5ZIXjv2HOg==",
++			"cpu": [
++				"x64"
++			],
++			"libc": [
++				"musl"
++			],
++			"license": "Apache-2.0",
++			"optional": true,
++			"os": [
++				"linux"
++			]
++		},
++		"node_modules/@agent-browser/cli-win32-x64-msvc": {
++			"version": "0.45.0",
++			"resolved": "https://registry.npmjs.org/@agent-browser/cli-win32-x64-msvc/-/cli-win32-x64-msvc-0.45.0.tgz",
++			"integrity": "sha512-rxOyErhSwNpEh9o+fJke8NCGrVRJ0j3BtdsX7HV5qpHq2OE0UDPgkIZFPaz+bzjRLCmqTNXLh20NAFqWDYXoRQ==",
++			"cpu": [
++				"x64",
++				"arm64"
++			],
++			"license": "Apache-2.0",
++			"optional": true,
++			"os": [
++				"win32"
++			]
++		},
+@@ -3056,0 +3162,22 @@
 +		"node_modules/agent-browser": {
-+			"version": "0.42.0",
-+			"resolved": "https://registry.npmjs.org/agent-browser/-/agent-browser-0.42.0.tgz",
-+			"integrity": "sha512-4njBSXKDH75hu+xSOJE4msKFQPIrwcyREFgr/tfDWQ4+vWiibNvEbxA5cH3cbAFG3vJa9vhGCPV2fLp5Py6NzA==",
++			"version": "0.45.0",
++			"resolved": "https://registry.npmjs.org/agent-browser/-/agent-browser-0.45.0.tgz",
++			"integrity": "sha512-lzdtbRwTthLy/2FyxYBWpiI7rg6CGojoVjym1UP59hWwdTYDGSO13XwzQiEvYaInvDstHmNC5UBW7rXp6vMXMA==",
 +			"hasInstallScript": true,
 +			"license": "Apache-2.0",
 +			"bin": {
@@ -1285,10 +1400,19 @@ index f844dfb..85c810c 100644
 +			},
 +			"engines": {
 +				"node": ">=22.0.0"
++			},
++			"optionalDependencies": {
++				"@agent-browser/cli-darwin-arm64": "0.45.0",
++				"@agent-browser/cli-darwin-x64": "0.45.0",
++				"@agent-browser/cli-linux-arm64-gnu": "0.45.0",
++				"@agent-browser/cli-linux-arm64-musl": "0.45.0",
++				"@agent-browser/cli-linux-x64-gnu": "0.45.0",
++				"@agent-browser/cli-linux-x64-musl": "0.45.0",
++				"@agent-browser/cli-win32-x64-msvc": "0.45.0"
 +			}
 +		},
 diff --git a/package.json b/package.json
-index 1c5324e..cbacadc 100644
+index 1c5324e..eb981ca 100644
 --- a/package.json
 +++ b/package.json
 @@ -3 +3,3 @@
@@ -1299,7 +1423,7 @@ index 1c5324e..cbacadc 100644
 @@ -35,0 +38 @@
 +		"dist/extensions/agent-browser/index.d.ts",
 @@ -149,0 +153 @@
-+		"agent-browser": "0.42.0",
++		"agent-browser": "0.45.0",
 diff --git a/test/agent-browser.extension-electron-lifecycle.test.ts b/test/agent-browser.extension-electron-lifecycle.test.ts
 index 83449df..08ed81e 100644
 --- a/test/agent-browser.extension-electron-lifecycle.test.ts
