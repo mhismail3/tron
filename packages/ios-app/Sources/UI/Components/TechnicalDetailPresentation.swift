@@ -36,6 +36,7 @@ struct TronMetadataTable: View {
     var valueStyle: TronMetadataValueStyle = .wraps
     var onSelect: ((TronMetadataTableRow) -> Void)?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.tronSheetFitsContent) private var fits
 
     var body: some View {
         VStack(alignment: .leading, spacing: TronSpacing.sm) {
@@ -46,6 +47,7 @@ struct TronMetadataTable: View {
                     rowContent(row)
                 }
             }
+            .padding(.bottom, fits ? TronSpacing.md : 0)
             .tronGlassSurface(accent: accent, tintOpacity: 0.08)
         }
     }

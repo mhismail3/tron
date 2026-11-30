@@ -609,6 +609,157 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testDragFromTheDeckAboveTheFrontSheetScrubsTheStack() async throws {
+        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
+            try await app.activate("Open Settings")
+            try await app.until("Settings opens") { sheetChain(app).count == 1 }
+            try await app.waitForTopSheetToSettle()
+            let scrubs = try XCTUnwrap(HostedPresentationProbe.sheetScrubBegins, "the stage offers the scrub")
+            let scrub = try XCTUnwrap(HostedPresentationProbe.sheetScrub)
+            let begins = try XCTUnwrap(HostedPresentationProbe.sheetDragBegins)
+            let only = sheetFrame(app)
+            XCTAssertFalse(scrubs(sheetChain(app)[0], CGPoint(x: only.midX, y: only.minY - 6)), "One sheet has no deck to scrub")
+            var own: [CGRect] = []
+            for (step, key) in ["settings-link-Connections", "Details for Fixture"].enumerated() {
+                own.append(card(sheetChain(app)[step]))
+                _ = try await revealed(app, key)
+                try await app.activate(key)
+                try await app.until("\(key) opens") { sheetChain(app).count == step + 2 }
+                try await app.waitForTopSheetToSettle()
+            }
+            let chain = sheetChain(app)
+            let front = chain[2]
+            let held = card(front)
+            let toolbar = CGPoint(x: held.midX, y: held.minY + 6), deck = CGPoint(x: held.midX, y: held.minY - 6)
+            XCTAssertTrue(begins(front, toolbar), "The front sheet's toolbar still drags that sheet")
+            XCTAssertFalse(scrubs(front, toolbar), "A drag on the front sheet is not a scrub")
+            XCTAssertTrue(scrubs(front, deck), "A drag on the deck's strips above the front sheet scrubs")
+            let ticks = TronHapticsProbe.shared.count(.selectionChanged)
+            _ = scrub(front, .began, 0, 0)
+            var translation: CGFloat = 0
+            var position = CGFloat(2)
+            while position > 1.5 { translation += 4; position = try XCTUnwrap(scrub(front, .changed, translation, 0)) }
+            let middle = chain.map(card)
+            XCTAssertEqual(middle[1].maxY, held.maxY, accuracy: 0.5, "Every sheet holds the front sheet's frame: \(middle) held \(held)")
+            XCTAssertEqual(middle[0].maxY, held.maxY, accuracy: 0.5, "The deepest sheet holds the front sheet's bottom edge: \(middle)")
+            XCTAssertGreaterThan(middle[2].minY, held.minY + 20, "The front sheet flips away under the finger")
+            while position > 1.05 { translation += 4; position = try XCTUnwrap(scrub(front, .changed, translation, 0)) }
+            XCTAssertGreaterThan(TronHapticsProbe.shared.count(.selectionChanged), ticks, "Each sheet passed ticks")
+            _ = scrub(front, .ended, translation, 0)
+            try await app.until("release keeps Connections in front and closes the sheet above it") { sheetChain(app).count == 2 }
+            try await app.waitForTopSheetToSettle()
+            for _ in 0..<30 { await MountedFixture.nextFrame() }
+            XCTAssertTrue(sheetChain(app)[1] === chain[1] && sheetChain(app)[0] === chain[0], "The same sheets stay presented")
+            let back = card(chain[1])
+            XCTAssertEqual(back.minY, own[1].minY, accuracy: 0.5, "The selected sheet springs to its own height: \(back) vs \(own[1])")
+            let parent = card(chain[0])
+            XCTAssertEqual(parent.maxY, back.maxY, accuracy: 0.5, "The deck sits on the selected sheet again")
+            let next = chain[1]
+            _ = scrub(next, .began, 0, 0)
+            translation = 0
+            position = 1
+            while position > -0.9 { translation += 8; position = try XCTUnwrap(scrub(next, .changed, translation, 0)) }
+            _ = scrub(next, .ended, translation, 0)
+            try await app.until("scrubbing past the first sheet closes them all") { sheetChain(app).isEmpty }
+        }
+    }
+
+    func testRaisedKeyboardTurnsOffTheSheetDragAndTheScrub() async throws {
+        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
+            let stack = KeyboardStack(app: app, test: self, name: "keyboard gestures")
+            try await stack.present()
+            try await stack.push()
+            try await app.waitForTopSheetToSettle()
+            let begins = try XCTUnwrap(HostedPresentationProbe.sheetDragBegins)
+            let scrubs = try XCTUnwrap(HostedPresentationProbe.sheetScrubBegins)
+            let child = stack.chain[1]
+            @MainActor func points() -> (toolbar: CGPoint, deck: CGPoint) {
+                let frame = card(child)
+                return (CGPoint(x: frame.midX, y: frame.minY + 6), CGPoint(x: frame.midX, y: frame.minY - 6))
+            }
+            XCTAssertTrue(begins(child, points().toolbar), "Without a keyboard the toolbar drags the sheet")
+            XCTAssertTrue(scrubs(child, points().deck), "Without a keyboard the deck scrubs")
+            stack.keyboard(336)
+            try await stack.assertLifted(336, "the pushed sheet is lifted")
+            XCTAssertFalse(begins(child, points().toolbar), "With the keyboard up the sheet does not drag")
+            XCTAssertFalse(scrubs(child, points().deck), "With the keyboard up the deck does not scrub")
+            stack.keyboard(nil)
+            try await app.waitForTopSheetToSettle()
+            XCTAssertTrue(begins(child, points().toolbar), "The drag returns with the keyboard down")
+        }
+    }
+
+    func testLiftedSheetTakesTheKeyboardsCornerRadius() async throws {
+        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
+            let stack = KeyboardStack(app: app, test: self, name: "keyboard corners")
+            try await stack.present()
+            try await stack.push()
+            try await app.waitForTopSheetToSettle()
+            @MainActor func bottomRadius(_ controller: UIViewController) -> CGFloat {
+                let card = controller.view.superview!
+                return card.effectiveRadius(corner: .bottomLeft) * card.transform.a
+            }
+            let resting = bottomRadius(stack.chain[1])
+            XCTAssertGreaterThan(resting, 45, "On the display the sheet keeps the display-concentric bottom corners")
+            stack.keyboard(336)
+            try await stack.assertLifted(336, "the pushed sheet is lifted")
+            capture(app, "keyboard-lifted-corners")
+            XCTAssertEqual(bottomRadius(stack.chain[1]), 27, accuracy: 0.5, "The lifted sheet's bottom corners match the keyboard's 27 pt corners")
+            stack.keyboard(nil)
+            try await app.waitForTopSheetToSettle()
+            XCTAssertEqual(bottomRadius(stack.chain[1]), resting, accuracy: 0.5, "The display corners return with the keyboard down")
+        }
+    }
+
+    func testTechnicalDetailsTableKeepsRoomAboveTheSheetsRoundedBottom() async throws {
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
+            try await openManageHome(app)
+            try await app.activate("home-manage-memory-browser")
+            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
+            try await app.activate("home-memory-row-39")
+            try await app.activate("home-memory-info")
+            try await app.until("the technical details") { app.element("home-memory-technical-details") != nil }
+            try await settle(app, "memory-technical-details")
+            capture(app, "technical-details-bottom")
+            let sheet = sheetFrame(app)
+            XCTAssertGreaterThan(sheet.minY, 120, "the table fits its sheet")
+            let surface = try XCTUnwrap(MountedFixture.elements(in: app.top).filter { MountedFixture.identifier($0) == "tron-sheet-surface" }
+                .map(\.accessibilityFrame).max { $0.maxY < $1.maxY })
+            let rows = MountedFixture.elements(in: app.top).map(\.accessibilityFrame)
+                .filter { $0.height > 1 && $0 != surface && surface.insetBy(dx: -0.5, dy: -0.5).contains($0) }
+            let first = try XCTUnwrap(rows.min { $0.minY < $1.minY }), last = try XCTUnwrap(rows.max { $0.maxY < $1.maxY })
+            XCTAssertGreaterThanOrEqual(surface.maxY - last.maxY, first.minY - surface.minY + 6,
+                "The last row keeps extra room above the concentric bottom corners: surface \(surface) first \(first) last \(last)")
+        }
+    }
+
+    func testTextEntryEndsOnTheKeyboardsDoneKeyWithNoBarAboveIt() async throws {
+        XCTAssertEqual(TronTextEntry.typedReturn(from: "one two", to: "one\n two"), "one two", "A typed return in a multi-line field ends entry")
+        XCTAssertNil(TronTextEntry.typedReturn(from: "one", to: "one\ntwo"), "Pasted lines are text, not a return")
+        try await mounted(["-tron-settings-fixture", "-settings-nested"]) { app in
+            try await app.activate("Open Settings")
+            try await app.until("Settings opens") { sheetChain(app).count == 1 }
+            _ = try await revealed(app, "settings-link-Appearance")
+            try await app.activate("settings-link-Appearance")
+            var found: UITextField?
+            try await app.until("Chats per project") {
+                found = MountedFixture.views(UITextField.self, in: app.top).first { $0.accessibilityLabel == "Chats per project" }
+                return found != nil
+            }
+            let field = try XCTUnwrap(found)
+            XCTAssertEqual(field.keyboardType, .numbersAndPunctuation, "A whole-number field uses a keyboard that has a return key")
+            XCTAssertEqual(field.returnKeyType, .done, "The keyboard's return key is the Done key")
+            field.inputView = UIView(frame: .zero)
+            XCTAssertTrue(field.becomeFirstResponder())
+            for _ in 0..<10 { await MountedFixture.nextFrame() }
+            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            XCTAssertFalse(windows.contains { window in MountedFixture.elements(in: window).contains { MountedFixture.identifier($0) == "text-entry-done" } },
+                           "No Done bar above the keyboard")
+            _ = field.delegate?.textFieldShouldReturn?(field)
+            try await app.until("the Done key ends editing") { !field.isFirstResponder }
+        }
+    }
+
     func testEditingTheProviderKeyKeepsTheFittedHeight() async throws {
         try await mounted(["-tron-ask-user-fixture", "-tron-provider-key-fixture"]) { app in
             try await app.until("the provider-key review") { app.element("change-review-secret") != nil }
@@ -918,6 +1069,12 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     private func sheetFrame(_ app: MountedFixture) -> CGRect { app.top.convert(app.top.bounds, to: nil) }
+
+    private func card(_ controller: UIViewController) -> CGRect {
+        let view = controller.view.superview!
+        let layer = view.layer.presentation() ?? view.layer
+        return layer.convert(layer.bounds, to: nil)
+    }
 
     private func mainScroll(_ app: MountedFixture) -> UIScrollView? {
         let width = sheetFrame(app).width

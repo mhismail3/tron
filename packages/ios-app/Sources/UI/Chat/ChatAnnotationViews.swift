@@ -260,13 +260,6 @@ struct ChatAnnotationBubbleHost: View {
     static let margin: CGFloat = 12
     private static var returnSaves: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
-    private static func isTypedNewline(from old: String, to new: String) -> Bool {
-        guard new.count == old.count + 1 else { return false }
-        let old = Array(old), new = Array(new)
-        let index = zip(old, new).prefix { $0 == $1 }.count
-        return new[index] == "\n" && Array(new[(index + 1)...]) == Array(old[index...])
-    }
-
     var body: some View {
         GeometryReader { proxy in
             if let request = presenter.pending {
@@ -338,7 +331,7 @@ struct ChatAnnotationBubbleHost: View {
                         guard Self.returnSaves else { return }
                         defer { lineBreakComment = nil }
                         if new != lineBreakComment { refocusAfterLineBreak = false }
-                        guard new != lineBreakComment, Self.isTypedNewline(from: old, to: new),
+                        guard new != lineBreakComment, TronTextEntry.typedReturn(from: old, to: new) != nil,
                               !ChatTextInputFocus.isDictating else { return }
                         comment = old
                         save(old)

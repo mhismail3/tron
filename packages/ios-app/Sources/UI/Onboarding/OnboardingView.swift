@@ -523,8 +523,8 @@ struct OnboardingView: View {
     }
     @ViewBuilder private func pairingField(_ title: String, text: Binding<String>, numberPad: Bool = false) -> some View {
         TextField(text: text, prompt: Text(title).foregroundStyle(Color.tronTextSecondary)) { Text(title) }
-            .keyboardType(numberPad ? .numberPad : .URL).textInputAutocapitalization(.never).autocorrectionDisabled()
+            .keyboardType(numberPad ? .numbersAndPunctuation : .URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             .tronField(monospaced: true)
-            .focused($pairingFieldFocused).accessibilityLabel(title)
+            .tronTextEntryDone(focus: $pairingFieldFocused).accessibilityLabel(title)
     }
 }

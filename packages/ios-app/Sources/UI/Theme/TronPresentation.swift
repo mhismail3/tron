@@ -542,47 +542,41 @@ extension View {
     }
 
     func tronTextEntryDone(
-        keyboardToolbar: Bool = false,
+        lines: Binding<String>? = nil,
         focus: FocusState<Bool>.Binding? = nil,
         onDone: @escaping () -> Void = {}
     ) -> some View {
-        modifier(TronTextEntryDoneModifier(keyboardToolbar: keyboardToolbar, external: focus, onDone: onDone))
+        modifier(TronTextEntryDoneModifier(lines: lines, external: focus, onDone: onDone))
+    }
+}
+
+enum TronTextEntry {
+    static func typedReturn(from old: String, to new: String) -> String? {
+        guard new.count == old.count + 1 else { return nil }
+        let old = Array(old), new = Array(new)
+        let index = zip(old, new).prefix { $0 == $1 }.count
+        return new[index].isNewline && Array(new[(index + 1)...]) == Array(old[index...]) ? String(old) : nil
     }
 }
 
 private struct TronTextEntryDoneModifier: ViewModifier {
-    let keyboardToolbar: Bool
+    let lines: Binding<String>?
     let external: FocusState<Bool>.Binding?
     let onDone: () -> Void
     @FocusState private var owned: Bool
-    @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
     func body(content: Content) -> some View {
         let focus = external ?? $owned
-        if keyboardToolbar {
-            content
-                .focused(focus)
-                .toolbar {
-                    if focus.wrappedValue {
-                        ToolbarItemGroup(placement: .keyboard) {
-                            Spacer()
-                            Button("Done") { onDone(); focus.wrappedValue = false }
-                                .buttonStyle(.borderless)
-                                .controlSize(.regular)
-                                .font(.body)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .tronToolbarAction()
-                                .accessibilityIdentifier("text-entry-done")
-                        }
-                        .sharedBackgroundVisibility(.hidden)
-                    }
-                }
-        } else {
-            content
-                .focused(focus)
-                .submitLabel(.done)
-                .onSubmit { onDone(); focus.wrappedValue = false }
-        }
+        content
+            .focused(focus)
+            .submitLabel(.done)
+            .onSubmit { onDone(); focus.wrappedValue = false }
+            .onChange(of: lines?.wrappedValue) { old, new in
+                guard let lines, let old, let new, let kept = TronTextEntry.typedReturn(from: old, to: new) else { return }
+                lines.wrappedValue = kept
+                onDone()
+                focus.wrappedValue = false
+            }
     }
 }
 
