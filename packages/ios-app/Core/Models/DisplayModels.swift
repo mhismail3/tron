@@ -128,11 +128,6 @@ package struct DisplayProjection: Codable, Hashable, Sendable, Identifiable {
         return "\(displayId):\(revision)"
     }
 
-    private enum CodingKeys: String, CodingKey {
-        case schema, displayId, revision, title, caption, altText, kind, presentation,
-             eligibleSurfaces, fallbackText, artifact, markdownImages, remoteURL, liveView
-    }
-
     #if HOSTED_TEST
     package init(
         schema: String = "tron.display.v1",
@@ -167,27 +162,8 @@ package struct DisplayProjection: Codable, Hashable, Sendable, Identifiable {
     }
     #endif
 
-    package init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        schema = try values.decode(String.self, forKey: .schema)
-        displayId = try values.decode(String.self, forKey: .displayId)
-        revision = try values.decode(Int.self, forKey: .revision)
-        title = try values.decode(String.self, forKey: .title)
-        caption = try values.decodeIfPresent(String.self, forKey: .caption)
-        altText = try values.decode(String.self, forKey: .altText)
-        kind = try values.decode(DisplayKind.self, forKey: .kind)
-        presentation = try values.decode(DisplayPresentationPreference.self, forKey: .presentation)
-        eligibleSurfaces = try values.decode([DisplaySurface].self, forKey: .eligibleSurfaces)
-        fallbackText = try values.decode(String.self, forKey: .fallbackText)
-        artifact = try values.decodeIfPresent(DisplayArtifactDescriptor.self, forKey: .artifact)
-        markdownImages = try values.decodeIfPresent([DisplayMarkdownImage].self, forKey: .markdownImages)
-        remoteURL = try values.decodeIfPresent(String.self, forKey: .remoteURL)
-        liveView = try values.decodeIfPresent(LiveViewDescriptor.self, forKey: .liveView)
-
-        let expected = DisplayPresentationPolicy.eligibleSurfaces(
-            for: kind,
-            artifactSize: artifact?.size
-        )
+    package var admitted: Bool {
+        let expected = DisplayPresentationPolicy.eligibleSurfaces(for: kind, artifactSize: artifact?.size)
         let hasOneSource = [artifact != nil, remoteURL != nil, liveView != nil].filter { $0 }.count == 1
         guard schema == "tron.display.v1", revision == 1,
               Self.admits(displayId, minimum: 1, maximum: 200),
@@ -198,13 +174,7 @@ package struct DisplayProjection: Codable, Hashable, Sendable, Identifiable {
               eligibleSurfaces == expected,
               hasOneSource,
               (liveView != nil) == kind.isLive,
-              liveView.map({ $0.isValid && $0.schema == kind.liveViewSchema }) ?? true else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .schema,
-                in: values,
-                debugDescription: "Display metadata is malformed or exceeds its bounded contract"
-            )
-        }
+              liveView.map({ $0.isValid && $0.schema == kind.liveViewSchema }) ?? true else { return false }
         if let artifact {
             guard Self.admits(artifact.id, minimum: 1, maximum: 200),
                   UUID(uuidString: artifact.id) != nil,
@@ -213,13 +183,7 @@ package struct DisplayProjection: Codable, Hashable, Sendable, Identifiable {
                   Self.admits(artifact.mimeType, minimum: 1, maximum: 200),
                   artifact.size > 0, artifact.size <= DisplayPresentationPolicy.maximumArtifactBytes,
                   artifact.kind == kind,
-                  kind != .webpage, kind != .hls else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .artifact,
-                    in: values,
-                    debugDescription: "Display artifact metadata is invalid"
-                )
-            }
+                  kind != .webpage, kind != .hls else { return false }
         }
         if let markdownImages {
             guard kind == .markdown, (1...16).contains(markdownImages.count),
@@ -233,23 +197,14 @@ package struct DisplayProjection: Codable, Hashable, Sendable, Identifiable {
                           && Self.admits(artifact.mimeType, minimum: 1, maximum: 200)
                           && artifact.kind == .image && artifact.size > 0 && artifact.size <= 25 * 1_024 * 1_024
                   }),
-                  markdownImages.reduce(0, { $0 + $1.artifact.size }) <= 25 * 1_024 * 1_024 else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .markdownImages, in: values, debugDescription: "Markdown image metadata is invalid"
-                )
-            }
+                  markdownImages.reduce(0, { $0 + $1.artifact.size }) <= 25 * 1_024 * 1_024 else { return false }
         }
         if let remoteURL {
             guard (kind == .webpage || kind == .hls),
                   Self.admits(remoteURL, minimum: 1, maximum: 8_192),
-                  DisplayRemoteURLPolicy.admits(remoteURL) else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .remoteURL,
-                    in: values,
-                    debugDescription: "Display remote URL is invalid"
-                )
-            }
+                  DisplayRemoteURLPolicy.admits(remoteURL) else { return false }
         }
+        return true
     }
 
     private static func admits(_ value: String, minimum: Int, maximum: Int) -> Bool {
