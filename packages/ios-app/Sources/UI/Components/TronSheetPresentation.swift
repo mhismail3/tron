@@ -115,6 +115,10 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private static let inset: CGFloat = 8
     private static let toolbarDrop: CGFloat = 16
     private static let dimming: CGFloat = 0.478
+    private static let restingBottomRadius: CGFloat = 54
+    private static let keyboardCornerRadius: CGFloat = 27
+    private static let scrubFling: CGFloat = 800
+    private static let catchTime: TimeInterval = 0.2
     private static let deck = SheetDeck()
     private static var live: [TronSheetStage] = []
 
@@ -128,6 +132,9 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private let glass = UIVisualEffectView(effect: UIGlassEffect())
     private let backdrop = UIView()
     private let pan = UIPanGestureRecognizer()
+    private let scrubPan = UIPanGestureRecognizer()
+    private var scrubbing: Scrub?
+    private var bottomRadius: CGFloat = 0
     private var phase = Phase.measuring
     private var target = TronSheetTarget.large
     private var drag: CGFloat = 0
@@ -138,6 +145,15 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private var opening: (any UIViewControllerContextTransitioning)?
     private var openedAt: CFTimeInterval = 0
     private var measured: TronSheetTarget?
+
+    private struct Scrub {
+        let top: CGFloat
+        let travel: CGFloat
+        let held: CGRect
+        let began: CFTimeInterval
+        var position: CGFloat
+        var focus: Int
+    }
 
     static func adopt(_ presented: UIViewController, animated: Bool) {
         TronSheetKeyboard.shared.start()
@@ -156,10 +172,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         presentedViewController = presented
         super.init()
         presented.traitOverrides.userInterfaceLevel = .elevated
-        let corners = UICornerConfiguration.corners(topLeftRadius: .fixed(38), topRightRadius: .fixed(38),
-                                                    bottomLeftRadius: .fixed(54), bottomRightRadius: .fixed(54))
-        card.cornerConfiguration = corners
-        glass.cornerConfiguration = corners
+        roundCorners(bottom: Self.restingBottomRadius)
         card.layer.anchorPoint = CGPoint(x: 0.5, y: 0)
         card.clipsToBounds = true
         card.accessibilityViewIsModal = true
@@ -170,6 +183,9 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         pan.delegate = self
         card.addGestureRecognizer(pan)
         backdrop.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(tapped)))
+        scrubPan.addTarget(self, action: #selector(scrubbed(_:)))
+        scrubPan.delegate = self
+        backdrop.addGestureRecognizer(scrubPan)
         #if HOSTED_TEST
         HostedPresentationProbe.sheetDrag = { controller, state, translation, velocity in
             TronSheetStage.stage(of: controller)?.drag(state, translation: translation, velocity: velocity)
@@ -177,6 +193,15 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         HostedPresentationProbe.sheetDragBegins = { controller, point in
             guard let stage = TronSheetStage.stage(of: controller) else { return false }
             return stage.beginsDrag(at: stage.card.convert(point, from: nil))
+        }
+        HostedPresentationProbe.sheetScrubBegins = { controller, point in
+            guard let stage = TronSheetStage.stage(of: controller) else { return false }
+            return stage.beginsScrub(at: stage.backdrop.convert(point, from: nil))
+        }
+        HostedPresentationProbe.sheetScrub = { controller, state, translation, velocity in
+            guard let stage = TronSheetStage.stage(of: controller) else { return nil }
+            stage.scrub(state, translation: translation, velocity: velocity)
+            return stage.scrubbing?.position
         }
         #endif
     }
@@ -206,6 +231,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private func retire() {
         let window = containerView?.window
         pan.removeTarget(nil, action: nil)
+        scrubPan.removeTarget(nil, action: nil)
         card.gestureRecognizers?.forEach(card.removeGestureRecognizer)
         backdrop.gestureRecognizers?.forEach(backdrop.removeGestureRecognizer)
         card.removeFromSuperview()
@@ -306,9 +332,13 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private static func layoutStack(in window: UIWindow?) {
         let sheets = stack(in: window)
         guard let front = sheets.last else { return }
+        let lifted = front.keyboardTop < (front.containerView?.bounds.maxY ?? 0)
+        let bounds = front.containerView?.bounds ?? .zero
+        let bottom = lifted ? keyboardCornerRadius / scale(bounds) : restingBottomRadius
+        for sheet in sheets { sheet.roundCorners(bottom: bottom) }
+        if let scrub = front.scrubbing, !lifted { return layoutScrub(sheets, scrub, in: bounds) }
         let frontRect = front.restRect
         let shift = front.drag > 0 ? min(front.drag / max(frontRect.height, 1), 1) : 0
-        let lifted = front.keyboardTop < (front.containerView?.bounds.maxY ?? 0)
         for (index, sheet) in sheets.enumerated() {
             let depth = CGFloat(sheets.count - 1 - index)
             let back = depth - shift
@@ -318,6 +348,27 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
             sheet.presentedViewController?.view.alpha = deck.contentOpacity(max(back, 0))
             sheet.backdrop.backgroundColor = index > 0 ? .clear : lifted ? cover(sheet.card.traitCollection) : UIColor.black.withAlphaComponent(dimming)
         }
+    }
+
+    private static func layoutScrub(_ sheets: [TronSheetStage], _ scrub: Scrub, in bounds: CGRect) {
+        for (index, sheet) in sheets.enumerated() {
+            let depth = scrub.position - CGFloat(index)
+            let away = scrub.held.offsetBy(dx: 0, dy: -depth * (bounds.maxY - scrub.held.minY))
+            sheet.place(depth >= 0 ? deck.card(behind: scrub.held, depth: depth) : away)
+            sheet.card.alpha = depth > deck.visibleDepth ? 0 : 1
+            sheet.presentedViewController?.view.alpha = deck.contentOpacity(max(depth, 0))
+            sheet.backdrop.backgroundColor = index > 0 ? .clear
+                : UIColor.black.withAlphaComponent(dimming * (1 + min(scrub.position, 0)))
+        }
+    }
+
+    private func roundCorners(bottom: CGFloat) {
+        guard abs(bottom - bottomRadius) > 0.01 else { return }
+        bottomRadius = bottom
+        let corners = UICornerConfiguration.corners(topLeftRadius: .fixed(38), topRightRadius: .fixed(38),
+                                                    bottomLeftRadius: .fixed(bottom), bottomRightRadius: .fixed(bottom))
+        card.cornerConfiguration = corners
+        glass.cornerConfiguration = corners
     }
 
     private static func cover(_ traits: UITraitCollection) -> UIColor {
@@ -470,13 +521,89 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        if gesture === scrubPan {
+            let velocity = scrubPan.velocity(in: containerView)
+            return velocity.y > abs(velocity.x) && beginsScrub(at: scrubPan.location(in: backdrop))
+        }
         guard gesture === pan else { return true }
         let velocity = pan.velocity(in: containerView)
         return abs(velocity.y) > abs(velocity.x) && beginsDrag(at: pan.location(in: card))
     }
 
+    private func beginsScrub(at point: CGPoint) -> Bool {
+        guard phase == .shown, isFront, scrubbing == nil, !keyboardTop.isFinite else { return false }
+        let sheets = Self.stack(in: containerView?.window)
+        guard sheets.count > 1, !sheets.contains(where: { $0.presentedViewController?.isModalInPresentation != false }) else { return false }
+        let front = restRect
+        let deckTop = front.minY - Self.deck.peek * Self.deck.steps(min(CGFloat(sheets.count - 1), Self.deck.visibleDepth))
+        return point.y < front.minY && point.y > deckTop - 44 && point.x > front.minX && point.x < front.maxX
+    }
+
+    @objc private func scrubbed(_ gesture: UIPanGestureRecognizer) {
+        scrub(gesture.state, translation: gesture.translation(in: containerView).y, velocity: gesture.velocity(in: containerView).y)
+    }
+
+    fileprivate func scrub(_ state: UIGestureRecognizer.State, translation: CGFloat, velocity: CGFloat) {
+        guard phase == .shown, let containerView else { return }
+        let window = containerView.window
+        switch state {
+        case .began:
+            let top = CGFloat(Self.stack(in: window).count - 1)
+            let held = restRect
+            let travel = min(max((containerView.bounds.maxY - held.minY) / (top + 1.5), 60), 144)
+            scrubbing = Scrub(top: top, travel: travel, held: held, began: CACurrentMediaTime(), position: top, focus: Int(top))
+        case .changed:
+            guard var current = scrubbing else { return }
+            if keyboardTop.isFinite {
+                scrubbing = nil
+                return release(to: Int(current.top), held: current.held)
+            }
+            current.position = min(max(current.top - translation / current.travel, -1), current.top)
+            let focus = Int((current.position + 0.5).rounded(.down))
+            if focus != current.focus { TronHaptics.shared.play(.selectionChanged, in: card) }
+            current.focus = focus
+            scrubbing = current
+            if CACurrentMediaTime() - current.began < Self.catchTime, !UIAccessibility.isReduceMotionEnabled {
+                animate(response: Self.catchTime) { Self.layoutStack(in: window) }
+            } else {
+                Self.layoutStack(in: window)
+            }
+        case .ended, .cancelled, .failed:
+            guard let current = scrubbing else { return }
+            scrubbing = nil
+            let committed = state == .ended && !keyboardTop.isFinite
+            var target = committed ? current.focus : Int(current.top)
+            if committed, velocity > Self.scrubFling, current.position.rounded(.up) - current.position >= 0.3 {
+                target = Int(current.position.rounded(.down))
+            }
+            if committed, velocity < -Self.scrubFling { target = Int(current.position.rounded(.up)) }
+            release(to: max(target, -1), held: current.held)
+        default:
+            break
+        }
+    }
+
+    private func release(to target: Int, held: CGRect) {
+        let window = containerView?.window
+        let doomed = Array(Self.stack(in: window).dropFirst(target + 1))
+        for sheet in doomed { sheet.phase = .dismissing }
+        let changes = {
+            for sheet in doomed {
+                sheet.place(sheet.offscreen(held))
+                sheet.backdrop.backgroundColor = .clear
+            }
+            Self.layoutStack(in: window)
+        }
+        let finish = { (_: Bool) -> Void in if let first = doomed.first { first.dismissAction?() } }
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            UIView.performWithoutAnimation(changes)
+            return finish(true)
+        }
+        animate(changes, completion: finish)
+    }
+
     private func beginsDrag(at point: CGPoint) -> Bool {
-        guard phase == .shown, isFront else { return false }
+        guard phase == .shown, isFront, scrubbing == nil, !keyboardTop.isFinite else { return false }
         var view = card.hitTest(point, with: nil)
         while let current = view, current !== card {
             if current is TronSheetDragExempt { return false }

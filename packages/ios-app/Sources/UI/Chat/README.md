@@ -12,7 +12,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `ArtifactsSheet` (`artifacts.list`: a `TronFeed` with a Tools section by last update and Reports
   grouped by day; a row opens the page in the in-app WebKit viewer, its menu and the viewer's
   toolbar in Safari; the viewer's Share downloads the page to a title-named `.html` file and shares
-  that file, since the tailnet URL works only on the tailnet).
+  that file, since the tailnet URL works only on the tailnet). A page's microphone request
+  (`getUserMedia`) gets the system prompt under `NSMicrophoneUsageDescription`; camera capture is denied.
 - Chat route: `ChatView` (composition and lifecycle root), `ChatRoutes`, `ChatTranscriptSheetRoutes`,
   `ChatSessionPresentation`, `ChatTranscriptScrollView`, `ChatTranscriptOrientation`,
   `ChatScrollCoordinator`, `ChatComposerView`, `ChatTranscriptPresentationStore`,

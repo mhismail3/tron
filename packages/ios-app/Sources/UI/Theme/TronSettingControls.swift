@@ -203,12 +203,12 @@ struct TronNumberSettingRow: View {
         VStack(alignment: .trailing, spacing: 0) {
             TronSettingsRow(icon: icon, title: title, subtitle: detail, accent: accent) {
                 TextField(title, text: textBinding)
-                    .keyboardType(.numberPad)
+                    .keyboardType(.numbersAndPunctuation)
                     .tronInlineField(numeric: true)
                     .multilineTextAlignment(.trailing)
                     .frame(width: 118)
                     .accessibilityLabel(title)
-                    .tronTextEntryDone(keyboardToolbar: true, focus: $focused)
+                    .tronTextEntryDone(focus: $focused)
             }
             if invalid {
                 Text(Self.invalidInputMessage)

@@ -8,6 +8,8 @@ import UIKit
     static var questionPageDrag: (@MainActor (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
     static var sheetDrag: (@MainActor (UIViewController, UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
     static var sheetDragBegins: (@MainActor (UIViewController, CGPoint) -> Bool)?
+    static var sheetScrubBegins: (@MainActor (UIViewController, CGPoint) -> Bool)?
+    static var sheetScrub: (@MainActor (UIViewController, UIGestureRecognizer.State, CGFloat, CGFloat) -> CGFloat?)?
 }
 #endif
 

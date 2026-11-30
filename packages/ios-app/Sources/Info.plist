@@ -48,6 +48,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Tron uses the camera to scan Mac pairing QR codes and capture photos for messages.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Tron lets web pages you open from your Mac, such as voice tools, record from the microphone when you allow it.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Tron connects to your Mac over your trusted local or Tailscale network for agent sessions.</string>
 	<key>NSAppTransportSecurity</key>
