@@ -123,7 +123,11 @@ embeds the result in `Tron.app/Contents/Library/Privileged/LockedUse.bundle` (si
 always matches the bundled `node-arm64`. Installing is an explicit opt-in, once:
 `scripts/tron mac helpers install LockedUse` (one administrator dialog). After that, every full
 `scripts/tron mac replace` (and `mac reinstall --verify`) upgrades it when the bundled copy differs,
-in the same single dialog as any other privileged helper ([Mac runbook](development.md)).
+in the same single dialog as any other privileged helper ([Mac runbook](development.md)). `build.sh`
+builds from a fixed-length temporary copy without debug info, so unchanged source yields the same
+unsigned code from any checkout. `check` compares code, not signature bytes: the installed broker and
+plug-in must strictly verify against the bundled copy's cdhash, team and designated requirement;
+config and launchd plists compare byte for byte.
 `scripts/tron mac helpers uninstall|disable|enable LockedUse` use the same dialog;
 `install.sh check` (no root) reports `current`, `stale` or `absent`, and `scripts/tron mac verify`
 fails a stale install.
