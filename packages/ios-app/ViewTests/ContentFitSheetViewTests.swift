@@ -595,7 +595,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                           UIResponder.keyboardWillChangeFrameNotification].map { name in
                 NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
                     let info = note.userInfo ?? [:]
-                    notes.append("\(note.name.rawValue.replacingOccurrences(of: "UIKeyboard", with: "")) \(info[UIResponder.keyboardAnimationDurationUserInfoKey] ?? "-") \((info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue.minY ?? -1)")
+                    notes.append("\(note.name.rawValue.replacingOccurrences(of: "UIKeyboard", with: "")) \(info[UIResponder.keyboardAnimationDurationUserInfoKey] ?? "-") \((info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue.minY ?? -1) begin \((info[UIResponder.keyboardFrameBeginUserInfoKey] as? NSValue)?.cgRectValue ?? .null) end \((info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .null) local \(info[UIResponder.keyboardIsLocalUserInfoKey] ?? "-") keys \(info.keys.map { "\($0)" }.sorted()) stack \(Thread.callStackSymbols.prefix(28).map { $0.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).prefix(1).joined() })")
                 }
             }
             defer { tokens.forEach(NotificationCenter.default.removeObserver) }
