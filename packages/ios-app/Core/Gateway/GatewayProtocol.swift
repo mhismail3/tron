@@ -535,7 +535,7 @@ package struct EmptyParams: Codable, Sendable {
     package init() {}
 }
 
-package struct GatewaySessionOpenResponse {
+package struct GatewaySessionOpenResponse: Sendable {
     package let session: SessionSnapshot
     package let syncToken: String
     package let subscriptionToken: String
