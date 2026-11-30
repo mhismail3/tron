@@ -162,7 +162,7 @@ package enum ExtensionActivityAdmissionPolicy {
     }
 
     static func admitsToolFacts(_ tool: ToolExecutionState) -> Bool {
-        guard (tool.liveActivityRevision == nil) == (tool.extensionActivityAsOf == nil) else { return false }
+        guard tool.admitted, (tool.liveActivityRevision == nil) == (tool.extensionActivityAsOf == nil) else { return false }
         if let revision = tool.liveActivityRevision, revision < 0 { return false }
         if let asOf = tool.extensionActivityAsOf, !validTimestamp(asOf) { return false }
         return tool.extensionActivity != nil || (tool.liveActivityRevision == nil && tool.extensionActivityAsOf == nil)

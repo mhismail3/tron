@@ -8,7 +8,7 @@ import type {
 import { stripTerminalControls } from "./presentation/terminal-sanitizer.js";
 
 const EXTENSION_FORM_VERSION = 1 as const;
-const EXTENSION_FORM_MAX_QUESTIONS = 4;
+const EXTENSION_FORM_MAX_QUESTIONS = 8;
 const EXTENSION_FORM_MAX_OPTIONS = 4;
 const EXTENSION_FORM_MAX_HEADER_CHARS = 12;
 const EXTENSION_FORM_MAX_QUESTION_CHARS = 1_000;

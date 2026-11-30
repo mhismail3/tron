@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
@@ -48,9 +49,18 @@ class GateTests(unittest.TestCase):
     def main(self) -> str:
         return git(self.remote, 'rev-parse', 'main')
 
-    def admit(self, checks, deadline: float = 20, step: float = 10, **options) -> int:
+    def admit(self, checks, deadline: float = 20, **options) -> int:
         with redirect_stdout(io.StringIO()):
-            return gate.Gate(self.work, deadline, step).admit(checks, **options)
+            return gate.Gate(self.work, deadline).admit(checks, **options)
+
+    def skipping(self, seconds: float):
+        skipped = []
+
+        def sleep(interval: float) -> None:
+            time.sleep(interval)
+            skipped[:] = [seconds]
+        clock = SimpleNamespace(monotonic=lambda: time.monotonic() + sum(skipped), sleep=sleep, strftime=time.strftime)
+        return mock.patch.object(gate, 'time', clock)
 
     def run_steps(self, *commands: list[str]):
         return lambda g, tree, base, merged: g.parallel([(f's{i}', c, tree) for i, c in enumerate(commands)], None)
@@ -66,17 +76,20 @@ class GateTests(unittest.TestCase):
         self.assertEqual(self.admit(self.run_steps(['true'], ['false'])), 1)
         self.assertEqual(self.main(), before)
 
-    def test_a_step_over_budget_is_stopped_and_refused(self) -> None:
+    def test_a_step_is_bounded_only_by_the_end_to_end_deadline(self) -> None:
         before = self.main()
-        began = time.monotonic()
-        self.assertEqual(self.admit(self.run_steps(['sleep', '30']), step=1), 1)
-        self.assertLess(time.monotonic() - began, 10)
-        self.assertEqual(self.main(), before)
+        with self.skipping(48):
+            g = gate.Gate(self.work)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(g.admit(self.run_steps(['sleep', '0.5'])), 0)
+        self.assertGreater(g.steps[0]['seconds'], 47)
+        self.assertEqual(git(self.remote, 'rev-parse', 'main^1'), before)
 
     def test_the_end_to_end_deadline_refuses(self) -> None:
         before = self.main()
         began = time.monotonic()
-        self.assertEqual(self.admit(self.run_steps(['sleep', '30']), deadline=2, step=30), 1)
+        with self.skipping(60):
+            self.assertEqual(self.admit(self.run_steps(['sleep', '30']), deadline=gate.DEADLINE), 1)
         self.assertLess(time.monotonic() - began, 10)
         self.assertEqual(self.main(), before)
 
@@ -106,7 +119,7 @@ class GateTests(unittest.TestCase):
 
         def nested(g, tree, base, merged):
             with redirect_stdout(io.StringIO()):
-                held.append(gate.Gate(other, 20, 10).admit(self.run_steps(['true'])))
+                held.append(gate.Gate(other, 20).admit(self.run_steps(['true'])))
             held.append((common / 'tron-gate.lock').read_text())
         self.assertEqual(self.admit(nested), 0)
         self.assertEqual(held[0], 1)
@@ -144,19 +157,28 @@ class GateTests(unittest.TestCase):
         self.assertEqual((code, ran), (0, [tip]))
         self.assertEqual(git(self.work, 'symbolic-ref', 'HEAD'), before)
 
-    def test_installed_dependencies_rebuilt_under_the_same_version_are_refused(self) -> None:
+    def test_installed_dependencies_that_differ_from_the_merged_lockfile_are_reinstalled_before_the_checks(self) -> None:
         root, tree = self.scratch / 'root', self.scratch / 'tree'
         (root / 'packages/gateway/node_modules').mkdir(parents=True)
-        (tree / 'packages/gateway').mkdir(parents=True)
+        for path in [*gate.GATEWAY_TESTS, *gate.PROCESS_TESTS]:
+            (tree / 'packages/gateway' / path).parent.mkdir(parents=True, exist_ok=True)
+            (tree / 'packages/gateway' / path).touch()
         entry = {'version': '1.6.0-tron.1', 'resolved': 'file:pi.tgz'}
-        (root / 'packages/gateway/node_modules/.package-lock.json').write_text(json.dumps(
-            {'packages': {'node_modules/pi': {**entry, 'integrity': 'sha512-old'}}}))
         (tree / 'packages/gateway/package-lock.json').write_text(json.dumps(
             {'packages': {'': {}, 'node_modules/pi': {**entry, 'integrity': 'sha512-new'}}}))
-        with self.assertRaises(gate.Refused) as refused:
-            gate.checks(mock.Mock(root=root), tree, 'base', 'merged')
-        self.assertEqual(str(refused.exception), 'installed Gateway dependency node_modules/pi integrity '
-                         'sha512-old differs from the merged lockfile sha512-new; reinstall first')
+        node = str(self.scratch / 'bin/node')
+        for integrity, reinstalled in (('sha512-old', True), ('sha512-new', False)):
+            (root / 'packages/gateway/node_modules/.package-lock.json').write_text(json.dumps(
+                {'packages': {'node_modules/pi': {**entry, 'integrity': integrity}}}))
+            ran = mock.Mock(root=root, cleanup=[], steps=[])
+            ran.run.return_value = subprocess.CompletedProcess([], 0, node + '\n', '')
+            with redirect_stdout(io.StringIO()):
+                gate.checks(ran, tree, 'base', 'merged')
+            npm = [call for call in ran.run.call_args_list if call.args[0][1:2] == ['ci']]
+            self.assertEqual([(call.args[0][0], call.kwargs['cwd']) for call in npm],
+                             [(str(self.scratch / 'bin/npm'), tree / 'packages/gateway')] if reinstalled else [])
+            self.assertEqual((tree / 'packages/gateway/node_modules').is_symlink(), not reinstalled)
+            ran.parallel.assert_called_once()
 
     def test_the_tron_entry_point_passes_its_arguments_to_the_gate(self) -> None:
         result = subprocess.run([str(Path(__file__).resolve().parents[3] / 'scripts/tron'), 'gate', '--nope'],

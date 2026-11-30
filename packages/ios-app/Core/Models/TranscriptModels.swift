@@ -68,92 +68,21 @@ extension ContentPart {
         groupCount = nil
         groupFinalized = nil
     }
+}
 
-    private enum CodingKeys: String, CodingKey {
-        case id, ordinal, thinkingRunOrdinal, type, text, attachment, redacted,
-             mimeType, blobId, toolCallId, name, label, arguments,
-             toolSegmentId, groupId, groupIndex, groupCount, groupFinalized
-    }
-
-    package init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        id = try values.decode(String.self, forKey: .id)
-        ordinal = try values.decode(Int.self, forKey: .ordinal)
-        type = try values.decode(Kind.self, forKey: .type)
-        thinkingRunOrdinal = try values.decodeIfPresent(Int.self, forKey: .thinkingRunOrdinal)
-        if type == .thinking, thinkingRunOrdinal == nil {
-            throw DecodingError.keyNotFound(
-                CodingKeys.thinkingRunOrdinal,
-                .init(
-                    codingPath: values.codingPath,
-                    debugDescription: "Thinking content requires a stable run ordinal"
-                )
-            )
-        }
-        text = try values.decodeIfPresent(String.self, forKey: .text)
-        attachment = try values.decodeIfPresent(Attachment.self, forKey: .attachment)
-        redacted = try values.decodeIfPresent(Bool.self, forKey: .redacted)
-        mimeType = try values.decodeIfPresent(String.self, forKey: .mimeType)
-        blobId = try values.decodeIfPresent(String.self, forKey: .blobId)
-        toolCallId = try values.decodeIfPresent(String.self, forKey: .toolCallId)
-        name = try values.decodeIfPresent(String.self, forKey: .name)
-        label = try values.decodeIfPresent(String.self, forKey: .label)
-        arguments = try values.decodeIfPresent(JSONValue.self, forKey: .arguments)
-        toolSegmentId = try values.decodeIfPresent(String.self, forKey: .toolSegmentId)
-        groupId = try values.decodeIfPresent(String.self, forKey: .groupId)
-        groupIndex = try values.decodeIfPresent(Int.self, forKey: .groupIndex)
-        groupCount = try values.decodeIfPresent(Int.self, forKey: .groupCount)
-        groupFinalized = try values.decodeIfPresent(Bool.self, forKey: .groupFinalized)
-        if let toolSegmentId, type != .toolCall || toolSegmentId.isEmpty {
-            throw DecodingError.dataCorruptedError(
-                forKey: .toolSegmentId,
-                in: values,
-                debugDescription: "Tool segment identity must be nonempty and owned by a tool call"
-            )
-        }
+extension ContentPart {
+    var admitted: Bool {
+        if type == .thinking, thinkingRunOrdinal == nil { return false }
+        if let toolSegmentId, type != .toolCall || toolSegmentId.isEmpty { return false }
         let identityFieldsPresent = [groupId != nil, groupIndex != nil, groupCount != nil]
         if identityFieldsPresent.contains(true) || groupFinalized == true {
-            guard type == .toolCall,
-                  identityFieldsPresent.allSatisfy({ $0 }),
-                  let groupId, !groupId.isEmpty,
-                  let groupIndex, groupIndex >= 0,
-                  let groupCount, groupCount > 0, groupIndex < groupCount,
-                  groupFinalized == true else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .groupId,
-                    in: values,
-                    debugDescription: "Tool invocation group metadata must be complete, finalized, and in bounds"
-                )
-            }
+            guard type == .toolCall, identityFieldsPresent.allSatisfy({ $0 }),
+                  let groupId, !groupId.isEmpty, let groupIndex, groupIndex >= 0,
+                  let groupCount, groupCount > 0, groupIndex < groupCount, groupFinalized == true else { return false }
         } else if groupFinalized == false, type != .toolCall {
-            throw DecodingError.dataCorruptedError(
-                forKey: .groupFinalized,
-                in: values,
-                debugDescription: "Only provisional tool calls may carry groupFinalized=false"
-            )
+            return false
         }
-    }
-
-    package func encode(to encoder: Encoder) throws {
-        var values = encoder.container(keyedBy: CodingKeys.self)
-        try values.encode(id, forKey: .id)
-        try values.encode(ordinal, forKey: .ordinal)
-        try values.encodeIfPresent(thinkingRunOrdinal, forKey: .thinkingRunOrdinal)
-        try values.encode(type, forKey: .type)
-        try values.encodeIfPresent(text, forKey: .text)
-        try values.encodeIfPresent(attachment, forKey: .attachment)
-        try values.encodeIfPresent(redacted, forKey: .redacted)
-        try values.encodeIfPresent(mimeType, forKey: .mimeType)
-        try values.encodeIfPresent(blobId, forKey: .blobId)
-        try values.encodeIfPresent(toolCallId, forKey: .toolCallId)
-        try values.encodeIfPresent(name, forKey: .name)
-        try values.encodeIfPresent(label, forKey: .label)
-        try values.encodeIfPresent(arguments, forKey: .arguments)
-        try values.encodeIfPresent(toolSegmentId, forKey: .toolSegmentId)
-        try values.encodeIfPresent(groupId, forKey: .groupId)
-        try values.encodeIfPresent(groupIndex, forKey: .groupIndex)
-        try values.encodeIfPresent(groupCount, forKey: .groupCount)
-        try values.encodeIfPresent(groupFinalized, forKey: .groupFinalized)
+        return true
     }
 }
 
@@ -169,27 +98,7 @@ package struct TranscriptForkBoundary: Codable, Hashable, Sendable {
     package let inheritedAnchorId: String
     package let gapOrdinal: Int
 
-    init(kind: Kind, inheritedAnchorId: String, gapOrdinal: Int) throws {
-        guard !inheritedAnchorId.isEmpty, inheritedAnchorId.utf8.count <= 512,
-              gapOrdinal >= 0 else {
-            throw GatewayFailure(code: "invalid_response", message: "Invalid transcript fork boundary", retryable: true, details: nil)
-        }
-        self.kind = kind; self.inheritedAnchorId = inheritedAnchorId; self.gapOrdinal = gapOrdinal
-    }
-
-    package init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        let kind = try values.decode(Kind.self, forKey: .kind)
-        let inheritedAnchorId = try values.decode(String.self, forKey: .inheritedAnchorId)
-        let gapOrdinal = try values.decode(Int.self, forKey: .gapOrdinal)
-        guard !inheritedAnchorId.isEmpty, inheritedAnchorId.utf8.count <= 512,
-              gapOrdinal >= 0 else {
-            throw DecodingError.dataCorruptedError(forKey: .inheritedAnchorId, in: values, debugDescription: "Invalid transcript fork boundary")
-        }
-        self.kind = kind; self.inheritedAnchorId = inheritedAnchorId; self.gapOrdinal = gapOrdinal
-    }
-
-    private enum CodingKeys: String, CodingKey { case kind, inheritedAnchorId, gapOrdinal }
+    package var admitted: Bool { !inheritedAnchorId.isEmpty && inheritedAnchorId.utf8.count <= 512 && gapOrdinal >= 0 }
 }
 
 package struct ExtensionToolOrigin: Codable, Hashable, Sendable {
@@ -201,27 +110,10 @@ package struct ExtensionToolOrigin: Codable, Hashable, Sendable {
         self.owner = owner
     }
 
-    private enum CodingKeys: String, CodingKey { case source, owner }
-
-    package init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        source = try values.decode(String.self, forKey: .source)
-        guard !source.isEmpty, source.utf8.count <= 8_192,
-              !source.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f }) else {
-            throw DecodingError.dataCorruptedError(forKey: .source, in: values, debugDescription: "Extension origin source is invalid")
-        }
-        owner = try values.decodeIfPresent(ExtensionOwner.self, forKey: .owner)
-        if let owner {
-            guard !owner.source.isEmpty, owner.source.utf8.count <= 8_192 else {
-                throw DecodingError.dataCorruptedError(forKey: .owner, in: values, debugDescription: "Extension owner source is invalid")
-            }
-        }
-    }
-
-    package func encode(to encoder: Encoder) throws {
-        var values = encoder.container(keyedBy: CodingKeys.self)
-        try values.encode(source, forKey: .source)
-        try values.encodeIfPresent(owner, forKey: .owner)
+    var admitted: Bool {
+        !source.isEmpty && source.utf8.count <= 8_192
+            && !source.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f })
+            && owner.map({ !$0.source.isEmpty && $0.source.utf8.count <= 8_192 }) ?? true
     }
 }
 
@@ -250,26 +142,13 @@ package struct ChatOrigin: Codable, Hashable, Sendable {
     package let title: String?
     package let confidence: ChatOriginConfidence
 
-    private enum CodingKeys: String, CodingKey { case kind, ownerId, title, confidence }
-
     package init(kind: ChatOriginKind, ownerId: String? = nil, title: String? = nil, confidence: ChatOriginConfidence) {
         self.kind = kind; self.ownerId = ownerId; self.title = title; self.confidence = confidence
     }
 
-    package init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        kind = try values.decode(ChatOriginKind.self, forKey: .kind)
-        ownerId = try values.decodeIfPresent(String.self, forKey: .ownerId)
-        title = try values.decodeIfPresent(String.self, forKey: .title)
-        confidence = try values.decode(ChatOriginConfidence.self, forKey: .confidence)
-        guard ownerId.map({ admitsSemanticString($0, maximumBytes: 256) }) ?? true,
-              title.map({ admitsSemanticString($0, maximumBytes: 512) }) ?? true else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .ownerId,
-                in: values,
-                debugDescription: "Chat origin metadata is invalid or oversized"
-            )
-        }
+    var admitted: Bool {
+        ownerId.map({ admitsSemanticString($0, maximumBytes: 256) }) ?? true
+            && title.map({ admitsSemanticString($0, maximumBytes: 512) }) ?? true
     }
 }
 
@@ -288,12 +167,6 @@ package struct ChatSemanticMetadata: Codable, Hashable, Sendable {
     package let resourceInvocations: [ComposerResourceInvocation]?
     package let submittedText: String?
     package let settledInOriginSession: Bool?
-
-    private enum CodingKeys: String, CodingKey {
-        case version, direction, contextEffect, delivery, visibility, kind, origin,
-             invocationId, operationId, sequence, lifecycle, resourceInvocations, submittedText,
-             settledInOriginSession
-    }
 
     package init(
         version: Int = 1,
@@ -318,34 +191,13 @@ package struct ChatSemanticMetadata: Codable, Hashable, Sendable {
         self.settledInOriginSession = settledInOriginSession
     }
 
-    package init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        version = try values.decode(Int.self, forKey: .version)
-        direction = try values.decode(ChatDirection.self, forKey: .direction)
-        contextEffect = try values.decode(ChatContextEffect.self, forKey: .contextEffect)
-        delivery = try values.decode(ChatDelivery.self, forKey: .delivery)
-        visibility = try values.decode(ChatSemanticVisibility.self, forKey: .visibility)
-        kind = try values.decode(ChatSemanticKind.self, forKey: .kind)
-        origin = try values.decode(ChatOrigin.self, forKey: .origin)
-        invocationId = try values.decodeIfPresent(String.self, forKey: .invocationId)
-        operationId = try values.decodeIfPresent(String.self, forKey: .operationId)
-        sequence = try values.decode(Int.self, forKey: .sequence)
-        lifecycle = try values.decodeIfPresent(InvocationLifecycle.self, forKey: .lifecycle)
-        resourceInvocations = try values.decodeIfPresent([ComposerResourceInvocation].self, forKey: .resourceInvocations)
-        submittedText = try values.decodeIfPresent(String.self, forKey: .submittedText)
-        settledInOriginSession = try values.decodeIfPresent(Bool.self, forKey: .settledInOriginSession)
-        guard version == 1, sequence >= 0,
-              submittedText.map({ $0.utf8.count <= 192 * 1_024 }) ?? true,
-              invocationId.map({ admitsSemanticString($0, maximumBytes: 256) }) ?? true,
-              operationId.map({ admitsSemanticString($0, maximumBytes: 256) }) ?? true,
-              resourceInvocations.map({ !$0.isEmpty && $0.count <= ComposerResourceInvocation.maximumMessageResources
-                  && $0.allSatisfy(\.isTransportValid) }) ?? true else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .version,
-                in: values,
-                debugDescription: "Chat semantic metadata is invalid or oversized"
-            )
-        }
+    var admitted: Bool {
+        version == 1 && sequence >= 0 && origin.admitted
+            && submittedText.map({ $0.utf8.count <= 192 * 1_024 }) ?? true
+            && invocationId.map({ admitsSemanticString($0, maximumBytes: 256) }) ?? true
+            && operationId.map({ admitsSemanticString($0, maximumBytes: 256) }) ?? true
+            && resourceInvocations.map({ !$0.isEmpty && $0.count <= ComposerResourceInvocation.maximumMessageResources
+                && $0.allSatisfy(\.isTransportValid) }) ?? true
     }
 }
 
@@ -380,12 +232,6 @@ package struct MessageTranscriptItem: TranscriptPayload {
     let semantic: ChatSemanticMetadata?
     var extensionOrigin: ExtensionToolOrigin? = nil
 
-    private enum CodingKeys: String, CodingKey {
-        case id, parentId, timestamp, kind, role, presentationId, content, provider, modelId, thinkingLevel, stopReason,
-             errorMessage, errorInfo, toolCallId, toolName, toolLabel, isError, nestedCalls, details, display, usage, startedAt,
-             completedAt, durationMs, lastProgressAt, progressSequence, toolSegmentId, semantic, extensionOrigin
-    }
-
     package init(
         id: String, parentId: String?, timestamp: String, kind: TranscriptItem.Kind, role: TranscriptItem.Role,
         presentationId: String, content: [ContentPart], provider: String? = nil, modelId: String? = nil,
@@ -408,72 +254,6 @@ package struct MessageTranscriptItem: TranscriptPayload {
         self.toolSegmentId = toolSegmentId
         self.semantic = semantic
         self.extensionOrigin = extensionOrigin
-    }
-
-    package init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        id = try values.decode(String.self, forKey: .id)
-        parentId = try values.decodeIfPresent(String.self, forKey: .parentId)
-        timestamp = try values.decode(String.self, forKey: .timestamp)
-        kind = try values.decode(TranscriptItem.Kind.self, forKey: .kind)
-        role = try values.decode(TranscriptItem.Role.self, forKey: .role)
-        presentationId = try values.decode(String.self, forKey: .presentationId)
-        let decodedContent = try values.decode([ContentPart].self, forKey: .content)
-        let grouped = Dictionary(grouping: decodedContent.filter { $0.groupId != nil }, by: { $0.groupId! })
-        for parts in grouped.values {
-            guard let expectedCount = parts.first?.groupCount,
-                  parts.allSatisfy({
-                      $0.groupCount == expectedCount
-                          && $0.toolSegmentId == parts.first?.toolSegmentId
-                  }),
-                  parts.count == expectedCount,
-                  Set(parts.compactMap(\.groupIndex)) == Set(0..<expectedCount) else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .content, in: values,
-                    debugDescription: "Tool invocation group metadata is inconsistent"
-                )
-            }
-        }
-        content = decodedContent
-        provider = try values.decodeIfPresent(String.self, forKey: .provider)
-        modelId = try values.decodeIfPresent(String.self, forKey: .modelId)
-        thinkingLevel = try values.decodeIfPresent(String.self, forKey: .thinkingLevel)
-        stopReason = try values.decodeIfPresent(String.self, forKey: .stopReason)
-        errorMessage = try values.decodeIfPresent(String.self, forKey: .errorMessage)
-        errorInfo = try values.decodeIfPresent(UpstreamErrorInfo.self, forKey: .errorInfo)
-        toolCallId = try values.decodeIfPresent(String.self, forKey: .toolCallId)
-        toolName = try values.decodeIfPresent(String.self, forKey: .toolName)
-        toolLabel = try values.decodeIfPresent(String.self, forKey: .toolLabel)
-        isError = try values.decodeIfPresent(Bool.self, forKey: .isError)
-        nestedCalls = try values.decodeIfPresent(JSONValue.self, forKey: .nestedCalls)
-        details = try values.decodeIfPresent(JSONValue.self, forKey: .details)
-        display = try values.decodeIfPresent(DisplayProjection.self, forKey: .display)
-        if let display {
-            guard role == .toolResult,
-                  toolName == "display" || (toolName == "agent_browser" && display.kind == .browserLive) else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .display,
-                    in: values,
-                    debugDescription: "Display metadata requires a display result or a live-browser result"
-                )
-            }
-        }
-        usage = try values.decodeIfPresent(JSONValue.self, forKey: .usage)
-        startedAt = try values.decodeIfPresent(String.self, forKey: .startedAt)
-        completedAt = try values.decodeIfPresent(String.self, forKey: .completedAt)
-        durationMs = try values.decodeIfPresent(Int.self, forKey: .durationMs)
-        lastProgressAt = try values.decodeIfPresent(String.self, forKey: .lastProgressAt)
-        progressSequence = try values.decodeIfPresent(Int.self, forKey: .progressSequence)
-        toolSegmentId = try values.decodeIfPresent(String.self, forKey: .toolSegmentId)
-        semantic = try values.decodeIfPresent(ChatSemanticMetadata.self, forKey: .semantic)
-        if let toolSegmentId, role != .toolResult || toolSegmentId.isEmpty {
-            throw DecodingError.dataCorruptedError(
-                forKey: .toolSegmentId,
-                in: values,
-                debugDescription: "Only a tool result may carry nonempty tool segment identity"
-            )
-        }
-        extensionOrigin = try values.decodeIfPresent(ExtensionToolOrigin.self, forKey: .extensionOrigin)
     }
 }
 
@@ -632,53 +412,37 @@ package enum TranscriptItem: Codable, Hashable, Identifiable, Sendable {
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         switch try container.decode(Kind.self, forKey: .kind) {
-        case .message:
-            let message = try MessageTranscriptItem(from: decoder)
-            guard !message.presentationId.isEmpty else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .kind,
-                    in: container,
-                    debugDescription: "Message presentation identity cannot be empty"
-                )
-            }
-            try Self.validateContentOrdinals(message.content, container: container)
-            self = .message(message)
+        case .message: self = .message(try MessageTranscriptItem(from: decoder))
         case .bash: self = .bash(try BashTranscriptItem(from: decoder))
-        case .customMessage:
-            let message = try CustomMessageTranscriptItem(from: decoder)
-            try Self.validateContentOrdinals(message.content, container: container)
-            self = .customMessage(message)
+        case .customMessage: self = .customMessage(try CustomMessageTranscriptItem(from: decoder))
         case .customEntry: self = .customEntry(try CustomEntryTranscriptItem(from: decoder))
-        case .compaction, .branchSummary:
-            let summary = try SummaryTranscriptItem(from: decoder)
-            guard summary.presentationId.map({ !$0.isEmpty && $0.utf8.count <= 200 }) != false else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .kind,
-                    in: container,
-                    debugDescription: "Summary presentation identity must be nonempty and bounded"
-                )
-            }
-            self = .summary(summary)
+        case .compaction, .branchSummary: self = .summary(try SummaryTranscriptItem(from: decoder))
         case .modelChange: self = .modelChange(try ModelChangeTranscriptItem(from: decoder))
         case .thinkingChange: self = .thinkingChange(try ThinkingChangeTranscriptItem(from: decoder))
         case .label: self = .label(try LabelTranscriptItem(from: decoder))
         }
     }
 
-    private static func validateContentOrdinals(
-        _ content: [ContentPart],
-        container: KeyedDecodingContainer<CodingKeys>
-    ) throws {
-        let ordinals = content.map(\.ordinal)
-        guard ordinals.allSatisfy({ $0 >= 0 }), Set(ordinals).count == ordinals.count,
-              content.allSatisfy({ ($0.thinkingRunOrdinal ?? 0) >= 0 }),
-              validToolGroups(in: content) else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .kind,
-                in: container,
-                debugDescription: "Projected content ordinals and finalized tool groups must be unique and valid"
-            )
+    package var admitted: Bool {
+        switch self {
+        case .message(let message):
+            guard !message.presentationId.isEmpty, Self.admits(message.content),
+                  message.semantic?.admitted ?? true, message.extensionOrigin?.admitted ?? true,
+                  message.toolSegmentId.map({ message.role == .toolResult && !$0.isEmpty }) ?? true else { return false }
+            guard let display = message.display else { return true }
+            return display.admitted && message.role == .toolResult
+                && (message.toolName == "display" || (message.toolName == "agent_browser" && display.kind == .browserLive))
+        case .customMessage(let message): return Self.admits(message.content) && message.semantic?.admitted ?? true
+        case .customEntry(let entry): return entry.semantic?.admitted ?? true
+        case .summary(let summary): return summary.presentationId.map({ !$0.isEmpty && $0.utf8.count <= 200 }) ?? true
+        default: return true
         }
+    }
+
+    private static func admits(_ content: [ContentPart]) -> Bool {
+        let ordinals = content.map(\.ordinal)
+        return content.allSatisfy(\.admitted) && ordinals.allSatisfy({ $0 >= 0 }) && Set(ordinals).count == ordinals.count
+            && content.allSatisfy({ ($0.thinkingRunOrdinal ?? 0) >= 0 }) && validToolGroups(in: content)
     }
 
     private static func validToolGroups(in content: [ContentPart]) -> Bool {
@@ -687,7 +451,7 @@ package enum TranscriptItem: Codable, Hashable, Identifiable, Sendable {
         }, by: { $0.groupId! })
         for parts in grouped.values {
             guard let expectedCount = parts.first?.groupCount,
-                  parts.allSatisfy({ $0.toolSegmentId == parts.first?.toolSegmentId }),
+                  parts.allSatisfy({ $0.groupCount == expectedCount && $0.toolSegmentId == parts.first?.toolSegmentId }),
                   parts.count == expectedCount,
                   Set(parts.compactMap(\.groupIndex)) == Set(0..<expectedCount) else { return false }
             let positions = parts.compactMap { part in

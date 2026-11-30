@@ -16,7 +16,6 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 DEADLINE = 58.0
-STEP = 45.0
 TOKEN = 'TRON_GATE_CHECKED_SHA'
 GATEWAY_TESTS = [
     'src/admin/auth-broker.integration.test.ts',
@@ -36,7 +35,6 @@ GATEWAY_TESTS = [
     'src/e2e/sessions/pi-persisted-state-corpus.integration.test.ts',
     'src/e2e/sessions/run-queue.lock.integration.test.ts',
     'src/e2e/sessions/run.lock.integration.test.ts',
-    'src/e2e/sessions/sdk-behavior-trace.integration.test.ts',
     'src/e2e/sessions/session-search.privacy.lock.integration.test.ts',
     'src/e2e/transport/server-revocation.integration.test.ts',
     'src/machine/chrome-bridge.integration.test.ts',
@@ -63,11 +61,11 @@ def clean_environment(**extra: str) -> dict:
 
 
 class Gate:
-    def __init__(self, root: Path, deadline: float = DEADLINE, step: float = STEP, started: float | None = None):
+    def __init__(self, root: Path, deadline: float = DEADLINE, started: float | None = None):
         self.root = root
         self.started = time.monotonic() if started is None else started
         self.deadline = self.started + deadline
-        self.step = step
+        self.ssh: str | None = None
         self.output = root / 'test-results' / 'gate' / f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}"
         self.output.mkdir(parents=True, exist_ok=True)
         self.steps: list[dict] = []
@@ -86,7 +84,8 @@ class Gate:
                               capture_output=True, timeout=min(15, self.left()))
 
     def git(self, *arguments: str, cwd: Path | None = None, env: dict | None = None) -> str:
-        result = self.run(['git', *arguments], cwd=cwd, env=env)
+        env = env or clean_environment()
+        result = self.run(['git', *arguments], cwd=cwd, env={**env, 'GIT_SSH_COMMAND': self.ssh} if self.ssh else env)
         if result.returncode:
             raise Refused(f'git {" ".join(arguments)} failed: {result.stderr.strip()}')
         return result.stdout.strip()
@@ -107,8 +106,6 @@ class Gate:
                 elapsed = time.monotonic() - began
                 code = process.poll()
                 if code is None:
-                    if elapsed > self.step:
-                        raise Refused(f'{name} exceeded its {self.step:.0f}s budget')
                     continue
                 stream.close()
                 pending.remove(item)
@@ -148,7 +145,10 @@ class Gate:
         pushing = False
         self.lock = None
         tree = Path(tempfile.mkdtemp(prefix='tron-gate-'))
+        control = Path(tempfile.mkdtemp(prefix='tron-gate-ssh-', dir='/tmp'))
         try:
+            if not self.run(['git', 'config', '--get', 'core.sshCommand']).stdout.strip():
+                self.ssh = f'ssh -o ControlMaster=auto -o ControlPath={control}/s -o ControlPersist=60'
             self.hold()
             if tip is None:
                 if self.git('status', '--porcelain'):
@@ -188,7 +188,8 @@ class Gate:
                                capture_output=True, timeout=10)
             except subprocess.TimeoutExpired:
                 pass
-            for path in [tree, *self.cleanup]:
+            subprocess.run(['ssh', '-o', f'ControlPath={control}/s', '-O', 'exit', 'gate'], capture_output=True)
+            for path in [tree, control, *self.cleanup]:
                 shutil.rmtree(path, ignore_errors=True)
             receipt = {'outcome': outcome, 'reason': reason, 'base': base, 'tip': tip, 'merged': merged,
                        'seconds': round(time.monotonic() - self.started, 2), 'steps': self.steps}
@@ -199,26 +200,29 @@ class Gate:
 
 
 def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
-    modules = gate.root / 'packages/gateway/node_modules'
-    if not modules.is_dir():
-        raise Refused(f'missing {modules}; install Gateway dependencies in this checkout first')
-    (tree / 'packages/gateway/node_modules').symlink_to(modules)
-    installed = json.loads((modules / '.package-lock.json').read_text())['packages']
-    locked = json.loads((tree / 'packages/gateway/package-lock.json').read_text())['packages']
-    for name, entry in locked.items():
-        have = installed.get(name, {}) if name and not entry.get('optional') else entry
-        for field in ('version', 'integrity', 'resolved'):
-            if field in entry and have.get(field) != entry[field]:
-                raise Refused(f'installed Gateway dependency {name} {field} {have.get(field)} differs from the '
-                              f'merged lockfile {entry[field]}; reinstall first')
     node = gate.run([str(tree / 'scripts/tron-node')]).stdout.strip()
     if not node:
         raise Refused('no pinned Node; see scripts/tron-node')
+    gateway = tree / 'packages/gateway'
+    modules = gate.root / 'packages/gateway/node_modules'
+    lock = modules / '.package-lock.json'
+    installed = json.loads(lock.read_text())['packages'] if lock.is_file() else {}
+    locked = json.loads((gateway / 'package-lock.json').read_text())['packages']
+    if all(entry.get(field) == (installed.get(name, {}) if name and not entry.get('optional') else entry).get(field)
+           for name, entry in locked.items() for field in ('version', 'integrity', 'resolved')):
+        (gateway / 'node_modules').symlink_to(modules)
+    else:
+        began = time.monotonic()
+        result = gate.run([str(Path(node).parent / 'npm'), 'ci', '--include=dev', '--no-audit', '--no-fund', '--prefer-offline'], cwd=gateway,
+                          env=clean_environment(PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH']))
+        gate.steps.append({'name': 'npm-ci', 'seconds': round(time.monotonic() - began, 2), 'code': result.returncode})
+        print(f'gate: installed dependencies differ from the merged lockfile; npm ci {gate.steps[-1]["seconds"]}s', flush=True)
+        if result.returncode:
+            raise Refused(f'npm ci from the merged lockfile failed: {result.stderr.strip()[-500:]}')
     home = Path(tempfile.mkdtemp(prefix='tron-gate-home-'))
     gate.cleanup.append(home)
     env = clean_environment(HOME=str(home), TMPDIR=str(home), PYTHONDONTWRITEBYTECODE='1', CI='1',
                PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH'])
-    gateway = tree / 'packages/gateway'
     vitest = [node, 'node_modules/vitest/vitest.mjs', 'run', '--reporter=dot', '--allowOnly=false']
     commands = [
         ('privacy', [str(tree / 'scripts/personal-info-guard.sh')], tree),
@@ -234,9 +238,9 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
                              '--incremental', 'false'], gateway),
         ('lint', [node, 'node_modules/oxlint/bin/oxlint', '-c', '.oxlintrc.json', '--deny-warnings',
                   '--report-unused-disable-directives', 'src', 'test-support', 'test-fixtures', 'scripts'], gateway),
+        ('process', [*vitest, '--config', 'vitest.nested.config.ts', '--fileParallelism', f'--maxWorkers={len(PROCESS_TESTS)}',
+                     *PROCESS_TESTS], gateway),
         ('gateway', [*vitest, '--maxWorkers=6', '--passWithNoTests=false', *GATEWAY_TESTS], gateway),
-        *[(f'process-{Path(path).name.split(".")[0]}', [*vitest, '--config', 'vitest.nested.config.ts', path], gateway)
-          for path in PROCESS_TESTS],
     ]
     for _, command, cwd in commands:
         missing = [part for part in command if part.startswith('src/') and not (cwd / part).is_file()]

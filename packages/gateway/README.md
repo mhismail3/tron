@@ -61,10 +61,6 @@ See [Pi SDK maintenance](docs/pi-sdk-maintenance.md#tron-patched-pi-coding-agent
 
 See [Pi SDK maintenance](docs/pi-sdk-maintenance.md#tron-owned-pi-subagents-build).
 
-### Pi SDK behavior trace
-
-See [Pi SDK maintenance](docs/pi-sdk-maintenance.md#pi-sdk-behavior-trace).
-
 ## Ownership
 
 The Gateway owns mobile infrastructure: enrollment and device credentials

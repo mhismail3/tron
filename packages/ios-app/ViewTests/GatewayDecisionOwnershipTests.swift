@@ -143,6 +143,31 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
         return next
     }
 
+    func testProgressRowsThatBreakTranscriptInvariantsAreRefused() throws {
+        func event(_ edit: (inout [String: Any]) -> Void) throws -> PreparedSessionEventData? {
+            var message: [String: Any] = ["id": "row", "presentationId": "row", "timestamp": observed, "kind": "message", "role": "assistant",
+                                          "content": [["id": "text", "ordinal": 0, "type": "text", "text": "hi"]]]
+            edit(&message)
+            let frame: [String: Any] = ["type": "event", "topic": "session.progress", "sessionId": "s", "payload": [
+                "runtimeGeneration": "g", "eventSequence": 1, "revision": 1, "data": ["message": message]]]
+            return try JSONDecoder.gateway.decode(GatewayEvent.self, from: JSONSerialization.data(withJSONObject: frame)).preparedSessionEvent?.data
+        }
+        guard case .progress? = try event({ _ in }) else { return XCTFail("A well-formed row is admitted") }
+        let semantic: [String: Any] = ["version": 2, "direction": "agentOutput", "contextEffect": "none", "delivery": "stored",
+                                       "visibility": "visible", "kind": "message", "origin": ["kind": "assistant", "confidence": "boundary"], "sequence": 0]
+        let malformed: [(String, (inout [String: Any]) -> Void)] = [
+            ("empty presentation identity", { $0["presentationId"] = "" }),
+            ("duplicate content ordinals", { $0["content"] = [["id": "a", "ordinal": 0, "type": "text", "text": "a"],
+                                                              ["id": "b", "ordinal": 0, "type": "text", "text": "b"]] }),
+            ("thinking without a run ordinal", { $0["content"] = [["id": "t", "ordinal": 0, "type": "thinking", "text": "t"]] }),
+            ("segment identity on an assistant row", { $0["toolSegmentId"] = "segment" }),
+            ("unsupported semantic version", { $0["semantic"] = semantic }),
+        ]
+        for (name, edit) in malformed {
+            guard case .invalid? = try event(edit) else { return XCTFail("\(name) is refused") }
+        }
+    }
+
     func testTranscriptDeltasDecodeStrictlyAndApplyOnlyToTheirExactBase() throws {
         let base = SnapshotCacheFixtureGateway.snapshot()
         let next = advanced(base, appending: [try transcriptItem("delta-1", "First appended row")])

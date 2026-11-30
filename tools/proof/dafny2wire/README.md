@@ -78,7 +78,7 @@ which makes it a non-optional Swift field that reads absent as the default and i
 codec reads a default, so TypeScript stays as declared. A
 field with no default (another enum, a union) is still required, and wrong kinds, unknown tags and
 unknown map keys are still refused; invariants beyond the shape belong to a validator layer, not the decoder.
-Swift declarations are `package`, `Hashable` and `Sendable`, and a record has a `package` memberwise init whose
-optional fields default to nil; an enum whose wire values are all strings carries
+Swift declarations are `package`, `Hashable` and `Sendable`; a record's fields are `package var`, so an owner
+patches its value in place, and it has a `package` memberwise init whose optional fields default to nil; an enum whose wire values are all strings carries
 them as its raw values, `Nullable.value` reads a nullable as an optional, and a `WireMap` subscript reads one key. Limits: Swift refuses a lone UTF-16
 surrogate, which JavaScript strings can hold.

@@ -71,19 +71,24 @@ rules bind every change; `[check]` names today's enforcement. Skills add procedu
 
 ## Testing policy
 
-- **Fewest faithful oracles:** call shipped logic, not mocks, copied algorithms or private
-  calls. The four bounded logic groups are #2097–#2100; wiring, authority, ordering,
-  cleanup and rendering still need actual Gateway/Pi/process/socket/built/UI boundaries.
-- **Fewer tests by default:** a fix's fail-before/pass-after proof strengthens the owning E2E/integration
-  test; add nothing when a test already proves it, and a new file only when no owner exists. Retiring tests that
-  restate code (structure locks, duplicate unit tests, implementation snapshots) or duplicate another's fault, naming
-  the survivor, is not weakening; loosening an assertion that guards real behaviour is. Preserve the first failure.
-- No golden, snapshot or recorded-trace tests. A test lives only if it caught a real regression or guards
-  authorization, privacy, migration, concurrency or a process boundary; delete change detectors, duplicates
-  and view/layout/pixel tests. Test additions, edits and retirements need no maintainer tap, only an exact-SHA
-  non-author ACCEPT naming what was deleted and why a new file is not its owner. See the [oracle policy](tools/verify/test-oracles.md).
-- Deterministic reds: root fix or causal revert. Flaky/unrootable reds: one ~2h attempt, then
-  ship logging that catches the next occurrence and delete the case; issue stays open. Retain first-failure `test-results/` logs and raw counts.
+- **Keep a test only for what reading cannot prove:** authority and privacy, persisted data and
+  migrations, crash recovery, concurrency and receipts, real Gateway/Mac/iPhone process boundaries,
+  and the admission tools (gate, tidy, installers, pins). Wire contracts are generated from the
+  Dafny protocol and checked by the gate's protocol step, not by lock comparisons. Resource and
+  latency bounds are runtime bounds plus a Signals row (`packages/gateway/docs/observability.md`),
+  not threshold tests. Behaviour an agent can read in code gets no standing test.
+- **Fixes prove once:** record fail-before/pass-after (command, parent SHA red, fix SHA green) in the
+  commit or issue. Extend the owning test only for a bug in a kept class that no current test
+  would have caught; a new file only when no owner exists. Production incidents also ship the signal
+  that catches the next occurrence.
+- **Real boundaries, few oracles:** call shipped logic through the actual Gateway/Pi/process/socket
+  boundary; no mocks, copied algorithms, goldens, snapshots, recorded traces, view/layout/pixel tests
+  or duplicates. Every test change needs an exact-SHA non-author ACCEPT naming what it deleted and
+  why a new file is not its owner. See the [oracle policy](tools/verify/test-oracles.md).
+- **Reds:** a deterministic red gets a root fix or a causal revert. A test that reds only for
+  test or host reasons (fixture drift, ports, contention) is deleted with its issue left open and a
+  log that catches the next occurrence; one ~2 h attempt at most. Retain first-failure
+  `test-results/` logs and raw counts.
 
 ## Resources and cleanup
 

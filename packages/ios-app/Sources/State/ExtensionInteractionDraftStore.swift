@@ -193,8 +193,8 @@ final class ExtensionInteractionDraftStore {
             && (entry.form == nil || entry.primitive == nil)
             && (entry.form.map { form in
                 form.currentQuestionIndex >= 0
-                    && form.currentQuestionIndex < 4
-                    && form.activeOtherQuestionIDs.count <= 4
+                    && form.currentQuestionIndex < 8
+                    && form.activeOtherQuestionIDs.count <= 8
                     && form.activeOtherQuestionIDs.allSatisfy { !$0.isEmpty && $0.utf8.count <= 256 }
                     && (try? JSONEncoder().encode(form).count).map { $0 <= ExtensionInteractionResponsePolicy.maximumResponseBytes } == true
             } ?? true)

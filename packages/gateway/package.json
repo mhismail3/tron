@@ -21,7 +21,6 @@
     "reproduce:pi-coding-agent": "node scripts/build-pi-coding-agent-patch.mjs",
     "test:pi-sdk-rollback": "node scripts/check-pi-sdk-rollback.mjs",
     "test:pi-sdk-scripts": "node --test scripts/check-pi-sdk.integration.test.mjs",
-    "test:sdk-behavior-trace": "vitest run src/e2e/sessions/sdk-behavior-trace.integration.test.ts",
     "record:pi-corpus": "vitest run --config vitest.corpus.config.ts test-fixtures/pi-sdk",
     "build": "echo '[gateway] production: check + emit' && tsc -p tsconfig.json && npm run check:test-support",
     "check": "echo '[gateway] production: check (no emit)' && tsc -p tsconfig.json --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tron/production-check.tsbuildinfo && npm run check:test-support",
