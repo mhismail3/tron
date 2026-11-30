@@ -1158,7 +1158,7 @@ export class HomeOwner {
       ? { configured: true, open: false, models: [...models] }
       : { configured: false, open: false };
     base.paused = paused;
-    const persisted = await (owner ?? this.ownerFor(record.homeId)).persistedState().catch(() => undefined);
+    const persisted = await (owner ?? (this.disposed ? undefined : this.ownerFor(record.homeId)))?.persistedState().catch(() => undefined);
     if (!persisted) return base;
     return {
       ...base,
@@ -1207,9 +1207,9 @@ export class HomeOwner {
       const record = this.record;
       const models = await this.memoryModels();
       if (!record || !models) throw new GatewayError("conflict", "Home memory is not configured");
-      const owner = this.ownerFor(record.homeId);
-      const proofs = this.memory!.proofs;
       try {
+        const owner = this.ownerFor(record.homeId);
+        const proofs = this.memory!.proofs;
         await owner.configure({ models });
         signal?.throwIfAborted();
         return await owner.browserRead(async memory => {
