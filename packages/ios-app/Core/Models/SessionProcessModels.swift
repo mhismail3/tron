@@ -388,6 +388,39 @@ package struct PresentedProcessTranscriptChanged: Codable, Hashable, Sendable {
     }
 }
 
+extension SessionProcessHistoryPage {
+    package static func admitted(_ value: WireJSON, _ path: String) throws -> (page: Self, activities: [PresentedProcessActivity]) {
+        guard case .object(let object) = value, case .array? = object.value("activities") else {
+            throw WireError(path: "\(path).activities", message: "a process history page without its activities")
+        }
+        let page = try decode(value, path)
+        guard page.activities.count <= 50 else {
+            throw WireError(path: "\(path).activities", message: "process history page exceeds 50 rows")
+        }
+        var seen = Set<String>()
+        let activities = try page.activities.map(PresentedProcessActivity.init(wire:))
+        guard activities.allSatisfy({
+            $0.kind == .subagent && SessionProcessAdmissionPolicy.admits($0) && seen.insert($0.processId).inserted
+        }) else {
+            throw WireError(path: "\(path).activities", message: "malformed or duplicate process history row")
+        }
+        guard ((try? JSONEncoder.gateway.encode(activities))?.count ?? .max) <= SessionProcessAdmissionPolicy.maximumEncodedBytes else {
+            throw WireError(path: "\(path).activities", message: "process history page exceeds byte bound")
+        }
+        guard !page.historyRevision.isEmpty, page.historyRevision.utf8.count <= 128 else {
+            throw WireError(path: "\(path).historyRevision", message: "invalid process history revision")
+        }
+        if let cursor = page.nextCursor, cursor.isEmpty || cursor.utf8.count > 256 {
+            throw WireError(path: "\(path).nextCursor", message: "invalid process history cursor")
+        }
+        if let omissions = page.omissions, omissions.count < 0 || omissions.bytes < 0
+            || omissions.bytes > SessionProcessAdmissionPolicy.maximumEncodedBytes {
+            throw WireError(path: "\(path).omissions", message: "invalid process history omissions")
+        }
+        return (page, activities)
+    }
+}
+
 package enum SessionProcessAdmissionPolicy {
     package static let historyCapability = "process-history.v1"
     package static let transcriptCapability = "process-transcript.v2"

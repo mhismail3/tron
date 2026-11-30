@@ -256,4 +256,27 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
             }
         }
     }
+
+    func testProcessHistoryPagesDecodeThroughTheGeneratedPageAndRefuseMalformedPagesAsInvalidResponses() throws {
+        let method = "session.processHistory.list"
+        let row = try JSONValue.encode(activity("running", visibility: .active,
+                                                lifecycle: PresentedProcessLifecycle(state: .running, sequence: 1, observedAt: observed)))
+        let valid: [String: JSONValue] = ["activities": .array([row]), "historyRevision": .string("rev"), "nextCursor": .string("rev:q:1")]
+        let decoded = try GatewayResponseDecoding.decode(.object(valid), method: method, SessionProcessHistoryPage.admitted)
+        XCTAssertEqual(decoded.activities.map(\.processId), ["running"])
+        XCTAssertEqual(decoded.page.nextCursor, "rev:q:1")
+        let malformed: [(String, JSONValue?)] = [
+            ("activities", nil), ("activities", .array([row, row])), ("historyRevision", .string("")),
+            ("omissions", .object(["count": .number(0.5), "bytes": .number(1), "reason": .string("bytes")])),
+        ]
+        for (field, value) in malformed {
+            var page = valid
+            page[field] = value
+            XCTAssertThrowsError(try GatewayResponseDecoding.decode(.object(page), method: method, SessionProcessHistoryPage.admitted)) { error in
+                let failure = error as? GatewayFailure
+                XCTAssertEqual(failure?.code, "invalid_response", "\(field) escaped as \(error)")
+                XCTAssertEqual(failure?.details?.objectValue?["category"]?.stringValue, "invalid_data")
+            }
+        }
+    }
 }

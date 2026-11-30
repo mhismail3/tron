@@ -1179,7 +1179,7 @@ export interface SessionProcessHistoryPageOmissions { count: number; bytes: numb
 export function decodeSessionProcessHistoryPageOmissions(v: unknown, p = "$"): SessionProcessHistoryPageOmissions {
   const o = obj(v, p);
   only(o, p, ["count","bytes","reason"]);
-  return { count: num(own(o, "count"), p + ".count"), bytes: num(own(o, "bytes"), p + ".bytes"), reason: decodeSessionProcessHistoryPageOmissionsReason(own(o, "reason"), p + ".reason") };
+  return { count: int(own(o, "count"), p + ".count"), bytes: int(own(o, "bytes"), p + ".bytes"), reason: decodeSessionProcessHistoryPageOmissionsReason(own(o, "reason"), p + ".reason") };
 }
 export function encodeSessionProcessHistoryPageOmissions(v: SessionProcessHistoryPageOmissions): string {
   return "{" + (',"count":' + encNum(v.count) + ',"bytes":' + encNum(v.bytes) + ',"reason":' + encodeSessionProcessHistoryPageOmissionsReason(v.reason)).slice(1) + "}";
