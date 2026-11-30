@@ -1,15 +1,20 @@
 import Foundation
 
-package struct ContextUsage: Codable, Hashable, Sendable {
-    package let tokens: Int?
-    package let contextWindow: Int
-    package let percent: Double?
-}
-
-package struct ExtensionActivityDelta: Codable, Hashable, Sendable {
+package struct ExtensionActivityDelta: Hashable, Sendable {
     package let activity: ExtensionRunActivity
     package let liveActivityRevision: Int
     package let extensionActivityAsOf: String
+
+    package static func decode(_ v: WireJSON, _ p: String = "$") throws -> Self {
+        let o = try wObj(v, p)
+        func field(_ key: String) throws -> WireJSON {
+            guard let value = o.value(key) else { throw WireError(path: p + "." + key, message: "missing") }
+            return value
+        }
+        return Self(activity: try ExtensionRunActivity.decode(try field("activity"), p + ".activity"),
+                    liveActivityRevision: try wInt(try field("liveActivityRevision"), p + ".liveActivityRevision", nat: false),
+                    extensionActivityAsOf: try wStr(try field("extensionActivityAsOf"), p + ".extensionActivityAsOf"))
+    }
 }
 
 package struct ToolDurationSampleAnchor: Hashable, Sendable {
@@ -32,50 +37,98 @@ package struct ToolDurationSampleAnchor: Hashable, Sendable {
     package func hash(into _: inout Hasher) {}
 }
 
-package struct RuntimeDiagnostic: Codable, Hashable, Sendable {
-    package let type: String
-    package let message: String
+private let compactionThinkingLevels: Set<String> = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+
+private func admitsCompaction(reserveTokens: Int, keepRecentTokens: Int, instructions: String,
+                              model: ModelRef?, effectiveThinkingLevel: Nullable<ResolvedCompactionConfigurationRequestedThinkingLevel>) -> Bool {
+    (1_024...1_000_000).contains(reserveTokens) && (0...1_000_000).contains(keepRecentTokens)
+        && instructions.utf16.count <= 4_000
+        && (effectiveThinkingLevel.value != nil || model == nil)
 }
 
-package struct CompactionConfiguration: Codable, Hashable, Sendable {
-    let enabled: Bool
-    package let reserveTokens: Int
-    package let keepRecentTokens: Int
-    let thinkingLevel: String
-    package let instructions: String
-    let source: [String: String]
-    package let model: ModelRef?
-    package let requestedThinkingLevel: String
-    package let effectiveThinkingLevel: String?
-    let reason: String?
+extension ResolvedCompactionConfiguration {
+    var isValid: Bool {
+        admitsCompaction(reserveTokens: reserveTokens, keepRecentTokens: keepRecentTokens, instructions: instructions,
+                         model: model, effectiveThinkingLevel: effectiveThinkingLevel)
+    }
+}
 
-    package init(
-        enabled: Bool, reserveTokens: Int, keepRecentTokens: Int, thinkingLevel: String,
-        instructions: String, source: [String: String], model: ModelRef?, requestedThinkingLevel: String,
-        effectiveThinkingLevel: String?, reason: String?
-    ) {
-        self.enabled = enabled
-        self.reserveTokens = reserveTokens
-        self.keepRecentTokens = keepRecentTokens
-        self.thinkingLevel = thinkingLevel
-        self.instructions = instructions
-        self.source = source
-        self.model = model
-        self.requestedThinkingLevel = requestedThinkingLevel
-        self.effectiveThinkingLevel = effectiveThinkingLevel
-        self.reason = reason
+extension CompactionPolicyProjectionActive {
+    var isValid: Bool {
+        admitsCompaction(reserveTokens: reserveTokens, keepRecentTokens: keepRecentTokens, instructions: instructions,
+                         model: model, effectiveThinkingLevel: effectiveThinkingLevel)
+    }
+}
+
+extension SessionConfigurationBlocker {
+    package var message: String {
+        switch self {
+        case .running: "Stop the session before changing its configuration."
+        case .queued: "Clear or finish queued work before changing configuration."
+        case .settling: "Finishing the session. Configuration will be available shortly."
+        case .mutation: "Another session change is finishing."
+        case .interaction: "Complete the session’s pending interaction first."
+        case .unavailable: "Session configuration is temporarily unavailable."
+        }
+    }
+}
+
+extension SessionSnapshot {
+    package static let maximumQueuedMessages = 32
+    package static let maximumTranscriptItems = 512
+
+    package var displayedQueuedMessages: [QueuedMessageState] {
+        queuedItems.filter { $0.semantic?.direction != .hiddenInternal }
+    }
+}
+
+extension ResourceInvocation {
+    var isTransportValid: Bool {
+        ComposerResourceInvocation(source: ComposerResourceInvocation.Source(rawValue: source.rawValue)!, name: name, arguments: arguments).isTransportValid
+    }
+}
+
+extension SessionTranscriptDelta {
+    package static let maximumReplacements = 16
+
+    package static func validated(_ v: WireJSON, _ p: String) throws -> Self {
+        func keys(_ value: WireJSON?) -> Set<String> {
+            guard case .object(let object)? = value else { return [] }
+            return Set(object.entries.map(\.0))
+        }
+        guard keys(v) == ["cut", "replaced", "snapshot"],
+              case .object(let object) = v,
+              keys(object.value("cut")) == ["baseTranscriptStart", "baseLeafEntryId", "transcriptStart"],
+              case .array(let replaced)? = object.value("replaced"), replaced.count <= maximumReplacements,
+              replaced.allSatisfy({ keys($0) == ["index", "item"] }) else {
+            throw WireError(path: p, message: "session.transcriptDelta has an invalid shape")
+        }
+        return try decode(v, p)
     }
 
-    var isValid: Bool {
-        let levels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
-        return (1_024...1_000_000).contains(reserveTokens)
-            && (0...1_000_000).contains(keepRecentTokens)
-            && (thinkingLevel == "inherit" || levels.contains(thinkingLevel))
-            && levels.contains(requestedThinkingLevel)
-            && (effectiveThinkingLevel.map { levels.contains($0) } ?? (model == nil))
-            && instructions.utf16.count <= 4_000
-            && Set(source.keys) == Set(["enabled", "reserveTokens", "keepRecentTokens", "thinkingLevel", "instructions"])
-            && source.values.allSatisfy { ["session", "global", "project", "default"].contains($0) }
+    package func applied(to current: SessionSnapshot) -> SessionSnapshot? {
+        let baseTotal = snapshot.transcriptStart, total = snapshot.transcriptTotal, currentStart = current.transcriptStart
+        guard current.sessionId == snapshot.sessionId,
+              current.runtimeGeneration == snapshot.runtimeGeneration,
+              currentStart == cut.baseTranscriptStart,
+              current.transcriptTotal == baseTotal,
+              currentStart + current.transcript.count == baseTotal,
+              current.leafEntryId == cut.baseLeafEntryId.value,
+              cut.transcriptStart >= cut.baseTranscriptStart,
+              cut.transcriptStart <= baseTotal,
+              replaced.count <= Self.maximumReplacements,
+              baseTotal + snapshot.transcript.count == total else { return nil }
+        var retained = Array(current.transcript.dropFirst(cut.transcriptStart - cut.baseTranscriptStart))
+        for replacement in replaced {
+            let (offset, overflow) = replacement.index.subtractingReportingOverflow(cut.transcriptStart)
+            guard !overflow, offset >= 0, offset < retained.count,
+                  retained[offset].id == replacement.item.id else { return nil }
+            retained[offset] = replacement.item
+        }
+        var next = snapshot
+        next.transcript = retained + snapshot.transcript
+        next.transcriptStart = cut.transcriptStart
+        return next
     }
 }
 
@@ -133,16 +186,10 @@ package enum SessionSnapshotTranscriptAdmissionPolicy {
                       && snapshot.phase == .running
                       && snapshot.acceptsQueuedPrompts != false
               }) ?? true else { return false }
-        switch (snapshot.transcriptStart, snapshot.transcriptTotal) {
-        case (nil, nil):
-            return true
-        case let (start?, total?):
-            guard start >= 0, total >= start else { return false }
-            let (end, overflow) = start.addingReportingOverflow(snapshot.transcript.count)
-            return !overflow && end == total
-        default:
-            return false
-        }
+        let start = snapshot.transcriptStart, total = snapshot.transcriptTotal
+        guard start >= 0, total >= start else { return false }
+        let (end, overflow) = start.addingReportingOverflow(snapshot.transcript.count)
+        return !overflow && end == total
     }
 
     package static func admitsPage(_ items: [TranscriptItem]) -> Bool {
@@ -160,7 +207,7 @@ package enum SessionSnapshotTranscriptAdmissionPolicy {
               (0...1_000_000).contains(policy.currentBudgets.keepRecentTokens),
               policy.warning.map({ $0.utf8.count <= 4_096 }) ?? true else { return false }
         guard let active = policy.active else { return true }
-        return active.isValid && ["manual", "threshold", "overflow"].contains(active.reason ?? "")
+        return active.isValid
             && (snapshot.phase == .compacting || snapshot.phase == .retrying || snapshot.phase == .running)
     }
 
@@ -169,8 +216,7 @@ package enum SessionSnapshotTranscriptAdmissionPolicy {
         guard policy.model == snapshot.model,
               !policy.model.provider.isEmpty, policy.model.provider.utf8.count <= 480,
               !policy.model.id.isEmpty, policy.model.id.utf8.count <= 1_200,
-              [policy.minimum, policy.maximum, policy.default, policy.effective, policy.override ?? 1].allSatisfy({ $0 > 0 }),
-              ["model", "global", "project", "session"].contains(policy.source) else { return false }
+              [policy.minimum, policy.maximum, policy.default, policy.effective, policy.override.value ?? 1].allSatisfy({ $0 > 0 }) else { return false }
         if let warning = policy.warning { return warning.utf8.count <= 4_096 }
         return true
     }
@@ -204,13 +250,15 @@ package enum SessionSnapshotQueueAdmissionPolicy {
     }
 
     private static func admits(
-        _ resources: [ComposerResourceInvocation]?,
+        _ resources: [ResourceInvocation]?,
         text: String,
         attachmentCount: Int
     ) -> Bool {
         guard attachmentCount >= 0 else { return false }
         guard let resources else { return true }
-        return ComposerResourceInvocation.admitsMessageResources(resources)
+        return !resources.isEmpty && resources.count <= ComposerResourceInvocation.maximumMessageResources
+            && resources.allSatisfy { $0.source != .extension && $0.arguments.isEmpty && $0.isTransportValid }
+            && Set(resources.map { "\($0.source.rawValue):\($0.name)" }).count == resources.count
     }
 }
 
@@ -218,11 +266,11 @@ package struct SessionContextPresentation: Hashable, Sendable {
     package let runtimeGeneration: String
     package let sessionID: String
     package let phase: SessionPhase
-    package let configurationBlocker: SessionConfigurationBlocker
-    package var configurationLockedReason: String? { configurationBlocker.message ?? (phase.isActive ? "Stop the session before changing its configuration." : nil) }
-    package let operationKind: SessionOperationState.Kind?
+    package let configurationBlocker: SessionConfigurationBlocker?
+    package var configurationLockedReason: String? { configurationBlocker?.message ?? (phase.isActive ? "Stop the session before changing its configuration." : nil) }
+    package let operationKind: SessionOperationStateKind?
     package let compactionQueued: Bool
-    package let contextUsage: ContextUsage?
+    package let contextUsage: SessionSnapshotContextUsage?
     package let stats: SessionStats
     package let lastTranscriptKind: TranscriptItem.Kind?
     package let automaticCompactionEnabled: Bool
@@ -232,7 +280,7 @@ package struct SessionContextPresentation: Hashable, Sendable {
     package let availableThinkingLevels: [String]
     package let name: String?
     package let cwd: String
-    package let diagnostics: [RuntimeDiagnostic]
+    package let diagnostics: [SessionSnapshotDiagnosticsItem]
     package let contextWindowPolicy: ContextWindowPolicy?
     package let archivedAt: String?
 
@@ -240,7 +288,7 @@ package struct SessionContextPresentation: Hashable, Sendable {
         runtimeGeneration = snapshot.runtimeGeneration
         sessionID = snapshot.sessionId
         phase = snapshot.phase
-        configurationBlocker = snapshot.configurationBlocker
+        configurationBlocker = snapshot.configurationBlocker.value
         operationKind = snapshot.operation?.kind
         compactionQueued = snapshot.compactionQueued == true
         contextUsage = snapshot.contextUsage
@@ -279,12 +327,10 @@ package enum SessionTreePolicy {
         for node in nodes {
             guard !node.id.isEmpty,
                   node.id.utf8.count <= maximumStringBytes,
-                  node.parentId.map({ !$0.isEmpty && $0.utf8.count <= maximumStringBytes }) ?? true,
+                  node.parentId.value.map({ !$0.isEmpty && $0.utf8.count <= maximumStringBytes }) ?? true,
                   !node.timestamp.isEmpty,
                   node.timestamp.utf8.count <= maximumTimestampBytes,
                   GatewayTimestamp.parse(node.timestamp) != nil,
-                  !node.kind.isEmpty,
-                  node.kind.utf8.count <= maximumStringBytes,
                   node.label.map({ !$0.isEmpty && $0.utf8.count <= maximumStringBytes }) ?? true,
                   node.preview.utf8.count <= maximumStringBytes,
                   node.bookmarkTargetId.map({ !$0.isEmpty && $0.utf8.count <= maximumStringBytes }) ?? true,
@@ -294,8 +340,7 @@ package enum SessionTreePolicy {
                 throw invalidTree()
             }
         }
-        guard let encoded = try? JSONEncoder.gateway.encode(nodes),
-              encoded.count <= maximumEncodedBytes else {
+        guard nodes.reduce(2, { $0 + $1.encode().utf8.count + 1 }) <= maximumEncodedBytes + 1 else {
             throw invalidTree()
         }
         return nodes

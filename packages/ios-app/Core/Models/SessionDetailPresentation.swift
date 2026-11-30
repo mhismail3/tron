@@ -42,7 +42,7 @@ package struct SessionQueuePresentation: Hashable, Sendable {
     package let sessionID: String
     package let runtimeGeneration: String
     package let revision: Int
-    package let items: [SessionSnapshot.QueuedMessage]
+    package let items: [QueuedMessageState]
 
     package init(_ snapshot: SessionSnapshot) {
         sessionID = snapshot.sessionId

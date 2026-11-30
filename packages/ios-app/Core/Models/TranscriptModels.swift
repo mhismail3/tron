@@ -33,7 +33,7 @@ extension DisplayProjection: Identifiable {
     package var admitted: Bool {
         let expected = DisplayPresentationPolicy.eligibleSurfaces(for: kind, artifactSize: artifact?.size)
         let hasOneSource = [artifact != nil, remoteURL != nil, liveView != nil].filter { $0 }.count == 1
-        guard schema == "tron.display.v1", revision == 1,
+        guard revision == 1,
               Self.admits(displayId, minimum: 1, maximum: 200),
               Self.admits(title, minimum: 1, maximum: 256),
               caption.map({ Self.admits($0, minimum: 1, maximum: 4_096) }) ?? true,
@@ -42,7 +42,7 @@ extension DisplayProjection: Identifiable {
               eligibleSurfaces == expected,
               hasOneSource,
               (liveView != nil) == kind.isLive,
-              liveView.map({ $0.isValid && $0.schema == kind.liveViewSchema }) ?? true else { return false }
+              liveView.map({ $0.isValid && $0.isNative == (kind == .nativeLive) }) ?? true else { return false }
         if let artifact {
             guard Self.admits(artifact.id, minimum: 1, maximum: 200),
                   UUID(uuidString: artifact.id) != nil,
@@ -50,7 +50,7 @@ extension DisplayProjection: Identifiable {
                   !artifact.name.contains("/"), !artifact.name.contains("\\"),
                   Self.admits(artifact.mimeType, minimum: 1, maximum: 200),
                   artifact.size > 0, artifact.size <= DisplayPresentationPolicy.maximumArtifactBytes,
-                  artifact.kind == kind,
+                  artifact.kind.rawValue == kind.rawValue,
                   kind != .webpage, kind != .hls else { return false }
         }
         if let markdownImages {

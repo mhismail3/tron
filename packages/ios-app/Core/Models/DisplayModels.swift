@@ -155,3 +155,38 @@ package enum DisplayRemoteURLPolicy {
             || (a == 203 && b == 0 && c == 113))
     }
 }
+
+extension DisplayKind {
+    package var isLive: Bool { self == .browserLive || self == .nativeLive }
+}
+
+extension LiveViewDescriptor {
+    package var viewId: String {
+        switch self { case let .tronBrowserLiveViewV1(viewId, _, _, _), let .tronNativeLiveViewV1(viewId, _, _, _): viewId }
+    }
+    var isNative: Bool { if case .tronNativeLiveViewV1 = self { true } else { false } }
+    var isValid: Bool {
+        func bounded(_ value: String, _ maximum: Int) -> Bool {
+            !value.isEmpty && value.utf8.count <= maximum
+                && !value.unicodeScalars.contains { $0.value < 0x20 || $0.value == 0x7f }
+        }
+        switch self {
+        case let .tronBrowserLiveViewV1(viewId, generation, title, fallbackText),
+             let .tronNativeLiveViewV1(viewId, generation, title, fallbackText):
+            return bounded(viewId, 200) && bounded(generation, 200) && bounded(title, 256) && bounded(fallbackText, 4_096)
+        }
+    }
+    package var generation: String {
+        switch self { case let .tronBrowserLiveViewV1(_, generation, _, _), let .tronNativeLiveViewV1(_, generation, _, _): generation }
+    }
+}
+
+extension DisplayProjection {
+    package var presentationIdentity: String {
+        if let liveView {
+            let producer = kind == .nativeLive ? "native" : "browser"
+            return "\(producer):\(liveView.viewId):\(liveView.generation)"
+        }
+        return "\(displayId):\(revision)"
+    }
+}
