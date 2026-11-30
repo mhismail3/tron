@@ -127,8 +127,9 @@ The iPhone pins the private host identity at enrollment
   confirms the page saw a trusted event on the target. Typing is paced (40 ms/key), printable
   text only, refuses password fields (the ref and the focused field) and needs the field focused
   in the key window; a failed readback after typing is reported as "typed, readback failed", never
-  as not sent. `press` sends no key into a focused password field. Every non-link, non-tab, non-field control (buttons, `role=button`,
-  submits) and any control labelled post/send/buy/sign in/delete/etc., and Return in a
+  as not sent. `press` sends no key into a focused password field (shadow roots are followed) or
+  when focus is inside an embedded frame, which the page script cannot inspect. Every non-link, non-tab, non-field control (buttons, `role=button`,
+  submits), a link or tab labelled post/send/buy/sign in/delete/etc., Space on such a control, and Return in a
   non-search field or rich editor, needs the user's tap on a native change card first. After the
   tap the target is re-read and must be unchanged (same URL, element, frame and point within
   2 px), else nothing is sent. With no card or a decline nothing is sent. Every result and every

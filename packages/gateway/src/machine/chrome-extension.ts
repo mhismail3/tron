@@ -16,7 +16,7 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
         || element.getAttribute("title") || element.getAttribute("alt") || "").replace(/\s+/gu, " ").trim().slice(0, 100),
       tag, type, role: element.getAttribute("role") ?? "", form: element.closest("form") !== null,
       search: type === "search" || element.closest("[role=search],form[role=search]") !== null,
-      contentEditable: element.isContentEditable === true, password: type === "password",
+      contentEditable: element.isContentEditable === true, password: type === "password", frame: tag === "iframe" || tag === "frame",
       editable: element.isContentEditable === true || tag === "textarea"
         || (tag === "input" && !["button", "submit", "checkbox", "radio", "file", "image", "reset", "range", "color", "hidden"].includes(type)),
     };
@@ -77,7 +77,8 @@ async function page(operation: string, ref: string, text: string, timeout: numbe
     return { value: String(typeof field.value === "string" ? field.value : field.innerText).slice(0, 4000) };
   }
   if (operation === "active") {
-    const active = doc.activeElement;
+    let active = doc.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
     return { target: active && active !== doc.body ? describe(active) : null, url: scope.location.href, title: doc.title };
   }
   const deadline = Date.now() + timeout;

@@ -179,6 +179,12 @@ describe("Chrome operator authorization", () => {
     expect(typed(password.sent)).toEqual([]);
   });
 
+  it("sends no key when focus is inside a frame it cannot inspect", async () => {
+    const framed = operator(target(""), target("", { tag: "iframe", frame: true }));
+    for (const key of ["delete", "tab", "return"]) await expect(framed.operator.run({ action: "press", tab: 1, key }, async () => true)).rejects.toThrow("frame");
+    expect(typed(framed.sent)).toEqual([]);
+  });
+
   it("marks page text as untrusted in every result and in errors that quote the page", async () => {
     const listing = operator(target("Next", { tag: "a" }));
     const tabs = await listing.operator.run({ action: "tabs" }, undefined);
@@ -211,7 +217,7 @@ describe("Chrome operator authorization", () => {
 });
 
 describe("Chrome extension and module", () => {
-  async function screenshot(userSwitchesTab: boolean) {
+  async function screenshot(userSwitchesTab: "before" | "during" | false) {
     let listener: ((message: unknown) => void) | undefined, active = 5;
     const posted: Array<Record<string, unknown>> = [], captured: number[] = [];
     const event = () => ({ addListener: () => {} });
@@ -222,9 +228,9 @@ describe("Chrome extension and module", () => {
       tabGroups: { query: async () => [{ id: 1 }] },
       windows: { get: async () => ({ id: 9, state: "normal", left: 0, top: 0, width: 800, height: 600 }), getLastFocused: async () => ({ id: 9 }), update: async () => {} },
       tabs: { onUpdated: event(), get: async (id: number) => ({ id, groupId: 1, windowId: 9, title: "Tron", url: "https://example.com/" }),
-        update: async (id: number) => { active = id; }, getZoom: async () => { if (userSwitchesTab) active = 6; return 1; },
+        update: async (id: number) => { active = id; }, getZoom: async () => { if (userSwitchesTab === "before") active = 6; return 1; },
         query: async () => [{ id: active }],
-        captureVisibleTab: async () => { captured.push(active); active = 5; return "data:image/jpeg;base64,AAAA"; } },
+        captureVisibleTab: async () => { captured.push(active); active = userSwitchesTab === "during" ? 6 : 5; return "data:image/jpeg;base64,AAAA"; } },
     };
     runInNewContext(chromeExtensionFiles()["service-worker.js"]!, { chrome, setTimeout, clearTimeout, URL });
     listener!({ id: "shot", op: "screenshot", args: { tab: 5 } });
@@ -234,9 +240,13 @@ describe("Chrome extension and module", () => {
 
   it("returns a screenshot only when the Tron tab was showing before and after the capture", async () => {
     expect(await screenshot(false)).toEqual({ reply: { id: "shot", ok: true, result: { dataUrl: "data:image/jpeg;base64,AAAA" } }, captured: [5] });
-    const raced = await screenshot(true);
+    const raced = await screenshot("before");
     expect(raced.reply).toMatchObject({ id: "shot", ok: false });
     expect(raced.captured).toEqual([]);
+    const during = await screenshot("during");
+    expect(during.reply).toMatchObject({ id: "shot", ok: false });
+    expect(during.reply).not.toHaveProperty("result");
+    expect(during.captured).toEqual([5]);
   });
 
   it("lists the chrome tool only when the bridge started", async () => {

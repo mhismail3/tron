@@ -4,7 +4,7 @@ import type { ChromeBridge } from "./chrome-bridge.js";
 type CuaInvoke = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown }>;
 export type ChromeConfirm = (action: string, page: { title: string; url: string }) => Promise<boolean>;
 type Request = { action: string; tab?: number; url?: string; ref?: string; text?: string; key?: string; timeoutMs?: number };
-type Target = { label: string; tag: string; type: string; role: string; form: boolean; search: boolean; contentEditable: boolean; editable: boolean; password: boolean };
+type Target = { label: string; tag: string; type: string; role: string; form: boolean; search: boolean; contentEditable: boolean; editable: boolean; password: boolean; frame: boolean };
 type Placement = { window: { left: number; top: number; width: number; height: number }; title: string; url: string; zoom: number; keyWindow: boolean };
 type Point = Placement & { target: Target; x: number; y: number; innerHeight: number };
 type Located = { pid: number; window: number; width: number };
@@ -81,6 +81,7 @@ export class ChromeOperator {
         if (!/^(return|enter|tab|escape|space|up|down|left|right|delete|home|end|pageup|pagedown)$/u.test(key)) throw new Error("press accepts return, tab, escape, space, arrows, delete, home, end, pageup or pagedown");
         let active = await this.active(tab);
         if (active.target?.password) throw new Error("The focused field is a password field; Tron sends no keys there");
+        if (active.target?.frame) throw new Error("Focus is inside an embedded frame Tron cannot inspect; nothing was sent. Click a field in the page first");
         const target = active.target, enter = key === "return" || key === "enter";
         const submits = target !== null && (enter ? (target.editable ? !target.search : needsTap(target)) : key === "space" && needsTap(target));
         if (submits) {
