@@ -336,7 +336,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         let bounds = front.containerView?.bounds ?? .zero
         let bottom = lifted ? keyboardCornerRadius / scale(bounds) : restingBottomRadius
         for sheet in sheets { sheet.roundCorners(bottom: bottom) }
-        if let scrub = front.scrubbing { return layoutScrub(sheets, scrub, in: bounds) }
+        if let scrub = front.scrubbing, !lifted { return layoutScrub(sheets, scrub, in: bounds) }
         let frontRect = front.restRect
         let shift = front.drag > 0 ? min(front.drag / max(frontRect.height, 1), 1) : 0
         for (index, sheet) in sheets.enumerated() {
@@ -571,11 +571,12 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         case .ended, .cancelled, .failed:
             guard let current = scrubbing else { return }
             scrubbing = nil
-            var target = state == .ended ? current.focus : Int(current.top)
-            if state == .ended, velocity > Self.scrubFling, current.position.rounded(.up) - current.position >= 0.3 {
+            let committed = state == .ended && !keyboardTop.isFinite
+            var target = committed ? current.focus : Int(current.top)
+            if committed, velocity > Self.scrubFling, current.position.rounded(.up) - current.position >= 0.3 {
                 target = Int(current.position.rounded(.down))
             }
-            if state == .ended, velocity < -Self.scrubFling { target = Int(current.position.rounded(.up)) }
+            if committed, velocity < -Self.scrubFling { target = Int(current.position.rounded(.up)) }
             release(to: max(target, -1), held: current.held)
         default:
             break

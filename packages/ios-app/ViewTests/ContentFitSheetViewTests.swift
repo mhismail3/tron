@@ -694,6 +694,13 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             stack.keyboard(nil)
             try await app.waitForTopSheetToSettle()
             XCTAssertTrue(begins(child, points().toolbar), "The drag returns with the keyboard down")
+            _ = scrub(child, .began, 0, 0)
+            _ = scrub(child, .changed, 400, 0)
+            stack.keyboard(336)
+            _ = scrub(child, .ended, 400, 0)
+            try await stack.assertLifted(336, "a scrub released after the keyboard rose")
+            XCTAssertEqual(stack.depth, 2, "A scrub released with the keyboard up closes nothing")
+            stack.keyboard(nil)
         }
     }
 
