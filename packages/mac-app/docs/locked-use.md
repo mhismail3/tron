@@ -1,6 +1,6 @@
 # Locked use
 
-Locked use lets Tron's `computer` tool work while the Mac is locked, inside the maintainer's own
+Locked use lets Tron's Cua-driven tools (`computer`, and `chrome` for its Cua input) work while the Mac is locked, inside the maintainer's own
 logged-in session, apps and accounts. The maintainer grants standing authority once by installing it
 (admin password). After that, the Gateway mints a grant for each unlock, with no per-turn tap.
 It is inert until installed: without the broker socket, the Gateway keeps the `mac_locked` refusal
@@ -21,7 +21,10 @@ authorization plug-in answers only allow or deny, the same way ChatGPT "Locked u
 
 The pure logic lives in `LockedUseCore`: `GrantLedger` (grant validity and replay) and `LeaseMachine`
 (every lease transition, emitted as effects). The broker only runs those effects. Cua remains the
-only executor of observation and input.
+only executor of observation and input. Both `computer` and `chrome` reach Cua through the same
+per-turn `CuaComputerClient`, so they share one turn grant and the same busy/idle accounting. A
+`chrome` approval wait is not busy, so a lease can idle-relock during it; the next action unlocks
+again with a fresh grant.
 
 ## Flow
 
