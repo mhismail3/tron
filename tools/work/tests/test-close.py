@@ -38,8 +38,15 @@ def fixture_gh() -> None:
             assert edge["epic"] == request["variables"]["epic"] and edge["child"] == request["variables"]["child"]
             write = "remove-sub-issue"
             response = {"data": {"removeSubIssue": {"issue": {"id": edge["epic"]}}}}
-        elif "subIssues(first" in query:
-            response = {"data": {"node": {"subIssues": {"nodes": []}, "blockedBy": {"nodes": []}}}}
+        elif "subIssues(first" in query or "blockedBy(first" in query:
+            index = int(request["variables"].get("cursor") or 0)
+            node = {}
+            for field in ("subIssues", "blockedBy"):
+                if f"{field}(first" in query:
+                    pages = state.get("relations", {}).get(field, [[]])
+                    node[field] = {"pageInfo": {"hasNextPage": index + 1 < len(pages), "endCursor": str(index + 1)},
+                                   "nodes": [{"id": id} for id in pages[index]]}
+            response = {"data": {"node": node}}
         elif "addProjectV2ItemById" in query:
             write = "project-add"
             response = {"data": {"addProjectV2ItemById": {"item": {"id": "item"}}}}
@@ -465,6 +472,18 @@ def run() -> None:
             assert "epic parent" in error and not state["writes"]
             state, error = parent("epic under itself refused", False, 50, 50)
             assert "epic parent" in error and not state["writes"]
+
+            filler = [f"node-filler-{index}" for index in range(100)]
+            reset(issue_labels={"50": ["epic"], "52": ["kind:bug"]}, relations={"subIssues": [filler, ["node-52"]]})
+            state, _ = parent("existing sub-issue past the first 100 is found", True, 52, 50)
+            assert not state["writes"], state["writes"]
+            reset(relations={"blockedBy": [filler, ["node-50"]]})
+            blocked = subprocess.run([sys.executable, str(ROOT / "tools/work/cli.py"), "issue", "block", "52",
+                                      "--blocked-by", "50"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+            evidence.append({"case": "existing blocker past the first 100 is found", "exit": blocked.returncode,
+                             "stdout": blocked.stdout, "stderr": blocked.stderr})
+            assert blocked.returncode == 0 and "already blocked" in blocked.stdout, evidence[-1]
+            assert not json.loads(state_path.read_text())["writes"]
 
             reset(sub_issue={"epic": "node-50", "child": "node-52"},
                   issue_states={"50": "open", "52": "open"}, issue_bodies={"52": "Unfinished backlog work"})

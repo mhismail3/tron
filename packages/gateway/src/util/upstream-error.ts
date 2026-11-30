@@ -47,7 +47,7 @@ export function upstreamErrorInfo(raw: string, provider: string): UpstreamErrorI
   const requestId = string(root?.request_id) ?? string(root?.requestId) ?? string(error?.request_id);
   const statusValue = root?.status ?? root?.statusCode ?? error?.status ?? error?.status_code;
   const numericStatus = typeof statusValue === "number" ? statusValue : typeof statusValue === "string" ? Number(statusValue) : undefined;
-  const httpStatus = numericStatus && numericStatus >= 400 && numericStatus <= 599 ? numericStatus
+  const httpStatus = numericStatus !== undefined && Number.isSafeInteger(numericStatus) && numericStatus >= 400 && numericStatus <= 599 ? numericStatus
     : Number(safe.match(/(?:^|\bHTTP(?:\/\d(?:\.\d)?)?\s*|\bstatus(?:\s+code)?\s*[:=]?\s*)([45]\d\d)\b/iu)?.[1]) || undefined;
   const text = `${type ?? ""} ${message}`;
   const accountRefusal = upstreamAccountRefusal({ error });

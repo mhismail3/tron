@@ -893,21 +893,21 @@ package struct ExtensionRunLifecycle: Hashable, Sendable {
   }
 }
 package struct ExtensionRunActivityLifecycleOmissions: Hashable, Sendable {
-  package let children: Double
+  package let children: Int
   package let byteLimitExceeded: Bool
-  package init(children: Double, byteLimitExceeded: Bool) {
+  package init(children: Int, byteLimitExceeded: Bool) {
     self.children = children
     self.byteLimitExceeded = byteLimitExceeded
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionRunActivityLifecycleOmissions {
     let o = try wObj(v, p)
-    let f_children: Double = wAbsent(o.value("children")) ? 0 : try wNum(o.value("children")!, p + ".children")
+    let f_children: Int = wAbsent(o.value("children")) ? 0 : try wInt(o.value("children")!, p + ".children", nat: false)
     let f_byteLimitExceeded: Bool = wAbsent(o.value("byteLimitExceeded")) ? false : try wBool(o.value("byteLimitExceeded")!, p + ".byteLimitExceeded")
     return ExtensionRunActivityLifecycleOmissions(children: f_children, byteLimitExceeded: f_byteLimitExceeded)
   }
   package func encode() -> String {
     var s = ""
-    s += ",\"children\":" + wFormat(self.children)
+    s += ",\"children\":" + String(self.children)
     s += ",\"byteLimitExceeded\":" + (self.byteLimitExceeded ? "true" : "false")
     return "{" + String(s.dropFirst()) + "}"
   }

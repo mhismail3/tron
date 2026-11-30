@@ -583,7 +583,19 @@ server.on("connection", (ws, request) => {
       return ws.send(JSON.stringify({ type: "response", id: frame.id, ok: true,
         result: JSON.parse(fs.readFileSync(process.argv[1] + ".drain", "utf8")) }));
     }
+    if (frame.type === "request" && frame.method === "home.taskStatus") {
+      return ws.send(JSON.stringify({ type: "response", id: frame.id, ok: true,
+        result: { task: { taskId: frame.params.taskId, lifecycle: "terminal" } } }));
+    }
     if (frame.type !== "request" || frame.method !== "home.taskList") return ws.close(1008, "unexpected request");
+    if (fs.existsSync(process.argv[1] + ".pages")) {
+      const total = Number(fs.readFileSync(process.argv[1] + ".pages", "utf8"));
+      const page = Number(frame.params.cursor || 0);
+      const items = Array.from({ length: 50 }, (_, i) => ({ taskId: `task-${page}-${i}`, sessionId: `session-${page}-${i}`,
+        lifecycle: page === total - 1 && i === 49 ? "active" : "terminal" }));
+      return ws.send(JSON.stringify({ type: "response", id: frame.id, ok: true,
+        result: { items, ...(page + 1 < total ? { nextCursor: String(page + 1) } : {}) } }));
+    }
     const scenario = frame.params.scenario;
     if (scenario === "closed") return ws.close(1008, "fixture refused request");
     if (scenario === "timeout") return;
@@ -666,6 +678,14 @@ def rpc_journey():
                             check(time.monotonic() - began < 3, 'socket closure is reported without waiting for the request deadline', evidence)
                     check(calls.read_text().splitlines() == ['home.taskList'] * 6,
                           'the no-worker and diagnostic journeys never send a stop or any other method', evidence)
+                    pages = calls.with_name(calls.name + '.pages')
+                    pages.write_text('41')
+                    try:
+                        active = replace.Runner(platform, journal).stop_workers()
+                    finally:
+                        pages.unlink()
+                    check([task['taskId'] for task in active] == ['task-40-49'],
+                          f'an active worker past 2,000 tasks of history is still found before the swap: {active}', evidence)
                     drain_blocker_journey(RpcPlatform, home, root, calls, evidence)
                     passed = True
                 finally:
