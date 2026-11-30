@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -144,19 +145,30 @@ class GateTests(unittest.TestCase):
         self.assertEqual((code, ran), (0, [tip]))
         self.assertEqual(git(self.work, 'symbolic-ref', 'HEAD'), before)
 
-    def test_installed_dependencies_rebuilt_under_the_same_version_are_refused(self) -> None:
+    def test_installed_dependencies_that_differ_from_the_merged_lockfile_are_reinstalled_before_the_checks(self) -> None:
         root, tree = self.scratch / 'root', self.scratch / 'tree'
         (root / 'packages/gateway/node_modules').mkdir(parents=True)
-        (tree / 'packages/gateway').mkdir(parents=True)
+        for path in [*gate.GATEWAY_TESTS, *gate.PROCESS_TESTS]:
+            (tree / 'packages/gateway' / path).parent.mkdir(parents=True, exist_ok=True)
+            (tree / 'packages/gateway' / path).touch()
         entry = {'version': '1.6.0-tron.1', 'resolved': 'file:pi.tgz'}
-        (root / 'packages/gateway/node_modules/.package-lock.json').write_text(json.dumps(
-            {'packages': {'node_modules/pi': {**entry, 'integrity': 'sha512-old'}}}))
         (tree / 'packages/gateway/package-lock.json').write_text(json.dumps(
             {'packages': {'': {}, 'node_modules/pi': {**entry, 'integrity': 'sha512-new'}}}))
-        with self.assertRaises(gate.Refused) as refused:
-            gate.checks(mock.Mock(root=root), tree, 'base', 'merged')
-        self.assertEqual(str(refused.exception), 'installed Gateway dependency node_modules/pi integrity '
-                         'sha512-old differs from the merged lockfile sha512-new; reinstall first')
+        node = str(self.scratch / 'bin/node')
+        for integrity, reinstalled in (('sha512-old', True), ('sha512-new', False)):
+            (root / 'packages/gateway/node_modules/.package-lock.json').write_text(json.dumps(
+                {'packages': {'node_modules/pi': {**entry, 'integrity': integrity}}}))
+            shutil.rmtree(tree / 'packages/gateway/node_modules', ignore_errors=True)
+            (tree / 'packages/gateway/node_modules').unlink(missing_ok=True)
+            ran = mock.Mock(root=root, cleanup=[], steps=[])
+            ran.run.return_value = subprocess.CompletedProcess([], 0, node + '\n', '')
+            with redirect_stdout(io.StringIO()):
+                gate.checks(ran, tree, 'base', 'merged')
+            npm = [call for call in ran.run.call_args_list if call.args[0][1:2] == ['ci']]
+            self.assertEqual([(call.args[0][0], call.kwargs['cwd']) for call in npm],
+                             [(str(self.scratch / 'bin/npm'), tree / 'packages/gateway')] if reinstalled else [])
+            self.assertEqual((tree / 'packages/gateway/node_modules').is_symlink(), not reinstalled)
+            ran.parallel.assert_called_once()
 
     def test_the_tron_entry_point_passes_its_arguments_to_the_gate(self) -> None:
         result = subprocess.run([str(Path(__file__).resolve().parents[3] / 'scripts/tron'), 'gate', '--nope'],
