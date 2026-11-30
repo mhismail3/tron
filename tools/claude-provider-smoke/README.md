@@ -55,8 +55,3 @@ Run `--live` only with the maintainer's approval. It costs subscription usage.
   - Fable 5.2, when Pi lists it.
 - **Pass.** Every reply must carry `anthropic-ratelimit-unified-status: allowed` (billed to the
   plan), and spend or extra usage must not move.
-
-## Verify
-
-`node --test tools/claude-provider-smoke/smoke.test.mjs` runs the offline probe against the
-pinned Pi, including the `--require-fable-5-2` gate.
