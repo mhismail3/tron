@@ -108,11 +108,10 @@ package struct PresentedProcessLifecycle: Codable, Hashable, Sendable {
 
     package init(wire value: SessionProcessLifecycle) throws {
         guard let state = SessionProcessLifecycleState(rawValue: value.state.rawValue),
-              let attention = PresentedProcessAttention(rawValue: value.attention.rawValue),
-              let sequence = Int(exactly: value.sequence) else {
+              let attention = PresentedProcessAttention(rawValue: value.attention.rawValue) else {
             throw WireError(path: "$", message: "invalid process lifecycle projection")
         }
-        self.init(state: state, attention: attention, sequence: sequence, observedAt: value.observedAt,
+        self.init(state: state, attention: attention, sequence: value.sequence, observedAt: value.observedAt,
                   producerUpdatedAt: value.producerUpdatedAt, terminalAt: value.terminalAt,
                   recentUntil: value.recentUntil)
     }
@@ -225,17 +224,9 @@ package struct PresentedProcessActivity: Codable, Hashable, Identifiable, Sendab
                   visibility: visibility, startedAt: value.startedAt, title: value.title, command: value.command,
                   currentTool: value.currentTool, currentPathBasename: value.currentPathBasename,
                   model: value.model, thinking: value.thinking, outputTail: value.outputTail,
-                  outputTruncated: value.outputTruncated, durationMs: try Self.integer(value.durationMs, "$.durationMs"),
-                  toolCount: try Self.integer(value.toolCount, "$.toolCount"),
-                  turnCount: try Self.integer(value.turnCount, "$.turnCount"),
-                  childCount: try Self.integer(value.childCount, "$.childCount"),
+                  outputTruncated: value.outputTruncated, durationMs: value.durationMs,
+                  toolCount: value.toolCount, turnCount: value.turnCount, childCount: value.childCount,
                   toolCallId: value.toolCallId, runId: value.runId, childSessionRef: value.childSessionRef)
-    }
-
-    private static func integer(_ value: Double?, _ path: String) throws -> Int? {
-        guard let value else { return nil }
-        guard let result = Int(exactly: value) else { throw WireError(path: path, message: "expected integer") }
-        return result
     }
 
     func retainingDurationSample(from previous: Self?) -> Self {
@@ -268,15 +259,12 @@ package struct SessionProcessOmissions: Codable, Hashable, Sendable {
 
     package init(from decoder: Decoder) throws {
         self = try JSONValue(from: decoder).decodeWire { input, path in
-            try Self(wire: SessionProcessOverviewOmissions.decode(input, path))
+            Self(wire: try SessionProcessOverviewOmissions.decode(input, path))
         }
     }
 
-    package init(wire value: SessionProcessOverviewOmissions) throws {
-        guard let count = Int(exactly: value.count), let bytes = Int(exactly: value.bytes) else {
-            throw WireError(path: "$", message: "invalid process omission integers")
-        }
-        self.init(count: count, bytes: bytes, reason: value.reason.rawValue)
+    package init(wire value: SessionProcessOverviewOmissions) {
+        self.init(count: value.count, bytes: value.bytes, reason: value.reason.rawValue)
     }
 }
 
@@ -334,16 +322,12 @@ package struct PresentedProcessOverview: Codable, Hashable, Sendable {
     }
 
     package init(wire value: SessionProcessOverview) throws {
-        guard let revision = Int(exactly: value.revision),
-              let activeCount = Int(exactly: value.activeCount),
-              let recentCount = Int(exactly: value.recentCount),
-              let problemCount = Int(exactly: value.problemCount),
-              let visibility = PresentedProcessOverviewVisibility(rawValue: value.visibility.rawValue) else {
+        guard let visibility = PresentedProcessOverviewVisibility(rawValue: value.visibility.rawValue) else {
             throw WireError(path: "$", message: "invalid process overview projection")
         }
-        self.init(revision: revision, asOf: value.asOf, activeCount: activeCount, recentCount: recentCount,
-                  problemCount: problemCount, visibility: visibility, nearestExpiry: value.nearestExpiry,
-                  omissions: try value.omissions.map(SessionProcessOmissions.init(wire:)))
+        self.init(revision: value.revision, asOf: value.asOf, activeCount: value.activeCount,
+                  recentCount: value.recentCount, problemCount: value.problemCount, visibility: visibility,
+                  nearestExpiry: value.nearestExpiry, omissions: value.omissions.map(SessionProcessOmissions.init(wire:)))
     }
 }
 
@@ -366,11 +350,8 @@ package struct PresentedProcessDelta: Codable, Hashable, Sendable {
     package init(from decoder: Decoder) throws {
         self = try JSONValue(from: decoder).decodeWire { input, path in
             let value = try SessionProcessDelta.decode(input, path)
-            guard let revision = Int(exactly: value.processRevision) else {
-                throw WireError(path: path, message: "invalid process revision")
-            }
             return try Self(activity: value.activity.map(PresentedProcessActivity.init(wire:)),
-                            removedProcessIds: value.removedProcessIds, processRevision: revision,
+                            removedProcessIds: value.removedProcessIds, processRevision: value.processRevision,
                             processAsOf: value.processAsOf, overview: PresentedProcessOverview(wire: value.overview))
         }
     }
@@ -401,14 +382,8 @@ package struct PresentedProcessTranscriptChanged: Codable, Hashable, Sendable {
     package init(from decoder: Decoder) throws {
         self = try JSONValue(from: decoder).decodeWire { input, path in
             let value = try ProcessTranscriptChanged.decode(input, path)
-            let total = try value.total.map { number -> Int in
-                guard let integer = Int(exactly: number) else {
-                    throw WireError(path: path + ".total", message: "invalid transcript total")
-                }
-                return integer
-            }
             return Self(leaseId: value.leaseId, processId: value.processId, revision: value.revision,
-                        total: total, leafEntryId: value.leafEntryId, closed: value.closed, reason: value.reason)
+                        total: value.total, leafEntryId: value.leafEntryId, closed: value.closed, reason: value.reason)
         }
     }
 }

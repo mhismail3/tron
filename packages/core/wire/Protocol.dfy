@@ -594,13 +594,13 @@ module Protocol {
       state: ExtensionRunLifecycleState,
       attention: ExtensionRunAttention,
       /// Monotonic Gateway projection sequence, not producer wall time.
-      sequence: real,
+      sequence: int,
       observedAt: string,
       producerUpdatedAt: Option<string>,
       terminalAt: Option<string>,
       recentUntil: Option<string>,
       visibility: Option<ExtensionRunVisibility>,
-      remainingMs: Option<real>
+      remainingMs: Option<int>
     )
 
   // @wire enum
@@ -722,7 +722,7 @@ module Protocol {
       state: SessionProcessState,
       attention: SessionProcessAttention,
       /// Monotonic within one runtime's process projection.
-      sequence: real,
+      sequence: int,
       observedAt: string,
       producerUpdatedAt: Option<string>,
       terminalAt: Option<string>,
@@ -743,7 +743,7 @@ module Protocol {
       visibility: SessionProcessVisibility,
       startedAt: Option<string>,
       /// Bounded producer/canonical elapsed time; absent when no authoritative interval exists.
-      durationMs: Option<real>,
+      durationMs: Option<int>,
       title: string,
       command: Option<string>,
       currentTool: Option<string>,
@@ -752,9 +752,9 @@ module Protocol {
       thinking: Option<string>,
       outputTail: Option<string>,
       outputTruncated: bool,
-      toolCount: Option<real>,
-      turnCount: Option<real>,
-      childCount: Option<real>,
+      toolCount: Option<int>,
+      turnCount: Option<int>,
+      childCount: Option<int>,
       toolCallId: Option<string>,
       runId: Option<string>,
       childSessionRef: Option<string>
@@ -767,16 +767,16 @@ module Protocol {
   datatype SessionProcessOverviewOmissionsReason = count | bytes | countAndBytes
 
   // @wire
-  datatype SessionProcessOverviewOmissions = SessionProcessOverviewOmissions(count: real, bytes: real, reason: SessionProcessOverviewOmissionsReason)
+  datatype SessionProcessOverviewOmissions = SessionProcessOverviewOmissions(count: int, bytes: int, reason: SessionProcessOverviewOmissionsReason)
 
   // @wire
   datatype SessionProcessOverview = SessionProcessOverview(
       version: Literal1,
-      revision: real,
+      revision: int,
       asOf: string,
-      activeCount: real,
-      recentCount: real,
-      problemCount: real,
+      activeCount: int,
+      recentCount: int,
+      problemCount: int,
       visibility: SessionProcessOverviewVisibility,
       nearestExpiry: Option<string>,
       omissions: Option<SessionProcessOverviewOmissions>,
@@ -788,7 +788,7 @@ module Protocol {
   datatype SessionProcessDelta = SessionProcessDelta(
       activity: Option<SessionProcessActivity>,
       removedProcessIds: Option<seq<string>>,
-      processRevision: real,
+      processRevision: int,
       processAsOf: string,
       overview: SessionProcessOverview
     )
@@ -798,7 +798,7 @@ module Protocol {
       leaseId: string,
       processId: Option<string>,
       revision: Option<string>,
-      total: Option<real>,
+      total: Option<int>,
       leafEntryId: Option<string>,
       closed: Option<bool>,
       reason: Option<string>

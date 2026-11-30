@@ -844,14 +844,14 @@ package struct ExtensionRunLifecycle: Hashable, Sendable {
   package let version: Literal1
   package let state: ExtensionRunLifecycleState
   package let attention: ExtensionRunAttention
-  package let sequence: Double
+  package let sequence: Int
   package let observedAt: String
   package let producerUpdatedAt: String?
   package let terminalAt: String?
   package let recentUntil: String?
   package let visibility: ExtensionRunVisibility?
-  package let remainingMs: Double?
-  package init(version: Literal1, state: ExtensionRunLifecycleState, attention: ExtensionRunAttention, sequence: Double, observedAt: String, producerUpdatedAt: String? = nil, terminalAt: String? = nil, recentUntil: String? = nil, visibility: ExtensionRunVisibility? = nil, remainingMs: Double? = nil) {
+  package let remainingMs: Int?
+  package init(version: Literal1, state: ExtensionRunLifecycleState, attention: ExtensionRunAttention, sequence: Int, observedAt: String, producerUpdatedAt: String? = nil, terminalAt: String? = nil, recentUntil: String? = nil, visibility: ExtensionRunVisibility? = nil, remainingMs: Int? = nil) {
     self.version = version
     self.state = state
     self.attention = attention
@@ -868,13 +868,13 @@ package struct ExtensionRunLifecycle: Hashable, Sendable {
     let f_version: Literal1 = wAbsent(o.value("version")) ? .v1 : try Literal1.decode(o.value("version")!, p + ".version")
     let f_state: ExtensionRunLifecycleState = wAbsent(o.value("state")) ? .unknown : try ExtensionRunLifecycleState.decode(o.value("state")!, p + ".state")
     let f_attention: ExtensionRunAttention = wAbsent(o.value("attention")) ? try wMissing(p + ".attention") : try ExtensionRunAttention.decode(o.value("attention")!, p + ".attention")
-    let f_sequence: Double = wAbsent(o.value("sequence")) ? 0 : try wNum(o.value("sequence")!, p + ".sequence")
+    let f_sequence: Int = wAbsent(o.value("sequence")) ? 0 : try wInt(o.value("sequence")!, p + ".sequence", nat: false)
     let f_observedAt: String = wAbsent(o.value("observedAt")) ? "" : try wStr(o.value("observedAt")!, p + ".observedAt")
     let f_producerUpdatedAt: String? = wAbsent(o.value("producerUpdatedAt")) ? nil : try wStr(o.value("producerUpdatedAt")!, p + ".producerUpdatedAt")
     let f_terminalAt: String? = wAbsent(o.value("terminalAt")) ? nil : try wStr(o.value("terminalAt")!, p + ".terminalAt")
     let f_recentUntil: String? = wAbsent(o.value("recentUntil")) ? nil : try wStr(o.value("recentUntil")!, p + ".recentUntil")
     let f_visibility: ExtensionRunVisibility? = wAbsent(o.value("visibility")) ? nil : try ExtensionRunVisibility.decode(o.value("visibility")!, p + ".visibility")
-    let f_remainingMs: Double? = wAbsent(o.value("remainingMs")) ? nil : try wNum(o.value("remainingMs")!, p + ".remainingMs")
+    let f_remainingMs: Int? = wAbsent(o.value("remainingMs")) ? nil : try wInt(o.value("remainingMs")!, p + ".remainingMs", nat: false)
     return ExtensionRunLifecycle(version: f_version, state: f_state, attention: f_attention, sequence: f_sequence, observedAt: f_observedAt, producerUpdatedAt: f_producerUpdatedAt, terminalAt: f_terminalAt, recentUntil: f_recentUntil, visibility: f_visibility, remainingMs: f_remainingMs)
   }
   package func encode() -> String {
@@ -882,13 +882,13 @@ package struct ExtensionRunLifecycle: Hashable, Sendable {
     s += ",\"version\":" + self.version.encode()
     s += ",\"state\":" + self.state.encode()
     s += ",\"attention\":" + self.attention.encode()
-    s += ",\"sequence\":" + wFormat(self.sequence)
+    s += ",\"sequence\":" + String(self.sequence)
     s += ",\"observedAt\":" + wEscape(self.observedAt)
     s += (self.producerUpdatedAt == nil ? "" : ",\"producerUpdatedAt\":" + wEscape(self.producerUpdatedAt!))
     s += (self.terminalAt == nil ? "" : ",\"terminalAt\":" + wEscape(self.terminalAt!))
     s += (self.recentUntil == nil ? "" : ",\"recentUntil\":" + wEscape(self.recentUntil!))
     s += (self.visibility == nil ? "" : ",\"visibility\":" + self.visibility!.encode())
-    s += (self.remainingMs == nil ? "" : ",\"remainingMs\":" + wFormat(self.remainingMs!))
+    s += (self.remainingMs == nil ? "" : ",\"remainingMs\":" + String(self.remainingMs!))
     return "{" + String(s.dropFirst()) + "}"
   }
 }
@@ -1060,12 +1060,12 @@ package struct SessionProcessLifecycle: Hashable, Sendable {
   package let version: Literal1
   package let state: SessionProcessState
   package let attention: SessionProcessAttention
-  package let sequence: Double
+  package let sequence: Int
   package let observedAt: String
   package let producerUpdatedAt: String?
   package let terminalAt: String?
   package let recentUntil: String?
-  package init(version: Literal1, state: SessionProcessState, attention: SessionProcessAttention, sequence: Double, observedAt: String, producerUpdatedAt: String? = nil, terminalAt: String? = nil, recentUntil: String? = nil) {
+  package init(version: Literal1, state: SessionProcessState, attention: SessionProcessAttention, sequence: Int, observedAt: String, producerUpdatedAt: String? = nil, terminalAt: String? = nil, recentUntil: String? = nil) {
     self.version = version
     self.state = state
     self.attention = attention
@@ -1080,7 +1080,7 @@ package struct SessionProcessLifecycle: Hashable, Sendable {
     let f_version: Literal1 = wAbsent(o.value("version")) ? .v1 : try Literal1.decode(o.value("version")!, p + ".version")
     let f_state: SessionProcessState = wAbsent(o.value("state")) ? .unknown : try SessionProcessState.decode(o.value("state")!, p + ".state")
     let f_attention: SessionProcessAttention = wAbsent(o.value("attention")) ? try wMissing(p + ".attention") : try SessionProcessAttention.decode(o.value("attention")!, p + ".attention")
-    let f_sequence: Double = wAbsent(o.value("sequence")) ? 0 : try wNum(o.value("sequence")!, p + ".sequence")
+    let f_sequence: Int = wAbsent(o.value("sequence")) ? 0 : try wInt(o.value("sequence")!, p + ".sequence", nat: false)
     let f_observedAt: String = wAbsent(o.value("observedAt")) ? "" : try wStr(o.value("observedAt")!, p + ".observedAt")
     let f_producerUpdatedAt: String? = wAbsent(o.value("producerUpdatedAt")) ? nil : try wStr(o.value("producerUpdatedAt")!, p + ".producerUpdatedAt")
     let f_terminalAt: String? = wAbsent(o.value("terminalAt")) ? nil : try wStr(o.value("terminalAt")!, p + ".terminalAt")
@@ -1092,7 +1092,7 @@ package struct SessionProcessLifecycle: Hashable, Sendable {
     s += ",\"version\":" + self.version.encode()
     s += ",\"state\":" + self.state.encode()
     s += ",\"attention\":" + self.attention.encode()
-    s += ",\"sequence\":" + wFormat(self.sequence)
+    s += ",\"sequence\":" + String(self.sequence)
     s += ",\"observedAt\":" + wEscape(self.observedAt)
     s += (self.producerUpdatedAt == nil ? "" : ",\"producerUpdatedAt\":" + wEscape(self.producerUpdatedAt!))
     s += (self.terminalAt == nil ? "" : ",\"terminalAt\":" + wEscape(self.terminalAt!))
@@ -1110,7 +1110,7 @@ package struct SessionProcessActivity: Hashable, Sendable {
   package let lifecycle: SessionProcessLifecycle
   package let visibility: SessionProcessVisibility
   package let startedAt: String?
-  package let durationMs: Double?
+  package let durationMs: Int?
   package let title: String
   package let command: String?
   package let currentTool: String?
@@ -1119,13 +1119,13 @@ package struct SessionProcessActivity: Hashable, Sendable {
   package let thinking: String?
   package let outputTail: String?
   package let outputTruncated: Bool
-  package let toolCount: Double?
-  package let turnCount: Double?
-  package let childCount: Double?
+  package let toolCount: Int?
+  package let turnCount: Int?
+  package let childCount: Int?
   package let toolCallId: String?
   package let runId: String?
   package let childSessionRef: String?
-  package init(version: Literal1, processId: String, kind: SessionProcessKind, executionMode: SessionProcessExecutionMode, source: SessionProcessSource, parentProcessId: String? = nil, lifecycle: SessionProcessLifecycle, visibility: SessionProcessVisibility, startedAt: String? = nil, durationMs: Double? = nil, title: String, command: String? = nil, currentTool: String? = nil, currentPathBasename: String? = nil, model: String? = nil, thinking: String? = nil, outputTail: String? = nil, outputTruncated: Bool, toolCount: Double? = nil, turnCount: Double? = nil, childCount: Double? = nil, toolCallId: String? = nil, runId: String? = nil, childSessionRef: String? = nil) {
+  package init(version: Literal1, processId: String, kind: SessionProcessKind, executionMode: SessionProcessExecutionMode, source: SessionProcessSource, parentProcessId: String? = nil, lifecycle: SessionProcessLifecycle, visibility: SessionProcessVisibility, startedAt: String? = nil, durationMs: Int? = nil, title: String, command: String? = nil, currentTool: String? = nil, currentPathBasename: String? = nil, model: String? = nil, thinking: String? = nil, outputTail: String? = nil, outputTruncated: Bool, toolCount: Int? = nil, turnCount: Int? = nil, childCount: Int? = nil, toolCallId: String? = nil, runId: String? = nil, childSessionRef: String? = nil) {
     self.version = version
     self.processId = processId
     self.kind = kind
@@ -1162,7 +1162,7 @@ package struct SessionProcessActivity: Hashable, Sendable {
     let f_lifecycle: SessionProcessLifecycle = wAbsent(o.value("lifecycle")) ? try wMissing(p + ".lifecycle") : try SessionProcessLifecycle.decode(o.value("lifecycle")!, p + ".lifecycle")
     let f_visibility: SessionProcessVisibility = wAbsent(o.value("visibility")) ? .unknown : try SessionProcessVisibility.decode(o.value("visibility")!, p + ".visibility")
     let f_startedAt: String? = wAbsent(o.value("startedAt")) ? nil : try wStr(o.value("startedAt")!, p + ".startedAt")
-    let f_durationMs: Double? = wAbsent(o.value("durationMs")) ? nil : try wNum(o.value("durationMs")!, p + ".durationMs")
+    let f_durationMs: Int? = wAbsent(o.value("durationMs")) ? nil : try wInt(o.value("durationMs")!, p + ".durationMs", nat: false)
     let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
     let f_command: String? = wAbsent(o.value("command")) ? nil : try wStr(o.value("command")!, p + ".command")
     let f_currentTool: String? = wAbsent(o.value("currentTool")) ? nil : try wStr(o.value("currentTool")!, p + ".currentTool")
@@ -1171,9 +1171,9 @@ package struct SessionProcessActivity: Hashable, Sendable {
     let f_thinking: String? = wAbsent(o.value("thinking")) ? nil : try wStr(o.value("thinking")!, p + ".thinking")
     let f_outputTail: String? = wAbsent(o.value("outputTail")) ? nil : try wStr(o.value("outputTail")!, p + ".outputTail")
     let f_outputTruncated: Bool = wAbsent(o.value("outputTruncated")) ? false : try wBool(o.value("outputTruncated")!, p + ".outputTruncated")
-    let f_toolCount: Double? = wAbsent(o.value("toolCount")) ? nil : try wNum(o.value("toolCount")!, p + ".toolCount")
-    let f_turnCount: Double? = wAbsent(o.value("turnCount")) ? nil : try wNum(o.value("turnCount")!, p + ".turnCount")
-    let f_childCount: Double? = wAbsent(o.value("childCount")) ? nil : try wNum(o.value("childCount")!, p + ".childCount")
+    let f_toolCount: Int? = wAbsent(o.value("toolCount")) ? nil : try wInt(o.value("toolCount")!, p + ".toolCount", nat: false)
+    let f_turnCount: Int? = wAbsent(o.value("turnCount")) ? nil : try wInt(o.value("turnCount")!, p + ".turnCount", nat: false)
+    let f_childCount: Int? = wAbsent(o.value("childCount")) ? nil : try wInt(o.value("childCount")!, p + ".childCount", nat: false)
     let f_toolCallId: String? = wAbsent(o.value("toolCallId")) ? nil : try wStr(o.value("toolCallId")!, p + ".toolCallId")
     let f_runId: String? = wAbsent(o.value("runId")) ? nil : try wStr(o.value("runId")!, p + ".runId")
     let f_childSessionRef: String? = wAbsent(o.value("childSessionRef")) ? nil : try wStr(o.value("childSessionRef")!, p + ".childSessionRef")
@@ -1190,7 +1190,7 @@ package struct SessionProcessActivity: Hashable, Sendable {
     s += ",\"lifecycle\":" + self.lifecycle.encode()
     s += ",\"visibility\":" + self.visibility.encode()
     s += (self.startedAt == nil ? "" : ",\"startedAt\":" + wEscape(self.startedAt!))
-    s += (self.durationMs == nil ? "" : ",\"durationMs\":" + wFormat(self.durationMs!))
+    s += (self.durationMs == nil ? "" : ",\"durationMs\":" + String(self.durationMs!))
     s += ",\"title\":" + wEscape(self.title)
     s += (self.command == nil ? "" : ",\"command\":" + wEscape(self.command!))
     s += (self.currentTool == nil ? "" : ",\"currentTool\":" + wEscape(self.currentTool!))
@@ -1199,9 +1199,9 @@ package struct SessionProcessActivity: Hashable, Sendable {
     s += (self.thinking == nil ? "" : ",\"thinking\":" + wEscape(self.thinking!))
     s += (self.outputTail == nil ? "" : ",\"outputTail\":" + wEscape(self.outputTail!))
     s += ",\"outputTruncated\":" + (self.outputTruncated ? "true" : "false")
-    s += (self.toolCount == nil ? "" : ",\"toolCount\":" + wFormat(self.toolCount!))
-    s += (self.turnCount == nil ? "" : ",\"turnCount\":" + wFormat(self.turnCount!))
-    s += (self.childCount == nil ? "" : ",\"childCount\":" + wFormat(self.childCount!))
+    s += (self.toolCount == nil ? "" : ",\"toolCount\":" + String(self.toolCount!))
+    s += (self.turnCount == nil ? "" : ",\"turnCount\":" + String(self.turnCount!))
+    s += (self.childCount == nil ? "" : ",\"childCount\":" + String(self.childCount!))
     s += (self.toolCallId == nil ? "" : ",\"toolCallId\":" + wEscape(self.toolCallId!))
     s += (self.runId == nil ? "" : ",\"runId\":" + wEscape(self.runId!))
     s += (self.childSessionRef == nil ? "" : ",\"childSessionRef\":" + wEscape(self.childSessionRef!))
@@ -1249,41 +1249,41 @@ package enum SessionProcessOverviewOmissionsReason: String, CaseIterable, Hashab
   }
 }
 package struct SessionProcessOverviewOmissions: Hashable, Sendable {
-  package let count: Double
-  package let bytes: Double
+  package let count: Int
+  package let bytes: Int
   package let reason: SessionProcessOverviewOmissionsReason
-  package init(count: Double, bytes: Double, reason: SessionProcessOverviewOmissionsReason) {
+  package init(count: Int, bytes: Int, reason: SessionProcessOverviewOmissionsReason) {
     self.count = count
     self.bytes = bytes
     self.reason = reason
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionProcessOverviewOmissions {
     let o = try wObj(v, p)
-    let f_count: Double = wAbsent(o.value("count")) ? 0 : try wNum(o.value("count")!, p + ".count")
-    let f_bytes: Double = wAbsent(o.value("bytes")) ? 0 : try wNum(o.value("bytes")!, p + ".bytes")
+    let f_count: Int = wAbsent(o.value("count")) ? 0 : try wInt(o.value("count")!, p + ".count", nat: false)
+    let f_bytes: Int = wAbsent(o.value("bytes")) ? 0 : try wInt(o.value("bytes")!, p + ".bytes", nat: false)
     let f_reason: SessionProcessOverviewOmissionsReason = wAbsent(o.value("reason")) ? try wMissing(p + ".reason") : try SessionProcessOverviewOmissionsReason.decode(o.value("reason")!, p + ".reason")
     return SessionProcessOverviewOmissions(count: f_count, bytes: f_bytes, reason: f_reason)
   }
   package func encode() -> String {
     var s = ""
-    s += ",\"count\":" + wFormat(self.count)
-    s += ",\"bytes\":" + wFormat(self.bytes)
+    s += ",\"count\":" + String(self.count)
+    s += ",\"bytes\":" + String(self.bytes)
     s += ",\"reason\":" + self.reason.encode()
     return "{" + String(s.dropFirst()) + "}"
   }
 }
 package struct SessionProcessOverview: Hashable, Sendable {
   package let version: Literal1
-  package let revision: Double
+  package let revision: Int
   package let asOf: String
-  package let activeCount: Double
-  package let recentCount: Double
-  package let problemCount: Double
+  package let activeCount: Int
+  package let recentCount: Int
+  package let problemCount: Int
   package let visibility: SessionProcessOverviewVisibility
   package let nearestExpiry: String?
   package let omissions: SessionProcessOverviewOmissions?
   package let extensionChildOmissions: ExtensionRunActivityLifecycleOmissions?
-  package init(version: Literal1, revision: Double, asOf: String, activeCount: Double, recentCount: Double, problemCount: Double, visibility: SessionProcessOverviewVisibility, nearestExpiry: String? = nil, omissions: SessionProcessOverviewOmissions? = nil, extensionChildOmissions: ExtensionRunActivityLifecycleOmissions? = nil) {
+  package init(version: Literal1, revision: Int, asOf: String, activeCount: Int, recentCount: Int, problemCount: Int, visibility: SessionProcessOverviewVisibility, nearestExpiry: String? = nil, omissions: SessionProcessOverviewOmissions? = nil, extensionChildOmissions: ExtensionRunActivityLifecycleOmissions? = nil) {
     self.version = version
     self.revision = revision
     self.asOf = asOf
@@ -1298,11 +1298,11 @@ package struct SessionProcessOverview: Hashable, Sendable {
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> SessionProcessOverview {
     let o = try wObj(v, p)
     let f_version: Literal1 = wAbsent(o.value("version")) ? .v1 : try Literal1.decode(o.value("version")!, p + ".version")
-    let f_revision: Double = wAbsent(o.value("revision")) ? 0 : try wNum(o.value("revision")!, p + ".revision")
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
     let f_asOf: String = wAbsent(o.value("asOf")) ? "" : try wStr(o.value("asOf")!, p + ".asOf")
-    let f_activeCount: Double = wAbsent(o.value("activeCount")) ? 0 : try wNum(o.value("activeCount")!, p + ".activeCount")
-    let f_recentCount: Double = wAbsent(o.value("recentCount")) ? 0 : try wNum(o.value("recentCount")!, p + ".recentCount")
-    let f_problemCount: Double = wAbsent(o.value("problemCount")) ? 0 : try wNum(o.value("problemCount")!, p + ".problemCount")
+    let f_activeCount: Int = wAbsent(o.value("activeCount")) ? 0 : try wInt(o.value("activeCount")!, p + ".activeCount", nat: false)
+    let f_recentCount: Int = wAbsent(o.value("recentCount")) ? 0 : try wInt(o.value("recentCount")!, p + ".recentCount", nat: false)
+    let f_problemCount: Int = wAbsent(o.value("problemCount")) ? 0 : try wInt(o.value("problemCount")!, p + ".problemCount", nat: false)
     let f_visibility: SessionProcessOverviewVisibility = wAbsent(o.value("visibility")) ? try wMissing(p + ".visibility") : try SessionProcessOverviewVisibility.decode(o.value("visibility")!, p + ".visibility")
     let f_nearestExpiry: String? = wAbsent(o.value("nearestExpiry")) ? nil : try wStr(o.value("nearestExpiry")!, p + ".nearestExpiry")
     let f_omissions: SessionProcessOverviewOmissions? = wAbsent(o.value("omissions")) ? nil : try SessionProcessOverviewOmissions.decode(o.value("omissions")!, p + ".omissions")
@@ -1312,11 +1312,11 @@ package struct SessionProcessOverview: Hashable, Sendable {
   package func encode() -> String {
     var s = ""
     s += ",\"version\":" + self.version.encode()
-    s += ",\"revision\":" + wFormat(self.revision)
+    s += ",\"revision\":" + String(self.revision)
     s += ",\"asOf\":" + wEscape(self.asOf)
-    s += ",\"activeCount\":" + wFormat(self.activeCount)
-    s += ",\"recentCount\":" + wFormat(self.recentCount)
-    s += ",\"problemCount\":" + wFormat(self.problemCount)
+    s += ",\"activeCount\":" + String(self.activeCount)
+    s += ",\"recentCount\":" + String(self.recentCount)
+    s += ",\"problemCount\":" + String(self.problemCount)
     s += ",\"visibility\":" + self.visibility.encode()
     s += (self.nearestExpiry == nil ? "" : ",\"nearestExpiry\":" + wEscape(self.nearestExpiry!))
     s += (self.omissions == nil ? "" : ",\"omissions\":" + self.omissions!.encode())
@@ -1327,10 +1327,10 @@ package struct SessionProcessOverview: Hashable, Sendable {
 package struct SessionProcessDelta: Hashable, Sendable {
   package let activity: SessionProcessActivity?
   package let removedProcessIds: [String]?
-  package let processRevision: Double
+  package let processRevision: Int
   package let processAsOf: String
   package let overview: SessionProcessOverview
-  package init(activity: SessionProcessActivity? = nil, removedProcessIds: [String]? = nil, processRevision: Double, processAsOf: String, overview: SessionProcessOverview) {
+  package init(activity: SessionProcessActivity? = nil, removedProcessIds: [String]? = nil, processRevision: Int, processAsOf: String, overview: SessionProcessOverview) {
     self.activity = activity
     self.removedProcessIds = removedProcessIds
     self.processRevision = processRevision
@@ -1341,7 +1341,7 @@ package struct SessionProcessDelta: Hashable, Sendable {
     let o = try wObj(v, p)
     let f_activity: SessionProcessActivity? = wAbsent(o.value("activity")) ? nil : try SessionProcessActivity.decode(o.value("activity")!, p + ".activity")
     let f_removedProcessIds: [String]? = wAbsent(o.value("removedProcessIds")) ? nil : try wSeq(o.value("removedProcessIds")!, p + ".removedProcessIds") { x, q in try wStr(x, q) }
-    let f_processRevision: Double = wAbsent(o.value("processRevision")) ? 0 : try wNum(o.value("processRevision")!, p + ".processRevision")
+    let f_processRevision: Int = wAbsent(o.value("processRevision")) ? 0 : try wInt(o.value("processRevision")!, p + ".processRevision", nat: false)
     let f_processAsOf: String = wAbsent(o.value("processAsOf")) ? "" : try wStr(o.value("processAsOf")!, p + ".processAsOf")
     let f_overview: SessionProcessOverview = wAbsent(o.value("overview")) ? try wMissing(p + ".overview") : try SessionProcessOverview.decode(o.value("overview")!, p + ".overview")
     return SessionProcessDelta(activity: f_activity, removedProcessIds: f_removedProcessIds, processRevision: f_processRevision, processAsOf: f_processAsOf, overview: f_overview)
@@ -1350,7 +1350,7 @@ package struct SessionProcessDelta: Hashable, Sendable {
     var s = ""
     s += (self.activity == nil ? "" : ",\"activity\":" + self.activity!.encode())
     s += (self.removedProcessIds == nil ? "" : ",\"removedProcessIds\":" + "[" + self.removedProcessIds!.map { wEscape($0) }.joined(separator: ",") + "]")
-    s += ",\"processRevision\":" + wFormat(self.processRevision)
+    s += ",\"processRevision\":" + String(self.processRevision)
     s += ",\"processAsOf\":" + wEscape(self.processAsOf)
     s += ",\"overview\":" + self.overview.encode()
     return "{" + String(s.dropFirst()) + "}"
@@ -1360,11 +1360,11 @@ package struct ProcessTranscriptChanged: Hashable, Sendable {
   package let leaseId: String
   package let processId: String?
   package let revision: String?
-  package let total: Double?
+  package let total: Int?
   package let leafEntryId: String?
   package let closed: Bool?
   package let reason: String?
-  package init(leaseId: String, processId: String? = nil, revision: String? = nil, total: Double? = nil, leafEntryId: String? = nil, closed: Bool? = nil, reason: String? = nil) {
+  package init(leaseId: String, processId: String? = nil, revision: String? = nil, total: Int? = nil, leafEntryId: String? = nil, closed: Bool? = nil, reason: String? = nil) {
     self.leaseId = leaseId
     self.processId = processId
     self.revision = revision
@@ -1378,7 +1378,7 @@ package struct ProcessTranscriptChanged: Hashable, Sendable {
     let f_leaseId: String = wAbsent(o.value("leaseId")) ? "" : try wStr(o.value("leaseId")!, p + ".leaseId")
     let f_processId: String? = wAbsent(o.value("processId")) ? nil : try wStr(o.value("processId")!, p + ".processId")
     let f_revision: String? = wAbsent(o.value("revision")) ? nil : try wStr(o.value("revision")!, p + ".revision")
-    let f_total: Double? = wAbsent(o.value("total")) ? nil : try wNum(o.value("total")!, p + ".total")
+    let f_total: Int? = wAbsent(o.value("total")) ? nil : try wInt(o.value("total")!, p + ".total", nat: false)
     let f_leafEntryId: String? = wAbsent(o.value("leafEntryId")) ? nil : try wStr(o.value("leafEntryId")!, p + ".leafEntryId")
     let f_closed: Bool? = wAbsent(o.value("closed")) ? nil : try wBool(o.value("closed")!, p + ".closed")
     let f_reason: String? = wAbsent(o.value("reason")) ? nil : try wStr(o.value("reason")!, p + ".reason")
@@ -1389,7 +1389,7 @@ package struct ProcessTranscriptChanged: Hashable, Sendable {
     s += ",\"leaseId\":" + wEscape(self.leaseId)
     s += (self.processId == nil ? "" : ",\"processId\":" + wEscape(self.processId!))
     s += (self.revision == nil ? "" : ",\"revision\":" + wEscape(self.revision!))
-    s += (self.total == nil ? "" : ",\"total\":" + wFormat(self.total!))
+    s += (self.total == nil ? "" : ",\"total\":" + String(self.total!))
     s += (self.leafEntryId == nil ? "" : ",\"leafEntryId\":" + wEscape(self.leafEntryId!))
     s += (self.closed == nil ? "" : ",\"closed\":" + (self.closed! ? "true" : "false"))
     s += (self.reason == nil ? "" : ",\"reason\":" + wEscape(self.reason!))
