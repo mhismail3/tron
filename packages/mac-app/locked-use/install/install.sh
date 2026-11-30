@@ -1,0 +1,75 @@
+#!/bin/bash
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+tron="/Library/Application Support/Tron"
+home="$tron/LockedUse"
+plugins=/Library/Security/SecurityAgentPlugins
+bundle="$plugins/TronLockedUse.bundle"
+agent=/Library/LaunchAgents/com.tron.locked-use.plist
+backup="$home/screensaver.backup.plist"
+audit="$home/audit.log"
+right=com.tron.locked-use
+
+rule() { security authorizationdb read system.login.screensaver 2>/dev/null; }
+status() {
+  echo "rule: $(rule | plutil -extract rule json -o - - 2>/dev/null || echo unreadable)"
+  echo "right: $(security authorizationdb read "$right" >/dev/null 2>&1 && echo present || echo absent)"
+  echo "plugin: $([ -d "$bundle" ] && echo present || echo absent)"
+  echo "broker: $(launchctl print "gui/${SUDO_UID:-$(id -u)}/com.tron.locked-use" >/dev/null 2>&1 && echo loaded || echo not-loaded)"
+  echo "switch: $([ -e "$home/disabled" ] && echo disabled || echo enabled)"
+}
+[ "${1:-}" = status ] && { status; exit 0; }
+[ "$(id -u)" = 0 ] && [ -n "${SUDO_UID:-}" ] && [ "$SUDO_UID" != 0 ] || { echo "run with sudo from the logged-in user's account" >&2; exit 64; }
+user="$SUDO_UID"
+
+restore_rule() {
+  if [ -s "$backup" ] && plutil -lint -s "$backup"; then security authorizationdb write system.login.screensaver < "$backup"; fi
+}
+
+remove_all() {
+  security authorizationdb remove "$right" >/dev/null 2>&1 || true
+  launchctl bootout "gui/$user/com.tron.locked-use" 2>/dev/null || true
+  rm -rf "$agent" "$bundle" "$home/run" "$home/tron-locked-use" "$home/config.plist"
+}
+
+case "${1:-}" in
+install)
+  for part in tron-locked-use TronLockedUse.bundle config.plist right.plist com.tron.locked-use.plist; do
+    [ -e "$here/$part" ] || { echo "missing $here/$part; run build.sh first" >&2; exit 66; }
+  done
+  codesign --verify --strict "$here/tron-locked-use" "$here/TronLockedUse.bundle"
+  install -d -o root -g wheel -m 755 "$tron" "$home"
+  if [ ! -s "$backup" ]; then
+    rule > "$home/backup.tmp"
+    plutil -lint -s "$home/backup.tmp" && mv "$home/backup.tmp" "$backup"
+  fi
+  trap 'echo "install failed; restoring the screen-unlock rule" >&2; restore_rule; remove_all' ERR
+  remove_all
+  install -d -o root -g wheel -m 755 "$home/run"
+  install -o root -g wheel -m 755 "$here/tron-locked-use" "$home/tron-locked-use"
+  install -o root -g wheel -m 644 "$here/config.plist" "$home/config.plist"
+  [ -e "$audit" ] || { install -o "$user" -g wheel -m 600 /dev/null "$audit"; chflags sappnd "$audit"; }
+  ditto "$here/TronLockedUse.bundle" "$bundle"
+  chown -R root:wheel "$bundle"
+  install -o root -g wheel -m 644 "$here/com.tron.locked-use.plist" "$agent"
+  launchctl bootstrap "gui/$user" "$agent"
+  for _ in $(seq 40); do [ -S "$home/run/client.sock" ] && [ -S "$home/run/plugin.sock" ] && break; sleep 0.25; done
+  [ -S "$home/run/client.sock" ] && [ -S "$home/run/plugin.sock" ]
+  security authorizationdb write "$right" < "$here/right.plist"
+  cp "$backup" "$home/rule.tmp"
+  rules="$(plutil -extract rule json -o - "$backup" | /usr/bin/python3 -c 'import json,sys; r=[x for x in json.load(sys.stdin) if x!="com.tron.locked-use"]; print(json.dumps(["com.tron.locked-use"]+r))')"
+  plutil -replace rule -json "$rules" "$home/rule.tmp"
+  plutil -replace k-of-n -integer 1 "$home/rule.tmp"
+  security authorizationdb write system.login.screensaver < "$home/rule.tmp"
+  rm -f "$home/rule.tmp"
+  trap - ERR
+  ;;
+uninstall)
+  restore_rule
+  remove_all
+  ;;
+disable) touch "$home/disabled" ;;
+enable) rm -f "$home/disabled" ;;
+*) echo "usage: sudo $0 install|uninstall|disable|enable; $0 status" >&2; exit 64 ;;
+esac
+status

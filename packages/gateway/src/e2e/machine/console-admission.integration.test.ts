@@ -2,6 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile, spawn } from "node:child_process";
+import { createServer, type Server, type Socket } from "node:net";
 import { promisify } from "node:util";
 import { once } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,7 +15,11 @@ import { BrowserLiveViewRegistry } from "../../display/browser-live-view.js";
 import type { NotificationService } from "../../notifications/notification-service.js";
 
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
-const boundary = vi.hoisted(() => ({ driver: "", lockFile: "", deadlineScale: 1, probes: 0, host: [] as string[], console: { locked: false, asleep: false } }));
+const boundary = vi.hoisted(() => ({ driver: "", lockFile: "", deadlineScale: 1, probes: 0, host: [] as string[], console: { locked: false, asleep: false }, lockedUseSocket: "" }));
+vi.mock("../../machine/locked-use.js", async original => {
+  const actual = await original<typeof import("../../machine/locked-use.js")>();
+  return { ...actual, LockedUse: class extends actual.LockedUse { constructor() { super(boundary.lockedUseSocket || "/nonexistent/locked-use.sock"); } } };
+});
 vi.mock("../../machine/native-capture-transport.js", () => ({ openNativeCaptureTransport: () => {
   const identity = { bootID: crypto.randomUUID(), connectionID: crypto.randomUUID(), sessionID: crypto.randomUUID() };
   const generation = crypto.randomUUID();
@@ -55,7 +60,7 @@ const execute = promisify(execFile);
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
-  boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probes = 0; boundary.host = []; boundary.lockFile = "";
+  boundary.console = { locked: false, asleep: false }; boundary.deadlineScale = 1; boundary.probes = 0; boundary.host = []; boundary.lockFile = ""; boundary.lockedUseSocket = "";
 });
 
 async function heldAssertions(owner = process.pid): Promise<number> {
@@ -139,6 +144,36 @@ async function fixture() {
 
 const desktop = (id: string): [string, string, Record<string, unknown>] => [id, "computer", { tool: "get_desktop_state", arguments: {} }];
 
+async function lockedUseBroker(answer: (grant: { v: number; turn: string; nonce: string; issued: number; expires: number }) => string = () => "UNLOCKED") {
+  const root = await mkdtemp("/tmp/tron-lu-");
+  const lines: string[] = [], grants: Array<{ v: number; turn: string; nonce: string; issued: number; expires: number }> = [];
+  const sockets = new Set<Socket>();
+  const server: Server = createServer(socket => {
+    sockets.add(socket);
+    socket.setEncoding("utf8");
+    let buffer = "";
+    socket.on("close", () => { sockets.delete(socket); if (!boundary.console.locked) { lines.push("<closed>"); boundary.console.locked = true; } });
+    socket.on("data", (chunk: string) => {
+      buffer += chunk;
+      for (let index = buffer.indexOf("\n"); index >= 0; index = buffer.indexOf("\n")) {
+        const line = buffer.slice(0, index); buffer = buffer.slice(index + 1); lines.push(line.split(" ")[0]!);
+        if (line.startsWith("GRANT ")) {
+          const grant = JSON.parse(line.slice(6)); grants.push(grant);
+          const reply = boundary.console.locked ? answer(grant) : "JOINED";
+          if (reply === "UNLOCKED") boundary.console.locked = false;
+          socket.write(`${reply}\n`);
+        }
+        if (line === "END") { boundary.console.locked = true; socket.write("ENDED task-end\n"); }
+      }
+    });
+  });
+  const path = join(root, "client.sock");
+  await new Promise<void>(resolve => server.listen(path, resolve));
+  boundary.lockedUseSocket = path;
+  cleanups.push(async () => { for (const socket of sockets) socket.destroy(); await new Promise(resolve => server.close(resolve)); await rm(root, { recursive: true, force: true }); });
+  return { lines, grants, relock: (reason: string) => { boundary.console.locked = true; for (const socket of sockets) socket.write(`ENDED ${reason}\n`); } };
+}
+
 describe.skipIf(process.platform !== "darwin")("console admission for computer and native capture through the real Gateway/Pi turn", () => {
   it.each([["mac_locked", { locked: true, asleep: false }], ["display_asleep", { locked: false, asleep: true }]] as const)(
     "refuses computer and native_capture within 1 s with %s, dispatches nothing and notifies once per episode", async (cause, state) => {
@@ -165,6 +200,76 @@ describe.skipIf(process.platform !== "darwin")("console admission for computer a
     await f.turn([desktop("relocked")]);
     expect(f.result("relocked").isError).toBe(true);
     expect(f.lockAlerts()).toBe(2);
+  });
+
+  it("unlocks a locked Mac for a turn with one fresh single-use grant per unlock and relocks at turn end", async () => {
+    const broker = await lockedUseBroker();
+    const f = await fixture();
+    boundary.console = { locked: true, asleep: false };
+    await f.turn([desktop("first"), desktop("second")]);
+    for (const id of ["first", "second"]) {
+      expect(f.result(id).isError).not.toBe(true);
+      expect(JSON.stringify(f.result(id).content)).toContain("image/png");
+    }
+    expect(broker.lines).toEqual(["GRANT", "IDLE", "BUSY", "IDLE", "END"]);
+    expect(boundary.console.locked).toBe(true);
+    await f.turn([desktop("next")]);
+    expect(f.result("next").isError).not.toBe(true);
+    const [one, two] = broker.grants;
+    expect(broker.grants).toHaveLength(2);
+    const now = Date.now();
+    for (const grant of [one!, two!]) {
+      expect(grant).toEqual({ v: 1, turn: expect.stringMatching(/^[A-Za-z0-9._:/-]{1,128}$/u), nonce: expect.stringMatching(/^[0-9a-f]{32}$/u), issued: expect.any(Number), expires: grant.issued + 10_000 });
+      expect(Math.abs(grant.issued - now)).toBeLessThan(30_000);
+    }
+    expect(two!.nonce).not.toBe(one!.nonce);
+    expect(two!.turn).not.toBe(one!.turn);
+    expect(two!.turn.startsWith(f.slot.id.slice(0, 16))).toBe(true);
+    expect(f.lockAlerts()).toBe(0);
+  });
+
+  it("ends the unlock on Stop and refuses truthfully through mac_locked when Locked use declines or yields to the user", async () => {
+    const broker = await lockedUseBroker(() => "DENY user-present");
+    const f = await fixture();
+    boundary.console = { locked: true, asleep: false };
+    await f.turn([desktop("declined")]);
+    expect(f.result("declined").isError).toBe(true);
+    expect(JSON.stringify(f.result("declined").content)).toContain("mac_locked: the Mac screen is locked and Locked use could not unlock it (user-present)");
+    expect(JSON.stringify(f.result("declined").content)).not.toContain("image/png");
+    expect(await f.dispatched()).toBe(false);
+    expect(broker.lines).toEqual(["GRANT"]);
+    expect(f.lockAlerts()).toBe(1);
+
+    const held = await lockedUseBroker();
+    const stopping = await fixture();
+    boundary.console = { locked: true, asleep: false };
+    await stopping.mode("hold");
+    boundary.deadlineScale = 0.001;
+    const prompting = stopping.turn([desktop("stopped")]);
+    await waitFor(() => stopping.dispatched(), "the unlocked driver call");
+    expect(boundary.console.locked).toBe(false);
+    await stopping.slot.abort("agent");
+    await prompting;
+    await waitFor(() => boundary.console.locked, "the relock after Stop");
+    expect(held.lines.slice(0, 1)).toEqual(["GRANT"]);
+    expect(held.lines.at(-1)).toBe("END");
+  });
+
+  it("asks again after the broker relocks mid-turn and reports the user-present refusal instead of a lock-screen image", async () => {
+    let declines = false;
+    const broker = await lockedUseBroker(() => declines ? "DENY user-present" : "UNLOCKED");
+    const f = await fixture();
+    boundary.console = { locked: true, asleep: false };
+    await f.turn([desktop("before")]);
+    expect(f.result("before").isError).not.toBe(true);
+    await f.turn([desktop("unlocked")]);
+    broker.relock("physical-input type=5");
+    declines = true;
+    await f.turn([desktop("after")]);
+    expect(f.result("after").isError).toBe(true);
+    expect(JSON.stringify(f.result("after").content)).toContain("could not unlock it (user-present)");
+    expect(broker.grants).toHaveLength(3);
+    expect(new Set(broker.grants.map(grant => grant.nonce)).size).toBe(3);
   });
 
   it("returns no lock-screen picture when the Mac locks while a capture is being taken", async () => {

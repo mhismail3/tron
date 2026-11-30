@@ -15,6 +15,7 @@ import { askUserModule } from "../extensions/ask-user-module.js";
 import { randomUUID } from "node:crypto";
 import { createComputerModule } from "../display/computer-module.js";
 import { ConsoleGate } from "../machine/console-probe.js";
+import { LockedUse } from "../machine/locked-use.js";
 import { createArtifactsModule } from "../modules/artifacts/module.js";
 import { workspaceModule } from "../workspace/workspace-module.js";
 import { createCoreModule } from "../workspace/core-module.js";
@@ -53,7 +54,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     await notifications?.enqueue({ sessionId, sourceId: `${cause}-${randomUUID()}`, kind: "explicit", title: cause === "mac_locked" ? "Mac locked" : "Mac display asleep",
       message: `Tron paused desktop work because the Mac ${cause === "mac_locked" ? "is locked. Unlock it" : "display is asleep. Wake it"} to continue; browser work is unaffected.`,
       ...(machineId ? { route: { sessionId, machineId } } : {}) });
-  });
+  }, new LockedUse());
   const providers = createContextWindowModule(() => owners().openAIModelEligibility, owners, () => owners().home.modelQueue);
   return { home: home.owner, projects, providers, runtimeOrder: ORDINARY_MODULE_NAMES, modules: [
     workspaceModule,

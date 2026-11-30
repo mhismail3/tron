@@ -1,6 +1,7 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { promisify } from "node:util";
+import type { LockedUse } from "./locked-use.js";
 
 const run = promisify(execFile);
 const OSASCRIPT = "/usr/bin/osascript";
@@ -23,8 +24,8 @@ const MESSAGES: Record<ConsoleCause, string> = {
 };
 
 export class ConsoleUnavailableError extends Error {
-  constructor(code: ConsoleCause) {
-    super(`${code}: ${MESSAGES[code]}. Desktop observation, capture and input are refused until the user unlocks or wakes it; nothing was captured or sent. Browser work over CDP is unaffected.`);
+  constructor(code: ConsoleCause, lockedUse?: string) {
+    super(`${code}: ${MESSAGES[code]}${lockedUse ? ` and Locked use could not unlock it (${lockedUse})` : ""}. Desktop observation, capture and input are refused until the user unlocks or wakes it; nothing was captured or sent. Browser work over CDP is unaffected.`);
   }
 }
 
@@ -38,18 +39,34 @@ async function consoleCause(): Promise<ConsoleCause | undefined> {
 export class ConsoleGate {
   private episode = false;
   private readonly notify: (sessionId: string, cause: ConsoleCause) => Promise<unknown>;
+  private readonly lockedUse: LockedUse;
 
-  constructor(notify: (sessionId: string, cause: ConsoleCause) => Promise<unknown>) { this.notify = notify; }
+  constructor(notify: (sessionId: string, cause: ConsoleCause) => Promise<unknown>, lockedUse: LockedUse) {
+    this.notify = notify; this.lockedUse = lockedUse;
+  }
 
-  async admit(sessionId: string): Promise<void> {
-    const cause = await consoleCause();
+  async admit(sessionId: string, turn?: string): Promise<void> {
+    let refusal: string | undefined;
+    if (turn && this.lockedUse.holds()) refusal = await this.lockedUse.unlock(turn);
+    let cause = await consoleCause();
+    if (cause && turn && !refusal && this.lockedUse.installed()) {
+      refusal = await this.lockedUse.unlock(turn, true);
+      cause = await consoleCause();
+    }
     if (!cause) { this.episode = false; return; }
     if (!this.episode) {
       this.episode = true;
       void this.notify(sessionId, cause).catch(() => {});
     }
-    throw new ConsoleUnavailableError(cause);
+    throw new ConsoleUnavailableError(cause, turn && this.lockedUse.installed() ? refusal ?? "relocked" : undefined);
   }
+
+  busy<T>(work: () => Promise<T>): Promise<T> {
+    this.lockedUse.activity(1);
+    return work().finally(() => this.lockedUse.activity(-1));
+  }
+
+  endTurn(turn: string): Promise<void> { return this.lockedUse.end(turn); }
 }
 
 export class DisplayActivity {
