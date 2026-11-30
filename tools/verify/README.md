@@ -5,7 +5,7 @@
 `scripts/tron gate` is the one admission to main. From a committed worktree it fetches
 `origin/main`, merges the change `--no-ff` in a temporary worktree, runs every check below in
 parallel, and pushes that exact merge to main only when all pass. The whole run, from invocation
-to the push or refusal, has a 58 s deadline, the only time bound. Its fetch and push share one SSH connection. Vitest runs with `--allowOnly=false`; the checks use the worktree's installed Gateway dependencies when they match the merged lockfile's version, integrity and resolved source, and otherwise `npm ci --include=dev` (pinned Node, `--prefer-offline`) from the merged lockfile into the temporary worktree first, inside the deadline. A failure, a dirty tree or an expired deadline refuses and leaves main unchanged. There are no
+to the push or refusal, has a 58 s deadline, the only time bound. Its fetch and push share one OpenSSH connection unless `core.sshCommand` names another client. Vitest runs with `--allowOnly=false`; the checks use the worktree's installed Gateway dependencies when they match the merged lockfile's version, integrity and resolved source, and otherwise `npm ci --include=dev` (pinned Node, `--prefer-offline`) from the merged lockfile into the temporary worktree first, inside the deadline. A failure, a dirty tree or an expired deadline refuses and leaves main unchanged. There are no
 retries, skips, quarantine, selection by risk tier or later full suite: what the gate does not run
 is not a gate. One gate runs per clone at a time: it holds `tron-gate.lock` in the common Git directory, which every
 linked worktree shares, and a second gate refuses at once, naming the holder's PID and worktree. `--check` runs the same gate and pushes nothing. Each run writes

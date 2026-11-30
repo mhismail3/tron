@@ -66,6 +66,7 @@ class Gate:
         self.root = root
         self.started = time.monotonic() if started is None else started
         self.deadline = self.started + deadline
+        self.ssh: str | None = None
         self.output = root / 'test-results' / 'gate' / f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}"
         self.output.mkdir(parents=True, exist_ok=True)
         self.steps: list[dict] = []
@@ -84,7 +85,8 @@ class Gate:
                               capture_output=True, timeout=min(15, self.left()))
 
     def git(self, *arguments: str, cwd: Path | None = None, env: dict | None = None) -> str:
-        result = self.run(['git', *arguments], cwd=cwd, env={**(env or clean_environment()), 'GIT_SSH_COMMAND': self.ssh})
+        env = env or clean_environment()
+        result = self.run(['git', *arguments], cwd=cwd, env={**env, 'GIT_SSH_COMMAND': self.ssh} if self.ssh else env)
         if result.returncode:
             raise Refused(f'git {" ".join(arguments)} failed: {result.stderr.strip()}')
         return result.stdout.strip()
@@ -145,10 +147,9 @@ class Gate:
         self.lock = None
         tree = Path(tempfile.mkdtemp(prefix='tron-gate-'))
         control = Path(tempfile.mkdtemp(prefix='tron-gate-ssh-', dir='/tmp'))
-        self.ssh = 'ssh'
         try:
-            configured = self.run(['git', 'config', '--get', 'core.sshCommand']).stdout.strip() or 'ssh'
-            self.ssh = f'{configured} -o ControlMaster=auto -o ControlPath={control}/s -o ControlPersist=60'
+            if not self.run(['git', 'config', '--get', 'core.sshCommand']).stdout.strip():
+                self.ssh = f'ssh -o ControlMaster=auto -o ControlPath={control}/s -o ControlPersist=60'
             self.hold()
             if tip is None:
                 if self.git('status', '--porcelain'):
