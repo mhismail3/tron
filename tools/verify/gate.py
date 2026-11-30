@@ -199,26 +199,29 @@ class Gate:
 
 
 def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
-    modules = gate.root / 'packages/gateway/node_modules'
-    if not modules.is_dir():
-        raise Refused(f'missing {modules}; install Gateway dependencies in this checkout first')
-    (tree / 'packages/gateway/node_modules').symlink_to(modules)
-    installed = json.loads((modules / '.package-lock.json').read_text())['packages']
-    locked = json.loads((tree / 'packages/gateway/package-lock.json').read_text())['packages']
-    for name, entry in locked.items():
-        have = installed.get(name, {}) if name and not entry.get('optional') else entry
-        for field in ('version', 'integrity', 'resolved'):
-            if field in entry and have.get(field) != entry[field]:
-                raise Refused(f'installed Gateway dependency {name} {field} {have.get(field)} differs from the '
-                              f'merged lockfile {entry[field]}; reinstall first')
     node = gate.run([str(tree / 'scripts/tron-node')]).stdout.strip()
     if not node:
         raise Refused('no pinned Node; see scripts/tron-node')
+    gateway = tree / 'packages/gateway'
+    modules = gate.root / 'packages/gateway/node_modules'
+    lock = modules / '.package-lock.json'
+    installed = json.loads(lock.read_text())['packages'] if lock.is_file() else {}
+    locked = json.loads((gateway / 'package-lock.json').read_text())['packages']
+    if all(entry.get(field) == (installed.get(name, {}) if name and not entry.get('optional') else entry).get(field)
+           for name, entry in locked.items() for field in ('version', 'integrity', 'resolved')):
+        (gateway / 'node_modules').symlink_to(modules)
+    else:
+        began = time.monotonic()
+        result = gate.run([str(Path(node).parent / 'npm'), 'ci', '--include=dev', '--no-audit', '--no-fund', '--prefer-offline'], cwd=gateway,
+                          env=clean_environment(PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH']))
+        gate.steps.append({'name': 'npm-ci', 'seconds': round(time.monotonic() - began, 2), 'code': result.returncode})
+        print(f'gate: installed dependencies differ from the merged lockfile; npm ci {gate.steps[-1]["seconds"]}s', flush=True)
+        if result.returncode:
+            raise Refused(f'npm ci from the merged lockfile failed: {result.stderr.strip()[-500:]}')
     home = Path(tempfile.mkdtemp(prefix='tron-gate-home-'))
     gate.cleanup.append(home)
     env = clean_environment(HOME=str(home), TMPDIR=str(home), PYTHONDONTWRITEBYTECODE='1', CI='1',
                PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH'])
-    gateway = tree / 'packages/gateway'
     vitest = [node, 'node_modules/vitest/vitest.mjs', 'run', '--reporter=dot', '--allowOnly=false']
     commands = [
         ('privacy', [str(tree / 'scripts/personal-info-guard.sh')], tree),

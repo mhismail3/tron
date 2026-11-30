@@ -5,7 +5,7 @@
 `scripts/tron gate` is the one admission to main. From a committed worktree it fetches
 `origin/main`, merges the change `--no-ff` in a temporary worktree, runs every check below in
 parallel, and pushes that exact merge to main only when all pass. The whole run, from invocation
-to the push or refusal, has a 58 s deadline; each check has a 45 s budget. Vitest runs with `--allowOnly=false`; installed dependencies must match the merged lockfile's version, integrity and resolved source. A check over budget,
+to the push or refusal, has a 58 s deadline; each check has a 45 s budget. Vitest runs with `--allowOnly=false`; the checks use the worktree's installed Gateway dependencies when they match the merged lockfile's version, integrity and resolved source, and otherwise `npm ci --include=dev` (pinned Node, `--prefer-offline`) from the merged lockfile into the temporary worktree first, inside the deadline. A check over budget,
 a failure, a dirty tree or an expired deadline refuses and leaves main unchanged. There are no
 retries, skips, quarantine, selection by risk tier or later full suite: what the gate does not run
 is not a gate. One gate runs per clone at a time: it holds `tron-gate.lock` in the common Git directory, which every
@@ -25,9 +25,6 @@ one of those classes, and only if the gate still fits its deadline.
 already admitted by `scripts/tron gate`. **Enforcement is convention only:** `git push --no-verify`
 or a push from another clone bypasses it, and GitHub enforces nothing beyond no force-push or
 deletion on main.
-
-Gateway dependencies come from this checkout's `packages/gateway/node_modules`
-(`scripts/tron-node exec npm --prefix packages/gateway ci --include=dev`); the gate never installs.
 
 ## Lanes
 
