@@ -141,7 +141,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     };
 
     const longRoot = await bounded("long-root", { maximumTraversalBytes: 1_024 });
-    expect(Buffer.byteLength(await realpath(catalog)) * 5, "the absolute paths of the root, its two folders and two transcripts exceed the budget").toBeGreaterThan(1_024);
+    expect(Buffer.byteLength(await realpath(catalog)) * 5, "absolute walk paths exceed the budget that root-relative paths fit").toBeGreaterThan(1_024);
     expect(longRoot.reconciled.at(-1)).toMatchObject({ outcome: "reconciled", files: 2 });
     expect((await longRoot.registry.catalog("all")).sessions.map((session) => session.id).sort()).toEqual(ids);
 
@@ -165,6 +165,9 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await expect(partial.registry.workspaceForSession(unreached)).rejects.toMatchObject(notReady);
     await expect(partial.registry.setArchived(unreached, true)).rejects.toMatchObject(notReady);
     await expect(partial.registry.setAttention(unreached, true)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.sessionFile(unreached)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.ownedOperationRecoveryEvidence(unreached, randomUUID())).rejects.toMatchObject(notReady);
+    await expect(partial.registry.readTaskWorkerTranscript(unreached)).rejects.toMatchObject(notReady);
     await expect(partial.registry.sessionPresent(unreached), "Home designation never concludes absence from a partial cut").resolves.toBe(true);
   });
 

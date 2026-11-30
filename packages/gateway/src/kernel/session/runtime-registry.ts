@@ -1467,6 +1467,10 @@ export class RuntimeRegistry implements SessionOperations {
     await this.awaitFirstCatalogCut();
     const { acquisition, entry } = await this.catalogMembership(sessionId);
     this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
+    if (!entry) {
+      const refusal = this.unprovenSessionRefusal(sessionId);
+      if (refusal) throw refusal;
+    }
     if (!entry || entry.structuralSubagent) return {};
     let manager: SessionManager;
     try {
@@ -3309,7 +3313,11 @@ export class RuntimeRegistry implements SessionOperations {
     const found = indexed();
     if (found) return found;
     await this.sessionCatalog.awaitQueuedChanges();
-    return indexed();
+    const settled = indexed();
+    if (settled) return settled;
+    const refusal = this.unprovenSessionRefusal(sessionId);
+    if (refusal) throw refusal;
+    return undefined;
   }
 
   async taskWorkerModel(sessionId: string): Promise<{ provider: string; id: string } | undefined> {
@@ -3376,7 +3384,7 @@ export class RuntimeRegistry implements SessionOperations {
     await this.sessionCatalog.whenReconciled();
     const { acquisition, entry: root } = await this.catalogMembership(sessionId);
     this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
-    if (!root) throw new GatewayError("not_found", "Task worker session is unavailable");
+    if (!root) throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Task worker session is unavailable");
     const catalogRoot = await realpath(this.catalogDirectory());
     const byPath = new Map([...acquisition.entriesByID.values()].map(entry => [entry.path, entry]));
     const owned = new Set([sessionId]);
