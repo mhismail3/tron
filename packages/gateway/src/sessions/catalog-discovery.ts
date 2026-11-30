@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CatalogLineLimitError, readCatalogLines } from "./catalog-jsonl.js";
-import { GatewayError } from "../errors.js";
 import { SessionManager } from "../kernel/pi/coding-agent.js";
 import type { SessionCreationOrigin } from "../protocol/types.js";
 import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../kernel/receipts/invocation-receipts.js";
@@ -41,7 +40,7 @@ async function visitConcurrently<T>(
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, values.length) }, worker));
   if (failures.length > 0) {
-    throw failures.find((error) => error instanceof GatewayError) ?? failures[0];
+    throw failures[0];
   }
 }
 
@@ -176,6 +175,7 @@ export interface CatalogStructureEvidence {
   factsDigest: string;
   identitiesByPath: ReadonlyMap<string, CatalogHeaderIdentity>;
   complete: boolean;
+  capacityReached: boolean;
   unprovenPaths: ReadonlySet<string>;
   unstableCanonicalFiles: boolean;
   unstableCanonicalPaths?: ReadonlySet<string>;
@@ -184,7 +184,6 @@ export interface CatalogStructureEvidence {
 export interface CatalogDiscoveryOptions {
   limits: typeof DEFAULT_CATALOG_DISCOVERY_LIMITS;
   catalogDirectory: () => string;
-  catalogCapacityExceeded: () => never;
   isLiveRuntimeOwnedPath: (path: string, sessionID: string) => boolean;
   canonicalSessionPath: (path: string) => Promise<string>;
   delegatedTopologyParentPath: (sessionPath: string, catalogRoot: string) => string | undefined;
@@ -205,15 +204,22 @@ export class CatalogDiscovery {
     const seenDirectories = new Set<string>();
     const candidatePaths = new Set<string>();
     let entriesExamined = 0;
-    let traversalBytes = Buffer.byteLength(pending[0]!);
+    let traversalBytes = 0;
     let complete = true;
+    let capacityReached = false;
+    const admitBytes = (path: string): boolean => {
+      traversalBytes += Buffer.byteLength(relative(catalogRoot, path));
+      if (traversalBytes > limits.maximumTraversalBytes) capacityReached = true;
+      return !capacityReached;
+    };
     let unstableCanonicalFiles = false;
     const unstableCanonicalPaths = new Set<string>();
     let frontier = pending;
-    while (frontier.length > 0) {
+    while (frontier.length > 0 && !capacityReached) {
       const nextFrontier: string[] = [];
       try {
         await visitConcurrently(frontier, limits.normalizationConcurrency, async (candidate) => {
+          if (capacityReached) return;
           let directory: string;
           try { directory = await realpath(candidate); }
           catch (error) {
@@ -221,19 +227,22 @@ export class CatalogDiscovery {
             throw error;
           }
           if (isIgnoredCatalogDirectory(directory, catalogRoot)) return;
-          if (!seenDirectories.add(directory)) return;
-          traversalBytes += Buffer.byteLength(directory);
-          if (seenDirectories.size > limits.maximumDirectories
-            || traversalBytes > limits.maximumTraversalBytes) this.options.catalogCapacityExceeded();
+          if (seenDirectories.has(directory)) return;
+          if (seenDirectories.size >= limits.maximumDirectories) capacityReached = true;
+          if (capacityReached || !admitBytes(directory)) return;
+          seenDirectories.add(directory);
           const entries = await this.openDirectory(directory);
           for await (const entry of entries) {
+            if (capacityReached) return;
+            if (entriesExamined >= limits.maximumEntries) {
+              capacityReached = true;
+              return;
+            }
             entriesExamined += 1;
-            if (entriesExamined > limits.maximumEntries) this.options.catalogCapacityExceeded();
             const child = join(directory, entry.name);
             if (entry.isDirectory()) {
               if (isIgnoredCatalogDirectory(child, catalogRoot)) continue;
-              traversalBytes += Buffer.byteLength(child);
-              if (traversalBytes > limits.maximumTraversalBytes) this.options.catalogCapacityExceeded();
+              if (!admitBytes(child)) return;
               nextFrontier.push(child);
               continue;
             }
@@ -241,14 +250,12 @@ export class CatalogDiscovery {
             if (entry.isSymbolicLink()) continue;
             const fromRoot = relative(catalogRoot, child);
             if (fromRoot === ".." || fromRoot.startsWith(`..${sep}`) || isAbsolute(fromRoot)) continue;
-            traversalBytes += Buffer.byteLength(child);
-            if (traversalBytes > limits.maximumTraversalBytes) this.options.catalogCapacityExceeded();
+            if (candidatePaths.size >= limits.maximumSessions) capacityReached = true;
+            if (capacityReached || !admitBytes(child)) return;
             candidatePaths.add(child);
-            if (candidatePaths.size > limits.maximumSessions) this.options.catalogCapacityExceeded();
           }
         });
-      } catch (error) {
-        if (error instanceof GatewayError) throw error;
+      } catch {
         complete = false;
         break;
       }
@@ -331,6 +338,7 @@ export class CatalogDiscovery {
       factsDigest: factsDigest.digest("base64url"),
       identitiesByPath,
       complete,
+      capacityReached,
       unprovenPaths,
       unstableCanonicalFiles,
       unstableCanonicalPaths,

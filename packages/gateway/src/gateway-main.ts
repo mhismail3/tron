@@ -465,10 +465,10 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
     `Catalog metadata index ${shard ? `shard ${shard} holds ${bytes} of ${limit} bytes` : `holds ${rows} of ${limit} rows`}; saves still succeed, and are refused past the limit`,
     { event: "catalog-index.pressure", source: "sessions", counts: { ...(shard ? { shard: Number.parseInt(shard, 16) } : {}), rows, ...(bytes !== undefined ? { bytes } : {}), limit } },
   ),
-  catalogReconciled: ({ outcome, files, added, removed, modified, unproven, durationMs, trigger }) => logger.log(
+  catalogReconciled: ({ outcome, files, added, removed, modified, unproven, durationMs, trigger, reason }) => logger.log(
     outcome === "reconciled" ? "info" : "warning",
-    `Session catalog ${outcome}${trigger ? ` (${trigger})` : ""}: ${added} added, ${removed} removed, ${modified} modified, ${unproven} unproven over ${files} files in ${durationMs}ms`,
-    { event: "catalog.reconciled", source: "sessions", outcome, ...(trigger ? { trigger } : {}), durationMs, counts: { files, added, removed, modified, unproven } },
+    `Session catalog ${outcome}${trigger ? ` (${trigger})` : ""}${reason ? ` at discovery ${reason}` : ""}: ${added} added, ${removed} removed, ${modified} modified, ${unproven} unproven over ${files} files in ${durationMs}ms`,
+    { event: "catalog.reconciled", source: "sessions", outcome, ...(trigger ? { trigger } : {}), ...(reason ? { reason } : {}), durationMs, counts: { files, added, removed, modified, unproven } },
   ),
   catalogChanged: ({ sessionId, outcome, durationMs }) => logger.log(
     "debug",
