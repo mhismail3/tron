@@ -163,6 +163,7 @@ struct NativeTerminal: UIViewRepresentable {
     @Environment(\.colorScheme) private var colorScheme
     let chunks: [TerminalChunk]
     let isInteractive: Bool
+    let theme: ThemeColor
     let keyboard: TerminalKeyboardController
     let emulator: TerminalEmulatorHost
     let emulatorIdentity: AnyHashable
@@ -219,7 +220,13 @@ struct NativeTerminal: UIViewRepresentable {
         let traits = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
         let foreground = UIColor.label.resolvedColor(with: traits)
         if view.nativeForegroundColor != foreground { view.nativeForegroundColor = foreground }
-        view.caretColor = foreground
+        let palette = TerminalPalette(theme: theme, dark: colorScheme == .dark)
+        guard view.palette != palette else { return }
+        view.palette = palette
+        view.installColors(palette.ansi.map(\.terminalColor))
+        view.selectedTextBackgroundColor = palette.accent.uiColor.withAlphaComponent(0.3)
+        view.caretColor = palette.accent.uiColor
+        view.caretTextColor = palette.caretText.uiColor
     }
 
     func updateUIView(_ view: TronNativeTerminalView, context: Context) {
@@ -434,6 +441,7 @@ final class TerminalKeyBarAccessory: UIView {
 final class TronNativeTerminalView: TerminalView, TronSheetDragExempt {
     var allowsTerminalInput = true
     var didLayout: (() -> Void)?
+    var palette: TerminalPalette?
     private let wheel = UIPanGestureRecognizer()
 
     override init(frame: CGRect, font: UIFont?) {

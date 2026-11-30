@@ -36,6 +36,11 @@ neither Tron.app nor the Gateway owns its process or connection.
 - Drags on the terminal surface never move the sheet. With mouse reporting on, one finger drags
   (tmux selection) and two fingers send one wheel step per line of travel (tmux scrollback);
   with touch scrolling on, both scroll locally.
+- `TerminalPalette` derives the 16 ANSI colors, selection and caret from the selected theme color and
+  scheme, reinstalled when either changes. Accent-family slots (black, green, yellow, cyan, white) are
+  luminance-toned theme shades, so tmux's default mode-style and status (yellow/green on black) meet
+  WCAG AA; red, blue and magenta keep their hues for errors, diffs and `ls`. The Mac's tmux and shell
+  configuration are untouched.
 - Copies (tmux OSC 52 and native selection) land on the iPhone clipboard as UTF-8 plain text.
 - Done/background closes the SSH attachment, not the tmux shell. Foreground or
   **Reconnect** opens a new attachment and uses tmux's authoritative repaint.
