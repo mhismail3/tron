@@ -24,16 +24,16 @@ package struct SessionProcessPresentation: Hashable, Sendable {
         sessionID = snapshot.sessionId
         activities = snapshot.processActivities ?? []
         let prior = previous?.sessionID == sessionID ? previous : nil
-        durationSampleAnchors = Dictionary(activities.map { process in
-            (process.processId, prior?.retainedAnchor(for: process) ?? ToolDurationSampleAnchor(uptime: uptime))
+        durationSampleAnchors = Dictionary(activities.compactMap { process in
+            guard process.lifecycle.state == .running, process.durationMs != nil else { return nil }
+            return (process.processId, prior?.retainedAnchor(for: process) ?? ToolDurationSampleAnchor(uptime: uptime))
         }, uniquingKeysWith: { first, _ in first })
     }
 
     private func retainedAnchor(for process: SessionProcessActivity) -> ToolDurationSampleAnchor? {
         guard let previous = activities.first(where: { $0.processId == process.processId }),
               process.runId == previous.runId, process.startedAt == previous.startedAt,
-              process.lifecycle.state == .running, previous.lifecycle.state == .running,
-              process.durationMs != nil, process.durationMs == previous.durationMs else { return nil }
+              previous.lifecycle.state == .running, process.durationMs == previous.durationMs else { return nil }
         return durationSampleAnchors[process.processId]
     }
 }
