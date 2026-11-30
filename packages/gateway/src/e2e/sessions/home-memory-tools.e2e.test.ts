@@ -732,10 +732,11 @@ describe("Tron Home memory tools end to end", { concurrent: false }, () => {
     const store = join(f.tronHome, "workspace", "state", "episodic", f.homeId);
     await owner.dispose();
     await rm(store, { recursive: true });
-    const late = await owner.readMemoryView({ limit: 1 }).then(() => "read", () => "refused");
-    const row = { late, storeRecreated: await stat(store).then(() => true, () => false) };
+    const late = await owner.readMemoryView({ limit: 1 }).then(() => "read", (error: { diagnosticReason?: string }) => error.diagnosticReason);
+    const status = await owner.memoryStatus().then(memory => memory.open, () => "rejected");
+    const row = { late, status, storeRecreated: await stat(store).then(() => true, () => false) };
     report.cases.push({ case: "disposed", ...row });
-    expect(row).toEqual({ late: "refused", storeRecreated: false });
+    expect(row).toEqual({ late: "home-memory-source-unavailable", status: false, storeRecreated: false });
   });
 
   it("reconfigures the memory while a commit is still ingesting it", async () => {
