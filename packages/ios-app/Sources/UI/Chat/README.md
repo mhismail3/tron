@@ -154,7 +154,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   Long payload groups use the shared static-surface policy instead of a tall backdrop filter.
 - **Haptics.** Live events only, through `TronHaptics`; `ChatLiveHapticLedger` tells live from restored.
 - **Extension interactions.** The mounted route is the sole sheet owner and presents pending
-  interactions only after the first ready frame. Forms (one to four questions) keep a device-local
+  interactions only after the first ready frame. Forms (one to eight questions) keep a device-local
   draft; swipe-down preserves it and only Cancel resolves. Retained extension state is reachable
   only through the one **Activity** sheet.
 - **Subagents.** The composer's activity orb reflects admitted process rows only. Activity lists

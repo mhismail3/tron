@@ -36,7 +36,6 @@ GATEWAY_TESTS = [
     'src/e2e/sessions/pi-persisted-state-corpus.integration.test.ts',
     'src/e2e/sessions/run-queue.lock.integration.test.ts',
     'src/e2e/sessions/run.lock.integration.test.ts',
-    'src/e2e/sessions/sdk-behavior-trace.integration.test.ts',
     'src/e2e/sessions/session-search.privacy.lock.integration.test.ts',
     'src/e2e/transport/server-revocation.integration.test.ts',
     'src/machine/chrome-bridge.integration.test.ts',

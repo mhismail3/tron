@@ -705,7 +705,7 @@ package enum ExtensionPresentationPolicy {
     private static func admitForm(_ descriptor: ExtensionFormDescriptor) -> Bool {
         guard descriptor.version == 1,
               !descriptor.title.isEmpty, boundedSafe(descriptor.title, 4 * 1_024, newlines: true),
-              (1...4).contains(descriptor.questions.count),
+              (1...8).contains(descriptor.questions.count),
               Set(descriptor.questions.map(\.id)).count == descriptor.questions.count,
               Set(descriptor.questions.map(\.question)).count == descriptor.questions.count else { return false }
         let multiQuestion = descriptor.questions.count > 1

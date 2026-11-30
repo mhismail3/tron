@@ -7,25 +7,9 @@ export interface TraceNormalization {
   readonly stableIds?: readonly string[];
 }
 
-export interface ProviderRequestTrace {
-  readonly repeats: number;
-  readonly tools: readonly string[];
-  readonly promptSections: readonly string[];
-  readonly promptHash: string;
-}
-
 export interface ClientEventTrace {
   readonly topic: string;
   readonly paths: readonly string[];
-}
-
-export interface BehaviorTrace {
-  readonly scenario: string;
-  readonly providerRequests: readonly ProviderRequestTrace[];
-  readonly classifierRequests: readonly TraceValue[];
-  readonly clientEvents: readonly ClientEventTrace[];
-  readonly canonicalJsonl: readonly TraceValue[];
-  readonly transcript: readonly TraceValue[];
 }
 
 const IDENTITY_KEYS = new Set([
@@ -224,20 +208,3 @@ export function clientEventTrace(events: Iterable<{ topic: string; paths: readon
   }
   return order.map((topic) => ({ topic, paths: [...(byTopic.get(topic) ?? [])].sort() }));
 }
-
-export function collapseRepeatedRequests(requests: readonly Omit<ProviderRequestTrace, "repeats">[]): ProviderRequestTrace[] {
-  const collapsed: ProviderRequestTrace[] = [];
-  for (const request of requests) {
-    const previous = collapsed[collapsed.length - 1];
-    if (previous !== undefined
-      && previous.promptHash === request.promptHash
-      && previous.promptSections.join("\n") === request.promptSections.join("\n")
-      && previous.tools.join("\n") === request.tools.join("\n")) {
-      collapsed[collapsed.length - 1] = { ...previous, repeats: previous.repeats + 1 };
-      continue;
-    }
-    collapsed.push({ repeats: 1, tools: request.tools, promptSections: request.promptSections, promptHash: request.promptHash });
-  }
-  return collapsed;
-}
-

@@ -72,7 +72,7 @@ interrupted or failed receipt and retires its marker before idle is published.
 ## Extension forms and retained presentation
 
 - Extension commands resolve before streaming rejection and run through Pi's prompt
-  path. Tron's `ask_user` is one semantic form tool (`tron:ask-user.v1`): one to four
+  path. Tron's `ask_user` is one semantic form tool (`tron:ask-user.v1`): one to eight
   questions, two to four options, single/multi select, optional Other, explicit
   `allowCancel`, one atomic answer; one pending form per session, Other ≤ 32 KiB,
   envelope ≤ 192 KiB. Closing the sheet keeps the draft and the interaction pending.
