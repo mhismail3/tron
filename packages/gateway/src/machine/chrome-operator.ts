@@ -1,10 +1,10 @@
 import { setTimeout as delay } from "node:timers/promises";
 import type { ChromeBridge } from "./chrome-bridge.js";
 
-export type CuaInvoke = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown }>;
+type CuaInvoke = (tool: string, args: Record<string, unknown>, signal?: AbortSignal) => Promise<{ status: string; output: unknown }>;
 export type ChromeConfirm = (action: string, page: { title: string; url: string }) => Promise<boolean>;
 type Request = { action: string; tab?: number; url?: string; ref?: string; text?: string; key?: string; timeoutMs?: number };
-type Target = { label: string; tag: string; type: string; role: string; form: boolean; search: boolean; contentEditable: boolean; editable: boolean; password: boolean };
+type Target = { label: string; tag: string; type: string; role: string; form: boolean; search: boolean; contentEditable: boolean; editable: boolean; password: boolean; frame: boolean };
 type Placement = { window: { left: number; top: number; width: number; height: number }; title: string; url: string; zoom: number; keyWindow: boolean };
 type Point = Placement & { target: Target; x: number; y: number; innerHeight: number };
 type Located = { pid: number; window: number; width: number };
@@ -25,7 +25,9 @@ export class ChromeOperator {
   constructor(private readonly bridge: Pick<ChromeBridge, "request">, private readonly cua: CuaInvoke) {}
 
   async run(request: Request, confirm: ChromeConfirm | undefined, signal?: AbortSignal): Promise<Result> {
-    const result = await this.dispatch(request, confirm, signal);
+    let result: Result;
+    try { result = await this.dispatch(request, confirm, signal); }
+    catch (error) { throw new Error(UNTRUSTED + (error instanceof Error ? error.message : String(error)), { cause: error }); }
     return { ...result, text: UNTRUSTED + result.text };
   }
 
@@ -69,13 +71,17 @@ export class ChromeOperator {
         if (!focus.focused) throw new Error(`The field did not take focus after the click (${clicked}); nothing was typed`);
         const located = await this.locate(point, false, signal);
         await this.act("type_text", { pid: located.pid, text: request.text, delay_ms: TYPING_DELAY_MS }, signal);
-        const { value } = await this.bridge.request("value", at) as { value: string };
+        let value: string;
+        try { ({ value } = await this.bridge.request("value", at) as { value: string }); }
+        catch (error) { return { text: `Typed ${request.text.length} characters with real key events; readback failed: ${error instanceof Error ? error.message : String(error)}. Read the page before typing again; do not retype.` }; }
         return { text: `Typed ${request.text.length} characters with real key events; the field now reads ${JSON.stringify(value.slice(0, 200))}${value === request.text ? " (matches)" : " (does not match; read before typing again)"}` };
       }
       case "press": {
         const key = String(request.key ?? "").toLowerCase();
         if (!/^(return|enter|tab|escape|space|up|down|left|right|delete|home|end|pageup|pagedown)$/u.test(key)) throw new Error("press accepts return, tab, escape, space, arrows, delete, home, end, pageup or pagedown");
         let active = await this.active(tab);
+        if (active.target?.password) throw new Error("The focused field is a password field; Tron sends no keys there");
+        if (active.target?.frame) throw new Error("Focus is inside an embedded frame Tron cannot inspect; nothing was sent. Click a field in the page first");
         const target = active.target, enter = key === "return" || key === "enter";
         const submits = target !== null && (enter ? (target.editable ? !target.search : needsTap(target)) : key === "space" && needsTap(target));
         if (submits) {

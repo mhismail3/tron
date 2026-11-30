@@ -64,8 +64,6 @@ export class ChromeBridge {
     return bridge;
   }
 
-  connected(): boolean { return this.peer !== undefined; }
-
   request(op: string, args: Record<string, unknown>): Promise<unknown> {
     const peer = this.peer;
     if (!peer) return Promise.reject(new Error("Chrome is not connected: Chrome must be running with the Tron extension and its native host installed"));
