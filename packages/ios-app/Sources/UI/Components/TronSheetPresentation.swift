@@ -589,7 +589,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
             }
             Self.layoutStack(in: window)
         }
-        let finish = { (_: Bool) in doomed.first?.dismissAction?() }
+        let finish = { (_: Bool) -> Void in if let first = doomed.first { first.dismissAction?() } }
         guard !UIAccessibility.isReduceMotionEnabled else {
             UIView.performWithoutAnimation(changes)
             return finish(true)
