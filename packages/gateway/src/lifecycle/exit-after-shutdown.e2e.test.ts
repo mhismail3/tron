@@ -45,7 +45,7 @@ async function newRoot(): Promise<string> {
   return root;
 }
 
-async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: "gateway.restart" | "gateway.stop"; legacyHome?: boolean; root?: string }) {
+async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: "gateway.restart" | "gateway.stop" | "SIGTERM"; legacyHome?: boolean; root?: string; wedgedSession?: boolean }) {
   const root = options.root ?? await newRoot();
   const tronHome = join(root, "tron");
   const payloadRoot = join(root, "payload");
@@ -53,6 +53,10 @@ async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: 
     await mkdir(join(root, directory), { recursive: true });
   }
   await writeFile(join(payloadRoot, "app", "dist", "index.js"), "");
+  if (options.wedgedSession) {
+    await mkdir(join(root, "agent", "extensions"), { recursive: true });
+    await writeFile(join(root, "agent", "extensions", "wedged-shutdown.ts"), "export default function (pi) { pi.on(\"session_shutdown\", () => new Promise(() => {})); }\n");
+  }
   if (options.legacyHome) {
     await mkdir(join(tronHome, "gateway"), { recursive: true });
     await writeFile(join(tronHome, "gateway", "only-copy"), "legacy state");
@@ -107,7 +111,13 @@ async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: 
   const token = await readLocalCredential(join(tronHome, "state", "local-auth.json"));
   const requestedAt = performance.now();
   const method = options.method ?? "gateway.restart";
-  await authenticatedRequest({
+  if (options.wedgedSession) {
+    await authenticatedRequest({
+      host: "127.0.0.1", port, token, timeoutMs: 10_000, method: "session.create", params: { commandId: "exit-after-shutdown-session", cwd: join(root, "home") },
+    });
+  }
+  if (method === "SIGTERM") child.kill("SIGTERM");
+  else await authenticatedRequest({
     host: "127.0.0.1", port, token, timeoutMs: 10_000, method, params: { commandId: "exit-after-shutdown-e2e" },
   });
   if (method === "gateway.stop" && options.hangExit === "exit-listener") {
@@ -185,6 +195,15 @@ describe.concurrent("Gateway exit after a supervised restart", () => {
     expect(result.signal).toBeNull();
     expect(result.code).toBe(0);
     expect(result.records.some(record => record.event === "gateway.stopped" && record.pid === result.pid && record.code === "0")).toBe(true);
+  });
+
+  it("releases the runtime lock before the forced exit when a runtime disposal never settles", async () => {
+    const result = await restartSupervisedGateway({ hangExit: false, method: "SIGTERM", wedgedSession: true });
+    report.push({ case: "wedged runtime disposal", code: result.code, signal: result.signal, exitMs: result.exitMs });
+    const steps = result.records.filter(record => record.event === "gateway.shutdown-step").map(record => record.step);
+    expect(result.records.some(record => record.event === "runtime.dispose-timeout")).toBe(true);
+    expect({ code: result.code, signal: result.signal, lockReleased: steps.includes("runtime-lock-release") })
+      .toEqual({ code: 75, signal: null, lockReleased: true });
   });
 
   it("exits normally after an intentional stop", async () => {

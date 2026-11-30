@@ -194,7 +194,7 @@ describe("MCP auth through a live Gateway session", () => {
     await writeFile(artifactPath, `${JSON.stringify(artifact, null, 2)}\n`);
   }, 45_000);
 
-  it("saves an OAuth refresh that outlives runtime disposal before the registry dispose resolves", async () => {
+  it("saves an OAuth refresh that outlives runtime disposal before the registry closes its shared stores", async () => {
     const root = await mkdtemp(join(tmpdir(), "tron-mcp-late-refresh-")); roots.push(root);
     const agentDir = join(root, "agent"), cwd = join(root, "workspace");
     await Promise.all([mkdir(agentDir, { recursive: true }), mkdir(cwd, { recursive: true })]);
@@ -230,18 +230,19 @@ describe("MCP auth through a live Gateway session", () => {
       broadcast: () => {}, sessionSummaryChanged: () => {}, sessionListChanged: () => {},
     });
     registries.push(registry); await registry.initialize();
-    await registry.create(cwd);
+    const slot = await registry.create(cwd);
     await waitFor(() => refreshing, "the OAuth refresh to reach the token endpoint");
+    const shutdown = slot.shutdown.bind(slot);
+    slot.shutdown = async () => { await shutdown(); release(); };
     const internals = registry as unknown as { disposeSharedStores: () => Promise<void> };
     const disposeSharedStores = internals.disposeSharedStores.bind(registry);
-    let storesDisposed = false;
-    internals.disposeSharedStores = async () => { await disposeSharedStores(); storesDisposed = true; };
-    const disposing = registry.dispose();
-    await waitFor(() => storesDisposed, "the registry to dispose its shared stores", { boundMs: 15_000 });
-    release();
-    await disposing;
-    const stored = JSON.parse(readFileSync(authPath, "utf8"));
-    expect(stored[key].tokens).toMatchObject({ access_token: "rotated-token", refresh_token: "rotated-refresh" });
+    let tokensWhenStoresClosed: unknown;
+    internals.disposeSharedStores = async () => {
+      tokensWhenStoresClosed = JSON.parse(readFileSync(authPath, "utf8"))[key].tokens;
+      await disposeSharedStores();
+    };
+    await registry.dispose();
+    expect(tokensWhenStoresClosed).toMatchObject({ access_token: "rotated-token", refresh_token: "rotated-refresh" });
   });
 
   it("fails closed when chat invokes /mcp login without a Tron operation", async () => {
