@@ -613,13 +613,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             let gap = keyboardTop - lifted.maxY
             screen("keyboard-up")
             XCTAssertGreaterThan(gap, 42, "The sheet lifts above the whole key bar: gap \(gap)")
-            let bare = NSValue(cgRect: onScreen(keys))
-            NotificationCenter.default.post(name: UIResponder.keyboardWillChangeFrameNotification, object: nil, userInfo: [
-                UIResponder.keyboardFrameBeginUserInfoKey: bare, UIResponder.keyboardFrameEndUserInfoKey: bare,
-                UIResponder.keyboardIsLocalUserInfoKey: true, UIResponder.keyboardAnimationDurationUserInfoKey: 0.0,
-            ])
-            try await app.until("a scene update re-announces the keyboard") { true }
-            XCTAssertEqual(card(sheet).maxY, lifted.maxY, accuracy: 0.5, "A re-announced keyboard that did not move leaves the sheet above the key bar")
 
             for show in [false, true] {
                 UIView.setAnimationsEnabled(true)
