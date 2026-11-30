@@ -183,32 +183,32 @@ module Protocol {
     )
 
   // @wire
-  datatype ContentPartTextAttachment = ContentPartTextAttachment(name: string, mimeType: string, size: real)
+  datatype ContentPartTextAttachment = ContentPartTextAttachment(name: string, mimeType: string, size: int)
 
   // @wire tag=type
   datatype ContentPart =
     | {:wire "text"} Text(
         id: string,
-        ordinal: real,
+        ordinal: int,
         text: string,
         attachment: Option<ContentPartTextAttachment>
       )
     | {:wire "thinking"} Thinking(
         id: string,
-        ordinal: real,
-        thinkingRunOrdinal: real,
+        ordinal: int,
+        thinkingRunOrdinal: int,
         text: string,
         redacted: Option<bool>
       )
     | {:wire "image"} Image(
         id: string,
-        ordinal: real,
+        ordinal: int,
         mimeType: string,
         blobId: string
       )
     | {:wire "toolCall"} ToolCall(
         id: string,
-        ordinal: real,
+        ordinal: int,
         toolCallId: string,
         name: string,
         /// Extension-authored human-readable label from Pi's registered tool definition.
@@ -218,8 +218,8 @@ module Protocol {
         toolSegmentId: Option<string>,
         /// Disposable declaration metadata; never persisted to Pi JSONL.
         groupId: Option<string>,
-        groupIndex: Option<real>,
-        groupCount: Option<real>,
+        groupIndex: Option<int>,
+        groupCount: Option<int>,
         groupFinalized: Option<bool>
       )
 
@@ -287,7 +287,7 @@ module Protocol {
       origin: ChatOrigin,
       invocationId: Option<string>,
       operationId: Option<string>,
-      sequence: real,
+      sequence: int,
       lifecycle: Option<InvocationLifecycle>,
       /// Ordered resources this message invoked: skills and prompts in chip order, or one exclusive extension command.
       resourceInvocations: Option<seq<ResourceInvocation>>,
@@ -312,7 +312,7 @@ module Protocol {
       category: UpstreamErrorInfoCategory,
       type_: Option<string>,
       requestId: Option<string>,
-      httpStatus: Option<real>
+      httpStatus: Option<int>
     )
 
   // @wire enum
@@ -326,8 +326,8 @@ module Protocol {
       status: NestedToolExecutionStateStatus,
       error: Option<string>,
       arguments: Option<JsonValue>,
-      argumentsBytes: Option<real>,
-      durationMs: Option<real>
+      argumentsBytes: Option<int>,
+      durationMs: Option<int>
     )
 
   // @wire
@@ -356,7 +356,7 @@ module Protocol {
       id: string,
       name: string,
       mimeType: string,
-      size: real,
+      size: int,
       kind: DisplayArtifactKind
     )
 
@@ -382,7 +382,7 @@ module Protocol {
   datatype DisplayProjection = DisplayProjection(
       schema: DisplayProjectionSchema,
       displayId: string,
-      revision: real,
+      revision: int,
       title: string,
       caption: Option<string>,
       altText: string,
@@ -454,16 +454,16 @@ module Protocol {
         /// canonical entries may omit it and clients derive an observed interval.
         startedAt: Option<string>,
         completedAt: Option<string>,
-        durationMs: Option<real>,
+        durationMs: Option<int>,
         lastProgressAt: Option<string>,
-        progressSequence: Option<real>,
+        progressSequence: Option<int>,
         /// Disposable provenance derived from public Pi sourceInfo; absent means unknown/ambiguous.
         extensionOrigin: Option<ExtensionToolOrigin>,
         /// Gateway-owned active-turn identity for an orphan canonical result.
         toolSegmentId: Option<string>,
         groupId: Option<string>,
-        groupIndex: Option<real>,
-        groupCount: Option<real>,
+        groupIndex: Option<int>,
+        groupCount: Option<int>,
         groupFinalized: Option<bool>
       )
     | {:wire "bash"} Bash(
@@ -474,7 +474,7 @@ module Protocol {
         semantic: Option<ChatSemanticMetadata>,
         command: string,
         output: string,
-        exitCode: Option<real>,
+        exitCode: Option<int>,
         cancelled: bool,
         truncated: bool,
         fullOutputPath: Option<string>,
@@ -483,7 +483,7 @@ module Protocol {
         /// current Gateway; older canonical history omits these fields.
         startedAt: Option<string>,
         completedAt: Option<string>,
-        durationMs: Option<real>
+        durationMs: Option<int>
       )
     | {:wire "customMessage"} CustomMessage(
         id: string,
@@ -514,7 +514,7 @@ module Protocol {
         /// observed the producing operation. Canonical entry id remains truth.
         presentationId_: Option<string>,
         summary: string,
-        tokensBefore: Option<real>,
+        tokensBefore: Option<int>,
         details: Option<JsonValue>,
         usage: Option<JsonValue>,
         fromHook: Option<bool>
@@ -529,7 +529,7 @@ module Protocol {
         /// observed the producing operation. Canonical entry id remains truth.
         presentationId_: Option<string>,
         summary: string,
-        tokensBefore: Option<real>,
+        tokensBefore: Option<int>,
         details: Option<JsonValue>,
         usage: Option<JsonValue>,
         fromHook: Option<bool>
@@ -656,9 +656,9 @@ module Protocol {
       /// Producer-authored child timing; never inherited from the parent duration.
       startedAt: Option<string>,
       endedAt: Option<string>,
-      toolCount: Option<real>,
-      turnCount: Option<real>,
-      durationMs: Option<real>,
+      toolCount: Option<int>,
+      turnCount: Option<int>,
+      durationMs: Option<int>,
       output: Option<string>,
       children: Option<seq<ExtensionRunChild>>,
       hostStep: Option<ExtensionRunHostStep>
@@ -666,7 +666,7 @@ module Protocol {
 
   /// Exact bounded child omission reported by the producer header.
   // @wire
-  datatype ExtensionRunActivityLifecycleOmissions = ExtensionRunActivityLifecycleOmissions(children: real, byteLimitExceeded: bool)
+  datatype ExtensionRunActivityLifecycleOmissions = ExtensionRunActivityLifecycleOmissions(children: int, byteLimitExceeded: bool)
 
   // @wire
   datatype ExtensionRunActivity = ExtensionRunActivity(
@@ -687,9 +687,9 @@ module Protocol {
       currentTool: Option<string>,
       currentToolStartedAt: Option<string>,
       currentPath: Option<string>,
-      toolCount: Option<real>,
-      turnCount: Option<real>,
-      durationMs: Option<real>,
+      toolCount: Option<int>,
+      turnCount: Option<int>,
+      durationMs: Option<int>,
       output: Option<string>,
       children: seq<ExtensionRunChild>,
       /// Additive rich lifecycle projection; absent on old Gateway snapshots.
@@ -822,14 +822,14 @@ module Protocol {
   datatype TranscriptForkBoundaryKind = sessionFork | subagentFork
 
   // @wire
-  datatype TranscriptForkBoundary = TranscriptForkBoundary(kind: TranscriptForkBoundaryKind, inheritedAnchorId: string, gapOrdinal: real)
+  datatype TranscriptForkBoundary = TranscriptForkBoundary(kind: TranscriptForkBoundaryKind, inheritedAnchorId: string, gapOrdinal: int)
 
   // @wire
   datatype ProcessTranscriptLeasePage = ProcessTranscriptLeasePage(
       items: seq<TranscriptItem>,
-      start: real,
-      end: real,
-      total: real,
+      start: int,
+      end: int,
+      total: int,
       nextEntryId: Option<string>,
       leafEntryId: Option<string>,
       forkBoundary: Option<TranscriptForkBoundary>
@@ -839,9 +839,9 @@ module Protocol {
   // @wire
   datatype ProcessTranscriptPageResult = ProcessTranscriptPageResult(
       items: seq<TranscriptItem>,
-      start: real,
-      end: real,
-      total: real,
+      start: int,
+      end: int,
+      total: int,
       nextEntryId: Option<string>,
       leafEntryId: Option<string>,
       forkBoundary: Option<TranscriptForkBoundary>,
@@ -868,7 +868,7 @@ module Protocol {
       /// Extension-authored human-readable label from Pi's registered tool definition.
       toolLabel: Option<string>,
       /// Monotonic within one active run; authoritative tie-breaker for parallel calls.
-      order: real,
+      order: int,
       status: ToolExecutionStateStatus,
       arguments: JsonValue,
       partialResult: Option<JsonValue>,
@@ -883,22 +883,22 @@ module Protocol {
       updatedAt: string,
       lastProgressAt: string,
       completedAt: Option<string>,
-      durationMs: Option<real>,
+      durationMs: Option<int>,
       /// Monotonic per call; authoritative even when wall-clock timestamps collide.
-      progressSequence: real,
+      progressSequence: int,
       /// Disposable provenance derived from public Pi sourceInfo; absent means unknown/ambiguous.
       extensionOrigin: Option<ExtensionToolOrigin>,
       /// Gateway-owned active-turn identity. Equal values may share one display run.
       toolSegmentId: Option<string>,
       /// Finalized declaration metadata, bounded to the active Gateway runtime.
       groupId: Option<string>,
-      groupIndex: Option<real>,
-      groupCount: Option<real>,
+      groupIndex: Option<int>,
+      groupCount: Option<int>,
       groupFinalized: Option<bool>,
       /// Optional structured extension-owned run projection for native clients.
       extensionActivity: Option<ExtensionRunActivity>,
       /// Activity projection facts carried with live frames for stale-frame admission.
-      liveActivityRevision: Option<real>,
+      liveActivityRevision: Option<int>,
       extensionActivityAsOf: Option<string>
     )
 
@@ -908,7 +908,7 @@ module Protocol {
   // @wire
   datatype RetryState = RetryState(
       source: RetryStateSource,
-      attempt: real,
+      attempt: int,
       maxAttempts: Option<real>,
       delayMs: Option<real>,
       errorMessage: Option<string>
@@ -989,7 +989,7 @@ module Protocol {
     | {:wire "change"} Change(
         id: string,
         hostEpoch: string,
-        presentationRevision: real,
+        presentationRevision: int,
         title: string,
         message: Option<string>,
         expiresAt: Option<string>,
@@ -1005,7 +1005,7 @@ module Protocol {
     | {:wire "select"} Select(
         id: string,
         hostEpoch: string,
-        presentationRevision: real,
+        presentationRevision: int,
         title: string,
         message: Option<string>,
         expiresAt: Option<string>,
@@ -1020,7 +1020,7 @@ module Protocol {
     | {:wire "confirm"} Confirm(
         id: string,
         hostEpoch: string,
-        presentationRevision: real,
+        presentationRevision: int,
         title: string,
         message: Option<string>,
         expiresAt: Option<string>,
@@ -1035,7 +1035,7 @@ module Protocol {
     | {:wire "input"} Input(
         id: string,
         hostEpoch: string,
-        presentationRevision: real,
+        presentationRevision: int,
         title: string,
         message: Option<string>,
         expiresAt: Option<string>,
@@ -1050,7 +1050,7 @@ module Protocol {
     | {:wire "editor"} Editor(
         id: string,
         hostEpoch: string,
-        presentationRevision: real,
+        presentationRevision: int,
         title: string,
         message: Option<string>,
         expiresAt: Option<string>,
@@ -1065,7 +1065,7 @@ module Protocol {
     | {:wire "form"} Form(
         id: string,
         hostEpoch: string,
-        presentationRevision: real,
+        presentationRevision: int,
         title: string,
         message_: Absent,
         expiresAt: Option<string>,
@@ -1136,7 +1136,7 @@ module Protocol {
   // @wire
   datatype ExtensionWidget = ExtensionWidget(
       key: string,
-      revision: real,
+      revision: int,
       lines: seq<string>,
       placement: ExtensionWidgetPlacement,
       owner: Option<ExtensionOwner>
@@ -1165,12 +1165,12 @@ module Protocol {
   datatype ExtensionFrameLine = ExtensionFrameLine(plainText: string, runs: seq<ExtensionFrameRun>)
 
   // @wire
-  datatype ExtensionFrameCursor = ExtensionFrameCursor(row: real, column: real)
+  datatype ExtensionFrameCursor = ExtensionFrameCursor(row: int, column: int)
 
   // @wire
   datatype ExtensionFrame = ExtensionFrame(
-      width: real,
-      height: real,
+      width: int,
+      height: int,
       lines: seq<ExtensionFrameLine>,
       plainText: string,
       cursor: Option<ExtensionFrameCursor>
@@ -1202,7 +1202,7 @@ module Protocol {
       lifecycle: ExtensionSurfaceLifecycle,
       targetId: Option<string>,
       provenance: Option<ExtensionSurfaceProvenance>,
-      revision: real,
+      revision: int,
       focused: bool,
       inputMode: ExtensionSurfaceInputMode,
       frame: ExtensionFrame
@@ -1213,7 +1213,7 @@ module Protocol {
       id: string,
       connectionId: string,
       surfaceId: string,
-      surfaceRevision: real,
+      surfaceRevision: int,
       acquiredAt: string
     )
 
@@ -1221,7 +1221,7 @@ module Protocol {
   datatype ExtensionSemanticStateWorkingIndicatorKind = {:wire "default"} default_ | hidden | {:wire "static"} static_ | animated
 
   // @wire
-  datatype ExtensionSemanticStateWorkingIndicator = ExtensionSemanticStateWorkingIndicator(kind: ExtensionSemanticStateWorkingIndicatorKind, frames: seq<string>, intervalMs: Option<real>)
+  datatype ExtensionSemanticStateWorkingIndicator = ExtensionSemanticStateWorkingIndicator(kind: ExtensionSemanticStateWorkingIndicatorKind, frames: seq<string>, intervalMs: Option<int>)
 
   // @wire
   datatype ExtensionSemanticStateWorking = ExtensionSemanticStateWorking(message: Option<string>, visible: bool, indicator: ExtensionSemanticStateWorkingIndicator)
@@ -1235,7 +1235,7 @@ module Protocol {
       widgets: seq<ExtensionWidget>,
       title: Option<string>,
       toolsExpanded: bool,
-      editorRevision: real,
+      editorRevision: int,
       editorText: string
     )
 
@@ -1243,7 +1243,7 @@ module Protocol {
   datatype Literal3 = {:wire 3} v3
 
   // @wire
-  datatype ExtensionPresentationStateProjectionOmittedSurfacesItem = ExtensionPresentationStateProjectionOmittedSurfacesItem(id: string, revision: real)
+  datatype ExtensionPresentationStateProjectionOmittedSurfacesItem = ExtensionPresentationStateProjectionOmittedSurfacesItem(id: string, revision: int)
 
   // @wire
   datatype ExtensionPresentationStateProjection = ExtensionPresentationStateProjection(complete: bool, omitted: seq<string>, omittedSurfaces: Option<seq<ExtensionPresentationStateProjectionOmittedSurfacesItem>>)
@@ -1253,7 +1253,7 @@ module Protocol {
   datatype ExtensionPresentationState = ExtensionPresentationState(
       version: Literal3,
       hostEpoch: string,
-      revision: real,
+      revision: int,
       capabilities: seq<string>,
       diagnostics: seq<ExtensionPresentationDiagnostic>,
       semanticState: ExtensionSemanticState,
@@ -1275,7 +1275,7 @@ module Protocol {
       widgets: Option<seq<ExtensionWidget>>,
       title: Option<Nullable<string>>,
       toolsExpanded: Option<bool>,
-      editorRevision: Option<real>,
+      editorRevision: Option<int>,
       editorText: Option<string>,
       editorAction: Option<ExtensionSemanticPatchEditorAction>,
       editorDelta: Option<string>,
@@ -1286,7 +1286,7 @@ module Protocol {
   datatype ExtensionPresentationMutation = ExtensionPresentationMutation(
       version: Literal3,
       hostEpoch: string,
-      revision: real,
+      revision: int,
       semantic: Option<ExtensionSemanticPatch>,
       interactionList: Option<seq<ExtensionInteraction>>,
       surfaceUpserts: Option<seq<ExtensionSurface>>,
@@ -1298,20 +1298,20 @@ module Protocol {
 
   // @wire
   datatype SessionStatsTokens = SessionStatsTokens(
-      input: real,
-      output: real,
-      cacheRead: real,
-      cacheWrite: real,
-      total: real
+      input: int,
+      output: int,
+      cacheRead: int,
+      cacheWrite: int,
+      total: int
     )
 
   // @wire
   datatype SessionStats = SessionStats(
-      userMessages: real,
-      assistantMessages: real,
-      toolCalls: real,
-      toolResults: real,
-      totalMessages: real,
+      userMessages: int,
+      assistantMessages: int,
+      toolCalls: int,
+      toolResults: int,
+      totalMessages: int,
       tokens: SessionStatsTokens,
       latestCacheHitRate: Option<real>,
       cost: real
@@ -1323,7 +1323,7 @@ module Protocol {
       id: string,
       name: string,
       mimeType: string,
-      size: real
+      size: int
     )
 
   // @wire enum
@@ -1337,9 +1337,9 @@ module Protocol {
       behavior: QueuedMessageStateBehavior,
       text: string,
       /// Total uploaded items represented by this queued prompt.
-      attachmentCount: real,
-      photoCount: Option<real>,
-      fileAttachmentCount: Option<real>,
+      attachmentCount: int,
+      photoCount: Option<int>,
+      fileAttachmentCount: Option<int>,
       /// Bounded exact descriptors; payload bytes remain outside snapshots.
       attachments: Option<seq<PromptAttachmentState>>,
       resourceInvocations: Option<seq<ResourceInvocation>>
@@ -1356,9 +1356,9 @@ module Protocol {
       behavior: Option<QueuedMessageStateBehavior>,
       text: string,
       /// Total uploaded items represented by this pending prompt.
-      attachmentCount: real,
-      photoCount: Option<real>,
-      fileAttachmentCount: Option<real>,
+      attachmentCount: int,
+      photoCount: Option<int>,
+      fileAttachmentCount: Option<int>,
       /// Bounded exact descriptors; payload bytes remain outside snapshots.
       attachments: Option<seq<PromptAttachmentState>>,
       resourceInvocations: Option<seq<ResourceInvocation>>
@@ -1405,11 +1405,11 @@ module Protocol {
   // @wire
   datatype ContextWindowPolicy = ContextWindowPolicy(
       model: ModelRef,
-      minimum: real,
-      maximum: real,
-      default_: real,
-      effective: real,
-      override: Nullable<real>,
+      minimum: int,
+      maximum: int,
+      default_: int,
+      effective: int,
+      override: Nullable<int>,
       source: ContextWindowPolicySource,
       warning: Option<string>
     )
@@ -1432,8 +1432,8 @@ module Protocol {
   // @wire
   datatype CompactionConfiguration = CompactionConfiguration(
       enabled: bool,
-      reserveTokens: real,
-      keepRecentTokens: real,
+      reserveTokens: int,
+      keepRecentTokens: int,
       thinkingLevel: CompactionConfigurationThinkingLevel,
       instructions: string,
       source: CompactionConfigurationSource
@@ -1445,8 +1445,8 @@ module Protocol {
   // @wire
   datatype ResolvedCompactionConfiguration = ResolvedCompactionConfiguration(
       enabled: bool,
-      reserveTokens: real,
-      keepRecentTokens: real,
+      reserveTokens: int,
+      keepRecentTokens: int,
       thinkingLevel: CompactionConfigurationThinkingLevel,
       instructions: string,
       source: CompactionConfigurationSource,
@@ -1456,7 +1456,7 @@ module Protocol {
     )
 
   // @wire
-  datatype CompactionPolicyProjectionCurrentBudgets = CompactionPolicyProjectionCurrentBudgets(enabled: bool, reserveTokens: real, keepRecentTokens: real)
+  datatype CompactionPolicyProjectionCurrentBudgets = CompactionPolicyProjectionCurrentBudgets(enabled: bool, reserveTokens: int, keepRecentTokens: int)
 
   // @wire enum
   datatype CompactionPolicyProjectionActiveReason = manual | threshold | overflow
@@ -1464,8 +1464,8 @@ module Protocol {
   // @wire
   datatype CompactionPolicyProjectionActive = CompactionPolicyProjectionActive(
       enabled: bool,
-      reserveTokens: real,
-      keepRecentTokens: real,
+      reserveTokens: int,
+      keepRecentTokens: int,
       thinkingLevel: CompactionConfigurationThinkingLevel,
       instructions: string,
       source: CompactionConfigurationSource,
@@ -1488,7 +1488,7 @@ module Protocol {
   datatype SessionConfigurationBlocker = running | queued | settling | mutation | interaction | unavailable
 
   // @wire
-  datatype SessionSnapshotContextUsage = SessionSnapshotContextUsage(tokens: Nullable<real>, contextWindow: real, percent: Nullable<real>)
+  datatype SessionSnapshotContextUsage = SessionSnapshotContextUsage(tokens: Nullable<int>, contextWindow: int, percent: Nullable<real>)
 
   // @wire
   datatype SessionSnapshotDiagnosticsItem = SessionSnapshotDiagnosticsItem(type_: string, message: string)
@@ -1497,8 +1497,8 @@ module Protocol {
   datatype SessionSnapshot = SessionSnapshot(
       sessionId: string,
       runtimeGeneration: string,
-      revision: real,
-      eventSequence: real,
+      revision: int,
+      eventSequence: int,
       phase: SessionPhase,
       /// Exact live Pi capability; unlike phase, distinguishes nested compaction and settlement gaps.
       acceptsQueuedPrompts: bool,
@@ -1516,7 +1516,7 @@ module Protocol {
       contextWindowPolicy: Option<ContextWindowPolicy>,
       compactionPolicy: Option<CompactionPolicyProjection>,
       stats: SessionStats,
-      queueRevision: real,
+      queueRevision: int,
       queuedItems: seq<QueuedMessageState>,
       /// Prompt admission awaiting its canonical user transcript entry.
       pendingPrompt: Option<PendingPromptState>,
@@ -1525,8 +1525,8 @@ module Protocol {
       /// Effective runtime compaction setting.
       automaticCompactionEnabled: bool,
       transcript: seq<TranscriptItem>,
-      transcriptStart: real,
-      transcriptTotal: real,
+      transcriptStart: int,
+      transcriptTotal: int,
       streaming: Option<TranscriptItem>,
       leafEntryId: Option<string>,
       operation: Option<SessionOperationState>,
@@ -1539,7 +1539,7 @@ module Protocol {
       extensionActivities: Option<seq<ExtensionRunActivity>>,
       extensionActivityOmissions: Option<SessionProcessOverviewOmissions>,
       /// Monotonic Gateway revision for disposable current/recent activity.
-      liveActivityRevision: real,
+      liveActivityRevision: int,
       /// Wall-clock observation time for the activity projection, including expiry.
       extensionActivityAsOf: string,
       /// Additive unified process projection. Old clients ignore these fields.
@@ -1596,8 +1596,8 @@ module Protocol {
       label_: Option<string>,
       preview: string,
       role: Option<TranscriptItemMessageRole>,
-      depth: real,
-      childCount: real,
+      depth: int,
+      childCount: int,
       isCurrentPath: bool
     )
 
