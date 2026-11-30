@@ -145,8 +145,10 @@ class Gate:
         self.lock = None
         tree = Path(tempfile.mkdtemp(prefix='tron-gate-'))
         control = Path(tempfile.mkdtemp(prefix='tron-gate-ssh-', dir='/tmp'))
-        self.ssh = f'ssh -o ControlMaster=auto -o ControlPath={control}/s -o ControlPersist=60'
+        self.ssh = 'ssh'
         try:
+            configured = self.run(['git', 'config', '--get', 'core.sshCommand']).stdout.strip() or 'ssh'
+            self.ssh = f'{configured} -o ControlMaster=auto -o ControlPath={control}/s -o ControlPersist=60'
             self.hold()
             if tip is None:
                 if self.git('status', '--porcelain'):
