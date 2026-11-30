@@ -1233,8 +1233,21 @@ def helpers_journey():
                 unsigned.run_helpers(['Alpha'], 'install', root / 'unsigned.log')
                 check(False, 'an app without a team signature is refused', evidence)
             except Failure as error:
-                check('not team-signed' in str(error) and not dialogs(),
+                check("not signed by Tron's team" in str(error) and not dialogs(),
                       f'an app without a team signature never reaches the administrator dialog: {error}', evidence)
+
+            from tron_mac_replace_platform import TEAM
+            check(re.search(r'^\s*DEVELOPMENT_TEAM: (\w+)$', (REPO / 'packages/mac-app/project.yml').read_text(), re.M)[1] == TEAM,
+                  'the pinned helper team is the team the app is built with', evidence)
+            (app / 'Contents/Library/Privileged/Bad".bundle').mkdir()
+            try:
+                unsigned.run_helpers(['Bad"'], 'install', root / 'quoted.log')
+                check(False, 'a helper name that is not a plain word is refused', evidence)
+            except Failure as error:
+                check('no bundled privileged helper named' in str(error) and not dialogs(),
+                      'a helper name with a quote never reaches a code requirement or dialog', evidence)
+            shutil.rmtree(app / 'Contents/Library/Privileged/Bad".bundle')
+            run(['/usr/bin/codesign', '-s', '-', '--force', app])
 
             class TeamPlatform(MacPlatform):
                 def helper_requirement(self, name):

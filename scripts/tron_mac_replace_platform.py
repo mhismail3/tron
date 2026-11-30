@@ -28,6 +28,7 @@ from tron_rebuild_lock import inherited_fd
 
 REPO = Path(__file__).resolve().parent.parent
 PRIVILEGED = 'Contents/Library/Privileged'
+TEAM = 'MYGKXH6TY4'
 HELPER_STATES = {0: 'current', 1: 'stale', 3: 'absent'}
 HELPER_ACTIONS = ('install', 'uninstall', 'enable', 'disable')
 ADMIN_SCRIPT = ['-e', 'on run argv', '-e', 'do shell script (item 1 of argv) with prompt (item 2 of argv) with administrator privileges',
@@ -489,9 +490,9 @@ class MacPlatform:
     def helper_requirement(self, name):
         _, out, err = capture(['/usr/bin/codesign', '-d', '--verbose=2', self.installed])
         team = re.search(r'^TeamIdentifier=([A-Z0-9]{10})$', out + err, re.M)
-        if not team:
-            raise Failure(f'{self.installed} is not team-signed; refusing to run its privileged helpers as root')
-        return f'identifier "com.tron.helper.{name}" and anchor apple generic and certificate leaf[subject.OU] = "{team[1]}"'
+        if not team or team[1] != TEAM:
+            raise Failure(f'{self.installed} is not signed by Tron\'s team {TEAM}; refusing to run its privileged helpers as root')
+        return f'identifier "com.tron.helper.{name}" and anchor apple generic and certificate leaf[subject.OU] = "{TEAM}"'
 
     def run_helpers(self, names, action, log):
         """Run each named bundled installer as root in one administrator authentication; False when it was not given.
@@ -501,7 +502,7 @@ class MacPlatform:
         bundles = self.helper_bundles()
         if action not in HELPER_ACTIONS or not names:
             raise Failure(f'helper action must be one of {", ".join(HELPER_ACTIONS)} for at least one helper')
-        if not set(names) <= set(bundles):
+        if not all(re.fullmatch(r'[A-Za-z][A-Za-z0-9]*', name) for name in names) or not set(names) <= set(bundles):
             raise Failure(f'no bundled privileged helper named {", ".join(sorted(set(names) - set(bundles)))} in {self.installed}')
         steps = []
         for name in names:

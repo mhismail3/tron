@@ -836,8 +836,10 @@ def follow(platform, as_json):
 def helpers(platform, words):
     """`scripts/tron mac helpers`: status, `update` (stale ones), or one action on named helpers, in one admin dialog."""
     log = Path(tempfile.mkdtemp(prefix='tron-mac-helpers-')) / 'helpers.log'
-    states = helper_command(platform, words, log)
-    shutil.rmtree(log.parent, ignore_errors=True)
+    try:
+        states = helper_command(platform, words, log)
+    finally:
+        shutil.rmtree(log.parent, ignore_errors=True)
     for name, state in states.items():
         print(f'{name}: {state}')
     if not states:
