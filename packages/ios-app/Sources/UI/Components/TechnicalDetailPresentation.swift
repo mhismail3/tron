@@ -47,7 +47,7 @@ struct TronMetadataTable: View {
                     rowContent(row)
                 }
             }
-            .padding(.bottom, fits ? TronSpacing.md : 0)
+            .padding(.bottom, fits ? TronSpacing.xl : 0)
             .tronGlassSurface(accent: accent, tintOpacity: 0.08)
         }
     }

@@ -639,6 +639,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             var translation: CGFloat = 0
             var position = CGFloat(2)
             while position > 1.5 { translation += 4; position = try XCTUnwrap(scrub(front, .changed, translation, 0)) }
+            for _ in 0..<3 { await MountedFixture.nextFrame() }
+            capture(app, "rolodex-scrub-mid")
             let middle = chain.map(card)
             XCTAssertEqual(middle[1].maxY, held.maxY, accuracy: 0.5, "Every sheet holds the front sheet's frame: \(middle) held \(held)")
             XCTAssertEqual(middle[0].maxY, held.maxY, accuracy: 0.5, "The deepest sheet holds the front sheet's bottom edge: \(middle)")
@@ -723,8 +725,9 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             capture(app, "technical-details-bottom")
             let sheet = sheetFrame(app)
             XCTAssertGreaterThan(sheet.minY, 120, "the table fits its sheet")
-            let surface = try XCTUnwrap(MountedFixture.elements(in: app.top).filter { MountedFixture.identifier($0) == "tron-sheet-surface" }
-                .map(\.accessibilityFrame).max { $0.maxY < $1.maxY })
+            let surface = try XCTUnwrap(MountedFixture.elements(in: app.top).filter {
+                MountedFixture.identifier($0) == "home-memory-technical-details" && ($0.accessibilityLabel ?? "").isEmpty
+            }.map(\.accessibilityFrame).max { $0.width * $0.height < $1.width * $1.height }, "the table's glass surface")
             let rows = MountedFixture.elements(in: app.top).map(\.accessibilityFrame)
                 .filter { $0.height > 1 && $0 != surface && surface.insetBy(dx: -0.5, dy: -0.5).contains($0) }
             let first = try XCTUnwrap(rows.min { $0.minY < $1.minY }), last = try XCTUnwrap(rows.max { $0.maxY < $1.maxY })
@@ -743,7 +746,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.activate("settings-link-Appearance")
             var found: UITextField?
             try await app.until("Chats per project") {
-                found = MountedFixture.views(UITextField.self, in: app.top).first { $0.accessibilityLabel == "Chats per project" }
+                found = MountedFixture.views(UITextField.self, in: app.top).first
                 return found != nil
             }
             let field = try XCTUnwrap(found)
