@@ -1220,9 +1220,9 @@ extension SessionPresentationStore {
         struct Params: Codable { let sessionId: String }
         do {
             let tree = try await client.requestValue("session.tree", Params(sessionId: sessionID))
-            let loaded = try (tree.arrayValue ?? [tree]).map {
-                try GatewayResponseDecoding.decode($0, method: "session.tree", SessionTreeNode.decode)
-            }
+            struct Nodes: Decodable { let nodes: [JSONValue] }
+            let loaded = try GatewayResponseDecoding.decode(.object(["nodes": tree]), as: Nodes.self, method: "session.tree")
+                .nodes.map { try GatewayResponseDecoding.decode($0, method: "session.tree", SessionTreeNode.decode) }
             guard generation == treeLoadGeneration,
                   ownsSubscription(sessionID: sessionID, requestedToken: token) else { return }
             let admitted = try SessionTreePolicy.admit(loaded)

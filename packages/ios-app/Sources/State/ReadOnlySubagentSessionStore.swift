@@ -67,11 +67,23 @@ private struct ProcessTranscriptPageResponse: Decodable, Sendable {
     let page: ProcessTranscriptPage?
     let revision: String
 
-    private enum CodingKeys: String, CodingKey { case revision }
+    private enum CodingKeys: String, CodingKey { case items, start, end, total, nextEntryId, leafEntryId, forkBoundary, revision }
 
     init(from decoder: Decoder) throws {
-        page = try? ProcessTranscriptPage(from: decoder)
-        revision = try decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .revision)
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let items = try values.decode([JSONValue].self, forKey: .items).map { try $0.decodeWire(TranscriptItem.decode) }
+        let start = try values.decode(Int.self, forKey: .start)
+        let end = try values.decode(Int.self, forKey: .end)
+        let total = try values.decode(Int.self, forKey: .total)
+        let nextEntryId = try values.decodeIfPresent(String.self, forKey: .nextEntryId)
+        let leafEntryId = try values.decodeIfPresent(String.self, forKey: .leafEntryId)
+        let forkBoundary = try values.decodeIfPresent(JSONValue.self, forKey: .forkBoundary)
+            .map { try $0.decodeWire(TranscriptForkBoundary.decode) }
+        revision = try values.decode(String.self, forKey: .revision)
+        page = try? ProcessTranscriptPage(
+            items: items, start: start, end: end, total: total,
+            nextEntryId: nextEntryId, leafEntryId: leafEntryId, forkBoundary: forkBoundary
+        )
     }
 }
 

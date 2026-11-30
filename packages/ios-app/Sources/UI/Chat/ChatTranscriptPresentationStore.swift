@@ -1326,10 +1326,6 @@ final class ChatTranscriptPresentationStore {
     }
     #endif
 
-    @discardableResult
-    func submit(snapshot: SessionSnapshot, tag: ChatTranscriptProjectionTag) -> Bool {
-        submit(snapshot: snapshot, durationAnchors: [:], handoff: .none, tag: tag)
-    }
 
     @discardableResult
     func submit(

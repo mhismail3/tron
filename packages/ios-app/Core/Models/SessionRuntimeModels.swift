@@ -32,9 +32,6 @@ package struct ToolDurationSampleAnchor: Hashable, Sendable {
         guard rounded < Double(Int.max - baseline) else { return Int.max }
         return baseline + Int(rounded)
     }
-
-    package static func == (_: Self, _: Self) -> Bool { true }
-    package func hash(into _: inout Hasher) {}
 }
 
 private let compactionThinkingLevels: Set<String> = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]

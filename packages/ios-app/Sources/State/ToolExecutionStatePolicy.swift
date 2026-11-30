@@ -6,14 +6,16 @@ enum ToolExecutionStatePolicy {
         _ current: ToolExecutionState,
         _ candidate: ToolExecutionState
     ) -> ToolExecutionState {
-        shouldReplace(current, with: candidate) ? mergingLiveEvidence(from: current, into: candidate) : current
+        shouldReplace(current, with: candidate)
+            ? mergingLiveEvidence(from: current, currentAnchor: nil, into: candidate, candidateUptime: nil)
+            : current
     }
 
     static func mergingLiveEvidence(
         from current: ToolExecutionState,
-        currentAnchor: ToolDurationSampleAnchor? = nil,
+        currentAnchor: ToolDurationSampleAnchor?,
         into candidate: ToolExecutionState,
-        candidateUptime: TimeInterval? = nil
+        candidateUptime: TimeInterval?
     ) -> ToolExecutionState {
         let candidateOutput = nonempty(candidate.output)
         let output = candidateOutput ?? current.output

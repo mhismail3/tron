@@ -59,7 +59,7 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
                                lastProgressAt: self.observed, progressSequence: 1)
         }
         let sent = "… earlier live output truncated by gateway …\n" + String(repeating: "x", count: 120 * 1_024)
-        let merged = ToolExecutionStatePolicy.mergingLiveEvidence(from: tool("before", nil), into: tool(sent, true))
+        let merged = ToolExecutionStatePolicy.mergingLiveEvidence(from: tool("before", nil), currentAnchor: nil, into: tool(sent, true), candidateUptime: nil)
         XCTAssertEqual(merged.output, sent)
         XCTAssertEqual(merged.outputTruncated, true)
     }
