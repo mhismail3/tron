@@ -154,14 +154,11 @@ describe("packaged agent-browser receipts", () => {
       expect((await cli("get","cdp-url")).cdpUrl).toBe(unowned);
     });
     it("refuses the engine's debug-port relaunch guidance and keeps other skills", async () => {
-      for(const args of [["skills","get","electron"],["skills","get","electron","--full"],["skills","get","--all"]]){
+      for(const args of [["skills","get","electron"],["skills","get","electron","--full"],["skills","get","--all"],["skills","get","core","--ref","authentication"],["skills","get","core","--full"]]){
         const refused=JSON.stringify(await step("guidance-"+args.join("-"),args));
         expect(refused).toContain("owned_launch_required");
         expect(refused).not.toContain("remote-debugging-port");
       }
-      const auth=await readFile((await step("guidance-auth",["skills","get","core","--ref","authentication"])).details.fullOutputPath,"utf8");
-      expect(auth).toContain("owned-launch prepare");
-      expect(auth).not.toMatch(/remote-debugging-port|--auto-connect state save|state load|--state\b/);
       const slack=await step("guidance-slack",["skills","get","slack"]);
       expect(slack).toMatchObject({isError:false});
       expect(JSON.stringify(slack)).toContain("Slack");
