@@ -1,14 +1,14 @@
 import { existsSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { RunMarkerStore } from "../../kernel/run/run-markers.js";
 import { startGatewayProcess, type GatewayProcess, type ProcessClient } from "../../../test-support/gateway-process.js";
 import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
 import { withoutTurnFrame } from "../../../test-support/turn-frame.js";
 
 const gateways: GatewayProcess[] = [];
-afterEach(async () => { await Promise.all(gateways.splice(0).map((gateway) => gateway.dispose())); });
+afterAll(async () => { await Promise.all(gateways.map((gateway) => gateway.dispose())); });
 
 type Snapshot = { phase: string; operation?: unknown; transcript: Array<Record<string, any>> };
 
@@ -37,7 +37,7 @@ async function recoveries(gateway: GatewayProcess, count: number): Promise<void>
     && record.step === "attention-recovery").length === count || undefined, `Gateway start ${count} finished attention recovery`);
 }
 
-describe("an accepted prompt across a real Gateway-process restart", () => {
+describe.concurrent("an accepted prompt across a real Gateway-process restart", () => {
   it("reports the held prompt interrupted, never replays it, and runs the next prompt (#2235)", async () => {
     const gateway = await startGatewayProcess();
     gateways.push(gateway);
