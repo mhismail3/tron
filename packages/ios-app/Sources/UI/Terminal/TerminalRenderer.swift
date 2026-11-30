@@ -411,29 +411,24 @@ struct TerminalControlBar: View {
 }
 
 final class TerminalKeyBarAccessory: UIView {
+    static let height: CGFloat = 48
     private let host: UIHostingController<TerminalControlBar>
 
     init(keyboard: TerminalKeyboardController) {
         host = UIHostingController(rootView: TerminalControlBar(keyboard: keyboard))
-        super.init(frame: .zero)
-        autoresizingMask = .flexibleHeight
-        host.sizingOptions = .intrinsicContentSize
+        super.init(frame: CGRect(x: 0, y: 0, width: 0, height: Self.height))
+        autoresizingMask = .flexibleWidth
         host.safeAreaRegions = []
         host.view.backgroundColor = .clear
-        host.view.translatesAutoresizingMaskIntoConstraints = false
+        host.view.frame = bounds
+        host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(host.view)
-        NSLayoutConstraint.activate([
-            host.view.topAnchor.constraint(equalTo: topAnchor),
-            host.view.leadingAnchor.constraint(equalTo: leadingAnchor),
-            host.view.trailingAnchor.constraint(equalTo: trailingAnchor),
-            host.view.bottomAnchor.constraint(equalTo: safeAreaLayoutGuide.bottomAnchor),
-        ])
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    override var intrinsicContentSize: CGSize { .zero }
+    override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: Self.height) }
 }
 
 final class TronNativeTerminalView: TerminalView, TronSheetDragExempt {
