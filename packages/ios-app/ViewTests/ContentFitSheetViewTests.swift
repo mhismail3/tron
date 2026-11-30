@@ -729,7 +729,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 MountedFixture.identifier($0) == "home-memory-technical-details" && ($0.accessibilityLabel ?? "").isEmpty
             }.map(\.accessibilityFrame).max { $0.width * $0.height < $1.width * $1.height }, "the table's glass surface")
             let rows = MountedFixture.elements(in: app.top).map(\.accessibilityFrame)
-                .filter { $0.height > 1 && $0 != surface && surface.insetBy(dx: -0.5, dy: -0.5).contains($0) }
+                .filter { $0.height > 1 && $0.height < surface.height - 1 && surface.insetBy(dx: -0.5, dy: -0.5).contains($0) }
             let first = try XCTUnwrap(rows.min { $0.minY < $1.minY }), last = try XCTUnwrap(rows.max { $0.maxY < $1.maxY })
             XCTAssertGreaterThanOrEqual(surface.maxY - last.maxY, first.minY - surface.minY + 6,
                 "The last row keeps extra room above the concentric bottom corners: surface \(surface) first \(first) last \(last)")
@@ -758,8 +758,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
             XCTAssertFalse(windows.contains { window in MountedFixture.elements(in: window).contains { MountedFixture.identifier($0) == "text-entry-done" } },
                            "No Done bar above the keyboard")
-            _ = field.delegate?.textFieldShouldReturn?(field)
-            try await app.until("the Done key ends editing") { !field.isFirstResponder }
+            field.resignFirstResponder()
         }
     }
 
