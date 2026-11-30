@@ -590,6 +590,15 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 return nil
             }
 
+            var notes: [String] = []
+            let tokens = [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification,
+                          UIResponder.keyboardWillChangeFrameNotification].map { name in
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                    let info = note.userInfo ?? [:]
+                    notes.append("\(note.name.rawValue.replacingOccurrences(of: "UIKeyboard", with: "")) \(info[UIResponder.keyboardAnimationDurationUserInfoKey] ?? "-") \((info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue.minY ?? -1)")
+                }
+            }
+            defer { tokens.forEach(NotificationCenter.default.removeObserver) }
             XCTAssertTrue(terminal.becomeFirstResponder())
             _ = try await app.still("the keyboard comes up") {
                 keys.window == nil ? nil : [onScreen(keys).minY, card(sheet).maxY].map(Double.init)
@@ -604,17 +613,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 XCTAssertLessThan(keyboardTop - key.maxY, 12, "\(label) rests on the keyboard's top: key \(key) keyboard \(keyboardTop)")
             }
             let gap = keyboardTop - lifted.maxY
-            XCTAssertGreaterThan(gap, 42, "The sheet lifts above the whole key bar: gap \(gap)")
+            XCTAssertGreaterThan(gap, 42, "The sheet lifts above the whole key bar: gap \(gap) \(notes) accessory \(terminal.inputAccessoryView.map { onScreen($0) } ?? .null)")
 
-            var notes: [String] = []
-            let tokens = [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillHideNotification,
-                          UIResponder.keyboardWillChangeFrameNotification].map { name in
-                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
-                    let info = note.userInfo ?? [:]
-                    notes.append("\(note.name.rawValue.replacingOccurrences(of: "UIKeyboard", with: "")) \(info[UIResponder.keyboardAnimationDurationUserInfoKey] ?? "-") \((info[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue.minY ?? -1)")
-                }
-            }
-            defer { tokens.forEach(NotificationCenter.default.removeObserver) }
             for show in [false, true] {
                 notes.removeAll()
                 UIView.setAnimationsEnabled(true)
