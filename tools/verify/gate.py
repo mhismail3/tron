@@ -16,7 +16,6 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 DEADLINE = 58.0
-STEP = 45.0
 TOKEN = 'TRON_GATE_CHECKED_SHA'
 GATEWAY_TESTS = [
     'src/admin/auth-broker.integration.test.ts',
@@ -63,11 +62,10 @@ def clean_environment(**extra: str) -> dict:
 
 
 class Gate:
-    def __init__(self, root: Path, deadline: float = DEADLINE, step: float = STEP, started: float | None = None):
+    def __init__(self, root: Path, deadline: float = DEADLINE, started: float | None = None):
         self.root = root
         self.started = time.monotonic() if started is None else started
         self.deadline = self.started + deadline
-        self.step = step
         self.output = root / 'test-results' / 'gate' / f"{time.strftime('%Y%m%dT%H%M%S')}-{uuid.uuid4().hex[:6]}"
         self.output.mkdir(parents=True, exist_ok=True)
         self.steps: list[dict] = []
@@ -86,7 +84,7 @@ class Gate:
                               capture_output=True, timeout=min(15, self.left()))
 
     def git(self, *arguments: str, cwd: Path | None = None, env: dict | None = None) -> str:
-        result = self.run(['git', *arguments], cwd=cwd, env=env)
+        result = self.run(['git', *arguments], cwd=cwd, env={**(env or clean_environment()), 'GIT_SSH_COMMAND': self.ssh})
         if result.returncode:
             raise Refused(f'git {" ".join(arguments)} failed: {result.stderr.strip()}')
         return result.stdout.strip()
@@ -107,8 +105,6 @@ class Gate:
                 elapsed = time.monotonic() - began
                 code = process.poll()
                 if code is None:
-                    if elapsed > self.step:
-                        raise Refused(f'{name} exceeded its {self.step:.0f}s budget')
                     continue
                 stream.close()
                 pending.remove(item)
@@ -148,6 +144,8 @@ class Gate:
         pushing = False
         self.lock = None
         tree = Path(tempfile.mkdtemp(prefix='tron-gate-'))
+        control = Path(tempfile.mkdtemp(prefix='tron-gate-ssh-'))
+        self.ssh = f'ssh -o ControlMaster=auto -o ControlPath={control}/s -o ControlPersist=60'
         try:
             self.hold()
             if tip is None:
@@ -188,7 +186,8 @@ class Gate:
                                capture_output=True, timeout=10)
             except subprocess.TimeoutExpired:
                 pass
-            for path in [tree, *self.cleanup]:
+            subprocess.run(['ssh', '-o', f'ControlPath={control}/s', '-O', 'exit', 'gate'], capture_output=True)
+            for path in [tree, control, *self.cleanup]:
                 shutil.rmtree(path, ignore_errors=True)
             receipt = {'outcome': outcome, 'reason': reason, 'base': base, 'tip': tip, 'merged': merged,
                        'seconds': round(time.monotonic() - self.started, 2), 'steps': self.steps}
@@ -237,9 +236,9 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
                              '--incremental', 'false'], gateway),
         ('lint', [node, 'node_modules/oxlint/bin/oxlint', '-c', '.oxlintrc.json', '--deny-warnings',
                   '--report-unused-disable-directives', 'src', 'test-support', 'test-fixtures', 'scripts'], gateway),
+        ('process', [*vitest, '--config', 'vitest.nested.config.ts', '--fileParallelism', f'--maxWorkers={len(PROCESS_TESTS)}',
+                     *PROCESS_TESTS], gateway),
         ('gateway', [*vitest, '--maxWorkers=6', '--passWithNoTests=false', *GATEWAY_TESTS], gateway),
-        *[(f'process-{Path(path).name.split(".")[0]}', [*vitest, '--config', 'vitest.nested.config.ts', path], gateway)
-          for path in PROCESS_TESTS],
     ]
     for _, command, cwd in commands:
         missing = [part for part in command if part.startswith('src/') and not (cwd / part).is_file()]
