@@ -62,6 +62,11 @@ try {
     copyFileSync(join(source, "cli/target", target, "release/agent-browser"), join(packageDir, "bin", name));
   }
   for (const path of touched.filter((path) => path.startsWith("skill-data/"))) copyFileSync(join(source, path), join(packageDir, path));
+  const manifestPath = join(packageDir, "package.json");
+  const { optionalDependencies, ...manifest } = JSON.parse(readFileSync(manifestPath, "utf8"));
+  if (!optionalDependencies || !manifest.files.includes("bin/agent-browser.js")) throw new Error("registry manifest shape changed");
+  manifest.files.push(...Object.values(BINARIES).map((name) => `bin/${name}`));
+  writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   const output = join(work, "patched");
   mkdirSync(output);
   run("npm", ["pack", "--ignore-scripts", "--pack-destination", output], { cwd: packageDir, capture: true });
