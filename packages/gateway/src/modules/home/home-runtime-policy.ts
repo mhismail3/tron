@@ -3,10 +3,10 @@ import type { RuntimeSlot } from "../../kernel/run/runtime-slot.js";
 export const HOME_TOOL_NAMES: readonly string[] = [
   "ask_user", "display", "notify", "zoom", "date", "memory_search", "delegate", "task", "schedule", "profile", "obligation",
   "web_search", "session_search", "session_read", "session_import", "settings", "projects", "tool_search",
-  "read", "write", "edit", "bash", "grep", "find", "ls", "computer", "agent_browser",
+  "read", "write", "edit", "bash", "grep", "find", "ls", "computer", "chrome", "agent_browser",
 ];
 
-export const HOME_DEFAULT_TOOL_NAMES: readonly string[] = HOME_TOOL_NAMES.filter(name => name !== "projects");
+export const HOME_DEFAULT_TOOL_NAMES: readonly string[] = HOME_TOOL_NAMES.filter(name => name !== "projects" && name !== "chrome");
 
 export function homeToolCatalog(
   runtimes: ReadonlyArray<readonly [string, Pick<RuntimeSlot, "isDisposed" | "settingsToolCatalog">]>,

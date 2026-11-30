@@ -80,6 +80,7 @@
     "logs/dev.log": {"owner": "repo/dev", "class": "log", "prune": {"when": "truncated at each Debug start"}},
     "state/workspace-state.lock": {"owner": "gateway/workspace", "class": "scratch", "subtree": true, "prune": {"when": "released when its holder exits; stale after 60 s"}},
     "state/worktrees": {"owner": "gateway/machine", "subtree": true},
+    "state/chrome-bridge": {"owner": "gateway/machine", "class": "rebuild", "subtree": true, "prune": {"when": "rewritten at each Gateway start"}},
     "state/child-start.gate": {"owner": "repo/dev", "class": "scratch", "type": "fifo"},
 
     "cache": {"owner": "gateway/foundation", "class": "rebuild", "container": true},

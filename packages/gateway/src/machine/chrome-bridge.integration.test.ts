@@ -1,0 +1,163 @@
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { waitFor } from "../../test-support/wait-for.js";
+import { ChromeBridge } from "./chrome-bridge.js";
+import { CHROME_EXTENSION_ID, chromeExtensionFiles } from "./chrome-extension.js";
+import { ChromeOperator } from "./chrome-operator.js";
+
+const cleanups: Array<() => Promise<void>> = [];
+afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
+
+async function bridge() {
+  const root = await mkdtemp("/tmp/tron-chrome-");
+  cleanups.push(() => rm(root, { recursive: true, force: true }));
+  const logs: string[] = [];
+  const owner = await ChromeBridge.start(root, process.execPath, (_level, message) => { logs.push(message); });
+  cleanups.push(() => owner.close());
+  return { root, owner, logs };
+}
+
+function chrome(root: string, origin: string) {
+  const host: ChildProcessWithoutNullStreams = spawn(join(root, "host"), [origin], { stdio: ["pipe", "pipe", "pipe"] });
+  cleanups.push(async () => { if (host.exitCode === null && host.signalCode === null) { host.kill("SIGKILL"); await new Promise(resolve => host.once("exit", resolve)); } });
+  const received: Array<Record<string, unknown>> = [];
+  let buffer = Buffer.alloc(0);
+  host.stdout.on("data", (chunk: Buffer) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    while (buffer.length >= 4 && buffer.length >= 4 + buffer.readUInt32LE(0)) {
+      const size = buffer.readUInt32LE(0);
+      received.push(JSON.parse(buffer.subarray(4, 4 + size).toString("utf8")) as Record<string, unknown>);
+      buffer = buffer.subarray(4 + size);
+    }
+  });
+  const send = (message: unknown) => {
+    const body = Buffer.from(JSON.stringify(message));
+    const header = Buffer.alloc(4); header.writeUInt32LE(body.length);
+    host.stdin.write(Buffer.concat([header, body]));
+  };
+  return { host, received, send };
+}
+
+async function extension(root: string) {
+  const peer = chrome(root, `chrome-extension://${CHROME_EXTENSION_ID}/`);
+  await waitFor(() => peer.received.length === 1);
+  expect(peer.received.shift()).toEqual({ id: "version", op: "version", args: {} });
+  peer.send({ id: "version", ok: true, result: (JSON.parse(chromeExtensionFiles()["manifest.json"]!) as { version: string }).version });
+  return peer;
+}
+
+describe("Chrome bridge native host boundary", () => {
+  it("relays a request to the pinned extension and its reply back through Chrome's framing", async () => {
+    const { root, owner } = await bridge();
+    expect((await stat(root)).mode & 0o777).toBe(0o700);
+    expect(JSON.parse(await readFile(join(root, "extension/manifest.json"), "utf8")).permissions).toEqual(["nativeMessaging", "tabs", "tabGroups", "scripting", "alarms"]);
+    const peer = await extension(root);
+    await waitFor(() => owner.connected());
+    const pending = owner.request("tabs", {});
+    await waitFor(() => peer.received.length === 1);
+    const [command] = peer.received;
+    expect(command).toMatchObject({ op: "tabs", args: {} });
+    peer.send({ id: command!.id, ok: true, result: [{ tab: 7, title: "Example", url: "https://example.com/" }] });
+    await expect(pending).resolves.toEqual([{ tab: 7, title: "Example", url: "https://example.com/" }]);
+    peer.send({ id: "unknown", ok: true, result: 1 });
+    const failing = owner.request("read", { tab: 7 });
+    await waitFor(() => peer.received.length === 2);
+    peer.send({ id: peer.received[1]!.id, ok: false, error: "Tab 7 is not in the Tron tab group" });
+    await expect(failing).rejects.toThrow("Tab 7 is not in the Tron tab group");
+  });
+
+  it("asks a stale extension to reload instead of admitting it", async () => {
+    const { root, owner } = await bridge();
+    const stale = chrome(root, `chrome-extension://${CHROME_EXTENSION_ID}/`);
+    await waitFor(() => stale.received.length === 1);
+    stale.send({ id: "version", ok: true, result: "0.0" });
+    await waitFor(() => stale.received.length === 2);
+    expect(stale.received).toEqual([{ id: "version", op: "version", args: {} }, { op: "reload" }]);
+    expect(owner.connected()).toBe(false);
+  });
+
+  it("refuses a host launched for any other extension origin", async () => {
+    const { root, owner, logs } = await bridge();
+    chrome(root, "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/");
+    await waitFor(() => logs.some(line => line.includes("refused")));
+    expect(owner.connected()).toBe(false);
+    await expect(owner.request("tabs", {})).rejects.toThrow("Chrome is not connected");
+  });
+
+  it("fails a pending request as uncertain when Chrome's host goes away", async () => {
+    const { root, owner } = await bridge();
+    const peer = await extension(root);
+    await waitFor(() => owner.connected());
+    const pending = owner.request("open", { url: "https://example.com/" });
+    await waitFor(() => peer.received.length === 1);
+    peer.host.stdin.end();
+    await expect(pending).rejects.toThrow("Chrome disconnected; the effect is unknown");
+    await waitFor(() => !owner.connected());
+  });
+});
+
+describe("Chrome operator authorization", () => {
+  const page = { title: "Studio", url: "https://example.com/compose", zoom: 1, keyWindow: true, window: { left: 0, top: 0, width: 1000, height: 800 }, x: 10, y: 10, innerHeight: 700 };
+  const target = (label: string, extra: Record<string, unknown> = {}) => ({ label, tag: "button", type: "button", role: "", form: false, search: false, contentEditable: false, editable: false, password: false, ...extra });
+  function operator(point: Record<string, unknown>, active: Record<string, unknown> | null = null, after?: Record<string, unknown>) {
+    const sent: string[] = [];
+    const bridge = { request: async (op: string) => {
+      sent.push(op);
+      const later = after !== undefined && sent.filter(entry => entry === op).length > 1;
+      if (op === "point") return later ? { ...page, ...after } : { ...page, target: point };
+      if (op === "active") return later ? { ...page, ...after } : { ...page, target: active };
+      if (op === "hit") return { hit: { trusted: true, target: true } };
+      throw new Error(`unexpected ${op}`);
+    } };
+    const cua = async (tool: string) => {
+      sent.push(`cua:${tool}`);
+      if (tool === "list_windows") return { status: "completed", output: { windows: [{ app_name: "Google Chrome", pid: 1, window_id: 2, is_on_screen: true, bounds: { x: 0, y: 0, width: 1000, height: 800 } }] } };
+      if (tool === "get_window_state") return { status: "completed", output: { screenshot_width: 1000, screenshot_height: 800 } };
+      return { status: "outcomeUnknown", output: {} };
+    };
+    return { sent, operator: new ChromeOperator(bridge, cua) };
+  }
+
+  it("sends no input for a posting click without an approval, or after a decline", async () => {
+    const post = operator(target("Post", { form: true, type: "submit" }));
+    await expect(post.operator.run({ action: "click", tab: 1, ref: "e3" }, undefined)).rejects.toThrow("needs the user's tap");
+    const asked: string[] = [];
+    await expect(post.operator.run({ action: "click", tab: 1, ref: "e3" }, async (action, where) => { asked.push(`${action} @ ${where.url}`); return false; })).rejects.toThrow("declined");
+    expect(asked).toEqual(['click "Post" @ https://example.com/compose']);
+    expect(post.sent.filter(entry => entry.startsWith("cua:"))).toEqual([]);
+    const enter = operator(target(""), target("Message", { tag: "div", contentEditable: true, editable: true }));
+    await expect(enter.operator.run({ action: "press", tab: 1, key: "return" }, undefined)).rejects.toThrow("needs the user's tap");
+    expect(enter.sent.filter(entry => entry.startsWith("cua:"))).toEqual([]);
+  });
+
+  it("sends nothing when the approved target moves or changes before the input", async () => {
+    const moved = operator(target("Post", { form: true, type: "submit" }), null, { target: target("Post", { form: true, type: "submit" }), x: 400, y: 300 });
+    await expect(moved.operator.run({ action: "click", tab: 1, ref: "e3" }, async () => true)).rejects.toThrow("page changed");
+    expect(moved.sent.filter(entry => entry.startsWith("cua:"))).toEqual([]);
+    const swapped = operator(target(""), target("Message", { tag: "div", contentEditable: true, editable: true }), { target: target("Delete account") });
+    await expect(swapped.operator.run({ action: "press", tab: 1, key: "return" }, async () => true)).rejects.toThrow("focused element changed");
+    expect(swapped.sent.filter(entry => entry.startsWith("cua:"))).toEqual([]);
+    const approved = operator(target("Post", { form: true, type: "submit" }));
+    await expect(approved.operator.run({ action: "click", tab: 1, ref: "e3" }, async () => true)).resolves.toMatchObject({ text: expect.stringContaining("trusted pointer event") });
+    expect(approved.sent).toContain("cua:click");
+  });
+
+  it("gates unlabelled buttons and refuses line breaks in typed text", async () => {
+    const button = operator(target("Go"));
+    await expect(button.operator.run({ action: "click", tab: 1, ref: "e2" }, undefined)).rejects.toThrow("needs the user's tap");
+    const field = operator(target("Comment", { tag: "textarea", type: "textarea", editable: true }));
+    await expect(field.operator.run({ action: "type", tab: 1, ref: "e1", text: "hello\n" }, async () => true)).rejects.toThrow("printable");
+    expect([...button.sent, ...field.sent].filter(entry => entry.startsWith("cua:"))).toEqual([]);
+  });
+
+  it("clicks an ordinary control without asking and never types into a password field", async () => {
+    const link = operator(target("Next page", { tag: "a" }));
+    await expect(link.operator.run({ action: "click", tab: 1, ref: "e0" }, undefined)).resolves.toMatchObject({ text: expect.stringContaining("trusted pointer event") });
+    expect(link.sent).toContain("cua:click");
+    const password = operator(target("Password", { tag: "input", type: "password", editable: true, password: true }));
+    await expect(password.operator.run({ action: "type", tab: 1, ref: "e1", text: "secret" }, async () => true)).rejects.toThrow("password");
+    expect(password.sent.filter(entry => entry.startsWith("cua:"))).toEqual([]);
+  });
+});
