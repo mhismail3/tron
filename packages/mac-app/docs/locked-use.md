@@ -51,8 +51,10 @@ again with a fresh grant.
    - the broker answers `ALLOW` within 1 s.
 
    The broker allows exactly one plug-in request per grant, within 5 s.
-4. When the console reports unlocked, the client gets `UNLOCKED`, and Cua sees real AX elements and
-   real screenshots. Further turns join the open lease with their own fresh grant (`JOINED`).
+4. When the console reports unlocked and no `loginwindow` window at or above the screen-saver level
+   is still visible (the lock screen's fade-out; `Console.revealing`), the client gets `UNLOCKED`,
+   and Cua sees real AX elements and real screenshots, never the fading lock screen. A lock screen
+   that never leaves within 5 s ends as `unlock-timeout`. Further turns join the open lease with their own fresh grant (`JOINED`).
    `BUSY`/`IDLE` mark a running tool call.
 5. Relock (`SACLockScreenImmediate`, retried every 250 ms until the console reports locked; only then
    is the cover removed) happens on any of:
@@ -98,6 +100,9 @@ capture or input sent. The once-per-episode iPhone notification is unchanged.
   Gateway; the broker owns it. The broker's own death is covered by the independent watchdog and by
   the launchd restart, which relocks from the lease marker. The OS restores the gamma table when
   the broker exits, so a crash never leaves a black screen behind.
+- **Launch.** The broker starts only as its launchd job (`XPC_SERVICE_NAME=com.tron.locked-use`, no
+  arguments) and its own `watchdog` child. Any other invocation exits 64 before it touches the
+  audit log or a socket.
 - **Audit.** Every grant, refusal, plug-in answer, unlock and relock is appended and fsynced to
   `LockedUse/audit.log` (append-only `sappnd`). No secret is in it, and no grant nonce beyond 8 hex.
 - **Scope.** Only the `system.login.screensaver` rule changes. Install puts

@@ -24,7 +24,29 @@ public enum Effect: Equatable, Sendable {
     case audit(String)
 }
 
-public enum Console: Sendable { case locked, asleep, unlocked }
+public enum Console: Sendable {
+    case locked, revealing, asleep, unlocked
+
+    public init(screenLocked: Bool, displayAsleep: Bool, windows: [[String: Any]]) {
+        let lockScreen = windows.contains {
+            $0["kCGWindowOwnerName"] as? String == "loginwindow" && ($0["kCGWindowLayer"] as? Int ?? 0) >= 1000
+                && ($0["kCGWindowAlpha"] as? Double ?? 0) > 0
+        }
+        self = screenLocked ? .locked : lockScreen ? .revealing : displayAsleep ? .asleep : .unlocked
+    }
+}
+
+public enum Invocation: Equatable, Sendable {
+    case broker, watchdog
+
+    public init?(arguments: [String], launchdJob: String?) {
+        switch Array(arguments.dropFirst()) {
+        case [] where launchdJob == "com.tron.locked-use": self = .broker
+        case ["watchdog"]: self = .watchdog
+        default: return nil
+        }
+    }
+}
 
 public final class LeaseMachine {
     struct Lease {
@@ -99,7 +121,7 @@ public final class LeaseMachine {
         guard case .idle = state else { return refuse("busy") }
         if nowMs - lastPhysical < policy.yieldMs { return refuse("user-present") }
         if hidIdleMs < policy.quietMs, nowMs - hidIdleMs > lastRelocked + policy.ownEventsMs { return refuse("user-present") }
-        if console == .unlocked { return refuse("not-locked") }
+        if console == .unlocked || console == .revealing { return refuse("not-locked") }
         if nowMs < failedUntil { return refuse("unlock-failing") }
         let lease = Lease(id: nextID, connection: connection, turns: [grant.turn], activity: nowMs, started: nowMs)
         nextID += 1
@@ -125,7 +147,7 @@ public final class LeaseMachine {
             return [.audit("unlocked id=\(lease.id) ms=\(nowMs - lease.started)"), .reply(lease.connection, "UNLOCKED")]
         case let .unlocking(lease) where nowMs - lease.started >= policy.armMs:
             return end(lease, "unlock-timeout", nowMs)
-        case let .active(lease) where console != .unlocked:
+        case let .active(lease) where console == .locked || console == .asleep:
             return end(lease, "locked-externally", nowMs)
         case let .relocking(lease, reason, since) where console == .locked:
             state = .idle

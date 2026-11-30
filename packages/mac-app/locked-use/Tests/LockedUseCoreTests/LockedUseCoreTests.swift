@@ -230,10 +230,60 @@ private func nonce(_ n: Int) -> String { String(format: "%032x", n) }
         #expect(m.phase == "idle" && !m.covered)
     }
 
+    @Test func reportsUnlockedOnlyOnceTheLockScreenWindowsHaveLeftTheScreen() {
+        let m = machine()
+        _ = m.request(connection: 7, grant: grant(), console: .locked, nowMs: epoch + 200)
+        _ = m.pluginAsked(nowMs: epoch + 210)
+        #expect(m.observed(.revealing, nowMs: epoch + 700).isEmpty)
+        #expect(m.phase == "unlocking")
+        #expect(m.observed(.unlocked, nowMs: epoch + 1_200).contains(.reply(7, "UNLOCKED")))
+        let stuck = machine()
+        _ = stuck.request(connection: 3, grant: grant(), console: .locked, nowMs: epoch + 200)
+        _ = stuck.pluginAsked(nowMs: epoch + 210)
+        relocked(stuck, stuck.observed(.revealing, nowMs: epoch + 5_200), reason: "unlock-timeout", connection: 3, at: epoch + 5_200)
+    }
+
+    @Test func aRevealingLockScreenNeitherEndsAnActiveLeaseNorCountsAsRelocked() {
+        let m = machine()
+        unlocked(m)
+        #expect(m.observed(.revealing, nowMs: epoch + 1_000).isEmpty)
+        #expect(m.phase == "active")
+        _ = m.stop("sigterm", nowMs: epoch + 2_000)
+        #expect(m.observed(.revealing, nowMs: epoch + 2_100).isEmpty)
+        #expect(m.covered)
+    }
+
     @Test func aStaleConnectionCannotEndAnotherLease() {
         let m = machine()
         unlocked(m)
         #expect(m.ended(connection: 99, reason: "client-closed", nowMs: epoch + 500).isEmpty)
         #expect(m.phase == "active")
+    }
+}
+
+@Suite struct ConsoleTests {
+    private let lockScreen: [[String: Any]] = [["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": 2004, "kCGWindowAlpha": 1.0],
+                                               ["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": 2001, "kCGWindowAlpha": 0.4]]
+
+    @Test func theFadingLockScreenIsRevealingNotUnlocked() {
+        #expect(Console(screenLocked: true, displayAsleep: false, windows: lockScreen) == .locked)
+        #expect(Console(screenLocked: false, displayAsleep: false, windows: lockScreen) == .revealing)
+        #expect(Console(screenLocked: false, displayAsleep: true, windows: []) == .asleep)
+        let desktop: [[String: Any]] = [["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": 8, "kCGWindowAlpha": 1.0],
+                                        ["kCGWindowOwnerName": "loginwindow", "kCGWindowLayer": 2004, "kCGWindowAlpha": 0.0],
+                                        ["kCGWindowOwnerName": "Dock", "kCGWindowLayer": 2004, "kCGWindowAlpha": 1.0]]
+        #expect(Console(screenLocked: false, displayAsleep: false, windows: desktop) == .unlocked)
+    }
+}
+
+@Suite struct InvocationTests {
+    @Test func onlyTheLaunchdJobAndTheWatchdogStart() {
+        #expect(Invocation(arguments: ["tron-locked-use"], launchdJob: "com.tron.locked-use") == .broker)
+        #expect(Invocation(arguments: ["tron-locked-use", "watchdog"], launchdJob: nil) == .watchdog)
+        #expect(Invocation(arguments: ["tron-locked-use"], launchdJob: nil) == nil)
+        #expect(Invocation(arguments: ["tron-locked-use"], launchdJob: "com.apple.Terminal") == nil)
+        for extra in [["--help"], ["-h"], ["status"], ["watchdog", "x"], [""]] {
+            #expect(Invocation(arguments: ["tron-locked-use"] + extra, launchdJob: "com.tron.locked-use") == nil, "\(extra)")
+        }
     }
 }
