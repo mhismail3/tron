@@ -298,30 +298,20 @@ package struct ToolExecutionState: Codable, Hashable, Identifiable, Sendable {
         liveActivityRevision = try values.decodeIfPresent(Int.self, forKey: .liveActivityRevision)
         extensionActivityAsOf = try values.decodeIfPresent(String.self, forKey: .extensionActivityAsOf)
         toolSegmentId = try values.decodeIfPresent(String.self, forKey: .toolSegmentId)
-        if let toolSegmentId, toolSegmentId.isEmpty {
-            throw DecodingError.dataCorruptedError(
-                forKey: .toolSegmentId,
-                in: values,
-                debugDescription: "Tool segment identity must be nonempty"
-            )
-        }
         groupId = try values.decodeIfPresent(String.self, forKey: .groupId)
         groupIndex = try values.decodeIfPresent(Int.self, forKey: .groupIndex)
         groupCount = try values.decodeIfPresent(Int.self, forKey: .groupCount)
         groupFinalized = try values.decodeIfPresent(Bool.self, forKey: .groupFinalized)
+    }
+
+    package var admitted: Bool {
+        guard toolSegmentId.map({ !$0.isEmpty }) ?? true, extensionOrigin?.admitted ?? true,
+              extensionActivity?.source.admitted ?? true else { return false }
         let fields = [groupId != nil, groupIndex != nil, groupCount != nil, groupFinalized != nil]
-        if fields.contains(true) {
-            guard fields.allSatisfy({ $0 }), let groupId, !groupId.isEmpty,
-                  let groupIndex, groupIndex >= 0,
-                  let groupCount, groupCount > 0, groupIndex < groupCount,
-                  groupFinalized == true else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .groupId,
-                    in: values,
-                    debugDescription: "Tool execution group metadata must be complete, finalized, and in bounds"
-                )
-            }
-        }
+        guard fields.contains(true) else { return true }
+        guard fields.allSatisfy({ $0 }), let groupId, !groupId.isEmpty, let groupIndex, groupIndex >= 0,
+              let groupCount, groupCount > 0, groupIndex < groupCount else { return false }
+        return groupFinalized == true
     }
 
     package func encode(to encoder: Encoder) throws {
@@ -764,7 +754,12 @@ package enum SessionSnapshotTranscriptAdmissionPolicy {
     static let maximumItemIdentityUTF8Bytes = 512
 
     package static func admit(_ snapshot: SessionSnapshot) -> Bool {
-        guard admitsContextWindowPolicy(snapshot),
+        guard snapshot.forkBoundary?.admitted ?? true,
+              snapshot.toolExecutions.allSatisfy(\.admitted),
+              snapshot.extensionActivities?.allSatisfy(\.source.admitted) ?? true,
+              snapshot.queuedItems.allSatisfy({ $0.semantic?.admitted ?? true }),
+              snapshot.pendingPrompt?.semantic?.admitted ?? true,
+              admitsContextWindowPolicy(snapshot),
               admitsCompactionPolicy(snapshot),
               admitsItems(snapshot.transcript),
               snapshot.streaming.map(admitsItem) ?? true,
@@ -790,7 +785,7 @@ package enum SessionSnapshotTranscriptAdmissionPolicy {
     }
 
     package static func admitsItem(_ item: TranscriptItem) -> Bool {
-        !item.id.isEmpty && item.id.utf8.count <= maximumItemIdentityUTF8Bytes
+        item.admitted && !item.id.isEmpty && item.id.utf8.count <= maximumItemIdentityUTF8Bytes
     }
 
     private static func admitsCompactionPolicy(_ snapshot: SessionSnapshot) -> Bool {

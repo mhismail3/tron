@@ -36,6 +36,9 @@ struct SettingsChangeResult: Decodable, Equatable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         status = try container.decodeIfPresent(String.self, forKey: .status)
         review = try container.decodeIfPresent(ChangeReview.self, forKey: .review)
+        if let review, !review.admitted {
+            throw DecodingError.dataCorruptedError(forKey: .review, in: container, debugDescription: "Invalid change review")
+        }
         changes = try container.decodeIfPresent([Outcome].self, forKey: .changes) ?? []
     }
 
