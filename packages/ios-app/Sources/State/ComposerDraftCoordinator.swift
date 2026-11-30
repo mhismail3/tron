@@ -432,7 +432,7 @@ extension ComposerDraftCoordinator {
         guard admission.snapshot.outgoingText == pending.text,
               admission.snapshot.attachmentIDs.count == pending.attachmentCount,
               admission.snapshot.behavior == pending.behavior?.rawValue,
-              admission.snapshot.resourceInvocations == (pending.resourceInvocations ?? []) else {
+              admission.snapshot.resourceInvocations == (pending.resourceInvocations ?? []).map(ComposerResourceInvocation.init) else {
             return false
         }
         let photoCount = admission.submittedAttachments.reduce(into: 0) { count, attachment in
@@ -573,7 +573,7 @@ extension ComposerDraftCoordinator {
             return message.behavior.rawValue == behavior
                 && message.text == admission.snapshot.outgoingText
                 && message.attachmentCount == admission.submittedAttachments.count
-                && (message.resourceInvocations ?? []) == admission.snapshot.resourceInvocations
+                && (message.resourceInvocations ?? []).map(ComposerResourceInvocation.init) == admission.snapshot.resourceInvocations
         }
         admission.provisionalQueuedCandidateID = if admission.operationID == nil,
                                                     queuedCandidates.count == 1 {
@@ -1820,7 +1820,7 @@ extension ComposerDraftCoordinator {
     ) -> Bool {
         guard item.kind == .message, item.role == .user,
               !baselineTranscriptIDs.contains(item.id) else { return false }
-        guard (item.semantic?.resourceInvocations ?? []) == snapshot.resourceInvocations else { return false }
+        guard (item.semantic?.resourceInvocations ?? []).map(ComposerResourceInvocation.init) == snapshot.resourceInvocations else { return false }
         let text = (item.content ?? []).compactMap { part -> String? in
             guard part.type == .text, part.attachment == nil else { return nil }
             return part.text

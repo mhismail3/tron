@@ -74,9 +74,9 @@ final class SessionPresentationStore {
         let timelineGeneration: Int
         let items: [TranscriptItem]
         let coverage: MountedTranscriptCoverage?
-        let start: Int?
+        let start: Int
         let end: Int?
-        let total: Int?
+        let total: Int
     }
     @ObservationIgnored private var visibleTranscriptProjectionCache: VisibleTranscriptProjection?
     #if HOSTED_TEST
@@ -480,8 +480,8 @@ extension SessionPresentationStore {
     }
 
     private func authorityTranscriptEnd(_ snapshot: SessionSnapshot?) -> Int? {
-        guard let snapshot, let start = snapshot.transcriptStart,
-              start >= 0 else { return nil }
+        guard let snapshot, snapshot.transcriptStart >= 0 else { return nil }
+        let start = snapshot.transcriptStart
         let (end, overflow) = start.addingReportingOverflow(snapshot.transcript.count)
         return overflow ? nil : end
     }
@@ -492,9 +492,9 @@ extension SessionPresentationStore {
               window.coverage.runtimeGeneration == authority.runtimeGeneration,
               window.coverage.leafEntryID == authority.leafEntryId,
               window.coverage.structureRevision == structureRevision,
-              let authorityTotal = authority.transcriptTotal,
+              case let authorityTotal = authority.transcriptTotal,
               window.coverage.total == authorityTotal,
-              let tailStart = authority.transcriptStart,
+              case let tailStart = authority.transcriptStart,
               tailStart >= window.coverage.start,
               window.prefixItems.count == tailStart - window.coverage.start,
               window.coverage.end == authorityTranscriptEnd(authority),
@@ -534,9 +534,9 @@ extension SessionPresentationStore {
     }
 
     private func coverage(for authority: SessionSnapshot, prefix: [TranscriptItem], start: Int? = nil) -> MountedTranscriptCoverage? {
-        guard let tailStart = authority.transcriptStart,
-              let tailEnd = authorityTranscriptEnd(authority),
-              let total = authority.transcriptTotal else { return nil }
+        let tailStart = authority.transcriptStart
+        let total = authority.transcriptTotal
+        guard let tailEnd = authorityTranscriptEnd(authority) else { return nil }
         let resolvedStart = start ?? (prefix.isEmpty ? tailStart : tailStart - prefix.count)
         guard resolvedStart >= 0, resolvedStart <= tailStart,
               prefix.count == tailStart - resolvedStart,
@@ -562,7 +562,7 @@ extension SessionPresentationStore {
         guard let window, let oldAuthority,
               window.coverage.start >= 0,
               window.coverage.end >= window.coverage.start,
-              let newStart = authority.transcriptStart,
+              case let newStart = authority.transcriptStart,
               let newEnd = authorityTranscriptEnd(authority),
               newStart >= 0,
               newEnd >= newStart,
@@ -598,12 +598,12 @@ extension SessionPresentationStore {
         into authority: SessionSnapshot
     ) -> MountedTranscriptWindow? {
         guard let window, let oldAuthority,
-              let oldTailStart = oldAuthority.transcriptStart,
+              case let oldTailStart = oldAuthority.transcriptStart,
               let oldTailEnd = authorityTranscriptEnd(oldAuthority),
-              let newTailStart = authority.transcriptStart,
+              case let newTailStart = authority.transcriptStart,
               let newTailEnd = authorityTranscriptEnd(authority),
-              let oldTotal = oldAuthority.transcriptTotal,
-              let newTotal = authority.transcriptTotal,
+              case let oldTotal = oldAuthority.transcriptTotal,
+              case let newTotal = authority.transcriptTotal,
               oldTailStart >= 0,
               newTailStart >= 0,
               oldTailEnd >= oldTailStart,
@@ -721,14 +721,15 @@ extension SessionPresentationStore {
 
             init(from decoder: Decoder) throws {
                 let values = try decoder.container(keyedBy: CodingKeys.self)
-                items = try values.decode([TranscriptItem].self, forKey: .items)
+                items = try values.decode([JSONValue].self, forKey: .items).map { try $0.decodeWire(TranscriptItem.decode) }
                 start = try values.decode(Int.self, forKey: .start)
                 end = try values.decodeIfPresent(Int.self, forKey: .end)
                 total = try values.decode(Int.self, forKey: .total)
                 nextEntryId = try values.decodeIfPresent(String.self, forKey: .nextEntryId)
                 runtimeGeneration = try values.decodeIfPresent(String.self, forKey: .runtimeGeneration)
                 leafEntryId = try values.decodeIfPresent(String.self, forKey: .leafEntryId)
-                forkBoundary = try values.decodeIfPresent(TranscriptForkBoundary.self, forKey: .forkBoundary)
+                forkBoundary = try values.decodeIfPresent(JSONValue.self, forKey: .forkBoundary)
+                    .map { try $0.decodeWire(TranscriptForkBoundary.decode) }
                 leafEntryIdPresent = values.contains(.leafEntryId)
                 guard items.allSatisfy(\.admitted), forkBoundary?.admitted ?? true else {
                     throw DecodingError.dataCorruptedError(forKey: .items, in: values, debugDescription: "Invalid transcript page")
@@ -1218,7 +1219,10 @@ extension SessionPresentationStore {
         let generation = treeLoadGeneration
         struct Params: Codable { let sessionId: String }
         do {
-            let loaded: [SessionTreeNode] = try await client.request("session.tree", Params(sessionId: sessionID))
+            let tree = try await client.requestValue("session.tree", Params(sessionId: sessionID))
+            let loaded = try (tree.arrayValue ?? [tree]).map {
+                try GatewayResponseDecoding.decode($0, method: "session.tree", SessionTreeNode.decode)
+            }
             guard generation == treeLoadGeneration,
                   ownsSubscription(sessionID: sessionID, requestedToken: token) else { return }
             let admitted = try SessionTreePolicy.admit(loaded)
@@ -2158,7 +2162,7 @@ extension SessionPresentationStore {
         var result = snapshot
         var admitted = ExtensionActivityAdmissionPolicy.admitted(snapshot.extensionActivities ?? [])
         let staleLiveProjection = previousLiveRevision.map { previous in
-            snapshot.liveActivityRevision.map { $0 < previous } ?? true
+            snapshot.liveActivityRevision < previous
         } ?? false
         for prior in previous {
             guard let index = admitted.firstIndex(where: { $0.stableID == prior.stableID }) else {
@@ -2183,7 +2187,7 @@ extension SessionPresentationStore {
             admitted,
             preserving: Set(admitted.filter(\.isLive).map(\.stableID))
         )
-        if staleLiveProjection {
+        if staleLiveProjection, let previousLiveRevision, let previousActivityAsOf {
             result.liveActivityRevision = previousLiveRevision
             result.extensionActivityAsOf = previousActivityAsOf
         }
@@ -2320,20 +2324,18 @@ extension SessionPresentationStore {
             if let statusOwners = patch.statusOwners { next.semanticState.statusOwners = statusOwners }
             if let working = patch.working { next.semanticState.working = working }
             if let value = patch.hiddenThinkingLabel {
-                guard value == .null || value.stringValue != nil else { return .resynchronize }
-                next.semanticState.hiddenThinkingLabel = value.stringValue
+                next.semanticState.hiddenThinkingLabel = value.value
             }
             if let widgets = patch.widgets { next.semanticState.widgets = widgets }
             if let value = patch.title {
-                guard value == .null || value.stringValue != nil else { return .resynchronize }
-                next.semanticState.title = value.stringValue
+                next.semanticState.title = value.value
             }
             if let expanded = patch.toolsExpanded { next.semanticState.toolsExpanded = expanded }
             let hasEditorDirective = patch.editorAction != nil || patch.editorDelta != nil || patch.editorOperationId != nil
             if patch.editorRevision != nil || patch.editorText != nil || hasEditorDirective {
                 guard let revision = patch.editorRevision, let text = patch.editorText,
                       revision == next.semanticState.editorRevision + 1 else { return .resynchronize }
-                let action = SessionEditorAction(rawValue: patch.editorAction ?? "set")
+                let action = SessionEditorAction(rawValue: patch.editorAction?.rawValue ?? "set")
                 guard let action else { return .resynchronize }
                 let delta: String
                 switch action {
@@ -2378,12 +2380,7 @@ extension SessionPresentationStore {
             next.surfaces.removeAll { identities.contains($0.id) }
             next.projection?.omittedSurfaces?.removeAll { identities.contains($0.id) }
         }
-        if mutation.inputLeasePresent {
-            guard let lease = mutation.inputLease else { return .resynchronize }
-            if lease == .null { next.inputLease = nil }
-            else if let decoded = try? lease.decode(ExtensionInputLease.self) { next.inputLease = decoded }
-            else { return .resynchronize }
-        }
+        if let lease = mutation.inputLease { next.inputLease = lease.value }
         if let capabilities = mutation.capabilities { next.capabilities = capabilities }
         if let diagnostics = mutation.diagnostics { next.diagnostics = diagnostics }
         next.revision = mutation.revision
@@ -2448,7 +2445,7 @@ extension SessionPresentationStore {
         case "session.configuration":
             guard let envelope = admitEnvelope(event, snapshot: snapshot),
                   case .configuration(let blocker)? = event.preparedSessionEvent?.data else { return resyncIfNeeded(event, snapshot: snapshot) }
-            snapshot.configurationBlocker = blocker
+            snapshot.configurationBlocker = blocker.map(Nullable.nonNull) ?? .null
             advance(&snapshot, envelope)
         case "session.progress":
             guard let envelope = admitEnvelope(event, snapshot: snapshot),
@@ -2462,8 +2459,8 @@ extension SessionPresentationStore {
             guard let envelope = admitEnvelope(event, snapshot: snapshot),
                   case .compaction(let item)? = event.preparedSessionEvent?.data,
                   item.kind == .compaction,
-                  let start = snapshot.transcriptStart,
-                  let total = snapshot.transcriptTotal,
+                  case let start = snapshot.transcriptStart,
+                  case let total = snapshot.transcriptTotal,
                   start >= 0, total >= start,
                   total - start == snapshot.transcript.count,
                   case let (nextTotal, totalOverflow) = total.addingReportingOverflow(1),
@@ -2499,14 +2496,13 @@ extension SessionPresentationStore {
             guard let envelope = admitEnvelope(event, snapshot: snapshot),
                   case .toolProgress(let tool)? = event.preparedSessionEvent?.data else { return resyncIfNeeded(event, snapshot: snapshot) }
             if let incomingRevision = tool.liveActivityRevision {
-                if let currentRevision = snapshot.liveActivityRevision,
-                   incomingRevision < currentRevision {
+                if incomingRevision < snapshot.liveActivityRevision {
                     advance(&snapshot, envelope)
                     return nil
                 }
-                if snapshot.liveActivityRevision == nil || incomingRevision > snapshot.liveActivityRevision! {
+                if incomingRevision > snapshot.liveActivityRevision, let asOf = tool.extensionActivityAsOf {
                     snapshot.liveActivityRevision = incomingRevision
-                    snapshot.extensionActivityAsOf = tool.extensionActivityAsOf
+                    snapshot.extensionActivityAsOf = asOf
                 }
             }
             var installedTool = tool
@@ -2540,8 +2536,7 @@ extension SessionPresentationStore {
                   case .extensionActivity(let delta)? = event.preparedSessionEvent?.data else {
                 return resyncIfNeeded(event, snapshot: snapshot)
             }
-            if let currentRevision = snapshot.liveActivityRevision,
-               delta.liveActivityRevision < currentRevision {
+            if delta.liveActivityRevision < snapshot.liveActivityRevision {
                 advance(&snapshot, envelope)
                 return nil
             }

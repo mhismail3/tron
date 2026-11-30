@@ -37,19 +37,19 @@ enum ToolExecutionStatePolicy {
             isError: candidate.isError,
             startedAt: current.startedAt,
             updatedAt: candidate.updatedAt,
-            lastProgressAt: candidate.lastProgressAt ?? current.lastProgressAt,
+            lastProgressAt: candidate.lastProgressAt,
             completedAt: candidate.completedAt ?? current.completedAt,
             durationMs: durationMs,
             progressSequence: candidate.progressSequence,
             extensionOrigin: candidate.extensionOrigin ?? current.extensionOrigin,
-            extensionActivity: candidate.extensionActivity ?? (candidate.status == .running ? current.extensionActivity : nil),
-            liveActivityRevision: candidate.liveActivityRevision ?? current.liveActivityRevision,
-            extensionActivityAsOf: candidate.extensionActivityAsOf ?? current.extensionActivityAsOf,
             toolSegmentId: candidate.toolSegmentId ?? current.toolSegmentId,
             groupId: candidate.groupId ?? current.groupId,
             groupIndex: candidate.groupIndex ?? current.groupIndex,
             groupCount: candidate.groupCount ?? current.groupCount,
-            groupFinalized: candidate.groupFinalized ?? current.groupFinalized
+            groupFinalized: candidate.groupFinalized ?? current.groupFinalized,
+            extensionActivity: candidate.extensionActivity ?? (candidate.status == .running ? current.extensionActivity : nil),
+            liveActivityRevision: candidate.liveActivityRevision ?? current.liveActivityRevision,
+            extensionActivityAsOf: candidate.extensionActivityAsOf ?? current.extensionActivityAsOf
         )
     }
 
@@ -57,10 +57,8 @@ enum ToolExecutionStatePolicy {
         _ current: ToolExecutionState,
         with candidate: ToolExecutionState
     ) -> Bool {
-        if let currentSequence = current.progressSequence,
-           let candidateSequence = candidate.progressSequence,
-           currentSequence != candidateSequence {
-            return candidateSequence > currentSequence
+        if current.progressSequence != candidate.progressSequence {
+            return candidate.progressSequence > current.progressSequence
         }
         if current.updatedAt != candidate.updatedAt { return candidate.updatedAt > current.updatedAt }
         return statusRank(candidate.status) >= statusRank(current.status)
@@ -73,11 +71,7 @@ enum ToolExecutionStatePolicy {
            leftIndex != rightIndex {
             return leftIndex < rightIndex
         }
-        if let leftOrder = left.order, let rightOrder = right.order, leftOrder != rightOrder {
-            return leftOrder < rightOrder
-        }
-        if left.order != nil, right.order == nil { return true }
-        if left.order == nil, right.order != nil { return false }
+        if left.order != right.order { return left.order < right.order }
         return left.toolCallId < right.toolCallId
     }
 
@@ -109,7 +103,7 @@ enum ToolExecutionStatePolicy {
         return value
     }
 
-    private static func statusRank(_ status: ToolExecutionState.Status) -> Int {
+    private static func statusRank(_ status: ToolExecutionStateStatus) -> Int {
         switch status {
         case .running: 0
         case .completed, .failed: 1
