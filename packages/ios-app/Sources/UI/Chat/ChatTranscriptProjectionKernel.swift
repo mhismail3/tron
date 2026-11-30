@@ -1693,7 +1693,7 @@ enum ChatTranscriptProjectionKernel {
                 return ChatToolPresentation(
                     id: part.toolCallId ?? part.id, title: part.label ?? part.name ?? "Tool",
                     toolName: part.name, subtitle: "Invocation",
-                    request: part.arguments, response: nil, content: "", fallbackContent: part.arguments,
+                    request: part.arguments.map(JSONValue.init), response: nil, content: "", fallbackContent: part.arguments.map(JSONValue.init),
                     error: false, startedAt: item.timestamp, completedAt: nil, durationMs: nil,
                     lastProgressAt: item.timestamp, progressSequence: nil, extensionOrigin: nil,
                     toolSegmentId: part.toolSegmentId,
