@@ -532,7 +532,6 @@ export function protocolOutputs() {
   const types = parseWire(src), source = `${PROTOCOL_SOURCE} (scripts/tron proof wire --protocol)`;
   return { [PROTOCOL_TS]: emitTs(types, source), [PROTOCOL_SWIFT]: emitSwift(reachable(types, swiftRoots(src)), source, swiftCodable(src)) };
 }
-export const protocolTs = () => protocolOutputs()[PROTOCOL_TS];
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [flag, input, outDir] = process.argv.slice(2);
