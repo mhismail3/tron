@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { lstat, open, opendir, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { CatalogLineLimitError, readCatalogLines } from "./catalog-jsonl.js";
-import { GatewayError } from "../errors.js";
 import { SessionManager } from "../kernel/pi/coding-agent.js";
 import type { SessionCreationOrigin } from "../protocol/types.js";
 import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../kernel/receipts/invocation-receipts.js";
@@ -41,7 +40,7 @@ async function visitConcurrently<T>(
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, values.length) }, worker));
   if (failures.length > 0) {
-    throw failures.find((error) => error instanceof GatewayError) ?? failures[0];
+    throw failures[0];
   }
 }
 

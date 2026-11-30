@@ -141,7 +141,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     };
 
     const longRoot = await bounded("long-root", { maximumTraversalBytes: 1_024 });
-    expect(Buffer.byteLength(await realpath(catalog)) * 4, "absolute path bytes alone exceed the budget").toBeGreaterThan(1_024);
+    expect(Buffer.byteLength(await realpath(catalog)) * 5, "the absolute paths of the root, its two folders and two transcripts exceed the budget").toBeGreaterThan(1_024);
     expect(longRoot.reconciled.at(-1)).toMatchObject({ outcome: "reconciled", files: 2 });
     expect((await longRoot.registry.catalog("all")).sessions.map((session) => session.id).sort()).toEqual(ids);
 
@@ -159,8 +159,13 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     expect((await partial.registry.catalog("all")).sessions.map((session) => session.id).sort(), "a partial walk keeps rows it did not reach").toEqual(ids);
     expect(catalogOwner(partial.registry).hasReconciledCut()).toBe(false);
     await expect(partial.registry.sessionIDsForStorageMaintenance()).rejects.toMatchObject({ code: "busy", retryable: true });
-    await expect(partial.registry.requirePersistedUserSession(randomUUID()))
-      .rejects.toMatchObject({ code: "busy", retryable: true, diagnosticReason: "catalog_not_ready" });
+    const unreached = randomUUID();
+    const notReady = { code: "busy", retryable: true, diagnosticReason: "catalog_not_ready" };
+    await expect(partial.registry.requirePersistedUserSession(unreached)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.workspaceForSession(unreached)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.setArchived(unreached, true)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.setAttention(unreached, true)).rejects.toMatchObject(notReady);
+    await expect(partial.registry.sessionPresent(unreached), "Home designation never concludes absence from a partial cut").resolves.toBe(true);
   });
 
   it("ignores JSONL symlinks outside the canonical catalog root", async () => {

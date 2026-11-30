@@ -1095,7 +1095,7 @@ export class RuntimeRegistry implements SessionOperations {
     if (liveOnlySlot && !liveOnlySlot.isDisposed && liveOnlySlot.persistedSessionFile === undefined) {
       return { generation: this.catalogAcquisitionInvalidationGeneration, liveOnlySlot };
     }
-    throw new GatewayError("not_found", "Tron session was not found");
+    throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Tron session was not found");
   }
 
   private lifecycles(): KernelLifecycleObserver[] {
@@ -1431,7 +1431,7 @@ export class RuntimeRegistry implements SessionOperations {
   async workspaceForSession(sessionId: string): Promise<string> {
     const { acquisition, entry } = await this.catalogMembership(sessionId);
     this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
-    if (!entry) throw new GatewayError("not_found", "Tron session was not found");
+    if (!entry) throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Tron session was not found");
     return (await this.options.trust.requireResolved(entry.canonicalCwd)).cwd;
   }
 
@@ -2767,7 +2767,7 @@ export class RuntimeRegistry implements SessionOperations {
       this.requireUnambiguousSessionId(sessionId, acquisition.ambiguousIDs);
       const slot = this.slots.get(sessionId);
       if (!entry && (!slot || slot.persistedSessionFile !== undefined)) {
-        throw new GatewayError("not_found", "Tron session was not found");
+        throw this.unprovenSessionRefusal(sessionId) ?? new GatewayError("not_found", "Tron session was not found");
       }
       if (entry?.structuralSubagent) {
         throw new GatewayError("conflict", "Archive the originating user session instead of mutating its runtime-owned subagent session");
@@ -3471,7 +3471,8 @@ export class RuntimeRegistry implements SessionOperations {
   async sessionPresent(sessionId: string): Promise<boolean> {
     if (this.slots.has(sessionId)) return true;
     try {
-      return (await this.catalogMembership(sessionId)).entry !== undefined;
+      return (await this.catalogMembership(sessionId)).entry !== undefined
+        || this.unprovenSessionRefusal(sessionId) !== undefined;
     } catch {
       return true;
     }
