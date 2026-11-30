@@ -264,7 +264,7 @@ scripts/tron mac replace --status --follow
   named in `journal.log` and the finish step; it never rolls back a verified install.
 - E2E: `python3 scripts/test-tron-mac-replace.py` (fixture app and job, never Stable;
   `--rpc-only` (includes the drain-blocker runner), `--launch-services-only`, `--quit-only`,
-  `--checkout-only`, `--retention-only`, `--snapshot-only`, `--helpers-only` for single boundaries; artifacts under
+  `--checkout-only`, `--retention-only`, `--snapshot-only`, `--helpers-only`, `--locked-use-only` for single boundaries; artifacts under
   `test-results/mac-replace-*.json`).
 
 ## Debug Gateway

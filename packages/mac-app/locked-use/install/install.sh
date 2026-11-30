@@ -18,10 +18,17 @@ status() {
   echo "broker: $(launchctl print "gui/$(stat -f %u /dev/console)/com.tron.locked-use" >/dev/null 2>&1 && echo loaded || echo not-loaded)"
   echo "switch: $([ -e "$home/disabled" ] && echo disabled || echo enabled)"
 }
+same_code() {
+  local info requirement
+  info="$(codesign -dvvv "$1" 2>&1)"
+  requirement="$(codesign -d -r- "$1" 2>/dev/null | sed -n 's/^designated => //p')"
+  codesign --verify --strict "$1" >/dev/null 2>&1 && codesign --verify --strict -R "=cdhash H\"$(sed -n 's/^CDHash=//p' <<<"$info")\" and \
+certificate leaf[subject.OU] = \"$(sed -n 's/^TeamIdentifier=//p' <<<"$info")\" and $requirement" "$2" >/dev/null 2>&1
+}
 check() {
   [ -e "$home/tron-locked-use" ] || [ -d "$bundle" ] || [ -e "$agent" ] || { echo absent; exit 3; }
-  cmp -s "$here/tron-locked-use" "$home/tron-locked-use" && cmp -s "$here/config.plist" "$home/config.plist" \
-    && cmp -s "$here/com.tron.locked-use.plist" "$agent" && diff -rq "$here/TronLockedUse.bundle" "$bundle" >/dev/null \
+  same_code "$here/tron-locked-use" "$home/tron-locked-use" && cmp -s "$here/config.plist" "$home/config.plist" \
+    && cmp -s "$here/com.tron.locked-use.plist" "$agent" && same_code "$here/TronLockedUse.bundle" "$bundle" \
     && [ "$(security authorizationdb read "$right" 2>/dev/null | plutil -extract mechanisms json -o - - 2>/dev/null)" = '["TronLockedUse:allow"]' ] \
     && [[ "$(rule | plutil -extract rule json -o - - 2>/dev/null)" == *'"com.tron.locked-use"'* ]] \
     || { echo stale; exit 1; }

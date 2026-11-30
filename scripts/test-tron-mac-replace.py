@@ -32,6 +32,9 @@ clones a fixture home: what the Tron-home registry backs up and every unknown pa
 Helpers only: --helpers-only (writes test-results/mac-replace-helpers-e2e.json; bundled fixture installers
 behind a recording administrator dialog: one dialog for every stale helper, absent ones untouched, a dismissed
 dialog leaves them pending without failing, and `mac helpers` / `mac verify` report the result).
+LockedUse only: --locked-use-only (writes test-results/mac-replace-locked-use-e2e.json; builds the real helper
+with an Apple Development identity from separate checkout paths and runs its installer `check` against a fixture
+install: unchanged source is current, changed, re-signed, modified or extended code is stale).
 The full command runs every journey.
 """
 import json
@@ -1340,6 +1343,99 @@ def helpers_journey():
         print(f'Mac replacement helpers E2E: {"passed" if passed else "FAILED"}; {report}', flush=True)
 
 
+AUTHORIZATIONDB = """#!/bin/bash
+[ "$1 $2" = 'authorizationdb read' ] || exit 64
+echo '<plist version="1.0"><dict><key>mechanisms</key><array><string>TronLockedUse:allow</string></array>
+<key>rule</key><array><string>com.tron.locked-use</string><string>authenticate-session-owner</string></array></dict></plist>'
+"""
+
+
+def locked_use_journey():
+    """The real LockedUse `build.sh` and installer `check`: a rebuild of unchanged source is current, any other code is stale."""
+    evidence, started, passed = [], time.time(), False
+    report = REPO / 'test-results/mac-replace-locked-use-e2e.json'
+    try:
+        _, identities, _ = capture(['/usr/bin/security', 'find-identity', '-v', '-p', 'codesigning'])
+        identity = re.search(r'^\s+\d+\) ([0-9A-F]{40}) "Apple Development:', identities, re.M)
+        check(identity, 'an Apple Development identity signs the helper as a Release build does', evidence)
+        with tempfile.TemporaryDirectory(prefix='tron-locked-use-e2e-') as directory:
+            root = Path(directory).resolve()
+            env = {'PATH': '/usr/bin:/bin:/usr/sbin:/sbin', 'HOME': os.environ['HOME'],
+                   **({'DEVELOPER_DIR': os.environ['DEVELOPER_DIR']} if 'DEVELOPER_DIR' in os.environ else {})}
+
+            def build(name, edit=None):
+                source = root / name / 'locked-use'
+                shutil.copytree(REPO / 'packages/mac-app/locked-use', source, ignore=shutil.ignore_patterns('.build'))
+                if edit:
+                    edit(source)
+                run([source / 'build.sh', '--identity', identity[1], '--client-label', 'com.tron.server',
+                     '--client-requirement', 'identifier "node-arm64"', '--out', root / name / 'LockedUse.bundle'],
+                    root / f'{name}.log', timeout=900, env=env)
+                return root / name / 'LockedUse.bundle/Contents/Resources'
+
+            system = root / 'system'
+            stubs = root / 'stubs'
+            stubs.mkdir()
+            (stubs / 'security').write_text(AUTHORIZATIONDB)
+            (stubs / 'security').chmod(0o755)
+            broker = system / 'Tron/LockedUse/tron-locked-use'
+            plugin = system / 'SecurityAgentPlugins/TronLockedUse.bundle'
+
+            def install(resources):
+                shutil.rmtree(system, ignore_errors=True)
+                for source, target in ((resources / 'tron-locked-use', broker), (resources / 'config.plist', broker.with_name('config.plist')),
+                                       (resources / 'TronLockedUse.bundle', plugin),
+                                       (resources / 'com.tron.locked-use.plist', system / 'LaunchAgents/com.tron.locked-use.plist')):
+                    run(['/usr/bin/ditto', source, target])
+
+            def state(resources):
+                text = (resources / 'install.sh').read_text()
+                for line, fixture in (('tron="/Library/Application Support/Tron"', 'tron=' + shlex_quote(str(system / 'Tron'))),
+                                      ('plugins=/Library/Security/SecurityAgentPlugins', 'plugins=' + shlex_quote(str(system / 'SecurityAgentPlugins'))),
+                                      ('agent=/Library/LaunchAgents/', 'agent=' + shlex_quote(str(system / 'LaunchAgents')) + '/')):
+                    assert text.count(line) == 1, f'install.sh no longer sets {line}'
+                    text = text.replace(line, fixture)
+                installer = resources / 'fixture-install.sh'
+                installer.write_text(text)
+                installer.chmod(0o755)
+                env = {'PATH': f'{stubs}:/usr/bin:/bin:/usr/sbin:/sbin'}
+                return subprocess.run([installer, 'check'], capture_output=True, text=True, env=env).stdout.strip()
+
+            installed = build('installed')
+            install(installed)
+            check(state(installed) == 'current', 'the installed build is current against itself', evidence)
+            rebuilt = build('rebuilt-from-a-longer-checkout-path')
+            check(state(rebuilt) == 'current', 'an unchanged helper rebuilt from another checkout path is current: no dialog', evidence)
+
+            def edit(source):
+                main = source / 'Sources/tron-locked-use/main.swift'
+                text = main.read_text()
+                assert text.count('launchd job;') == 1
+                main.write_text(text.replace('launchd job;', 'launchd job only;'))
+
+            check(state(build('changed', edit)) == 'stale', 'a genuinely changed helper is stale: one dialog installs it', evidence)
+            run(['/usr/bin/codesign', '-f', '-s', '-', '-o', 'runtime', '-i', 'com.tron.locked-use.broker', broker])
+            check(state(rebuilt) == 'stale', 'the same broker code signed by anyone else is stale', evidence)
+            install(installed)
+            data = bytearray(broker.read_bytes())
+            data[len(data) // 2] ^= 1
+            broker.write_bytes(bytes(data))
+            check(state(rebuilt) == 'stale', 'an installed broker modified after signing is stale', evidence)
+            install(installed)
+            (plugin / 'Contents/Resources').mkdir()
+            (plugin / 'Contents/Resources/extra').write_text('')
+            check(state(rebuilt) == 'stale', 'a file added to the installed plug-in is stale', evidence)
+        passed = True
+        return 0
+    except BaseException as error:  # noqa: BLE001 - report then fail
+        evidence.append({'error': repr(error)})
+        return 1
+    finally:
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(json.dumps({'passed': passed, 'seconds': round(time.time() - started, 2), 'evidence': evidence}, indent=2) + '\n')
+        print(f'Mac replacement LockedUse E2E: {"passed" if passed else "FAILED"}; {report}', flush=True)
+
+
 def shlex_quote(text):
     return "'" + text.replace("'", "'\\''") + "'"
 
@@ -1368,9 +1464,13 @@ if __name__ == '__main__':
         sys.exit(launch_services_journey())
     if '--snapshot-only' in sys.argv:
         sys.exit(snapshot_journey())
+    if '--locked-use-only' in sys.argv:
+        sys.exit(locked_use_journey())
     helpers_result = helpers_journey()
     if helpers_result or '--helpers-only' in sys.argv:
         sys.exit(helpers_result)
+    if locked_use_journey():
+        sys.exit(1)
     retire_result = retire_journey()
     if retire_result or '--retire-only' in sys.argv:
         sys.exit(retire_result)

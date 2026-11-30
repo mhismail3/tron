@@ -57,7 +57,9 @@ that heavier lane is distinct from the offline preparation lock.
 
 `--helpers-only` runs bundled fixture installers behind a recording administrator dialog: one
 dialog for every stale helper, absent ones untouched, a dismissed dialog pending, and the
-`mac verify` helper check.
+`mac verify` helper check. `--locked-use-only` builds the real Locked use helper twice from
+different checkout paths with an Apple Development identity and runs its `check` against a fixture
+install: an unchanged rebuild is current; changed, re-signed, modified or extended code is stale.
 
 `python3 scripts/test-verify-mac-install.py` uses fixture artifacts and real TLS
 listeners. No test here qualifies a real reinstall; that proof belongs to the
