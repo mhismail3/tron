@@ -10,6 +10,48 @@ extension ExtensionRunLifecycle {
     package var isTerminal: Bool { state.isTerminal }
 }
 
+extension ExtensionRunStatus {
+    var displayName: String {
+        switch self {
+        case .running: "Running"
+        case .completed: "Completed"
+        case .failed: "Failed"
+        }
+    }
+}
+
+extension ExtensionRunChild: Identifiable {
+    var displayStateName: String { lifecycle?.displayName ?? status.displayName }
+}
+
+extension ExtensionRunActivity: Identifiable {
+    package var stableID: String { activityId ?? id }
+    package var isLive: Bool { lifecycle?.state.isCurrent ?? (status == .running) }
+    var displayStateName: String { lifecycle?.state.displayName ?? status.displayName }
+}
+
+extension ExtensionToolOrigin {
+    var admitted: Bool {
+        !source.isEmpty && source.utf8.count <= 8_192
+            && !source.unicodeScalars.contains(where: { $0.value < 0x20 || $0.value == 0x7f })
+            && owner.map({ !$0.source.isEmpty && $0.source.utf8.count <= 8_192 }) ?? true
+    }
+}
+
+extension ToolExecutionState: Identifiable {
+    package var id: String { toolCallId }
+
+    package var admitted: Bool {
+        guard toolSegmentId.map({ !$0.isEmpty }) ?? true, extensionOrigin?.admitted ?? true,
+              extensionActivity?.source.admitted ?? true else { return false }
+        let fields = [groupId != nil, groupIndex != nil, groupCount != nil, groupFinalized != nil]
+        guard fields.contains(true) else { return true }
+        guard fields.allSatisfy({ $0 }), let groupId, !groupId.isEmpty, let groupIndex, groupIndex >= 0,
+              let groupCount, groupCount > 0, groupIndex < groupCount else { return false }
+        return groupFinalized == true
+    }
+}
+
 package enum ExtensionActivityAdmissionPolicy {
     static let maximumActivities = 32
     static let maximumChildren = 32
@@ -81,10 +123,7 @@ package enum ExtensionActivityAdmissionPolicy {
     }
 
     package static func admitsSnapshotFacts(_ snapshot: SessionSnapshot) -> Bool {
-        if let revision = snapshot.liveActivityRevision, revision < 0 { return false }
-        if let asOf = snapshot.extensionActivityAsOf,
-           !validTimestamp(asOf) { return false }
-        guard (snapshot.liveActivityRevision == nil) == (snapshot.extensionActivityAsOf == nil) else { return false }
+        guard snapshot.liveActivityRevision >= 0, validTimestamp(snapshot.extensionActivityAsOf) else { return false }
         if let activities = snapshot.extensionActivities,
            admitted(activities).count != activities.filter(admits).count {
             return false
