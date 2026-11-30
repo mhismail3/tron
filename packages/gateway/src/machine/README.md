@@ -11,7 +11,7 @@ resolution, worktrees, uploads, and the native capture and
 `filesystem-service.ts`, `workspace-inspection-service.ts` (workspace projection),
 `git-worktree-service.ts`, `upload-store.ts`,
 `native-capture-client.ts`, `native-capture-transport.ts`,
-`cua-client.ts`, path containment and workspace bounds. Whether a resolved path is within a
+`cua-client.ts`, the Chrome bridge (`chrome-*.ts`), path containment and workspace bounds. Whether a resolved path is within a
 root (`containedWithin`) is decided by the proven block `security/path-shape`
 ([packages/core](../../../core/README.md)) over path-component tokens; callers resolve and realpath.
 
@@ -116,6 +116,32 @@ The iPhone pins the private host identity at enrollment
   `PreventUserIdleDisplaySleep` assertion ("Tron active computer turn"), created only
   when the display is awake; `agent_end`, Stop, refusal and shutdown kill it, and the OS
   drops it if the Gateway dies. It never wakes, unlocks or changes power settings.
+- **`chrome`** (deferred, registered beside `computer`) uses the user's own everyday Chrome,
+  signed in as them, without remote debugging. `chrome-extension.ts` renders a Manifest V3
+  extension (fixed `key`, so id `bgoloklnklafbmglpamkemgljkblkgdn`; permissions
+  `nativeMessaging tabs tabGroups scripting alarms`, `<all_urls>`). It acts only on tabs in its
+  own purple "Tron" tab group: open, read, snapshot (refs `e0…`), wait, screenshot
+  (`captureVisibleTab`), close. Clicks and typing are never synthetic DOM events: the extension
+  reports the target's on-screen point and Cua sends real Mac mouse/key input to the exact
+  Chrome window whose frame matches (`chrome-operator.ts`); a one-shot `pointerdown` listener
+  confirms the page saw a trusted event on the target. Typing is paced (40 ms/key), refuses
+  password fields and needs the field focused in the key window. A click on a form submit
+  or a control labelled post/send/buy/sign in/delete/etc., and Return in a non-search form
+  field or rich editor, needs the user's tap on a native change card first; with no card or
+  a decline nothing is sent. Page text is returned with an untrusted-content prefix.
+- **Chrome bridge** (`chrome-bridge.ts`): at start the Gateway rewrites
+  `<tronHome>/state/chrome-bridge` (0700: `extension/`, `host.mjs`, `host`) and listens on its
+  0600 Unix socket `s`. Chrome launches `host` for the native host manifest
+  `com.tron.chrome_bridge` (`allowed_origins` is the extension only); the host relays Chrome's
+  length-prefixed frames over the socket after a handshake carrying the origin Chrome passed it,
+  and the bridge refuses any other origin. The socket's user-only permissions are the
+  authentication boundary; no TCP port exists. One peer at a time; a disconnect fails pending
+  requests as effect unknown; each request has a 30 s deadline.
+  `scripts/tron chrome-bridge install-host --home <tron-home> [--chrome-dir <dir>]` writes the
+  host manifest into a Chrome user-data directory's `NativeMessagingHosts` (Chrome reads it from
+  a custom `--user-data-dir` too); the user loads `extension/` once with chrome://extensions,
+  Developer mode, Load unpacked. Chrome 137+ ignores `--load-extension`, and an extension
+  added through CDP `Extensions.loadUnpacked` does not survive a plain relaunch.
 - A native executor keeps its tool promise through native cleanup
   ([native-tool settlement](../../docs/native-tool-settlement.md)).
 

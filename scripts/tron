@@ -173,6 +173,9 @@ Commands:
   terminal-ssh status|start|stop|recover --home <tron-home>
                                     Own private user SSH service; no root, PF, or
                                     stock Remote Login changes. Status is read-only.
+  chrome-bridge install-host --home <tron-home> [--chrome-dir <dir>]
+                                    Register the Tron Chrome bridge native host with a
+                                    Chrome user-data directory (default: your Chrome)
 
 There is no deploy command. Production deployment is manual-only.
 EOF
@@ -229,6 +232,13 @@ case "$cmd" in
       echo "Prepare the CLI first: scripts/tron build gateway" >&2; exit 66;
     }
     exec node "$GATEWAY/dist/security/mac-terminal-cli.js" "$@"
+    ;;
+  chrome-bridge)
+    use_pinned_node
+    [[ -f "$GATEWAY/dist/machine/chrome-bridge-cli.js" ]] || {
+      echo "Prepare the CLI first: scripts/tron build gateway" >&2; exit 66;
+    }
+    exec node "$GATEWAY/dist/machine/chrome-bridge-cli.js" "$@"
     ;;
   migrate)
     case "${1:-}" in
