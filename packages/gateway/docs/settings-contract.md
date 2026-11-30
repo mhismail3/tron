@@ -255,8 +255,16 @@ need an exact native spend tap, lowers apply live.
 | `background` | Home memory (Home recipe > Global), Knowledge (Global) | as stated | The subagent queue |
 
 `ModelQueueOwner` (`src/providers/model-queue.ts`) skips unregistered, virtual or
-uncredentialed models, models with a usage-limit error in the last 15 minutes or ≥ 95% usage,
-and moves on after a usage-limit error; captured queues are read-only. Global and Home expose
+uncredentialed models; a model whose usage-limit or 429 error names when it ends (`resets_at`,
+Retry-After, "try again in …") until that time, else 15 minutes for a quota error and 60 s
+for a rate limit, and not at all when that time has passed; and a model whose usage window is full until
+the window's `resetsAt`, or ≥ 95% used when it names no future reset (a snapshot past its reset
+is re-read within the 60 s usage cache). Subagent children read a published projection: `state/model-queue.json`, republished
+at each subagent launch and each recorded limit, or for a task's children
+`state/model-queue-sessions/<sha256(sessionId)>.json`, republished at each subagent launch from
+that session. An entry with `until` expires then; one without (no reset named, unregistered,
+uncredentialed) holds until the next republish. It moves on after a
+usage-limit error; captured queues are read-only. Global and Home expose
 all three ordered queue editors, including an empty inherited queue. Add uses the physical-model
 catalog and account availability; Save uses the canonical typed change path, while Reset/Revert
 removes only the owned override. Empty lists retain the role-specific meanings above. Worker thinking is
