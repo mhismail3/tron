@@ -224,7 +224,8 @@ struct NativeTerminal: UIViewRepresentable {
         guard view.palette != palette else { return }
         view.palette = palette
         view.installColors(palette.ansi.map(\.terminalColor))
-        view.selectedTextBackgroundColor = palette.accent.uiColor.withAlphaComponent(0.3)
+        view.selectedTextBackgroundColor = palette.accent.uiColor
+        view.selectedTextForegroundColor = palette.caretText.uiColor
         view.caretColor = palette.accent.uiColor
         view.caretTextColor = palette.caretText.uiColor
     }

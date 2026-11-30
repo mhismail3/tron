@@ -10,7 +10,7 @@ final class TerminalPaletteTests: ShuffledTestCase {
                 XCTAssertEqual(palette.ansi.count, 16)
                 XCTAssertGreaterThanOrEqual(TerminalPalette.contrast(palette.ansi[3], palette.ansi[0]), 4.5, "\(theme) dark=\(dark) mode-style")
                 XCTAssertGreaterThanOrEqual(TerminalPalette.contrast(palette.ansi[2], palette.ansi[0]), 4.5, "\(theme) dark=\(dark) status")
-                XCTAssertGreaterThanOrEqual(TerminalPalette.contrast(palette.caretText, palette.accent), 4.5, "\(theme) dark=\(dark) caret")
+                XCTAssertGreaterThanOrEqual(TerminalPalette.contrast(palette.caretText, palette.accent), 4.5, "\(theme) dark=\(dark) caret and selection")
             }
         }
     }

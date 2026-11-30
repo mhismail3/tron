@@ -43,7 +43,7 @@ struct TerminalPalette: Equatable {
 
         var uiColor: UIColor { UIColor(red: red, green: green, blue: blue, alpha: 1) }
         var terminalColor: SwiftTerm.Color {
-            func channel(_ value: Double) -> UInt16 { UInt16((min(max(value, 0), 1) * 65535).rounded()) }
+            func channel(_ value: Double) -> UInt16 { UInt16((value * 65535).rounded()) }
             return SwiftTerm.Color(red: channel(red), green: channel(green), blue: channel(blue))
         }
     }
