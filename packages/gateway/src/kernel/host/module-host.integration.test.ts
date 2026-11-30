@@ -1,7 +1,24 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, afterEach } from "vitest";
 import { ORDINARY_SESSION_PROFILE } from "./session-profile.js";
 import { ModuleHost, type KernelHooks, type ModuleDescriptor, type ModuleInstance } from "./module-host.js";
-
+import { mkdtemp, rm, realpath } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createNotifyModule } from "../../notifications/notify-module.js";
+import { NotificationGrantStore } from "../../notifications/grant-store.js";
+import { NotificationService } from "../../notifications/notification-service.js";
+import { PushRelayClient } from "../../notifications/relay-client.js";
+import { waitFor } from "../../../test-support/wait-for.js";
+import { DEFAULT_MAX_UPLOAD_BYTES } from "../../config.js";
+import { TrustService } from "../resources/trust-service.js";
+import { TEST_SETTINGS_SCHEMA } from "../../../test-support/settings-schema.js";
+import { DisplayOwner } from "../../display/display-modules.js";
+import { DisplayArtifactStore } from "../../display/display-artifact-store.js";
+import { RuntimeRegistry } from "../session/runtime-registry.js";
+import { workspaceModule } from "../../workspace/workspace-module.js";
+import { OpenAIModelEligibility } from "../../providers/openai-model-eligibility.js";
+import { createProviderModelRuntime } from "../../providers/provider-runtime.js";
+import { gatewayModules } from "../../main/modules.js";
 const log = { log: () => {} };
 
 function descriptor<C = void>(name: string, start: ModuleDescriptor<C>["start"], dependsOn?: ModuleDescriptor<unknown>[]): ModuleDescriptor<C> {
@@ -91,5 +108,91 @@ describe("kernel/host module host", () => {
     instances[0]!.hooks = { sessionRetired: () => "first, replaced", modelUsed: () => "late" } as Partial<KernelHooks>;
     expect(retired()).toEqual(["first, replaced", "second"]);
     expect((host.policy("modelUsed") as () => string)()).toBe("late");
+  });
+});
+
+describe("notification-hooks", () => {
+  it("K3 notification hooks resolve optional owners per call and admit real terminal/interaction receipts and relay envelopes", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-notification-hooks-"));
+    const envelopes: Array<Record<string, unknown>> = [];
+    const relayOrigin = "https://relay.lock.invalid";
+    const relay = new PushRelayClient(relayOrigin, async (_url, init) => {
+      envelopes.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+      return new Response(JSON.stringify({ status: "accepted_by_apns" }), { status: 200 }) as never;
+    });
+    const store = new NotificationGrantStore(home);
+    const notifications = new NotificationService(store, relay, async () => ({ inputNeeded: true, finished: true, waiting: true }));
+    let available: NotificationService | undefined;
+    let host: ModuleHost | undefined;
+    try {
+      await notifications.initialize();
+      await notifications.upsertGrant({
+        deviceId: "device-hooks", installationId: "installation-hooks", grantId: "grant-hooks-0001",
+        secret: Buffer.alloc(32, 7).toString("base64url"), previewsEnabled: false, relayOrigin,
+      });
+      host = await ModuleHost.start([createNotifyModule(() => ({ notifications: available, machineId: "machine-hooks" }))], {
+        tronHome: home, log: { log: () => {} },
+      }, []);
+      expect(host.policy("runTerminal")!()).toBeUndefined();
+      expect(host.policy("interactionRequired")!()).toBeUndefined();
+      available = notifications;
+      await host.policy("runTerminal")!()!({
+        sessionId: "session-hooks", sourceId: "terminal-hooks", outcome: "completed", sessionTitle: "Hook session",
+        observed: false, pendingBackgroundWork: 0, waitingEpisode: false,
+      });
+      await host.policy("interactionRequired")!()!({ sessionId: "session-hooks", interactionId: "ask-hooks", observed: false });
+      await waitFor(async () => (await store.snapshot()).pending.length === 0, "both notification hooks to settle at the relay");
+      const page = await notifications.inbox();
+      expect(page.notifications).toEqual(expect.arrayContaining([
+        expect.objectContaining({ kind: "agent_finished", message: "The agent finished responding." }),
+        expect.objectContaining({ kind: "ask", message: "Tron needs your input. Open Tron to respond." }),
+      ]));
+      expect(envelopes).toEqual(expect.arrayContaining([
+        expect.objectContaining({ notificationKind: "agent_finished", sessionId: "session-hooks", machineId: "machine-hooks" }),
+        expect.objectContaining({ notificationKind: "ask", sessionId: "session-hooks", machineId: "machine-hooks" }),
+      ]));
+      available = undefined;
+      expect(host.policy("runTerminal")!()).toBeUndefined();
+      expect(host.policy("interactionRequired")!()).toBeUndefined();
+    } finally {
+      try { await host?.stop(); } finally {
+        notifications.dispose();
+        await rm(home, { recursive: true, force: true });
+      }
+    }
+  });
+});
+
+describe("module-composition", () => {
+  const log = { log: () => {} };
+  const roots: string[] = [];
+  afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
+
+  describe("kernel/host production composition", () => {
+    it("composes the production modules into a registry with one workspace authority", async () => {
+      const root = await realpath(await mkdtemp(join(tmpdir(), "tron-module-host-")));
+      roots.push(root);
+      const tronHome = join(root, "tron");
+      const trust = new TrustService(join(root, "agent"));
+      const openAIModelEligibility = new OpenAIModelEligibility();
+      const display = new DisplayOwner(new DisplayArtifactStore(tronHome), undefined, () => registry);
+      const composition = gatewayModules(() => ({ registry, display, openAIModelEligibility, maxUploadBytes: DEFAULT_MAX_UPLOAD_BYTES, home: { tronHome, agentDir: join(root, "agent"), trust, knowledge: () => undefined, settings: () => undefined } }));
+      const modules = await ModuleHost.start(composition.modules, { tronHome, log }, composition.runtimeOrder);
+      const registry = new RuntimeRegistry({
+        settingsSchema: TEST_SETTINGS_SCHEMA,
+        modules, agentDir: join(root, "agent"), tronHome, idleRuntimeMs: 60_000, trust,
+        beforeSessionRekey: (previousId, nextId, runtime) => display.grantReferences(previousId, nextId, runtime),
+        createModelRuntime: () => createProviderModelRuntime(join(root, "agent")),
+        broadcast: () => {}, sessionSummaryChanged: () => {}, sessionListChanged: () => {},
+      });
+      try {
+        const workspace = modules.policy("resourceRoot")!();
+        expect(workspace).toBe(modules.contract(workspaceModule));
+        expect((await workspace.describe()).root).toBe(join(tronHome, "workspace"));
+      } finally {
+        await registry.dispose();
+        await modules.stop();
+      }
+    });
   });
 });

@@ -23,7 +23,7 @@ reconnect never replays a prompt blindly. Wire bounds, receipts and the outbound
   Pong-only clients are idle, never silent (`server-heartbeat.integration.test.ts`).
 - **Phone liveness (C-4):** pings on one shared 10 s grid; any fully delivered inbound frame
   after a ping answers it, and the Gateway writes pongs ahead of its queued frames
-  (`server-pong-backlog.integration.test.ts`). A probe retires the epoch (`pong_timeout`) only
+  (`server-heartbeat.integration.test.ts`). A probe retires the epoch (`pong_timeout`) only
   when nothing arrived within its 8 s deadline, so a dead link is detected within 18 s. Excused
   probes leave a debug `liveness outcome=excused` record.
 - **Projection:** 1 MiB frames and 32,768 JSON nodes; overflow is a correlated
@@ -165,7 +165,7 @@ on a shared network the phone races it against the Tailscale endpoint (E-3c, E-3
 
 ## Regression expectations and remaining limits
 
-`server-capacity`, `server-compression`, `server-heartbeat`, `server-pong-backlog`, the
+`server-capacity`, `server-compression`, `server-heartbeat`, the
 synchronization and revocation integration suites, and the iOS recovery and dashboard owner
 tests protect these boundaries; the shared JSON-limit fixture is checked against producer and
 native constants. Subagent transcript leases keep their reservation until their physical read
