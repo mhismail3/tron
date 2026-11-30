@@ -9,7 +9,6 @@ per tool and per surface. Every change to computer or browser use cites a scorec
 scripts/tron computer-bench                       # all tools, 3 reps, scorecard on stdout
 scripts/tron computer-bench --tools cua --reps 1 --only native-click,replace
 scripts/tron computer-bench --foreground --json .scratch/run.json --markdown tools/computer-bench/SCORECARD.md
-scripts/tron-node exec -- node --test tools/computer-bench/bench.test.mjs
 ```
 
 [`SCORECARD.md`](SCORECARD.md) is generated output from the headless `agent-browser`

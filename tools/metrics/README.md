@@ -124,9 +124,3 @@ signals and diagnostics of [docs/HEALTH.md](../../docs/HEALTH.md) diffed against
 commit, and backtests diagnostics with `--backtest <t0>`. The Git part is deterministic; the
 optional `--github`, `--evidence`, `--deploy-log` and `--home-sessions` inputs are local reads,
 labelled in the output. It never writes outside `--csv <dir>` and never gates.
-
-## Verify
-
-`scripts/tron test tooling tools/metrics/tests/test-metrics.py` runs the CLI against
-disposable Git repositories and keeps the last fixture comparison under
-`test-results/metrics-cli/`.
