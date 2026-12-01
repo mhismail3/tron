@@ -244,9 +244,9 @@ struct LipLabView: View {
                         TextField("Mac lab server", text: Binding(get: { model.server }, set: { model.server = $0 }))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
-                            .font(TronTypography.mono(12))
+                            .font(TronFont.mono(12))
                             .onSubmit { model.applyPath() }
-                        Text(model.status).font(TronTypography.mono(11)).foregroundStyle(Color.tronTextSecondary)
+                        Text(model.status).font(TronFont.mono(11)).foregroundStyle(Color.tronTextSecondary)
                         if let progress = model.progress { ProgressView(value: progress) }
                     }
                     .padding(14)
@@ -280,10 +280,10 @@ struct LipLabView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(model.live.face ? "Face found" : "No face", systemImage: model.live.face ? "face.smiling" : "eye.slash")
                             .foregroundStyle(model.live.face ? Color.green : Color.orange)
-                        Text("\(model.live.frames) frames").font(TronTypography.mono(11))
-                        Text(String(format: "Vision %.1f ms/frame", model.live.visionMillis)).font(TronTypography.mono(11))
+                        Text("\(model.live.frames) frames").font(TronFont.mono(11))
+                        Text(String(format: "Vision %.1f ms/frame", model.live.visionMillis)).font(TronFont.mono(11))
                         if model.holding && !model.live.partial.isEmpty {
-                            Text(model.live.partial.lowercased()).font(TronTypography.mono(11)).lineLimit(2)
+                            Text(model.live.partial.lowercased()).font(TronFont.mono(11)).lineLimit(2)
                         }
                     }
                     Spacer(minLength: 0)
@@ -306,7 +306,7 @@ struct LipLabView: View {
         TronGlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Sentence \(model.sentence + 1) of \(LipLabModel.sentences.count) · \(model.saved.count) saved")
-                    .font(TronTypography.mono(11)).foregroundStyle(Color.tronTextSecondary)
+                    .font(TronFont.mono(11)).foregroundStyle(Color.tronTextSecondary)
                 Text(LipLabModel.sentences[model.sentence])
                     .font(TronTypography.sans(size: TronTypography.sizeXL, weight: .semibold))
                 HStack {
@@ -334,8 +334,8 @@ struct LipLabView: View {
                         Text(result.text.isEmpty ? "(nothing read)" : result.text.lowercased())
                             .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .medium))
                         Text(String(format: "%@ · %d frames · %.0f ms after release", result.path.rawValue, result.frames, result.releaseMillis))
-                            .font(TronTypography.mono(10)).foregroundStyle(Color.tronTextSecondary)
-                        Text(result.detail).font(TronTypography.mono(10)).foregroundStyle(Color.tronTextMuted)
+                            .font(TronFont.mono(10)).foregroundStyle(Color.tronTextSecondary)
+                        Text(result.detail).font(TronFont.mono(10)).foregroundStyle(Color.tronTextMuted)
                     }
                 }
             }
@@ -356,7 +356,7 @@ struct LipLabView: View {
                     Button("Load") { model.load(model.variant) }.disabled(!model.installed.contains(model.variant))
                 }
                 Text("Installed: \(model.installed.joined(separator: ", ")) · loaded: \(model.loaded ?? "none")")
-                    .font(TronTypography.mono(10)).foregroundStyle(Color.tronTextMuted)
+                    .font(TronFont.mono(10)).foregroundStyle(Color.tronTextMuted)
                 HStack {
                     Button("Bench iPhone") { model.benchmark(seconds: 0) }
                     Spacer()
