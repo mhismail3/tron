@@ -17,6 +17,8 @@ struct HostedIntegrationsFixtureView: View {
     @State private var hasReplacedMCPAuthority = false
     @State private var showingOllamaDetails = false
     @State private var showingArtifacts = false
+    @State private var showingAutomations = false
+    @State private var automationPreferences = AutomationDashboardViewPreferences()
     private let scenario: String
 
     init() {
@@ -30,7 +32,8 @@ struct HostedIntegrationsFixtureView: View {
         let client = GatewayClient(socketFactory: GatewaySocketFactory { request in
             let replacement = request.url?.host == "replacement.example.test"
             return HostedIntegrationsSocket(gateway: replacement ? replacementGateway : gateway,
-                machineID: replacement ? "fixture-integrations-replacement" : "fixture-integrations")
+                machineID: replacement ? "fixture-integrations-replacement" : "fixture-integrations",
+                capabilities: scenario == "automations" ? [AutomationAdmissionPolicy.capability] : [])
         })
         let store = AutomationFixtureProfileStore()
         let profiles = GatewayProfileStore(metadata: store, tokens: store)
@@ -48,7 +51,14 @@ struct HostedIntegrationsFixtureView: View {
             } else if scenario.hasPrefix("connection-") {
                 HostedConnectionRetryFixture(scenario: scenario)
             } else if ready {
-                if scenario.hasPrefix("artifacts") {
+                if scenario == "automations" {
+                    NavigationStack {
+                        Button("Automations") { showingAutomations = true }
+                            .automationsSheet(isPresented: $showingAutomations, preferences: $automationPreferences) { _, _ in }
+                    }
+                    .environment(model)
+                    .tronPresentation()
+                } else if scenario.hasPrefix("artifacts") {
                     NavigationStack {
                         Button("Artifacts") { showingArtifacts = true }
                             .tronManagedSheet(isPresented: $showingArtifacts, identity: "dashboard.artifacts") {
@@ -187,6 +197,22 @@ actor HostedIntegrationsGateway {
         if method == "session.close" { return (.object(["closed": .bool(true)]), nil) }
         if method == "session.commands" { return (.object(["commands": .array([])]), nil) }
         if method == "session.attention.read" { return (.object(["completionRevision": .number(0), "attentionRevision": .number(0), "isUnread": .bool(false)]), nil) }
+        if method == "automation.status" || method == "automation.list" {
+            let count = HostedLaunch.arguments.drop(while: { $0 != "-automations-count" }).dropFirst().first.flatMap { Int($0) } ?? 3
+            if method == "automation.status" {
+                return (.object(["ready": .bool(true), "degraded": .bool(false), "automationCount": .number(Double(count)),
+                                 "aggregateBytes": .number(0), "malformedRecordCount": .number(0), "catalogRevision": .number(1)]), nil)
+            }
+            let record = try! JSONValue.encode(AutomationPresentationFixture.record(activation: "enabled")).objectValue!
+            let items: [JSONValue] = (0..<count).map { index in
+                var fields = record
+                fields["id"] = .string("automation-\(index)")
+                fields["name"] = .string("Check pull request verdict \(index + 1)")
+                fields["actionKind"] = .string("sessionPrompt")
+                return .object(fields)
+            }
+            return (.object(["catalogRevision": .number(1), "items": .array(items)]), nil)
+        }
         if method == "artifacts.list" {
             if HostedLaunch.arguments.contains("-artifacts-delay") { try? await Task.sleep(for: .seconds(1)) }
             if scenario == "artifacts-error" {
@@ -314,12 +340,13 @@ actor HostedIntegrationsSocket: GatewaySocketConnection {
     private var inbound: [Data]
     private var receivers: [CheckedContinuation<Data, Error>] = []
     private var closed = false
-    init(gateway: HostedIntegrationsGateway, machineID: String = "fixture-integrations", machineGroupID: String? = nil) {
+    init(gateway: HostedIntegrationsGateway, machineID: String = "fixture-integrations", machineGroupID: String? = nil,
+         capabilities: [String] = []) {
         self.gateway = gateway
         inbound = [try! JSONEncoder.gateway.encode(JSONValue.object([
             "type": .string("hello"), "gatewayVersion": .string("fixture"), "piVersion": .string("fixture"),
             "protocolVersion": .number(Double(TronGatewayProtocolContract.protocolVersion)), "minProtocolVersion": .number(Double(TronGatewayProtocolContract.minimumProtocolVersion)), "machineId": .string(machineID),
-            "machineName": .string("Studio server"), "machineGroupID": .string(machineGroupID ?? machineID), "gatewayChannel": .string("stable"), "capabilities": .array([])]))]
+            "machineName": .string("Studio server"), "machineGroupID": .string(machineGroupID ?? machineID), "gatewayChannel": .string("stable"), "capabilities": .array(capabilities.map { .string($0) })]))]
         Task { await gateway.attach(self) }
     }
     func send(_ data: Data) async throws {

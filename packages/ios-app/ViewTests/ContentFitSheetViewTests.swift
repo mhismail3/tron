@@ -38,7 +38,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     func testFittedSheetsNeitherScrollNorClipTheirContent() async throws {
-        for surface in ["worker-tools-short", "worker-thinking"] {
+        for surface in ["worker-tools-short", "worker-thinking", "worker-task-list"] {
             try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", surface]) { app in
                 try await assertFitted(app, surface)
             }
@@ -327,6 +327,27 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 let first = chips.firstIndex { $0 != nil } ?? chips.endIndex
                 XCTAssertTrue(chips[first...].allSatisfy { chip in chip.map { abs($0 - (rest ?? .nan)) <= 0.5 } ?? false },
                               "Once shown, the chip never hides or moves while the sheet opens\n\(log)")
+            }
+        }
+    }
+
+    func testFloatingPlusNeverCoversTheLastAutomation() async throws {
+        for count in [2, 30] {
+            try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "automations", "-automations-count", "\(count)"]) { app in
+                try await app.activate("Automations")
+                let cards = { MountedFixture.elements(in: app.top).filter { (MountedFixture.identifier($0) ?? "").hasPrefix("automation-card.") } }
+                try await app.until("\(count) automations") { !cards().isEmpty && app.element("automations.new") != nil }
+                try await settle(app, "automations-\(count)")
+                let scroll = try XCTUnwrap(mainScroll(app))
+                let bottom = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+                scroll.setContentOffset(CGPoint(x: 0, y: max(bottom, -scroll.adjustedContentInset.top)), animated: false)
+                try await settle(app, "automations-\(count) at the end")
+                capture(app, "automations-\(count)")
+                if count == 2 { XCTAssertGreaterThan(sheetFrame(app).minY, 120, "Two automations fit their sheet") }
+                let row = try XCTUnwrap(cards().map(\.accessibilityFrame).max { $0.maxY < $1.maxY })
+                let plus = try XCTUnwrap(app.element("automations.new")).accessibilityFrame
+                XCTAssertLessThanOrEqual(row.maxY, plus.minY,
+                    "\(count) automations: the last row \(row) ends above the + \(plus) in sheet \(sheetFrame(app))")
             }
         }
     }
