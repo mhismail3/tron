@@ -11,10 +11,10 @@ struct ChatTopBar<Title: View>: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            control("chevron.left", weight: .semibold, label: "Back", action: onBack)
+            control("chevron.left", label: "Back", action: onBack)
             title
                 .frame(maxWidth: .infinity)
-            control("gearshape", weight: .medium, label: "Settings", action: onSettings)
+            control("gearshape", label: "Settings", action: onSettings)
         }
         .padding(.leading, Self.inset + windowControls)
         .padding(.trailing, Self.inset)
@@ -25,11 +25,11 @@ struct ChatTopBar<Title: View>: View {
         .accessibilityIdentifier("chat.top-bar")
     }
 
-    private func control(_ symbol: String, weight: Font.Weight, label: String, action: @escaping () -> Void) -> some View {
+    private func control(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(TronTypography.sans(size: TronTypography.sizeTitle, weight: weight))
-                .foregroundStyle(Color.tronPrimary)
+                .font(TronTypography.buttonSM)
+                .tronToolbarAction(accent: .tronPrimary)
                 .frame(width: Self.control, height: Self.control)
                 .contentShape(Circle())
         }
