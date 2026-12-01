@@ -104,7 +104,6 @@ struct HomeToolDetailSections: View {
                     Text("· \(time)").font(TronTypography.bodySM).foregroundStyle(Color.tronTextMuted).monospacedDigit()
                 }
             }
-            .lineLimit(1)
             if let checkin = row.checkin {
                 Text(checkin)
                     .font(TronTypography.settingsRowSubtext)

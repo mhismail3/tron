@@ -878,17 +878,22 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
         return TronFloatingActionMetrics.size + TronFloatingActionMetrics.bottomMargin + TronSpacing.md + TronSheetStage.bottomSafeArea
     }
 
+    @ViewBuilder private var scroll: some View {
+        let scroll = ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: TronSpacing.md) {
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, TronSpacing.xlarge)
+            .padding(.top, TronSpacing.large)
+            .padding(.bottom, bottomPadding)
+        }
+        if Floating.self == EmptyView.self { scroll } else { scroll.contentMargins(.bottom, 0, for: .scrollContent) }
+    }
+
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
-                VStack(alignment: .leading, spacing: TronSpacing.md) {
-                    content
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, TronSpacing.xlarge)
-                .padding(.top, TronSpacing.large)
-                .padding(.bottom, bottomPadding)
-            }
+            scroll
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .tronScrollEdgeChrome()
             .tronNavigationTitle(title, accent: accent)

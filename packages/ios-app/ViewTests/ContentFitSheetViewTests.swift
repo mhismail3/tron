@@ -346,8 +346,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 if count == 2 { XCTAssertGreaterThan(sheetFrame(app).minY, 120, "Two automations fit their sheet") }
                 let row = try XCTUnwrap(cards().map(\.accessibilityFrame).max { $0.maxY < $1.maxY })
                 let plus = try XCTUnwrap(app.element("automations.new")).accessibilityFrame
-                XCTAssertLessThanOrEqual(row.maxY, plus.minY,
-                    "\(count) automations: the last row \(row) ends above the + \(plus) in sheet \(sheetFrame(app))")
+                XCTAssertEqual(plus.minY - row.maxY, TronSpacing.md, accuracy: 1,
+                    "\(count) automations: the last row \(row) ends one row gap above the + \(plus) in sheet \(sheetFrame(app))")
             }
         }
     }
