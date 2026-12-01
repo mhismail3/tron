@@ -43,8 +43,7 @@ reconnect never replays a prompt blindly. Wire bounds, receipts and the outbound
   `MAXIMUM_CONCURRENT_WORKSPACE_INSPECTIONS` 2, `HEAP_EVICTION_SHARE` 0.70 and
   `HEAP_REFUSAL_SHARE` 0.85 of `heap_size_limit` (so of `--max-old-space-size`; only a cold
   `open` or `import` is refused), and on the phone
-  `GatewayDisposableReadPolicy` (one retry, hint capped at 10 s). `LIVE_RUNTIME_BYTE_BUDGET`
-  (G-5) is eviction pressure only.
+  `GatewayDisposableReadPolicy` (one retry, hint capped at 10 s).
 - **Route workloads:** `BlobStore` 128 items / 200 MiB / 25 MiB, 32 readers, four file
   productions; attachments reserve 32 readers and displays four before I/O; live views 64
   registrations, four viewers per view, 16 total, 15 s idle; terminals 128 records, 16 PTYs,

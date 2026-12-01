@@ -10,7 +10,6 @@ import { RequestSpan, runInRequestSpan } from "../../util/request-span.js";
 import { CATALOG_EVENT_DEBOUNCE_MS, type SessionCatalogOptions, type SessionCatalogWatchRequest } from "../../sessions/session-catalog.js";
 import {
   HEAP_REFUSAL_RETRY_AFTER_MS,
-  LIVE_RUNTIME_HEAP_ESTIMATE_FACTOR,
   RuntimeRegistry,
   type CapacityShedRecord,
   type RuntimeLifecycleRecord,
@@ -296,139 +295,32 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await appendFile(path, "\n");
   }
 
-  it("retires the largest idle runtime first when the byte budget cannot hold an opening session", async () => {
-    const fixture = await coldFixture("byte-budget-largest-first");
-    const small = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
-    small.appendMessage(fauxAssistantMessage("small idle transcript"));
+  it("admits a cold load beside an idle transcript past 1.5 GiB while the measured heap is small", async () => {
+    const lifecycle = runtimeLifecycleRecords();
+    const fixture = await coldFixture("measured-heap-admission", {
+      heapSample: () => ({ usedBytes: 100 * mebibyte, limitBytes: 1_000 * mebibyte }),
+      runtimeLifecycleRecord: lifecycle.record,
+    });
     const large = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
     large.appendMessage(fauxAssistantMessage("large idle transcript"));
     await settleCatalog(fixture.registry);
     await fixture.registry.catalog("all");
-    const smallSlot = await fixture.registry.acquire(small.getSessionId());
     const largeSlot = await fixture.registry.acquire(large.getSessionId());
-    await growTranscript(largeSlot.sessionFile!, 800 * mebibyte);
+    await growTranscript(largeSlot.sessionFile!, 1_600 * mebibyte);
 
     const opened = await fixture.registry.acquire(fixture.manager.getSessionId());
-    expect(largeSlot.isDisposed).toBe(true);
-    expect(smallSlot.isDisposed).toBe(false);
-    const live = await fixture.registry.resourceInventory();
-    expect(live.map((entry) => entry.sessionId).sort()).toEqual([opened.id, smallSlot.id].sort());
+    expect(opened.id).toBe(fixture.manager.getSessionId());
+    expect(largeSlot.isDisposed).toBe(false);
+    expect(lifecycle.records.filter((record) => record.event === "runtime.evicted")).toEqual([]);
   });
 
-  it("does not retire idle runtimes for a second open of the session the byte budget already charged", async () => {
-    const fixture = await coldFixture("byte-budget-same-session");
-    const idle = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
-    idle.appendMessage(fauxAssistantMessage("idle transcript"));
-    const target = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
-    target.appendMessage(fauxAssistantMessage("target transcript"));
-    await settleCatalog(fixture.registry);
-    await fixture.registry.catalog("all");
-    const idleSlot = await fixture.registry.acquire(idle.getSessionId());
-    await growTranscript(idleSlot.sessionFile!, 470 * mebibyte);
-    await growTranscript(target.getSessionFile()!, 30 * mebibyte);
-
-    const inventory = fixture.registry.resourceInventory.bind(fixture.registry);
-    let targetReserved = () => {};
-    const reserved = new Promise<void>((resolve) => { targetReserved = resolve; });
-    let resumeOpen = () => {};
-    const openResumed = new Promise<void>((resolve) => { resumeOpen = resolve; });
-    const realCreate = RuntimeSlot.create.bind(RuntimeSlot);
-    vi.spyOn(RuntimeSlot, "create").mockImplementation(async (...args) => {
-      targetReserved();
-      await openResumed;
-      return await realCreate(...args);
-    });
-    let passes = 0;
-    vi.spyOn(fixture.registry, "resourceInventory").mockImplementation(async () => {
-      passes += 1;
-      const waitsForTheFirstOpen = passes > 1;
-      if (waitsForTheFirstOpen) await reserved;
-      const snapshot = await inventory();
-      if (waitsForTheFirstOpen) resumeOpen();
-      return snapshot;
-    });
-
-    const first = fixture.registry.acquire(target.getSessionId());
-    const second = fixture.registry.acquire(target.getSessionId());
-    const [firstSlot, secondSlot] = await Promise.all([first, second]);
-    expect(secondSlot).toBe(firstSlot);
-    expect(idleSlot.isDisposed).toBe(false);
-  });
-
-  it("admits an opening session the byte budget cannot fit and names the over-budget load", async () => {
+  it("records runtime.loaded and runtime.evicted with the reason and transcript bytes", async () => {
     const lifecycle = runtimeLifecycleRecords();
-    const fixture = await coldFixture("byte-budget-over-budget", { runtimeLifecycleRecord: lifecycle.record });
-    const firstProtected = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
-    firstProtected.appendMessage(fauxAssistantMessage("first protected transcript"));
-    const secondProtected = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
-    secondProtected.appendMessage(fauxAssistantMessage("second protected transcript"));
-    const idle = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
-    idle.appendMessage(fauxAssistantMessage("idle transcript"));
-    const waiting = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
-    waiting.appendMessage(fauxAssistantMessage("waiting transcript"));
-    await settleCatalog(fixture.registry);
-    await fixture.registry.catalog("all");
-    const firstSlot = await fixture.registry.acquire(firstProtected.getSessionId());
-    const secondSlot = await fixture.registry.acquire(secondProtected.getSessionId());
-    fixture.registry.subscribe("phone", firstSlot.id);
-    fixture.registry.subscribe("phone", secondSlot.id);
-    const idleSlot = await fixture.registry.acquire(idle.getSessionId());
-    await growTranscript(firstSlot.sessionFile!, 300 * mebibyte);
-    await growTranscript(secondSlot.sessionFile!, 250 * mebibyte);
-    await growTranscript(idleSlot.sessionFile!, 5 * mebibyte);
-    const loadedBefore = lifecycle.records.filter((record) => record.event === "runtime.loaded").length;
-
-    const opened = await fixture.registry.acquire(waiting.getSessionId());
-    expect(opened.id).toBe(waiting.getSessionId());
-    expect(firstSlot.isDisposed).toBe(false);
-    expect(secondSlot.isDisposed).toBe(false);
-    expect(idleSlot.isDisposed).toBe(false);
-    const loaded = lifecycle.records.filter((record) => record.event === "runtime.loaded");
-    expect(loaded).toHaveLength(loadedBefore + 1);
-    expect(loaded.at(-1)).toMatchObject({
-      sessionId: waiting.getSessionId(),
-      reason: "open",
-      overBudget: true,
+    let heapUsedBytes = 100 * mebibyte;
+    const fixture = await coldFixture("runtime-lifecycle-records", {
+      heapSample: () => ({ usedBytes: heapUsedBytes, limitBytes: 1_000 * mebibyte }),
+      runtimeLifecycleRecord: lifecycle.record,
     });
-    expect(loaded.at(-1)!.transcriptBytes).toBeGreaterThan(0);
-  });
-
-  it("admits a session with no transcript yet beside a protected set already over the budget", async () => {
-    const fixture = await coldFixture("byte-budget-zero-charge");
-    const protectedSession = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
-    protectedSession.appendMessage(fauxAssistantMessage("protected transcript"));
-    await settleCatalog(fixture.registry);
-    await fixture.registry.catalog("all");
-    const protectedSlot = await fixture.registry.acquire(protectedSession.getSessionId());
-    fixture.registry.subscribe("phone", protectedSlot.id);
-    await growTranscript(protectedSlot.sessionFile!, 800 * mebibyte);
-
-    const created = await fixture.registry.create(fixture.cwd);
-    expect(protectedSlot.isDisposed).toBe(false);
-    expect((await fixture.registry.resourceInventory()).map((entry) => entry.sessionId)).toContain(created.id);
-  });
-
-  it("does not retire another session for a runtime larger than the whole byte budget", async () => {
-    const fixture = await coldFixture("byte-budget-oversize");
-    const idle = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
-    idle.appendMessage(fauxAssistantMessage("idle transcript"));
-    const oversize = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
-    oversize.appendMessage(fauxAssistantMessage("oversize transcript"));
-    await settleCatalog(fixture.registry);
-    await fixture.registry.catalog("all");
-    const idleSlot = await fixture.registry.acquire(idle.getSessionId());
-    await resizeSyntheticTranscript(oversize.getSessionFile()!, 600 * mebibyte);
-
-    await expect(fixture.registry.acquire(oversize.getSessionId())).rejects.toMatchObject({
-      code: "busy",
-      message: "Session append is still in progress",
-    });
-    expect(idleSlot.isDisposed).toBe(false);
-  });
-
-  it("records runtime.loaded and runtime.evicted with the reason and the bytes the budget charged", async () => {
-    const lifecycle = runtimeLifecycleRecords();
-    const fixture = await coldFixture("runtime-lifecycle-records", { runtimeLifecycleRecord: lifecycle.record });
     const idle = SessionManager.create(fixture.cwd, dirname(fixture.sessionFile));
     idle.appendMessage(fauxAssistantMessage("idle transcript"));
     await settleCatalog(fixture.registry);
@@ -439,13 +331,12 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const loaded = lifecycle.records.find((record) => record.event === "runtime.loaded");
     expect(loaded).toMatchObject({ sessionId: idleSlot.id, reason: "open" });
     expect(loaded!.transcriptBytes).toBeGreaterThan(0);
-    expect(loaded!.estimatedHeapBytes).toBe(loaded!.transcriptBytes * LIVE_RUNTIME_HEAP_ESTIMATE_FACTOR);
 
+    heapUsedBytes = 900 * mebibyte;
     await fixture.registry.acquire(fixture.manager.getSessionId());
     const evicted = lifecycle.records.find((record) => record.event === "runtime.evicted");
-    expect(evicted).toMatchObject({ sessionId: idleSlot.id, reason: "bytes" });
+    expect(evicted).toMatchObject({ sessionId: idleSlot.id, reason: "heap" });
     expect(evicted!.transcriptBytes).toBe(800 * mebibyte);
-    expect(evicted!.estimatedHeapBytes).toBe(800 * mebibyte * LIVE_RUNTIME_HEAP_ESTIMATE_FACTOR);
   });
 
   it("records a slot disposed outside the registry as disposed, not closed", async () => {
@@ -675,7 +566,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const survivorSlot = await fixture.registry.acquire(survivor.getSessionId());
     subscribeAudience(fixture.registry, fixture.manager.getSessionId());
     await growTranscript(protectedSlot.sessionFile!, 4 * mebibyte);
-    await growTranscript(largeSlot.sessionFile!, 100 * mebibyte);
+    await growTranscript(largeSlot.sessionFile!, 250 * mebibyte);
     await growTranscript(survivorSlot.sessionFile!, 10 * mebibyte);
 
     heapUsedBytes = 900 * mebibyte;

@@ -96,11 +96,11 @@ through the registry.
 **Capacity.** Live parent runtimes default to 128 (`TRON_GATEWAY_MAX_LIVE_RUNTIMES`,
 1–1024), reservations included. At capacity the oldest reloadable idle runtimes are
 evicted; active work, subscribed sessions, command leases, unpersisted drafts and a
-repeated acquisition's own session are protected. A byte budget
-(`LIVE_RUNTIME_BYTE_BUDGET`, charging `LIVE_RUNTIME_HEAP_ESTIMATE_FACTOR` × JSONL bytes)
-is eviction pressure, never an admission gate: it retires the largest eligible idle
-runtimes until the opening fits, retires nothing when that cannot help, and marks an
-unfit open `overBudget`. The launcher's `--max-old-space-size` stays the backstop.
+repeated acquisition's own session are protected. Cold loads are admitted on the
+measured V8 heap only ([protocol](../transport/protocol.md)): above `HEAP_EVICTION_SHARE`
+the largest idle runtimes retire, credited their JSONL bytes, and only a share still above
+`HEAP_REFUSAL_SHARE` refuses. Transcript size alone never refuses or evicts. The
+launcher's `--max-old-space-size` stays the backstop.
 
 **Catalog fence.** A live persisted slot proves catalog membership for attention reads
 and writes. A cold open reads only its target (one unchanged canonical claimant, its
@@ -128,7 +128,7 @@ metadata, never JSONL, and never implies parallel execution.
 | Signal | Level | Meaning |
 |---|---|---|
 | `attention-pending` reason on `rpc.error`; `session_operation_busy`; `catalog_not_ready`; `rpc.error` / `session_configuration_*` | warning RPC reasons | Prompt admission waits on an exact completion's unsettled attention (`operationId`, `ageMs`); a model, delete or archive mutation blocked by real session work; a read before the catalog owner published its first cut (retryable); a model/thinking/context command refused by parent configuration policy (`running`, `queued`, `settling`, `mutation`, `interaction`, `unavailable`) |
-| `runtime.loaded`; `runtime.evicted`; `runtime.dispose-timeout`; `canonical-ownership-persistence-retrying`; `canonical-ownership-persistence-blocked`; `terminal-receipt-persistence-failed`; `recent-model-record-failed` | info; dispose timeout and persistence codes warn | A runtime went live or stopped (`reason`, `transcriptBytes`, `estimatedHeapBytes`, `overBudget`); a 5 s disposal grace overran; persistence diagnostics whose event is the code, with `sessionId` (a blocked ownership write leaves the slot `suspect`) |
+| `runtime.loaded`; `runtime.evicted`; `runtime.dispose-timeout`; `canonical-ownership-persistence-retrying`; `canonical-ownership-persistence-blocked`; `terminal-receipt-persistence-failed`; `recent-model-record-failed` | info; dispose timeout and persistence codes warn | A runtime went live or stopped (`reason`, `transcriptBytes`); a 5 s disposal grace overran; persistence diagnostics whose event is the code, with `sessionId` (a blocked ownership write leaves the slot `suspect`) |
 | `Foreground work did not stop` (`conflict`, retryable); `Interrupted by <Home \| the maintainer>: this <tool> call was cancelled`; `Tool <name> did not stop within 2000 ms of cancellation`; `session.stop-steering-continuation` | RPC error and canonical tool results; continuation info | A refused Stop is not interruption proof; an interrupt or abandoned tool shows at its call in the transcript (`home-task-tool-interrupt.e2e.test.ts`, `home-task-tool-stop.e2e.test.ts`); Stop re-admitted accepted queued steering: steer count and `outcome` |
 | `session.compaction.completed`; `session.compaction.manual-adopted`; `codemode.execution.completed`; `sessions.archive.persist-failed`; `sessions.archive.auto-unarchived`; `extension.artifact-rejected`; `extension.discovery-truncated`; `extensionPresentation.diagnostics` with `semantic.<operation>` | info; failures, rejections and truncation warn; a failed compaction is error | Compaction end (`operationId`, `reason`, `outcome`) or adoption of a queued manual request; top-level codemode outcome, nested count, `complete`; archive store failure or auto-unarchive (no session ID); a rejected extension artifact (`reason`); a discovery pass stopped at a budget (`counts`); a void extension callback rejection in the snapshot |
 | `catalog-index.failure`; `catalog-index.pressure`; `catalog.reconciled`; `catalog.changed`; `catalog.watcher-reset`; `session-search.warm`; `session-search.warm-failed`; `session-search.index-unavailable`; `session-search.helper-unavailable` | info; `catalog.changed` debug; failures, pressure, incomplete reconciles and resets warn | Session catalog (`step`; a refused save adds `reason` entries/shard-bytes/write and `counts` shard/rows/bytes/limit; pressure is a shard or row count past its warning, once per process; `outcome`, `trigger`, `reason=capacity` when a discovery bound (directories, entries, root-relative path bytes, sessions) stopped the walk: walked rows publish, unreached indexed rows stay, membership stays unproven, `counts` added/removed/modified/unproven, watcher `reason`) and search warm-up (`counts` reused/parsed sessions), index or embedding-helper unavailability |

@@ -107,10 +107,6 @@ const MAX_READ_ONLY_SUBAGENT_SESSION_BYTES = 64 * 1_024 * 1_024;
 const CATALOG_SUMMARY_ATTEMPTS = 3;
 const ABANDONED_DISPOSAL_JOIN_MS = 15_000;
 
-const LIVE_RUNTIME_BYTE_BUDGET = 1_536 * 1_024 * 1_024;
-
-export const LIVE_RUNTIME_HEAP_ESTIMATE_FACTOR = 3;
-
 const MAXIMUM_CONCURRENT_COLD_LOADS = 2;
 
 const HEAP_EVICTION_SHARE = 0.70;
@@ -119,10 +115,10 @@ const HEAP_REFUSAL_SHARE = 0.85;
 
 export const HEAP_REFUSAL_RETRY_AFTER_MS = 5_000;
 
-type RuntimeLoadReason = "open" | "create" | "automation" | "import" | "oversize";
+type RuntimeLoadReason = "open" | "create" | "automation" | "import";
 
 export type RuntimeEvictionReason =
-  | "idle" | "capacity" | "bytes" | "heap" | "publication-uncertain" | "closed" | "disposed" | "deleted" | "shutdown";
+  | "idle" | "capacity" | "heap" | "publication-uncertain" | "closed" | "disposed" | "deleted" | "shutdown";
 
 export type RuntimeLifecycleReason = RuntimeLoadReason | RuntimeEvictionReason;
 
@@ -131,13 +127,6 @@ export interface RuntimeLifecycleRecord {
   sessionId: string;
   reason: RuntimeLifecycleReason;
   transcriptBytes: number;
-  estimatedHeapBytes: number;
-  overBudget?: true;
-}
-
-interface PublishedRuntimeBytes {
-  transcriptBytes: number;
-  estimatedHeapBytes: number;
 }
 
 export type ColdLoadAdmission = "open" | "import";
@@ -159,10 +148,6 @@ export interface CapacityShedRecord {
 interface HeapSample {
   usedBytes: number;
   limitBytes: number;
-}
-
-function estimateRuntimeHeapBytes(transcriptBytes: number): number {
-  return Math.ceil(Math.max(0, transcriptBytes) * LIVE_RUNTIME_HEAP_ESTIMATE_FACTOR);
 }
 
 async function sessionFileBytes(path: string | undefined): Promise<number> {
@@ -395,7 +380,7 @@ export interface SessionOperations extends LineageRuntimePort<RuntimeSlot>, Owne
   retireIdleRuntime(input: {
     sessionId: string;
     slot: RuntimeSlot;
-    reason: Extract<RuntimeEvictionReason, "idle" | "capacity" | "bytes" | "heap" | "publication-uncertain">;
+    reason: Extract<RuntimeEvictionReason, "idle" | "capacity" | "heap" | "publication-uncertain">;
     eligible: () => boolean;
   }): Promise<boolean>;
   sessionFile(sessionId: string): Promise<string | undefined>;
@@ -466,8 +451,7 @@ export class RuntimeRegistry implements SessionOperations {
   private readonly catalogPageSources = new Map<string, WeakRef<CatalogPageSource>>();
   private readonly pendingSlotStarts = new Map<string, PendingColdLoad>();
   private reservedSlotStarts = 0;
-  private readonly reservedRuntimeBytes = new Map<string, number>();
-  private readonly publishedRuntimeBytes = new Map<string, PublishedRuntimeBytes>();
+  private readonly publishedRuntimeBytes = new Map<string, number>();
   private readonly readHeapSample: () => HeapSample;
   private evictionTimer?: NodeJS.Timeout;
   private artifactDiscoveryTimer?: NodeJS.Timeout;
@@ -2436,8 +2420,6 @@ export class RuntimeRegistry implements SessionOperations {
     }
     await this.evictIdle(true, sessionId);
     const transcriptBytes = await sessionFileBytes(entry.path);
-    const incomingBytes = estimateRuntimeHeapBytes(transcriptBytes);
-    await this.makeRoomForRuntimeBytes({ requestedSessionID: sessionId, incomingBytes });
     const selectedAcquisitionGeneration = this.catalogAcquisitionInvalidationGeneration;
     const selected = await this.mutex.run(() => {
       let raced = this.slots.get(sessionId);
@@ -2463,7 +2445,6 @@ export class RuntimeRegistry implements SessionOperations {
       this.assertSlotAdmissionOpen();
       this.requireLiveSlotCapacity();
       this.reservedSlotStarts += 1;
-      this.reservedRuntimeBytes.set(sessionId, incomingBytes);
       const controller = new AbortController();
       const operation = this.startAcquiredSlot(
         sessionId,
@@ -2573,7 +2554,6 @@ export class RuntimeRegistry implements SessionOperations {
           throw new GatewayError("conflict", "Replacement session is already active", true);
         }
         this.reservedSlotStarts = Math.max(0, this.reservedSlotStarts - 1);
-        this.reservedRuntimeBytes.delete(sessionId);
         reservationReleased = true;
         this.publishRuntime(sessionId, slot!, transcriptBytes, "open");
       });
@@ -2588,7 +2568,6 @@ export class RuntimeRegistry implements SessionOperations {
         }
         if (!reservationReleased) {
           this.reservedSlotStarts = Math.max(0, this.reservedSlotStarts - 1);
-          this.reservedRuntimeBytes.delete(sessionId);
         }
       });
     }
@@ -2599,8 +2578,6 @@ export class RuntimeRegistry implements SessionOperations {
     try {
       const trust = await this.options.trust.requireResolved(cwdInput);
       await this.evictIdle(true);
-      const incomingBytes = estimateRuntimeHeapBytes(await sessionFileBytes(path));
-      await this.makeRoomForRuntimeBytes({ incomingBytes });
       await this.admitColdLoadUnderHeapPressure("import");
       return await this.coldLoadGate.run(undefined, () => this.mutex.run(async () => {
         this.assertSlotAdmissionOpen();
@@ -3012,8 +2989,7 @@ export class RuntimeRegistry implements SessionOperations {
       if (this.projectedHeapShare(reclaimedBytes) <= HEAP_EVICTION_SHARE) return reclaimedBytes;
       const slot = this.slots.get(candidate.sessionId);
       if (slot === undefined) continue;
-      const reclaimed = this.publishedRuntimeBytes.get(candidate.sessionId)?.estimatedHeapBytes
-        ?? estimateRuntimeHeapBytes(candidate.bytes);
+      if (this.publishedRuntimeBytes.has(candidate.sessionId)) this.publishedRuntimeBytes.set(candidate.sessionId, candidate.bytes);
       const retired = await this.retireIdleRuntime({
         sessionId: candidate.sessionId,
         slot,
@@ -3021,7 +2997,7 @@ export class RuntimeRegistry implements SessionOperations {
         eligible: () => this.projectedHeapShare(reclaimedBytes) > HEAP_EVICTION_SHARE
           && this.isIdleEvictionEligible(candidate.sessionId, slot, Infinity),
       });
-      if (retired) reclaimedBytes += reclaimed;
+      if (retired) reclaimedBytes += candidate.bytes;
     }
     return reclaimedBytes;
   }
@@ -3039,87 +3015,16 @@ export class RuntimeRegistry implements SessionOperations {
     }
   }
 
-  private async makeRoomForRuntimeBytes(
-    input: { requestedSessionID?: string; incomingBytes: number },
-  ): Promise<void> {
-    return await stage("session.runtime-budget", async () => {
-      const { requestedSessionID, incomingBytes } = input;
-      const estimates = new Map<string, number>();
-      for (const runtime of await this.resourceInventory()) {
-        if (runtime.sessionId === requestedSessionID) continue;
-        const estimatedHeapBytes = estimateRuntimeHeapBytes(runtime.bytes);
-        estimates.set(runtime.sessionId, estimatedHeapBytes);
-        this.publishedRuntimeBytes.set(runtime.sessionId, { transcriptBytes: runtime.bytes, estimatedHeapBytes });
-      }
-      const pendingStart = requestedSessionID !== undefined && this.pendingSlotStarts.has(requestedSessionID);
-      if (incomingBytes === 0 || incomingBytes > LIVE_RUNTIME_BYTE_BUDGET || pendingStart) {
-        this.blobs.prune();
-        return;
-      }
-      let liveBytes = 0;
-      for (const bytes of estimates.values()) liveBytes += bytes;
-      const projectedBytes = () => this.projectedRuntimeBytes(liveBytes, incomingBytes, requestedSessionID);
-      if (projectedBytes() <= LIVE_RUNTIME_BYTE_BUDGET) {
-        this.blobs.prune();
-        return;
-      }
-      const candidates = [...estimates].sort(([, left], [, right]) => right - left);
-      const eligibleSlot = (sessionId: string): RuntimeSlot | undefined => {
-        const slot = this.slots.get(sessionId);
-        if (slot === undefined || slot.persistedSessionFile === undefined) return undefined;
-        return this.isIdleEvictionEligible(sessionId, slot, Infinity) ? slot : undefined;
-      };
-      let retireableBytes = 0;
-      for (const [sessionId] of candidates) {
-        if (eligibleSlot(sessionId) === undefined) continue;
-        retireableBytes += estimates.get(sessionId) ?? 0;
-      }
-      if (projectedBytes() - retireableBytes > LIVE_RUNTIME_BYTE_BUDGET) {
-        this.blobs.prune();
-        return;
-      }
-      for (const [sessionId] of candidates) {
-        if (projectedBytes() <= LIVE_RUNTIME_BYTE_BUDGET) break;
-        const slot = eligibleSlot(sessionId);
-        if (slot === undefined) continue;
-        const retired = await this.retireIdleRuntime({
-          sessionId,
-          slot,
-          reason: "bytes",
-          eligible: () => projectedBytes() > LIVE_RUNTIME_BYTE_BUDGET
-            && this.isIdleEvictionEligible(sessionId, slot, Infinity),
-        });
-        if (retired) liveBytes = Math.max(0, liveBytes - (estimates.get(sessionId) ?? 0));
-      }
-      this.blobs.prune();
-    });
-  }
-
-  private projectedRuntimeBytes(liveBytes: number, incomingBytes: number, requestedSessionID?: string): number {
-    let total = liveBytes + incomingBytes;
-    for (const [sessionId, bytes] of this.reservedRuntimeBytes) {
-      if (sessionId === requestedSessionID) continue;
-      total += bytes;
-    }
-    return total;
-  }
-
   private recordRuntimeTransition(record: RuntimeLifecycleRecord): void {
     this.options.runtimeLifecycleRecord?.(record);
   }
 
   private recordRuntimeEviction(sessionId: string, reason: RuntimeEvictionReason): void {
     this.freshness.detach(sessionId);
-    const charge = this.publishedRuntimeBytes.get(sessionId);
-    if (charge === undefined) return;
+    const transcriptBytes = this.publishedRuntimeBytes.get(sessionId);
+    if (transcriptBytes === undefined) return;
     this.publishedRuntimeBytes.delete(sessionId);
-    this.recordRuntimeTransition({
-      event: "runtime.evicted",
-      sessionId,
-      reason,
-      transcriptBytes: charge.transcriptBytes,
-      estimatedHeapBytes: charge.estimatedHeapBytes,
-    });
+    this.recordRuntimeTransition({ event: "runtime.evicted", sessionId, reason, transcriptBytes });
   }
 
   private requireUnambiguousSessionId(
@@ -3138,28 +3043,14 @@ export class RuntimeRegistry implements SessionOperations {
     sessionId: string,
     slot: RuntimeSlot,
     transcriptBytes: number,
-    reason: Exclude<RuntimeLoadReason, "oversize">,
+    reason: RuntimeLoadReason,
   ): void {
-    const estimatedHeapBytes = estimateRuntimeHeapBytes(transcriptBytes);
-    this.publishedRuntimeBytes.set(sessionId, { transcriptBytes, estimatedHeapBytes });
+    this.publishedRuntimeBytes.set(sessionId, transcriptBytes);
     this.slots.set(sessionId, slot);
     slot.markPublished();
     this.freshness.idle(slot);
     this.options.resources?.recordRuntimeLoaded();
-    this.recordRuntimeTransition({
-      event: "runtime.loaded",
-      sessionId,
-      reason: estimatedHeapBytes > LIVE_RUNTIME_BYTE_BUDGET ? "oversize" : reason,
-      transcriptBytes,
-      estimatedHeapBytes,
-      ...(this.liveChargeExceedsBudget() ? { overBudget: true as const } : {}),
-    });
-  }
-
-  private liveChargeExceedsBudget(): boolean {
-    let total = 0;
-    for (const charge of this.publishedRuntimeBytes.values()) total += charge.estimatedHeapBytes;
-    return total > LIVE_RUNTIME_BYTE_BUDGET;
+    this.recordRuntimeTransition({ event: "runtime.loaded", sessionId, reason, transcriptBytes });
   }
 
   async resourceInventory(): Promise<readonly ResourceRuntimeEntry[]> {
@@ -3265,7 +3156,7 @@ export class RuntimeRegistry implements SessionOperations {
   async retireIdleRuntime(input: {
     sessionId: string;
     slot: RuntimeSlot;
-    reason: Extract<RuntimeEvictionReason, "idle" | "capacity" | "bytes" | "heap" | "publication-uncertain">;
+    reason: Extract<RuntimeEvictionReason, "idle" | "capacity" | "heap" | "publication-uncertain">;
     eligible: () => boolean;
   }): Promise<boolean> {
     const { sessionId: id, slot, eligible, reason } = input;

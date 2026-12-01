@@ -391,11 +391,7 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
       source: "sessions",
       sessionId: record.sessionId,
       reason: record.reason,
-      counts: {
-        transcriptBytes: record.transcriptBytes,
-        estimatedHeapBytes: record.estimatedHeapBytes,
-        ...(record.overBudget === true ? { overBudget: 1 } : {}),
-      },
+      counts: { transcriptBytes: record.transcriptBytes },
     }),
   capacityShedRecord: (record) => logger.log("warning",
     `Shed a cold load (${record.admission}) under heap pressure (${Math.round(record.heapUsedBytes / 1_048_576)} MiB of ${Math.round(record.heapLimitBytes / 1_048_576)} MiB)`, {
