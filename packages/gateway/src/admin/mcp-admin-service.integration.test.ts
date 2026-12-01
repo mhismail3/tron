@@ -387,6 +387,8 @@ describe("MCP servers through the settings change path", () => {
       { command: `API_KEY=${secret} npx`, args: ["-y", "pkg"] },
       { command: "npx", args: [`Bearer ${secret}`] },
       { url: `https://example.com/mcp/${secret}` },
+      { command: "npx", description: `password=${secret}9` },
+      { url: "https://example.com/mcp", description: `see https://user:${secret}@example.com` },
     ];
     for (const value of attempts) {
       const error = await f.changes.change(global, [set("docs", value)], home).catch((caught: unknown) => caught);
@@ -399,9 +401,10 @@ describe("MCP servers through the settings change path", () => {
   it("refuses to change a record it cannot carry, and keeps unrelated servers and all settings working", async () => {
     const f = await fixture();
     const legacy = { url: "https://example.com/legacy", headers: { Authorization: "Bearer legacy-secret-value" } };
-    await writeFile(f.file, JSON.stringify({ mcpServers: { legacy, docs: { command: "node", args: ["docs.js"] } } }));
+    const keyed = { url: "https://example.com/keyed", description: "password=legacy-secret-value9" };
+    await writeFile(f.file, JSON.stringify({ mcpServers: { legacy, keyed, docs: { command: "node", args: ["docs.js"] } } }));
     const before = await readFile(f.file, "utf8");
-    for (const request of [set("legacy", { url: "https://example.com/new" }), unset("legacy")]) {
+    for (const request of [set("legacy", { url: "https://example.com/new" }), unset("legacy"), unset("keyed")]) {
       const error = await f.changes.change(global, [request], home).catch((caught: unknown) => caught);
       expect(error).toMatchObject({ code: "conflict" });
       expect(String((error as Error).message)).not.toContain("legacy-secret-value");
@@ -410,6 +413,9 @@ describe("MCP servers through the settings change path", () => {
     expect(await f.changes.change(global, [set("docs", { command: "node", args: ["docs.js"], enabled: false })], home)).toMatchObject({ status: "applied" });
     expect((await f.servers()).legacy).toEqual(legacy);
     await expect(f.settingsModel.resolve(global)).resolves.toBeDefined();
+    const described = { command: "node", args: ["docs.js"], enabled: false, description: "Reads the team docs." };
+    expect(await f.changes.change(global, [set("docs", described)], home)).toMatchObject({ status: "applied" });
+    expect((await f.servers()).docs).toEqual(described);
   });
 
   it("writes only for Home and Global; ordinary chat, workers and Project layers are refused", async () => {

@@ -118,7 +118,6 @@ struct NewSessionSourceControlSheet: View {
                     }
                 }
                 .padding(20)
-                .padding(.bottom, 28)
             }
             .tronScrollEdgeChrome()
             .tronNavigationTitle("Source Control")

@@ -21,7 +21,7 @@ providers, models, extensions, MCP servers, connected services, paired Macs and 
 ## Contract
 
 - **Layout.** The gear opens one Settings sheet: a plain list of row containers with no section headers:
-  Appearance (one sheet: Dashboard, Subagent Activity, Color Mode, Theme color, Text Font and Code Font),
+  Appearance (one sheet: Color Mode, Theme color, Text Font, Code Font, Dashboard and Subagent Activity),
   Connections, Model Providers and MCP Servers. Every destination
   uses the selected theme's `tronPrimary`; semantic statuses retain their colors. The leading toolbar holds
   Notifications and Mac Terminal (`apple.terminal`), which opens `MacTerminalSheet`.

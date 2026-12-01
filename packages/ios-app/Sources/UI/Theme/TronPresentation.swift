@@ -835,20 +835,26 @@ struct TronSheetTitle: View {
     }
 }
 
-struct TronDashboardFilterSheet<Content: View, LeadingActions: View>: View {
+enum TronFloatingActionMetrics {
+    static let size: CGFloat = 56
+    static let bottomMargin: CGFloat = 8
+}
+
+struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: View>: View {
     let title: String
     let accent: Color
     let onDone: () -> Void
     private let content: Content
     private let leadingActions: LeadingActions
+    private let floating: Floating
 
     init(
         title: String,
         accent: Color,
         onDone: @escaping () -> Void,
         @ViewBuilder content: () -> Content
-    ) where LeadingActions == EmptyView {
-        self.init(title: title, accent: accent, onDone: onDone, leadingActions: { EmptyView() }, content: content)
+    ) where LeadingActions == EmptyView, Floating == EmptyView {
+        self.init(title: title, accent: accent, onDone: onDone, leadingActions: { EmptyView() }, content: content, floating: { EmptyView() })
     }
 
     init(
@@ -856,25 +862,38 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View>: View {
         accent: Color,
         onDone: @escaping () -> Void,
         @ViewBuilder leadingActions: () -> LeadingActions,
-        @ViewBuilder content: () -> Content
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder floating: () -> Floating
     ) {
         self.title = title
         self.accent = accent
         self.onDone = onDone
         self.leadingActions = leadingActions()
         self.content = content()
+        self.floating = floating()
+    }
+
+    private var bottomPadding: CGFloat {
+        guard Floating.self != EmptyView.self else { return TronSpacing.large }
+        return TronFloatingActionMetrics.size + TronFloatingActionMetrics.bottomMargin + TronSpacing.md + TronSheetStage.bottomSafeArea
+    }
+
+    @ViewBuilder private var scroll: some View {
+        let scroll = ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: TronSpacing.md) {
+                content
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, TronSpacing.xlarge)
+            .padding(.top, TronSpacing.large)
+            .padding(.bottom, bottomPadding)
+        }
+        if Floating.self == EmptyView.self { scroll } else { scroll.contentMargins(.bottom, 0, for: .scrollContent) }
     }
 
     var body: some View {
         NavigationStack {
-            ScrollView(.vertical, showsIndicators: true) {
-                VStack(alignment: .leading, spacing: TronSpacing.md) {
-                    content
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, TronSpacing.xlarge)
-                .padding(.vertical, TronSpacing.large)
-            }
+            scroll
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .tronScrollEdgeChrome()
             .tronNavigationTitle(title, accent: accent)
@@ -894,6 +913,7 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View>: View {
         }
         .tronSettingsVisualTheme(accent: accent)
         .tronTopBlur(.sheet)
+        .overlay(alignment: .bottomTrailing) { floating }
     }
 }
 

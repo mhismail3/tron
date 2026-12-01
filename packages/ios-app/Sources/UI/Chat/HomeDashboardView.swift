@@ -69,7 +69,8 @@ struct HomeSectionRowsSheet: View, Equatable {
         TronDashboardFilterSheet(
             title: section.title,
             accent: .tronPrimary,
-            onDone: onDone
+            onDone: onDone,
+            leadingActions: { EmptyView() }
         ) {
             if rows.isEmpty {
                 TronPlaceholderState(
@@ -97,9 +98,7 @@ struct HomeSectionRowsSheet: View, Equatable {
                     .accessibilityIdentifier("home-\(section.rawValue)-sheet-row-\(row.session.dashboardID)")
                 }
             }
-            .padding(.bottom, 64)
-        }
-        .overlay(alignment: .bottomTrailing) {
+        } floating: {
             DashboardFloatingSearch(
                 text: $query,
                 isPresented: $showingSearch,

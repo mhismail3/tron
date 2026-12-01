@@ -446,7 +446,7 @@ private struct NotificationInboxDetailView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 18)
-                .padding(.bottom, 40)
+                .padding(.bottom, 20)
             }
             .tronScrollEdgeChrome()
             .navigationTitle("")

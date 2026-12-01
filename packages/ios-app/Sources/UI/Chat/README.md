@@ -179,10 +179,14 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   fill/border derive from the same ink. Other history kinds retain semantic colors.
   A sub-sheet's `title` constant (or
   `HomeSheetDestination.title`) is also its row's label.
+- **Top bar.** `ChatTopBar` owns the chat's top chrome (Back, title or recovery status, Settings) as a
+  top safe-area inset with fixed 16 pt side insets, shifted right only by the window controls'
+  `containerCornerInsets`; the navigation bar stays hidden on the chat route, so the previous screen's
+  bar state never moves it during an interactive back swipe (`InteractivePopGestureEnabler` keeps the
+  edge gesture). UI tests find it as `chat.top-bar`.
 - **Home.** The pinned row routes the `openSessionId` from `home.status`; Home's composer sends
-  `home.prompt` and follows a successor chapter carrying the unsent draft. A chat claiming Home has
-  no header bar (#740) and its title reads **Home**: its ring opens Manage Home, its gear opens
-  Settings, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
+  `home.prompt` and follows a successor chapter carrying the unsent draft. A chat claiming Home reads
+  **Home** in its top bar: its ring opens Manage Home, its gear opens Settings, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
   and read through `HomeSheetReadOwner`; Tasks follow the Gateway
   [Home contract](../../../../gateway/docs/home.md). Task Stop and Steer live in the worker's chat
   (#911). `HomeContextSummaryCard` shows a native used-fraction ring, state and pressure-colored

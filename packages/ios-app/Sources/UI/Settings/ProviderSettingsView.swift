@@ -24,6 +24,10 @@ struct ProvidersSettingsView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: true) {
             TronSettingsSections(alignment: .center, spacing: 6, lazy: true, hidesLoneHeading: true) {
+                if let profile = model.profiles.selected {
+                    TronSettingsCaption("Showing providers for \(profile.label)").containerValue(\.tronSettingsSection, false)
+                        .padding(.bottom, 6)
+                }
                 TronGlassCard(accent: .tronPrimary) {
                     modelCatalogRow
                 }
@@ -57,10 +61,6 @@ struct ProvidersSettingsView: View {
                     } else if usageController.didFail {
                         TronSettingsCaption("Account usage is currently unavailable. Connection details remain available.").containerValue(\.tronSettingsSection, false)
                     }
-                }
-                if let profile = model.profiles.selected {
-                    TronSettingsCaption("Provider credentials are stored on \(profile.label) (\(profile.host)).").containerValue(\.tronSettingsSection, false)
-                        .padding(.top, 2)
                 }
             }
             .padding(.horizontal, 16)

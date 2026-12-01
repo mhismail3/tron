@@ -273,7 +273,9 @@ struct HomeSheet: View {
     @ViewBuilder private var loadedContent: some View {
         switch owner.state {
         case .idle, .loading(_, nil):
-            if case .manage = destination { manageSheet(nil) } else { TronSheetLoadingState(label: "Loading Home…", accent: accent) }
+            if case .manage = destination { manageSheet(nil) }
+            else if case .memorySummary(let line, _) = destination { memorySummary(line, halves: nil) }
+            else { TronSheetLoadingState(label: "Loading Home…", accent: accent) }
         case .failed(_, let error):
             TronPlaceholderState(title: "Home could not be read", detail: error, icon: "exclamationmark.triangle",
                                  actionTitle: "Reload") { reload() }

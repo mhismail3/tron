@@ -42,7 +42,7 @@ extension HomeSheet {
         .accessibilityIdentifier(line.isSummary ? "home-memory-summary-\(line.start)-\(line.span)" : "home-memory-row-\(line.start)")
     }
 
-    private func memorySummary(_ line: HomeMemoryViewLine, halves: [HomeMemoryViewLine]) -> some View {
+    func memorySummary(_ line: HomeMemoryViewLine, halves: [HomeMemoryViewLine]?) -> some View {
         TronSettingsSections(alignment: .leading, spacing: 18) {
             TronGlassCard(accent: accent) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -53,7 +53,17 @@ extension HomeSheet {
                 }
             }
             TronSettingsGroup("Covers", detail: "The two halves this summary was made from.", accent: accent) {
-                memoryLines(halves)
+                if let halves {
+                    memoryLines(halves)
+                } else {
+                    TronLoadingPlaceholder(label: "Loading the halves") {
+                        VStack(spacing: 0) {
+                            TronSettingsRow(icon: "text.alignleft", title: "Messages 00–00", subtitle: "Loading this half of the summary", accent: accent)
+                            divider()
+                            TronSettingsRow(icon: "text.alignleft", title: "Messages 00–00", subtitle: "Loading this half of the summary", accent: accent)
+                        }
+                    }
+                }
             }
         }
         .accessibilityElement(children: .contain)
