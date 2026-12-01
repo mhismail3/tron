@@ -87,6 +87,7 @@ key table's Layers/Home layers columns list those private bindings; grants own a
 | `permissions.defaultProjectTrust` | — | trust | global | as allowed | live | next-change | trust |
 | `run.workers.maxConcurrent` | — | workers | global | as allowed | live | delegate | spend |
 | `permissions.budget.task` | — | workers | global, home | as allowed | narrow live, widen fixed | delegate | spend |
+| `run.spend.dailyCents` | — | workers | global | none | live | next-request | spend |
 | `run.queue.steeringMode` | — | run | project, session, global | as allowed | live | next-turn | — |
 | `run.queue.followUpMode` | — | run | project, session, global | as allowed | live | next-turn | — |
 | `run.retry.enabled` | — | run | project, session, global | as allowed | live | next-request | — |
@@ -258,7 +259,13 @@ uncredentialed models; a model whose usage-limit or 429 error names when it ends
 Retry-After, "try again in …") until that time, else 15 minutes for a quota error and 60 s
 for a rate limit, and not at all when that time has passed; and a model whose usage window is full until
 the window's `resetsAt`, or ≥ 95% used when it names no future reset (a snapshot past its reset
-is re-read within the 60 s usage cache). Subagent children read a published projection: `state/model-queue.json`, republished
+is re-read within the 60 s usage cache). A metered provider (a balance, an OpenRouter key, or
+Anthropic extra usage once every subscription window is full) is skipped unless
+`run.spend.dailyCents` names it (`metered: no daily limit approved`), and once its spend since local
+midnight reaches that limit, until the next local midnight. Spend is the balance drop (or
+extra-usage/key spend rise) summed per local day in `state/model-spend.json`; an unreadable
+balance, a non-USD balance or an unreadable record also skips. Raising a limit needs the native
+spend tap; lowering applies live. An explicit model choice is not a queue and is not braked. Subagent children read a published projection: `state/model-queue.json`, republished
 at each subagent launch and each recorded limit, or for a task's children
 `state/model-queue-sessions/<sha256(sessionId)>.json`, republished at each subagent launch from
 that session. An entry with `until` expires then; one without (no reset named, unregistered,

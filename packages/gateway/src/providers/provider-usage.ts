@@ -50,6 +50,7 @@ interface Adapter {
   source: string;
   scope: "account" | "key";
   oauthOnly?: boolean;
+  metered?: boolean;
   headers(auth: ResolvedAuth): Record<string, string> | undefined;
   parse(body: unknown): { windows: UsageWindow[]; balances: UsageBalance[] };
   failure?: { status: number; classify(body: unknown): { status: ProviderStatus; message: string } | undefined };
@@ -88,7 +89,7 @@ const adapters: Record<string, Adapter> = {
   },
   openrouter: {
     id: "openrouter", shapes: [{ api: "openai-completions", baseUrl: "https://openrouter.ai/api/v1" }],
-    endpoint: "https://openrouter.ai/api/v1/key", source: "openrouter.key", scope: "key",
+    endpoint: "https://openrouter.ai/api/v1/key", source: "openrouter.key", scope: "key", metered: true,
     headers: bearerHeaders, parse: parseOpenRouter,
   },
   "kimi-coding": {
@@ -108,12 +109,12 @@ const adapters: Record<string, Adapter> = {
   },
   moonshotai: {
     id: "moonshotai", shapes: [{ api: "openai-completions", baseUrl: "https://api.moonshot.ai/v1" }],
-    endpoint: "https://api.moonshot.ai/v1/users/me/balance", source: "moonshotai.balance", scope: "account",
+    endpoint: "https://api.moonshot.ai/v1/users/me/balance", source: "moonshotai.balance", scope: "account", metered: true,
     headers: bearerHeaders, parse: parseMoonshotBalance("USD"),
   },
   "moonshotai-cn": {
     id: "moonshotai-cn", shapes: [{ api: "openai-completions", baseUrl: "https://api.moonshot.cn/v1" }],
-    endpoint: "https://api.moonshot.cn/v1/users/me/balance", source: "moonshotai-cn.balance", scope: "account",
+    endpoint: "https://api.moonshot.cn/v1/users/me/balance", source: "moonshotai-cn.balance", scope: "account", metered: true,
     headers: bearerHeaders, parse: parseMoonshotBalance("CNY"),
   },
   "opencode-go": {
@@ -449,6 +450,7 @@ export function providerUsageSupported(runtime: ModelRuntime, providerId: string
   const adapter = adapterFor(runtime, providerId);
   return adapter !== undefined && (!adapter.oauthOnly || !runtime.hasConfiguredAuth(providerId) || runtime.isUsingOAuth(providerId));
 }
+export function providerUsageMetered(providerId: string): boolean { return adapters[providerId]?.metered === true; }
 export function providerUsageLentTo(runtime: ModelRuntime, providerId: string): string | null {
   for (const [borrower, borrowed] of Object.entries(borrowedUsage)) {
     if (borrowed.from === providerId && providerUsageSupported(runtime, borrower)) return borrower;

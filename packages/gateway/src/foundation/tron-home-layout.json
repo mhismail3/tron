@@ -53,6 +53,7 @@
     "state/settings/gateway.json": {"owner": "gateway/admin"},
     "state/model-usage.json": {"owner": "gateway/providers", "prune": {"maxAge": "30d", "maxEntries": 10000, "maxBytes": 8388608}},
     "state/model-queue.json": {"owner": "gateway/providers", "class": "rebuild"},
+    "state/model-spend.json": {"owner": "gateway/providers", "prune": {"when": "one row per metered provider, replaced each local day"}},
     "state/model-queue-sessions": {"owner": "gateway/providers", "class": "scratch", "subtree": true, "prune": {"when": "its session's queue retires"}},
     "state/model-recents.json": {"owner": "gateway/providers", "prune": {"maxEntries": 12}},
     "cache/model-release-dates.json": {"owner": "gateway/providers", "class": "rebuild"},

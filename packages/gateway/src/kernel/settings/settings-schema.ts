@@ -146,6 +146,32 @@ function taskBudgetType(): ValueType {
   };
 }
 
+const METERED_PROVIDERS = ["moonshotai", "openrouter", "anthropic", "openai-codex"] as const;
+
+function dailySpendType(): ValueType {
+  const max = 1_000_000;
+  return {
+    ...objectType("numberMap", (value, label) => {
+      const limits = object(value, label);
+      if (Object.keys(limits).length > 32) throw new GatewayError("invalid_request", `${label} names at most 32 providers`);
+      const result: Record<string, number> = {};
+      for (const [provider, cents] of Object.entries(limits)) {
+        if (!/^[a-z0-9][a-z0-9._-]{0,119}$/iu.test(provider)) throw new GatewayError("invalid_request", `${label} names an invalid provider`);
+        result[provider] = integer(cents, `${label}.${provider}`, 0, max);
+      }
+      return result;
+    }, value => Object.entries(value as Record<string, number>)
+      .map(([provider, cents]) => `${provider} $${(cents / 100).toFixed(2)}/day`).join(", ") || "None approved"),
+    options: METERED_PROVIDERS.map(provider => ({ value: provider, label: provider })),
+    range: { min: 0, max, step: 1, unit: "cents" },
+  };
+}
+
+const raisesSpend = (before: unknown, after: unknown): Direction => {
+  const was = (before ?? {}) as Record<string, number>, next = (after ?? {}) as Record<string, number>;
+  return Object.entries(next).some(([provider, cents]) => was[provider] === undefined || cents > was[provider]!) ? "widen" : "narrow";
+};
+
 const raisesBudget = (before: unknown, after: unknown): Direction => {
   const was = (before ?? {}) as Record<string, number>, next = (after ?? {}) as Record<string, number>;
   return TASK_BUDGET_FIELDS.some(field => was[field] !== undefined && (next[field] === undefined || next[field]! > was[field]!)) ? "widen" : "narrow";
@@ -381,6 +407,13 @@ export function createSettingsSchema(homeToolNames: readonly string[], compactio
       direction: raisesBudget, writers: ["ui", "home"],
       label: "Task budget", help: "Tokens one Home task may use, cached included. Empty is no limit.",
       order: 50, importance: "essential", control: "list", confirm: "Raising a task budget lets Home's tasks spend more.",
+    },
+    {
+      tap: "spend", id: "run.spend.dailyCents", sessionOverridable: false, projectSettable: false, home: { layers: [] }, group: "workers", type: dailySpendType(),
+      layers: { global: { store: "gateway", path: ["dailySpendCents"] } }, defaultValue: {}, timing: "live", effect: "next-request",
+      direction: raisesSpend, writers: ["ui", "home"],
+      label: "Metered spend per day", help: "Cents per local day each pay-per-use provider may spend in automatic model queues. A provider not listed is skipped.",
+      order: 55, importance: "advanced", control: "list", confirm: "Raising a daily spend limit lets automatic queues spend money on that provider.",
     },
     {
       id: "run.queue.steeringMode", sessionOverridable: true, projectSettable: true, group: "run", subgroup: "Queue", type: types.choice(QUEUE),

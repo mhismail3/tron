@@ -239,6 +239,7 @@ const modelQueue = new ModelQueueOwner({
   runtime: modelRuntime,
   usage: providerUsage,
   queue: role => sessions.modelQueueOf(role),
+  dailySpendCents: async () => (await sessions.resolveGlobalSettings(["run.spend.dailyCents"]))["run.spend.dailyCents"] as Record<string, number> ?? {},
   projectionPath: modelQueueProjectionPath(config.tronHome),
   log: (record) => {
     if (record.event === "model-queue.usage-failed") logger.log("error", `Model usage ledger ${record.code}`, { event: record.event, source: "models", code: record.code });

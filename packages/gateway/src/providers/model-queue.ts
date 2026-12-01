@@ -1,22 +1,48 @@
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { ModelRuntime } from "../kernel/pi/coding-agent.js";
 import type { Api, AssistantMessage, Context, Model, SimpleStreamOptions } from "../kernel/pi/ai.js";
 import { GatewayError } from "../errors.js";
 import { splitModelRef } from "../kernel/settings/tool-contract.js";
-import type { ProviderUsageOwner } from "./provider-usage.js";
+import { providerUsageMetered, type ProviderUsageOwner, type ProviderUsageSnapshot } from "./provider-usage.js";
 import { isVirtualModel } from "./virtual-model.js";
 import {
   exhaustedText, isUsageLimitError, isUsageLimitReason, usageLimitReason, usageLimitSkip,
   type ModelQueueRole, type ModelQueueSource, type QueueModelState,
 } from "./model-queue-extension.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
+import { durableAtomicWriteJson } from "../foundation/durable-json.js";
 import { ModelUsageLedger, ModelUsageLedgerError, type ModelUsageCaller, type ModelUsageIdentity } from "./model-usage-ledger.js";
 
 const MODEL_QUEUE_SKIP_PERCENT = 95;
 const PROJECTION_BYTES = 64 * 1024;
+const SPEND_BYTES = 64 * 1024;
+
+type Spend = { day: string; kind: "balance" | "extra"; last: number; spent: number };
+type Skip = { reason: string; until?: number };
+
+function localDay(at: number): string {
+  const date = new Date(at);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function nextLocalMidnight(at: number): number {
+  const date = new Date(at);
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+}
+
+const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+function validSpend(value: unknown): value is Spend {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as Record<string, unknown>;
+  return typeof entry.day === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(entry.day) && (entry.kind === "balance" || entry.kind === "extra")
+    && Number.isSafeInteger(entry.last) && Number.isSafeInteger(entry.spent) && (entry.spent as number) >= 0;
+}
+
+export function modelSpendPath(tronHome: string): string { return tronHomePath(tronHome, "state/model-spend.json"); }
 
 export function modelQueueProjectionPath(tronHome: string): string { return tronHomePath(tronHome, "state/model-queue.json"); }
 
@@ -52,6 +78,7 @@ export interface ModelQueueOptions {
   projectionPath?: string;
   log?: (record: ModelQueueRecord) => void;
   now?: () => number;
+  dailySpendCents?: () => Promise<Readonly<Record<string, number>>>;
 }
 
 export class ModelQueueExhausted extends GatewayError {
@@ -68,6 +95,8 @@ export class ModelQueueOwner {
   private readonly now: () => number;
   private publishing: Promise<void> = Promise.resolve();
   private readonly usageLedger: ModelUsageLedger;
+  private spend: Promise<Record<string, Spend>> | undefined;
+  private spending: Promise<unknown> = Promise.resolve();
 
   constructor(private readonly options: ModelQueueOptions) {
     this.now = options.now ?? Date.now;
@@ -232,21 +261,72 @@ export class ModelQueueOwner {
     return record && record.until > at ? record : undefined;
   }
 
-  private async usageSkip(provider: string, at: number, signal?: AbortSignal): Promise<{ reason: string; until?: number } | undefined> {
-    try {
-      const snapshot = (await this.options.usage.read(this.options.runtime, provider, signal)).providers[0];
-      if (!snapshot || snapshot.status !== "available" || snapshot.stale) return undefined;
-      for (const window of snapshot.windows) {
-        if (window.usedPercent === null) continue;
-        const reset = window.resetsAt === null ? NaN : Date.parse(window.resetsAt);
-        const known = reset > at;
-        if (window.usedPercent >= (known ? 100 : MODEL_QUEUE_SKIP_PERCENT)) {
-          return { reason: `${window.label} usage ${Math.round(window.usedPercent)}%`, ...(known ? { until: reset } : {}) };
-        }
+  private async usageSkip(provider: string, at: number, signal?: AbortSignal): Promise<Skip | undefined> {
+    let snapshot: ProviderUsageSnapshot | undefined;
+    try { snapshot = (await this.options.usage.read(this.options.runtime, provider, signal)).providers[0]; } catch { snapshot = undefined; }
+    const fresh = snapshot?.status === "available" && !snapshot.stale;
+    const billed = (id: string) => id.startsWith("extra-usage-") || id.startsWith("spend-");
+    const quota = snapshot?.windows.filter(window => !billed(window.id) && window.usedPercent !== null) ?? [];
+    let full: Skip | undefined;
+    for (const window of quota) {
+      const reset = window.resetsAt === null ? NaN : Date.parse(window.resetsAt);
+      const known = reset > at;
+      if (window.usedPercent! >= (known ? 100 : MODEL_QUEUE_SKIP_PERCENT)) {
+        full = { reason: `${window.label} usage ${Math.round(window.usedPercent!)}%`, ...(known ? { until: reset } : {}) };
+        break;
       }
-      return undefined;
-    } catch {
-      return undefined;
     }
+    const extra = snapshot?.windows.find(window => billed(window.id) && window.used !== null);
+    const balance = snapshot?.balances[0];
+    if (!extra && !balance) return fresh ? full : providerUsageMetered(provider) ? { reason: "metered: balance unavailable" } : undefined;
+    if (quota.length > 0 && !full && !providerUsageMetered(provider)) return undefined;
+    const reading = extra ? { kind: "extra" as const, amount: extra.used!, currency: extra.unit }
+      : { kind: "balance" as const, amount: balance!.amount, currency: balance!.currency };
+    const skip = await this.brake(provider, at, reading, fresh);
+    if (!skip || !full) return skip;
+    const until = Math.max(full.until ?? 0, skip.until ?? 0);
+    return { reason: `${full.reason}; ${skip.reason}`, ...(until > 0 ? { until } : {}) };
+  }
+
+  private brake(provider: string, at: number, reading: { kind: Spend["kind"]; amount: number; currency: string | null }, fresh: boolean): Promise<Skip | undefined> {
+    const run = this.spending.then(async (): Promise<Skip | undefined> => {
+      if (!fresh) return { reason: "metered: balance unavailable" };
+      if (reading.currency !== "USD") return { reason: `metered: ${reading.currency ?? "unknown"} balance` };
+      let records: Record<string, Spend>;
+      try { records = await this.spendRecords(); } catch { return { reason: "metered: spend record unreadable" }; }
+      const cents = Math.round(reading.amount * 100);
+      const day = localDay(at);
+      const prior = records[provider];
+      const record: Spend = prior?.day === day && prior.kind === reading.kind
+        ? { ...prior, last: cents, spent: prior.spent + Math.max(0, reading.kind === "balance" ? prior.last - cents : cents - prior.last) }
+        : { day, kind: reading.kind, last: cents, spent: 0 };
+      if (JSON.stringify(prior) !== JSON.stringify(record)) {
+        const next = { ...records, [provider]: record };
+        try { await durableAtomicWriteJson(modelSpendPath(this.options.tronHome), { version: 1, providers: next }); }
+        catch { return { reason: "metered: spend record unwritable" }; }
+        this.spend = Promise.resolve(next);
+      }
+      const limit = (await this.options.dailySpendCents?.().catch(() => undefined))?.[provider];
+      if (limit === undefined) return { reason: "metered: no daily limit approved" };
+      return record.spent >= limit ? { reason: `metered: ${dollars(record.spent)} of ${dollars(limit)} today`, until: nextLocalMidnight(at) } : undefined;
+    });
+    this.spending = run.catch(() => {});
+    return run;
+  }
+
+  private spendRecords(): Promise<Record<string, Spend>> {
+    this.spend ??= (async () => {
+      let text: string;
+      try { text = await readFile(modelSpendPath(this.options.tronHome), "utf8"); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return {}; throw error; }
+      if (Buffer.byteLength(text) > SPEND_BYTES) throw new GatewayError("conflict", "Model spend record exceeds its byte limit");
+      const document = JSON.parse(text) as { version?: unknown; providers?: Record<string, unknown> };
+      if (document?.version !== 1 || !document.providers || typeof document.providers !== "object"
+        || !Object.values(document.providers).every(validSpend)) throw new GatewayError("conflict", "Model spend record is invalid");
+      return document.providers as Record<string, Spend>;
+    })();
+    const loading = this.spend;
+    loading.catch(() => { if (this.spend === loading) this.spend = undefined; });
+    return loading;
   }
 }
