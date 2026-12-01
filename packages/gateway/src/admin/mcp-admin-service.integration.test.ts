@@ -410,6 +410,9 @@ describe("MCP servers through the settings change path", () => {
     expect(await f.changes.change(global, [set("docs", { command: "node", args: ["docs.js"], enabled: false })], home)).toMatchObject({ status: "applied" });
     expect((await f.servers()).legacy).toEqual(legacy);
     await expect(f.settingsModel.resolve(global)).resolves.toBeDefined();
+    const described = { command: "node", args: ["docs.js"], enabled: false, description: "Reads the team docs." };
+    expect(await f.changes.change(global, [set("docs", described)], home)).toMatchObject({ status: "applied" });
+    expect((await f.servers()).docs).toEqual(described);
   });
 
   it("writes only for Home and Global; ordinary chat, workers and Project layers are refused", async () => {

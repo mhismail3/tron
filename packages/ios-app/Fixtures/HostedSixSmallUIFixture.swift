@@ -14,7 +14,7 @@ struct HostedSixSmallUIFixture: View {
         Color.clear
             .tronManagedSheet(isPresented: $showing, identity: "six-ui.\(surface)") {
                 Group {
-                    if surface == "workspace" {
+                    if surface == "workspace" || surface == "notification-detail" {
                         destination
                     } else {
                         NavigationStack {
@@ -63,6 +63,12 @@ struct HostedSixSmallUIFixture: View {
         case "workspace":
             WorkspaceInspectorSheet(sessionID: "fixture-chat")
                 .frame(maxWidth: HostedLaunch.arguments.contains("-six-ui-narrow") ? 320 : .infinity)
+        case "notification-detail":
+            NotificationInboxDetailView(item: NotificationInboxItem(profileID: "settings-fixture", profileLabel: "Fixture",
+                machineID: "fixture-machine", notification: GatewayNotificationInboxItem(version: 1, id: "fixture-notification",
+                    kind: .agentFinished, createdAt: "2026-11-30T09:00:00Z", updatedAt: "2026-11-30T09:00:00Z",
+                    title: "Agent finished", message: "The build finished and the report is ready.", sessionId: "fixture-chat",
+                    isUnread: true, outcome: .acceptedByAPNs)), isOpening: false, onOpenSession: {})
         case "checkin", "checkin-blocked":
             ToolDetailSheet(tool: Self.checkin(blocked: surface == "checkin-blocked"))
                 .tronNavigationTitle("Checkin")

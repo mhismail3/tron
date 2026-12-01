@@ -407,7 +407,7 @@ private struct NotificationInboxRow: View {
     }
 }
 
-private struct NotificationInboxDetailView: View {
+struct NotificationInboxDetailView: View {
     let item: NotificationInboxItem
     let isOpening: Bool
     let onOpenSession: () -> Void

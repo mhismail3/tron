@@ -50,7 +50,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     func testBottomCardIsConcentricWithTheSheet() async throws {
-        for surface in ["worker-tools-short", "worker-report", "worker-ask-user"] {
+        for surface in ["worker-tools-short", "worker-report", "worker-ask-user", "notification-detail"] {
             try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", surface]) { app in
                 try await assertConcentricBottom(app, surface)
             }
@@ -1069,6 +1069,43 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             XCTAssertEqual(trace.samples[loaded].minY, trace.final.minY, accuracy: 0.5,
                            "The sheet already stands at its loaded height when the first page arrives\n\(trace)")
             trace.assertStill("The memory sheet opens once, at the height it loads into", against: app)
+        }
+    }
+
+    func testMemorySummaryOpensFittedToItsContentWhileItsHalvesLoad() async throws {
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
+            try await openManageHome(app)
+            try await app.activate("home-manage-memory-browser")
+            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
+            _ = try await revealed(app, "home-memory-summary-24-4")
+            try await app.activate("home-memory-summary-24-4")
+            try await app.until("the summary opens") { app.element("home-memory-summary-detail") != nil }
+            try await app.waitForTopSheetToSettle()
+            try await assertFitted(app, "memory-summary")
+        }
+    }
+
+    func testAppearanceListsFontsBeforeDashboardWithInlineWeightRows() async throws {
+        try await mounted(["-tron-settings-fixture"]) { app in
+            try await app.activate("settings-link-Appearance")
+            try await app.until("Appearance opens") { app.staticText("Text Font") != nil }
+            let textFont = try XCTUnwrap(app.staticText("Text Font")).accessibilityFrame
+            if let dashboard = app.staticText("Dashboard") {
+                XCTAssertGreaterThan(dashboard.accessibilityFrame.minY, textFont.minY, "Dashboard is listed after the font sections")
+            }
+            var weight: NSObject?
+            try await app.until("an inline Weight row") {
+                weight = MountedFixture.elements(in: app.top).first {
+                    $0.accessibilityTraits.contains(.adjustable) && $0.accessibilityLabel?.hasPrefix("Weight") == true
+                }
+                return weight != nil
+            }
+            XCTAssertLessThan(weight!.accessibilityFrame.height, 70, "Icon, Weight and its slider share one row: \(weight!.accessibilityFrame)")
+            let scroll = try XCTUnwrap(mainScroll(app))
+            scroll.setContentOffset(CGPoint(x: 0, y: max(scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height, 0)), animated: false)
+            try await app.until("the last sections") { app.staticText("Subagent Activity") != nil }
+            let order = ["Code Font", "Dashboard", "Subagent Activity"].compactMap { title in app.staticText(title).map { (title, $0.accessibilityFrame.minY) } }
+            XCTAssertEqual(order.sorted { $0.1 < $1.1 }.map(\.0), order.map(\.0), "Dashboard and Subagent Activity come last: \(order)")
         }
     }
 
