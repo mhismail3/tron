@@ -16,10 +16,10 @@ package struct ReconnectDelayPolicy: Sendable {
     private let nextUnitInterval: @Sendable () -> Double
 
     package init(
-        initialSeconds: Double = 2,
-        multiplier: Double = 1.7,
-        maximumSeconds: Double = 15,
-        jitterFraction: Double = 0.2,
+        initialSeconds: Double,
+        multiplier: Double,
+        maximumSeconds: Double,
+        jitterFraction: Double,
         nextUnitInterval: @escaping @Sendable () -> Double
     ) {
         precondition(initialSeconds.isFinite && initialSeconds > 0)
