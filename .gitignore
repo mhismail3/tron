@@ -69,7 +69,7 @@ test-results/
 # Agent runtime state and local-only scratch notes (AGENTS.md, Keep the tree owned)
 progress.md
 .claude/scheduled_tasks.lock
-.pi/
+.pi/*
 
 # Agent scratch: workflow scripts, notes and drafts (AGENTS.md "Where things go"; pruned by scripts/tron tidy)
 .scratch/
