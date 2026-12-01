@@ -115,7 +115,6 @@ it("removes retired setup operations, receipts and Raindrop mappings once, behin
     expect(await new ConnectionOwner(home).snapshot()).toEqual({ definitions: [], capabilities: [], stateRevision: 8, setupOperations: [],
       instances: [{ ...projected, credentialConfigured: true, credentialAvailability: "unknown", providerIdentity: "unknown" }] });
     expect(await planConnectionsResidue(home)).toEqual({ path, setupOperations: 0, receipts: 0, collectionMappings: 0 });
-
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -1,6 +1,5 @@
-import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { copyFile, lstat, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveAgentDir } from "../config.js";
@@ -10,10 +9,8 @@ import { acquireAgentRuntimeLock } from "../sessions/agent-runtime-lock.js";
 import { validateConnectionState } from "./connection-contract.js";
 
 const STATE_MAX_BYTES = 4 * 1_048_576;
-const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
 export interface ResiduePlan { path: string; setupOperations: number; receipts: number; collectionMappings: number; before?: Buffer; after?: Buffer }
-interface Manifest { version: 1; path: string; before: string; after: string }
 
 export async function planConnectionsResidue(tronHome: string): Promise<ResiduePlan> {
   const path = tronHomePath(tronHome, "state/integrations", "connections.json");
@@ -42,13 +39,7 @@ export async function applyConnectionsResidue(plan: ResiduePlan, backup: string,
     const original = join(backup, "connections.json");
     await copyFile(plan.path, original, constants.COPYFILE_EXCL);
     if (!(await readFile(original)).equals(plan.before)) throw new Error(`${plan.path} changed while it was backed up; rerun with a new backup directory`);
-    const manifest: Manifest = { version: 1, path: plan.path, before: digest(plan.before), after: digest(plan.after) };
-    await writeFile(join(backup, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600, flag: "wx" });
-    try { await publish(plan.path, plan.after, plan.before); }
-    catch (error) {
-      if (!(await readFile(plan.path)).equals(plan.after)) await rm(join(backup, "manifest.json"), { force: true });
-      throw error;
-    }
+    await publish(plan.path, plan.after, plan.before);
     return true;
   } finally {
     await release();
