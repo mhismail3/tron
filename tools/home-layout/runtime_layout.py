@@ -73,8 +73,8 @@ def files(l, root, patterns, leaf_directories=False):
                 children = sorted(entries, key=lambda item: item.name)
             for child in children:
                 count += 1
-                if count > 100000:
-                    raise l.LayoutError("rewrite_file_budget_exceeded")
+                if count % 100000 == 0:
+                    print(f"home-layout migrate: scanned {count} entries under {root}", file=sys.stderr, flush=True)
                 matches = [pattern[1:] for pattern in remaining if fnmatch.fnmatchcase(child.name, pattern[0])]
                 if not matches:
                     continue
@@ -306,7 +306,14 @@ def plan(l, report, registry, owned=None):
     if not enabled(registry):
         return
     report["carried_lifecycle_records"] = carried_records(l, report, registry)
-    report["rewrites"] = [record for record, _ in rewrites(l, report, registry) if record["before"] != record["after"]]
+    report["rewrites"], needed = [], 0
+    for record, output in rewrites(l, report, registry):
+        if record["before"] != record["after"]:
+            report["rewrites"].append(record)
+            needed += os.lstat(record["file"]).st_size + len(output)
+    disk = os.statvfs(report["home"])
+    if needed > disk.f_bavail * disk.f_frsize:
+        raise l.LayoutError(f"insufficient_disk_space: rewrites need {needed} bytes, {disk.f_bavail * disk.f_frsize} free")
     refuse_cursor_rewrites(l, report, report["rewrites"])
     terminal_layout.plan(l, sys.modules[__name__], report, physical(l, report["home"], "mac-terminal", "state/mac-terminal"), owned)
     settings = Path(report["home"]) / "agent/settings.json"

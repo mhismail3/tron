@@ -77,7 +77,6 @@ mechanism; its restricted execution recipe is not expanded by this redesign (dec
 | `run.retry.baseDelayMs` | run | C,P,M | yes | yes | no | Next request |
 | `run.retry.provider.timeoutMs` | run | C,P,M | yes | yes | no | Next provider request |
 | `run.retry.provider.maxRetries` | run | C,P,M | yes | yes | no | Next provider request |
-| `run.retry.provider.maxRetryDelayMs` | run | C,P,M | yes | yes | no | Next provider request |
 | `run.transport` | run | C,P,M | yes | yes | no | Next request |
 | `run.httpIdleTimeoutMs` | run | C,P,M | yes | yes | no | Next request |
 | `run.websocketConnectTimeoutMs` | run | C,P,M | yes | yes | no | Next request |
