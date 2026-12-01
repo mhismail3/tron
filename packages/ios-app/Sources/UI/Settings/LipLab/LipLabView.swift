@@ -190,6 +190,7 @@ final class LipLabModel {
             try store.save(take, text: Self.sentences[sentence], replay: usingSample)
             self.take = nil
             takeImages = []
+            replayStart = nil
             refresh()
             notice = LipNotice(text: "Saved \(savedCount) of \(Self.sentences.count) on this iPhone.", isError: false)
             let order = Array(sentence + 1..<Self.sentences.count) + Array(0..<sentence)
@@ -631,9 +632,10 @@ struct LipLabView: View {
     private var replay: some View {
         Group {
             if let start = model.replayStart, !model.takeImages.isEmpty {
+                let images = model.takeImages
                 TimelineView(.periodic(from: start, by: 0.04)) { context in
-                    let index = Int(context.date.timeIntervalSince(start) * 25) % model.takeImages.count
-                    Image(decorative: model.takeImages[index], scale: 1).resizable()
+                    let index = max(0, Int(context.date.timeIntervalSince(start) * 25)) % images.count
+                    Image(decorative: images[index], scale: 1).resizable()
                 }
             } else if let middle = model.takeImages.dropFirst(model.takeImages.count / 2).first {
                 Image(decorative: middle, scale: 1).resizable()
