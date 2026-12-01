@@ -30,6 +30,9 @@ struct SettingsView: View {
                     settingsLink("MCP Servers", summary: "Tool providers and their sign-ins", icon: "server.rack") {
                         MCPServersSettingsView()
                     }
+                    settingsLink("Lip Reading Lab", summary: "Silent dictation proof of concept", icon: "mouth") {
+                        LipLabView()
+                    }
                 }
                 .tronSettingsVisualTheme(accent: .tronPrimary)
                 .padding(.horizontal, 20)
