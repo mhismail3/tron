@@ -387,6 +387,8 @@ describe("MCP servers through the settings change path", () => {
       { command: `API_KEY=${secret} npx`, args: ["-y", "pkg"] },
       { command: "npx", args: [`Bearer ${secret}`] },
       { url: `https://example.com/mcp/${secret}` },
+      { command: "npx", description: `password=${secret}9` },
+      { url: "https://example.com/mcp", description: `see https://user:${secret}@example.com` },
     ];
     for (const value of attempts) {
       const error = await f.changes.change(global, [set("docs", value)], home).catch((caught: unknown) => caught);

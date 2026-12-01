@@ -1072,7 +1072,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testMemorySummaryOpensFittedToItsContentWhileItsHalvesLoad() async throws {
+    func testMemorySummaryOpensFittedToItsContent() async throws {
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
             try await openManageHome(app)
             try await app.activate("home-manage-memory-browser")
@@ -1090,9 +1090,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.activate("settings-link-Appearance")
             try await app.until("Appearance opens") { app.staticText("Text Font") != nil }
             let textFont = try XCTUnwrap(app.staticText("Text Font")).accessibilityFrame
-            if let dashboard = app.staticText("Dashboard") {
-                XCTAssertGreaterThan(dashboard.accessibilityFrame.minY, textFont.minY, "Dashboard is listed after the font sections")
-            }
+            let dashboard = try XCTUnwrap(app.staticText("Dashboard"), "Dashboard is in the Appearance sheet")
+            XCTAssertGreaterThan(dashboard.accessibilityFrame.minY, textFont.minY, "Dashboard is listed after the font sections")
             var weight: NSObject?
             try await app.until("an inline Weight row") {
                 weight = MountedFixture.elements(in: app.top).first {
@@ -1104,7 +1103,9 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             let scroll = try XCTUnwrap(mainScroll(app))
             scroll.setContentOffset(CGPoint(x: 0, y: max(scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height, 0)), animated: false)
             try await app.until("the last sections") { app.staticText("Subagent Activity") != nil }
-            let order = ["Code Font", "Dashboard", "Subagent Activity"].compactMap { title in app.staticText(title).map { (title, $0.accessibilityFrame.minY) } }
+            let order = try ["Code Font", "Dashboard", "Subagent Activity"].map { title in
+                (title, try XCTUnwrap(app.staticText(title), "\(title) is in the Appearance sheet").accessibilityFrame.minY)
+            }
             XCTAssertEqual(order.sorted { $0.1 < $1.1 }.map(\.0), order.map(\.0), "Dashboard and Subagent Activity come last: \(order)")
         }
     }
