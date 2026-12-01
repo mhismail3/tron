@@ -24,7 +24,8 @@ Each loaded runtime maintains its own MCP connections, including one stdio serve
 active stdio server in that runtime; this is not a process shared across session
 runtimes. Runtime disposal runs Pi's `session_shutdown`, which closes registered
 connections; if extension shutdown exceeds Tron's 5-second disposal grace, Tron
-invalidates the Pi session synchronously. The RuntimeRegistry integration test
+invalidates the Pi session synchronously; registry disposal still waits up to 15 s for that
+shutdown, ending 2 s before a non-drain shutdown's forced exit. The RuntimeRegistry integration test
 `reaps a slow-starting MCP stdio process and its child when the runtime is disposed`
 checks that normal Pi shutdown retires a live process group whose stdio server has
 not completed startup. Its artifact records process states even on assertion failure;

@@ -244,35 +244,36 @@ final class SessionMutationService {
     func replaceQueue(
         sessionID: String,
         expectedRevision: Int,
-        items: [SessionSnapshot.QueuedMessage]
+        items: [QueuedMessageState]
     ) async throws {
-        struct Item: Codable {
+        struct Item: Encodable {
             let id: String
-            let behavior: SessionSnapshot.QueuedMessage.Behavior
+            let behavior: String
             let text: String
         }
-        struct Params: Codable {
+        struct Params: Encodable {
             let sessionId: String
             let expectedRevision: Int
             let items: [Item]
             let commandId: String
         }
-        struct Response: Codable {
-            let queueRevision: Int
-            let items: [SessionSnapshot.QueuedMessage]
-        }
         let commandID = uuidSource.next().uuidString
         let params = Params(
             sessionId: sessionID,
             expectedRevision: expectedRevision,
-            items: items.map { Item(id: $0.id, behavior: $0.behavior, text: $0.text) },
+            items: items.map { Item(id: $0.id, behavior: $0.behavior.rawValue, text: $0.text) },
             commandId: commandID
         )
-        let _: Response = try await executor.perform(
+        let response = try await executor.performValue(
             method: "session.queue.replace",
             commandID: commandID
         ) {
-            try await client.request("session.queue.replace", params)
+            try await client.requestValue("session.queue.replace", params)
+        }
+        struct Revision: Decodable { let queueRevision: Int }
+        _ = try GatewayResponseDecoding.decode(response, as: Revision.self, method: "session.queue.replace")
+        _ = try (response.objectValue?["items"]?.arrayValue ?? [.null]).map {
+            try GatewayResponseDecoding.decode($0, method: "session.queue.replace", QueuedMessageState.decode)
         }
     }
 
@@ -304,9 +305,9 @@ final class SessionMutationService {
         let commandID = uuidSource.next().uuidString
         let params = Self.chatChange(
             sessionID: sessionID, commandID: commandID, key: "model.ref[role=chat]",
-            value: try JSONValue.encode(model),
+            value: try JSONValue.wire(model.encode()),
             fence: ["runtimeGeneration": .string(expectedRuntimeGeneration),
-                    "model": try expectedModel.map { try JSONValue.encode($0) } ?? .null]
+                    "model": try expectedModel.map { try JSONValue.wire($0.encode()) } ?? .null]
         )
         let response: SettingsChangeResponse = try await executor.perform(method: "settings.change", commandID: commandID, replayAdmission: sendAdmission) {
             try Self.requireConfigurationSend(sendAdmission)
@@ -322,7 +323,7 @@ final class SessionMutationService {
         let params = Self.chatChange(
             sessionID: sessionID, commandID: commandID, key: "model.thinking[role=chat]", value: .string(level),
             fence: ["runtimeGeneration": .string(expectedRuntimeGeneration),
-                    "model": try expectedModel.map { try JSONValue.encode($0) } ?? .null]
+                    "model": try expectedModel.map { try JSONValue.wire($0.encode()) } ?? .null]
         )
         let response: SettingsChangeResponse = try await executor.perform(method: "settings.change", commandID: commandID, replayAdmission: sendAdmission) {
             try Self.requireConfigurationSend(sendAdmission)

@@ -48,14 +48,14 @@ struct SessionScenarioBuilder: Sendable {
 
     func openingTail(targetEncodedBytes: Int) throws -> SessionSnapshot {
         var snapshot = Self.snapshot(seed: seed)
-        var encodedBytes = try JSONEncoder.gateway.encode(snapshot).count
+        var encodedBytes = snapshot.encode().utf8.count
         guard targetEncodedBytes >= encodedBytes else { throw ScenarioError.targetTooSmall }
         var index = 0
 
         while true {
             let separatorBytes = snapshot.transcript.isEmpty ? 0 : 1
             let empty = Self.message(seed: seed, index: index, textBytes: 0)
-            let fixedBytes = try JSONEncoder.gateway.encode(empty).count + separatorBytes
+            let fixedBytes = empty.encode().utf8.count + separatorBytes
             guard encodedBytes + fixedBytes <= targetEncodedBytes else { break }
 
             let textBytes = min(4_096, targetEncodedBytes - encodedBytes - fixedBytes)
@@ -85,9 +85,8 @@ struct SessionScenarioBuilder: Sendable {
                 toolName: ["read", "bash", "find", "subagent"][index % 4],
                 order: index,
                 status: .running,
-                arguments: .object(["index": .number(Double(index))]),
-                partialResult: .object(["progress": .number(Double(index + 1) / Double(count))]),
-                result: nil,
+                arguments: .object(WireMap([("index", .number(Double(index)))])),
+                partialResult: .object(WireMap([("progress", .number(Double(index + 1) / Double(count)))])),
                 output: "progress-\(seed)-\(index)",
                 isError: false,
                 startedAt: Self.timestamp,
@@ -195,23 +194,11 @@ struct SessionScenarioBuilder: Sendable {
             pixelHeight: pixelHeight,
             orientation: orientation,
             encodedData: encodedData,
-            content: ContentPart(
+            content: .image(
                 id: "generated-image-\(seed)-\(format.rawValue)",
                 ordinal: 0,
-                thinkingRunOrdinal: nil,
-                type: .image,
-                text: nil,
-                attachment: .init(
-                    name: "generated-\(seed).\(fileExtension)",
-                    mimeType: mimeType,
-                    size: encodedData.count
-                ),
-                redacted: nil,
                 mimeType: mimeType,
-                blobId: "generated-image-blob-\(seed)-\(format.rawValue)",
-                toolCallId: nil,
-                name: nil,
-                arguments: nil
+                blobId: "generated-image-blob-\(seed)-\(format.rawValue)"
             )
         )
     }
@@ -234,13 +221,13 @@ struct SessionScenarioBuilder: Sendable {
             revision: 1,
             eventSequence: 1,
             phase: .idle,
+            acceptsQueuedPrompts: true,
+            configurationBlocker: .null,
             name: "Synthetic scenario",
             cwd: "/workspace",
-            parentSessionId: nil,
             model: ModelRef(provider: "test", id: "synthetic"),
             thinkingLevel: "medium",
             availableThinkingLevels: ["off", "medium"],
-            contextUsage: nil,
             stats: SessionStats(
                 userMessages: 0,
                 assistantMessages: 0,
@@ -248,32 +235,29 @@ struct SessionScenarioBuilder: Sendable {
                 toolResults: 0,
                 totalMessages: 0,
                 tokens: .init(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0),
-                latestCacheHitRate: nil,
                 cost: 0
             ),
             queueRevision: 0,
             queuedItems: [],
             automaticCompactionEnabled: true,
             transcript: [],
-            transcriptStart: nil,
-            transcriptTotal: nil,
-            streaming: nil,
-            leafEntryId: nil,
-            operation: nil,
-            retry: nil,
+            transcriptStart: 0,
+            transcriptTotal: 0,
             toolExecutions: [],
+            liveActivityRevision: 0,
+            extensionActivityAsOf: timestamp,
             extensionPresentation: ExtensionPresentationState(
-                version: 3,
+                version: .v3,
                 hostEpoch: "test-host",
                 revision: 0,
                 capabilities: [],
                 diagnostics: [],
                 semanticState: .init(
-                    statuses: [:], working: .init(message: nil, visible: false),
-                    hiddenThinkingLabel: nil, widgets: [], title: nil,
-                    toolsExpanded: false, editorRevision: 0, editorText: ""
+                    statuses: WireMap([]), statusOwners: WireMap([]),
+                    working: .init(visible: false, indicator: .init(kind: .default_, frames: [])),
+                    widgets: [], toolsExpanded: false, editorRevision: 0, editorText: ""
                 ),
-                surfaces: [], pendingInteractions: [], inputLease: nil, projection: nil
+                surfaces: [], pendingInteractions: []
             ),
             diagnostics: []
         )
@@ -285,11 +269,11 @@ struct SessionScenarioBuilder: Sendable {
         case 1: return message(seed: seed, index: index, role: .assistant, textBytes: textBytes)
         case 2: return toolResult(seed: seed, index: index, textBytes: textBytes)
         case 3:
-            return .bash(BashTranscriptItem(
+            return .bash(
                 id: id(seed: seed, index: index),
-                parentId: index == 0 ? nil : id(seed: seed, index: index - 1),
+                parentId: index == 0 ? .null : .nonNull(id(seed: seed, index: index - 1)),
                 timestamp: timestamp,
-                kind: .bash,
+                semantic: nil,
                 command: "printf scenario-\(seed)-\(index)",
                 output: String(repeating: "b", count: textBytes),
                 exitCode: 0,
@@ -300,104 +284,66 @@ struct SessionScenarioBuilder: Sendable {
                 startedAt: nil,
                 completedAt: nil,
                 durationMs: nil
-            ))
+            )
         default:
-            return .summary(SummaryTranscriptItem(
+            return .compaction(
                 id: id(seed: seed, index: index),
-                parentId: id(seed: seed, index: index - 1),
+                parentId: .nonNull(id(seed: seed, index: index - 1)),
                 timestamp: timestamp,
-                kind: .compaction,
+                semantic: nil,
                 presentationId: nil,
                 summary: String(repeating: "s", count: textBytes),
                 tokensBefore: index * 10,
                 details: nil,
                 usage: nil,
                 fromHook: false
-            ))
+            )
         }
     }
 
     private static func message(
         seed: Int,
         index: Int,
-        role: TranscriptItem.Role = .assistant,
+        role: TranscriptItemMessageRole = .assistant,
         textBytes: Int
     ) -> TranscriptItem {
-        .message(MessageTranscriptItem(
-            id: id(seed: seed, index: index),
-            parentId: index == 0 ? nil : id(seed: seed, index: index - 1),
-            timestamp: timestamp,
-            kind: .message,
-            role: role,
-            presentationId: id(seed: seed, index: index),
-            content: [ContentPart(
-                id: id(seed: seed, index: index, suffix: "text"),
-                ordinal: 0,
-                thinkingRunOrdinal: nil,
-                type: .text,
-                text: String(repeating: "x", count: textBytes),
-                attachment: nil,
-                redacted: nil,
-                mimeType: nil,
-                blobId: nil,
-                toolCallId: nil,
-                name: nil,
-                arguments: nil
-            )],
+        row(
+            seed: seed, index: index, role: role,
+            parentId: index == 0 ? .null : .nonNull(id(seed: seed, index: index - 1)),
+            text: .text(id: id(seed: seed, index: index, suffix: "text"), ordinal: 0,
+                        text: String(repeating: "x", count: textBytes), attachment: nil),
             provider: role == .assistant ? "test" : nil,
             modelId: role == .assistant ? "synthetic" : nil,
-            stopReason: role == .assistant ? "stop" : nil,
-            errorMessage: nil,
-            toolCallId: nil,
-            toolName: nil,
-            isError: nil,
-            details: nil,
-            usage: nil,
-            startedAt: nil,
-            completedAt: nil,
-            durationMs: nil,
-            lastProgressAt: nil,
-            progressSequence: nil
-        ))
+            stopReason: role == .assistant ? "stop" : nil
+        )
     }
 
     private static func toolResult(seed: Int, index: Int, textBytes: Int) -> TranscriptItem {
-        .message(MessageTranscriptItem(
-            id: id(seed: seed, index: index),
-            parentId: id(seed: seed, index: index - 1),
-            timestamp: timestamp,
-            kind: .message,
-            role: .toolResult,
-            presentationId: id(seed: seed, index: index),
-            content: [ContentPart(
-                id: id(seed: seed, index: index, suffix: "result"),
-                ordinal: 0,
-                thinkingRunOrdinal: nil,
-                type: .text,
-                text: String(repeating: "r", count: textBytes),
-                attachment: nil,
-                redacted: nil,
-                mimeType: nil,
-                blobId: nil,
-                toolCallId: nil,
-                name: nil,
-                arguments: nil
-            )],
-            provider: nil,
-            modelId: nil,
-            stopReason: nil,
-            errorMessage: nil,
-            toolCallId: id(seed: seed, index: index, suffix: "call"),
-            toolName: "read",
-            isError: false,
-            details: nil,
-            usage: nil,
-            startedAt: timestamp,
-            completedAt: timestamp,
-            durationMs: 1,
-            lastProgressAt: nil,
-            progressSequence: nil
-        ))
+        row(
+            seed: seed, index: index, role: .toolResult,
+            parentId: .nonNull(id(seed: seed, index: index - 1)),
+            text: .text(id: id(seed: seed, index: index, suffix: "result"), ordinal: 0,
+                        text: String(repeating: "r", count: textBytes), attachment: nil),
+            toolCallId: id(seed: seed, index: index, suffix: "call"), toolName: "read", isError: false,
+            startedAt: timestamp, completedAt: timestamp, durationMs: 1
+        )
+    }
+
+    private static func row(
+        seed: Int, index: Int, role: TranscriptItemMessageRole, parentId: Nullable<String>, text: ContentPart,
+        provider: String? = nil, modelId: String? = nil, stopReason: String? = nil,
+        toolCallId: String? = nil, toolName: String? = nil, isError: Bool? = nil,
+        startedAt: String? = nil, completedAt: String? = nil, durationMs: Int? = nil
+    ) -> TranscriptItem {
+        .message(
+            id: id(seed: seed, index: index), parentId: parentId, timestamp: timestamp, semantic: nil, role: role,
+            presentationId: id(seed: seed, index: index), content: [text],
+            provider: provider, modelId: modelId, thinkingLevel: nil, stopReason: stopReason, errorMessage: nil, errorInfo: nil,
+            toolCallId: toolCallId, toolName: toolName, toolLabel: nil, isError: isError, nestedCalls: nil, details: nil,
+            display: nil, usage: nil, startedAt: startedAt, completedAt: completedAt, durationMs: durationMs,
+            lastProgressAt: nil, progressSequence: nil, extensionOrigin: nil, toolSegmentId: nil,
+            groupId: nil, groupIndex: nil, groupCount: nil, groupFinalized: nil
+        )
     }
 
     private static func id(seed: Int, index: Int, suffix: String? = nil) -> String {

@@ -15,6 +15,35 @@ struct SessionHistoryPage: Codable, Sendable {
     let newer: SessionHistoryCursor?
     let totalEntries: Int
 
+    private enum CodingKeys: String, CodingKey { case runtimeGeneration, nodes, older, newer, totalEntries }
+
+    init(runtimeGeneration: String, nodes: [SessionTreeNode], older: SessionHistoryCursor?,
+         newer: SessionHistoryCursor?, totalEntries: Int) {
+        self.runtimeGeneration = runtimeGeneration
+        self.nodes = nodes
+        self.older = older
+        self.newer = newer
+        self.totalEntries = totalEntries
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        runtimeGeneration = try container.decode(String.self, forKey: .runtimeGeneration)
+        nodes = try container.decode([JSONValue].self, forKey: .nodes).map { try $0.decodeWire(SessionTreeNode.decode) }
+        older = try container.decodeIfPresent(SessionHistoryCursor.self, forKey: .older)
+        newer = try container.decodeIfPresent(SessionHistoryCursor.self, forKey: .newer)
+        totalEntries = try container.decode(Int.self, forKey: .totalEntries)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(runtimeGeneration, forKey: .runtimeGeneration)
+        try container.encode(try nodes.map { try JSONValue.wire($0.encode()) }, forKey: .nodes)
+        try container.encodeIfPresent(older, forKey: .older)
+        try container.encodeIfPresent(newer, forKey: .newer)
+        try container.encode(totalEntries, forKey: .totalEntries)
+    }
+
     var entryRange: ClosedRange<Int>? {
         guard !nodes.isEmpty, totalEntries >= nodes.count else { return nil }
         let upper: Int
@@ -135,11 +164,11 @@ final class SessionHistoryEntryStore {
 
     static func node(for page: SessionHistoryEntryPage) -> SessionTreeNode {
         let metadata = page.metadata.objectValue ?? [:]
-        let role = metadata["role"]?.stringValue.flatMap(TranscriptItem.Role.init(rawValue:))
+        let role = metadata["role"]?.stringValue.flatMap(TranscriptItemMessageRole.init(rawValue:))
         return SessionTreeNode(
-            id: page.entryId, parentId: metadata["parentId"]?.stringValue,
+            id: page.entryId, parentId: metadata["parentId"]?.stringValue.map(Nullable.nonNull) ?? .null,
             timestamp: metadata["timestamp"]?.stringValue ?? "1970-01-01T00:00:00Z",
-            kind: metadata["type"]?.stringValue ?? "message", label: nil,
+            kind: metadata["type"]?.stringValue.flatMap(SessionTreeNodeKind.init(rawValue:)) ?? .message, label: nil,
             preview: String(page.text.prefix(SessionHistoryPreview.maximumCharacters)), role: role,
             depth: 0, childCount: 0, isCurrentPath: true
         )

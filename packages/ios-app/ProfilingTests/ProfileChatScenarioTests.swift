@@ -92,7 +92,7 @@ final class ProfileChatRun: ProfileScenarioRun {
     }
 
     private func scriptChatOpening() throws {
-        let session = try JSONValue.encode(snapshot)
+        let session = try JSONValue.wire(snapshot.encode())
         let summary = JSONValue.array([try JSONValue.wire(SessionSummary(
             id: snapshot.sessionId, name: snapshot.name, cwd: snapshot.cwd, parentSessionId: nil,
             createdAt: "2026-09-01T10:00:00.000Z", updatedAt: "2026-09-01T10:05:00.000Z",
@@ -144,7 +144,7 @@ final class ProfileChatRun: ProfileScenarioRun {
         var bytes = 2
         var items: [TranscriptItem] = []
         while start > 0, items.count < ProfileTranscript.pageItemBound, let item = entry(start - 1) {
-            let itemBytes = try JSONEncoder.gateway.encode(item).count + 1
+            let itemBytes = item.encode().utf8.count + 1
             if bytes + itemBytes > ProfileTranscript.pageByteBound, !items.isEmpty { break }
             items.insert(item, at: 0)
             bytes += itemBytes
@@ -152,7 +152,7 @@ final class ProfileChatRun: ProfileScenarioRun {
         }
         ProfileScenarioLedger.shared.add("rpc.transcript_pages")
         var page: [String: JSONValue] = [
-            "items": try JSONValue.encode(items), "start": .number(Double(start)), "end": .number(Double(before)),
+            "items": .array(try items.map { try JSONValue.wire($0.encode()) }), "start": .number(Double(start)), "end": .number(Double(before)),
             "total": .number(Double(total)), "runtimeGeneration": .string(current.runtimeGeneration),
         ]
         if let leaf = current.leafEntryId { page["leafEntryId"] = .string(leaf) }
@@ -329,25 +329,29 @@ enum ProfileTranscript {
 
     static func part(_ id: String, _ ordinal: Int, _ type: ContentPart.Kind, text: String? = nil,
                      thinkingRun: Int? = nil, toolCallId: String? = nil, name: String? = nil,
-                     arguments: JSONValue? = nil) -> ContentPart {
-        ContentPart(
-            id: id, ordinal: ordinal, thinkingRunOrdinal: thinkingRun, type: type, text: text,
-            attachment: nil, redacted: nil, mimeType: nil, blobId: nil, toolCallId: toolCallId,
-            name: name, arguments: arguments
-        )
+                     arguments: JsonValue? = nil) -> ContentPart {
+        switch type {
+        case .text: .text(id: id, ordinal: ordinal, text: text ?? "", attachment: nil)
+        case .thinking: .thinking(id: id, ordinal: ordinal, thinkingRunOrdinal: thinkingRun ?? 0, text: text ?? "", redacted: nil)
+        case .toolCall: .toolCall(id: id, ordinal: ordinal, toolCallId: toolCallId ?? id, name: name ?? "", label: nil,
+                                  arguments: arguments ?? .object(WireMap([])), toolSegmentId: nil, groupId: nil,
+                                  groupIndex: nil, groupCount: nil, groupFinalized: nil)
+        case .image: preconditionFailure("Profile transcripts carry no image parts")
+        }
     }
 
-    static func message(id: String, parent: String?, role: TranscriptItem.Role, content: [ContentPart],
+    static func message(id: String, parent: String?, role: TranscriptItemMessageRole, content: [ContentPart],
                         presentationID: String? = nil, toolCallId: String? = nil, toolName: String? = nil) -> TranscriptItem {
-        .message(MessageTranscriptItem(
-            id: id, parentId: parent, timestamp: timestamp, kind: .message, role: role,
+        .message(
+            id: id, parentId: parent.map(Nullable.nonNull) ?? .null, timestamp: timestamp, semantic: nil, role: role,
             presentationId: presentationID ?? id, content: content,
             provider: role == .assistant ? "profile" : nil, modelId: role == .assistant ? "profile-model" : nil,
-            stopReason: role == .assistant ? "stop" : nil, errorMessage: nil,
-            toolCallId: toolCallId, toolName: toolName, isError: role == .toolResult ? false : nil,
-            details: nil, usage: nil, startedAt: nil, completedAt: nil, durationMs: nil,
-            lastProgressAt: nil, progressSequence: nil
-        ))
+            thinkingLevel: nil, stopReason: role == .assistant ? "stop" : nil, errorMessage: nil, errorInfo: nil,
+            toolCallId: toolCallId, toolName: toolName, toolLabel: nil, isError: role == .toolResult ? false : nil,
+            nestedCalls: nil, details: nil, display: nil, usage: nil, startedAt: nil, completedAt: nil, durationMs: nil,
+            lastProgressAt: nil, progressSequence: nil, extensionOrigin: nil, toolSegmentId: nil,
+            groupId: nil, groupIndex: nil, groupCount: nil, groupFinalized: nil
+        )
     }
 
     static func item(seed: Int, index: Int, words: inout Words, toolOutputBytes: Int) -> TranscriptItem {
@@ -361,7 +365,7 @@ enum ProfileTranscript {
             return message(id: id, parent: parent, role: .assistant, content: [
                 part("\(id)-text", 0, .text, text: words.sentence(10)),
                 part("\(id)-tool", 1, .toolCall, toolCallId: call, name: "read",
-                     arguments: .object(["path": .string("Sources/File\(words.next(40)).swift")])),
+                     arguments: .object(WireMap([("path", .string("Sources/File\(words.next(40)).swift"))]))),
             ])
         case 2:
             return message(id: id, parent: parent, role: .toolResult,
@@ -398,7 +402,7 @@ enum ProfileTranscript {
     }
 
     static func encodedBytes(_ items: [TranscriptItem]) throws -> Int {
-        try JSONEncoder.gateway.encode(items).count
+        items.reduce(2) { $0 + $1.encode().utf8.count + 1 } - (items.isEmpty ? 0 : 1)
     }
 
     static func frame(topic: String, sessionID: String?, payload: JSONValue) throws -> Data {
@@ -422,7 +426,7 @@ enum ProfileTranscript {
 
     static func snapshotEvent(_ snapshot: SessionSnapshot, offset: Duration) throws -> ProfileScriptedFrame {
         ProfileScriptedFrame(offset: offset, topic: "session.snapshot",
-                             data: try frame(topic: "session.snapshot", sessionID: snapshot.sessionId, payload: JSONValue.encode(snapshot)),
+                             data: try frame(topic: "session.snapshot", sessionID: snapshot.sessionId, payload: JSONValue.wire(snapshot.encode())),
                              eventSequence: snapshot.eventSequence)
     }
 
@@ -490,9 +494,9 @@ enum ProfileStreamingScript {
             if replyCharacters > 0 {
                 content.append(ProfileTranscript.part("streaming-text", 1, .text, text: String(reply.prefix(replyCharacters))))
             }
-            return try JSONValue.encode(ProfileTranscript.message(
+            return try JSONValue.wire(ProfileTranscript.message(
                 id: "streaming", parent: promptID, role: .assistant, content: content, presentationID: "stream:profile"
-            ))
+            ).encode())
         }
         var timerFires: Duration?
         var pending: Int?
@@ -547,14 +551,14 @@ enum ProfileToolLoopScript {
             let call = ProfileTranscript.message(id: callItemID, parent: current.leafEntryId, role: .assistant, content: [
                 ProfileTranscript.part("\(callItemID)-text", 0, .text, text: words.sentence(12)),
                 ProfileTranscript.part("\(callItemID)-tool", 1, .toolCall, toolCallId: callID, name: "bash",
-                                       arguments: .object(["command": .string("swift test --filter Case\(index)")])),
+                                       arguments: .object(WireMap([("command", .string("swift test --filter Case\(index)"))]))),
             ])
             current = try ProfileTranscript.appending(call, to: current)
             let startedAt = GatewayTimestamp.preciseString(from: Date(timeIntervalSince1970: 1_790_000_000 + start.profileSeconds))
             let running = ToolExecutionState(
                 toolCallId: callID, toolName: "bash", order: index, status: .running,
-                arguments: .object(["command": .string("swift test --filter Case\(index)")]),
-                partialResult: nil, result: nil, isError: false, startedAt: startedAt, updatedAt: startedAt
+                arguments: .object(WireMap([("command", .string("swift test --filter Case\(index)"))])),
+                isError: false, startedAt: startedAt, updatedAt: startedAt, lastProgressAt: startedAt, progressSequence: 0
             )
             current.toolExecutions = [running]
             frames.append(try ProfileTranscript.snapshotEvent(current, offset: start))
@@ -568,14 +572,14 @@ enum ProfileToolLoopScript {
                 let progress = ToolExecutionState(
                     toolCallId: callID, toolName: "bash", order: index, status: .running,
                     arguments: running.arguments,
-                    partialResult: .object(["content": .array([.object(["type": .string("text"), "text": .string(output)])])]),
+                    partialResult: .object(WireMap([("content", .array([.object(WireMap([("type", .string("text")), ("text", .string(output))]))]))])),
                     result: nil, output: output, isError: false, startedAt: startedAt, updatedAt: updatedAt,
                     lastProgressAt: updatedAt, progressSequence: update
                 )
                 current.eventSequence += 1
                 frames.append(try ProfileTranscript.sessionEvent(
                     topic: "session.toolProgress", snapshot: current, sequence: current.eventSequence,
-                    data: JSONValue.encode(progress), offset: offset
+                    data: JSONValue.wire(progress.encode()), offset: offset
                 ))
                 current.toolExecutions = [progress]
             }
@@ -589,9 +593,10 @@ enum ProfileToolLoopScript {
             current.toolExecutions = [ToolExecutionState(
                 toolCallId: callID, toolName: "bash", order: index, status: .completed,
                 arguments: running.arguments, partialResult: nil,
-                result: .object(["content": .array([.object(["type": .string("text"), "text": .string(output)])])]),
-                output: output, isError: false, startedAt: startedAt, updatedAt: completedAt,
-                completedAt: completedAt, durationMs: Int((resultOffset - start).profileMilliseconds)
+                result: .object(WireMap([("content", .array([.object(WireMap([("type", .string("text")), ("text", .string(output))]))]))])),
+                output: output, isError: false, startedAt: startedAt, updatedAt: completedAt, lastProgressAt: completedAt,
+                completedAt: completedAt, durationMs: Int((resultOffset - start).profileMilliseconds),
+                progressSequence: progressUpdates + 1
             )]
             frames.append(try ProfileTranscript.snapshotEvent(current, offset: resultOffset))
             summaryRevision += 1

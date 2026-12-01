@@ -1,3 +1,4 @@
+import Foundation
 import TronMobileCore
 
 enum ToolExecutionStatePolicy {
@@ -5,19 +6,25 @@ enum ToolExecutionStatePolicy {
         _ current: ToolExecutionState,
         _ candidate: ToolExecutionState
     ) -> ToolExecutionState {
-        shouldReplace(current, with: candidate) ? mergingLiveEvidence(from: current, into: candidate) : current
+        shouldReplace(current, with: candidate)
+            ? mergingLiveEvidence(from: current, currentAnchor: nil, into: candidate, candidateUptime: nil)
+            : current
     }
 
     static func mergingLiveEvidence(
         from current: ToolExecutionState,
-        into candidate: ToolExecutionState
+        currentAnchor: ToolDurationSampleAnchor?,
+        into candidate: ToolExecutionState,
+        candidateUptime: TimeInterval?
     ) -> ToolExecutionState {
         let candidateOutput = nonempty(candidate.output)
         let output = candidateOutput ?? current.output
         let outputTruncated = candidateOutput == nil
             ? current.outputTruncated
             : (candidate.outputTruncated == true ? true : nil)
-        let durationMs = reconciledDuration(current: current, candidate: candidate)
+        let durationMs = reconciledDuration(
+            current: current, currentAnchor: currentAnchor, candidate: candidate, candidateUptime: candidateUptime
+        )
         return ToolExecutionState(
             toolCallId: candidate.toolCallId,
             toolName: candidate.toolName,
@@ -32,20 +39,19 @@ enum ToolExecutionStatePolicy {
             isError: candidate.isError,
             startedAt: current.startedAt,
             updatedAt: candidate.updatedAt,
-            lastProgressAt: candidate.lastProgressAt ?? current.lastProgressAt,
+            lastProgressAt: candidate.lastProgressAt,
             completedAt: candidate.completedAt ?? current.completedAt,
             durationMs: durationMs,
-            durationSampleAnchor: candidate.durationSampleAnchor,
             progressSequence: candidate.progressSequence,
             extensionOrigin: candidate.extensionOrigin ?? current.extensionOrigin,
-            extensionActivity: candidate.extensionActivity ?? (candidate.status == .running ? current.extensionActivity : nil),
-            liveActivityRevision: candidate.liveActivityRevision ?? current.liveActivityRevision,
-            extensionActivityAsOf: candidate.extensionActivityAsOf ?? current.extensionActivityAsOf,
             toolSegmentId: candidate.toolSegmentId ?? current.toolSegmentId,
             groupId: candidate.groupId ?? current.groupId,
             groupIndex: candidate.groupIndex ?? current.groupIndex,
             groupCount: candidate.groupCount ?? current.groupCount,
-            groupFinalized: candidate.groupFinalized ?? current.groupFinalized
+            groupFinalized: candidate.groupFinalized ?? current.groupFinalized,
+            extensionActivity: candidate.extensionActivity ?? (candidate.status == .running ? current.extensionActivity : nil),
+            liveActivityRevision: candidate.liveActivityRevision ?? current.liveActivityRevision,
+            extensionActivityAsOf: candidate.extensionActivityAsOf ?? current.extensionActivityAsOf
         )
     }
 
@@ -53,10 +59,8 @@ enum ToolExecutionStatePolicy {
         _ current: ToolExecutionState,
         with candidate: ToolExecutionState
     ) -> Bool {
-        if let currentSequence = current.progressSequence,
-           let candidateSequence = candidate.progressSequence,
-           currentSequence != candidateSequence {
-            return candidateSequence > currentSequence
+        if current.progressSequence != candidate.progressSequence {
+            return candidate.progressSequence > current.progressSequence
         }
         if current.updatedAt != candidate.updatedAt { return candidate.updatedAt > current.updatedAt }
         return statusRank(candidate.status) >= statusRank(current.status)
@@ -69,25 +73,20 @@ enum ToolExecutionStatePolicy {
            leftIndex != rightIndex {
             return leftIndex < rightIndex
         }
-        if let leftOrder = left.order, let rightOrder = right.order, leftOrder != rightOrder {
-            return leftOrder < rightOrder
-        }
-        if left.order != nil, right.order == nil { return true }
-        if left.order == nil, right.order != nil { return false }
+        if left.order != right.order { return left.order < right.order }
         return left.toolCallId < right.toolCallId
     }
 
     private static func reconciledDuration(
         current: ToolExecutionState,
-        candidate: ToolExecutionState
+        currentAnchor: ToolDurationSampleAnchor?,
+        candidate: ToolExecutionState,
+        candidateUptime: TimeInterval?
     ) -> Int? {
         var currentDuration = current.durationMs
         if current.status == .running, candidate.status == .running,
-           let sampled = currentDuration {
-            currentDuration = current.durationSampleAnchor.advancing(
-                sampled,
-                toUptime: candidate.durationSampleAnchor.uptime
-            )
+           let sampled = currentDuration, let currentAnchor, let candidateUptime {
+            currentDuration = currentAnchor.advancing(sampled, toUptime: candidateUptime)
         }
         return maximumDuration(currentDuration, candidate.durationMs)
     }
@@ -106,7 +105,7 @@ enum ToolExecutionStatePolicy {
         return value
     }
 
-    private static func statusRank(_ status: ToolExecutionState.Status) -> Int {
+    private static func statusRank(_ status: ToolExecutionStateStatus) -> Int {
         switch status {
         case .running: 0
         case .completed, .failed: 1

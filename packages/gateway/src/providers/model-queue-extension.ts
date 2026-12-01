@@ -19,20 +19,20 @@ export function readWorkerQueueSelection(entries: readonly SessionEntry[], after
 }
 export type ModelQueueRole = "worker" | "subagent" | "background";
 
-import { UPSTREAM_USAGE_LIMIT, upstreamErrorInfo } from "../util/upstream-error.js";
+import { upstreamErrorInfo, upstreamLimit } from "../util/upstream-error.js";
 import { isContextOverflow } from "../kernel/pi/ai.js";
 
 const PROVIDER_ERROR_WAIT_MS = 60_000;
 
 export function isUsageLimitError(text: string | undefined): boolean {
-  return typeof text === "string" && UPSTREAM_USAGE_LIMIT.test(text);
+  return typeof text === "string" && upstreamLimit(text, 0) !== undefined;
 }
 
 export interface QueueModelState { model: string; available: boolean; reason?: string }
 
 export interface ModelQueueSource {
   availability(role: ModelQueueRole): Promise<QueueModelState[]>;
-  record(role: ModelQueueRole, model: string, reason: string): void;
+  record(role: ModelQueueRole, model: string, error: string): void;
 }
 
 export function exhaustedText(role: ModelQueueRole, models: readonly QueueModelState[]): string {
@@ -47,6 +47,14 @@ function brief(message: string): string {
 
 export function usageLimitReason(message: string): string {
   return `usage-limit error: ${brief(message)}`;
+}
+
+const UNKNOWN_LIMIT_END_MS = { quota: 15 * 60_000, "rate-limit": PROVIDER_ERROR_WAIT_MS } as const;
+
+export function usageLimitSkip(error: string, now: number): { reason: string; until: number } | undefined {
+  const limit = upstreamLimit(error, now);
+  const until = limit && (limit.until ?? now + UNKNOWN_LIMIT_END_MS[limit.kind]);
+  return until !== undefined && until > now ? { reason: usageLimitReason(error), until } : undefined;
 }
 
 function pause(ms: number, signal: AbortSignal | undefined): Promise<boolean> {
@@ -66,7 +74,7 @@ export function isUsageLimitReason(reason: string | undefined): boolean {
 interface Projection {
   version: 1;
   queues: Partial<Record<ModelQueueRole, string[]>>;
-  unavailable: Record<string, { reason: string; until: number }>;
+  unavailable: Record<string, { reason: string; until?: number }>;
 }
 
 export function projectionSource(path: string | undefined, now: () => number = Date.now): ModelQueueSource {
@@ -83,11 +91,14 @@ export function projectionSource(path: string | undefined, now: () => number = D
       const projection = read();
       const at = now();
       return (projection?.queues[role] ?? []).map(model => {
-        const skip = [local.get(model), projection?.unavailable[model]].find(entry => entry && entry.until > at);
+        const skip = [local.get(model), projection?.unavailable[model]].find(entry => entry && (entry.until === undefined || entry.until > at));
         return skip ? { model, available: false, reason: skip.reason } : { model, available: true };
       });
     },
-    record(_role, model, reason) { local.set(model, { reason, until: now() + 15 * 60_000 }); },
+    record(_role, model, error) {
+      const skip = usageLimitSkip(error, now());
+      if (skip && (local.get(model)?.until ?? 0) < skip.until) local.set(model, skip);
+    },
   };
 }
 
@@ -125,7 +136,7 @@ export function createModelQueueExtension(role: ModelQueueRole, source: ModelQue
         ...SUBAGENT_QUEUE_MODEL, name: "Subagent models", thinkingLevels: THINKING_LEVELS,
         route: async (request) => {
           if (request.failed && isUsageLimitError(request.failed.message.errorMessage)) {
-            source.record(role, `${request.failed.model.provider}/${request.failed.model.id}`, usageLimitReason(request.failed.message.errorMessage!));
+            source.record(role, `${request.failed.model.provider}/${request.failed.model.id}`, request.failed.message.errorMessage!);
           }
           const models = await source.availability(role);
           const usable = models.filter(entry => entry.available);
@@ -157,7 +168,7 @@ export function createModelQueueExtension(role: ModelQueueRole, source: ModelQue
         if (!await pause(PROVIDER_ERROR_WAIT_MS, options.stopSignal?.())) return undefined;
         return { entries: [{ type: "custom" as const, customType: MODEL_QUEUE_ENTRY, data: { role, waitedMs: PROVIDER_ERROR_WAIT_MS, reason, next: failedModel } }, retry], continue: true };
       }
-      if (limited) source.record(role, failedModel, reason);
+      if (limited) source.record(role, failedModel, error);
       const models = await source.availability(role);
       const states = models.map(entry => entry.model === failedModel ? { model: entry.model, available: false, reason } : entry);
       const start = states.findIndex(entry => entry.model === failedModel) + 1;

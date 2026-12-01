@@ -37,56 +37,6 @@ struct MountedTranscriptWindow: Equatable, Sendable {
     let prefixItems: [TranscriptItem]
 }
 
-struct GatewaySessionOpenResponse: Decodable {
-    let session: SessionSnapshot
-    let syncToken: String
-    let subscriptionToken: String
-    let completionRevision: Int
-
-    private enum CodingKeys: String, CodingKey { case session, syncToken, subscriptionToken, completionRevision }
-    private enum SessionDiagnosticKeys: String, CodingKey {
-        case transcript, extensionPresentation, extensionActivities, processOverview
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        session = try container.decode(SessionSnapshot.self, forKey: .session)
-        func invalidSessionProjection(_ key: SessionDiagnosticKeys, _ description: String) -> DecodingError {
-            .dataCorrupted(.init(
-                codingPath: container.codingPath + [CodingKeys.session, key],
-                debugDescription: description
-            ))
-        }
-        guard SessionSnapshotTranscriptAdmissionPolicy.admit(session) else {
-            throw invalidSessionProjection(.transcript, "Invalid transcript snapshot")
-        }
-        guard ExtensionPresentationPolicy.admit(session.extensionPresentation) else {
-            throw invalidSessionProjection(.extensionPresentation, "Invalid extension presentation snapshot")
-        }
-        guard ExtensionActivityAdmissionPolicy.admitsSnapshotFacts(session) else {
-            throw invalidSessionProjection(.extensionActivities, "Invalid extension activity snapshot")
-        }
-        guard SessionProcessAdmissionPolicy.admitsSnapshotFacts(session) else {
-            throw invalidSessionProjection(.processOverview, "Invalid process activity snapshot")
-        }
-        let decodedSyncToken = try container.decode(String.self, forKey: .syncToken)
-        let decodedSubscriptionToken = try container.decode(String.self, forKey: .subscriptionToken)
-        let decodedCompletionRevision = try container.decodeIfPresent(Int.self, forKey: .completionRevision) ?? 0
-        guard GatewayTokenAdmissionPolicy.admit(decodedSyncToken) else {
-            throw DecodingError.dataCorruptedError(forKey: .syncToken, in: container, debugDescription: "Invalid sync token")
-        }
-        guard GatewayTokenAdmissionPolicy.admit(decodedSubscriptionToken) else {
-            throw DecodingError.dataCorruptedError(forKey: .subscriptionToken, in: container, debugDescription: "Invalid subscription token")
-        }
-        syncToken = decodedSyncToken
-        guard decodedCompletionRevision >= 0 else {
-            throw DecodingError.dataCorruptedError(forKey: .completionRevision, in: container, debugDescription: "Invalid completion revision")
-        }
-        subscriptionToken = decodedSubscriptionToken
-        completionRevision = decodedCompletionRevision
-    }
-}
-
 @MainActor
 protocol SessionPresentationStoreDelegate: AnyObject {
     func sessionPresentationStoreDidRequestCatalogRefresh()

@@ -119,6 +119,7 @@ export class AutomationScheduler {
     if (this.started) throw new Error("Automation recovery must finish before the scheduler starts");
     const records = this.store.snapshot();
     await this.executor.reconcileStoredTerminals?.(records);
+    let deferred: GatewayError | undefined;
     for (const record of records) {
       const run = record.currentRun;
       if (!run || run.targetSnapshot.kind === "home" || run.state === "queued" || run.state === "waiting") continue;
@@ -129,11 +130,7 @@ export class AutomationScheduler {
           : { state: "outcomeUnknown", reason: "gateway-restarted-without-terminal-evidence" };
       } catch (error) {
         if (error instanceof GatewayError && error.retryable && error.diagnosticReason === "catalog_not_ready") {
-          this.onDiagnostic(
-            `Automation recovery deferred until the session catalog is ready: ${error.message}`,
-            record.id,
-            run.runId,
-          );
+          deferred ??= error;
           continue;
         }
         result = {
@@ -160,6 +157,7 @@ export class AutomationScheduler {
         await this.executor.acknowledgeRecovery?.(record, run);
       }
     }
+    if (deferred) throw deferred;
   }
 
   start(): void {

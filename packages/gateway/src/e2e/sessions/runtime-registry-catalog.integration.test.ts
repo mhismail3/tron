@@ -17,6 +17,11 @@ import {
   RuntimeRegistry,
 } from "../../kernel/session/runtime-registry.js";
 import { AutomationService } from "../../automations/automation-service.js";
+import { AutomationScheduler } from "../../automations/automation-scheduler.js";
+import { AutomationStore } from "../../automations/automation-store.js";
+import { GatewayAutomationExecutor } from "../../automations/automation-executor.js";
+import { automationOccurrenceId } from "../../automations/schedule.js";
+import { automationOperationId } from "../../modules/automations/identity.js";
 import { waitFor } from "../../../test-support/wait-for.js";
 import { catalogOwner, createColdRegistryFixture, initializeRegistry, settleCatalog, temporaryRoot } from "../../../test-support/runtime-registry-fixture.js";
 const quarantineLock = vi.hoisted(() => ({ armed: false, directory: "" }));
@@ -766,6 +771,55 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     expect(catalogOwner(registry).hasReconciledCut()).toBe(true);
     expect(blocked, "the retried reconciliation proves the target absent").toEqual([[target, "target-session-unavailable"]]);
     expect(started).toBe(1);
+  });
+
+  it("retries a run recovery deferred by a partial cut once the catalog reconciles", async () => {
+    const root = await temporaryRoot("tron-automation-run-deferred-");
+    const agentDir = join(root, "agent");
+    const catalog = join(agentDir, "sessions");
+    const cwd = join(root, "workspace");
+    await Promise.all([mkdir(join(catalog, "first"), { recursive: true }), mkdir(join(catalog, "second"), { recursive: true }), mkdir(cwd)]);
+    for (const directory of ["first", "second"]) SessionManager.create(root, join(catalog, directory)).appendMessage(fauxAssistantMessage("deferred run fixture"));
+    let service: AutomationService | undefined;
+    const resumed: Promise<unknown>[] = [];
+    const tronHome = join(root, "tron");
+    const registry = await createTestRegistry({
+      agentDir, tronHome, idleRuntimeMs: 60_000, trust: new TrustService(agentDir),
+      broadcast: () => {}, sessionSummaryChanged: () => {}, sessionListChanged: () => {},
+      catalogDiscoveryLimits: { maximumEntries: 3 },
+      catalogReconciled: () => { if (service) resumed.push(service.resumeDeferredRecovery()); },
+    });
+    registries.push(registry);
+    await registry.initialize();
+    await catalogOwner(registry).whenReconciled();
+    const store = new AutomationStore(tronHome);
+    await store.initialize();
+    const workspace = await realpath(cwd);
+    const scheduledFor = new Date().toISOString();
+    const created = await store.create({
+      name: "Deferred run", target: { kind: "workspace", cwd: workspace, sessionPolicy: "newPerRun" },
+      trigger: { kind: "once", at: scheduledFor }, action: { kind: "sessionPrompt", text: "deferred" }, provenance: { kind: "local" },
+    });
+    const runId = randomUUID();
+    await store.mutateState(created.id, (current) => ({ ...current, currentRun: {
+      runId, occurrenceId: automationOccurrenceId(created.id, created.revision, scheduledFor), automationRevision: created.revision,
+      scheduledFor, triggerSnapshot: current.trigger, actionSnapshot: current.action, targetSnapshot: current.target,
+      executionSessionId: randomUUID(), state: "running", createdAt: scheduledFor, preAdmissionAttemptCount: 0, operationId: automationOperationId(runId),
+    } }));
+    const work = registry.administrativeWorkRegistry;
+    service = new AutomationService(store, new AutomationScheduler(store, new GatewayAutomationExecutor(registry, work, undefined, undefined), { hostEpoch: work.runtimeEpoch }), registry);
+    try {
+      await expect(service.initialize()).rejects.toMatchObject({ code: "busy", diagnosticReason: "catalog_not_ready" });
+      expect(store.get(created.id).currentRun?.state).toBe("running");
+      await rm(join(catalog, "second"), { recursive: true, force: true });
+      await catalogOwner(registry).reconcile();
+      await Promise.all(resumed);
+      const recovered = store.get(created.id);
+      expect({ current: recovered.currentRun, last: recovered.lastRun?.state, reason: recovered.lastRun?.reason })
+        .toEqual({ current: undefined, last: "outcomeUnknown", reason: "workspace-session-outcome-unknown" });
+    } finally {
+      await service.dispose();
+    }
   });
 
   it("keeps the published rows through an incomplete pass and authorizes nothing destructive", async () => {

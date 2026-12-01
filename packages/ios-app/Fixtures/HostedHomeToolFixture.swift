@@ -16,7 +16,7 @@ struct HostedProfileItem: Codable, Equatable, Sendable {
 
 enum HostedHomeToolFixture {
     static var transcript: [TranscriptItem] {
-        let items = try! JSONDecoder.gateway.decode([TranscriptItem].self, from: Data(transcriptJSON.utf8))
+        let items = try! JSONValue.wire(transcriptJSON).arrayValue!.map { try $0.decodeWire(TranscriptItem.decode) }
         guard HostedLaunch.arguments.contains("-home-tool-paged-transcript") else { return items }
         let historical = #"""
         [
@@ -27,7 +27,7 @@ enum HostedHomeToolFixture {
           {"id":"routing-zoom-result","presentationId":"routing-zoom-result","timestamp":"2026-10-13T21:59:04Z","kind":"message","role":"toolResult","toolCallId":"routing-zoom","toolName":"zoom","isError":false,"content":[{"id":"routing-zoom-text","ordinal":0,"type":"text","text":"3539+0|talk: The historical renderer keeps this message attached to its call."}],"details":{"status":"ok"}}
         ]
         """#
-        return try! JSONDecoder.gateway.decode([TranscriptItem].self, from: Data(historical.utf8)) + items
+        return try! JSONValue.wire(historical).arrayValue!.map { try $0.decodeWire(TranscriptItem.decode) } + items
     }
 
     static var profileItems: [HostedProfileItem] {

@@ -8,7 +8,11 @@ import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
 import { withoutTurnFrame } from "../../../test-support/turn-frame.js";
 
 const gateways: GatewayProcess[] = [];
-afterAll(async () => { await Promise.all(gateways.map((gateway) => gateway.dispose())); });
+afterAll(async () => {
+  const failures = (await Promise.allSettled(gateways.map((gateway) => gateway.dispose())))
+    .flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+  if (failures.length > 0) throw new AggregateError(failures, "Gateway process disposal failed");
+});
 
 type Snapshot = { phase: string; operation?: unknown; transcript: Array<Record<string, any>> };
 

@@ -77,7 +77,7 @@ None.
 scripts/tron gate --check
 ```
 
-The seam is exercised by every lock: the Pi SDK behavior trace and persisted-state
+The seam is exercised by every lock: the Pi persisted-state
 corpus, the `run-*` locks and `delegation-subagent`; `home-activation-wake` records the
 request pipeline's order.
 

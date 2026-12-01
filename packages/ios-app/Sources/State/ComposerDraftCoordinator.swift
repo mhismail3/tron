@@ -424,7 +424,7 @@ extension ComposerDraftCoordinator {
 
     func matchesPendingPrompt(
         target: SessionPresentationIdentity,
-        pending: SessionSnapshot.PendingPrompt
+        pending: PendingPromptState
     ) -> Bool {
         guard let scope = scope(for: target),
               let admission = submissionByScope[scope] else { return false }
@@ -432,7 +432,7 @@ extension ComposerDraftCoordinator {
         guard admission.snapshot.outgoingText == pending.text,
               admission.snapshot.attachmentIDs.count == pending.attachmentCount,
               admission.snapshot.behavior == pending.behavior?.rawValue,
-              admission.snapshot.resourceInvocations == (pending.resourceInvocations ?? []) else {
+              admission.snapshot.resourceInvocations == (pending.resourceInvocations ?? []).map(ComposerResourceInvocation.init) else {
             return false
         }
         let photoCount = admission.submittedAttachments.reduce(into: 0) { count, attachment in
@@ -444,9 +444,9 @@ extension ComposerDraftCoordinator {
            pendingFileCount != admission.submittedAttachments.count - photoCount { return false }
         if let pendingAttachments = pending.attachments {
             let submitted = admission.submittedAttachments.compactMap { attachment
-                -> SessionSnapshot.PromptAttachment? in
+                -> PromptAttachmentState? in
                 guard let uploadID = attachment.gatewayUploadID else { return nil }
-                return SessionSnapshot.PromptAttachment(
+                return PromptAttachmentState(
                     id: uploadID,
                     name: attachment.name,
                     mimeType: attachment.mimeType,
@@ -467,7 +467,7 @@ extension ComposerDraftCoordinator {
 
     func queuedSubmissionPresentationID(
         target: SessionPresentationIdentity,
-        message: SessionSnapshot.QueuedMessage
+        message: QueuedMessageState
     ) -> String? {
         guard let scope = scope(for: target) else { return nil }
         if let admission = submissionByScope[scope],
@@ -488,7 +488,7 @@ extension ComposerDraftCoordinator {
 
     func queuedSubmissionPresentationIDs(
         target: SessionPresentationIdentity,
-        queuedMessages: [SessionSnapshot.QueuedMessage]
+        queuedMessages: [QueuedMessageState]
     ) -> [String: String] {
         guard admits(target),
               queuedMessages.count <= SessionSnapshot.maximumQueuedMessages,
@@ -509,7 +509,7 @@ extension ComposerDraftCoordinator {
 
     func hasQueuedSubmission(
         target: SessionPresentationIdentity,
-        queuedMessages: [SessionSnapshot.QueuedMessage]
+        queuedMessages: [QueuedMessageState]
     ) -> Bool {
         queuedMessages.contains {
             queuedSubmissionPresentationID(target: target, message: $0) != nil
@@ -520,7 +520,7 @@ extension ComposerDraftCoordinator {
     func reconcileSubmission(
         target: SessionPresentationIdentity,
         canonicalTranscript: [TranscriptItem],
-        queuedMessages: [SessionSnapshot.QueuedMessage] = [],
+        queuedMessages: [QueuedMessageState] = [],
         runtimeGeneration: String? = nil
     ) -> SubmissionReconciliation {
         let queueIDs = queuedMessages.map(\.id)
@@ -573,7 +573,7 @@ extension ComposerDraftCoordinator {
             return message.behavior.rawValue == behavior
                 && message.text == admission.snapshot.outgoingText
                 && message.attachmentCount == admission.submittedAttachments.count
-                && (message.resourceInvocations ?? []) == admission.snapshot.resourceInvocations
+                && (message.resourceInvocations ?? []).map(ComposerResourceInvocation.init) == admission.snapshot.resourceInvocations
         }
         admission.provisionalQueuedCandidateID = if admission.operationID == nil,
                                                     queuedCandidates.count == 1 {
@@ -919,7 +919,7 @@ extension ComposerDraftCoordinator {
         target: SessionPresentationIdentity,
         behavior: String?,
         canonicalTranscript: [TranscriptItem] = [],
-        queuedMessages: [SessionSnapshot.QueuedMessage] = [],
+        queuedMessages: [QueuedMessageState] = [],
         runtimeGeneration: String? = nil
     ) async throws {
         let submission = try beginSubmission(
@@ -938,7 +938,7 @@ extension ComposerDraftCoordinator {
         typedInvocation: ComposerResourceInvocation? = nil,
         route: ComposerSubmissionRoute = .session,
         canonicalTranscript: [TranscriptItem] = [],
-        queuedMessages: [SessionSnapshot.QueuedMessage] = [],
+        queuedMessages: [QueuedMessageState] = [],
         runtimeGeneration: String? = nil
     ) throws -> ComposerSubmissionSnapshot {
         try beginSubmissionAdmission(
@@ -1382,7 +1382,7 @@ extension ComposerDraftCoordinator {
         typedInvocation: ComposerResourceInvocation?,
         route: ComposerSubmissionRoute,
         canonicalTranscript: [TranscriptItem],
-        queuedMessages: [SessionSnapshot.QueuedMessage],
+        queuedMessages: [QueuedMessageState],
         runtimeGeneration: String?
     ) throws -> SubmissionAdmission {
         guard let lease, admits(target) else { throw CancellationError() }
@@ -1820,7 +1820,7 @@ extension ComposerDraftCoordinator {
     ) -> Bool {
         guard item.kind == .message, item.role == .user,
               !baselineTranscriptIDs.contains(item.id) else { return false }
-        guard (item.semantic?.resourceInvocations ?? []) == snapshot.resourceInvocations else { return false }
+        guard (item.semantic?.resourceInvocations ?? []).map(ComposerResourceInvocation.init) == snapshot.resourceInvocations else { return false }
         let text = (item.content ?? []).compactMap { part -> String? in
             guard part.type == .text, part.attachment == nil else { return nil }
             return part.text

@@ -1,167 +1,20 @@
 import Foundation
 
-package struct ModelRef: Codable, Hashable, Sendable, Identifiable {
-    package let provider: String
-    package let id: String
-    package var contextWindowKey: String { "\(provider)/\(id)" }
-
-    package init(provider: String, id: String) {
-        self.provider = provider
-        self.id = id
-    }
-}
-
-package struct ContextUsage: Codable, Hashable, Sendable {
-    package let tokens: Int?
-    package let contextWindow: Int
-    package let percent: Double?
-}
-
-package struct ExtensionRunChild: Codable, Hashable, Identifiable, Sendable {
-    package enum Status: String, Codable, Sendable { case running, completed, failed }
-    package let id: String
-    package let label: String
-    package let status: Status
-    let lifecycle: ExtensionActivityLifecycleState?
-    let attention: ExtensionActivityAttention?
-    let task: String?
-    let lastActivityAt: String?
-    let currentTool: String?
-    let currentToolStartedAt: String?
-    let currentPath: String?
-    let toolCount: Int?
-    let turnCount: Int?
-    let durationMs: Int?
-    let output: String?
-    package let children: [ExtensionRunChild]?
-
-    var displayStateName: String {
-        if let lifecycle { return lifecycle.displayName }
-        return switch status {
-        case .running: "Running"
-        case .completed: "Completed"
-        case .failed: "Failed"
-        }
-    }
-
-    package init(id: String, label: String, status: Status, lifecycle: ExtensionActivityLifecycleState? = nil,
-         attention: ExtensionActivityAttention? = nil, task: String? = nil, lastActivityAt: String? = nil,
-         currentTool: String? = nil, currentToolStartedAt: String? = nil, currentPath: String? = nil,
-         toolCount: Int? = nil, turnCount: Int? = nil, durationMs: Int? = nil, output: String? = nil,
-         children: [ExtensionRunChild]? = nil) {
-        self.id = id; self.label = label; self.status = status; self.lifecycle = lifecycle; self.attention = attention
-        self.task = task; self.lastActivityAt = lastActivityAt; self.currentTool = currentTool
-        self.currentToolStartedAt = currentToolStartedAt; self.currentPath = currentPath; self.toolCount = toolCount
-        self.turnCount = turnCount; self.durationMs = durationMs; self.output = output; self.children = children
-    }
-}
-
-package struct ExtensionRunActivity: Codable, Hashable, Identifiable, Sendable {
-    package enum Status: String, Codable, Sendable { case running, completed, failed }
-    package let id: String
-    let activityId: String?
-    let runId: String?
-    let toolCallId: String
-    let source: ExtensionToolOrigin
-    let title: String
-    let mode: String?
-    let status: Status
-    let startedAt: String
-    let updatedAt: String
-    let completedAt: String?
-    let lastActivityAt: String?
-    let currentTool: String?
-    let currentToolStartedAt: String?
-    let currentPath: String?
-    let toolCount: Int?
-    let turnCount: Int?
-    let durationMs: Int?
-    let output: String?
-    let children: [ExtensionRunChild]
-    package let lifecycle: ExtensionActivityLifecycle?
-
-    package var stableID: String { activityId ?? id }
-    package var isLive: Bool { lifecycle?.state.isCurrent ?? (status == .running) }
-    var displayStateName: String {
-        if let lifecycle { return lifecycle.state.displayName }
-        return switch status {
-        case .running: "Running"
-        case .completed: "Completed"
-        case .failed: "Failed"
-        }
-    }
-
-    package init(
-        id: String, activityId: String? = nil, runId: String? = nil,
-        toolCallId: String, source: ExtensionToolOrigin, title: String,
-        mode: String? = nil, status: Status, startedAt: String, updatedAt: String,
-        completedAt: String? = nil, lastActivityAt: String? = nil,
-        currentTool: String? = nil, currentToolStartedAt: String? = nil,
-        currentPath: String? = nil, toolCount: Int? = nil, turnCount: Int? = nil,
-        durationMs: Int? = nil, output: String? = nil,
-        children: [ExtensionRunChild] = [], lifecycle: ExtensionActivityLifecycle? = nil
-    ) {
-        self.id = id; self.activityId = activityId; self.runId = runId
-        self.toolCallId = toolCallId; self.source = source; self.title = title
-        self.mode = mode; self.status = status; self.startedAt = startedAt; self.updatedAt = updatedAt
-        self.completedAt = completedAt; self.lastActivityAt = lastActivityAt
-        self.currentTool = currentTool; self.currentToolStartedAt = currentToolStartedAt
-        self.currentPath = currentPath; self.toolCount = toolCount; self.turnCount = turnCount
-        self.durationMs = durationMs; self.output = output; self.children = children; self.lifecycle = lifecycle
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case id, activityId, runId, toolCallId, source, title, mode, status,
-             startedAt, updatedAt, completedAt, lastActivityAt, currentTool,
-             currentToolStartedAt, currentPath, toolCount, turnCount, durationMs,
-             output, children, lifecycle
-    }
-
-    package init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        id = try values.decode(String.self, forKey: .id)
-        activityId = try values.decodeIfPresent(String.self, forKey: .activityId)
-        runId = try values.decodeIfPresent(String.self, forKey: .runId)
-        toolCallId = try values.decode(String.self, forKey: .toolCallId)
-        source = try values.decode(ExtensionToolOrigin.self, forKey: .source)
-        title = try values.decode(String.self, forKey: .title)
-        mode = try values.decodeIfPresent(String.self, forKey: .mode)
-        status = try values.decode(Status.self, forKey: .status)
-        startedAt = try values.decode(String.self, forKey: .startedAt)
-        updatedAt = try values.decode(String.self, forKey: .updatedAt)
-        completedAt = try values.decodeIfPresent(String.self, forKey: .completedAt)
-        lastActivityAt = try values.decodeIfPresent(String.self, forKey: .lastActivityAt)
-        currentTool = try values.decodeIfPresent(String.self, forKey: .currentTool)
-        currentToolStartedAt = try values.decodeIfPresent(String.self, forKey: .currentToolStartedAt)
-        currentPath = try values.decodeIfPresent(String.self, forKey: .currentPath)
-        toolCount = try values.decodeIfPresent(Int.self, forKey: .toolCount)
-        turnCount = try values.decodeIfPresent(Int.self, forKey: .turnCount)
-        durationMs = try values.decodeIfPresent(Int.self, forKey: .durationMs)
-        output = try values.decodeIfPresent(String.self, forKey: .output)
-        children = try values.decode([ExtensionRunChild].self, forKey: .children)
-        lifecycle = try values.decodeIfPresent(ExtensionActivityLifecycle.self, forKey: .lifecycle)
-    }
-
-    package func encode(to encoder: Encoder) throws {
-        var values = encoder.container(keyedBy: CodingKeys.self)
-        try values.encode(id, forKey: .id); try values.encodeIfPresent(activityId, forKey: .activityId)
-        try values.encodeIfPresent(runId, forKey: .runId); try values.encode(toolCallId, forKey: .toolCallId)
-        try values.encode(source, forKey: .source); try values.encode(title, forKey: .title)
-        try values.encodeIfPresent(mode, forKey: .mode); try values.encode(status, forKey: .status)
-        try values.encode(startedAt, forKey: .startedAt); try values.encode(updatedAt, forKey: .updatedAt)
-        try values.encodeIfPresent(completedAt, forKey: .completedAt); try values.encodeIfPresent(lastActivityAt, forKey: .lastActivityAt)
-        try values.encodeIfPresent(currentTool, forKey: .currentTool); try values.encodeIfPresent(currentToolStartedAt, forKey: .currentToolStartedAt)
-        try values.encodeIfPresent(currentPath, forKey: .currentPath); try values.encodeIfPresent(toolCount, forKey: .toolCount)
-        try values.encodeIfPresent(turnCount, forKey: .turnCount); try values.encodeIfPresent(durationMs, forKey: .durationMs)
-        try values.encodeIfPresent(output, forKey: .output); try values.encode(children, forKey: .children)
-        try values.encodeIfPresent(lifecycle, forKey: .lifecycle)
-    }
-}
-
-package struct ExtensionActivityDelta: Codable, Hashable, Sendable {
+package struct ExtensionActivityDelta: Hashable, Sendable {
     package let activity: ExtensionRunActivity
     package let liveActivityRevision: Int
     package let extensionActivityAsOf: String
+
+    package static func decode(_ v: WireJSON, _ p: String = "$") throws -> Self {
+        let o = try wObj(v, p)
+        func field(_ key: String) throws -> WireJSON {
+            guard let value = o.value(key) else { throw WireError(path: p + "." + key, message: "missing") }
+            return value
+        }
+        return Self(activity: try ExtensionRunActivity.decode(try field("activity"), p + ".activity"),
+                    liveActivityRevision: try wInt(try field("liveActivityRevision"), p + ".liveActivityRevision", nat: false),
+                    extensionActivityAsOf: try wStr(try field("extensionActivityAsOf"), p + ".extensionActivityAsOf"))
+    }
 }
 
 package struct ToolDurationSampleAnchor: Hashable, Sendable {
@@ -179,329 +32,102 @@ package struct ToolDurationSampleAnchor: Hashable, Sendable {
         guard rounded < Double(Int.max - baseline) else { return Int.max }
         return baseline + Int(rounded)
     }
-
-    package static func == (_: Self, _: Self) -> Bool { true }
-    package func hash(into _: inout Hasher) {}
 }
 
-package struct ToolExecutionState: Codable, Hashable, Identifiable, Sendable {
-    package enum Status: String, Codable, Sendable { case running, completed, failed }
-    package let toolCallId: String
-    package let toolName: String
-    package let toolLabel: String?
-    package let order: Int?
-    package let status: Status
-    package let arguments: JSONValue
-    package let partialResult: JSONValue?
-    package let result: JSONValue?
-    package let nestedCalls: JSONValue?
-    package let output: String?
-    package let outputTruncated: Bool?
-    package let isError: Bool
-    package let startedAt: String
-    package let updatedAt: String
-    package let lastProgressAt: String?
-    package let completedAt: String?
-    package let durationMs: Int?
-    package let durationSampleAnchor: ToolDurationSampleAnchor
-    package let progressSequence: Int?
-    package let extensionOrigin: ExtensionToolOrigin?
-    package let extensionActivity: ExtensionRunActivity?
-    package let liveActivityRevision: Int?
-    package let extensionActivityAsOf: String?
-    package let toolSegmentId: String?
-    package let groupId: String?
-    package let groupIndex: Int?
-    package let groupCount: Int?
-    package let groupFinalized: Bool?
-    package var id: String { toolCallId }
+private let compactionThinkingLevels: Set<String> = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
 
-    package init(
-        toolCallId: String, toolName: String, toolLabel: String? = nil, order: Int? = nil, status: Status,
-        arguments: JSONValue, partialResult: JSONValue?, result: JSONValue?, nestedCalls: JSONValue? = nil,
-        output: String? = nil, outputTruncated: Bool? = nil,
-        isError: Bool, startedAt: String, updatedAt: String,
-        lastProgressAt: String? = nil, completedAt: String? = nil,
-        durationMs: Int? = nil,
-        durationSampleAnchor: ToolDurationSampleAnchor = ToolDurationSampleAnchor(
-            uptime: ProcessInfo.processInfo.systemUptime
-        ),
-        progressSequence: Int? = nil,
-        extensionOrigin: ExtensionToolOrigin? = nil, extensionActivity: ExtensionRunActivity? = nil,
-        liveActivityRevision: Int? = nil, extensionActivityAsOf: String? = nil,
-        toolSegmentId: String? = nil, groupId: String? = nil, groupIndex: Int? = nil,
-        groupCount: Int? = nil, groupFinalized: Bool? = nil
-    ) {
-        self.toolCallId = toolCallId
-        self.toolName = toolName
-        self.toolLabel = toolLabel
-        self.order = order
-        self.status = status
-        self.arguments = arguments
-        self.partialResult = partialResult
-        self.result = result
-        self.nestedCalls = nestedCalls
-        self.output = output
-        self.outputTruncated = outputTruncated
-        self.isError = isError
-        self.startedAt = startedAt
-        self.updatedAt = updatedAt
-        self.lastProgressAt = lastProgressAt
-        self.completedAt = completedAt
-        self.durationMs = durationMs
-        self.durationSampleAnchor = durationSampleAnchor
-        self.progressSequence = progressSequence
-        self.extensionOrigin = extensionOrigin
-        self.extensionActivity = extensionActivity
-        self.liveActivityRevision = liveActivityRevision
-        self.extensionActivityAsOf = extensionActivityAsOf
-        self.toolSegmentId = toolSegmentId
-        self.groupId = groupId
-        self.groupIndex = groupIndex
-        self.groupCount = groupCount
-        self.groupFinalized = groupFinalized
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case toolCallId, toolName, toolLabel, order, status, arguments, partialResult, result, nestedCalls,
-             output, outputTruncated, isError, startedAt, updatedAt, lastProgressAt,
-             completedAt, durationMs, progressSequence, extensionOrigin, extensionActivity,
-             liveActivityRevision, extensionActivityAsOf, toolSegmentId,
-             groupId, groupIndex, groupCount, groupFinalized
-    }
-
-    package init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        toolCallId = try values.decode(String.self, forKey: .toolCallId)
-        toolName = try values.decode(String.self, forKey: .toolName)
-        toolLabel = try values.decodeIfPresent(String.self, forKey: .toolLabel)
-        order = try values.decodeIfPresent(Int.self, forKey: .order)
-        status = try values.decode(Status.self, forKey: .status)
-        arguments = try values.decode(JSONValue.self, forKey: .arguments)
-        partialResult = try values.decodeIfPresent(JSONValue.self, forKey: .partialResult)
-        result = try values.decodeIfPresent(JSONValue.self, forKey: .result)
-        nestedCalls = try values.decodeIfPresent(JSONValue.self, forKey: .nestedCalls)
-        output = try values.decodeIfPresent(String.self, forKey: .output)
-        outputTruncated = try values.decodeIfPresent(Bool.self, forKey: .outputTruncated)
-        isError = try values.decode(Bool.self, forKey: .isError)
-        startedAt = try values.decode(String.self, forKey: .startedAt)
-        updatedAt = try values.decode(String.self, forKey: .updatedAt)
-        lastProgressAt = try values.decodeIfPresent(String.self, forKey: .lastProgressAt)
-        completedAt = try values.decodeIfPresent(String.self, forKey: .completedAt)
-        durationMs = try values.decodeIfPresent(Int.self, forKey: .durationMs)
-        durationSampleAnchor = ToolDurationSampleAnchor(
-            uptime: ProcessInfo.processInfo.systemUptime
-        )
-        progressSequence = try values.decodeIfPresent(Int.self, forKey: .progressSequence)
-        extensionOrigin = try values.decodeIfPresent(ExtensionToolOrigin.self, forKey: .extensionOrigin)
-        extensionActivity = try values.decodeIfPresent(ExtensionRunActivity.self, forKey: .extensionActivity)
-        liveActivityRevision = try values.decodeIfPresent(Int.self, forKey: .liveActivityRevision)
-        extensionActivityAsOf = try values.decodeIfPresent(String.self, forKey: .extensionActivityAsOf)
-        toolSegmentId = try values.decodeIfPresent(String.self, forKey: .toolSegmentId)
-        if let toolSegmentId, toolSegmentId.isEmpty {
-            throw DecodingError.dataCorruptedError(
-                forKey: .toolSegmentId,
-                in: values,
-                debugDescription: "Tool segment identity must be nonempty"
-            )
-        }
-        groupId = try values.decodeIfPresent(String.self, forKey: .groupId)
-        groupIndex = try values.decodeIfPresent(Int.self, forKey: .groupIndex)
-        groupCount = try values.decodeIfPresent(Int.self, forKey: .groupCount)
-        groupFinalized = try values.decodeIfPresent(Bool.self, forKey: .groupFinalized)
-        let fields = [groupId != nil, groupIndex != nil, groupCount != nil, groupFinalized != nil]
-        if fields.contains(true) {
-            guard fields.allSatisfy({ $0 }), let groupId, !groupId.isEmpty,
-                  let groupIndex, groupIndex >= 0,
-                  let groupCount, groupCount > 0, groupIndex < groupCount,
-                  groupFinalized == true else {
-                throw DecodingError.dataCorruptedError(
-                    forKey: .groupId,
-                    in: values,
-                    debugDescription: "Tool execution group metadata must be complete, finalized, and in bounds"
-                )
-            }
-        }
-    }
-
-    package func encode(to encoder: Encoder) throws {
-        var values = encoder.container(keyedBy: CodingKeys.self)
-        try values.encode(toolCallId, forKey: .toolCallId)
-        try values.encode(toolName, forKey: .toolName)
-        try values.encodeIfPresent(toolLabel, forKey: .toolLabel)
-        try values.encodeIfPresent(order, forKey: .order)
-        try values.encode(status, forKey: .status)
-        try values.encode(arguments, forKey: .arguments)
-        try values.encodeIfPresent(partialResult, forKey: .partialResult)
-        try values.encodeIfPresent(result, forKey: .result)
-        try values.encodeIfPresent(nestedCalls, forKey: .nestedCalls)
-        try values.encodeIfPresent(output, forKey: .output)
-        try values.encodeIfPresent(outputTruncated, forKey: .outputTruncated)
-        try values.encode(isError, forKey: .isError)
-        try values.encode(startedAt, forKey: .startedAt)
-        try values.encode(updatedAt, forKey: .updatedAt)
-        try values.encodeIfPresent(lastProgressAt, forKey: .lastProgressAt)
-        try values.encodeIfPresent(completedAt, forKey: .completedAt)
-        try values.encodeIfPresent(durationMs, forKey: .durationMs)
-        try values.encodeIfPresent(progressSequence, forKey: .progressSequence)
-        try values.encodeIfPresent(extensionOrigin, forKey: .extensionOrigin)
-        try values.encodeIfPresent(extensionActivity, forKey: .extensionActivity)
-        try values.encodeIfPresent(liveActivityRevision, forKey: .liveActivityRevision)
-        try values.encodeIfPresent(extensionActivityAsOf, forKey: .extensionActivityAsOf)
-        try values.encodeIfPresent(toolSegmentId, forKey: .toolSegmentId)
-        try values.encodeIfPresent(groupId, forKey: .groupId)
-        try values.encodeIfPresent(groupIndex, forKey: .groupIndex)
-        try values.encodeIfPresent(groupCount, forKey: .groupCount)
-        try values.encodeIfPresent(groupFinalized, forKey: .groupFinalized)
-    }
+private func admitsCompaction(reserveTokens: Int, keepRecentTokens: Int, instructions: String,
+                              model: ModelRef?, effectiveThinkingLevel: Nullable<ResolvedCompactionConfigurationRequestedThinkingLevel>) -> Bool {
+    (1_024...1_000_000).contains(reserveTokens) && (0...1_000_000).contains(keepRecentTokens)
+        && instructions.utf16.count <= 4_000
+        && (effectiveThinkingLevel.value != nil || model == nil)
 }
 
-package struct RetryState: Codable, Hashable, Sendable {
-    enum Source: String, Codable, Sendable { case agent, compaction, branchSummary }
-    let source: Source
-    let attempt: Int
-    let errorMessage: String?
-}
-
-package enum InvocationLifecycle: String, Codable, Sendable {
-    case staged, accepted, running, waitingForInput, queued, retrying, settling, completed, failed, interrupted, outcomeUnknown
-}
-package struct SessionOperationState: Codable, Hashable, Sendable {
-    package enum Kind: String, Codable, Sendable { case prompt, command, compaction, branchSummary, bash, retry }
-    package let id: String?
-    package let kind: Kind
-    let startedAt: String
-    let reason: String?
-    let invocationId: String?
-    let lifecycle: InvocationLifecycle?
-    init(id: String? = nil, kind: Kind, startedAt: String, reason: String? = nil, invocationId: String? = nil, lifecycle: InvocationLifecycle? = nil) {
-        self.id = id; self.kind = kind; self.startedAt = startedAt; self.reason = reason
-        self.invocationId = invocationId; self.lifecycle = lifecycle
-    }
-}
-
-package struct RuntimeDiagnostic: Codable, Hashable, Sendable {
-    package let type: String
-    package let message: String
-}
-
-package struct SessionStats: Codable, Hashable, Sendable {
-    package struct Tokens: Codable, Hashable, Sendable {
-        package let input: Int
-        package let output: Int
-        package let cacheRead: Int
-        package let cacheWrite: Int
-        let total: Int
-
-        package init(input: Int, output: Int, cacheRead: Int, cacheWrite: Int, total: Int) {
-            self.input = input
-            self.output = output
-            self.cacheRead = cacheRead
-            self.cacheWrite = cacheWrite
-            self.total = total
-        }
-    }
-    let userMessages: Int
-    package let assistantMessages: Int
-    package let toolCalls: Int
-    let toolResults: Int
-    package let totalMessages: Int
-    package let tokens: Tokens
-    package let latestCacheHitRate: Double?
-    package let cost: Double
-
-    package init(userMessages: Int, assistantMessages: Int, toolCalls: Int, toolResults: Int, totalMessages: Int, tokens: Tokens, latestCacheHitRate: Double?, cost: Double) {
-        self.userMessages = userMessages
-        self.assistantMessages = assistantMessages
-        self.toolCalls = toolCalls
-        self.toolResults = toolResults
-        self.totalMessages = totalMessages
-        self.tokens = tokens
-        self.latestCacheHitRate = latestCacheHitRate
-        self.cost = cost
-    }
-}
-
-package struct ContextWindowPolicy: Codable, Hashable, Sendable {
-    package let model: ModelRef
-    package let minimum: Int
-    package let maximum: Int
-    package let `default`: Int
-    package let effective: Int
-    package let override: Int?
-    package let source: String
-    package let warning: String?
-}
-
-package struct CompactionConfiguration: Codable, Hashable, Sendable {
-    let enabled: Bool
-    package let reserveTokens: Int
-    package let keepRecentTokens: Int
-    let thinkingLevel: String
-    package let instructions: String
-    let source: [String: String]
-    package let model: ModelRef?
-    package let requestedThinkingLevel: String
-    package let effectiveThinkingLevel: String?
-    let reason: String?
-
-    package init(
-        enabled: Bool, reserveTokens: Int, keepRecentTokens: Int, thinkingLevel: String,
-        instructions: String, source: [String: String], model: ModelRef?, requestedThinkingLevel: String,
-        effectiveThinkingLevel: String?, reason: String?
-    ) {
-        self.enabled = enabled
-        self.reserveTokens = reserveTokens
-        self.keepRecentTokens = keepRecentTokens
-        self.thinkingLevel = thinkingLevel
-        self.instructions = instructions
-        self.source = source
-        self.model = model
-        self.requestedThinkingLevel = requestedThinkingLevel
-        self.effectiveThinkingLevel = effectiveThinkingLevel
-        self.reason = reason
-    }
-
+extension ResolvedCompactionConfiguration {
     var isValid: Bool {
-        let levels = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
-        return (1_024...1_000_000).contains(reserveTokens)
-            && (0...1_000_000).contains(keepRecentTokens)
-            && (thinkingLevel == "inherit" || levels.contains(thinkingLevel))
-            && levels.contains(requestedThinkingLevel)
-            && (effectiveThinkingLevel.map { levels.contains($0) } ?? (model == nil))
-            && instructions.utf16.count <= 4_000
-            && Set(source.keys) == Set(["enabled", "reserveTokens", "keepRecentTokens", "thinkingLevel", "instructions"])
-            && source.values.allSatisfy { ["session", "global", "project", "default"].contains($0) }
+        admitsCompaction(reserveTokens: reserveTokens, keepRecentTokens: keepRecentTokens, instructions: instructions,
+                         model: model, effectiveThinkingLevel: effectiveThinkingLevel)
     }
 }
 
-package struct CompactionPolicyProjection: Codable, Hashable, Sendable {
-    package struct Budgets: Codable, Hashable, Sendable {
-        package let enabled: Bool
-        package let reserveTokens: Int
-        package let keepRecentTokens: Int
+extension CompactionPolicyProjectionActive {
+    var isValid: Bool {
+        admitsCompaction(reserveTokens: reserveTokens, keepRecentTokens: keepRecentTokens, instructions: instructions,
+                         model: model, effectiveThinkingLevel: effectiveThinkingLevel)
+    }
+}
 
-        package init(enabled: Bool, reserveTokens: Int, keepRecentTokens: Int) {
-            self.enabled = enabled
-            self.reserveTokens = reserveTokens
-            self.keepRecentTokens = keepRecentTokens
+extension SessionConfigurationBlocker {
+    package var message: String {
+        switch self {
+        case .running: "Stop the session before changing its configuration."
+        case .queued: "Clear or finish queued work before changing configuration."
+        case .settling: "Finishing the session. Configuration will be available shortly."
+        case .mutation: "Another session change is finishing."
+        case .interaction: "Complete the session’s pending interaction first."
+        case .unavailable: "Session configuration is temporarily unavailable."
         }
     }
-    package let next: CompactionConfiguration
-    package let currentBudgets: Budgets
-    package let active: CompactionConfiguration?
-    package let extensionMayOverride: Bool
-    package let warning: String?
+}
 
-    package init(
-        next: CompactionConfiguration, currentBudgets: Budgets, active: CompactionConfiguration?,
-        extensionMayOverride: Bool, warning: String?
-    ) {
-        self.next = next
-        self.currentBudgets = currentBudgets
-        self.active = active
-        self.extensionMayOverride = extensionMayOverride
-        self.warning = warning
+extension SessionSnapshot {
+    package static let maximumQueuedMessages = 32
+    package static let maximumTranscriptItems = 512
+
+    package var displayedQueuedMessages: [QueuedMessageState] {
+        queuedItems.filter { $0.semantic?.direction != .hiddenInternal }
+    }
+}
+
+extension ResourceInvocation {
+    var isTransportValid: Bool { ComposerResourceInvocation(self).isTransportValid }
+
+    package init(_ invocation: ComposerResourceInvocation) {
+        self.init(source: ResourceInvocationSource(rawValue: invocation.source.rawValue)!, name: invocation.name, arguments: invocation.arguments)
+    }
+}
+
+extension SessionTranscriptDelta {
+    package static let maximumReplacements = 16
+
+    package static func validated(_ v: WireJSON, _ p: String) throws -> Self {
+        func keys(_ value: WireJSON?) -> Set<String> {
+            guard case .object(let object)? = value else { return [] }
+            return Set(object.entries.map(\.0))
+        }
+        guard keys(v) == ["cut", "replaced", "snapshot"],
+              case .object(let object) = v,
+              keys(object.value("cut")) == ["baseTranscriptStart", "baseLeafEntryId", "transcriptStart"],
+              case .array(let replaced)? = object.value("replaced"), replaced.count <= maximumReplacements,
+              replaced.allSatisfy({ keys($0) == ["index", "item"] }) else {
+            throw WireError(path: p, message: "session.transcriptDelta has an invalid shape")
+        }
+        return try decode(v, p)
+    }
+
+    package func applied(to current: SessionSnapshot) -> SessionSnapshot? {
+        let baseTotal = snapshot.transcriptStart, total = snapshot.transcriptTotal, currentStart = current.transcriptStart
+        guard current.sessionId == snapshot.sessionId,
+              current.runtimeGeneration == snapshot.runtimeGeneration,
+              currentStart == cut.baseTranscriptStart,
+              current.transcriptTotal == baseTotal,
+              currentStart + current.transcript.count == baseTotal,
+              current.leafEntryId == cut.baseLeafEntryId.value,
+              cut.transcriptStart >= cut.baseTranscriptStart,
+              cut.transcriptStart <= baseTotal,
+              replaced.count <= Self.maximumReplacements,
+              baseTotal + snapshot.transcript.count == total else { return nil }
+        var retained = Array(current.transcript.dropFirst(cut.transcriptStart - cut.baseTranscriptStart))
+        for replacement in replaced {
+            let (offset, overflow) = replacement.index.subtractingReportingOverflow(cut.transcriptStart)
+            guard !overflow, offset >= 0, offset < retained.count,
+                  retained[offset].id == replacement.item.id else { return nil }
+            retained[offset] = replacement.item
+        }
+        var next = snapshot
+        next.transcript = retained + snapshot.transcript
+        next.transcriptStart = cut.transcriptStart
+        return next
     }
 }
 
@@ -529,6 +155,10 @@ package struct ComposerResourceInvocation: Codable, Equatable, Hashable, Sendabl
         self.name = name
         self.arguments = arguments
     }
+
+    package init(_ invocation: ResourceInvocation) {
+        self.init(source: Source(rawValue: invocation.source.rawValue)!, name: invocation.name, arguments: invocation.arguments)
+    }
     package var isTransportValid: Bool {
         !name.isEmpty
             && name.utf8.count <= Self.maximumNameBytes
@@ -541,230 +171,16 @@ package struct ComposerResourceInvocation: Codable, Equatable, Hashable, Sendabl
     }
 }
 
-package enum SessionConfigurationBlocker: String, Codable, Hashable, Sendable {
-    case ready, running, queued, settling, mutation, interaction, unavailable
-
-    package init(from decoder: Decoder) throws {
-        let value = try decoder.singleValueContainer()
-        if value.decodeNil() { self = .ready; return }
-        let raw = try value.decode(String.self)
-        guard let decoded = Self(rawValue: raw), decoded != .ready else {
-            throw DecodingError.dataCorruptedError(in: value, debugDescription: "Invalid configuration blocker")
-        }
-        self = decoded
-    }
-
-    package func encode(to encoder: Encoder) throws {
-        var value = encoder.singleValueContainer()
-        if self == .ready { try value.encodeNil() }
-        else { try value.encode(rawValue) }
-    }
-
-    package var message: String? {
-        switch self {
-        case .ready: nil
-        case .running: "Stop the session before changing its configuration."
-        case .queued: "Clear or finish queued work before changing configuration."
-        case .settling: "Finishing the session. Configuration will be available shortly."
-        case .mutation: "Another session change is finishing."
-        case .interaction: "Complete the session’s pending interaction first."
-        case .unavailable: "Session configuration is temporarily unavailable."
-        }
-    }
-}
-
-package struct SessionSnapshot: Codable, Hashable, Sendable {
-    package static let maximumQueuedMessages = 32
-    package static let maximumTranscriptItems = 512
-    package var sessionId: String
-    package var runtimeGeneration: String
-    package var revision: Int
-    package var eventSequence: Int
-    package var phase: SessionPhase
-    package var configurationBlocker: SessionConfigurationBlocker
-    package var acceptsQueuedPrompts: Bool? = nil
-    package var forkBoundary: TranscriptForkBoundary? = nil
-    package var name: String?
-    package var cwd: String
-    var parentSessionId: String?
-    package var model: ModelRef?
-    package var thinkingLevel: String
-    package var availableThinkingLevels: [String]
-    package var contextUsage: ContextUsage?
-    package var stats: SessionStats
-    package var queueRevision: Int
-    package var queuedItems: [QueuedMessage]
-    package var pendingPrompt: PendingPrompt? = nil
-    package var compactionQueued: Bool? = nil
-    var automaticCompactionEnabled: Bool
-    package var transcript: [TranscriptItem]
-    package var transcriptStart: Int?
-    package var transcriptTotal: Int?
-    package var streaming: TranscriptItem?
-    package var leafEntryId: String?
-    package var operation: SessionOperationState?
-    var retry: RetryState?
-    package var activeToolSegmentId: String? = nil
-    package var toolExecutions: [ToolExecutionState]
-    package var extensionActivities: [ExtensionRunActivity]? = nil
-    var extensionActivityOmissions: ExtensionActivityOmissions? = nil
-    package var liveActivityRevision: Int? = nil
-    package var extensionActivityAsOf: String? = nil
-    package var processOverview: PresentedProcessOverview? = nil
-    package var processActivities: [PresentedProcessActivity]? = nil
-    package var extensionPresentation: ExtensionPresentationState
-    var diagnostics: [RuntimeDiagnostic]
-    package var contextWindowPolicy: ContextWindowPolicy? = nil
-    package var compactionPolicy: CompactionPolicyProjection? = nil
-    var archivedAt: String? = nil
-
-    package init(
-        sessionId: String, runtimeGeneration: String, revision: Int, eventSequence: Int, phase: SessionPhase,
-        configurationBlocker: SessionConfigurationBlocker = .ready, acceptsQueuedPrompts: Bool? = nil, forkBoundary: TranscriptForkBoundary? = nil, name: String?,
-        cwd: String, parentSessionId: String?, model: ModelRef?, thinkingLevel: String,
-        availableThinkingLevels: [String], contextUsage: ContextUsage?, stats: SessionStats,
-        queueRevision: Int, queuedItems: [QueuedMessage], pendingPrompt: PendingPrompt? = nil,
-        compactionQueued: Bool? = nil, automaticCompactionEnabled: Bool, transcript: [TranscriptItem],
-        transcriptStart: Int?, transcriptTotal: Int?, streaming: TranscriptItem?, leafEntryId: String?,
-        operation: SessionOperationState?, retry: RetryState?, activeToolSegmentId: String? = nil,
-        toolExecutions: [ToolExecutionState], extensionActivities: [ExtensionRunActivity]? = nil,
-        extensionActivityOmissions: ExtensionActivityOmissions? = nil, liveActivityRevision: Int? = nil,
-        extensionActivityAsOf: String? = nil, processOverview: PresentedProcessOverview? = nil,
-        processActivities: [PresentedProcessActivity]? = nil, extensionPresentation: ExtensionPresentationState,
-        diagnostics: [RuntimeDiagnostic],
-        contextWindowPolicy: ContextWindowPolicy? = nil, compactionPolicy: CompactionPolicyProjection? = nil,
-        archivedAt: String? = nil
-    ) {
-        self.sessionId = sessionId
-        self.runtimeGeneration = runtimeGeneration
-        self.revision = revision
-        self.eventSequence = eventSequence
-        self.phase = phase
-        self.configurationBlocker = configurationBlocker
-        self.acceptsQueuedPrompts = acceptsQueuedPrompts
-        self.forkBoundary = forkBoundary
-        self.name = name
-        self.cwd = cwd
-        self.parentSessionId = parentSessionId
-        self.model = model
-        self.thinkingLevel = thinkingLevel
-        self.availableThinkingLevels = availableThinkingLevels
-        self.contextUsage = contextUsage
-        self.stats = stats
-        self.queueRevision = queueRevision
-        self.queuedItems = queuedItems
-        self.pendingPrompt = pendingPrompt
-        self.compactionQueued = compactionQueued
-        self.automaticCompactionEnabled = automaticCompactionEnabled
-        self.transcript = transcript
-        self.transcriptStart = transcriptStart
-        self.transcriptTotal = transcriptTotal
-        self.streaming = streaming
-        self.leafEntryId = leafEntryId
-        self.operation = operation
-        self.retry = retry
-        self.activeToolSegmentId = activeToolSegmentId
-        self.toolExecutions = toolExecutions
-        self.extensionActivities = extensionActivities
-        self.extensionActivityOmissions = extensionActivityOmissions
-        self.liveActivityRevision = liveActivityRevision
-        self.extensionActivityAsOf = extensionActivityAsOf
-        self.processOverview = processOverview
-        self.processActivities = processActivities
-        self.extensionPresentation = extensionPresentation
-        self.diagnostics = diagnostics
-        self.contextWindowPolicy = contextWindowPolicy
-        self.compactionPolicy = compactionPolicy
-        self.archivedAt = archivedAt
-    }
-
-    package struct PromptAttachment: Codable, Hashable, Identifiable, Sendable {
-        package let id: String
-        package let name: String
-        package let mimeType: String
-        package let size: Int
-
-        package init(id: String, name: String, mimeType: String, size: Int) {
-            self.id = id
-            self.name = name
-            self.mimeType = mimeType
-            self.size = size
-        }
-    }
-
-    package struct QueuedMessage: Codable, Hashable, Identifiable, Sendable {
-        package enum Behavior: String, Codable, Hashable, Sendable {
-            case steer, followUp
-        }
-
-        package let id: String
-        package var behavior: Behavior
-        package var text: String
-        package let attachmentCount: Int
-        package var photoCount: Int? = nil
-        package var fileAttachmentCount: Int? = nil
-        package var attachments: [PromptAttachment]? = nil
-        package var resourceInvocations: [ComposerResourceInvocation]? = nil
-        package var semantic: ChatSemanticMetadata? = nil
-
-        package init(
-            id: String, behavior: Behavior, text: String, attachmentCount: Int,
-            photoCount: Int? = nil, fileAttachmentCount: Int? = nil, attachments: [PromptAttachment]? = nil,
-            resourceInvocations: [ComposerResourceInvocation]? = nil, semantic: ChatSemanticMetadata? = nil
-        ) {
-            self.id = id
-            self.behavior = behavior
-            self.text = text
-            self.attachmentCount = attachmentCount
-            self.photoCount = photoCount
-            self.fileAttachmentCount = fileAttachmentCount
-            self.attachments = attachments
-            self.resourceInvocations = resourceInvocations
-            self.semantic = semantic
-        }
-    }
-
-    package struct PendingPrompt: Codable, Hashable, Identifiable, Sendable {
-        package let id: String
-        package let createdAt: String?
-        package let behavior: QueuedMessage.Behavior?
-        package let text: String
-        package let attachmentCount: Int
-        package var photoCount: Int? = nil
-        package var fileAttachmentCount: Int? = nil
-        package var attachments: [PromptAttachment]? = nil
-        package var resourceInvocations: [ComposerResourceInvocation]? = nil
-        package var semantic: ChatSemanticMetadata? = nil
-
-        package init(
-            id: String, createdAt: String?, behavior: QueuedMessage.Behavior?, text: String,
-            attachmentCount: Int, photoCount: Int? = nil, fileAttachmentCount: Int? = nil,
-            attachments: [PromptAttachment]? = nil, resourceInvocations: [ComposerResourceInvocation]? = nil,
-            semantic: ChatSemanticMetadata? = nil
-        ) {
-            self.id = id
-            self.createdAt = createdAt
-            self.behavior = behavior
-            self.text = text
-            self.attachmentCount = attachmentCount
-            self.photoCount = photoCount
-            self.fileAttachmentCount = fileAttachmentCount
-            self.attachments = attachments
-            self.resourceInvocations = resourceInvocations
-            self.semantic = semantic
-        }
-    }
-
-    package var displayedQueuedMessages: [QueuedMessage] {
-        queuedItems.filter { $0.semantic?.direction != .hiddenInternal }
-    }
-}
-
 package enum SessionSnapshotTranscriptAdmissionPolicy {
     static let maximumItemIdentityUTF8Bytes = 512
 
     package static func admit(_ snapshot: SessionSnapshot) -> Bool {
-        guard admitsContextWindowPolicy(snapshot),
+        guard snapshot.forkBoundary?.admitted ?? true,
+              snapshot.toolExecutions.allSatisfy(\.admitted),
+              snapshot.extensionActivities?.allSatisfy(\.source.admitted) ?? true,
+              snapshot.queuedItems.allSatisfy({ $0.semantic?.admitted ?? true }),
+              snapshot.pendingPrompt?.semantic?.admitted ?? true,
+              admitsContextWindowPolicy(snapshot),
               admitsCompactionPolicy(snapshot),
               admitsItems(snapshot.transcript),
               snapshot.streaming.map(admitsItem) ?? true,
@@ -773,16 +189,10 @@ package enum SessionSnapshotTranscriptAdmissionPolicy {
                       && snapshot.phase == .running
                       && snapshot.acceptsQueuedPrompts != false
               }) ?? true else { return false }
-        switch (snapshot.transcriptStart, snapshot.transcriptTotal) {
-        case (nil, nil):
-            return true
-        case let (start?, total?):
-            guard start >= 0, total >= start else { return false }
-            let (end, overflow) = start.addingReportingOverflow(snapshot.transcript.count)
-            return !overflow && end == total
-        default:
-            return false
-        }
+        let start = snapshot.transcriptStart, total = snapshot.transcriptTotal
+        guard start >= 0, total >= start else { return false }
+        let (end, overflow) = start.addingReportingOverflow(snapshot.transcript.count)
+        return !overflow && end == total
     }
 
     package static func admitsPage(_ items: [TranscriptItem]) -> Bool {
@@ -790,7 +200,7 @@ package enum SessionSnapshotTranscriptAdmissionPolicy {
     }
 
     package static func admitsItem(_ item: TranscriptItem) -> Bool {
-        !item.id.isEmpty && item.id.utf8.count <= maximumItemIdentityUTF8Bytes
+        item.admitted && !item.id.isEmpty && item.id.utf8.count <= maximumItemIdentityUTF8Bytes
     }
 
     private static func admitsCompactionPolicy(_ snapshot: SessionSnapshot) -> Bool {
@@ -800,7 +210,7 @@ package enum SessionSnapshotTranscriptAdmissionPolicy {
               (0...1_000_000).contains(policy.currentBudgets.keepRecentTokens),
               policy.warning.map({ $0.utf8.count <= 4_096 }) ?? true else { return false }
         guard let active = policy.active else { return true }
-        return active.isValid && ["manual", "threshold", "overflow"].contains(active.reason ?? "")
+        return active.isValid
             && (snapshot.phase == .compacting || snapshot.phase == .retrying || snapshot.phase == .running)
     }
 
@@ -809,8 +219,7 @@ package enum SessionSnapshotTranscriptAdmissionPolicy {
         guard policy.model == snapshot.model,
               !policy.model.provider.isEmpty, policy.model.provider.utf8.count <= 480,
               !policy.model.id.isEmpty, policy.model.id.utf8.count <= 1_200,
-              [policy.minimum, policy.maximum, policy.default, policy.effective, policy.override ?? 1].allSatisfy({ $0 > 0 }),
-              ["model", "global", "project", "session"].contains(policy.source) else { return false }
+              [policy.minimum, policy.maximum, policy.default, policy.effective, policy.override.value ?? 1].allSatisfy({ $0 > 0 }) else { return false }
         if let warning = policy.warning { return warning.utf8.count <= 4_096 }
         return true
     }
@@ -844,13 +253,15 @@ package enum SessionSnapshotQueueAdmissionPolicy {
     }
 
     private static func admits(
-        _ resources: [ComposerResourceInvocation]?,
+        _ resources: [ResourceInvocation]?,
         text: String,
         attachmentCount: Int
     ) -> Bool {
         guard attachmentCount >= 0 else { return false }
         guard let resources else { return true }
-        return ComposerResourceInvocation.admitsMessageResources(resources)
+        return !resources.isEmpty && resources.count <= ComposerResourceInvocation.maximumMessageResources
+            && resources.allSatisfy { $0.source != .extension && $0.arguments.isEmpty && $0.isTransportValid }
+            && Set(resources.map { "\($0.source.rawValue):\($0.name)" }).count == resources.count
     }
 }
 
@@ -858,21 +269,21 @@ package struct SessionContextPresentation: Hashable, Sendable {
     package let runtimeGeneration: String
     package let sessionID: String
     package let phase: SessionPhase
-    package let configurationBlocker: SessionConfigurationBlocker
-    package var configurationLockedReason: String? { configurationBlocker.message ?? (phase.isActive ? "Stop the session before changing its configuration." : nil) }
-    package let operationKind: SessionOperationState.Kind?
+    package let configurationBlocker: SessionConfigurationBlocker?
+    package var configurationLockedReason: String? { configurationBlocker?.message ?? (phase.isActive ? "Stop the session before changing its configuration." : nil) }
+    package let operationKind: SessionOperationStateKind?
     package let compactionQueued: Bool
-    package let contextUsage: ContextUsage?
+    package let contextUsage: SessionSnapshotContextUsage?
     package let stats: SessionStats
     package let lastTranscriptKind: TranscriptItem.Kind?
     package let automaticCompactionEnabled: Bool
-    package let processOverview: PresentedProcessOverview?
+    package let processOverview: SessionProcessOverview?
     package let model: ModelRef?
     package let thinkingLevel: String
     package let availableThinkingLevels: [String]
     package let name: String?
     package let cwd: String
-    package let diagnostics: [RuntimeDiagnostic]
+    package let diagnostics: [SessionSnapshotDiagnosticsItem]
     package let contextWindowPolicy: ContextWindowPolicy?
     package let archivedAt: String?
 
@@ -880,7 +291,7 @@ package struct SessionContextPresentation: Hashable, Sendable {
         runtimeGeneration = snapshot.runtimeGeneration
         sessionID = snapshot.sessionId
         phase = snapshot.phase
-        configurationBlocker = snapshot.configurationBlocker
+        configurationBlocker = snapshot.configurationBlocker.value
         operationKind = snapshot.operation?.kind
         compactionQueued = snapshot.compactionQueued == true
         contextUsage = snapshot.contextUsage
@@ -899,101 +310,11 @@ package struct SessionContextPresentation: Hashable, Sendable {
     }
 }
 
-package struct SessionTranscriptDeltaReplacement: Codable, Hashable, Sendable {
-    package let index: Int
-    package let item: TranscriptItem
-}
-
-package struct SessionTranscriptDelta: Hashable, Sendable {
-    package static let maximumReplacements = 16
-    package let cut: SessionTranscriptDeltaCut
-    package let replaced: [SessionTranscriptDeltaReplacement]
-    package let snapshot: SessionSnapshot
-
-    private static func keys(_ value: JSONValue) -> Set<String> {
-        Set(value.objectValue.map { Array($0.keys) } ?? [])
-    }
-
-    package static func decode(_ data: JSONValue) throws -> Self {
-        guard let object = data.objectValue, Set(object.keys) == ["cut", "replaced", "snapshot"],
-              let cut = object["cut"], keys(cut) == ["baseTranscriptStart", "baseLeafEntryId", "transcriptStart"],
-              let replaced = object["replaced"]?.arrayValue, replaced.count <= maximumReplacements,
-              replaced.allSatisfy({ keys($0) == ["index", "item"] }),
-              let snapshot = object["snapshot"] else {
-            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "session.transcriptDelta has an invalid shape"))
-        }
-        return Self(
-            cut: try cut.decodeWire(SessionTranscriptDeltaCut.decode),
-            replaced: try JSONValue.array(replaced).decode([SessionTranscriptDeltaReplacement].self),
-            snapshot: try snapshot.decode(SessionSnapshot.self)
-        )
-    }
-
-    package func applied(to current: SessionSnapshot) -> SessionSnapshot? {
-        guard let baseTotal = snapshot.transcriptStart,
-              let total = snapshot.transcriptTotal,
-              let currentStart = current.transcriptStart,
-              current.sessionId == snapshot.sessionId,
-              current.runtimeGeneration == snapshot.runtimeGeneration,
-              currentStart == cut.baseTranscriptStart,
-              current.transcriptTotal == baseTotal,
-              currentStart + current.transcript.count == baseTotal,
-              current.leafEntryId == cut.baseLeafEntryId.value,
-              cut.transcriptStart >= cut.baseTranscriptStart,
-              cut.transcriptStart <= baseTotal,
-              replaced.count <= Self.maximumReplacements,
-              baseTotal + snapshot.transcript.count == total else { return nil }
-        var retained = Array(current.transcript.dropFirst(cut.transcriptStart - cut.baseTranscriptStart))
-        for replacement in replaced {
-            let (offset, overflow) = replacement.index.subtractingReportingOverflow(cut.transcriptStart)
-            guard !overflow, offset >= 0, offset < retained.count,
-                  retained[offset].id == replacement.item.id else { return nil }
-            retained[offset] = replacement.item
-        }
-        var next = snapshot
-        next.transcript = retained + snapshot.transcript
-        next.transcriptStart = cut.transcriptStart
-        return next
-    }
-}
-
 package struct SessionEventEnvelope: Codable, Hashable, Sendable {
     package let runtimeGeneration: String
     package let eventSequence: Int
     package let revision: Int
     package let data: JSONValue
-}
-
-package struct SessionTreeNode: Codable, Hashable, Identifiable, Sendable {
-    package var bookmarkTargetId: String? = nil
-    package let id: String
-    let parentId: String?
-    package let timestamp: String
-    package let kind: String
-    package let label: String?
-    package let preview: String
-    package let role: TranscriptItem.Role?
-    let depth: Int
-    package let childCount: Int
-    package let isCurrentPath: Bool
-
-    package init(
-        bookmarkTargetId: String? = nil, id: String, parentId: String?, timestamp: String,
-        kind: String, label: String?, preview: String, role: TranscriptItem.Role?, depth: Int,
-        childCount: Int, isCurrentPath: Bool
-    ) {
-        self.bookmarkTargetId = bookmarkTargetId
-        self.id = id
-        self.parentId = parentId
-        self.timestamp = timestamp
-        self.kind = kind
-        self.label = label
-        self.preview = preview
-        self.role = role
-        self.depth = depth
-        self.childCount = childCount
-        self.isCurrentPath = isCurrentPath
-    }
 }
 
 package enum SessionTreePolicy {
@@ -1009,12 +330,10 @@ package enum SessionTreePolicy {
         for node in nodes {
             guard !node.id.isEmpty,
                   node.id.utf8.count <= maximumStringBytes,
-                  node.parentId.map({ !$0.isEmpty && $0.utf8.count <= maximumStringBytes }) ?? true,
+                  node.parentId.value.map({ !$0.isEmpty && $0.utf8.count <= maximumStringBytes }) ?? true,
                   !node.timestamp.isEmpty,
                   node.timestamp.utf8.count <= maximumTimestampBytes,
                   GatewayTimestamp.parse(node.timestamp) != nil,
-                  !node.kind.isEmpty,
-                  node.kind.utf8.count <= maximumStringBytes,
                   node.label.map({ !$0.isEmpty && $0.utf8.count <= maximumStringBytes }) ?? true,
                   node.preview.utf8.count <= maximumStringBytes,
                   node.bookmarkTargetId.map({ !$0.isEmpty && $0.utf8.count <= maximumStringBytes }) ?? true,
@@ -1024,8 +343,7 @@ package enum SessionTreePolicy {
                 throw invalidTree()
             }
         }
-        guard let encoded = try? JSONEncoder.gateway.encode(nodes),
-              encoded.count <= maximumEncodedBytes else {
+        guard nodes.reduce(2, { $0 + $1.encode().utf8.count + 1 }) <= maximumEncodedBytes + 1 else {
             throw invalidTree()
         }
         return nodes

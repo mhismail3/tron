@@ -96,6 +96,7 @@ struct HostedAskUserFixtureView: View {
                 extensionContent: ExtensionRetainedContent(entries: []),
                 omittedExtensionContentCount: 0,
                 processActivities: [],
+                processDurationAnchors: [:],
                 interaction: $interaction,
                 onInteractionClosed: { value in
                     interaction = nil
@@ -227,7 +228,7 @@ private struct HostedAskUserFixture {
         let optionA = ExtensionFormOption(id: "environment-a", label: "Staging", description: styled ? "A pre-release environment for validation." : nil)
         let optionB = ExtensionFormOption(id: "environment-b", label: "Production", description: styled ? "The live environment used by customers." : nil)
         let form = ExtensionFormDescriptor(
-            version: 1,
+            version: .v1,
             title: "Choose deployment target",
             questions: [ExtensionFormQuestion(
                 id: "environment",
@@ -289,7 +290,7 @@ private struct HostedAskUserFixture {
                 "after": .string("Acme, https://models.acme.example/v1, openai-completions, 1 model, Keychain API key"),
                 "detail": .string("Global stored value\nglobal\nAdding a provider or changing its address or API sends your conversations to that address."),
             ])]),
-        ]).decode(ChangeReview.self) : nativeChange ? try! JSONValue.object([
+        ]).decodeWire(ChangeReview.decode) : nativeChange ? try! JSONValue.object([
             "digest": .string(String(repeating: "a", count: 64)),
             "title": .string("Allow shell command"),
             "requiresTap": .bool(true),
@@ -301,21 +302,19 @@ private struct HostedAskUserFixture {
                 "detail": .string("This simulator fixture does not execute a command."),
                 "exact": .string("{\"shell\":\"printf 'native witness'\"}"),
             ])]),
-        ]).decode(ChangeReview.self) : nil
-        let interaction = ExtensionInteraction(
-            id: "ask-user-interaction",
-            hostEpoch: "hosted-ask-user-epoch",
-            presentationRevision: 1,
-            method: nativeChange ? .change : .form,
-            title: review?.title ?? form.title,
-            form: nativeChange ? nil : form,
-            review: review,
-            owner: ExtensionOwner(id: "tron-ask-user", title: "Ask User", source: AskUserToolPresentation.tronSource),
-            invocationId: "hosted-ask-user-invocation",
-            operationId: "hosted-ask-user-operation"
-        )
+        ]).decodeWire(ChangeReview.decode) : nil
+        let owner = ExtensionOwner(id: "tron-ask-user", title: "Ask User", source: AskUserToolPresentation.tronSource)
+        let interaction: ExtensionInteraction = if nativeChange, let review {
+            .change(id: "ask-user-interaction", hostEpoch: "hosted-ask-user-epoch", presentationRevision: 1,
+                    title: review.title, message: nil, expiresAt: nil, owner: owner,
+                    invocationId: "hosted-ask-user-invocation", operationId: "hosted-ask-user-operation", review: review)
+        } else {
+            .form(id: "ask-user-interaction", hostEpoch: "hosted-ask-user-epoch", presentationRevision: 1,
+                  title: form.title, expiresAt: nil, owner: owner,
+                  invocationId: "hosted-ask-user-invocation", operationId: "hosted-ask-user-operation", form: form)
+        }
         self.interaction = interaction
-        let answer = ExtensionFormAnswer(version: 1, answers: [
+        let answer = ExtensionFormAnswer(version: .v1, answers: [
             ExtensionFormQuestionAnswer(
                 questionId: "environment",
                 optionIds: ["environment-a", "environment-b"],
@@ -353,6 +352,8 @@ private struct HostedAskUserFixture {
             revision: 1,
             eventSequence: 1,
             phase: .idle,
+            acceptsQueuedPrompts: true,
+            configurationBlocker: .null,
             name: "Ask User fixture",
             cwd: "/workspace",
             parentSessionId: nil,
@@ -365,20 +366,20 @@ private struct HostedAskUserFixture {
             queuedItems: [],
             automaticCompactionEnabled: true,
             transcript: [],
-            transcriptStart: nil,
-            transcriptTotal: nil,
+            transcriptStart: 0,
+            transcriptTotal: 0,
             streaming: nil,
             leafEntryId: nil,
             operation: nil,
             retry: nil,
-            toolExecutions: [],
+            toolExecutions: [], liveActivityRevision: 0, extensionActivityAsOf: "2026-01-01T00:00:00.000Z",
             extensionPresentation: ExtensionPresentationState(
-                version: 3,
+                version: .v3,
                 hostEpoch: interaction.hostEpoch,
                 revision: interaction.presentationRevision,
                 capabilities: [],
                 diagnostics: [],
-                semanticState: .init(statuses: [:], working: .init(message: nil, visible: false), hiddenThinkingLabel: nil, widgets: [], title: nil, toolsExpanded: false, editorRevision: 0, editorText: ""),
+                semanticState: .init(statuses: WireMap([]), statusOwners: WireMap([]), working: .init(visible: false, indicator: .init(kind: .default_, frames: [])), hiddenThinkingLabel: nil, widgets: [], title: nil, toolsExpanded: false, editorRevision: 0, editorText: ""),
                 surfaces: [],
                 pendingInteractions: [interaction]
             ),

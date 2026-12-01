@@ -14,7 +14,7 @@ enum QueuedMessageManagementAvailability: Equatable, Sendable {
 
 struct QueuedMessageManagementCommit: Equatable, Sendable {
     let expectedRevision: Int
-    let items: [SessionSnapshot.QueuedMessage]
+    let items: [QueuedMessageState]
 }
 
 @MainActor
@@ -172,8 +172,8 @@ enum QueuedMessageManagementPolicy {
     }
 
     static func changedOperationIDs(
-        from previous: [SessionSnapshot.QueuedMessage],
-        to next: [SessionSnapshot.QueuedMessage]
+        from previous: [QueuedMessageState],
+        to next: [QueuedMessageState]
     ) -> Set<String> {
         guard Set(previous.map(\.id)).count == previous.count,
               Set(next.map(\.id)).count == next.count else {
@@ -191,12 +191,12 @@ struct QueuedMessageAttachmentChip: Equatable, Identifiable, Sendable {
 
     let id: String
     let kind: Kind
-    let attachment: SessionSnapshot.PromptAttachment?
+    let attachment: PromptAttachmentState?
 
     init(
         id: String,
         kind: Kind,
-        attachment: SessionSnapshot.PromptAttachment? = nil
+        attachment: PromptAttachmentState? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -212,7 +212,7 @@ struct QueuedMessageAttachmentChip: Equatable, Identifiable, Sendable {
 }
 
 enum QueuedMessageAttachmentPresentation {
-    static func chips(for message: SessionSnapshot.QueuedMessage) -> [QueuedMessageAttachmentChip] {
+    static func chips(for message: QueuedMessageState) -> [QueuedMessageAttachmentChip] {
         chips(
             attachmentCount: message.attachmentCount,
             photoCount: message.photoCount,
@@ -258,7 +258,7 @@ enum QueuedMessageAttachmentPresentation {
         attachmentCount: Int,
         photoCount: Int?,
         fileAttachmentCount: Int?,
-        attachments: [SessionSnapshot.PromptAttachment]? = nil
+        attachments: [PromptAttachmentState]? = nil
     ) -> [QueuedMessageAttachmentChip] {
         if let attachments,
            attachments.count == attachmentCount,
@@ -278,7 +278,7 @@ enum QueuedMessageAttachmentPresentation {
             + (0..<files).map { .init(id: "file-\($0)", kind: .file, attachment: nil) }
     }
 
-    static func accessibilityLabel(for message: SessionSnapshot.QueuedMessage) -> String {
+    static func accessibilityLabel(for message: QueuedMessageState) -> String {
         accessibilityLabel(chips: chips(for: message))
     }
 
@@ -308,7 +308,7 @@ struct QueuedMessageAttachmentChipRow: View {
 
     private struct FilePreviewRequest: Identifiable {
         let id = UUID()
-        let attachment: SessionSnapshot.PromptAttachment?
+        let attachment: PromptAttachmentState?
         let identity: ChatMediaIdentity?
     }
 
@@ -370,7 +370,7 @@ struct QueuedMessageAttachmentChipRow: View {
 }
 
 struct QueuedMessageRow: View {
-    let message: SessionSnapshot.QueuedMessage
+    let message: QueuedMessageState
     let position: Int
     let total: Int
     let managementAvailability: QueuedMessageManagementAvailability
@@ -426,7 +426,7 @@ struct QueuedMessageRow: View {
     private var card: some View {
         let attachmentChips = QueuedMessageAttachmentPresentation.chips(for: message)
         return VStack(alignment: .trailing, spacing: 4) {
-            CanonicalResourceChips(owner: message.id, resources: message.resourceInvocations ?? [])
+            CanonicalResourceChips(owner: message.id, resources: (message.resourceInvocations ?? []).map(ComposerResourceInvocation.init))
             ChatPromptCard(
                 behavior: behavior,
                 text: displayText,
@@ -469,19 +469,19 @@ struct QueuedMessageRow: View {
 }
 
 struct QueuedMessageEditorSheet: View {
-    let message: SessionSnapshot.QueuedMessage
+    let message: QueuedMessageState
     let isSaving: Bool
-    let onSave: (String, SessionSnapshot.QueuedMessage.Behavior) -> Void
+    let onSave: (String, QueuedMessageStateBehavior) -> Void
     let onDelete: () -> Void
 
     @Environment(\.dismiss) private var dismiss
     @PresentationState private var text: String
-    @PresentationState private var behavior: SessionSnapshot.QueuedMessage.Behavior
+    @PresentationState private var behavior: QueuedMessageStateBehavior
 
     init(
-        message: SessionSnapshot.QueuedMessage,
+        message: QueuedMessageState,
         isSaving: Bool,
-        onSave: @escaping (String, SessionSnapshot.QueuedMessage.Behavior) -> Void,
+        onSave: @escaping (String, QueuedMessageStateBehavior) -> Void,
         onDelete: @escaping () -> Void
     ) {
         self.message = message
@@ -510,8 +510,8 @@ struct QueuedMessageEditorSheet: View {
                             accent: accent
                         ) {
                             Picker("Delivery", selection: $behavior) {
-                                Text("Steer next").tag(SessionSnapshot.QueuedMessage.Behavior.steer)
-                                Text("Follow up").tag(SessionSnapshot.QueuedMessage.Behavior.followUp)
+                                Text("Steer next").tag(QueuedMessageStateBehavior.steer)
+                                Text("Follow up").tag(QueuedMessageStateBehavior.followUp)
                             }
                         }
                         .controlSize(.small)

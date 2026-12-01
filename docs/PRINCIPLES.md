@@ -67,7 +67,7 @@ changes behaviour on purpose; its fail-before/pass-after proof goes in the ownin
 same change. Commits are prefixed `test:`, `delete:`, `refactor:`, `fix(#n):`, `docs:` or `chore:`.
 **Evidence.** #2279 converted four whole-trace locks into behaviour checks. Each conversion was
 proven by injecting 8 mutants that failed both the old check and the new one.
-**Enforced by** the generated-wire equality and handshake checks in `protocol.wire.lock`, the
+**Enforced by** the gate's generated-wire freshness step, the handshake checks in `protocol.wire.lock`, the
 pi-sdk persisted-state corpus reopen test, and reviewer ACCEPT for any test or assertion edit. **Not yet enforced:** commit prefixes and expected-fail regression tests
 (#2316 Phase 7).
 

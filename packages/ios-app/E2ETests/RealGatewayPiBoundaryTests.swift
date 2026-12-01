@@ -234,7 +234,7 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
         )
         try await control("hold-open", port: port, token: proxyToken)
         let opening = Task<GatewaySessionOpenResponse, Error> {
-            try await firstClient.request("session.open", SessionParams(sessionId: created.sessionId))
+            try await firstClient.openSession(created.sessionId)
         }
         defer { opening.cancel() }
         try await control("await-intercepted", port: port, token: proxyToken)
@@ -259,7 +259,7 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
             "commandId": .string(UUID().uuidString),
             "target": .object(["kind": .string("session"), "sessionId": .string(created.sessionId)]),
             "fence": .object(["runtimeGeneration": .string(opened.session.runtimeGeneration),
-                              "model": try opened.session.model.map { try JSONValue.encode($0) } ?? .null]),
+                              "model": try opened.session.model.map { try JSONValue.wire($0.encode()) } ?? .null]),
             "changes": .array([.object(["key": .string("model.ref[role=chat]"), "layer": .string("session"), "op": .string("set"),
                                         "value": .object(["provider": .string("tron-e2e"), "id": .string("e2e-model")])])]),
         ]))
@@ -276,7 +276,7 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
         let configured = try await synchronizedOpen(client: firstClient, sessionID: created.sessionId)
         XCTAssertEqual(configured.session.model?.provider, "tron-e2e")
         XCTAssertEqual(configured.session.model?.id, "e2e-model")
-        XCTAssertEqual(configured.session.compactionPolicy?.next.source["keepRecentTokens"], "session")
+        XCTAssertEqual(configured.session.compactionPolicy?.next.source.keepRecentTokens, .session)
         XCTAssertEqual(configured.session.compactionPolicy?.next.keepRecentTokens, 24_000)
         XCTAssertTrue(SessionSnapshotTranscriptAdmissionPolicy.admit(configured.session),
                       "a snapshot with a Chat compaction value must be admitted")
@@ -395,12 +395,9 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
             snapshot.phase == .idle
                 && Self.text(in: snapshot).contains("Tool response complete after all three tools.")
         }
-        let messages = settled.transcript.compactMap { item -> MessageTranscriptItem? in
-            guard case .message(let message) = item else { return nil }
-            return message
-        }
+        let messages = settled.transcript.filter { $0.kind == .message }
         let expectedToolIDs: Set<String> = ["e2e-tool-1", "e2e-tool-2", "e2e-tool-3"]
-        let toolCalls = messages.flatMap(\.content).filter { $0.type == .toolCall && $0.toolCallId != nil }
+        let toolCalls = messages.flatMap { $0.content ?? [] }.filter { $0.type == .toolCall && $0.toolCallId != nil }
         XCTAssertEqual(Set(toolCalls.compactMap(\.toolCallId)), expectedToolIDs)
         XCTAssertEqual(Set(toolCalls.compactMap(\.groupId)).count, 1)
         XCTAssertTrue(toolCalls.allSatisfy { $0.groupCount == 3 && $0.groupFinalized == true })
@@ -1242,9 +1239,7 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
             guard lifecycle.connectionState == .connected else {
                 throw BoundaryFailure.invalidFixture("App lifecycle did not connect to the private Gateway")
             }
-            let beforeRestart: GatewaySessionOpenResponse = try await client.request(
-                "session.open", SessionParams(sessionId: sessionID)
-            )
+            let beforeRestart = try await client.openSession(sessionID)
             let beforeSync: SyncResponse = try await client.request(
                 "session.sync", SyncParams(sessionId: sessionID, syncToken: beforeRestart.syncToken)
             )
@@ -1270,9 +1265,7 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
                   ) else {
                 throw BoundaryFailure.timedOut("Foreground lifecycle did not reconnect without Retry")
             }
-            let restored: GatewaySessionOpenResponse = try await client.request(
-                "session.open", SessionParams(sessionId: sessionID)
-            )
+            let restored = try await client.openSession(sessionID)
             let restoredSync: SyncResponse = try await client.request(
                 "session.sync", SyncParams(sessionId: sessionID, syncToken: restored.syncToken)
             )
@@ -1615,11 +1608,7 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
         client: GatewayClient,
         sessionID: String
     ) async throws -> GatewaySessionOpenResponse {
-        let opened: GatewaySessionOpenResponse = try await client.request(
-            "session.open",
-            SessionParams(sessionId: sessionID),
-            timeout: .seconds(15)
-        )
+        let opened = try await client.openSession(sessionID, timeout: .seconds(15))
         guard opened.session.sessionId == sessionID else {
             throw BoundaryFailure.invalidFixture("Gateway opened a different session")
         }
@@ -1654,8 +1643,8 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
     }
 
     private static func text(in item: TranscriptItem) -> String {
-        guard case .message(let message) = item else { return "" }
-        return message.content.compactMap(\.text).joined(separator: "\n")
+        guard item.kind == .message else { return "" }
+        return (item.content ?? []).compactMap(\.text).joined(separator: "\n")
     }
 }
 
@@ -1708,4 +1697,14 @@ private final class StallingRestoreProjection: GatewayLifecycleProjectionDelegat
     func lifecycleReconcileForeground(admission: GatewayLifecycleCoordinator.Admission) async throws {}
     func lifecycleRetireProjection(final: Bool) async {}
     func lifecycleSurface(_ error: Error) {}
+}
+
+private extension GatewayClient {
+    func openSession(_ sessionID: String, timeout: Duration = .seconds(30)) async throws -> GatewaySessionOpenResponse {
+        try GatewayResponseDecoding.decode(
+            try await requestValue("session.open", ["sessionId": sessionID], timeout: timeout),
+            method: "session.open",
+            GatewaySessionOpenResponse.decode
+        )
+    }
 }

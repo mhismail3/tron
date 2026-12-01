@@ -17,7 +17,9 @@
 // @swift SessionProcessOverview SessionProcessDelta ProcessTranscriptChanged SessionProcessHistoryPage
 // @swift ExtensionSurfaceKind ExtensionSurfacePlacement ExtensionSurfaceLifecycle ExtensionSurfaceInputMode
 // @swift DeviceInvoke
-// @swift-codable SessionPhase
+// @swift SessionSnapshot SessionTranscriptDelta SessionTreeNode ExtensionPresentationMutation ExtensionFormAnswer
+// Swift decoders refuse these when absent: invariants the iOS hand decoders enforced.
+// @swift-required ContentPart.thinkingRunOrdinal
 module Protocol {
   datatype Option<T> = None | Some(v: T)
   datatype Nullable<T> = Null | NonNull(v: T)

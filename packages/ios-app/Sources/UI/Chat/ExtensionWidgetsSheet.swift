@@ -5,11 +5,12 @@ struct SessionActivitySheet: View {
     let sessionID: String
     let extensionContent: ExtensionRetainedContent
     let omittedExtensionContentCount: Int
-    let processActivities: [PresentedProcessActivity]
+    let processActivities: [SessionProcessActivity]
+    let processDurationAnchors: [String: ToolDurationSampleAnchor]
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tronPresentationActivity) private var presentationActivity
     @Environment(\.scenePhase) private var scenePhase
-    @PresentationState private var selectedProcess: PresentedProcessActivity?
+    @PresentationState private var selectedProcess: SessionProcessActivity?
     @PresentationState private var appSettings = AppLocalBehaviorSettings.shared
 
     var body: some View {
@@ -32,7 +33,9 @@ struct SessionActivitySheet: View {
                                 ActivitySectionHeader(title: title)
                             case .process(let process):
                                 TronFeedCard {
-                                    TronListButton(SessionProcessRowPresentation.activityContent(process, now: context.date),
+                                    TronListButton(SessionProcessRowPresentation.activityContent(
+                                        process, anchor: processDurationAnchors[process.processId], now: context.date
+                                    ),
                                                    identifier: "subagent-row-\(process.id)") {
                                         selectedProcess = process
                                     }
@@ -68,11 +71,11 @@ struct SessionActivitySheet: View {
         .accessibilityIdentifier("session-activity-sheet")
     }
 
-    private var activities: [PresentedProcessActivity] { processActivities }
+    private var activities: [SessionProcessActivity] { processActivities }
 
     private enum Row: Identifiable {
         case heading(String)
-        case process(PresentedProcessActivity)
+        case process(SessionProcessActivity)
         case extensions
 
         var id: String {

@@ -11,7 +11,10 @@ done
 [[ -n "$identity" && -n "$requirement" && -n "$label" && -n "$out" && ! -e "$out" ]] || usage
 src="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$out/build"
-swift build -c release --package-path "$src" --scratch-path "$out/build/swift" --product tron-locked-use >&2
+package="$(mktemp -d /tmp/tron-locked-use.XXXXXXXX)"
+trap 'rm -rf "$package"' EXIT
+cp -R "$src/Package.swift" "$src/Sources" "$src/Tests" "$package/"
+swift build -c release --package-path "$package" --scratch-path "$out/build/swift" --product tron-locked-use -debug-info-format none >&2
 cp "$out/build/swift/release/tron-locked-use" "$out/tron-locked-use"
 codesign -f -s "$identity" -o runtime --timestamp=none -i com.tron.locked-use.broker "$out/tron-locked-use"
 cdhash="$(codesign -dvvv "$out/tron-locked-use" 2>&1 | sed -n 's/^CDHash=//p')"

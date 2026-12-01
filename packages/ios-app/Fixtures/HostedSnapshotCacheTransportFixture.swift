@@ -43,7 +43,7 @@ actor SnapshotCacheFixtureGateway {
                 "listRevision": .number(1), "projectionToken": .string("cache:1"), "archivedCount": .number(7)])
         case "session.open":
             opens += 1
-            return .object(["session": try JSONValue.encode(openSnapshot), "syncToken": .string("cache-sync"),
+            return .object(["session": try JSONValue.wire(openSnapshot.encode()), "syncToken": .string("cache-sync"),
                 "subscriptionToken": .string("cache-subscription"), "completionRevision": .number(0)])
         case "session.sync": return .object(["synchronized": .bool(true)])
         case "session.close": return .object(["closed": .bool(true)])
@@ -55,22 +55,24 @@ actor SnapshotCacheFixtureGateway {
     }
 
     static func snapshot(phase: SessionPhase = .idle) -> SessionSnapshot {
-        let content = ContentPart(id: "cache-text", ordinal: 0, thinkingRunOrdinal: nil, type: .text,
-            text: transcriptMarker, attachment: nil, redacted: nil, mimeType: nil, blobId: nil,
-            toolCallId: nil, name: nil, arguments: nil)
-        let message = MessageTranscriptItem(id: "cache-message", parentId: nil, timestamp: time, kind: .message,
-            role: .assistant, presentationId: "cache-message", content: [content])
+        let message = TranscriptItem.message(id: "cache-message", parentId: .null, timestamp: time, semantic: nil, role: .assistant,
+            presentationId: "cache-message", content: [.text(id: "cache-text", ordinal: 0, text: transcriptMarker, attachment: nil)],
+            provider: nil, modelId: nil, thinkingLevel: nil, stopReason: nil, errorMessage: nil, errorInfo: nil,
+            toolCallId: nil, toolName: nil, toolLabel: nil, isError: nil, nestedCalls: nil, details: nil, display: nil, usage: nil,
+            startedAt: nil, completedAt: nil, durationMs: nil, lastProgressAt: nil, progressSequence: nil, extensionOrigin: nil,
+            toolSegmentId: nil, groupId: nil, groupIndex: nil, groupCount: nil, groupFinalized: nil)
         return SessionSnapshot(sessionId: "cache-live", runtimeGeneration: "fixture", revision: 1, eventSequence: 1,
-            phase: phase, name: "Before summary", cwd: "/fixture/cache", parentSessionId: nil, model: nil,
-            thinkingLevel: "off", availableThinkingLevels: [], contextUsage: nil,
+            phase: phase, acceptsQueuedPrompts: true, configurationBlocker: .null, name: "Before summary", cwd: "/fixture/cache",
+            thinkingLevel: "off", availableThinkingLevels: [],
             stats: SessionStats(userMessages: 0, assistantMessages: 1, toolCalls: 0, toolResults: 0, totalMessages: 1,
-                tokens: .init(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0), latestCacheHitRate: nil, cost: 0),
-            queueRevision: 0, queuedItems: [], automaticCompactionEnabled: true, transcript: [.message(message)],
-            transcriptStart: 0, transcriptTotal: 1, streaming: nil, leafEntryId: "cache-message", operation: nil,
-            retry: nil, toolExecutions: [], extensionPresentation: ExtensionPresentationState(version: 3,
+                tokens: .init(input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0), cost: 0),
+            queueRevision: 0, queuedItems: [], automaticCompactionEnabled: true, transcript: [message],
+            transcriptStart: 0, transcriptTotal: 1, leafEntryId: "cache-message",
+            toolExecutions: [], liveActivityRevision: 0, extensionActivityAsOf: time,
+            extensionPresentation: ExtensionPresentationState(version: .v3,
                 hostEpoch: "fixture", revision: 1, capabilities: [], diagnostics: [],
-                semanticState: .init(statuses: [:], working: .init(message: nil, visible: false), hiddenThinkingLabel: nil,
-                    widgets: [], title: nil, toolsExpanded: false, editorRevision: 0, editorText: ""),
+                semanticState: .init(statuses: WireMap([]), statusOwners: WireMap([]), working: .init(visible: false, indicator: .init(kind: .default_, frames: [])),
+                    widgets: [], toolsExpanded: false, editorRevision: 0, editorText: ""),
                 surfaces: [], pendingInteractions: []), diagnostics: [])
     }
 }

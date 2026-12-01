@@ -41,9 +41,8 @@ call of a compiled predicate on parameters; anything else is refused. `bind(comp
 The Gateway protocol's value types have one source, `packages/core/wire/Protocol.dfy`: `proof wire --protocol`
 writes `packages/gateway/src/protocol/types.ts` (types, decoders and encoders, generated; never edited) and the
 iOS app's decoders `packages/ios-app/Core/Generated/Protocol.swift` (the datatypes the source's `// @swift`
-lines name and every datatype they reach; an enum a `// @swift-codable` line names, which must have only string
-wire values, also takes the standard library's `Codable`, for as long as a hand Codable container holds it: today
-`SessionPhase`, inside `SessionSnapshot`, owed back by #2380's slice 7), and `--check` exits 1 when either file is not what the source generates. The Gateway still writes frames with
+lines name and every datatype they reach; a `// @swift-required Type.field` line makes the Swift decoder refuse that
+field when absent, for an invariant the app relies on, instead of reading its tolerant default), and `--check` exits 1 when either file is not what the source generates. The Gateway still writes frames with
 `JSON.stringify` of the values it builds, so the generated encoders serve the codec tests only and the
 decoders are the protocol's validators. A type another module owns (the display contract, the upstream error)
 is marked `import=<path>`: types.ts imports it and fails to compile unless it equals the stated shape. The
@@ -78,7 +77,7 @@ which makes it a non-optional Swift field that reads absent as the default and i
 codec reads a default, so TypeScript stays as declared. A
 field with no default (another enum, a union) is still required, and wrong kinds, unknown tags and
 unknown map keys are still refused; invariants beyond the shape belong to a validator layer, not the decoder.
-Swift declarations are `package`, `Hashable` and `Sendable`, and a record has a `package` memberwise init whose
-optional fields default to nil; an enum whose wire values are all strings carries
+Swift declarations are `package`, `Hashable` and `Sendable`; a record's fields are `package var`, so an owner
+patches its value in place, and it has a `package` memberwise init whose optional fields default to nil; an enum whose wire values are all strings carries
 them as its raw values, `Nullable.value` reads a nullable as an optional, and a `WireMap` subscript reads one key. Limits: Swift refuses a lone UTF-16
 surrogate, which JavaScript strings can hold.

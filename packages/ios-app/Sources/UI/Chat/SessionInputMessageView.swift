@@ -73,7 +73,7 @@ struct AutomationPromptMessageView: View {
             }
             .foregroundStyle(Color.tronPrimary)
 
-            CanonicalResourceChips(owner: item.id, resources: item.semantic?.resourceInvocations ?? [])
+            CanonicalResourceChips(owner: item.id, resources: (item.semantic?.resourceInvocations ?? []).map(ComposerResourceInvocation.init))
             if let promptText {
                 PromptTextPreview(text: promptText, tone: .user)
             }
@@ -257,11 +257,11 @@ struct InboundProducerMessageView: View {
     @State private var showingDetails = false
 
     private var presentation: InboundContextMessagePresentation {
-        InboundContextMessagePresentation(origin: item.semantic?.origin, customType: item.customType, details: item.details)
+        InboundContextMessagePresentation(origin: item.semantic?.origin, customType: item.customType, details: item.details.map(JSONValue.init))
     }
 
     private var durationMilliseconds: Int? {
-        InboundContextCompactPresentationPolicy.durationMilliseconds(details: item.details)
+        InboundContextCompactPresentationPolicy.durationMilliseconds(details: item.details.map(JSONValue.init))
     }
 
     private var tone: ChatNotificationTone { presentation.tone }
@@ -321,7 +321,7 @@ private struct InboundHomeReport {
     init?(item: TranscriptItem) {
         guard item.customType == "tron.home-task-result.v1" else { return nil }
         let payload: JSONValue?
-        if let report = item.details?.objectValue?["report"] {
+        if let report = item.details.map(JSONValue.init)?.objectValue?["report"] {
             payload = report
         } else {
             let source = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -357,7 +357,7 @@ struct InboundContextDetailsSheet: View {
     }
 
     private var presentation: InboundContextMessagePresentation {
-        InboundContextMessagePresentation(origin: item.semantic?.origin, customType: item.customType, details: item.details)
+        InboundContextMessagePresentation(origin: item.semantic?.origin, customType: item.customType, details: item.details.map(JSONValue.init))
     }
 
     private var accent: Color { presentation.tone.surfaceColor }
@@ -386,7 +386,7 @@ struct InboundContextDetailsSheet: View {
     }
 
     private var goalMetadata: [TronTechnicalMetadataItem]? {
-        InboundContextGoalPresentation.project(item.details)?.metadata
+        InboundContextGoalPresentation.project(item.details.map(JSONValue.init))?.metadata
     }
 
     private var canonicalMetadata: [TronTechnicalMetadataItem] {
@@ -397,7 +397,7 @@ struct InboundContextDetailsSheet: View {
     }
 
     private var contentPayload: JSONValue {
-        (try? JSONValue.encode(item.content ?? [])) ?? .array([])
+        (try? JSONValue.wire("[" + (item.content ?? []).map { $0.encode() }.joined(separator: ",") + "]")) ?? .array([])
     }
 
     var body: some View {
@@ -443,7 +443,7 @@ struct InboundContextDetailsSheet: View {
                         if let details = item.details {
                             payloadSection(
                                 "Context details",
-                                value: details,
+                                value: JSONValue(details),
                                 sheetTitle: "Context details"
                             )
                         }

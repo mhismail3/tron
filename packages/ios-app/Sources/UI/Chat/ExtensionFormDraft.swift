@@ -81,7 +81,7 @@ struct ExtensionFormDraft: Codable, Equatable, Sendable {
 
     func answer(for form: ExtensionFormDescriptor) -> ExtensionFormAnswer {
         ExtensionFormAnswer(
-            version: 1,
+            version: .v1,
             answers: form.questions.map { question in
                 let value = value(for: question.id)
                 let order = Dictionary(uniqueKeysWithValues: question.options.enumerated().map { ($0.element.id, $0.offset) })

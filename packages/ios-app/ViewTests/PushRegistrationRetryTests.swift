@@ -176,7 +176,7 @@ final class PushRegistrationRetryTests: XCTestCase {
     }
 
     private func retryCardReview() throws -> ChangeReview {
-        try JSONDecoder().decode(ChangeReview.self, from: Data(Self.retryCard.utf8))
+        try JSONValue.wire(Self.retryCard).decodeWire(ChangeReview.decode)
     }
 
     private func answerOnce(_ counter: AnswerCounter) -> PushRetryAnswer {
@@ -337,11 +337,11 @@ final class PushRegistrationRetryTests: XCTestCase {
     func testOnlyAPushRetryCardWithATapYieldsAFence() async throws {
         let harness = try await stoppedAfterAutomaticRetry()
         let current = try XCTUnwrap(harness.connection.current)
-        let withoutIntent = try JSONDecoder().decode(ChangeReview.self, from: Data(
-            Self.retryCard.replacingOccurrences(of: #","intent":"push-registration-retry""#, with: "").utf8))
+        let withoutIntent = try JSONValue.wire(
+            Self.retryCard.replacingOccurrences(of: #","intent":"push-registration-retry""#, with: "")).decodeWire(ChangeReview.decode)
         XCTAssertNil(harness.coordinator.retryFence(for: withoutIntent, connection: current))
-        let withoutTap = try JSONDecoder().decode(ChangeReview.self, from: Data(
-            Self.retryCard.replacingOccurrences(of: #""requiresTap":true"#, with: #""requiresTap":false"#).utf8))
+        let withoutTap = try JSONValue.wire(
+            Self.retryCard.replacingOccurrences(of: #""requiresTap":true"#, with: #""requiresTap":false"#)).decodeWire(ChangeReview.decode)
         XCTAssertNil(harness.coordinator.retryFence(for: withoutTap, connection: current))
         XCTAssertEqual(harness.ledger.keysGenerated, 1)
     }

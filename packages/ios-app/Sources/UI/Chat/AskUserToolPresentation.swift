@@ -125,7 +125,7 @@ struct AskUserToolPresentation: Equatable, Sendable {
         guard admits(title, maximumBytes: 4 * 1_024, newlines: true),
               !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         let form = ExtensionFormDescriptor(
-            version: 1,
+            version: .v1,
             title: title,
             questions: questions,
             allowCancel: true
@@ -169,7 +169,7 @@ struct AskUserToolPresentation: Equatable, Sendable {
                 other: other
             ))
         }
-        let answer = ExtensionFormAnswer(version: 1, answers: answers)
+        let answer = ExtensionFormAnswer(version: .v1, answers: answers)
         guard ExtensionInteractionResponsePolicy.formError(answer, descriptor: form) == nil else { return nil }
         return AskUserToolPresentation(form: form, answer: answer, cancelled: false)
     }
@@ -324,7 +324,7 @@ struct AskUserCompletedFormView: View {
                     )
                 }
                 VStack(spacing: 10) {
-                    ForEach(question.options) { option in
+                    ForEach(question.options, id: \.id) { option in
                         readOnlyOption(option, question: question, selected: answer?.optionIds.contains(option.id) == true)
                     }
                     if question.allowOther {

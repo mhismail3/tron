@@ -240,6 +240,7 @@ struct ChatView: View {
             extensionContent: extensionRetainedContent,
             omittedExtensionContentCount: omittedExtensionContentCount,
             processActivities: model.sessionProcessPresentation(for: sessionID)?.activities ?? [],
+            processDurationAnchors: model.sessionProcessPresentation(for: sessionID)?.durationSampleAnchors ?? [:],
             interaction: interactionBinding,
             onInteractionClosed: closeInteractionPresentation,
             filesPresented: attachmentPresentationBinding(for: .files),
@@ -1164,6 +1165,7 @@ struct ChatView: View {
         }
         let startedWork = transcriptPresentation.submit(
             snapshot: snapshot,
+            durationAnchors: capture.durationAnchors,
             handoff: capture.handoff,
             queuePresentationIDByOperationID: capture.queuePresentationIDByOperationID,
             tag: currentSource
@@ -1382,6 +1384,7 @@ struct ChatView: View {
         )
         return ChatTranscriptProjectionCapture(
             snapshot: snapshot,
+            durationAnchors: model.toolDurationAnchors(for: sessionID),
             handoff: handoff,
             queuePresentationIDByOperationID: queuePresentationIDs,
             tag: tag
@@ -1425,6 +1428,7 @@ struct ChatView: View {
             do {
                 let startedWork = transcriptPresentation.submit(
                     snapshot: snapshot,
+                    durationAnchors: capture.durationAnchors,
                     handoff: capture.handoff,
                     queuePresentationIDByOperationID: capture.queuePresentationIDByOperationID,
                     tag: tag
@@ -2638,8 +2642,8 @@ struct ChatView: View {
     }
 
     private func contextPercentage(_ snapshot: SessionSnapshot) -> Int {
-        if let percent = snapshot.contextUsage?.percent { return min(max(Int(percent.rounded()), 0), 100) }
-        guard let usage = snapshot.contextUsage, usage.contextWindow > 0, let tokens = usage.tokens else { return 0 }
+        if let percent = snapshot.contextUsage?.percent.value { return min(max(Int(percent.rounded()), 0), 100) }
+        guard let usage = snapshot.contextUsage, usage.contextWindow > 0, let tokens = usage.tokens.value else { return 0 }
         return min(max(Int((Double(tokens) / Double(usage.contextWindow) * 100).rounded()), 0), 100)
     }
 
@@ -2982,7 +2986,7 @@ struct ChatView: View {
     private func updateQueuedMessage(
         _ id: String,
         text: String,
-        behavior: SessionSnapshot.QueuedMessage.Behavior,
+        behavior: QueuedMessageStateBehavior,
         commit: QueuedMessageManagementCommit
     ) async {
         await mutateQueue(affectedID: id, presentedCommit: commit) { items in
@@ -3046,13 +3050,13 @@ struct ChatView: View {
     private func mutateQueue(
         affectedID: String,
         presentedCommit: QueuedMessageManagementCommit? = nil,
-        mutation: (inout [SessionSnapshot.QueuedMessage]) throws -> Void
+        mutation: (inout [QueuedMessageState]) throws -> Void
     ) async {
         guard sessionPresentation.mutatingQueuedMessageIDs.isEmpty,
               let target = presentationTarget,
               let presentationGeneration = sessionPresentation.modelPresentationGeneration else { return }
         let commit: QueuedMessageManagementCommit
-        let previousItems: [SessionSnapshot.QueuedMessage]
+        let previousItems: [QueuedMessageState]
         do {
             guard let source = presentedCommit ?? QueuedMessageManagementPolicy.installedCommit(for: transcriptPresentation.installed) else { return }
             previousItems = source.items

@@ -204,9 +204,9 @@ struct TranscriptRow: View, Equatable {
                 toolName: item.toolName,
                 subtitle: item.isError == true ? "Failed" : "Completed",
                 request: nil,
-                response: item.details,
+                response: item.details.map(JSONValue.init),
                 content: item.text,
-                fallbackContent: item.text.isEmpty ? item.details : nil,
+                fallbackContent: item.text.isEmpty ? item.details.map(JSONValue.init) : nil,
                 error: item.isError == true,
                 startedAt: item.startedAt,
                 completedAt: item.completedAt ?? item.timestamp,
@@ -221,7 +221,7 @@ struct TranscriptRow: View, Equatable {
             AutomationPromptMessageView(item: item)
         } else {
             VStack(alignment: item.role == .user ? .trailing : .leading, spacing: 4) {
-                CanonicalResourceChips(owner: item.id, resources: item.semantic?.resourceInvocations ?? [])
+                CanonicalResourceChips(owner: item.id, resources: (item.semantic?.resourceInvocations ?? []).map(ComposerResourceInvocation.init))
                 if !displayedAttachments.isEmpty {
                     attachmentStrip
                 }
@@ -276,10 +276,10 @@ struct TranscriptRow: View, Equatable {
                                         title: part.label ?? result.toolLabel ?? part.name ?? result.toolName ?? "Tool",
                                         toolName: part.name ?? result.toolName,
                                         subtitle: result.isError == true ? "Failed" : "Completed",
-                                        request: part.arguments,
-                                        response: result.details,
+                                        request: part.arguments.map(JSONValue.init),
+                                        response: result.details.map(JSONValue.init),
                                         content: result.text,
-                                        fallbackContent: result.text.isEmpty ? result.details : nil,
+                                        fallbackContent: result.text.isEmpty ? result.details.map(JSONValue.init) : nil,
                                         error: result.isError == true,
                                         startedAt: result.startedAt ?? item.timestamp,
                                         completedAt: result.completedAt ?? result.timestamp,
@@ -299,8 +299,8 @@ struct TranscriptRow: View, Equatable {
                                         title: part.label ?? part.name ?? "Tool",
                                         subtitle: "Invocation",
                                         content: "",
-                                        request: part.arguments,
-                                        fallbackContent: part.arguments
+                                        request: part.arguments.map(JSONValue.init),
+                                        fallbackContent: part.arguments.map(JSONValue.init)
                                     )
                                 }
                             }

@@ -1609,9 +1609,9 @@ package actor GatewayClient {
         )
         guard http.url == route.url else { throw LiveError.invalidResponse }
         guard http.statusCode == 200 else { throw LiveError.response(data, status: http.statusCode) }
-        let wire = try JSONDecoder.gateway.decode(LiveLease.Wire.self, from: data)
+        let wire = try JSONDecoder.gateway.decode(JSONValue.self, from: data).decodeWire(LiveLease.Wire.decode)
         let lease = try LiveLease(wire: wire, request: request, transport: liveViewTransport, pin: route.pin)
-        guard wire.descriptor.schema == kind.liveViewSchema,
+        guard kind.isLive, wire.descriptor.isNative == (kind == .nativeLive),
               wire.descriptor.viewId == viewId, wire.descriptor.generation == generation else {
             await lease.close()
             throw LiveError.invalidResponse

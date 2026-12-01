@@ -23,7 +23,7 @@ struct CommandLifecycleView: View {
     let item: TranscriptItem
     @State private var showingDetails = false
 
-    private var resource: ComposerResourceInvocation? { item.semantic?.resourceInvocations?.first }
+    private var resource: ComposerResourceInvocation? { item.semantic?.resourceInvocations?.first.map(ComposerResourceInvocation.init) }
     private var name: String { resource?.name ?? "Extension command" }
     private var state: String { item.semantic?.lifecycle?.rawValue ?? "accepted" }
     private var origin: String {
@@ -69,7 +69,7 @@ private struct CommandLifecycleDetailsSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private let accent = ChatSemanticPillRole.command.accent
-    private var resource: ComposerResourceInvocation? { item.semantic?.resourceInvocations?.first }
+    private var resource: ComposerResourceInvocation? { item.semantic?.resourceInvocations?.first.map(ComposerResourceInvocation.init) }
     private var name: String { resource?.name ?? "Extension command" }
     private var origin: String {
         item.semantic?.origin.title
@@ -91,7 +91,7 @@ private struct CommandLifecycleDetailsSheet: View {
             .init(title: "Source", value: origin, icon: "shippingbox"),
             .init(title: "Origin", value: item.semantic?.origin.kind.rawValue ?? "unknown", icon: "externaldrive"),
         ]
-        if item.semantic?.settledInOriginSession == true {
+        if item.semantic?.settledInOriginSession != nil {
             items.append(.init(title: "Settled in", value: "Original session", icon: "arrow.uturn.backward"))
         }
         return items

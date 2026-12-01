@@ -6,7 +6,7 @@ struct HostedForegroundSheetScenario {
     private var connections = 0
     var queueEnabled: Bool { HostedLaunch.arguments.contains("-foreground-queued-editor") }
     var queueRevision: Int { queueEnabled ? connections : 0 }
-    var queuedItems: [SessionSnapshot.QueuedMessage] {
+    var queuedItems: [QueuedMessageState] {
         guard queueEnabled else { return [] }
         if connections > 1, HostedLaunch.arguments.contains("-foreground-queued-removed") { return [] }
         if let kind = attachmentKind {
@@ -16,7 +16,7 @@ struct HostedForegroundSheetScenario {
                 attachments: [.init(id: "queued-attachment", name: photo ? "queued-photo.png" : "queued-note.txt",
                     mimeType: photo ? "image/png" : "text/plain", size: 128)])]
         }
-        let first = SessionSnapshot.QueuedMessage(id: "foreground-queued-message",
+        let first = QueuedMessageState(id: "foreground-queued-message",
                       behavior: HostedLaunch.arguments.contains("-foreground-queued-steer") ? .steer : .followUp,
                       text: queuedText, attachmentCount: 0)
         guard HostedLaunch.arguments.contains("-foreground-queued-two") else { return [first] }

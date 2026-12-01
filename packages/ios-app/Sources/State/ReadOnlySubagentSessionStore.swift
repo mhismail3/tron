@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import TronMobileCore
 
-struct ProcessTranscriptPage: Codable, Hashable, Sendable {
+struct ProcessTranscriptPage: Decodable, Hashable, Sendable {
     let items: [TranscriptItem]
     let start: Int
     let end: Int
@@ -16,7 +16,7 @@ struct ProcessTranscriptPage: Codable, Hashable, Sendable {
         nextEntryId: String?, leafEntryId: String?, forkBoundary: TranscriptForkBoundary? = nil
     ) throws {
         guard Self.valid(items: items, start: start, end: end, total: total,
-                         nextEntryId: nextEntryId, leafEntryId: leafEntryId) else {
+                         nextEntryId: nextEntryId, leafEntryId: leafEntryId, forkBoundary: forkBoundary) else {
             throw GatewayFailure(code: "invalid_response", message: "Invalid read-only process transcript page", retryable: true, details: nil)
         }
         self.items = items; self.start = start; self.end = end; self.total = total
@@ -25,15 +25,16 @@ struct ProcessTranscriptPage: Codable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        let items = try values.decode([TranscriptItem].self, forKey: .items)
+        let items = try values.decode([JSONValue].self, forKey: .items).map { try $0.decodeWire(TranscriptItem.decode) }
         let start = try values.decode(Int.self, forKey: .start)
         let end = try values.decode(Int.self, forKey: .end)
         let total = try values.decode(Int.self, forKey: .total)
         let nextEntryId = try values.decodeIfPresent(String.self, forKey: .nextEntryId)
         let leafEntryId = try values.decodeIfPresent(String.self, forKey: .leafEntryId)
-        let forkBoundary = try values.decodeIfPresent(TranscriptForkBoundary.self, forKey: .forkBoundary)
+        let forkBoundary = try values.decodeIfPresent(JSONValue.self, forKey: .forkBoundary)
+            .map { try $0.decodeWire(TranscriptForkBoundary.decode) }
         guard Self.valid(items: items, start: start, end: end, total: total,
-                         nextEntryId: nextEntryId, leafEntryId: leafEntryId) else {
+                         nextEntryId: nextEntryId, leafEntryId: leafEntryId, forkBoundary: forkBoundary) else {
             throw DecodingError.dataCorruptedError(forKey: .items, in: values, debugDescription: "Invalid read-only process transcript page")
         }
         self.items = items; self.start = start; self.end = end; self.total = total
@@ -42,9 +43,9 @@ struct ProcessTranscriptPage: Codable, Hashable, Sendable {
 
     private static func valid(
         items: [TranscriptItem], start: Int, end: Int, total: Int,
-        nextEntryId: String?, leafEntryId: String?
+        nextEntryId: String?, leafEntryId: String?, forkBoundary: TranscriptForkBoundary?
     ) -> Bool {
-        start >= 0 && end >= start && total >= end && end - start == items.count
+        (forkBoundary?.admitted ?? true) && start >= 0 && end >= start && total >= end && end - start == items.count
             && SessionSnapshotTranscriptAdmissionPolicy.admitsPage(items)
             && (nextEntryId.map { !$0.isEmpty && $0.utf8.count <= 512 } ?? true)
             && (leafEntryId.map { !$0.isEmpty && $0.utf8.count <= 512 } ?? true)
@@ -63,17 +64,23 @@ private struct ProcessTranscriptOpenResponse: Decodable, Sendable {
 }
 
 private struct ProcessTranscriptPageResponse: Decodable, Sendable {
-    let items: [TranscriptItem]
-    let start: Int
-    let end: Int
-    let total: Int
-    let nextEntryId: String?
-    let leafEntryId: String?
-    let forkBoundary: TranscriptForkBoundary?
+    let page: ProcessTranscriptPage?
     let revision: String
 
-    var page: ProcessTranscriptPage? {
-        try? ProcessTranscriptPage(
+    private enum CodingKeys: String, CodingKey { case items, start, end, total, nextEntryId, leafEntryId, forkBoundary, revision }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let items = try values.decode([JSONValue].self, forKey: .items).map { try $0.decodeWire(TranscriptItem.decode) }
+        let start = try values.decode(Int.self, forKey: .start)
+        let end = try values.decode(Int.self, forKey: .end)
+        let total = try values.decode(Int.self, forKey: .total)
+        let nextEntryId = try values.decodeIfPresent(String.self, forKey: .nextEntryId)
+        let leafEntryId = try values.decodeIfPresent(String.self, forKey: .leafEntryId)
+        let forkBoundary = try values.decodeIfPresent(JSONValue.self, forKey: .forkBoundary)
+            .map { try $0.decodeWire(TranscriptForkBoundary.decode) }
+        revision = try values.decode(String.self, forKey: .revision)
+        page = try? ProcessTranscriptPage(
             items: items, start: start, end: end, total: total,
             nextEntryId: nextEntryId, leafEntryId: leafEntryId, forkBoundary: forkBoundary
         )
@@ -183,7 +190,7 @@ final class ReadOnlySubagentSessionStore {
     private(set) var nextEntryID: String?
     private(set) var leafEntryID: String?
     private(set) var forkBoundary: TranscriptForkBoundary?
-    private(set) var liveActivity: PresentedProcessActivity?
+    private(set) var liveActivity: SessionProcessActivity?
 
     init(client: GatewayClient) { self.client = client }
 
@@ -227,7 +234,7 @@ final class ReadOnlySubagentSessionStore {
         processID: String,
         presentationGeneration: Int,
         parentSubscriptionToken: String,
-        activity: PresentedProcessActivity? = nil
+        activity: SessionProcessActivity? = nil
     ) {
         recoveryAttempts = 0
         selectedToolCallID = activity?.processId == processID ? activity?.toolCallId : nil
@@ -246,7 +253,7 @@ final class ReadOnlySubagentSessionStore {
         processID: String,
         presentationGeneration: Int,
         parentSubscriptionToken: String,
-        activity: PresentedProcessActivity?
+        activity: SessionProcessActivity?
     ) {
         let retainTranscript = self.parentSessionID == parentSessionID && self.processID == processID
             && self.presentationGeneration == presentationGeneration
@@ -439,7 +446,7 @@ final class ReadOnlySubagentSessionStore {
         }
     }
 
-    func invalidate(_ change: PresentedProcessTranscriptChanged) {
+    func invalidate(_ change: ProcessTranscriptChanged) {
         let ownsLiveLease = change.leaseId == leaseID
         let ownsOpening = change.leaseId == openingViewerID
         guard ownsLiveLease || ownsOpening else { return }
@@ -600,7 +607,7 @@ final class ReadOnlySubagentSessionStore {
              activity: liveActivity)
     }
 
-    func updateLiveActivity(_ activity: PresentedProcessActivity?) {
+    func updateLiveActivity(_ activity: SessionProcessActivity?) {
         guard let processID else { return }
         let wasActive = liveActivity?.lifecycle.isActiveWork == true
         let hadChildBinding = liveActivity?.childSessionRef != nil

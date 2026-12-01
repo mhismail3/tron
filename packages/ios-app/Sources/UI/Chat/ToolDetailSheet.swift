@@ -323,7 +323,7 @@ struct ToolDetailSheet: View {
             sectionLabel("Attachments")
             ForEach(Array(display.enumerated()), id: \.offset) { _, item in
                 if let projection = item.objectValue?["display"],
-                   let display = try? projection.decode(DisplayProjection.self),
+                   let display = try? projection.decodeWire(DisplayProjection.decode), display.admitted,
                    let sessionID, let presentDisplay {
                     Button {
                         let route = DisplayRoute(sessionID: sessionID, display: display)
@@ -350,7 +350,7 @@ struct ToolDetailSheet: View {
             }
             ForEach(Array(browsers.enumerated()), id: \.offset) { _, item in
                 if let projection = item.objectValue?["display"],
-                   let display = try? projection.decode(DisplayProjection.self),
+                   let display = try? projection.decodeWire(DisplayProjection.decode), display.admitted,
                    let sessionID, let presentDisplay {
                     Button {
                         let route = DisplayRoute(sessionID: sessionID, display: display)

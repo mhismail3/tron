@@ -28,11 +28,11 @@ struct ChatQueuedMessageRenderEntry: Identifiable, Hashable {
     let id: String
     let index: Int
     let total: Int
-    let message: SessionSnapshot.QueuedMessage
+    let message: QueuedMessageState
     let canMoveEarlier: Bool
     let canMoveLater: Bool
 
-    init(id: String, index: Int, queue: [SessionSnapshot.QueuedMessage]) {
+    init(id: String, index: Int, queue: [QueuedMessageState]) {
         let message = queue[index]
         self.id = id
         self.index = index

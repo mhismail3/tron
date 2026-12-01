@@ -34,19 +34,19 @@ struct ExtensionFrameRunPresentation {
         let resolved = ExtensionFrameColorPolicy.resolvedColors(
             foreground: style.foreground,
             background: style.background,
-            inverse: style.inverse == true,
+            inverse: style.inverse != nil,
             nativeForeground: palette.foreground,
             nativeBackground: palette.background,
             fallbackBackground: palette.background
         )
-        let requestedForeground = style.foreground != nil || style.background != nil || style.inverse == true
+        let requestedForeground = style.foreground != nil || style.background != nil || style.inverse != nil
         foregroundHex = requestedForeground ? resolved.foreground : nil
-        isBold = style.bold == true
-        isItalic = style.italic == true
-        isUnderline = style.underline == true
-        isStrikethrough = style.strike == true
-        isDim = style.dim == true
-        usesSecondaryForeground = style.dim == true && !requestedForeground
+        isBold = style.bold != nil
+        isItalic = style.italic != nil
+        isUnderline = style.underline != nil
+        isStrikethrough = style.strike != nil
+        isDim = style.dim != nil
+        usesSecondaryForeground = style.dim != nil && !requestedForeground
         link = style.link.flatMap(NativeExtensionText.safeURL)
     }
 }
