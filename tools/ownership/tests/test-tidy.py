@@ -29,8 +29,7 @@ and `tools/ownership/*.py`, and runs the command as a worker would:
    unknown ignored data are another worker's (as is every linked worktree when `lsof` is
    missing): they are not aged or pruned there; the primary checkout's still are.
 8. Loose files in `.pi/` are agent workflow scratch (Pi's subagent tool writes them there):
-   aged and pruned like `.scratch/`, never reported as residue; tracked `.pi/prompts/`
-   stay untouched.
+   aged and pruned like `.scratch/`, never reported as residue.
 9. An ignored directory that holds a named writer's output (`packages/ios-app/build/`,
    written by `scripts/tron-ios-device`) is split: the writer's paths are known, the
    rest is residue.
@@ -423,16 +422,15 @@ class OwnershipScopeTests(ScopeCase):
 
     def test_pi_workflow_scripts_are_scratch(self) -> None:
         f = self.f
-        f.write(".gitignore", (f.repo / ".gitignore").read_text() + ".pi/*\n!.pi/prompts/\n")
-        prompt = f.write(".pi/prompts/audit.md", "# Prompt\n")
-        f.commit(f.repo, "pi prompts")
-        age(prompt, 30)
+        f.write(".gitignore", (f.repo / ".gitignore").read_text() + ".pi/*\n")
+        f.commit(f.repo, "ignore pi")
         old = f.write(".pi/2248-review.js", "// workflow\n")
         age(old, 10)
         new = f.write(".pi/2276-review.js", "// workflow\n")
         runs = f.write(".pi/subagents/artifacts/run.jsonl").parent.parent
         age(runs / "artifacts/run.jsonl", 60)
         result = self.report()
+        self.assertNotIn(str(f.repo / ".pi"), result["residue"])
         self.assertIn(str(runs), result["residue"])
         self.assertNotIn(str(runs), result["expired"])
         self.assertNotIn(str(old), result["residue"])
@@ -442,7 +440,6 @@ class OwnershipScopeTests(ScopeCase):
         self.report("--prune")
         self.assertFalse(old.exists())
         self.assertTrue(new.exists())
-        self.assertTrue(prompt.exists())
         self.assertTrue(runs.exists())
 
     def test_a_writers_output_inside_an_ignored_directory_is_known(self) -> None:

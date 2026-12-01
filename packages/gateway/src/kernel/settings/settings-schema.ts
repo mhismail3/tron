@@ -39,7 +39,7 @@ export type Binding =
   | { store: "lesson" }
   | { store: "agents" };
 
-export type TimingDeclaration = Timing | { widen: Timing; narrow: Timing };
+type TimingDeclaration = Timing | { widen: Timing; narrow: Timing };
 
 export interface KeyDeclaration {
   id: string;
@@ -68,7 +68,7 @@ export interface KeyDeclaration {
   entry?: EntryGuidance;
 }
 
-export interface EntryGuidance { hint: string; example: string }
+interface EntryGuidance { hint: string; example: string }
 
 const ANY_ACTOR: readonly Writer[] = ["ui", "home", "agent", "worker"];
 
@@ -537,7 +537,7 @@ export function hasSessionSettingsApplier(key: KeyDeclaration): boolean {
   return hasRuntimeRequestApplier(key) || hasCompactionApplier(key);
 }
 
-export interface RecordWrite {
+interface RecordWrite {
   store: "mcp" | "models" | "lesson" | "agents";
   writers: readonly Writer[];
   tap: NonNullable<KeyDeclaration["tap"]>;
