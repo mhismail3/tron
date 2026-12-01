@@ -134,12 +134,13 @@ scripts/tron home-layout migrate --home /absolute/installation --status
 These modes observe only the explicit home and `$HOME`, printed as `user_home`. They
 list retired moves, device/inode/mode, pending/done/conflict/absent state, refusals,
 owned runtime-address changes and private SSH intent. Planning reads bounded metadata
-and private journals, not transcript bodies. Each rewrite-selection walk keeps its 100,000-examined-entry
-cap and selects owned directory/name shapes before descending: session JSONL headers,
+and private journals, not transcript bodies. Each rewrite-selection walk reports progress on stderr every 100,000 examined entries;
+the plan refuses with `insufficient_disk_space` when the rewrites' backup and new copies need
+more bytes than the home's volume has free. Walks select owned directory/name shapes before descending: session JSONL headers,
 upload metadata, flat Home tasks, mission records/state, and pinned subagent run,
 configuration and result-index records. Session, upload, task, mission and subagent
 artifact trees are not traversed; their directory entries still count in the admitted
-parent. File patterns select regular files, and directory patterns descend only into
+parent's progress. File patterns select regular files, and directory patterns descend only into
 directories. Other regular-file/directory artifacts remain opaque, including empty
 config-named directories; matching symlinks and special files still refuse.
 Rollback refuses without changing home contents or journal bytes
