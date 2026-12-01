@@ -934,6 +934,22 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             XCTAssertTrue(trace.samples.allSatisfy { abs($0.minY - first.minY) <= 0.5 }, "The sheet keeps the tallest page's height across pages\n\(trace)")
             try await assertFitted(app, "completed-ask-user-second-page")
         }
+        try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-ask-user-long"]) { app in
+            try await app.until("the completed form") { app.element("Review answers") != nil }
+            try await settle(app, "completed-ask-user-long")
+            XCTAssertLessThan(sheetFrame(app).minY, 120, "A page taller than the screen opens the sheet large")
+            let scroll = try XCTUnwrap(mainScroll(app))
+            let bottom = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+            XCTAssertGreaterThan(bottom, -scroll.adjustedContentInset.top + 100, "The long page scrolls")
+            let status = try XCTUnwrap(app.element("Review answers")).accessibilityFrame
+            scroll.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
+            for _ in 0..<3 { await MountedFixture.nextFrame() }
+            capture(app, "completed-ask-user-long-scrolled")
+            XCTAssertEqual(try XCTUnwrap(app.element("Review answers")).accessibilityFrame.minY, status.minY, accuracy: 0.5,
+                           "The status row stays pinned while the page scrolls")
+            XCTAssertEqual(MountedFixture.elements(in: app.top).filter { $0.isAccessibilityElement && ($0.accessibilityLabel ?? "").hasPrefix("Large") }.count, 1,
+                           "Only the visible page reaches accessibility, not its sizing copy")
+        }
     }
 
     func testKeyboardLiftsTheFittedSheetAboveIt() async throws {

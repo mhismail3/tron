@@ -27,9 +27,9 @@ struct HostedWorkerToolFixture: View {
                                 }.padding(16)
                             }.tronNavigationTitle("Transcript")
                         } else {
-                            let tool = surface == "worker-report" ? Self.reportForReview
-                                : surface.hasPrefix("worker-ask-user") ? Self.completedAskUser(pages: surface.hasSuffix("-pages"))
-                                : HostedSixSmallUIFixture.checkin(blocked: true)
+                            let tool = if surface == "worker-report" { Self.reportForReview }
+                                else if surface.hasPrefix("worker-ask-user") { Self.completedAskUser(surface) }
+                                else { HostedSixSmallUIFixture.checkin(blocked: true) }
                             ToolDetailSheet(tool: tool)
                                 .toolbar { ToolbarItem(placement: .principal) { ToolDetailNavigationTitle(tool: tool) } }
                         }
@@ -56,24 +56,18 @@ struct HostedWorkerToolFixture: View {
         return tool("report", request: .object(request), details: report.details!, content: report.content)
     }
 
-    static func completedAskUser(pages: Bool) -> ChatToolPresentation {
-        func question(_ text: String, context: String, labels: [String]) -> JSONValue {
+    static func completedAskUser(_ surface: String) -> ChatToolPresentation {
+        let long = surface.hasSuffix("-long")
+        var pages = [("Which layout should the sheet use?", long ? Array(repeating: "A long context makes this page taller than the screen.", count: 40).joined(separator: " ") : "The sheet should size to its content.", ["Fitted", "Large", "Medium"])]
+        if surface.hasSuffix("-pages") {
+            pages.append(("Which proof should land with it?", Array(repeating: "The second page carries a longer context so it is taller than the first.", count: 4).joined(separator: " "), ["View test", "Device build", "Both", "Neither"]))
+        }
+        let questions: [JSONValue] = pages.map { text, context, labels in
             .object(["header": .string(String(text.prefix(12))), "question": .string(text), "context": .string(context),
                      "options": .array(labels.map { .object(["label": .string($0), "description": .string("Use \($0.lowercased()) for this change.")]) })])
         }
-        var questions = [question("Which layout should the sheet use?", context: "The sheet should size to its content.", labels: ["Fitted", "Large", "Medium"])]
-        if pages {
-            questions.append(question("Which proof should land with it?", context: Array(repeating: "The second page carries a longer context so it is taller than the first.", count: 4).joined(separator: " "),
-                                      labels: ["View test", "Device build", "Both", "Neither"]))
-        }
-        let answers = questions.map { question -> (String, JSONValue) in
-            let object = question.objectValue!
-            let first = object["options"]!.arrayValue![0].objectValue!["label"]!
-            return (object["question"]!.stringValue!, .object(["selected": .array([first])]))
-        }
-        let result: JSONValue = .object(["questions": .array(questions), "answers": .object(Dictionary(uniqueKeysWithValues: answers)),
-                                         "cancelled": .bool(false)])
-        return tool("ask_user", details: result)
+        let answers = Dictionary(uniqueKeysWithValues: pages.map { ($0.0, JSONValue.object(["selected": .array([.string($0.2[0])])])) })
+        return tool("ask_user", details: .object(["questions": .array(questions), "answers": .object(answers), "cancelled": .bool(false)]))
     }
 
     static let identityTools = [report, tool("checkin", request: HostedSixSmallUIFixture.checkin(blocked: true).request!, details: HostedSixSmallUIFixture.checkin(blocked: true).details!)] + ["subagent", "settings", "knowledge", "mcp__wordcraft__preview_document", "extension_preview_document", "previewDocument"].map { tool($0) }
