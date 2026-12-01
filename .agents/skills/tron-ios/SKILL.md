@@ -86,7 +86,7 @@ When the user asks for a build on their phone and it is not reachable by
 `scripts/tron-ios-device share --title "<what this build is>" --notes "<what
 changed, what to test>"` and post its `Install page:` link in the chat (a
 `notify` with the link is fine). Plain `share` builds fetched `origin/main`, never
-the caller's checkout; to share a preview, push its branch and add `--ref <branch>`.
+the caller's checkout; to share a preview, push it and add `--ref <branch|tag|sha>`.
 `install` always builds fetched `origin/main`. It publishes the same validated `Tron Device` +
 `LocalDevice` artifact to the tailnet-only share host on this Mac; see
 [Over-the-air development install](../../../packages/ios-app/docs/development.md#over-the-air-development-install).
