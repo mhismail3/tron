@@ -200,18 +200,6 @@ struct ExtensionFormSheet: View {
             VStack(alignment: .leading, spacing: 16) {
                 questionStatus(question, index: index, form: form)
 
-                if let context = question.context, !context.isEmpty {
-                    TronMarkdownView(
-                        text: context,
-                        streaming: false,
-                        textStyle: ChatSelectableTextStyle(
-                            size: TronTypography.sizeBodySM + 0.3,
-                            color: .tronTextSecondary
-                        ),
-                        selectableText: true
-                    )
-                }
-
                 TronMarkdownView(
                     text: question.question,
                     streaming: false,
@@ -222,6 +210,18 @@ struct ExtensionFormSheet: View {
                     ),
                     selectableText: true
                 )
+
+                if let context = question.context, !context.isEmpty {
+                    TronMarkdownView(
+                        text: context,
+                        streaming: false,
+                        textStyle: ChatSelectableTextStyle(
+                            size: TronTypography.sizeBody3,
+                            color: .tronTextSecondary
+                        ),
+                        selectableText: true
+                    )
+                }
 
                 VStack(spacing: 10) {
                     ForEach(question.options, id: \.id) { option in
@@ -298,7 +298,7 @@ struct ExtensionFormSheet: View {
                         .foregroundStyle(Color.tronTextPrimary)
                     if let description = option.description, !description.isEmpty {
                         Text(description)
-                            .font(TronTypography.sans(size: TronTypography.sizeBodySM + 0.3))
+                            .font(TronTypography.sans(size: TronTypography.sizeBody3))
                             .foregroundStyle(Color.tronTextSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
