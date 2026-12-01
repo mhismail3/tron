@@ -278,7 +278,7 @@ export class ModelQueueOwner {
     }
     const extra = snapshot?.windows.find(window => billed(window.id) && window.used !== null);
     const balance = snapshot?.balances[0];
-    if (!extra && !balance) return fresh ? full : providerUsageMetered(provider) ? { reason: "metered: balance unavailable" } : undefined;
+    if (!extra && !balance) return providerUsageMetered(provider) ? { reason: "metered: balance unavailable" } : fresh ? full : undefined;
     if (quota.length > 0 && !full && !providerUsageMetered(provider)) return undefined;
     const reading = extra ? { kind: "extra" as const, amount: extra.used!, currency: extra.unit }
       : { kind: "balance" as const, amount: balance!.amount, currency: balance!.currency };
@@ -297,13 +297,12 @@ export class ModelQueueOwner {
       const cents = Math.round(reading.amount * 100);
       const day = localDay(at);
       const prior = records[provider];
-      const record: Spend = prior?.day === day && prior.kind === reading.kind
-        ? { ...prior, last: cents, spent: prior.spent + Math.max(0, reading.kind === "balance" ? prior.last - cents : cents - prior.last) }
-        : { day, kind: reading.kind, last: cents, spent: 0 };
+      const since = prior?.kind === reading.kind ? Math.max(0, reading.kind === "balance" ? prior.last - cents : cents - prior.last) : 0;
+      const record: Spend = { day, kind: reading.kind, last: cents, spent: (prior?.day === day && prior.kind === reading.kind ? prior.spent : 0) + since };
       if (JSON.stringify(prior) !== JSON.stringify(record)) {
         const next = { ...records, [provider]: record };
         try { await durableAtomicWriteJson(modelSpendPath(this.options.tronHome), { version: 1, providers: next }); }
-        catch { return { reason: "metered: spend record unwritable" }; }
+        catch { this.spend = undefined; return { reason: "metered: spend record unwritable" }; }
         this.spend = Promise.resolve(next);
       }
       const limit = (await this.options.dailySpendCents?.().catch(() => undefined))?.[provider];

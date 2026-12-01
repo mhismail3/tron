@@ -103,7 +103,8 @@ and before worker controls, reading canonical fixed settings and the worker fact
   The provider policy remains the sole owner of budgets and canonical overrides.
 - **Metered spend brake.** `ModelQueueOwner` alone reads `run.spend.dailyCents` and owns
   `<tronHome>/state/model-spend.json` (version 1, 0600): per metered provider, the local day,
-  the last USD reading in cents and the cents spent today. Rows are replaced on a new local day;
+  the reading kind (`balance` or `extra`), the last USD reading in cents and the cents spent today
+(a drop that straddles midnight counts toward the new day). Rows are replaced on a new local day;
   a malformed or oversized file skips metered providers until fixed, never resets.
 - **Background call ledger.** `ModelQueueOwner.complete` is the sole observation seam;
   every `runtime.completeSimple` call settles to one row, including queue fallbacks,

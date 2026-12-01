@@ -264,7 +264,9 @@ Anthropic extra usage once every subscription window is full) is skipped unless
 `run.spend.dailyCents` names it (`metered: no daily limit approved`), and once its spend since local
 midnight reaches that limit, until the next local midnight. Spend is the balance drop (or
 extra-usage/key spend rise) summed per local day in `state/model-spend.json`; an unreadable
-balance, a non-USD balance or an unreadable record also skips. Raising a limit needs the native
+balance, a non-USD balance or an unreadable record also skips, as does a stale snapshot that
+carries a balance or billed window (Codex credits, Anthropic extra usage past full windows). Spend
+read inside one 60 s usage-cache window can overshoot the limit by what runs in that window. Raising a limit needs the native
 spend tap; lowering applies live. An explicit model choice is not a queue and is not braked. Subagent children read a published projection: `state/model-queue.json`, republished
 at each subagent launch and each recorded limit, or for a task's children
 `state/model-queue-sessions/<sha256(sessionId)>.json`, republished at each subagent launch from
