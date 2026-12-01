@@ -24,8 +24,8 @@ setting and is not an approval queue.
   owner ports. `SettingsReadOwner.admitModelChoice` uses the active SDK runtime,
   including borrowed views; it captures no eligibility snapshot.
 - `mcp-server-value.ts`: the typed `tools.mcp.server` value (`{command, args?}` or `{url, headers?}`, `enabled`,
-  `exposure`, where `headers` holds only `Authorization`: this server's Keychain bearer reference), its secret refusal (credential shapes through `redactCredentials`, secret-named
-  tokens and URL parts, every field outside the allowlist), the on-disk projection that refuses
+  `exposure`, `description`, where `headers` holds only `Authorization`: this server's Keychain bearer reference), its secret refusal (credential shapes through `redactCredentials`, secret-named
+  tokens and URL parts, `carriesSecret` on the description, every field outside the allowlist), the on-disk projection that refuses
   records it cannot carry, and the widen/narrow rule that decides the native tap. `RECORD_SUBJECTS`
   carries its `write` declaration; `schema.recordKey()` builds the change-path declaration from it.
 - `model-provider-value.ts`: the typed `accounts.models.provider` value (`baseUrl`, `api`, optional `name`
