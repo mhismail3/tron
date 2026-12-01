@@ -50,7 +50,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     func testBottomCardIsConcentricWithTheSheet() async throws {
-        for surface in ["worker-tools-short", "worker-report"] {
+        for surface in ["worker-tools-short", "worker-report", "worker-ask-user"] {
             try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", surface]) { app in
                 try await assertConcentricBottom(app, surface)
             }
@@ -914,6 +914,36 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                               "Turn \(turn): the sheet takes the new page's height in one move\n\(trace)")
                 XCTAssertEqual(trace.final.minY, sheetFrame(app).minY, accuracy: 0.5, "Turn \(turn): the sheet settles\n\(trace)")
             }
+        }
+    }
+
+    func testCompletedAskUserFitsItsTallestPageAndKeepsItAcrossPages() async throws {
+        try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-ask-user"]) { app in
+            try await app.until("the completed form") { app.element("Review answers") != nil }
+            try await assertFitted(app, "completed-ask-user")
+        }
+        try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-ask-user-pages"]) { app in
+            try await app.until("the completed form") { app.element("Review answers") != nil }
+            try await assertFitted(app, "completed-ask-user-pages")
+            let first = sheetFrame(app)
+            let pager = try XCTUnwrap(MountedFixture.views(UIScrollView.self, in: app.top).first { $0.contentSize.width > $0.bounds.width + 1 })
+            let trace = try await SheetTrace.record(app, frames: 60, each: { index in
+                if index == 0 { pager.setContentOffset(CGPoint(x: pager.bounds.width, y: 0), animated: true) }
+            })
+            XCTAssertEqual(pager.contentOffset.x, pager.bounds.width, accuracy: 0.5, "the second page is in view")
+            XCTAssertTrue(trace.samples.allSatisfy { abs($0.minY - first.minY) <= 0.5 }, "The sheet keeps the tallest page's height across pages\n\(trace)")
+            try await assertFitted(app, "completed-ask-user-second-page")
+        }
+        try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-ask-user-long"]) { app in
+            try await app.until("the completed form") { app.element("Review answers") != nil }
+            try await settle(app, "completed-ask-user-long")
+            XCTAssertLessThan(sheetFrame(app).minY, 120, "A page taller than the screen opens the sheet large")
+            let scroll = try XCTUnwrap(MountedFixture.views(UIScrollView.self, in: app.top)
+                .first { !($0 is UICollectionView) && !($0 is UITextView) && $0.bounds.height > 100 })
+            let bottom = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+            XCTAssertGreaterThan(bottom, -scroll.adjustedContentInset.top + 100, "The long page scrolls")
+            XCTAssertEqual(MountedFixture.elements(in: app.top).filter { $0.isAccessibilityElement && ($0.accessibilityLabel ?? "").hasPrefix("Large") }.count, 1,
+                           "Only the visible page reaches accessibility, not its sizing copy")
         }
     }
 

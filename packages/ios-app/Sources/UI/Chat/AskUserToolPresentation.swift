@@ -246,19 +246,29 @@ struct AskUserCompletedFormView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            status
-            TabView(selection: $currentQuestionIndex) {
-                ForEach(Array(presentation.form.questions.enumerated()), id: \.element.id) { index, question in
-                    questionPage(question, index: index)
-                        .tag(index)
+        ScrollView {
+            VStack(spacing: 0) {
+                status
+                ZStack(alignment: .top) {
+                    ForEach(presentation.form.questions, id: \.id) { questionContent($0).hidden() }
+                }
+                .accessibilityHidden(true)
+                .overlay {
+                    TabView(selection: $currentQuestionIndex) {
+                        ForEach(Array(presentation.form.questions.enumerated()), id: \.element.id) { index, question in
+                            questionContent(question)
+                                .frame(maxHeight: .infinity, alignment: .top)
+                                .accessibilityElement(children: .contain)
+                                .accessibilityLabel("Question \(index + 1) of \(presentation.form.questions.count)")
+                                .tag(index)
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .animation(ChatMotion.questionProgressControl, value: currentQuestionIndex)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
-            .animation(ChatMotion.questionProgressControl, value: currentQuestionIndex)
         }
-        .tronTopBlurSurface()
-        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+        .tronScrollEdgeChrome()
     }
 
     private var status: some View {
@@ -298,47 +308,43 @@ struct AskUserCompletedFormView: View {
         .padding(.bottom, 8)
     }
 
-    private func questionPage(_ question: ExtensionFormQuestion, index: Int) -> some View {
+    private func questionContent(_ question: ExtensionFormQuestion) -> some View {
         let answer = answerByQuestionID[question.id]
-        return ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: 16) {
+            TronMarkdownView(
+                text: question.question,
+                streaming: false,
+                textStyle: ChatSelectableTextStyle(
+                    size: TronTypography.sizeBodyLG,
+                    weight: .semibold,
+                    color: .tronTextPrimary
+                ),
+                selectableText: true
+            )
+            if let context = question.context, !context.isEmpty {
                 TronMarkdownView(
-                    text: question.question,
+                    text: context,
                     streaming: false,
                     textStyle: ChatSelectableTextStyle(
-                        size: TronTypography.sizeBodyLG,
-                        weight: .semibold,
-                        color: .tronTextPrimary
+                        size: TronTypography.sizeBody3,
+                        color: .tronTextSecondary
                     ),
                     selectableText: true
                 )
-                if let context = question.context, !context.isEmpty {
-                    TronMarkdownView(
-                        text: context,
-                        streaming: false,
-                        textStyle: ChatSelectableTextStyle(
-                            size: TronTypography.sizeBody3,
-                            color: .tronTextSecondary
-                        ),
-                        selectableText: true
-                    )
+            }
+            VStack(spacing: 10) {
+                ForEach(question.options, id: \.id) { option in
+                    readOnlyOption(option, question: question, selected: answer?.optionIds.contains(option.id) == true)
                 }
-                VStack(spacing: 10) {
-                    ForEach(question.options, id: \.id) { option in
-                        readOnlyOption(option, question: question, selected: answer?.optionIds.contains(option.id) == true)
-                    }
-                    if question.allowOther {
-                        readOnlyOther(question, text: answer?.other)
-                    }
+                if question.allowOther {
+                    readOnlyOther(question, text: answer?.other)
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-            .padding(.bottom, 40)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .accessibilityLabel("Question \(index + 1) of \(presentation.form.questions.count)")
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 20)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     private func readOnlyOption(
