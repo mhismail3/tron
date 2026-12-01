@@ -44,13 +44,8 @@ struct HomeToolDetailSections: View {
             TronSettingsGroup("Tasks", detail: summary, accent: accent) {
                 VStack(spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                        if index > 0 { TronSettingsDivider(accent: accent) }
-                        TronSettingsRow(icon: "checklist", title: row.title, subtitle: row.subtitle,
-                                        subtitleLineLimit: nil, accent: accent) {
-                            TronStatusPill(text: row.state, accent: Self.color(row.tone, accent: accent))
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityIdentifier("task-tool-row-\(row.id)")
+                        if index > 0 { TronSettingsDivider(accent: accent, leadingPadding: TronSettingsLayoutPolicy.rowHorizontalPadding) }
+                        taskRow(row)
                     }
                     if rows.isEmpty { TronSettingsRow(icon: "checklist", title: "No tasks", accent: accent) }
                 }
@@ -93,6 +88,35 @@ struct HomeToolDetailSections: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home-tool-lines-\(id)")
         }
+    }
+
+    private func taskRow(_ row: HomeToolDetailPresentation.TaskRow) -> some View {
+        VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
+            Text(row.title)
+                .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
+                .foregroundStyle(Color.tronTextPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: TronSpacing.sm) {
+                Text(row.state)
+                    .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+                    .foregroundStyle(Self.color(row.tone, accent: accent))
+                if let time = row.time {
+                    Text("· \(time)").font(TronTypography.bodySM).foregroundStyle(Color.tronTextMuted).monospacedDigit()
+                }
+            }
+            .lineLimit(1)
+            if let checkin = row.checkin {
+                Text(checkin)
+                    .font(TronTypography.settingsRowSubtext)
+                    .foregroundStyle(Color.tronTextPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+        .padding(.vertical, TronSpacing.xl)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("task-tool-row-\(row.id)")
     }
 
     @ViewBuilder private func rowsGroup(title: String?, detail: String?, rows: [HomeToolDetailPresentation.Row]) -> some View {

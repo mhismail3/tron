@@ -30,7 +30,8 @@ struct HomeToolDetailPresentation: Hashable, Sendable {
     struct TaskRow: Hashable, Sendable, Identifiable {
         let id: String
         let title: String
-        let subtitle: String?
+        let checkin: String?
+        let time: String?
         let state: String
         let tone: Tone
     }
