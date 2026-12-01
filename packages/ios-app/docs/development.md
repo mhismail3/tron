@@ -58,7 +58,7 @@ at their release optimisation level.
 ### Over-the-air development install
 
 `share` publishes the validated `Tron Device` + `LocalDevice` artifact, built from fetched
-`origin/main` (or `--ref BRANCH`, share only) in a disposable worktree, to a tailnet-only install page
+`origin/main` (or `--ref BRANCH|TAG|SHA` on origin, share only) in a disposable worktree, to a tailnet-only install page
 showing that ref and SHA; only when the user asks.
 The maintainer-approved share host owns only port 8443's `/` entry.
 Each publication gets its own UUID-bearing build ID and immutable manifest/IPA URLs,

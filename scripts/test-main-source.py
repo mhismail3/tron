@@ -86,8 +86,16 @@ exit "${BUILD_STATUS:-0}"
         assert result.returncode == 0, (result.stdout, result.stderr)
         report = (root / "report").read_text().splitlines()
         assert report[0] == candidate_sha != main_sha and report[2:] == ["candidate", "share", "--fast-debug"], report
+        git(repo, "tag", "-a", "-m", "annotated", "v1", candidate_sha); git(repo, "push", "origin", "v1")
+        for ref in ("v1", candidate_sha, candidate_sha[:10]):
+            result = subprocess.run([script, "share", "--ref", ref], env=env, text=True, capture_output=True, timeout=15)
+            assert result.returncode == 0, (ref, result.stdout, result.stderr)
+            report = (root / "report").read_text().splitlines()
+            assert report[0] == candidate_sha and report[2:] == [ref, "share"], (ref, report)
+        unpublished_sha = git(repo, "rev-parse", "worker")
         (root / "report").unlink()
-        for refused in (["install", "--ref", "candidate"], ["share", "--ref"], ["share", "--ref", "absent"]):
+        for refused in (["install", "--ref", "candidate"], ["share", "--ref"], ["share", "--ref", "absent"],
+                        ["share", "--ref", unpublished_sha], ["share", "--ref", "deadbeef"]):
             result = subprocess.run([script, *refused], env=env, text=True, capture_output=True, timeout=15)
             assert result.returncode != 0 and not (root / "report").exists(), (refused, result.stdout, result.stderr)
         assert len(git(repo, "worktree", "list", "--porcelain").split("worktree ")) == 2
@@ -119,7 +127,7 @@ exit "${BUILD_STATUS:-0}"
         assert resolved == main_sha
         artifact = ROOT / "test-results/main-source.json"
         artifact.parent.mkdir(exist_ok=True)
-        artifact.write_text(json.dumps({"revision": main_sha, "cases": ["real install/share entry points", "success/failure nested-clone cleanup", "dirty caller and unpublished nested work preserved", "no receipts", "read-only source resolution", "signal while the build awaits reaping", "share --ref builds the fetched branch; install --ref, bare and absent refs refused", "an inherited admission nonce and a local origin/main branch cannot select the caller's source"]}, indent=2) + "\n")
+        artifact.write_text(json.dumps({"revision": main_sha, "cases": ["real install/share entry points", "success/failure nested-clone cleanup", "dirty caller and unpublished nested work preserved", "no receipts", "read-only source resolution", "signal while the build awaits reaping", "share --ref builds the exact commit of a fetched branch, annotated tag, full or short SHA; install --ref, bare, absent and unpublished refs refused", "an inherited admission nonce and a local origin/main branch cannot select the caller's source"]}, indent=2) + "\n")
         print(f"Passed fetched-main source journey; evidence: {artifact}")
 
 

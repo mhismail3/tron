@@ -5,6 +5,7 @@ This selects build source, not check results. Never mutates a worker's checkout.
 """
 import argparse
 import os
+import re
 import secrets
 from pathlib import Path
 import signal
@@ -15,6 +16,24 @@ import tempfile
 
 def git(root, *args):
     return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def resolve(root, ref):
+    listed = git(root, "ls-remote", "origin", f"refs/heads/{ref}", f"refs/tags/{ref}")
+    remote = dict(reversed(line.split("\t")) for line in listed.splitlines())
+    if f"refs/heads/{ref}" in remote:
+        git(root, "fetch", "--no-tags", "origin", f"+refs/heads/{ref}:refs/remotes/origin/{ref}")
+        return git(root, "rev-parse", "--verify", f"refs/remotes/origin/{ref}^{{commit}}")
+    if f"refs/tags/{ref}" in remote:
+        git(root, "fetch", "--no-tags", "origin", f"refs/tags/{ref}")
+        return git(root, "rev-parse", "--verify", f"{remote[f'refs/tags/{ref}']}^{{commit}}")
+    if re.fullmatch(r"[0-9a-f]{4,40}", ref):
+        git(root, "fetch", "--no-tags", "origin")
+        revision = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+                                  capture_output=True, text=True).stdout.strip()
+        if revision.startswith(ref) and git(root, "for-each-ref", "--contains", revision, "refs/remotes/origin"):
+            return revision
+    raise SystemExit(f"--ref {ref}: not a branch, tag or commit on origin")
 
 
 def main():
@@ -33,12 +52,11 @@ def main():
             parser.error("--ref is only valid with share")
         index = command.index("--ref")
         if index + 1 >= len(command) or command[index + 1].startswith("-"):
-            parser.error("--ref requires a branch name")
+            parser.error("--ref requires a branch, tag or commit")
         ref = command[index + 1]
         git(root, "check-ref-format", "--branch", ref)
         command = command[:index] + command[index + 2:]
-    git(root, "fetch", "--no-tags", "origin", f"refs/heads/{ref}:refs/remotes/origin/{ref}")
-    revision = git(root, "rev-parse", f"refs/remotes/origin/{ref}^{{commit}}")
+    revision = resolve(root, ref)
     if not command:
         print(revision)
         return 0
