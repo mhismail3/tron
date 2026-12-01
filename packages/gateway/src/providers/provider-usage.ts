@@ -28,7 +28,7 @@ interface UsageWindow {
   windowSeconds: number | null;
 }
 interface UsageBalance { id: string; label: string; amount: number; currency: string; }
-export interface ProviderUsageSnapshot {
+interface ProviderUsageSnapshot {
   providerId: string;
   status: ProviderStatus;
   source: string | null;
@@ -40,7 +40,7 @@ export interface ProviderUsageSnapshot {
   windows: UsageWindow[];
   balances: UsageBalance[];
 }
-export interface ProviderUsageResponse { providers: ProviderUsageSnapshot[]; }
+interface ProviderUsageResponse { providers: ProviderUsageSnapshot[]; }
 
 interface ProviderShape { api: string; baseUrl: string; }
 interface Adapter {

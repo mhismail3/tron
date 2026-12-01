@@ -22,8 +22,8 @@ interface ModelProviderModel {
   maxTokens?: number;
 }
 
-export interface ProviderKeyReference { source: "keychain"; service: "tron.provider"; account: string }
-export interface ProviderOnePasswordReference { source: "1password"; reference: string }
+interface ProviderKeyReference { source: "keychain"; service: "tron.provider"; account: string }
+interface ProviderOnePasswordReference { source: "1password"; reference: string }
 
 export interface ModelProviderValue {
   baseUrl: string;

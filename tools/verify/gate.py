@@ -20,8 +20,6 @@ DEADLINE = 58.0
 TOKEN = 'TRON_GATE_CHECKED_SHA'
 GATEWAY_TESTS = [
     'src/admin/auth-broker.integration.test.ts',
-    'src/admin/inert-pi-fields-migration.integration.test.ts',
-    'src/admin/observed-git-residue-migration.integration.test.ts',
     'src/automations/schedule.test.ts',
     'src/e2e/admin/settings-subject-audit.e2e.test.ts',
     'src/e2e/automations/automations.owned-run.lock.integration.test.ts',
@@ -236,6 +234,8 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
         ('comments', [sys.executable, 'tools/verify/comments.py', '--base', base], tree),
         ('determinism', [sys.executable, 'tools/verify/determinism.py', '--base', base], tree),
         ('gate-tests', [sys.executable, 'tools/verify/tests/test-gate.py'], tree),
+        ('cua-assets', ['bash', 'scripts/test-cua-assets.sh'], tree),
+        ('ios-artifact', ['bash', 'scripts/test-ios-artifact-validator.sh'], tree),
         ('typecheck', [node, 'node_modules/typescript/bin/tsc', '-p', 'tsconfig.json', '--noEmit'], gateway),
         ('typecheck-tests', [node, 'node_modules/typescript/bin/tsc', '-p', 'tsconfig.test-support.json',
                              '--incremental', 'false'], gateway),

@@ -1,13 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { Stats } from "node:fs";
 import { lstat, mkdir, open, readFile, rename, rm } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { resolveAgentDir } from "../config.js";
+import { dirname, join } from "node:path";
 import { GatewayError } from "../errors.js";
-import { durableRemove, syncDurably } from "../foundation/durable-json.js";
+import { syncDurably } from "../foundation/durable-json.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
-import { acquireAgentRuntimeLock } from "../sessions/agent-runtime-lock.js";
 import { validateNotificationDocument } from "./grant-store.js";
 
 const BOUNDED_BYTES = 1_048_576;
@@ -160,10 +157,10 @@ async function writeBackup(tronHome: string, changes: Change[]): Promise<void> {
   await syncDirectory(dirname(directory));
 }
 
-async function setBackupAside(tronHome: string, label: "incomplete" | "restored"): Promise<void> {
+async function setBackupAside(tronHome: string): Promise<void> {
   const directory = backupDirectory(tronHome);
   const stamp = `${new Date().toISOString().replace(/[:.]/gu, "-")}-${randomBytes(4).toString("hex")}`;
-  await rename(directory, `${directory}.${label}-${stamp}`);
+  await rename(directory, `${directory}.incomplete-${stamp}`);
   await syncDirectory(dirname(directory));
 }
 
@@ -194,7 +191,7 @@ export async function migratePushPolicy(tronHome: string): Promise<boolean> {
       const originals = await backupOriginals(directory, receipt);
       const changes = planChanges(originals.get(FILES[1].path)!, originals.get(FILES[0].path) ?? null);
       if (!sameTargets(changes, receipt)) {
-        throw conflict(`The push policy backup receipt in ${directory} does not match this build's migration plan; nothing was changed. Restore it with scripts/tron migrate push-policy --restore, or move that directory aside by hand.`);
+        throw conflict(`The push policy backup receipt in ${directory} does not match this build's migration plan; nothing was changed. Move that directory aside by hand.`);
       }
       const pending: Change[] = [];
       for (const [index, change] of changes.entries()) {
@@ -211,61 +208,10 @@ export async function migratePushPolicy(tronHome: string): Promise<boolean> {
         throw conflict(`The push policy migration was interrupted with an unreadable backup; restore it by hand from ${directory}`);
       }
     }
-    await setBackupAside(tronHome, "incomplete");
+    await setBackupAside(tronHome);
   }
   const changes = planChanges(documentBefore, await readBounded(settingsPath));
   await writeBackup(tronHome, changes);
   for (const change of changes) await publish(join(tronHome, change.path), change.after, change.before);
   return true;
-}
-
-export async function restorePushPolicyMigration(tronHome: string, agentDir: string): Promise<boolean> {
-  const release = await acquireAgentRuntimeLock(agentDir);
-  try {
-    const directory = backupDirectory(tronHome);
-    if (!await ownedDirectory(directory)) throw conflict("No push policy backup exists; nothing changed");
-    const receipt = await readReceipt(directory);
-    if (!receipt || !await backupIntact(directory, receipt)) throw conflict(`The push policy backup in ${directory} is incomplete; nothing changed`);
-    const actions: Array<{ path: string; action: "keep" | "write" | "remove"; bytes: Buffer | null; expected: Buffer | null }> = [];
-    for (const entry of receipt.files) {
-      const path = join(tronHome, entry.path);
-      const current = await readBounded(path);
-      if (digest(current) === entry.before) { actions.push({ path, action: "keep", bytes: null, expected: current }); continue; }
-      if (digest(current) !== entry.after) throw conflict(`${path} changed after the migration; restore it by hand from ${directory}`);
-      if (entry.before === null) actions.push({ path, action: "remove", bytes: null, expected: current });
-      else {
-        const name = FILES.find(file => file.path === entry.path)!.name;
-        actions.push({ path, action: "write", bytes: await readFile(join(directory, name)), expected: current });
-      }
-    }
-    let restored = false;
-    for (const action of [...actions].reverse()) {
-      if (action.action === "keep") continue;
-      if (action.action === "remove") await durableRemove(action.path);
-      else await publish(action.path, action.bytes!, action.expected);
-      restored = true;
-    }
-    await setBackupAside(tronHome, "restored");
-    return restored;
-  } finally {
-    await release();
-  }
-}
-
-const USAGE = "usage: migrate push-policy --restore --tron-home <dir>\n";
-
-async function main(argv: readonly string[]): Promise<number> {
-  const index = argv.indexOf("--tron-home");
-  const tronHome = index >= 0 ? argv[index + 1] : undefined;
-  if (argv.length !== 3 || argv[0] !== "--restore" || !tronHome || tronHome.startsWith("--")) {
-    process.stderr.write(USAGE);
-    return 64;
-  }
-  const home = resolve(tronHome);
-  process.stdout.write(`${JSON.stringify({ restored: await restorePushPolicyMigration(home, resolveAgentDir(home)) })}\n`);
-  return 0;
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main(process.argv.slice(2)).then(code => { process.exitCode = code; }, error => { process.stderr.write(`${(error as Error).stack ?? error}\n`); process.exitCode = 1; });
 }

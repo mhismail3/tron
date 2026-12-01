@@ -30,7 +30,7 @@ export class ModelUsageLedgerError extends Error {
   }
 }
 
-export function modelUsageLedgerPath(tronHome: string): string {
+function modelUsageLedgerPath(tronHome: string): string {
   return tronHomePath(tronHome, "state/model-usage.json");
 }
 

@@ -43,7 +43,7 @@ TEST_DIRS = {
     "test-support", "test-fixtures", "tests", "Tests", "fixtures", "Fixtures",
     "E2ETests", "ProfilingTests",
 }
-TOOLING_ROOTS = {"scripts", "tools", ".agents", ".github", ".pi"}
+TOOLING_ROOTS = {"scripts", "tools", ".agents", ".github"}
 PRODUCTION_PATHS = {"packages/mac-app/scripts/tron-gateway-launcher.c"}
 TEST_PATHS = {"packages/ios-app/MacTerminalSSH/Sources/MacTerminalProbe/main.swift"}
 LEGAL = re.compile(r"(?i)(^|[-_.])(license|notice|copying)$")

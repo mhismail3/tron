@@ -70,10 +70,6 @@ test-results/
 progress.md
 .claude/scheduled_tasks.lock
 .pi/*
-!.pi/prompts/
-!.pi/prompts/*.md
-!.pi/agents/
-!.pi/agents/*.md
 
 # Agent scratch: workflow scripts, notes and drafts (AGENTS.md "Where things go"; pruned by scripts/tron tidy)
 .scratch/

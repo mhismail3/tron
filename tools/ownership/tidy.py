@@ -104,7 +104,7 @@ def pi_scratch(rel: str) -> bool:
 
 def ignored_entries(tree: Path, rel: str) -> list[str]:
     """Git collapses an ignored directory to one entry; split one that holds a named writer's output."""
-    if not any(known_path.startswith(rel + "/") for known_path in REGENERABLE | LOCAL):
+    if rel != PI_SCRATCH and not any(known_path.startswith(rel + "/") for known_path in REGENERABLE | LOCAL):
         return [rel]
     folder = tree / rel
     if folder.is_symlink() or not folder.is_dir():

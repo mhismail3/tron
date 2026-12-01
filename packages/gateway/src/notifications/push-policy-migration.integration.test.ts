@@ -1,9 +1,8 @@
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { acquireAgentRuntimeLock } from "../sessions/agent-runtime-lock.js";
-import { migratePushPolicy, restorePushPolicyMigration } from "./push-policy-migration.js";
+import { migratePushPolicy } from "./push-policy-migration.js";
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true }))); });
@@ -11,7 +10,6 @@ afterEach(async () => { await Promise.all(roots.splice(0).map((root) => rm(root,
 const documentPath = (home: string) => join(home, "state", "notifications.json");
 const settingsPath = (home: string) => join(home, "state", "settings", "gateway.json");
 const backupPath = (home: string) => join(home, "state", "migrations", "push-policy-v3");
-const agentPath = (home: string) => join(home, "agent");
 const V2 = { version: 2, policy: { notifyWhenAskPresented: false, notifyWhenFinished: true, notifyWhenWaiting: false }, grants: [], pending: [], receipts: [], revocations: [], inbox: [] };
 const V3 = { version: 3, grants: [], pending: [], receipts: [], revocations: [], inbox: [] };
 
@@ -142,59 +140,15 @@ describe("push policy migration at Gateway start", () => {
     expect(await readFile(documentPath(home))).toEqual(before);
     await expect(stat(settingsPath(home))).rejects.toMatchObject({ code: "ENOENT" });
   });
-});
-
-describe("push policy restore", () => {
-  it("refuses while a Gateway owns the agent directory, then restores the exact pre-migration bytes", async () => {
-    const home = await seed();
-    const originalDocument = await readFile(documentPath(home));
-    expect(await migratePushPolicy(home)).toBe(true);
-    const migratedDocument = await readFile(documentPath(home));
-    const release = await acquireAgentRuntimeLock(agentPath(home));
-    try {
-      await expect(restorePushPolicyMigration(home, agentPath(home))).rejects.toThrow("Another Tron Gateway");
-      expect(await readFile(documentPath(home))).toEqual(migratedDocument);
-      expect(await readFile(settingsPath(home), "utf8")).toContain("inputNeeded");
-    } finally { await release(); }
-    expect(await restorePushPolicyMigration(home, agentPath(home))).toBe(true);
-    expect(await readFile(documentPath(home))).toEqual(originalDocument);
-    await expect(stat(settingsPath(home))).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(stat(backupPath(home))).rejects.toMatchObject({ code: "ENOENT" });
-    expect((await readdir(join(home, "state", "migrations"))).filter((name) => name.startsWith("push-policy-v3.restored-"))).toHaveLength(1);
-
-    await writeFile(documentPath(home), `${JSON.stringify({ ...V2, policy: { ...V2.policy, notifyWhenFinished: false } }, null, 2)}\n`);
-    expect(await migratePushPolicy(home)).toBe(true);
-    expect(JSON.parse(await readFile(documentPath(home), "utf8"))).toEqual(V3);
-    expect(JSON.parse(await readFile(settingsPath(home), "utf8"))).toEqual({
-      notifications: { push: { inputNeeded: false, finished: false, waiting: false } },
-    });
-  });
-
-  it("refuses a manifest with a path outside the store, a non-digest, or a store edited after migrating", async () => {
-    const home = await seed();
-    expect(await migratePushPolicy(home)).toBe(true);
-    const good = JSON.parse(await readFile(join(backupPath(home), "manifest.json"), "utf8"));
-    const manifest = join(backupPath(home), "manifest.json");
-    await writeFile(manifest, JSON.stringify({ ...good, files: [{ ...good.files[0], path: "../../escape.json" }, good.files[1]] }));
-    await expect(restorePushPolicyMigration(home, agentPath(home))).rejects.toThrow("incomplete");
-    await writeFile(manifest, JSON.stringify({ ...good, files: [good.files[0], { ...good.files[1], before: "not-a-digest" }] }));
-    await expect(restorePushPolicyMigration(home, agentPath(home))).rejects.toThrow("incomplete");
-    await writeFile(manifest, JSON.stringify(good));
-    await writeFile(documentPath(home), "{\"edited\":true}\n");
-    const edited = await readFile(documentPath(home));
-    await expect(restorePushPolicyMigration(home, agentPath(home))).rejects.toThrow("changed after the migration");
-    expect(await readFile(documentPath(home))).toEqual(edited);
-    await expect(stat(join(home, "escape.json"))).rejects.toMatchObject({ code: "ENOENT" });
-  });
 
   it("refuses a backup location that is a symbolic link", async () => {
     const home = await seed();
-    expect(await migratePushPolicy(home)).toBe(true);
     const elsewhere = join(home, "elsewhere");
-    await rename(backupPath(home), elsewhere);
+    await mkdir(elsewhere);
+    await mkdir(join(home, "state", "migrations"), { recursive: true });
     await symlink(elsewhere, backupPath(home));
-    const migrated = await readFile(documentPath(home));
-    await expect(restorePushPolicyMigration(home, agentPath(home))).rejects.toThrow("not a link");
-    expect(await readFile(documentPath(home))).toEqual(migrated);
+    const document = await readFile(documentPath(home));
+    await expect(migratePushPolicy(home)).rejects.toThrow("not a link");
+    expect(await readFile(documentPath(home))).toEqual(document);
   });
 });

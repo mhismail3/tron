@@ -6,7 +6,7 @@ import type { ModelRuntime } from "../kernel/pi/coding-agent.js";
 import type { Api, AssistantMessage, Context, Model, SimpleStreamOptions } from "../kernel/pi/ai.js";
 import { GatewayError } from "../errors.js";
 import { splitModelRef } from "../kernel/settings/tool-contract.js";
-import { providerUsageMetered, type ProviderUsageOwner, type ProviderUsageSnapshot } from "./provider-usage.js";
+import { providerUsageMetered, type ProviderUsageOwner } from "./provider-usage.js";
 import { isVirtualModel } from "./virtual-model.js";
 import {
   exhaustedText, isUsageLimitError, isUsageLimitReason, usageLimitReason, usageLimitSkip,
@@ -22,6 +22,7 @@ const SPEND_BYTES = 64 * 1024;
 
 type Spend = { day: string; kind: "balance" | "extra"; last: number; spent: number };
 type Skip = { reason: string; until?: number };
+type ProviderUsageSnapshot = Awaited<ReturnType<ProviderUsageOwner["read"]>>["providers"][number];
 
 function localDay(at: number): string {
   const date = new Date(at);
