@@ -162,12 +162,13 @@ final class LipLabModel {
     }
 
     func benchmark(seconds: Double) {
+        guard !holding, !benchmarking else { return }
         guard let url = serverURL, let model = loaded else { status = "Load a model and set the Mac address"; return }
+        benchmarking = true
         status = "Fetching benchmark clips"
         Task {
             do {
                 let clips = try await LipStore.bench(server: url)
-                benchmarking = true
                 status = seconds > 0 ? "Sustained run, \(Int(seconds)) s" : "Running \(clips.count) clips"
                 UIDevice.current.isBatteryMonitoringEnabled = true
                 let thermal = LipDevice.thermal, battery = UIDevice.current.batteryLevel
@@ -219,6 +220,7 @@ final class LipLabModel {
                                  "errors": wer.errors, "words": wer.words])
                     status = "Mac path \(rows.count)/\(clips.count)"
                 }
+                guard !latencies.isEmpty else { status = "No benchmark clips"; return }
                 latencies.sort()
                 status = String(format: "Mac path: %d clips, WER %.1f%%, release→text median %.0f ms p95 %.0f ms", rows.count,
                                 100 * Double(errors) / Double(max(words, 1)), latencies[latencies.count / 2],

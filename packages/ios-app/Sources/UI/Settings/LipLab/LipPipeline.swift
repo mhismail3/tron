@@ -109,24 +109,16 @@ enum LipGeometry {
 
 final class LipCropStream {
     private var anchors: [[SIMD2<Double>]] = []
-    private var frames: [Int: LipGray] = [:]
+    private var pending: [LipGray] = []
     private var count = 0
     private var lastValid = -1
     private var lastAnchors: [SIMD2<Double>]?
     private var emitted = 0
-    private var oldest = 0
-
-    var hasFace: Bool { lastAnchors != nil }
-    var frameCount: Int { count }
 
     func push(_ frame: LipGray, anchors found: [SIMD2<Double>]?) -> [[UInt8]] {
         let index = count
         count += 1
-        frames[index] = frame
-        while oldest < index - 25 {
-            frames.removeValue(forKey: oldest)
-            oldest += 1
-        }
+        pending.append(frame)
         if let found {
             if let previous = lastAnchors {
                 let gap = index - lastValid
@@ -139,6 +131,12 @@ final class LipCropStream {
             anchors.append(found)
             lastValid = index
             lastAnchors = found
+        } else if let held = lastAnchors, index - lastValid > LipGeometry.window {
+            anchors.append(contentsOf: Array(repeating: held, count: index - lastValid))
+            lastValid = index
+        } else if lastAnchors == nil, pending.count > LipGeometry.window {
+            pending.removeFirst()
+            emitted += 1
         }
         var out: [[UInt8]] = []
         while emitted + LipGeometry.window <= lastValid {
@@ -150,7 +148,7 @@ final class LipCropStream {
 
     func finish() -> [[UInt8]] {
         guard let last = lastAnchors else {
-            frames.removeAll()
+            pending.removeAll()
             return []
         }
         while anchors.count < count { anchors.append(last) }
@@ -174,8 +172,7 @@ final class LipCropStream {
         let transform = LipSimilarity.fit(smoothed, LipGeometry.reference)
         let mouth = transform.apply(smoothed[3])
         let cx = LipGeometry.center(mouth.x), cy = LipGeometry.center(mouth.y)
-        guard let frame = frames.removeValue(forKey: i) else { return [UInt8](repeating: 0, count: 9216) }
-        return LipGeometry.crop(frame, transform, cx: cx, cy: cy)
+        return LipGeometry.crop(pending.removeFirst(), transform, cx: cx, cy: cy)
     }
 }
 
@@ -287,7 +284,7 @@ final class LipRecognizer: @unchecked Sendable {
     }
 
     static func tokens(units: String) -> [String] {
-        ["<blank>"] + units.split(whereSeparator: \.isNewline).map { String($0.split(separator: " ")[0]) } + ["<eos>"]
+        ["<blank>"] + units.split(whereSeparator: \.isNewline).compactMap { $0.split(separator: " ").first.map(String.init) } + ["<eos>"]
     }
 
     var frameCount: Int { frames.count }
