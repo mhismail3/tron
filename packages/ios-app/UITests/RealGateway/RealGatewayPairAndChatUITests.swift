@@ -467,7 +467,7 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         completeFirstRunSetup(app, inWorkspace: fixture.workspace)
         XCTAssertTrue(waitForHittable(app.buttons["dashboard.menu"], timeout: 90), app.debugDescription)
         createSession(app, inWorkspace: fixture.workspace)
-        let gear = app.navigationBars.buttons["Settings"]
+        let gear = app.otherElements["chat.top-bar"].buttons["Settings"]
         XCTAssertTrue(gear.waitForExistence(timeout: 30), app.debugDescription)
         gear.tap()
         let link = app.buttons["settings-link-Connections"]
@@ -616,7 +616,7 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         composer.typeText(draft)
         XCTAssertEqual(composer.value as? String, draft)
 
-        let gear = app.navigationBars.buttons["Settings"]
+        let gear = app.otherElements["chat.top-bar"].buttons["Settings"]
         XCTAssertTrue(gear.waitForExistence(timeout: 30), app.debugDescription)
         gear.tap()
         XCTAssertTrue(app.buttons["settings-done"].waitForExistence(timeout: 30), app.debugDescription)
@@ -926,8 +926,8 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
     @MainActor
     private func assertRecoveryInChrome(_ app: XCUIApplication, status: XCUIElement,
                                         file: StaticString = #filePath, line: UInt = #line) {
-        let bar = app.navigationBars.firstMatch
-        XCTAssertTrue(bar.exists, "the chat route has no navigation bar", file: file, line: line)
+        let bar = app.otherElements["chat.top-bar"]
+        XCTAssertTrue(bar.exists, "the chat route has no top bar", file: file, line: line)
         XCTAssertEqual(status.elementType, .button, "persistent recovery offers no Retry",
                        file: file, line: line)
         XCTAssertTrue(status.isHittable, "persistent recovery Retry is not reachable", file: file, line: line)

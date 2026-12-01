@@ -34,7 +34,6 @@ struct ChatView: View {
     @State private var sessionPresentation: ChatSessionPresentation
     @State private var composerScope: ComposerDraftScope?
     @State private var initialModelSettled = true
-    @State private var toolbarContainerWidth = ChatToolbarTitleLayout.defaultContainerWidth
     @State private var scrollCoordinator: ChatScrollCoordinator
     @State private var transcriptPresentation: ChatTranscriptPresentationStore
     @State private var transcriptScrollPosition = ScrollPosition(idType: String.self)
@@ -167,6 +166,7 @@ struct ChatView: View {
                 if previous == .ready, current != .ready { hostedReadyExits += 1 }
             }
             #endif
+            .safeAreaInset(edge: .top, spacing: 0) { topBar }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 composer
                     #if HOSTED_TEST
@@ -183,11 +183,6 @@ struct ChatView: View {
 
     private var contentChrome: some View {
         contentLayers
-        .onGeometryChange(for: CGFloat.self) { geometry in
-            geometry.size.width
-        } action: { width in
-            toolbarContainerWidth = width
-        }
         .background { TronBackdrop().ignoresSafeArea(.all) }
         .environment(\.canonicalResourceSessionID, sessionID)
         .environment(\.chatAnnotationPresenter, annotationPresenter)
@@ -207,15 +202,9 @@ struct ChatView: View {
         .onChange(of: reduceMotion, initial: true) { _, reduce in
             annotationPresenter.reduceMotion = reduce
         }
-        .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
-        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
         .background(InteractivePopGestureEnabler())
         .tint(Color.tronPrimary)
-        .toolbar {
-            toolbar(titleWidth: ChatToolbarTitleLayout.width(containerWidth: toolbarContainerWidth))
-        }
     }
 
     private var chatRoutes: ChatRoutes {
@@ -2654,19 +2643,8 @@ struct ChatView: View {
             ?? "Session"
     }
 
-    @ToolbarContentBuilder private func toolbar(titleWidth: CGFloat) -> some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.left")
-                    .font(TronTypography.sans(size: TronTypography.sizeTitle, weight: .semibold))
-                    .foregroundStyle(Color.tronPrimary)
-            }
-            #if HOSTED_TEST
-            .background { ChatHostedStableRowProbe(id: "chat.back") }
-            #endif
-            .accessibilityLabel("Back")
-        }
-        ToolbarItem(placement: .principal) {
+    private var topBar: some View {
+        ChatTopBar(onBack: { dismiss() }, onSettings: { sessionPresentation.showSettings = true }) {
             ZStack {
                 if let status = retainedRecoveryStatus {
                     ChatRecoveryStatusLine(status: status) { Task { await retryRecovery() } }
@@ -2677,22 +2655,12 @@ struct ChatView: View {
                         .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                        .frame(width: titleWidth)
-                        .clipped()
                         .accessibilityLabel(chatTitle)
+                        .accessibilityAddTraits(.isHeader)
                         .transition(.opacity)
                 }
             }
-            .frame(width: titleWidth, height: ChatToolbarTitleLayout.height)
             .animation(ChatMotion.queuedPromptReplace(reduceMotion: reduceMotion), value: retainedRecoveryStatus)
-        }
-        ToolbarItem(placement: .primaryAction) {
-            Button { sessionPresentation.showSettings = true } label: {
-                Image(systemName: "gearshape")
-                    .font(TronTypography.sans(size: TronTypography.sizeTitle, weight: .medium))
-                    .foregroundStyle(Color.tronPrimary)
-            }
-            .accessibilityLabel("Settings")
         }
     }
 

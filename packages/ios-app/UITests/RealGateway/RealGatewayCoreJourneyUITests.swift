@@ -19,7 +19,7 @@ extension RealGatewayPairAndChatUITests {
             .descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", completion))
         XCTAssertTrue(reply.firstMatch.waitForExistence(timeout: 180), app.debugDescription)
         let sentPredicate = NSPredicate(format: "label == %@", prompt)
-        func sentCount() -> Int { app.staticTexts.matching(sentPredicate).count - app.navigationBars.staticTexts.matching(sentPredicate).count }
+        func sentCount() -> Int { app.staticTexts.matching(sentPredicate).count - app.otherElements["chat.top-bar"].staticTexts.matching(sentPredicate).count }
         XCTAssertEqual(reply.count, 1, "the completed reply must be rendered once: \(app.debugDescription)")
         XCTAssertEqual(sentCount(), 1, "the prompt must be rendered once: \(app.debugDescription)")
         keepScreenshot(app, name: "2230-reply-exactly-once")
@@ -119,7 +119,7 @@ extension RealGatewayPairAndChatUITests {
         XCTAssertTrue(waitForHittable(app.buttons["dashboard.menu"], timeout: 90), app.debugDescription)
         createSession(app, inWorkspace: fixture.workspace)
         sendJourneyPrompt(app, "GATEWAY-RESTART-JOURNEY \(goFile.path)")
-        let gear = app.navigationBars.buttons["Settings"]
+        let gear = app.otherElements["chat.top-bar"].buttons["Settings"]
         XCTAssertTrue(gear.waitForExistence(timeout: 30), app.debugDescription)
         gear.tap()
         let link = app.buttons["settings-link-Connections"]

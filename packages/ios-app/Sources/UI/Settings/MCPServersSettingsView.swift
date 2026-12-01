@@ -219,7 +219,7 @@ struct MCPServersSettingsView: View {
             accent: statusColor(server),
             subtitleColor: statusColor(server)
         ) {
-            if server.scope == "global" || MCPServerPresentationPolicy.isNeedsAuth(server.state) {
+            if MCPServerPresentationPolicy.isNeedsAuth(server.state) || server.value != nil {
                 TronInlineMenu("Manage", accent: accent) {
                     if MCPServerPresentationPolicy.isNeedsAuth(server.state) {
                         Button("Sign In", systemImage: "person.badge.key") { Task { await startAuth(server.name, destination: destination) } }
@@ -240,9 +240,6 @@ struct MCPServersSettingsView: View {
                         if value.objectValue?["url"] != nil {
                             Button("Set Bearer Token", systemImage: "key") { tokenServer = server.name }
                         }
-                    }
-                    if server.value == nil, server.scope == "global" {
-                        Text("Its mcp.json entry holds fields Tron cannot change, such as oauth. Edit it in mcp.json on your Mac.")
                     }
                     if server.value != nil {
                         Divider()
