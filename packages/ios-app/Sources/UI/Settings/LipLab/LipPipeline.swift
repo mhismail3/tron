@@ -221,22 +221,6 @@ enum LipCTC {
             .replacingOccurrences(of: "<eos>", with: "").split(separator: " ").joined(separator: " ")
     }
 
-    static func greedy(_ lp: LipLogProbs) -> [Int] {
-        var out: [Int] = [], previous = -1
-        lp.values.withUnsafeBufferPointer { v in
-            for t in 0..<lp.frames {
-                var best = 0, score = -Float.infinity
-                for c in 0..<lp.vocab where v[t * lp.vocab + c] > score {
-                    score = v[t * lp.vocab + c]
-                    best = c
-                }
-                if best != previous && best != 0 { out.append(best) }
-                previous = best
-            }
-        }
-        return out
-    }
-
     static func beam(_ lp: LipLogProbs, width: Int = 8, prune: Float = -8) -> [Int] {
         let negative = -1e30
         func add(_ a: Double, _ b: Double) -> Double {

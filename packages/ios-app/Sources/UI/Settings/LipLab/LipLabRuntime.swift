@@ -13,7 +13,6 @@ struct LipLive: @unchecked Sendable {
     var face: Bool
     var frames: Int
     var crop: CGImage?
-    var partial: String
     var visionMillis: Double
 }
 
@@ -125,13 +124,13 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var pending: [[UInt8]] = []
     private var recording = false
     private var streaming = false
+    private var transcribing = false
     private var lastFace: VNFaceObservation?
     private var sinceDetect = 0
     private var lastTime: Double?
     private var lastBox = CGRect.zero
     private var lastEmit = 0.0
     private var visionMillis = 0.0
-    private var partial = ""
     private var onLive: (@Sendable (LipLive) -> Void)?
     private var sample: [[UInt8]]?
     private var sampleTimer: DispatchSourceTimer?
@@ -172,7 +171,7 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     }
 
     private func publish(face: Bool, image: CGImage?) {
-        onLive?(LipLive(face: face, frames: crops.count, crop: image, partial: partial, visionMillis: visionMillis))
+        onLive?(LipLive(face: face, frames: crops.count, crop: image, visionMillis: visionMillis))
     }
 
     private func tickSample() {
@@ -226,10 +225,10 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     func begin(transcribe: Bool) {
         queue.async { [self] in
             streaming = transcribe && path == .mac
+            transcribing = transcribe
             stream = LipCropStream()
             crops.removeAll()
             pending.removeAll()
-            partial = ""
             lastTime = nil
             let recognizer = recognizer
             inference.async { recognizer?.reset() }
@@ -298,14 +297,8 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         crops.append(crop)
         switch path {
         case .device:
-            guard let recognizer else { return }
-            let refresh = crops.count % 25 == 0
-            inference.async { [self] in
-                try? recognizer.append(crop)
-                guard refresh, let lp = try? recognizer.logProbs(frames: recognizer.readyFrames) else { return }
-                let text = LipCTC.text(LipCTC.greedy(lp), tokens: recognizer.tokens)
-                queue.async { self.partial = text }
-            }
+            guard transcribing, let recognizer else { return }
+            inference.async { try? recognizer.append(crop) }
         case .mac:
             guard streaming else { return }
             pending.append(crop)
@@ -499,9 +492,8 @@ enum LipStore {
 
     struct ClipReply: Decodable { var total: Int }
 
-    static func upload(server: URL, store: LipClipStore, progress: @escaping @MainActor (Int, Int) -> Void) async throws -> Int? {
+    static func upload(server: URL, store: LipClipStore, progress: @escaping @MainActor (Int, Int) -> Void) async throws -> Int {
         let pending = store.unsent()
-        var total: Int?
         for (index, clip) in pending.enumerated() {
             await progress(index, pending.count)
             var request = URLRequest(url: server.appendingPathComponent("clips"))
@@ -513,11 +505,11 @@ enum LipStore {
             let (data, response) = try await URLSession.shared.upload(for: request, from: try store.crops(of: clip))
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard code == 200 else { throw LipLabError.link("the Mac refused clip \(index + 1) of \(pending.count) (HTTP \(code))") }
-            total = try JSONDecoder().decode(ClipReply.self, from: data).total
+            _ = try JSONDecoder().decode(ClipReply.self, from: data)
             try store.markSent(clip.name)
         }
         await progress(pending.count, pending.count)
-        return total
+        return pending.count
     }
 
     struct Health: Decodable { var clips: Int; var demoClips: Int }

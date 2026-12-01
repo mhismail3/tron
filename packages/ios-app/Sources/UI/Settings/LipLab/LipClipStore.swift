@@ -40,13 +40,19 @@ struct LipClipStore: Sendable {
     func save(_ crops: [[UInt8]], text: String, replay: Bool) throws -> LipClip {
         let fm = FileManager.default
         try fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        for old in clips() where old.text == text {
+        let earlier = clips().filter { $0.text == text }
+        let name = String(format: "%013lld-%@", Int64(Date().timeIntervalSince1970 * 1000), String(UUID().uuidString.prefix(8)))
+        do {
+            try Data(crops.joined()).write(to: file(name, "u8"))
+            if replay { try Data().write(to: file(name, "replay")) }
+            try Data(text.utf8).write(to: file(name, "txt"))
+        } catch {
+            for ext in ["txt", "u8", "replay"] { try? fm.removeItem(at: file(name, ext)) }
+            throw error
+        }
+        for old in earlier {
             for ext in ["txt", "u8", "sent", "replay"] { try? fm.removeItem(at: file(old.name, ext)) }
         }
-        let name = String(format: "%013lld-%@", Int64(Date().timeIntervalSince1970 * 1000), String(UUID().uuidString.prefix(8)))
-        try Data(crops.joined()).write(to: file(name, "u8"))
-        if replay { try Data().write(to: file(name, "replay")) }
-        try Data(text.utf8).write(to: file(name, "txt"))
         return LipClip(name: name, text: text, frames: crops.count, sent: false, replay: replay)
     }
 

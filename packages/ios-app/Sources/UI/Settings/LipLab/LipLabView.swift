@@ -43,7 +43,7 @@ final class LipLabModel {
     var loading = false
     var downloadProgress: Double?
     var notice: LipNotice?
-    var live = LipLive(face: false, frames: 0, crop: nil, partial: "", visionMillis: 0)
+    var live = LipLive(face: false, frames: 0, crop: nil, visionMillis: 0)
     var cameraNote: String?
     var usingSample = false
     var recordStart: Date?
@@ -113,6 +113,7 @@ final class LipLabModel {
             do {
                 engine.useSample(try await LipStore.sample(server: url))
                 usingSample = true
+                checkMac()
                 cameraNote = "No front camera here: recording replays a sample clip from the Mac."
             } catch {
                 cameraNote = "No front camera. " + LipStore.explain(error, server: server)
@@ -185,7 +186,7 @@ final class LipLabModel {
     }
 
     func keep() {
-        guard let take, take.count >= Self.minimumFrames else { return }
+        guard sending == nil, let take, take.count >= Self.minimumFrames else { return }
         do {
             try store.save(take, text: Self.sentences[sentence], replay: usingSample)
             self.take = nil
@@ -196,6 +197,7 @@ final class LipLabModel {
             let order = Array(sentence + 1..<Self.sentences.count) + Array(0..<sentence)
             sentence = order.first { states[$0] == .todo } ?? sentence
         } catch {
+            refresh()
             notice = LipNotice(text: "Could not save the clip: \(error.localizedDescription)", isError: true)
         }
     }
@@ -219,8 +221,7 @@ final class LipLabModel {
         sending = (0, unsent)
         Task {
             do {
-                let before = unsent
-                _ = try await LipStore.upload(server: url, store: store) { done, total in self.sending = (done, total) }
+                let before = try await LipStore.upload(server: url, store: store) { done, total in self.sending = (done, total) }
                 refresh()
                 let health = try? await LipStore.health(server: url)
                 macReachable = true
@@ -620,10 +621,11 @@ struct LipLabView: View {
             HStack(spacing: 10) {
                 Button { model.retake() } label: { Label("Retake", systemImage: "arrow.counterclockwise") }
                     .buttonStyle(TronActionButtonStyle(role: .standard))
+                    .disabled(model.sending != nil)
                     .accessibilityIdentifier("liplab-retake")
                 Button { model.keep() } label: { Label("Keep", systemImage: "checkmark") }
                     .buttonStyle(TronActionButtonStyle(role: .primary))
-                    .disabled(!enough)
+                    .disabled(!enough || model.sending != nil)
                     .accessibilityIdentifier("liplab-keep")
             }
         }
