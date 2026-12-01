@@ -96,16 +96,12 @@ extension HomeToolDetailPresentation {
             let attention = outcome == "needs-input" || checkin?["blocker"]?.stringValue != nil
             let label = attention ? "Needs attention" : state == "starting" ? "Starting" : state == "running" ? "Running" : outcome == "final" ? "Finished" : outcome == "interrupted" ? "Stopped" : "Needs attention"
             let tone: Tone = label == "Needs attention" ? .failure : state == "starting" ? .pending : label == "Stopped" ? .neutral : .success
-            var lines: [String] = []
-            if let checkin {
-                let text = ["step", "done", "next", "blocker"].compactMap { checkin[$0]?.stringValue }.filter { !$0.isEmpty }.joined(separator: " · ")
-                if !text.isEmpty { lines.append(text) }
-            }
-            if let at = checkin?["at"]?.stringValue ?? task["updatedAt"]?.stringValue {
-                lines.append(relativeTaskTime(at))
-            }
+            let text = checkin.map { fields in
+                ["step", "done", "next", "blocker"].compactMap { fields[$0]?.stringValue }.filter { !$0.isEmpty }.joined(separator: " · ")
+            }.flatMap { $0.isEmpty ? nil : $0 }
+            let time = (checkin?["at"]?.stringValue ?? task["updatedAt"]?.stringValue).map(relativeTaskTime)
             rows.append(TaskRow(id: id, title: task["title"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 } ?? id,
-                                subtitle: lines.isEmpty ? nil : lines.joined(separator: "\n"), state: label, tone: tone))
+                                checkin: text, time: time, state: label, tone: tone))
         }
         guard Set(rows.map(\.id)).count == rows.count else { return nil }
         let summary = "\(active.formatted()) running · \(finished.formatted()) finished"
