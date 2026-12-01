@@ -10,47 +10,6 @@ struct AppearanceSettingsView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: true) {
             TronSettingsSections(alignment: .leading, spacing: 20, lazy: true, hidesLoneHeading: true) {
-                TronSettingsGroup("Dashboard", accent: .tronPrimary) {
-                    TronChoiceRow(icon: "rectangle.3.group", title: "Dashboard View",
-                                  choices: DashboardSessionSortMode.allCases.map { TronChoice(id: $0, label: $0.rawValue, detail: $0.detail) },
-                                  selected: behavior.dashboardFilter.sortMode) { behavior.dashboardFilter.setSortMode($0) }
-                    TronSettingsDivider()
-                    TronSelectionSheetRow(icon: "server.rack", title: "Visible Servers",
-                        value: behavior.dashboardFilter.isAllSelected ? "All servers" : "\(behavior.dashboardFilter.selectedProfileIDs.count) server\(behavior.dashboardFilter.selectedProfileIDs.count == 1 ? "" : "s")") {
-                        VisibleServersSettingsView(settings: behavior)
-                    }
-                    TronSettingsDivider()
-                    TronNumberSettingRow(
-                        icon: "bubble.left.and.bubble.right",
-                        title: "Chats per project",
-                        detail: "Shown by default",
-                        value: $behavior.dashboardChatsPerProject
-                    )
-                }
-                .tronSettingsVisualTheme(inheriting: .tronPrimary)
-                .tronSettingsCaption("Choose 1–100 chats (default 10). Show more reveals another batch of this size. Applies to every project on this iPhone.")
-
-                TronSettingsGroup("Subagent Activity", accent: .tronPrimary) {
-                    TronValueRow(
-                        icon: "circle.dotted",
-                        title: "Show finished subagents",
-                        detail: "Keep the subagent button visible after work finishes",
-                        accent: .tronPrimary
-                    ) {
-                        TronInlineMenu(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes), accent: .tronPrimary) {
-                            ForEach(Array(AppLocalBehaviorSettings.subagentRecentFinishedRetentionRange), id: \.self) { minutes in
-                                Button(retentionLabel(minutes)) {
-                                    behavior.subagentRecentFinishedRetentionMinutes = minutes
-                                }
-                            }
-                        }
-                        .accessibilityLabel("Show finished subagents")
-                        .accessibilityValue(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes))
-                    }
-                }
-                .tronSettingsVisualTheme(inheriting: .tronPrimary)
-                .tronSettingsCaption("Only active hides the button as soon as all subagents finish. This applies to every session on this iPhone. Finished subagents are always available in Manage Session’s Subagent History.")
-
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Color Mode")
                         .tronSectionHeading()
@@ -97,12 +56,11 @@ struct AppearanceSettingsView: View {
                         if fonts.selectedFamily.isVariable {
                             TronSettingsDivider(accent: .tronPurple)
                             axisSlider(
-                                "Text weight",
+                                "Weight",
                                 icon: "textformat.size",
                                 value: axisBinding(fonts.selectedFamily, .weight),
                                 range: fonts.selectedFamily.weightRange,
-                                minimum: "Light",
-                                maximum: "Heavy"
+                                accent: .tronPurple
                             )
                         }
                         ForEach(fonts.selectedFamily.customAxes.filter { !$0.isAutomatic && $0 != .weight }) { axis in
@@ -112,8 +70,7 @@ struct AppearanceSettingsView: View {
                                 icon: "slider.horizontal.3",
                                 value: axisBinding(fonts.selectedFamily, axis),
                                 range: axis.range(for: fonts.selectedFamily),
-                                minimum: axis.minLabel,
-                                maximum: axis.maxLabel
+                                accent: .tronPurple
                             )
                         }
                         TronSettingsDivider(accent: .tronPurple)
@@ -139,12 +96,11 @@ struct AppearanceSettingsView: View {
                         if fonts.selectedMonoFamily.isVariable {
                             TronSettingsDivider(accent: .tronCyan)
                             axisSlider(
-                                "Code weight",
+                                "Weight",
                                 icon: "textformat.size",
                                 value: axisBinding(fonts.selectedMonoFamily, .weight),
                                 range: fonts.selectedMonoFamily.weightRange,
-                                minimum: "Light",
-                                maximum: "Heavy"
+                                accent: .tronCyan
                             )
                         }
                         ForEach(fonts.selectedMonoFamily.customAxes.filter { !$0.isAutomatic && $0 != .weight }) { axis in
@@ -154,8 +110,7 @@ struct AppearanceSettingsView: View {
                                 icon: "slider.horizontal.3",
                                 value: axisBinding(fonts.selectedMonoFamily, axis),
                                 range: axis.range(for: fonts.selectedMonoFamily),
-                                minimum: axis.minLabel,
-                                maximum: axis.maxLabel
+                                accent: .tronCyan
                             )
                         }
                         TronSettingsDivider(accent: .tronCyan)
@@ -168,6 +123,47 @@ struct AppearanceSettingsView: View {
                 }
 
                 .tronSettingsCaption("Text and code font choices match the established Tron experience. Terminal themes on the Mac remain independent.")
+
+                TronSettingsGroup("Dashboard", accent: .tronPrimary) {
+                    TronChoiceRow(icon: "rectangle.3.group", title: "Dashboard View",
+                                  choices: DashboardSessionSortMode.allCases.map { TronChoice(id: $0, label: $0.rawValue, detail: $0.detail) },
+                                  selected: behavior.dashboardFilter.sortMode) { behavior.dashboardFilter.setSortMode($0) }
+                    TronSettingsDivider()
+                    TronSelectionSheetRow(icon: "server.rack", title: "Visible Servers",
+                        value: behavior.dashboardFilter.isAllSelected ? "All servers" : "\(behavior.dashboardFilter.selectedProfileIDs.count) server\(behavior.dashboardFilter.selectedProfileIDs.count == 1 ? "" : "s")") {
+                        VisibleServersSettingsView(settings: behavior)
+                    }
+                    TronSettingsDivider()
+                    TronNumberSettingRow(
+                        icon: "bubble.left.and.bubble.right",
+                        title: "Chats per project",
+                        detail: "Shown by default",
+                        value: $behavior.dashboardChatsPerProject
+                    )
+                }
+                .tronSettingsVisualTheme(inheriting: .tronPrimary)
+                .tronSettingsCaption("Choose 1–100 chats (default 10). Show more reveals another batch of this size. Applies to every project on this iPhone.")
+
+                TronSettingsGroup("Subagent Activity", accent: .tronPrimary) {
+                    TronValueRow(
+                        icon: "circle.dotted",
+                        title: "Show finished subagents",
+                        detail: "Keep the subagent button visible after work finishes",
+                        accent: .tronPrimary
+                    ) {
+                        TronInlineMenu(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes), accent: .tronPrimary) {
+                            ForEach(Array(AppLocalBehaviorSettings.subagentRecentFinishedRetentionRange), id: \.self) { minutes in
+                                Button(retentionLabel(minutes)) {
+                                    behavior.subagentRecentFinishedRetentionMinutes = minutes
+                                }
+                            }
+                        }
+                        .accessibilityLabel("Show finished subagents")
+                        .accessibilityValue(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes))
+                    }
+                }
+                .tronSettingsVisualTheme(inheriting: .tronPrimary)
+                .tronSettingsCaption("Only active hides the button as soon as all subagents finish. This applies to every session on this iPhone. Finished subagents are always available in Manage Session’s Subagent History.")
             }
             .padding(.horizontal, 20)
             .padding(.top, 18)
@@ -189,24 +185,12 @@ struct AppearanceSettingsView: View {
         icon: String,
         value: Binding<Double>,
         range: ClosedRange<Double>,
-        minimum: String,
-        maximum: String
+        accent: Color
     ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: icon)
-                .font(TronTypography.bodySM)
-                .foregroundStyle(Color.tronTextPrimary)
-            Slider(value: value, in: range) {
-                Text(title).font(TronTypography.bodySM)
-            } minimumValueLabel: {
-                Text(minimum).font(TronTypography.settingsRowSubtext)
-            } maximumValueLabel: {
-                Text(maximum).font(TronTypography.settingsRowSubtext)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        TronSettingsRow(icon: icon, title: title, accent: accent) {
+            Slider(value: value, in: range) { Text(title) }
+                .frame(minWidth: 140, maxWidth: .infinity)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func axisBinding(_ family: FontFamily, _ axis: FontAxis) -> Binding<Double> {

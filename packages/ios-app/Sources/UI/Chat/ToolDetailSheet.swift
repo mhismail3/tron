@@ -479,7 +479,7 @@ struct ChatDetailSheet<Content: View>: View {
                 VStack(alignment: .leading, spacing: 12) { content }
                     .padding(.horizontal, 16)
                     .padding(.top, 2)
-                    .padding(.bottom, 18)
+                    .padding(.bottom, 16)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .defaultScrollAnchor(.top, for: .initialOffset)

@@ -118,8 +118,6 @@ enum FontAxis: String, CaseIterable, Codable, Identifiable, Sendable {
         switch self { case .weight: 400; case .casual: 0.5; case .opticalSize: 14 }
     }
     var isAutomatic: Bool { self == .opticalSize }
-    var minLabel: String { switch self { case .weight: "Light"; case .casual: "Linear"; case .opticalSize: "Small" } }
-    var maxLabel: String { switch self { case .weight: "Heavy"; case .casual: "Casual"; case .opticalSize: "Large" } }
 }
 
 @MainActor

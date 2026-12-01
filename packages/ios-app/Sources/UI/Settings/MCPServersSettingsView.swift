@@ -219,7 +219,7 @@ struct MCPServersSettingsView: View {
             accent: statusColor(server),
             subtitleColor: statusColor(server)
         ) {
-            if MCPServerPresentationPolicy.isNeedsAuth(server.state) || server.value != nil {
+            if server.scope == "global" || MCPServerPresentationPolicy.isNeedsAuth(server.state) {
                 TronInlineMenu("Manage", accent: accent) {
                     if MCPServerPresentationPolicy.isNeedsAuth(server.state) {
                         Button("Sign In", systemImage: "person.badge.key") { Task { await startAuth(server.name, destination: destination) } }
@@ -240,6 +240,9 @@ struct MCPServersSettingsView: View {
                         if value.objectValue?["url"] != nil {
                             Button("Set Bearer Token", systemImage: "key") { tokenServer = server.name }
                         }
+                    }
+                    if server.value == nil, server.scope == "global" {
+                        Text("Its mcp.json entry holds fields Tron cannot change, such as oauth. Edit it in mcp.json on your Mac.")
                     }
                     if server.value != nil {
                         Divider()
@@ -431,32 +434,43 @@ struct MCPAddServerForm: View {
                     TronSettingsGroup("Server name", accent: accent) {
                         TextField("For example, calendar", text: $serverName).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
                     }
-                    TronSettingsGroup("Transport", accent: accent) {
-                        TronSegmentedControl(options: [("HTTP", "http"), ("stdio", "stdio")], selection: $transport, accent: accent).padding(12)
-                    }
-                    TronSettingsGroup(transport == "http" ? "Server address" : "Local command", accent: accent) {
-                        if transport == "http" {
-                            TextField("https://server.example", text: $url).textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled().tronTextEntryDone().padding(12)
-                            Text("Enter the address provided by your server host.").font(TronTypography.secondaryDescription).foregroundStyle(Color.tronTextSecondary).padding(.horizontal, 12).padding(.bottom, 10)
-                        } else {
-                            TextField("Command that starts the server", text: $command).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
-                            TextField("Arguments, separated by spaces (optional)", text: $args).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
-                        }
-                    }
+                    TronSegmentedControl(options: [("HTTP", "http"), ("stdio", "stdio")], selection: $transport, accent: accent)
+                        .accessibilityLabel("Transport")
                     if transport == "http" {
+                        TronSettingsGroup("Server address", accent: accent) {
+                            TextField("https://server.example", text: $url).textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled().tronTextEntryDone().padding(12)
+                        }
+                        .tronSettingsCaption("Enter the address provided by your server host.")
                         TronSettingsGroup("Bearer token (optional)", accent: accent) {
                             SecureField("Paste token", text: $bearerToken).textContentType(.password).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
-                            Text("Stored securely in your Mac’s Keychain.").font(TronTypography.secondaryDescription).foregroundStyle(Color.tronTextSecondary).padding(.horizontal, 12).padding(.bottom, 10)
+                        }
+                        .tronSettingsCaption("Stored securely in your Mac’s Keychain.")
+                    } else {
+                        TronSettingsGroup("Local command", accent: accent) {
+                            TextField("Command that starts the server", text: $command).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
+                            TronSettingsDivider(accent: accent)
+                            TextField("Arguments, separated by spaces (optional)", text: $args).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
                         }
                     }
                     if let message = error ?? validationError {
                         Text(message).font(TronTypography.secondaryDescription).foregroundStyle(Color.tronError).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4).accessibilityIdentifier("mcp-add-validation-error")
                     }
-                    Button("Add Server", action: onAdd).buttonStyle(TronActionButtonStyle(role: .primary)).disabled(working || !hasServerName || validationError != nil)
                 }.padding(18)
             }
             .tronScrollEdgeChrome()
             .tronNavigationTitle("Add MCP Server")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(action: onAdd) {
+                        if working { TronPulseLoadingIndicator(accent: accent, size: 18) }
+                        else { Image(systemName: "checkmark").font(TronTypography.buttonSM) }
+                    }
+                    .tronToolbarAction(accent: accent)
+                    .disabled(working || !hasServerName || validationError != nil)
+                    .accessibilityLabel("Add")
+                    .accessibilityIdentifier("mcp-add-confirm")
+                }
+            }
             .tronPresentation()
         }
         .tronSettingsVisualTheme(accent: accent)
