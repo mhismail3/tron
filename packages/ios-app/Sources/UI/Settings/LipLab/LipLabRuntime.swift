@@ -512,6 +512,12 @@ enum LipStore {
         return pending.count
     }
 
+    struct SentenceList: Decodable { var record: [String] }
+
+    static func sentences(server: URL) async throws -> [String] {
+        try JSONDecoder().decode(SentenceList.self, from: try await fetch(server.appendingPathComponent("sentences"))).record
+    }
+
     struct Health: Decodable { var clips: Int; var demoClips: Int }
 
     static func health(server: URL) async throws -> Health {

@@ -14,7 +14,7 @@ struct LipNotice: Equatable {
 @MainActor
 @Observable
 final class LipLabModel {
-    static let sentences = [
+    static let builtIn = [
         "The birch canoe slid on the smooth planks", "Glue the sheet to the dark blue background",
         "It's easy to tell the depth of a well", "These days a chicken leg is a rare dish",
         "Rice is often served in round bowls", "The juice of lemons makes fine punch",
@@ -51,6 +51,7 @@ final class LipLabModel {
     var takeImages: [CGImage] = []
     var replayStart: Date?
     var sentence = 0
+    var sentences = LipLabModel.builtIn
     var states: [LipSentenceState] = []
     var unsent = 0
     var sending: (done: Int, total: Int)?
@@ -81,6 +82,7 @@ final class LipLabModel {
         if server.isEmpty, let defaultHost { server = "http://\(defaultHost):9871" }
         refresh()
         sentence = states.firstIndex(of: .todo) ?? 0
+        loadSentences()
         let onLive: @Sendable (LipLive) -> Void = { [weak self] live in Task { @MainActor in self?.live = live } }
         if AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) == nil {
             engine.start(onLive: onLive) { _ in }
@@ -99,6 +101,16 @@ final class LipLabModel {
         if loaded == nil, !loading, let first = installed.first(where: { $0 == variant }) ?? installed.first { load(first) }
         applyPath()
         checkMac()
+    }
+
+    func loadSentences() {
+        guard let url = serverURL else { return }
+        Task {
+            guard let list = try? await LipStore.sentences(server: url), !list.isEmpty, list != sentences, !recording, take == nil else { return }
+            sentences = list
+            refresh()
+            sentence = states.firstIndex(of: .todo) ?? 0
+        }
     }
 
     func disappear() {
@@ -122,7 +134,7 @@ final class LipLabModel {
     }
 
     func refresh() {
-        states = store.states(for: Self.sentences)
+        states = store.states(for: sentences)
         unsent = store.unsent().count
     }
 
@@ -188,13 +200,13 @@ final class LipLabModel {
     func keep() {
         guard sending == nil, let take, take.count >= Self.minimumFrames else { return }
         do {
-            try store.save(take, text: Self.sentences[sentence], replay: usingSample)
+            try store.save(take, text: sentences[sentence], replay: usingSample)
             self.take = nil
             takeImages = []
             replayStart = nil
             refresh()
-            notice = LipNotice(text: "Saved \(savedCount) of \(Self.sentences.count) on this iPhone.", isError: false)
-            let order = Array(sentence + 1..<Self.sentences.count) + Array(0..<sentence)
+            notice = LipNotice(text: "Saved \(savedCount) of \(sentences.count) on this iPhone.", isError: false)
+            let order = Array(sentence + 1..<sentences.count) + Array(0..<sentence)
             sentence = order.first { states[$0] == .todo } ?? sentence
         } catch {
             refresh()
@@ -399,8 +411,8 @@ struct LipLabView: View {
         TronGlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 step(1, "Get the model", model.loaded != nil, detail: model.modelStatus)
-                step(2, "Record the 24 sentences", model.savedCount == LipLabModel.sentences.count,
-                     detail: "\(model.savedCount) of \(LipLabModel.sentences.count) saved on this iPhone")
+                step(2, "Record the \(model.sentences.count) sentences", model.savedCount == model.sentences.count,
+                     detail: "\(model.savedCount) of \(model.sentences.count) saved on this iPhone")
                 step(3, "Send them to the Mac", model.savedCount > 0 && model.unsent == 0 && model.sentCount == model.savedCount,
                      detail: model.unsent > 0 ? "\(model.unsent) waiting to send" : "\(model.sentCount) sent")
             }
@@ -439,18 +451,18 @@ struct LipLabView: View {
         TronGlassCard {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    label("Sentence \(model.sentence + 1) of \(LipLabModel.sentences.count)")
+                    label("Sentence \(model.sentence + 1) of \(model.sentences.count)")
                     Spacer()
                     stateTag(model.states.indices.contains(model.sentence) ? model.states[model.sentence] : .todo)
                 }
-                Text(LipLabModel.sentences[model.sentence])
+                Text(model.sentences[model.sentence])
                     .font(TronTypography.sans(size: TronTypography.sizeXL, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("liplab-sentence")
-                ProgressView(value: Double(model.savedCount), total: Double(LipLabModel.sentences.count))
+                ProgressView(value: Double(model.savedCount), total: Double(model.sentences.count))
                     .tint(Color.tronSuccess)
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 12), spacing: 6) {
-                    ForEach(LipLabModel.sentences.indices, id: \.self) { index in
+                    ForEach(model.sentences.indices, id: \.self) { index in
                         Button { model.select(index) } label: { dot(index) }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Sentence \(index + 1), \(stateText(model.states.indices.contains(index) ? model.states[index] : .todo))")
@@ -507,7 +519,7 @@ struct LipLabView: View {
                     preview
                     recordButton
                     label(model.mode == .practice
-                          ? "Tap Start, mouth the sentence above silently, then tap Stop. You'll check the take before it's saved."
+                          ? "Tap Start, say or whisper the sentence above, then tap Stop. Use even light on your face. You'll check the take before it's saved."
                           : "Tap Start, mouth a few words silently, then tap Stop. The text appears below.", .tronTextMuted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
