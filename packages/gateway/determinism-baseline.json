@@ -66,7 +66,7 @@
       "timeout-literal": 4
     },
     "src/e2e/modules/home/home-profile-v2-recovery.integration.test.ts": {
-      "timeout-literal": 4
+      "timeout-literal": 3
     },
     "src/e2e/modules/home/home-restart.lock.integration.test.ts": {
       "timeout-literal": 1

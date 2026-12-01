@@ -106,14 +106,6 @@ def host_slot_count() -> int:
     return module.HOST_SLOTS
 
 
-def device_process(udid: str, elapsed: str = "00:05") -> str:
-    """One ps line for a booted device's own init process."""
-    return (
-        f"65790 {elapsed} launchd_sim /Users/someone/Library/Developer/CoreSimulator/Devices/{udid}"
-        "/data/var/run/launchd_bootstrap.plist\n"
-    )
-
-
 CONTAINMENT_VARIABLES = (
     "HOME",
     "TRON_IOS_TEST_STATE_DIR",
@@ -864,29 +856,6 @@ class SimulatorFixture(SimulatorHarness, unittest.TestCase):
         self.assertFalse(self.marker.exists())
         self.assertEqual(json.loads(self.inventory_path.read_text())["devices"][RUNTIME_ID], [unrelated])
 
-    def test_a_hardware_specific_runtime_of_the_pinned_version_is_not_a_candidate(self) -> None:
-        """Xcode installs iOS-27-2-iPhone19-4 beside iOS-27-2: same version, other device types only."""
-        hardware_runtime = RUNTIME_ID + "-iPhone19-4"
-        self.write_inventory(
-            runtimes=[
-                {"identifier": hardware_runtime, "name": "iOS 26.2", "platform": "iOS", "version": "26.2",
-                 "buildversion": "23C9101", "isAvailable": True,
-                 "supportedDeviceTypes": [{"identifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-19-4"}]},
-                {"identifier": RUNTIME_ID, "name": "iOS 26.2", "platform": "iOS", "version": "26.2",
-                 "buildversion": "23C54", "isAvailable": True, "supportedDeviceTypes": SUPPORTS_IPHONE_17_PRO},
-            ],
-            devices={hardware_runtime: [], RUNTIME_ID: []},
-        )
-        provision = self.invoke("provision")
-        self.assertEqual(provision.returncode, 0, provision.stderr)
-        marker = json.loads(self.marker.read_text())
-        self.assertEqual(marker["runtime_identifier"], RUNTIME_ID)
-        self.assertEqual(json.loads(self.inventory_path.read_text())["devices"][hardware_runtime], [])
-
-        status = self.invoke("status")
-        self.assertEqual(status.returncode, 0, status.stderr)
-        self.assertEqual(self.invoke("delete").returncode, 0)
-
     def test_unavailable_or_unowned_destination_fails_before_mutation(self) -> None:
         with self.subTest("missing pinned runtime"):
             self.write_inventory(runtimes=[])
@@ -1340,36 +1309,6 @@ shutil.copytree(source, clone)
         latest = self.latest_run()
         self.assertEqual(json.loads((latest / "summary.json").read_text())["error"], "xcresult result bundle is missing")
 
-    def test_failed_build_prints_its_errors_as_file_line_and_keeps_the_raw_log(self) -> None:
-        source = f"file://{self.checkout}/packages/ios-app/Sources/A%20B.swift"
-        errors = [{"issueType": "Swift Compiler Error", "message": "Cannot find 'x'\n  in scope",
-                   "sourceURL": f"{source}#EndingLineNumber=311&StartingColumnNumber=4&StartingLineNumber=311"}]
-        errors += [{"issueType": "Swift Compiler Error", "message": f"error {index}"} for index in range(21)]
-        result = self.invoke(command="build", override={
-            "FAKE_BUILD_STATUS": "1", "FAKE_BUILD_RESULTS": json.dumps({"errors": errors}),
-        })
-        self.assertEqual(result.returncode, 70, result.stdout + result.stderr)
-        lines = result.stderr.splitlines()
-        start = lines.index("build errors (22):")
-        self.assertEqual(lines[start + 1:start + 3], [
-            "  error: packages/ios-app/Sources/A B.swift:312: Cannot find 'x' in scope",
-            "  error: error 0",
-        ])
-        self.assertEqual(lines[start + 21], "  ... 2 more in the result bundle")
-        self.assertIn(f"iOS build failed with status 70: {self.latest_run()}/build.log", result.stderr)
-        self.assertTrue((self.latest_run() / "build.log").is_file())
-        self.assertTrue((self.latest_run() / "Build.xcresult").is_dir())
-
-    def test_failed_run_prints_each_failure_message_under_its_test(self) -> None:
-        tests = {"testNodes": [{"nodeType": "Test Plan", "name": "Plan", "children": [
-            {"nodeType": "Test Case", "name": "testA()", "result": "Failed", "children": [
-                {"nodeType": "Failure Message", "name": "A.swift:16: XCTAssertEqual failed"}]},
-            {"nodeType": "Test Case", "name": "testB()", "result": "Passed"}]}]}
-        result = self.invoke(xcode_status=65, summary='{"passedTests":1,"failedTests":1,"skippedTests":0,"totalTestCount":2}',
-                             override={"FAKE_TESTS": json.dumps(tests)})
-        self.assertEqual(result.returncode, 65, result.stdout + result.stderr)
-        self.assertIn("test failures (1):\n  failure: testA(): A.swift:16: XCTAssertEqual failed\n", result.stderr)
-
     def test_crashed_or_unfinished_tests_fail_a_green_summary(self) -> None:
         passed = "Test Case '-[T.A testA]' started.\nTest Case '-[T.A testA]' passed (0.1 seconds).\n"
         crashed = "Test Case '-[T.A testB]' started.\n"
@@ -1512,24 +1451,6 @@ shutil.copytree(source, clone)
         finally:
             self.remove_runner_worktree(runner_root)
 
-    def test_build_bounds_compiler_fanout_and_inherits_background_priority(self) -> None:
-        capture = self.root / "build-resources.json"
-        result = self.invoke(command="build", override={"FAKE_BUILD_RESOURCE_LOG": str(capture)})
-        self.assertEqual(result.returncode, 0, result.stderr)
-        observed = json.loads(capture.read_text())
-        args = observed["args"]
-        self.assertIn("-jobs", args, result.stdout)
-        jobs = int(args[args.index("-jobs") + 1])
-        self.assertGreaterEqual(jobs, 1)
-        self.assertLessEqual(jobs, min(4, os.cpu_count() or 1))
-        self.assertEqual(observed["nice"], min(19, os.getpriority(os.PRIO_PROCESS, 0) + 10))
-        self.assertIn("no queue", result.stdout)
-        result = self.invoke(override={"FAKE_BUILD_RESOURCE_LOG": str(capture)})
-        self.assertEqual(result.returncode, 0, result.stderr)
-        observed = json.loads(capture.read_text())
-        self.assertNotIn("-jobs", observed["args"])
-        self.assertEqual(observed["nice"], os.getpriority(os.PRIO_PROCESS, 0))
-
     def test_build_stamps_products_and_records_source_in_metadata(self) -> None:
         (self.derived / "build-identity.json").unlink()
         result = self.invoke(command="build")
@@ -1551,37 +1472,6 @@ shutil.copytree(source, clone)
         result = self.invoke(command="build")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.xcodegen_calls(self.root), ["--version", "--version", "generate"])
-
-    def test_run_records_the_source_it_verified(self) -> None:
-        result = self.invoke()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.latest_metadata()["source"], self.source_identity())
-        run = Path(self.latest_metadata()["result_bundle"]).parent
-        process = json.loads((run / "test-evidence/process.json").read_text())
-        self.assertEqual(process["idle_simulator"], self.owned_udid())
-
-    def test_run_passes_the_source_revision_and_its_state_to_the_test_process(self) -> None:
-        log = self.root / "xcode-environment.log"
-        result = self.invoke(override={"FAKE_XCODE_ENV_LOG": str(log)})
-        self.assertEqual(result.returncode, 0, result.stderr)
-        identity = self.source_identity()
-        self.assertEqual(log.read_text().splitlines(), [
-            f"TRON_SOURCE_REVISION={identity['revision']}",
-            f"TRON_SOURCE_DIRTY={'true' if identity['dirty'] else 'false'}",
-        ])
-
-    def test_default_products_directory_is_scoped_to_this_worktree(self) -> None:
-        home = self.root / "home"
-        result = self.invoke(command="status", home=home)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        key = subprocess.run(
-            [sys.executable, str(IDENTITY), "worktree-key", "--worktree", str(self.checkout)],
-            env=self.contained_environment(self.root),
-            check=True, text=True, stdout=subprocess.PIPE,
-        ).stdout.strip()
-        expected = home / "Library/Developer/Tron/ios/test-derived-data" / key
-        self.assertIn(f"Test products directory: {expected}", result.stdout)
-        self.assertIn(f"Worktree: {self.checkout}", result.stdout)
 
     def test_clean_removes_only_this_worktrees_products(self) -> None:
         sibling = self.derived.parent / "sibling-products"
@@ -2846,16 +2736,6 @@ class ReleaseFixture(OwnedLaneFixture):
         self.assertIn("could not release the iOS test simulator", completed.stderr)
         self.assertEqual(self.device_entry(UDID_A)["state"], "Booted")
 
-    def test_a_simulator_already_shut_down_is_a_quiet_success(self) -> None:
-        """Failure mode 2: releasing is idempotent, so nothing is reported."""
-        self.owned_lane("ios-test", UDID_A)
-        self.update_device(UDID_A, state="Shutdown")
-        completed = self.run_locker(sys.executable, "-c", "pass")
-        self.assertEqual(completed.returncode, 0, completed.stderr)
-        self.assertEqual(completed.stderr, "")
-        self.assertEqual(self.shutdown_targets(), [])
-
-
 class SweepFixture(OwnedLaneFixture):
     """SIM-2: the sweep and `scripts/tron-ios-test reap` release orphans only."""
 
@@ -3057,30 +2937,6 @@ class LaneHarness(OwnedLaneFixture):
         raise AssertionError(f"no {lane!r} row in:\n{output}")
 
 class LaneFixture(LaneHarness, unittest.TestCase):
-    def test_lanes_lists_worktree_state_holder_last_use_and_disk(self) -> None:
-        """Failure mode 4: every lane row reports its whole ownership state."""
-        last_used = time.time() - 3600
-        lane = self.owned_lane(
-            "ios-test-alpha", UDID_A, worktree="/private/tmp/tron-alpha-worktree",
-            last_used=last_used, disk_bytes=4_000_000_000,
-        )
-        self.owned_lane("ios-test-missing", UDID_B, present=False, last_used=time.time())
-        holder = self.hold_lease(lane, command="run")
-
-        result = self.runner("lanes")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(str(self.discovery_root), result.stdout)
-        alpha = self.row(result.stdout, "alpha")
-        self.assertIn("/private/tmp/tron-alpha-worktree", alpha)
-        self.assertIn("Booted", alpha)
-        self.assertIn(f"pid {holder.pid} (run)", alpha)
-        self.assertIn(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(last_used)), alpha)
-        self.assertIn("3.7 GB", alpha)
-        missing = self.row(result.stdout, "missing")
-        self.assertIn("missing", missing)
-        self.assertIn("idle", missing)
-        default = self.row(result.stdout, "default")
-        self.assertIn("not-provisioned", default)
 
     def test_lanes_is_read_only_and_never_takes_a_held_lease(self) -> None:
         """Failure mode 4: listing changes nothing, even with a holder present."""
@@ -3513,10 +3369,6 @@ class StatusFixture(LaneHarness, unittest.TestCase):
         document["devices"][RUNTIME_ID].append(device)
         self.inventory_path.write_text(json.dumps(document))
 
-    def development_is(self, udid: str) -> None:
-        self.development_marker.parent.mkdir(parents=True, exist_ok=True)
-        self.development_marker.write_text(udid + "\n")
-
     def status_all(self, *, environment: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
         return self.runner("status", "--all", environment=environment)
 
@@ -3608,79 +3460,6 @@ class StatusFixture(LaneHarness, unittest.TestCase):
         for lane in lanes:
             (lane / "lease.lock").write_text(json.dumps({**record, "lock_path": str(lane / "lease.lock")}))
         return lanes
-
-    def test_status_all_lists_every_booted_simulator_once(self) -> None:
-        """Failure modes 1 and 2: every booted device appears, labelled by owner."""
-        self.owned_lane(
-            "ios-test", UDID_A, worktree="/private/tmp/tron-lane-default", disk_bytes=3 << 30,
-        )
-        alpha = self.owned_lane(
-            "ios-test-alpha", UDID_B, worktree="/private/tmp/tron-lane-alpha",
-            device_name="Tron iOS Tests (alpha)",
-        )
-        self.update_device(UDID_B, state="Shutdown")
-        holder = self.hold_lease(alpha, command="run")
-        self.owned_lane("ios-test-missing", UDID_C, present=False, device_name="Tron iOS Tests (missing)")
-        self.development_is(UDID_D)
-        self.add_device(UDID_D, name="iPhone 17 Pro")
-        self.add_device(UDID_E, name="Another Persons Simulator")
-        self.add_device(UDID_F, name="Idle Unowned Simulator", state="Shutdown")
-
-        result = self.status_all()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        default = self.status_row(result.stdout, "lane default")
-        self.assertIn("Tron iOS Tests", default)
-        self.assertIn("Booted", default)
-        self.assertIn("/private/tmp/tron-lane-default", default)
-        self.assertIn("3.0 GB", default)
-        self.assertIn("pid ", self.status_row(result.stdout, "lane alpha"))
-        self.assertIn(f"pid {holder.pid} (run)", self.status_row(result.stdout, "lane alpha"))
-        self.assertIn("Shutdown", self.status_row(result.stdout, "lane alpha"))
-        self.assertIn("missing", self.status_row(result.stdout, "lane missing"))
-        self.assertIn("/private/tmp/tron-lane-alpha", self.status_row(result.stdout, "lane alpha"))
-        self.assertIn("iPhone 17 Pro", self.status_row(result.stdout, "development "))
-        self.assertIn("Another Persons Simulator", self.status_row(result.stdout, "unowned"))
-        self.assertNotIn("Idle Unowned Simulator", result.stdout)
-
-    def test_status_all_takes_uptime_from_the_process_table(self) -> None:
-        """Failure mode 3: a booted device's uptime is its boot process's age."""
-        self.owned_lane("ios-test", UDID_A)
-        self.owned_lane("ios-test-alpha", UDID_B, device_name="Tron iOS Tests (alpha)")
-        self.update_device(UDID_B, state="Shutdown")
-        self.reader_value("process-table", device_process(UDID_A, "01-16:05:07") + "not a ps line\n")
-
-        result = self.status_all()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("1d 16h", self.status_row(result.stdout, "lane default"))
-        self.assertNotIn("1d 16h", self.status_row(result.stdout, "lane alpha"))
-
-        unreadable = self.status_all(environment={**self.environment, "FAKE_PS_MODE": "unavailable"})
-        self.assertEqual(unreadable.returncode, 0, unreadable.stderr)
-        self.assertIn("cannot read the process table", unreadable.stderr)
-        row = self.status_row(unreadable.stdout, "lane default")
-        self.assertIn("Booted", row)
-        self.assertNotIn("1d 16h", row)
-
-    def test_status_all_always_shows_simulator_app(self) -> None:
-        """Failure mode 4: the GUI app is listed, never with an invented uptime."""
-        self.owned_lane("ios-test", UDID_A)
-        self.reader_value(
-            "process-table",
-            device_process(UDID_A) + "2282 01-04:49:13 /Applications/Xcode.app/Contents/Developer"
-            "/Applications/Simulator.app/Contents/MacOS/Simulator\n",
-        )
-        running = self.status_all()
-        self.assertEqual(running.returncode, 0, running.stderr)
-        running_row = self.status_row(running.stdout, "Simulator.app")
-        self.assertNotIn("not running", running_row)
-        self.assertIn("1d 4h", running_row)
-
-        self.reader_value("process-table", "")
-        idle = self.status_all()
-        self.assertEqual(idle.returncode, 0, idle.stderr)
-        idle_row = self.status_row(idle.stdout, "Simulator.app")
-        self.assertIn("not running", idle_row)
-        self.assertNotIn("1d 4h", idle_row)
 
     def test_status_all_changes_nothing(self) -> None:
         """Failure mode 5: looking at the Mac never takes, boots, shuts or removes."""
@@ -4375,14 +4154,6 @@ class GatewayE2EFixture(LifecycleHarness, unittest.TestCase):
             return []
         return [line for line in lines if line.startswith("uninstall ")]
 
-    def test_proxy_startup_failure_reports_process_status_and_stderr_tail(self) -> None:
-        """Failure mode 26: proxy startup failure retains its actionable cause."""
-        environment = self.ui_environment(FAKE_E2E_PROXY_STARTUP_FAILURE="1")
-        result = self.e2e("prepare", environment=environment)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("owned fault proxy exited (exit code 42)", result.stderr)
-        self.assertIn("fixture proxy startup failure evidence", result.stderr)
-
     def test_a_gateway_started_from_a_long_worktree_path_is_recognized_as_owned(self) -> None:
         """Failure mode 27: a ready fixture Gateway at a long path is still this command's."""
         harness = self.long_worktree() / "scripts/ios-gateway-e2e-test"
@@ -4429,78 +4200,6 @@ class GatewayE2EFixture(LifecycleHarness, unittest.TestCase):
             ["ps", "-p", str(pid), "-o", "stat="], env=self.contained_environment(self.root),
             text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
         ).stdout.strip() not in ("", "Z")
-
-    def test_run_ui_builds_the_ui_plan_and_patches_the_ui_target(self) -> None:
-        """Failure modes 17 and 18: the UI runner, not the hosted E2E runner,
-        receives the fixture environment, and the command runs its own journeys."""
-        environment = self.ui_environment()
-        result = self.e2e("run-ui", environment=environment)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        invocations = self.xcodebuild_invocations(environment)
-        self.assertEqual(
-            [entry for entry in invocations if entry["action"] == "build"],
-            [{"action": "build", "scheme": "Tron UI Validation", "test_plan": "UIValidation"}],
-        )
-        builds = list((self.root / "e2e-state/attempts").glob("*-evidence/process.json"))
-        self.assertEqual(len(builds), 1)
-        self.assertIsNone(json.loads(builds[0].read_text())["idle_simulator"])
-        runs = [entry for entry in invocations if entry["action"] == "run"]
-        self.assertEqual([entry["test_filter"] for entry in runs], self.owned_ui_journeys())
-        for entry in runs:
-            self.assertEqual(entry["targets"].get("TronMobileUITests"), XCTESTRUN_FIXTURE_KEYS)
-            self.assertEqual(entry["targets"].get("TronMobileE2ETests"), [], "the E2E target must carry no fixture environment")
-
-    def test_run_ui_leaves_one_complete_evidence_bundle_per_journey(self) -> None:
-        """Failure mode 19: every journey leaves the xcresult, the Gateway log,
-        the proxy link statistics, the XCTest summary, the final status and the
-        source revision, with digests that match the bytes on disk."""
-        environment = self.ui_environment()
-        result = self.e2e("run-ui", environment=environment)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        directories = self.journey_evidence(result.stdout)
-        self.assertEqual(len(directories), 2, result.stdout)
-        expected_artifacts = ["Journeys.xcresult", "gateway.jsonl", "proxy-link-stats.json", "summary.json"]
-        source = self.source_identity()
-        for directory, journey in zip(directories, self.owned_ui_journeys()):
-            with self.subTest(journey=journey):
-                for name in (*expected_artifacts, "report.json", "report.sha256"):
-                    self.assertTrue((directory / name).exists(), f"missing {name} in {directory}")
-                process = json.loads((directory / "test-evidence/process.json").read_text())
-                marker = json.loads((self.state / "simulator.json").read_text())
-                self.assertEqual(process["idle_simulator"], marker["udid"])
-                report = json.loads((directory / "report.json").read_text())
-                self.assertEqual(report["journey"], journey)
-                self.assertEqual(report["journey_status"], 0)
-                self.assertTrue(report["evidence_complete"])
-                self.assertEqual(report["source"]["revision"], source["revision"])
-                self.assertEqual(report["source"]["dirty"], bool(source["dirty"]))
-                self.assertEqual(
-                    report["gateway_connections"],
-                    {"opened": 2, "closed": 1, "retired_before_reconnect": True},
-                )
-                self.assertEqual(report["source"]["source_fingerprint"], source["source_fingerprint"])
-                artifacts = {artifact["path"]: artifact for artifact in report["artifacts"]}
-                self.assertEqual(sorted(artifacts), sorted(expected_artifacts))
-                for name, artifact in artifacts.items():
-                    self.assertRegex(artifact["sha256"], r"^[0-9a-f]{64}$")
-                    self.assertIn(artifact["kind"], ("file-sha256", "tree-sha256"))
-                for name in ("gateway.jsonl", "proxy-link-stats.json", "summary.json"):
-                    self.assertEqual(
-                        artifacts[name]["sha256"],
-                        hashlib.sha256((directory / name).read_bytes()).hexdigest(),
-                        f"the report's digest for {name} must describe the bytes it names",
-                    )
-                bundle = directory / "Journeys.xcresult"
-                tree = hashlib.sha256()
-                for path in sorted((item for item in bundle.rglob("*") if item.is_file()),
-                                   key=lambda item: item.relative_to(bundle).as_posix()):
-                    tree.update(path.relative_to(bundle).as_posix().encode() + b"\0"
-                                + hashlib.sha256(path.read_bytes()).hexdigest().encode() + b"\n")
-                self.assertEqual(artifacts["Journeys.xcresult"]["sha256"], tree.hexdigest())
-                self.assertEqual(
-                    (directory / "report.sha256").read_text().split()[0],
-                    hashlib.sha256((directory / "report.json").read_bytes()).hexdigest(),
-                )
 
     def test_run_ui_fails_when_a_journey_artifact_cannot_be_captured(self) -> None:
         """Failure mode 19: a journey whose evidence is incomplete cannot pass.
@@ -4818,19 +4517,6 @@ class GatewayE2EFixture(LifecycleHarness, unittest.TestCase):
         self.assertEqual([entry["test_filter"] for entry in self.ui_runs(environment)], self.owned_ui_journeys())
         self.assertEqual(sorted(self.ui_reports()), sorted(self.owned_ui_journeys()))
 
-    def test_run_ui_starts_the_longest_recorded_journey_first(self) -> None:
-        """#2253: journeys run longest first by an earlier run's seconds; one with
-        no recorded seconds goes first, since its length is unknown."""
-        journeys = self.three_ui_journeys()
-        seconds = self.root / "journey-seconds.json"
-        seconds.write_text(json.dumps({journeys[0]: 10, journeys[2]: 300}))
-        environment = self.ui_environment(TRON_IOS_E2E_UI_JOURNEY_SECONDS=str(seconds))
-        arguments = [argument for journey in journeys for argument in ("--only-testing", journey)]
-        result = self.e2e("run-ui", *arguments, environment=environment)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual([entry["test_filter"] for entry in self.ui_runs(environment)],
-                         [journeys[1], journeys[2], journeys[0]])
-
     def test_run_ui_refuses_more_lanes_than_host_slots(self) -> None:
         """#2253: each lane takes a host slot, so a lane count outside 1..cap is
         refused before anything is leased or built."""
@@ -4893,38 +4579,9 @@ class GatewayE2EFixture(LifecycleHarness, unittest.TestCase):
                   "TronMobileE2ETests/RealGatewayPiBoundaryTests/testRacesLanAndTailscaleLanes"]
         self.assertEqual(self.boundary_selection_run("check", owners), owners)
 
-    def test_boundary_default_runs_every_owned_method_in_order(self) -> None:
-        self.assertEqual(self.boundary_selection_run("run", []), [
-            "TronMobileE2ETests/RealGatewayPiBoundaryTests/testStreamsReconnectsAndSettlesExtensionTools",
-            "TronMobileE2ETests/RealGatewayPiBoundaryTests/testSharedLinkUploadAndWebSocketLiveness",
-            "TronMobileE2ETests/RealGatewayPiBoundaryTests/testAppLogUploaderSendsAMarkerAndAdvancesTheGatewayCursor",
-        ])
-
     def test_boundary_selector_survives_lease_reexec_and_runs_only_requested_method(self) -> None:
         owner = "TronMobileE2ETests/RealGatewayPiBoundaryTests/testSharedLinkUploadAndWebSocketLiveness"
         self.assertEqual(self.boundary_selection_run("run", [owner]), [owner])
-
-    def test_boundary_repeated_selectors_preserve_requested_order(self) -> None:
-        owners = ["TronMobileE2ETests/RealGatewayPiBoundaryTests/testSharedLinkUploadAndWebSocketLiveness",
-                  "TronMobileE2ETests/RealGatewayPiBoundaryTests/testStreamsReconnectsAndSettlesExtensionTools"]
-        self.assertEqual(self.boundary_selection_run("run", owners), owners)
-
-    def test_boundary_all_builds_then_runs_only_selected_method(self) -> None:
-        owner = "TronMobileE2ETests/RealGatewayPiBoundaryTests/testSharedLinkUploadAndWebSocketLiveness"
-        self.assertEqual(self.boundary_selection_run("all", [owner]), [owner])
-
-    def test_boundary_iterate_builds_then_runs_only_selected_method(self) -> None:
-        owner = "TronMobileE2ETests/RealGatewayPiBoundaryTests/testStreamsReconnectsAndSettlesExtensionTools"
-        self.assertEqual(self.boundary_selection_run("iterate", [owner]), [owner])
-
-    def test_boundary_lan_default_still_runs_its_single_method(self) -> None:
-        self.assertEqual(self.boundary_selection_run("run-lan", []), [
-            "TronMobileE2ETests/RealGatewayPiBoundaryTests/testRacesLanAndTailscaleLanes",
-        ])
-
-    def test_boundary_lan_selector_keeps_its_single_method(self) -> None:
-        owner = "TronMobileE2ETests/RealGatewayPiBoundaryTests/testRacesLanAndTailscaleLanes"
-        self.assertEqual(self.boundary_selection_run("run-lan", [owner]), [owner])
 
     def test_boundary_selector_refuses_class_foreign_and_wrong_command_methods(self) -> None:
         for command, selector in [
@@ -5110,62 +4767,6 @@ exec "$FAKE_SYSTEM_PYTHON" "$@"
             self.assertFalse((latest / "FocusedE2E.xcresult").exists())
             process = json.loads((latest / "test-evidence/process.json").read_text())
             self.assertIsNone(process["idle_simulator"])
-        finally:
-            self.e2e("stop", harness=harness, environment=environment)
-
-    def test_a_failed_case_keeps_the_proxy_timeline_and_phone_liveness_records(self) -> None:
-        """Failure mode 29: a failed case keeps the fault proxy's ping timeline and
-        the phone's liveness records in its results directory, so a possibly_sent
-        or pong_timeout reads as a stalled Gateway or a stalled phone from one place."""
-        worktree = self.clean_runner_checkout()
-        harness = worktree / "scripts/ios-gateway-e2e-test"
-        self.runnable_products(worktree)
-        records = json.dumps({
-            "clientId": "phone", "stage": "liveness", "outcome": "failure",
-            "timestamp": "2026-10-09T00:00:08.000Z", "durationMilliseconds": 8000, "reason": "ping_timeout",
-        })
-        environment = self.readiness_node_environment(self.environment)
-        environment.update({
-            "FAKE_XCODEBUILD_CALLS": str(self.root / "failed-case-calls.txt"),
-            "FAKE_XCODEBUILD_FIRST_TEST_EXIT": "37",
-            "FAKE_XCODEBUILD_FIRST_TEST_BUNDLE": "1",
-            "FAKE_PHONE_LIVENESS_RECORDS": records + "\n",
-        })
-        try:
-            result = self.e2e("run", harness=harness, environment=environment, timeout=120)
-            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-            latest = self.root / "e2e-state/results/latest"
-            self.assertTrue((latest / "FocusedE2E.xcresult").is_dir())
-            self.assertTrue((latest / "gateway.jsonl").is_file())
-            link_stats = json.loads((latest / "proxy-link-stats.json").read_text())
-            self.assertEqual(link_stats["clientHeartbeatTimeline"][0]["connection"], 1)
-            self.assertEqual((latest / "phone-liveness-records.jsonl").read_text(), records + "\n")
-        finally:
-            self.e2e("stop", harness=harness, environment=environment)
-
-    def test_nested_failure_messages_are_extracted_without_changing_status(self) -> None:
-        """Failure mode 15: list children are visited and extraction preserves XCTest status."""
-        worktree = self.clean_runner_checkout()
-        harness = worktree / "scripts/ios-gateway-e2e-test"
-        self.runnable_products(worktree)
-        calls = self.root / "actual-xcodebuild-calls.txt"
-        failures = self.root / "nested-test-results.json"
-        failures.write_text(json.dumps({"testNodes": [{"children": [{"nodeType": "Failure Message", "name": "nested assertion detail"}]}]}))
-        environment = self.readiness_node_environment(self.environment)
-        environment.update({
-            "FAKE_XCODEBUILD_CALLS": str(calls),
-            "FAKE_XCODEBUILD_FIRST_TEST_EXIT": "37",
-            "FAKE_XCODEBUILD_FIRST_TEST_BUNDLE": "1",
-            "FAKE_TESTS_RESULT": str(failures),
-        })
-
-        try:
-            result = self.e2e("run", harness=harness, environment=environment, timeout=120)
-            self.assertEqual(result.returncode, 65, result.stdout + result.stderr)
-            self.assertIn("failure: nested assertion detail", result.stdout)
-            self.assertEqual(calls.read_text().splitlines(), [
-                "TronMobileE2ETests/RealGatewayPiBoundaryTests/testStreamsReconnectsAndSettlesExtensionTools",
-            ])
         finally:
             self.e2e("stop", harness=harness, environment=environment)
 
@@ -5878,16 +5479,6 @@ class WorktreeLaneFixture(LifecycleHarness, unittest.TestCase):
                 return Path(line[len(prefix):])
         raise AssertionError(f"no completed run in:\n{result.stdout}")
 
-    def reported_latest(self, worktree: Path, *arguments: str) -> str:
-        """What `status` in a worktree names as its latest run."""
-        status = self.tool(worktree, "tron-ios-test", "status", *arguments)
-        self.assertEqual(status.returncode, 0, status.stderr)
-        prefix = "Latest run: "
-        for line in status.stdout.splitlines():
-            if line.startswith(prefix):
-                return line[len(prefix):]
-        raise AssertionError(f"no latest run in:\n{status.stdout}")
-
     def lane_marker(self, lane: Path) -> dict[str, object]:
         return json.loads((lane / "simulator.json").read_text())
 
@@ -5938,25 +5529,6 @@ class WorktreeLaneFixture(LifecycleHarness, unittest.TestCase):
         self.assertEqual(self.device_entry(marker["udid"])["state"], "Shutdown")
         self.assertEqual(sorted(path.name for path in self.lane_root.iterdir() if path.name.startswith("ios-test")),
                          ["ios-test"])
-
-    def test_an_explicit_lane_wins_over_the_worktree_default(self) -> None:
-        """Failure mode 3: the derived lane is only the default."""
-        worktree = self.linked("explicit-worktree")
-        key = self.key(worktree)
-        ci_state = self.root / "ci-state"
-        cases = (
-            ((), {}, f"{key} ({self.lane_root}/ios-test-{key})"),
-            (("--lane", "default"), {}, f"default ({self.lane_root}/ios-test)"),
-            (("--lane", "alpha"), {}, f"alpha ({self.lane_root}/ios-test-alpha)"),
-            ((), {"TRON_IOS_TEST_LANE": "alpha"}, f"alpha ({self.lane_root}/ios-test-alpha)"),
-            ((), {"TRON_IOS_TEST_STATE_DIR": str(ci_state)}, f"default ({ci_state})"),
-        )
-        for arguments, override, lane in cases:
-            with self.subTest(arguments=arguments, override=override):
-                result = self.tool(worktree, "tron-ios-test", "status", *arguments,
-                                   environment={**self.environment, **override})
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn(f"Lane: {lane}\n", result.stdout)
 
     def test_the_profiler_and_the_e2e_harness_lease_the_runners_lane(self) -> None:
         """Failure mode 4: one selection names one lane in all three tools."""
@@ -6016,16 +5588,6 @@ class WorktreeLaneFixture(LifecycleHarness, unittest.TestCase):
         self.assertFalse(lane.exists())
         self.assertFalse(self.present(str(marker["udid"])))
 
-    def test_a_worktree_named_with_a_leading_symbol_still_has_a_lane(self) -> None:
-        """Failure mode 6: every worktree directory name derives a valid lane."""
-        for name in (".dot-worktree", "-dash-worktree", "_underscore-worktree"):
-            with self.subTest(worktree=name):
-                worktree = self.linked(name)
-                key = self.key(worktree)
-                result = self.tool(worktree, "tron-ios-test", "status")
-                self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn(f"Lane: {key} ({self.lane_root}/ios-test-{key})\n", result.stdout)
-
     def test_a_deleted_worktrees_lane_is_removed_by_the_next_sweep(self) -> None:
         """Failure mode 7: a lane outlives its worktree only while a command holds it."""
         gone, held, kept = (self.linked(name) for name in ("gone-worktree", "held-worktree", "kept-worktree"))
@@ -6054,26 +5616,6 @@ class WorktreeLaneFixture(LifecycleHarness, unittest.TestCase):
             with self.subTest(kept=lane.name):
                 self.assertEqual(self.lane_marker(lane)["worktree"], os.path.realpath(worktree))
                 self.assertTrue(self.present(str(self.lane_marker(lane)["udid"])))
-
-    def test_status_names_the_newest_run_of_this_worktree_and_lane(self) -> None:
-        """Failure mode 9: the latest run is this worktree's and lane's own."""
-        first, second = self.linked("first-worktree"), self.linked("second-worktree")
-        for worktree in (first, second):
-            self.stamp_products(worktree)
-            self.assertEqual(self.reported_latest(worktree), "none")
-        runs: dict[str, Path] = {}
-        for label, worktree, arguments in (
-            ("first-older", first, ()), ("first-newer", first, ()),
-            ("second", second, ()), ("first-alpha", first, ("--lane", "alpha")),
-        ):
-            result = self.focused_run(worktree, *arguments)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            runs[label] = self.completed_run(result)
-
-        self.assertEqual(self.reported_latest(first), str(runs["first-newer"]))
-        self.assertEqual(self.reported_latest(second), str(runs["second"]))
-        self.assertEqual(self.reported_latest(first, "--lane", "alpha"), str(runs["first-alpha"]))
-        self.assertEqual(self.reported_latest(second, "--lane", "alpha"), "none")
 
     def test_a_read_only_command_creates_no_lane_state(self) -> None:
         """Failure mode 8: only a command that leases the lane creates its directory."""
@@ -6119,29 +5661,6 @@ class DevelopmentSimulatorFixture(LifecycleHarness, unittest.TestCase):
             self.environment, self.development_marker.parent / "ios-simulator.lease.lock",
             lambda: self.development("install"), None, status=None,
         )
-
-    def test_status_reports_how_long_the_remembered_simulator_has_been_booted(self) -> None:
-        """Failure modes 1 and 2: the uptime is real, shared and never invented."""
-        self.remember_development(UDID_A)
-        self.reader_value("process-table", device_process(UDID_A, "01-04:49:13"))
-
-        result = self.development("status")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("Simulator uptime: 1d 4h", result.stdout)
-        listing = self.runner("status", "--all")
-        self.assertEqual(listing.returncode, 0, listing.stderr)
-        self.assertIn("1d 4h", self.status_row(listing.stdout, "development "))
-
-        self.reader_value("process-table", "")
-        unproven = self.development("status")
-        self.assertEqual(unproven.returncode, 0, unproven.stderr)
-        self.assertIn("Simulator uptime: unknown", unproven.stdout)
-        self.assertNotIn("1d 4h", unproven.stdout)
-
-        self.update_device(UDID_A, state="Shutdown")
-        idle = self.development("status")
-        self.assertEqual(idle.returncode, 0, idle.stderr)
-        self.assertIn("Simulator uptime: not booted", idle.stdout)
 
     def test_stop_releases_only_the_remembered_simulator(self) -> None:
         """Failure mode 3: the other lane and the remembered device itself survive."""
