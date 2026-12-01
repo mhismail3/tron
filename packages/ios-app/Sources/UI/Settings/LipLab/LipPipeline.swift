@@ -114,6 +114,7 @@ final class LipCropStream {
     private var lastValid = -1
     private var lastAnchors: [SIMD2<Double>]?
     private var emitted = 0
+    private var oldest = 0
 
     var hasFace: Bool { lastAnchors != nil }
     var frameCount: Int { count }
@@ -122,6 +123,10 @@ final class LipCropStream {
         let index = count
         count += 1
         frames[index] = frame
+        while oldest < index - 25 {
+            frames.removeValue(forKey: oldest)
+            oldest += 1
+        }
         if let found {
             if let previous = lastAnchors {
                 let gap = index - lastValid
@@ -144,7 +149,10 @@ final class LipCropStream {
     }
 
     func finish() -> [[UInt8]] {
-        guard let last = lastAnchors else { return [] }
+        guard let last = lastAnchors else {
+            frames.removeAll()
+            return []
+        }
         while anchors.count < count { anchors.append(last) }
         var out: [[UInt8]] = []
         while emitted < count {
@@ -279,7 +287,7 @@ final class LipRecognizer: @unchecked Sendable {
     }
 
     static func tokens(units: String) -> [String] {
-        ["<blank>"] + units.split(separator: "\n").map { String($0.split(separator: " ")[0]) } + ["<eos>"]
+        ["<blank>"] + units.split(whereSeparator: \.isNewline).map { String($0.split(separator: " ")[0]) } + ["<eos>"]
     }
 
     var frameCount: Int { frames.count }

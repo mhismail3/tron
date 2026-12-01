@@ -37,15 +37,20 @@ final class LipLabModel {
     var lastClip: [[UInt8]] = []
     var saved = LipStore.savedClips()
     var cameraReady = false
+    var visible = false
+    var benchmarking = false
+    var reportResults = true
 
     var serverURL: URL? { URL(string: server.trimmingCharacters(in: .whitespaces)) }
 
     func appear(defaultHost: String?) {
+        visible = true
         if server.isEmpty, let defaultHost { server = "http://\(defaultHost):9871" }
         sentence = min(saved.count, Self.sentences.count - 1)
         AVCaptureDevice.requestAccess(for: .video) { granted in
             Task { @MainActor in
                 guard granted else { self.status = "Camera access is off"; return }
+                guard self.visible else { return }
                 self.engine.start(onLive: { live in Task { @MainActor in self.live = live } }) { error in
                     Task { @MainActor in
                         self.cameraReady = error == nil
@@ -54,11 +59,14 @@ final class LipLabModel {
                 }
             }
         }
-        if let first = installed.first(where: { $0 == variant }) ?? installed.first { load(first) }
+        if loaded == nil, let first = installed.first(where: { $0 == variant }) ?? installed.first { load(first) }
         applyPath()
     }
 
-    func disappear() { engine.stop() }
+    func disappear() {
+        visible = false
+        engine.stop()
+    }
 
     func applyPath() {
         engine.use(path: path, server: serverURL, model: "personal")
@@ -104,9 +112,9 @@ final class LipLabModel {
     }
 
     func press() {
-        guard !holding else { return }
+        guard !holding, !benchmarking else { return }
         holding = true
-        engine.begin()
+        engine.begin(transcribe: !practice)
     }
 
     func release() {
@@ -159,11 +167,14 @@ final class LipLabModel {
         Task {
             do {
                 let clips = try await LipStore.bench(server: url)
+                benchmarking = true
                 status = seconds > 0 ? "Sustained run, \(Int(seconds)) s" : "Running \(clips.count) clips"
                 UIDevice.current.isBatteryMonitoringEnabled = true
                 let thermal = LipDevice.thermal, battery = UIDevice.current.batteryLevel
                 engine.benchmark(clips: clips, seconds: seconds) { rows, error in
                     Task { @MainActor in
+                        self.benchmarking = false
+                        UIDevice.current.isBatteryMonitoringEnabled = false
                         let errors = rows.reduce(0) { $0 + $1.errors }, words = rows.reduce(0) { $0 + $1.words }
                         let sorted = rows.map(\.releaseMillis).sorted()
                         let median = sorted.isEmpty ? 0 : sorted[sorted.count / 2]
@@ -179,6 +190,7 @@ final class LipLabModel {
                     }
                 }
             } catch {
+                benchmarking = false
                 status = error.localizedDescription
             }
         }
@@ -194,13 +206,13 @@ final class LipLabModel {
                 var errors = 0, words = 0, latencies: [Double] = []
                 for clip in clips {
                     let link = LipMacLink(base: url, model: "stock")
+                    defer { link.close() }
                     for start in stride(from: 0, to: clip.crops.count, by: 8) {
                         link.send(Array(clip.crops[start..<min(start + 8, clip.crops.count)]))
                     }
                     let t0 = LipDevice.now()
                     let reply: LipMacReply = try await withCheckedThrowingContinuation { cont in link.end { cont.resume(with: $0) } }
                     let ms = LipDevice.now() - t0
-                    link.close()
                     let wer = LipCTC.wordErrors(reply.text, clip.text)
                     errors += wer.errors; words += wer.words; latencies.append(ms)
                     rows.append(["frames": reply.frames, "releaseMillis": ms, "serverMs": reply.serverMs, "wireBytes": reply.wireBytes,
@@ -219,7 +231,7 @@ final class LipLabModel {
     }
 
     private func report(_ result: LipResult) {
-        guard let url = serverURL else { return }
+        guard reportResults, let url = serverURL else { return }
         let payload: [String: Any] = ["kind": "live", "path": result.path.rawValue, "text": result.text, "frames": result.frames,
                                       "releaseMillis": result.releaseMillis, "detail": result.detail, "model": loaded ?? "",
                                       "thermal": LipDevice.thermal, "footprintMB": LipDevice.footprintMB()]
@@ -241,6 +253,7 @@ struct LipLabView: View {
                         }
                         .pickerStyle(.segmented)
                         Toggle("Practice recording", isOn: Binding(get: { model.practice }, set: { model.practice = $0 }))
+                        Toggle("Log results to the Mac", isOn: Binding(get: { model.reportResults }, set: { model.reportResults = $0 }))
                         TextField("Mac lab server", text: Binding(get: { model.server }, set: { model.server = $0 }))
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()

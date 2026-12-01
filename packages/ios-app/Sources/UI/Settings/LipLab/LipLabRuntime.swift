@@ -124,6 +124,7 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var crops: [[UInt8]] = []
     private var pending: [[UInt8]] = []
     private var recording = false
+    private var streaming = false
     private var lastFace: VNFaceObservation?
     private var sinceDetect = 0
     private var lastTime: Double?
@@ -198,8 +199,9 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         configured = true
     }
 
-    func begin() {
+    func begin(transcribe: Bool) {
         queue.async { [self] in
+            streaming = transcribe && path == .mac
             stream = LipCropStream()
             crops.removeAll()
             pending.removeAll()
@@ -215,6 +217,7 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     func end(transcribe: Bool, completion: @escaping @Sendable ([[UInt8]], LipResult?, String?) -> Void) {
         queue.async { [self] in
             recording = false
+            defer { streaming = false }
             let released = LipDevice.now()
             for crop in stream.finish() { accept(crop) }
             let clip = crops
@@ -231,8 +234,9 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                     let t1 = LipDevice.now()
                     let text = LipCTC.text(LipCTC.beam(lp), tokens: recognizer.tokens)
                     let t2 = LipDevice.now()
-                    let detail = String(format: "frontend tail %.0f ms, conformer %.0f ms, beam %.0f ms, frontend total %.0f ms",
+                    var detail = String(format: "frontend tail %.0f ms, conformer %.0f ms, beam %.0f ms, frontend total %.0f ms",
                                         tail, t1 - t0, t2 - t1, recognizer.frontendMillis)
+                    if clip.count > LipRecognizer.buckets.last! { detail += ", only the first 256 frames (10 s) were read" }
                     completion(clip, LipResult(path: .device, text: text, frames: clip.count, releaseMillis: t2 - released, detail: detail), nil)
                 } catch {
                     completion(clip, nil, error.localizedDescription)
@@ -269,6 +273,7 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
                 queue.async { self.partial = text }
             }
         case .mac:
+            guard streaming else { return }
             pending.append(crop)
             if pending.count >= 8 {
                 link?.send(pending)
@@ -420,8 +425,14 @@ enum LipStore {
 
     struct Entry: Decodable { var path: String; var size: Int }
 
+    static func fetch(_ url: URL) async throws -> Data {
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw LipLabError.link("\(url.lastPathComponent) not served") }
+        return data
+    }
+
     static func download(server: URL, variant: String, progress: @escaping @MainActor (Double) -> Void) async throws {
-        let (data, _) = try await URLSession.shared.data(from: server.appendingPathComponent("models/manifest.json"))
+        let data = try await fetch(server.appendingPathComponent("models/manifest.json"))
         guard let files = try JSONDecoder().decode([String: [Entry]].self, from: data)[variant] else {
             throw LipLabError.link("variant \(variant) not on the Mac")
         }
@@ -432,7 +443,8 @@ enum LipStore {
         for file in files {
             var url = server.appendingPathComponent("models/\(variant)")
             for part in file.path.split(separator: "/") { url.appendPathComponent(String(part)) }
-            let (temp, _) = try await URLSession.shared.download(from: url)
+            let (temp, response) = try await URLSession.shared.download(from: url)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw LipLabError.link("\(file.path) not served") }
             let target = staging.appendingPathComponent(file.path)
             try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
             try fm.moveItem(at: temp, to: target)
@@ -485,10 +497,10 @@ enum LipStore {
 
     static func bench(server: URL) async throws -> [(crops: [[UInt8]], text: String)] {
         struct Item: Decodable { var name: String; var frames: Int; var text: String }
-        let (data, _) = try await URLSession.shared.data(from: server.appendingPathComponent("bench/meta.json"))
+        let data = try await fetch(server.appendingPathComponent("bench/meta.json"))
         var clips: [(crops: [[UInt8]], text: String)] = []
         for item in try JSONDecoder().decode([Item].self, from: data) {
-            let (raw, _) = try await URLSession.shared.data(from: server.appendingPathComponent("bench/\(item.name).u8"))
+            let raw = try await fetch(server.appendingPathComponent("bench/\(item.name).u8"))
             let bytes = [UInt8](raw)
             clips.append(((0..<(bytes.count / 9216)).map { Array(bytes[($0 * 9216)..<(($0 + 1) * 9216)]) }, item.text))
         }
