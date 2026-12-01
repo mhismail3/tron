@@ -1,6 +1,5 @@
 #if HOSTED_TEST
 import Foundation
-import SwiftUI
 import TronMobileCore
 
 enum AutomationPresentationFixture {

@@ -833,7 +833,6 @@ final class ChatMediaLoader {
                         maximumBytes: ChatMediaPolicy.maximumDecodedThumbnailBytes)
     }
 
-
     private func hostedNotifyMediaCounts() {
         #if HOSTED_TEST
         let readyThumbnail = hostedThumbnailFlightWaiters.filter { thumbnailFlights.count >= $0.0 }

@@ -1,5 +1,5 @@
 #if HOSTED_TEST
-import SwiftUI
+import Foundation
 import TronMobileCore
 
 enum HostedSubagentParityFixture {
