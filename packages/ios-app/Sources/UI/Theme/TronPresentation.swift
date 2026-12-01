@@ -1279,6 +1279,21 @@ private struct TronToolbarActionAccent: ViewModifier {
     }
 }
 
+struct TronToolbarGlyph: View {
+    let systemName: String
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 15
+
+    init(_ systemName: String) { self.systemName = systemName }
+
+    var body: some View {
+        Image(systemName: systemName)
+            .resizable()
+            .scaledToFit()
+            .fontWeight(.semibold)
+            .frame(width: side, height: side)
+    }
+}
+
 struct TronToolbarTextLabel: View {
     let title: String
     let systemImage: String
