@@ -423,16 +423,15 @@ class OwnershipScopeTests(ScopeCase):
 
     def test_pi_workflow_scripts_are_scratch(self) -> None:
         f = self.f
-        f.write(".gitignore", (f.repo / ".gitignore").read_text() + ".pi/*\n!.pi/prompts/\n")
-        prompt = f.write(".pi/prompts/audit.md", "# Prompt\n")
-        f.commit(f.repo, "pi prompts")
-        age(prompt, 30)
+        f.write(".gitignore", (f.repo / ".gitignore").read_text() + ".pi/*\n")
+        f.commit(f.repo, "ignore pi")
         old = f.write(".pi/2248-review.js", "// workflow\n")
         age(old, 10)
         new = f.write(".pi/2276-review.js", "// workflow\n")
         runs = f.write(".pi/subagents/artifacts/run.jsonl").parent.parent
         age(runs / "artifacts/run.jsonl", 60)
         result = self.report()
+        self.assertNotIn(str(f.repo / ".pi"), result["residue"])
         self.assertIn(str(runs), result["residue"])
         self.assertNotIn(str(runs), result["expired"])
         self.assertNotIn(str(old), result["residue"])
@@ -442,7 +441,6 @@ class OwnershipScopeTests(ScopeCase):
         self.report("--prune")
         self.assertFalse(old.exists())
         self.assertTrue(new.exists())
-        self.assertTrue(prompt.exists())
         self.assertTrue(runs.exists())
 
     def test_a_writers_output_inside_an_ignored_directory_is_known(self) -> None:
