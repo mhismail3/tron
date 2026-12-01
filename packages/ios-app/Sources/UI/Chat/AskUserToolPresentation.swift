@@ -247,25 +247,27 @@ struct AskUserCompletedFormView: View {
 
     var body: some View {
         ScrollView {
-            ZStack(alignment: .top) {
-                ForEach(presentation.form.questions, id: \.id) { questionContent($0).hidden() }
-            }
-            .accessibilityHidden(true)
-            .overlay {
-                TabView(selection: $currentQuestionIndex) {
-                    ForEach(Array(presentation.form.questions.enumerated()), id: \.element.id) { index, question in
-                        questionContent(question)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                            .accessibilityElement(children: .contain)
-                            .accessibilityLabel("Question \(index + 1) of \(presentation.form.questions.count)")
-                            .tag(index)
-                    }
+            VStack(spacing: 0) {
+                status
+                ZStack(alignment: .top) {
+                    ForEach(presentation.form.questions, id: \.id) { questionContent($0).hidden() }
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .animation(ChatMotion.questionProgressControl, value: currentQuestionIndex)
+                .accessibilityHidden(true)
+                .overlay {
+                    TabView(selection: $currentQuestionIndex) {
+                        ForEach(Array(presentation.form.questions.enumerated()), id: \.element.id) { index, question in
+                            questionContent(question)
+                                .frame(maxHeight: .infinity, alignment: .top)
+                                .accessibilityElement(children: .contain)
+                                .accessibilityLabel("Question \(index + 1) of \(presentation.form.questions.count)")
+                                .tag(index)
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .animation(ChatMotion.questionProgressControl, value: currentQuestionIndex)
+                }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { status }
         .tronScrollEdgeChrome()
     }
 

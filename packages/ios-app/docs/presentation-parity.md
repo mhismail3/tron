@@ -174,8 +174,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   one page position that follows the finger, and reports only the current page's height through
   `tronSheetFitReports`: no page is inserted or measured mid-swipe, the sheet keeps its height under the
   finger and takes the new page's height as the turn settles. Under Reduce Motion the pages cross-fade. The completed ask_user review
-  sheet instead lays every page out in one measured scroll and fits the tallest page (capped at the screen,
-  taller pages scroll), so swiping between its pages never resizes it. While a sheet fits,
+  sheet instead lays its status row and every page out in one measured scroll (the status scrolls with the page,
+  as in the live form) and fits the tallest page (capped at the screen, taller pages scroll), so swiping
+  between its pages never resizes it. While a sheet fits,
   every `tronGlassSurface`/`tronScrollSurface` uses `ConcentricRectangle` bottom corners
   (fixed card radius as the minimum), so only the card nearest the sheet's bottom edge grows to
   share the sheet corners' centres; no surface marks itself as last.
