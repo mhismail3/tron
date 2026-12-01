@@ -340,6 +340,58 @@ describe("model queue limits from a real provider response", () => {
   });
 });
 
+describe("metered provider spend", () => {
+  it("skips a pay-per-use provider until a daily limit is approved, brakes at the limit until local midnight, and keeps the baseline across a restart", async () => {
+    const root = await mkdtemp(join(tmpdir(), "gateway-metered-spend-"));
+    try {
+      let balance: number | undefined = 50;
+      let clock = new Date(2026, 11, 1, 10, 0, 0).getTime();
+      const usage = new ProviderUsageOwner({ now: () => clock, fetch: async (url) => String(url).includes("openrouter")
+        ? new Response(JSON.stringify({ data: { limit: 10, limit_remaining: 10 } }), { status: 200, headers: { "content-type": "application/json" } })
+        : balance === undefined ? new Response("unavailable", { status: 503 })
+        : new Response(JSON.stringify({ code: 0, status: true, data: { available_balance: balance, cash_balance: balance } }), { status: 200, headers: { "content-type": "application/json" } }) });
+      const key: Credential = { type: "api_key", key: "metered-test-key" };
+      const metered = ["moonshotai", "openrouter"];
+      const runtime = await ModelRuntime.create({
+        modelsPath: join(root, "agent", "models.json"), modelsStorePath: join(root, "agent", "models-store.json"),
+        refreshOnCreate: false, allowModelNetwork: false,
+        credentials: { read: async (id: string) => metered.includes(id) ? key : undefined, list: async () => metered.map(providerId => ({ providerId, type: "api_key" as const })),
+          modify: async (id: string, fn: (current: Credential | undefined) => Promise<Credential | undefined>) => metered.includes(id) ? fn(key) : undefined, delete: async () => {} },
+      });
+      const model = `moonshotai/${runtime.getModels("moonshotai")[0]!.id}`;
+      const keyOnly = `openrouter/${runtime.getModels("openrouter")[0]!.id}`;
+      let limits: Record<string, number> = {};
+      const owner = () => new ModelQueueOwner({ tronHome: root, runtime, usage, queue: async () => [model], now: () => clock, dailySpendCents: async () => limits });
+      let queue = owner();
+      const read = async (next: number | undefined) => {
+        balance = next;
+        clock += 61_000;
+        const [entry] = (await queue.availability("worker")).models;
+        return entry!.available ? null : entry!.reason;
+      };
+
+      expect(await read(50)).toBe("metered: no daily limit approved");
+      limits = { moonshotai: 0 };
+      expect(await read(50)).toBe("metered: $0.00 of $0.00 today");
+      limits = { moonshotai: 200 };
+      expect(await read(49)).toBeNull();
+      expect(await read(48)).toBe("metered: $2.00 of $2.00 today");
+      queue = owner();
+      expect(await read(48)).toBe("metered: $2.00 of $2.00 today");
+      expect(await read(undefined)).toBe("metered: balance unavailable");
+      clock = new Date(2026, 11, 2, 0, 0, 1).getTime();
+      expect(await read(47)).toBeNull();
+      expect(await read(46)).toBe("metered: $2.00 of $2.00 today");
+      limits = { moonshotai: 200, openrouter: 200 };
+      const [, openrouter] = (await new ModelQueueOwner({ tronHome: root, runtime, usage, queue: async () => [model, keyOnly], now: () => clock,
+        dailySpendCents: async () => limits }).availability("worker")).models;
+      expect(openrouter).toMatchObject({ model: keyOnly, available: false, reason: "metered: balance unavailable" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("Antigravity usage from its provider extension", () => {
   it("discovers the catalog at OAuth sign-in, reads the extension's quota reply, keeps only Gemini quota groups and lets an exhausted window skip the queue", async () => {
     const root = await mkdtemp(join(tmpdir(), "gateway-antigravity-usage-"));

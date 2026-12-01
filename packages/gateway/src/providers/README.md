@@ -101,6 +101,11 @@ and before worker controls, reading canonical fixed settings and the worker fact
   Its `contextPolicy` factory constructs the concrete session policy after SDK creation;
   the runtime keeps only the neutral `ContextPolicy` port and exact-session binding.
   The provider policy remains the sole owner of budgets and canonical overrides.
+- **Metered spend brake.** `ModelQueueOwner` alone reads `run.spend.dailyCents` and owns
+  `<tronHome>/state/model-spend.json` (version 1, 0600): per metered provider, the local day,
+  the reading kind (`balance` or `extra`), the last USD reading in cents and the cents spent today
+(a drop that straddles midnight counts toward the new day). Rows are replaced on a new local day;
+  a malformed or oversized file skips metered providers until fixed, never resets.
 - **Background call ledger.** `ModelQueueOwner.complete` is the sole observation seam;
   every `runtime.completeSimple` call settles to one row, including queue fallbacks,
   returned errors/aborts and thrown failures. `model-usage-ledger.ts` alone stores these
