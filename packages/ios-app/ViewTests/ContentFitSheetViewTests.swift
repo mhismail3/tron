@@ -50,7 +50,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     func testBottomCardIsConcentricWithTheSheet() async throws {
-        for surface in ["worker-tools-short", "worker-report"] {
+        for surface in ["worker-tools-short", "worker-report", "worker-ask-user"] {
             try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", surface]) { app in
                 try await assertConcentricBottom(app, surface)
             }
