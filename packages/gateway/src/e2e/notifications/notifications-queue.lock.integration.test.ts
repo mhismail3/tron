@@ -396,7 +396,7 @@ describe("gateway/notifications delivery locks", () => {
     lock.advance(1);
     await waitFor(async () => (await lock.document()).pending.length === 0, "the retry at exactly +7 s");
     expect(posts(relay).map((post) => post.id), "under the same request id").toEqual([posts(relay)[0]!.id, posts(relay)[0]!.id]);
-  }, 60_000);
+  });
 
   it("notifications-queued-cancel: removing the registration cancels a queued push and revokes the grant once the relay is back", async () => {
     const lock = await pushLock("notifications-queued-cancel");
