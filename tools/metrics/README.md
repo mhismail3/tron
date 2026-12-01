@@ -49,7 +49,7 @@ Rules use only the path, the Git file mode and the blob bytes.
    - `production` for shipped sources kept beside tooling (listed in
      `PRODUCTION_PATHS`: the Mac Gateway launcher C source);
    - `tooling` under `scripts/`, `tools/`, `.agents/`, `.github/`,
-     `.pi/` or `packages/<name>/scripts/`, any `.py`/`.sh`/`.bash` file, and any
+     `packages/<name>/scripts/`, any `.py`/`.sh`/`.bash` file, and any
      suffixless executable;
    - otherwise `production`.
 7. Other text in a directory whose name contains `fixture` or is

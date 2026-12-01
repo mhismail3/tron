@@ -29,8 +29,7 @@ and `tools/ownership/*.py`, and runs the command as a worker would:
    unknown ignored data are another worker's (as is every linked worktree when `lsof` is
    missing): they are not aged or pruned there; the primary checkout's still are.
 8. Loose files in `.pi/` are agent workflow scratch (Pi's subagent tool writes them there):
-   aged and pruned like `.scratch/`, never reported as residue; tracked `.pi/prompts/`
-   stay untouched.
+   aged and pruned like `.scratch/`, never reported as residue.
 9. An ignored directory that holds a named writer's output (`packages/ios-app/build/`,
    written by `scripts/tron-ios-device`) is split: the writer's paths are known, the
    rest is residue.
