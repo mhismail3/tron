@@ -863,7 +863,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     session.agent.steeringMode = session.settingsManager.getSteeringMode();
     session.agent.followUpMode = session.settingsManager.getFollowUpMode();
     session.agent.transport = session.settingsManager.getTransport();
-    session.agent.maxRetryDelayMs = session.settingsManager.getProviderRetrySettings().maxRetryDelayMs;
     return settings;
   }
 

@@ -94,7 +94,6 @@ key table's Layers/Home layers columns list those private bindings; grants own a
 | `run.retry.baseDelayMs` | — | run | project, session, global | as allowed | live | next-request | — |
 | `run.retry.provider.timeoutMs` | — | run | project, session, global | as allowed | live | next-request | — |
 | `run.retry.provider.maxRetries` | — | run | project, session, global | as allowed | live | next-request | — |
-| `run.retry.provider.maxRetryDelayMs` | — | run | project, session, global | as allowed | live | next-request | — |
 | `run.transport` | — | run | project, session, global | as allowed | live | next-request | — |
 | `run.httpIdleTimeoutMs` | — | run | project, session, global | as allowed | live | next-request | — |
 | `run.websocketConnectTimeoutMs` | — | run | project, session, global | as allowed | live | next-request | — |

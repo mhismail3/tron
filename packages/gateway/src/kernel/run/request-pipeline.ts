@@ -129,7 +129,6 @@ export class RunRequestPipeline {
           return this.requestSettings.run(settings, () => providerStream(model, context, {
             ...streamOptions,
             ...(settings.transport === undefined ? {} : { transport: settings.transport }),
-            ...(settings.retry?.provider?.maxRetryDelayMs === undefined ? {} : { maxRetryDelayMs: settings.retry.provider.maxRetryDelayMs }),
           }));
         };
         const framed = turnFrameStream(options.frame, baseStream);
