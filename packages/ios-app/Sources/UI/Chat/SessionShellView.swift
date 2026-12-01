@@ -326,7 +326,6 @@ struct SessionShellView: View {
                     model.homeStatus.presentationActivityChanged(for: token)
                 }
             }
-            .toolbar(.visible, for: .navigationBar)
             .id(route.id)
             .tronPresentationSurface(
                 id: "chat.\(route.id)", dependencies: [.session(route.sessionID)],

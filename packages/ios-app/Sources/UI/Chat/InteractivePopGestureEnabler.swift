@@ -23,8 +23,6 @@ struct InteractivePopGestureEnabler: UIViewRepresentable {
 
         func configureNavigationController() {
             guard let navigationController = findNavigationController() else { return }
-            navigationController.navigationBar.topItem?.hidesBackButton = true
-            navigationController.topViewController?.navigationItem.hidesBackButton = true
             navigationController.interactivePopGestureRecognizer?.isEnabled = true
             navigationController.interactivePopGestureRecognizer?.delegate = nil
         }
