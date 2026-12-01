@@ -418,12 +418,6 @@ export function createSettingsSchema(homeToolNames: readonly string[], compactio
       label: "Provider retries", help: "Retries inside the provider client.", order: 70, importance: "advanced",
     },
     {
-      id: "run.retry.provider.maxRetryDelayMs", sessionOverridable: true, projectSettable: true, group: "run", subgroup: "Retry", type: types.integer(0, 300_000, "ms"),
-      layers: sessionPi("retry", "provider", "maxRetryDelayMs"), defaultValue: 60_000, timing: "live", effect: "next-request",
-      writers: ANY_ACTOR, label: "Provider retry delay cap", help: "The longest delay the provider client waits.",
-      order: 80, importance: "advanced",
-    },
-    {
       id: "run.transport", sessionOverridable: true, projectSettable: true, group: "run", subgroup: "Connection",
       type: types.choice([
         { value: "auto", label: "Automatic", detail: "The provider's best available transport" },

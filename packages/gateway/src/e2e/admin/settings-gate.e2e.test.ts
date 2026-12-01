@@ -646,25 +646,24 @@ describe("typed settings at real runtime boundaries", () => {
     expect(home.settingsSessionLayer().settings).toEqual({});
     expect(home.runtime.session.settingsManager.getCompactionSettings().enabled).toBe(false);
   });
-  it("Home's actual provider requests follow transport and retry-delay defaults, then a Session override and its unset", async () => {
+  it("Home's actual provider requests follow the transport default, then a Session override and its unset", async () => {
     const f = await fixture();
     const home = await f.designateHome();
-    const requests: Array<{ transport?: string; maxRetryDelayMs?: number }> = [];
+    const requests: Array<{ transport?: string }> = [];
     const request = async () => {
       f.faux.setResponses([async (_context, options) => {
-        requests.push({ transport: options?.transport, maxRetryDelayMs: options?.maxRetryDelayMs });
+        requests.push({ transport: options?.transport });
         return fauxAssistantMessage("Home settings observed");
       }]);
       await home.prompt("observe request controls");
       await waitFor(() => home.snapshot().configurationBlocker === null || undefined, "Home request settled");
       return requests.at(-1);
     };
-    expect(await request()).toEqual({ transport: "auto", maxRetryDelayMs: 60_000 });
+    expect(await request()).toEqual({ transport: "auto" });
     await f.service.invoke(phone(), "settings.change", { commandId: commandId(), target: { kind: "global" }, changes: [
       { key: "run.transport", layer: "global", op: "set", value: "sse" },
-      { key: "run.retry.provider.maxRetryDelayMs", layer: "global", op: "set", value: 17 },
     ] });
-    expect(await request()).toEqual({ transport: "sse", maxRetryDelayMs: 17 });
+    expect(await request()).toEqual({ transport: "sse" });
     const change = (op: "set" | "unset") => f.service.invoke(phone(), "settings.change", {
       commandId: commandId(), target: { kind: "session", sessionId: home.id },
       fence: { runtimeGeneration: home.snapshot().runtimeGeneration, model: MODEL }, changes: [
@@ -672,9 +671,9 @@ describe("typed settings at real runtime boundaries", () => {
       ],
     });
     await change("set");
-    expect(await request()).toEqual({ transport: "websocket", maxRetryDelayMs: 17 });
+    expect(await request()).toEqual({ transport: "websocket" });
     await change("unset");
-    expect(await request()).toEqual({ transport: "sse", maxRetryDelayMs: 17 });
+    expect(await request()).toEqual({ transport: "sse" });
     transcript.push({ case: "Home request settings", steps: requests });
   });
 

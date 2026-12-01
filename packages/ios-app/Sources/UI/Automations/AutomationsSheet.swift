@@ -80,9 +80,7 @@ struct AutomationsSheet: View {
             .accessibilityIdentifier("automations.filter")
         } content: {
             content(rows)
-                .padding(.bottom, 64)
-        }
-        .overlay(alignment: .bottomTrailing) {
+        } floating: {
             DashboardFloatingButton(
                 symbol: "plus",
                 accent: .tronPrimary,

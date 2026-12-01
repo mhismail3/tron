@@ -1484,7 +1484,7 @@ class RuntimeMigrationTests(unittest.TestCase):
             self.assertEqual(json.loads(result.stdout)["errors"][0]["reason"], "invalid_settings_document")
             self.assertEqual(snapshot(home.parent, contents_first=False), before)
 
-    def test_metadata_walk_ignores_large_artifact_trees_but_refuses_over_budget_metadata(self) -> None:
+    def test_metadata_walk_applies_large_trees_and_refuses_rewrites_beyond_free_disk(self) -> None:
         for kind in ("artifacts", "metadata", "unmatched"):
             artifacts = kind == "artifacts"
             with self.subTest(kind=kind), tempfile.TemporaryDirectory(prefix="home-layout-metadata-") as temporary:
@@ -1497,8 +1497,8 @@ class RuntimeMigrationTests(unittest.TestCase):
                 folder = home / ("internal/subagents/async-subagent-runs/run/artifacts" if artifacts else "gateway/home/tasks")
                 folder.mkdir(parents=True)
                 suffix = ".txt" if kind == "unmatched" else ".json"
-                for index in range(100001):
-                    (folder / f"{index}{suffix}").touch()
+                for index in range(100001 if artifacts else 150000):
+                    (folder / f"{index}{suffix}").write_text("{}" if kind == "metadata" else "")
                 if artifacts:
                     for relative in ("agent/sessions/cwd/artifacts/status.json", "gateway/uploads/upload/artifacts/metadata.json",
                                      "gateway/home/tasks/artifacts/status.json", "agent/missions/artifacts/status.json"):
@@ -1520,13 +1520,30 @@ class RuntimeMigrationTests(unittest.TestCase):
                     inode = (folder / "0.json").stat().st_ino
                 result = fixture.run("migrate", "--home", str(home), "--dry-run", env={"HOME": str(user)})
                 report = json.loads(result.stdout)
-                self.assertEqual(result.returncode, 0 if artifacts else 2, report)
-                if not artifacts:
-                    self.assertEqual([error["reason"] for error in report["errors"]], ["rewrite_file_budget_exceeded"])
-                    self.assertFalse((home / "state").exists())
-                    continue
+                self.assertEqual(result.returncode, 0, report)
                 self.assertEqual(report["errors"], [])
+                self.assertEqual("scanned" in result.stderr, not artifacts, result.stderr)
+                if not artifacts:
+                    result = fixture.run("migrate", "--home", str(home), "--apply", env={"HOME": str(user)})
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn("scanned 100000 entries", result.stderr)
+                    self.assertEqual(len(list((home / "state/home/tasks").iterdir())), 150000)
+                    continue
                 self.assertEqual([record["kind"] for record in report["rewrites"]], ["subagent_config"])
+                low_disk = base / "low-disk.py"
+                low_disk.write_text(
+                    "import os, runpy, sys, types\n"
+                    "free = int(sys.argv[1])\n"
+                    "os.statvfs = lambda path: types.SimpleNamespace(f_bavail=free, f_frsize=4096)\n"
+                    f"sys.argv = [{TOOL!r}, 'migrate', '--home', {str(home)!r}, sys.argv[2]]\n"
+                    f"runpy.run_path({str(fixture.repo / TOOL)!r}, run_name='__main__')\n")
+                before = snapshot(user)
+                for blocks, mode, code in ((1, "--apply", 2), (2, "--dry-run", 0)):
+                    result = subprocess.run(["python3", "-B", str(low_disk), str(blocks), mode], cwd=fixture.repo, capture_output=True, text=True, env={**os.environ, "HOME": str(user)})
+                    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                    self.assertEqual([error["reason"] for error in json.loads(result.stdout)["errors"]],
+                                     ["insufficient_disk_space: rewrites need 8192 bytes, 4096 free"] if code else [])
+                self.assertEqual(snapshot(user, contents_first=False), before)
                 for mode in ("--apply", "--rollback"):
                     result = fixture.run("migrate", "--home", str(home), mode, env={"HOME": str(user)})
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
