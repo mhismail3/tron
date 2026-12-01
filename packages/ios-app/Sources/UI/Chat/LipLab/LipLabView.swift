@@ -371,6 +371,7 @@ final class LipLabModel {
 
 struct LipLabView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
     @PresentationState private var model = LipLabModel()
     @PresentationState private var advanced = false
 
@@ -399,6 +400,15 @@ struct LipLabView: View {
             .padding(.vertical, 16)
         }
         .navigationTitle("Lip Reading Lab")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button { dismiss() } label: {
+                    Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronPrimary)
+                }
+                .accessibilityLabel("Done")
+            }
+        }
         .onAppear { model.appear(defaultHost: app.profiles.selected?.host) }
         .onDisappear { model.disappear() }
     }

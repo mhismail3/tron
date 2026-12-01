@@ -60,6 +60,19 @@ private struct ArtifactsListing: Decodable {
                            accessibilityHint: "Opens the tool. Touch and hold to open it in Safari.")
     }
 
+    static let apps = [App(id: "lip-reading-lab", title: "Lip Reading Lab", subtext: "Silent dictation from the front camera")]
+
+    struct App: Identifiable {
+        let id: String
+        let title: String
+        let subtext: String
+    }
+
+    static func appRow(_ app: App) -> TronListRowContent {
+        TronListRowContent(leading: .icon("apps.iphone", .tronPrimary), title: app.title, subtext: app.subtext,
+                           accessibilityHint: "Opens the app on this iPhone.")
+    }
+
     static func reportRow(_ report: ArtifactEntry) -> TronListRowContent {
         let updated = GatewayTimestamp.parse(report.updatedAt)
         let sameDay = updated.map { String(format: "%04d-%02d-%02d", Calendar.current.component(.year, from: $0),
@@ -79,6 +92,7 @@ struct ArtifactsSheet: View {
     @Environment(\.tronPresentationSurfaceToken) private var token
     @PresentationState private var store = FeedStore<ArtifactsListing, Int, ReadIdentity>()
     @PresentationState private var opened: ArtifactEntry?
+    @PresentationState private var openedApp = false
 
     private struct ReadIdentity: PresentationReadIdentity, Hashable {
         let knowledge: KnowledgePresentationIdentity
@@ -151,6 +165,7 @@ struct ArtifactsSheet: View {
             .onChange(of: active) { _, active in if !active { store.suspend() } }
             .onPresentationRetire { store.suspend() }
             .tronManagedSheet(item: $opened, identity: { "artifacts.open.\($0.id)" }) { ArtifactViewer(entry: $0) }
+            .tronManagedSheet(isPresented: $openedApp, identity: "artifacts.app.lip-reading-lab") { NavigationStack { LipLabView() } }
         }
         .tronTopBlur(.sheet)
         .tronSettingsVisualTheme(accent: .tronPrimary).tint(.tronPrimary)
@@ -172,8 +187,20 @@ struct ArtifactsSheet: View {
     }
 
     private var caption: some View {
-        TronSettingsCaption("Tools stay current and are ordered by last update. Reports are one-off pages, newest day first.")
-            .containerValue(\.tronSettingsSection, false)
+        VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
+            TronSettingsCaption("Apps run natively on this iPhone. Tools stay current and are ordered by last update. Reports are one-off pages, newest day first.")
+                .containerValue(\.tronSettingsSection, false)
+            TronListSectionHeader(title: "Apps", count: ArtifactsPresentation.apps.count)
+                .accessibilityIdentifier("artifacts-header-apps")
+            ForEach(ArtifactsPresentation.apps) { app in
+                TronFeedCard {
+                    TronListButton(ArtifactsPresentation.appRow(app), identifier: "artifact-app-\(app.id)", action: { if active { openedApp = true } })
+                }
+                .tronListMarker(.container)
+                .tronListMarkers("artifact-app-card-\(app.id)")
+            }
+            Color.clear.frame(height: TronListMetrics.sectionGap - 2 * TronListMetrics.feedGap)
+        }
     }
 
     @ViewBuilder private func row(_ item: ArtifactsPresentation.Item) -> some View {
