@@ -30,7 +30,7 @@ export interface SessionStore {
   fixed?: Record<string, FixedSetting>;
 }
 
-export interface ProjectStore {
+interface ProjectStore {
   root: string;
   document: Record<string, unknown>;
   unreadable?: true;
@@ -88,7 +88,7 @@ export function changeReview(identity: unknown, input: Omit<ChangeReview, "diges
 export type Writer = "ui" | "home" | "worker" | "agent";
 export type Timing = "fixed" | "live";
 export type Effect = "next-turn" | "next-request" | "new-chat" | "reload" | "next-memory-pass" | "next-compaction" | "next-change" | "delegate";
-export const CONTROLS = ["toggle", "choice", "text", "list", "checklist", "catalog", "readOnly"] as const;
+const CONTROLS = ["toggle", "choice", "text", "list", "checklist", "catalog", "readOnly"] as const;
 export type Control = typeof CONTROLS[number];
 
 
@@ -100,7 +100,7 @@ export interface FormatContext {
   modelName(ref: ModelRefValue): string | undefined;
 }
 
-export interface ValidateContext {
+interface ValidateContext {
   admitModel(ref: ModelRefValue, options?: { physical?: boolean }): Promise<void>;
   instance?: string;
 }

@@ -11,7 +11,7 @@ const JEV_MAX_RESPONSE_BYTES = 512_000;
 const JEV_MAX_JSON_DEPTH = 8;
 const INPUT_TOKEN_CEILING = 64_000;
 
-export type JevQuestion =
+type JevQuestion =
   | { type: "noul"; instructions: string | Record<string, unknown> | unknown[]; criteria?: { true?: unknown; false?: unknown } }
   | { type: "choice"; instructions: string | Record<string, unknown> | unknown[]; criteria: Record<string, unknown> }
   | { type: "score"; instructions: string | Record<string, unknown> | unknown[]; criteria: [unknown, unknown, ...unknown[]] };

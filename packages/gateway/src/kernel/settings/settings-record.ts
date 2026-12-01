@@ -8,7 +8,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { durableAtomicWriteText, durablePublishBoundedJson, syncDurably } from "../../foundation/durable-json.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 
-export type ActorKind = "ui" | "home" | "worker" | "agent" | "outside";
+type ActorKind = "ui" | "home" | "worker" | "agent" | "outside";
 export interface Actor {
   kind: ActorKind;
   id: string;

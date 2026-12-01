@@ -133,7 +133,7 @@ export interface TaskWorkerSettingsState {
   lastResponse: { model: string; thinking: string | null; at: string } | null;
 }
 
-export interface TaskWorkerSettingsView extends TaskWorkerSettingsState {
+interface TaskWorkerSettingsView extends TaskWorkerSettingsState {
   taskId: string;
   sessionId: string;
   operationId: string | null;

@@ -17,7 +17,7 @@ const HOLDER = `function run(argv) {
   $.IOPMAssertionRelease(id[0]);
 }`;
 
-export type ConsoleCause = "mac_locked" | "display_asleep";
+type ConsoleCause = "mac_locked" | "display_asleep";
 const MESSAGES: Record<ConsoleCause, string> = {
   mac_locked: "the Mac screen is locked",
   display_asleep: "the Mac display is asleep",
