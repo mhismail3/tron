@@ -42,7 +42,9 @@ extension ProcessTranscriptLease {
         guard let admitted = try? ProcessTranscriptPage(
             items: page.items, start: page.start, end: page.end, total: page.total,
             nextEntryId: page.nextEntryId, leafEntryId: page.leafEntryId, forkBoundary: page.forkBoundary
-        ) else { throw WireError(path: p + ".page", message: "invalid read-only process transcript page") }
+        ) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Invalid read-only process transcript page"))
+        }
         return (lease, admitted)
     }
 }
