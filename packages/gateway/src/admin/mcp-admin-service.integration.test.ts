@@ -401,9 +401,10 @@ describe("MCP servers through the settings change path", () => {
   it("refuses to change a record it cannot carry, and keeps unrelated servers and all settings working", async () => {
     const f = await fixture();
     const legacy = { url: "https://example.com/legacy", headers: { Authorization: "Bearer legacy-secret-value" } };
-    await writeFile(f.file, JSON.stringify({ mcpServers: { legacy, docs: { command: "node", args: ["docs.js"] } } }));
+    const keyed = { url: "https://example.com/keyed", description: "password=legacy-secret-value9" };
+    await writeFile(f.file, JSON.stringify({ mcpServers: { legacy, keyed, docs: { command: "node", args: ["docs.js"] } } }));
     const before = await readFile(f.file, "utf8");
-    for (const request of [set("legacy", { url: "https://example.com/new" }), unset("legacy")]) {
+    for (const request of [set("legacy", { url: "https://example.com/new" }), unset("legacy"), unset("keyed")]) {
       const error = await f.changes.change(global, [request], home).catch((caught: unknown) => caught);
       expect(error).toMatchObject({ code: "conflict" });
       expect(String((error as Error).message)).not.toContain("legacy-secret-value");
