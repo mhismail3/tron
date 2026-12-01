@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import runpy
 from pathlib import Path
 import shutil
 import uuid
@@ -223,6 +224,7 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
     gate.cleanup.append(home)
     env = clean_environment(HOME=str(home), TMPDIR=str(home), PYTHONDONTWRITEBYTECODE='1', CI='1',
                PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH'])
+    tests = runpy.run_path(str(tree / 'tools/verify/gate.py'))
     vitest = [node, 'node_modules/vitest/vitest.mjs', 'run', '--reporter=dot', '--allowOnly=false']
     commands = [
         ('privacy', [str(tree / 'scripts/personal-info-guard.sh')], tree),
@@ -239,9 +241,9 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
                              '--incremental', 'false'], gateway),
         ('lint', [node, 'node_modules/oxlint/bin/oxlint', '-c', '.oxlintrc.json', '--deny-warnings',
                   '--report-unused-disable-directives', 'src', 'test-support', 'test-fixtures', 'scripts'], gateway),
-        ('process', [*vitest, '--config', 'vitest.nested.config.ts', '--fileParallelism', f'--maxWorkers={len(PROCESS_TESTS)}',
-                     *PROCESS_TESTS], gateway),
-        ('gateway', [*vitest, '--maxWorkers=6', '--passWithNoTests=false', *GATEWAY_TESTS], gateway),
+        ('process', [*vitest, '--config', 'vitest.nested.config.ts', '--fileParallelism', f'--maxWorkers={len(tests["PROCESS_TESTS"])}',
+                     *tests['PROCESS_TESTS']], gateway),
+        ('gateway', [*vitest, '--maxWorkers=6', '--passWithNoTests=false', *tests['GATEWAY_TESTS']], gateway),
     ]
     for _, command, cwd in commands:
         missing = [part for part in command if part.startswith('src/') and not (cwd / part).is_file()]
