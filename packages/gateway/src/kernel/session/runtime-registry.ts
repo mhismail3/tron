@@ -2964,9 +2964,8 @@ export class RuntimeRegistry implements SessionOperations {
     const reclaimedBytes = this.projectedHeapShare(0) > HEAP_EVICTION_SHARE
       ? await this.retireIdleRuntimesForHeap()
       : 0;
+    if (this.projectedHeapShare(reclaimedBytes) <= HEAP_REFUSAL_SHARE) return;
     const sample = this.readHeapSample();
-    if (!(sample.limitBytes > 0)
-      || (sample.usedBytes - reclaimedBytes) / sample.limitBytes <= HEAP_REFUSAL_SHARE) return;
     this.options.capacityShedRecord?.({
       reason: "heap",
       admission,
