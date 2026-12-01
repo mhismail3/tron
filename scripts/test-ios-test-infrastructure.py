@@ -54,7 +54,6 @@ UDID_B = "BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB"
 UDID_C = "CCCCCCCC-CCCC-CCCC-CCCC-CCCCCCCCCCCC"
 UDID_D = "DDDDDDDD-DDDD-DDDD-DDDD-DDDDDDDDDDDD"
 UDID_E = "EEEEEEEE-EEEE-EEEE-EEEE-EEEEEEEEEEEE"
-UDID_F = "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"
 
 READER_SOURCES = {
     "memory_pressure": '''import os, sys
@@ -86,9 +85,6 @@ else:
 ''',
     "ps": '''import os, sys
 from pathlib import Path
-if os.environ.get("FAKE_PS_MODE") == "unavailable":
-    print("ps: not installed", file=sys.stderr)
-    raise SystemExit(2)
 values = Path(os.environ["FAKE_READER_VALUES"])
 table = values / "process-table"
 if table.exists():
@@ -1042,7 +1038,7 @@ if args[:1] == ['simctl'] and args[1:2] in (['boot'], ['shutdown'], ['delete']):
 if args[:2] == ['simctl', 'bootstatus']:
     raise SystemExit(0)
 if args[:3] == ['xcresulttool', 'get', 'build-results']:
-    print(os.environ.get('FAKE_BUILD_RESULTS', '{}')); raise SystemExit(0)
+    print('{}'); raise SystemExit(0)
 if args[:4] == ['xcresulttool', 'get', 'test-results', 'tests']:
     print(os.environ.get('FAKE_TESTS', '{}')); raise SystemExit(0)
 if args[:2] == ['xcresulttool', 'get']:
@@ -1063,19 +1059,11 @@ print('unexpected xcrun arguments', args, file=sys.stderr); raise SystemExit(2)
         xcodebuild.write_text("""#!/usr/bin/env bash
 set -euo pipefail
 if [[ \"${1:-}\" == -version ]]; then echo 'Xcode """ + XCODE_VERSION + """'; exit 0; fi
-if [[ -n \"${FAKE_BUILD_RESOURCE_LOG:-}\" ]]; then
-  python3 -c 'import json, os, sys; from pathlib import Path; Path(os.environ["FAKE_BUILD_RESOURCE_LOG"]).write_text(json.dumps({"args": sys.argv[1:], "nice": os.getpriority(os.PRIO_PROCESS, 0)}))' \"$@\"
-fi
 bundle=''
 for ((i=1; i<=$#; i++)); do
   if [[ \"${!i}\" == -resultBundlePath ]]; then j=$((i + 1)); bundle=\"${!j}\"; fi
 done
 if [[ \" $* \" == *' test-without-building '* ]]; then
-  if [[ -n \"${FAKE_XCODE_ENV_LOG:-}\" ]]; then
-    printf '%s\\n' \\
-      \"TRON_SOURCE_REVISION=${TEST_RUNNER_TRON_SOURCE_REVISION:-}\" \\
-      \"TRON_SOURCE_DIRTY=${TEST_RUNNER_TRON_SOURCE_DIRTY:-}\" > \"$FAKE_XCODE_ENV_LOG\"
-  fi
   if [[ \"${FAKE_RUNNER_MODE:-success}\" != missing-bundle && -n \"$bundle\" ]]; then mkdir -p \"$bundle\"; fi
   if [[ -n \"${FAKE_TEST_OUTPUT:-}\" ]]; then printf '%s\\n' \"$FAKE_TEST_OUTPUT\"; fi
   if [[ \"${FAKE_RUNNER_MODE:-success}\" == timeout ]]; then sleep 30; fi
@@ -1083,7 +1071,6 @@ if [[ \" $* \" == *' test-without-building '* ]]; then
 fi
 if [[ \" $* \" == *' build-for-testing '* ]]; then
   if [[ -n \"$bundle\" ]]; then mkdir -p \"$bundle\"; fi
-  if [[ -n \"${FAKE_BUILD_STATUS:-}\" ]]; then exit \"$FAKE_BUILD_STATUS\"; fi
   for ((i=1; i<=$#; i++)); do
     if [[ \"${!i}\" == -derivedDataPath ]]; then j=$((i + 1)); mkdir -p \"${!j}/Build/Products\"; fi
   done
@@ -1233,7 +1220,7 @@ shutil.copytree(source, clone)
 
     def write_lane(
         self, directory: str, udid: str, *, name: str = "Tron iOS Tests", state: str = "Booted",
-        worktree: str | None = None, last_used: float | None = None, disk_bytes: int | None = None,
+        worktree: str | None = None, last_used: float | None = None,
     ) -> Path:
         """One lane under the runner's root: ownership marker plus its device."""
         lane = self.root / directory
@@ -1253,8 +1240,6 @@ shutil.copytree(source, clone)
             "name": name, "udid": udid, "state": state, "isAvailable": True,
             "deviceTypeIdentifier": RUNNER_TYPE_ID,
         }
-        if disk_bytes is not None:
-            device["dataPathSize"] = disk_bytes
         document = json.loads(self.simulator_inventory.read_text())
         document["devices"][RUNNER_RUNTIME_ID].append(device)
         self.simulator_inventory.write_text(json.dumps(document))
@@ -2289,26 +2274,16 @@ from pathlib import Path
 inventory_path = Path(os.environ['FAKE_SIMCTL_INVENTORY'])
 arguments = sys.argv[1:]
 if arguments[:2] == ['xcresulttool', 'get']:
-    if arguments[2:4] == ['test-results', 'tests'] and os.environ.get('FAKE_TESTS_RESULT'):
-        print(Path(os.environ['FAKE_TESTS_RESULT']).read_text()); raise SystemExit(0)
     # The runner's summary of a focused run: one executed, passing test, unless
     # a case asks for a different one (for example a skipped journey).
     print(os.environ.get('FAKE_SUMMARY') or '{"passedTests":1,"failedTests":0,"skippedTests":0,"totalTestCount":1}'); raise SystemExit(0)
 if arguments[:2] == ['xcresulttool', 'export']:
     # The attachments export of a result bundle, in the shape `xcresulttool export
     # attachments --schema` declares: a manifest of tests, each naming its exported
-    # files. `FAKE_PHONE_LIVENESS_RECORDS` stands for the case's attached records.
+    # files.
     output = Path(arguments[arguments.index('--output-path') + 1])
     output.mkdir(parents=True, exist_ok=True)
-    attachments = []
-    records = os.environ.get('FAKE_PHONE_LIVENESS_RECORDS')
-    if records is not None:
-        (output / 'attachment-1.txt').write_text(records)
-        attachments.append({'exportedFileName': 'attachment-1.txt',
-                            'suggestedHumanReadableName': 'phone-liveness-records_0_FAKE.txt',
-                            'isAssociatedWithFailure': False, 'configurationName': 'Test',
-                            'deviceName': 'fake', 'deviceId': 'fake'})
-    (output / 'manifest.json').write_text(json.dumps([{'testIdentifier': 'fake', 'attachments': attachments}]))
+    (output / 'manifest.json').write_text(json.dumps([{'testIdentifier': 'fake', 'attachments': []}]))
     raise SystemExit(0)
 assert arguments[0] == 'simctl', arguments
 arguments = arguments[1:]
@@ -2457,7 +2432,7 @@ raise SystemExit(2)
 
     def owned_lane(
         self, name: str = "ios-test", udid: str = UDID_A, *, present: bool = True,
-        worktree: str | None = None, last_used: float | None = None, disk_bytes: int | None = None,
+        worktree: str | None = None, last_used: float | None = None,
         device_name: str = "Tron iOS Tests",
     ) -> Path:
         """One lane: its ownership marker, and its booted device in the inventory."""
@@ -2479,8 +2454,6 @@ raise SystemExit(2)
                 "name": device_name, "udid": udid, "state": "Booted", "isAvailable": True,
                 "deviceTypeIdentifier": TYPE_ID,
             }
-            if disk_bytes is not None:
-                device["dataPathSize"] = disk_bytes
             document = self.inventory()
             for devices in document["devices"].values():
                 devices[:] = [entry for entry in devices if entry["udid"] != udid]
@@ -3357,15 +3330,13 @@ class StatusFixture(LaneHarness, unittest.TestCase):
        starting at that moment fails 73 as if the lane were busy (review P2-2).
     """
 
-    def add_device(self, udid: str, *, name: str, state: str = "Booted", disk_bytes: int | None = None) -> None:
+    def add_device(self, udid: str, *, name: str, state: str = "Booted") -> None:
         """An unowned device: in the inventory, with no Tron ownership marker."""
         document = self.inventory()
         device: dict[str, object] = {
             "name": name, "udid": udid, "state": state, "isAvailable": True,
             "deviceTypeIdentifier": TYPE_ID,
         }
-        if disk_bytes is not None:
-            device["dataPathSize"] = disk_bytes
         document["devices"][RUNTIME_ID].append(device)
         self.inventory_path.write_text(json.dumps(document))
 
