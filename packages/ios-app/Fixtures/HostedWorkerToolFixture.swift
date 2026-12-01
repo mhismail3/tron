@@ -27,7 +27,9 @@ struct HostedWorkerToolFixture: View {
                                 }.padding(16)
                             }.tronNavigationTitle("Transcript")
                         } else {
-                            let tool = surface == "worker-report" ? Self.reportForReview : HostedSixSmallUIFixture.checkin(blocked: true)
+                            let tool = surface == "worker-report" ? Self.reportForReview
+                                : surface.hasPrefix("worker-ask-user") ? Self.completedAskUser(pages: surface.hasSuffix("-pages"))
+                                : HostedSixSmallUIFixture.checkin(blocked: true)
                             ToolDetailSheet(tool: tool)
                                 .toolbar { ToolbarItem(placement: .principal) { ToolDetailNavigationTitle(tool: tool) } }
                         }
@@ -52,6 +54,26 @@ struct HostedWorkerToolFixture: View {
         var request = report.request!.objectValue!
         request["outcome"] = .string(args[index + 1])
         return tool("report", request: .object(request), details: report.details!, content: report.content)
+    }
+
+    static func completedAskUser(pages: Bool) -> ChatToolPresentation {
+        func question(_ text: String, context: String, labels: [String]) -> JSONValue {
+            .object(["header": .string(String(text.prefix(12))), "question": .string(text), "context": .string(context),
+                     "options": .array(labels.map { .object(["label": .string($0), "description": .string("Use \($0.lowercased()) for this change.")]) })])
+        }
+        var questions = [question("Which layout should the sheet use?", context: "The sheet should size to its content.", labels: ["Fitted", "Large", "Medium"])]
+        if pages {
+            questions.append(question("Which proof should land with it?", context: Array(repeating: "The second page carries a longer context so it is taller than the first.", count: 4).joined(separator: " "),
+                                      labels: ["View test", "Device build", "Both", "Neither"]))
+        }
+        let answers = questions.map { question -> (String, JSONValue) in
+            let object = question.objectValue!
+            let first = object["options"]!.arrayValue![0].objectValue!["label"]!
+            return (object["question"]!.stringValue!, .object(["selected": .array([first])]))
+        }
+        let result: JSONValue = .object(["questions": .array(questions), "answers": .object(Dictionary(uniqueKeysWithValues: answers)),
+                                         "cancelled": .bool(false)])
+        return tool("ask_user", details: result)
     }
 
     static let identityTools = [report, tool("checkin", request: HostedSixSmallUIFixture.checkin(blocked: true).request!, details: HostedSixSmallUIFixture.checkin(blocked: true).details!)] + ["subagent", "settings", "knowledge", "mcp__wordcraft__preview_document", "extension_preview_document", "previewDocument"].map { tool($0) }

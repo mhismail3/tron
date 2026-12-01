@@ -917,6 +917,25 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testCompletedAskUserFitsItsTallestPageAndKeepsItAcrossPages() async throws {
+        try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-ask-user"]) { app in
+            try await app.until("the completed form") { app.element("Review answers") != nil }
+            try await assertFitted(app, "completed-ask-user")
+        }
+        try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-ask-user-pages"]) { app in
+            try await app.until("the completed form") { app.element("Review answers") != nil }
+            try await assertFitted(app, "completed-ask-user-pages")
+            let first = sheetFrame(app)
+            let pager = try XCTUnwrap(MountedFixture.views(UIScrollView.self, in: app.top).first { $0.contentSize.width > $0.bounds.width + 1 })
+            let trace = try await SheetTrace.record(app, frames: 60, each: { index in
+                if index == 0 { pager.setContentOffset(CGPoint(x: pager.bounds.width, y: 0), animated: true) }
+            })
+            XCTAssertEqual(pager.contentOffset.x, pager.bounds.width, accuracy: 0.5, "the second page is in view")
+            XCTAssertTrue(trace.samples.allSatisfy { abs($0.minY - first.minY) <= 0.5 }, "The sheet keeps the tallest page's height across pages\n\(trace)")
+            try await assertFitted(app, "completed-ask-user-second-page")
+        }
+    }
+
     func testKeyboardLiftsTheFittedSheetAboveIt() async throws {
         try await mounted(["-tron-ask-user-fixture"]) { app in
             try await app.until("the form") { app.element("Submit all answers") != nil }
