@@ -12,9 +12,6 @@ struct ChatTopBar<Title: View>: View {
     var body: some View {
         HStack(spacing: 8) {
             control("chevron.left", weight: .semibold, label: "Back", action: onBack)
-                #if HOSTED_TEST
-                .background { ChatHostedStableRowProbe(id: "chat.back") }
-                #endif
             title
                 .frame(maxWidth: .infinity)
             control("gearshape", weight: .medium, label: "Settings", action: onSettings)

@@ -233,11 +233,6 @@ final class MountedFixture {
         ((root as? T).map { [$0] } ?? []) + root.subviews.flatMap { views(type, in: $0) }
     }
 
-    static func controllers<T: UIViewController>(_ type: T.Type, from root: UIViewController?) -> [T] {
-        guard let root else { return [] }
-        return ((root as? T).map { [$0] } ?? []) + root.children.flatMap { controllers(type, from: $0) }
-    }
-
     static func nextFrame() async {
         await withCheckedContinuation { continuation in
             FrameWaiter.shared.add(continuation)

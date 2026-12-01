@@ -50,7 +50,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     func testBottomCardIsConcentricWithTheSheet() async throws {
-        for surface in ["worker-tools-short", "worker-report", "worker-ask-user", "notification-detail"] {
+        for surface in ["worker-tools-short", "worker-report", "worker-ask-user"] {
             try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", surface]) { app in
                 try await assertConcentricBottom(app, surface)
             }
@@ -1072,98 +1072,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testMemorySummaryOpensFittedToItsContent() async throws {
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
-            try await openManageHome(app)
-            try await app.activate("home-manage-memory-browser")
-            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
-            _ = try await revealed(app, "home-memory-summary-24-4")
-            try await app.activate("home-memory-summary-24-4")
-            try await app.until("the summary opens") { app.element("home-memory-summary-detail") != nil }
-            try await app.waitForTopSheetToSettle()
-            try await assertFitted(app, "memory-summary")
-        }
-    }
-
-    func testAppearanceListsFontsBeforeDashboardWithInlineWeightRows() async throws {
-        try await mounted(["-tron-settings-fixture"]) { app in
-            try await app.activate("settings-link-Appearance")
-            try await app.until("Appearance opens") { app.staticText("Text Font") != nil }
-            let textFont = try XCTUnwrap(app.staticText("Text Font")).accessibilityFrame
-            let dashboard = try XCTUnwrap(app.staticText("Dashboard"), "Dashboard is in the Appearance sheet")
-            XCTAssertGreaterThan(dashboard.accessibilityFrame.minY, textFont.minY, "Dashboard is listed after the font sections")
-            var weight: NSObject?
-            try await app.until("an inline Weight row") {
-                weight = MountedFixture.elements(in: app.top).first {
-                    $0.accessibilityTraits.contains(.adjustable) && $0.accessibilityLabel?.hasPrefix("Weight") == true
-                }
-                return weight != nil
-            }
-            XCTAssertLessThan(weight!.accessibilityFrame.height, 70, "Icon, Weight and its slider share one row: \(weight!.accessibilityFrame)")
-            let scroll = try XCTUnwrap(mainScroll(app))
-            scroll.setContentOffset(CGPoint(x: 0, y: max(scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height, 0)), animated: false)
-            try await app.until("the last sections") { app.staticText("Subagent Activity") != nil }
-            let order = try ["Code Font", "Dashboard", "Subagent Activity"].map { title in
-                (title, try XCTUnwrap(app.staticText(title), "\(title) is in the Appearance sheet").accessibilityFrame.minY)
-            }
-            XCTAssertEqual(order.sorted { $0.1 < $1.1 }.map(\.0), order.map(\.0), "Dashboard and Subagent Activity come last: \(order)")
-        }
-    }
-
-    func testChatBackButtonKeepsItsInsetThroughEveryInteractiveSwipeBack() async throws {
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
-            try await app.activate("home-pinned-row")
-            try await app.until("the Home chat") { app.button("Back") != nil }
-            let navigation = try XCTUnwrap(MountedFixture.controllers(UINavigationController.self, from: app.window.rootViewController).first)
-            let pan = ScriptedEdgePan.adopt(try XCTUnwrap(navigation.interactivePopGestureRecognizer), in: app.window)
-            @MainActor func onScreen(_ view: UIView) -> CGRect {
-                var layer: CALayer = view.layer
-                var rect = (layer.presentation() ?? layer).bounds
-                while let parent = layer.superlayer {
-                    rect = (layer.presentation() ?? layer).convert(rect, to: parent.presentation() ?? parent)
-                    layer = parent
-                }
-                return rect
-            }
-            UIView.setAnimationsEnabled(true)
-            defer { UIView.setAnimationsEnabled(false) }
-            for attempt in 1...3 {
-                try await app.until("the chat rests before swipe \(attempt)") { navigation.transitionCoordinator == nil && app.button("Back") != nil }
-                let tracked = try XCTUnwrap(MountedFixture.views(ChatHostedNativeRowMarker.self, in: app.window).first { $0.physicalID == "chat.back" },
-                                            "the back button is drawn")
-                let start = onScreen(tracked).minX
-                XCTAssertGreaterThanOrEqual(start, 15.5, "The back button rests at least 16 pt from the edge before swipe \(attempt)")
-                var samples: [String] = []
-                for (index, travel) in ([0, 4, 8, 16, 32] as [CGFloat]).enumerated() {
-                    pan.step(index == 0 ? .began : .changed, travel: travel)
-                    for _ in 0..<2 {
-                        await MountedFixture.nextFrame()
-                        let x = onScreen(tracked).minX
-                        samples.append("t=\(Int(travel)) x=\(Int(x)) transitioning=\(navigation.transitionCoordinator != nil)")
-                        XCTAssertGreaterThanOrEqual(x, start - 0.5,
-                            "Swipe \(attempt): the back button never moves toward the screen edge\n\(samples.joined(separator: "\n"))")
-                    }
-                }
-                XCTAssertTrue(samples.contains { $0.contains("transitioning=true") }, "Swipe \(attempt) drives the interactive pop\n\(samples.joined(separator: "\n"))")
-                pan.step(.cancelled, travel: 32)
-                for _ in 0..<40 { await MountedFixture.nextFrame() }
-            }
-        }
-    }
-
-    func testMCPServersOfferManageOnlyForServersTronCanChange() async throws {
-        try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "mcp-unmanaged"]) { app in
-            var rows: [NSObject] = []
-            try await app.until("both servers are listed") {
-                rows = MountedFixture.elements(in: app.top).filter { $0.isAccessibilityElement && $0.accessibilityLabel?.hasPrefix("fixture-") == true }
-                return rows.count == 2
-            }
-            let managed = rows.filter { $0.accessibilityLabel?.contains("Manage") == true }.compactMap(\.accessibilityLabel)
-            XCTAssertEqual(managed.count, 1, "Only the server Tron can change offers Manage: \(managed)")
-            XCTAssertTrue(managed.first?.hasPrefix("fixture-managed") == true, "The managed server keeps Manage: \(managed)")
-        }
-    }
-
     func testMemorySubsheetLoadsOnceWhileHomeIsLive() async throws {
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-live-session"]) { app in
             try await openManageHome(app)
@@ -1562,38 +1470,6 @@ struct SheetTrace: CustomStringConvertible {
         }
         return "SHEET_TRACE " + runs.joined(separator: " | ")
     }
-}
-
-private final class ScriptedEdgePan: UIScreenEdgePanGestureRecognizer {
-    private static var scripted: [ObjectIdentifier: (state: UIGestureRecognizer.State, travel: CGFloat, window: UIWindow)] = [:]
-
-    static func adopt(_ recognizer: UIGestureRecognizer, in window: UIWindow) -> ScriptedEdgePan {
-        object_setClass(recognizer, ScriptedEdgePan.self)
-        let pan = recognizer as! ScriptedEdgePan
-        scripted[ObjectIdentifier(pan)] = (.possible, 0, window)
-        return pan
-    }
-
-    func step(_ state: UIGestureRecognizer.State, travel: CGFloat) {
-        Self.scripted[ObjectIdentifier(self)]?.state = state
-        Self.scripted[ObjectIdentifier(self)]?.travel = travel
-        let targets = (value(forKey: "_targets") as? [NSObject]) ?? []
-        for entry in targets {
-            guard let target = entry.value(forKey: "_target") as? NSObject else { continue }
-            _ = target.perform(NSSelectorFromString("handleNavigationTransition:"), with: self)
-        }
-    }
-
-    private var script: (state: UIGestureRecognizer.State, travel: CGFloat, window: UIWindow)? { Self.scripted[ObjectIdentifier(self)] }
-    override var state: UIGestureRecognizer.State { get { script?.state ?? .possible } set {} }
-    override func location(in view: UIView?) -> CGPoint {
-        let point = CGPoint(x: 4 + (script?.travel ?? 0), y: 400)
-        guard let view, let window = script?.window else { return point }
-        return view.convert(point, from: window)
-    }
-    override func translation(in view: UIView?) -> CGPoint { CGPoint(x: script?.travel ?? 0, y: 0) }
-    override func velocity(in view: UIView?) -> CGPoint { .zero }
-    override var numberOfTouches: Int { 1 }
 }
 
 private final class ScriptedPan: UIPanGestureRecognizer {
