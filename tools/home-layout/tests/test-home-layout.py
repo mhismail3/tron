@@ -1522,6 +1522,7 @@ class RuntimeMigrationTests(unittest.TestCase):
                 report = json.loads(result.stdout)
                 self.assertEqual(result.returncode, 0, report)
                 self.assertEqual(report["errors"], [])
+                self.assertEqual("scanned" in result.stderr, not artifacts, result.stderr)
                 if not artifacts:
                     result = fixture.run("migrate", "--home", str(home), "--apply", env={"HOME": str(user)})
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -1532,13 +1533,16 @@ class RuntimeMigrationTests(unittest.TestCase):
                 low_disk = base / "low-disk.py"
                 low_disk.write_text(
                     "import os, runpy, sys, types\n"
-                    "os.statvfs = lambda path: types.SimpleNamespace(f_bavail=0, f_frsize=4096)\n"
-                    f"sys.argv = [{TOOL!r}, 'migrate', '--home', {str(home)!r}, '--apply']\n"
+                    "free = int(sys.argv[1])\n"
+                    "os.statvfs = lambda path: types.SimpleNamespace(f_bavail=free, f_frsize=4096)\n"
+                    f"sys.argv = [{TOOL!r}, 'migrate', '--home', {str(home)!r}, sys.argv[2]]\n"
                     f"runpy.run_path({str(fixture.repo / TOOL)!r}, run_name='__main__')\n")
                 before = snapshot(user)
-                result = subprocess.run(["python3", "-B", str(low_disk)], cwd=fixture.repo, capture_output=True, text=True, env={**os.environ, "HOME": str(user)})
-                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
-                self.assertRegex(json.loads(result.stdout)["errors"][0]["reason"], r"^insufficient_disk_space: rewrites need [1-9]\d* bytes, 0 free$")
+                for blocks, mode, code in ((1, "--apply", 2), (2, "--dry-run", 0)):
+                    result = subprocess.run(["python3", "-B", str(low_disk), str(blocks), mode], cwd=fixture.repo, capture_output=True, text=True, env={**os.environ, "HOME": str(user)})
+                    self.assertEqual(result.returncode, code, result.stdout + result.stderr)
+                    self.assertEqual([error["reason"] for error in json.loads(result.stdout)["errors"]],
+                                     ["insufficient_disk_space: rewrites need 8192 bytes, 4096 free"] if code else [])
                 self.assertEqual(snapshot(user, contents_first=False), before)
                 for mode in ("--apply", "--rollback"):
                     result = fixture.run("migrate", "--home", str(home), mode, env={"HOME": str(user)})

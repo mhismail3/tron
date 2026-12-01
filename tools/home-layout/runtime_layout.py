@@ -306,12 +306,13 @@ def plan(l, report, registry, owned=None):
     if not enabled(registry):
         return
     report["carried_lifecycle_records"] = carried_records(l, report, registry)
+    disk = os.statvfs(report["home"])
     report["rewrites"], needed = [], 0
     for record, output in rewrites(l, report, registry):
         if record["before"] != record["after"]:
             report["rewrites"].append(record)
-            needed += os.lstat(record["file"]).st_size + len(output)
-    disk = os.statvfs(report["home"])
+            body = os.lstat(record["file"]).st_size if record["kind"] == "session" else 0
+            needed += sum(-(-size // disk.f_frsize) * disk.f_frsize for size in (len(output), len(output) + body))
     if needed > disk.f_bavail * disk.f_frsize:
         raise l.LayoutError(f"insufficient_disk_space: rewrites need {needed} bytes, {disk.f_bavail * disk.f_frsize} free")
     refuse_cursor_rewrites(l, report, report["rewrites"])

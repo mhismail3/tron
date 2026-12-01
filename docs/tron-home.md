@@ -135,8 +135,8 @@ These modes observe only the explicit home and `$HOME`, printed as `user_home`. 
 list retired moves, device/inode/mode, pending/done/conflict/absent state, refusals,
 owned runtime-address changes and private SSH intent. Planning reads bounded metadata
 and private journals, not transcript bodies. Each rewrite-selection walk reports progress on stderr every 100,000 examined entries;
-the plan refuses with `insufficient_disk_space` when the rewrites' backup and new copies need
-more bytes than the home's volume has free. Walks select owned directory/name shapes before descending: session JSONL headers,
+the forward plan refuses with `insufficient_disk_space` when the rewrites' new files and
+after-receipts, rounded to whole blocks, need more than the home's volume has free (backups are clones). Walks select owned directory/name shapes before descending: session JSONL headers,
 upload metadata, flat Home tasks, mission records/state, and pinned subagent run,
 configuration and result-index records. Session, upload, task, mission and subagent
 artifact trees are not traversed; their directory entries still count in the admitted
