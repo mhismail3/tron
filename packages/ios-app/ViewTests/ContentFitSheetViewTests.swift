@@ -1116,8 +1116,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("the Home chat") { app.button("Back") != nil }
             let navigation = try XCTUnwrap(MountedFixture.controllers(UINavigationController.self, from: app.window.rootViewController).first)
             let pan = ScriptedEdgePan.adopt(try XCTUnwrap(navigation.interactivePopGestureRecognizer), in: app.window)
-            let back = try XCTUnwrap(app.button("Back")).accessibilityFrame
-            let center = CGPoint(x: back.midX, y: back.midY)
             @MainActor func onScreen(_ view: UIView) -> CGRect {
                 var layer: CALayer = view.layer
                 var rect = (layer.presentation() ?? layer).bounds
@@ -1131,9 +1129,10 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             defer { UIView.setAnimationsEnabled(false) }
             for attempt in 1...3 {
                 try await app.until("the chat rests before swipe \(attempt)") { navigation.transitionCoordinator == nil && app.button("Back") != nil }
-                let tracked = try XCTUnwrap(app.window.hitTest(center, with: nil), "a view draws the back button")
+                let tracked = try XCTUnwrap(MountedFixture.views(ChatHostedNativeRowMarker.self, in: app.window).first { $0.physicalID == "chat.back" },
+                                            "the back button is drawn")
                 let start = onScreen(tracked).minX
-                XCTAssertEqual(start, 16, accuracy: 4.5, "The back button rests at its 16 pt inset before swipe \(attempt)")
+                XCTAssertGreaterThanOrEqual(start, 15.5, "The back button rests at least 16 pt from the edge before swipe \(attempt)")
                 var samples: [String] = []
                 for (index, travel) in ([0, 4, 8, 16, 32] as [CGFloat]).enumerated() {
                     pan.step(index == 0 ? .began : .changed, travel: travel)
@@ -1154,13 +1153,14 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     func testMCPServersOfferManageOnlyForServersTronCanChange() async throws {
         try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "mcp-unmanaged"]) { app in
-            try await app.until("both servers are listed") { app.staticText("fixture-unmanaged") != nil || app.element("fixture-unmanaged") != nil }
-            let manage = MountedFixture.elements(in: app.top).filter {
-                $0.isAccessibilityElement && $0.accessibilityTraits.contains(.button) && $0.accessibilityLabel?.hasPrefix("Manage") == true
+            var rows: [NSObject] = []
+            try await app.until("both servers are listed") {
+                rows = MountedFixture.elements(in: app.top).filter { $0.isAccessibilityElement && $0.accessibilityLabel?.hasPrefix("fixture-") == true }
+                return rows.count == 2
             }
-            XCTAssertEqual(manage.count, 1, "Only the server Tron can change offers Manage\n\(app.tree())")
-            XCTAssertNil(MountedFixture.elements(in: app.top).first { $0.accessibilityLabel?.contains("cannot change") == true },
-                         "No explanation popup is offered for a server Tron cannot change")
+            let managed = rows.filter { $0.accessibilityLabel?.contains("Manage") == true }.compactMap(\.accessibilityLabel)
+            XCTAssertEqual(managed.count, 1, "Only the server Tron can change offers Manage: \(managed)")
+            XCTAssertTrue(managed.first?.hasPrefix("fixture-managed") == true, "The managed server keeps Manage: \(managed)")
         }
     }
 

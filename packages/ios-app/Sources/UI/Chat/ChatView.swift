@@ -2661,6 +2661,9 @@ struct ChatView: View {
                     .font(TronTypography.sans(size: TronTypography.sizeTitle, weight: .semibold))
                     .foregroundStyle(Color.tronPrimary)
             }
+            #if HOSTED_TEST
+            .background { ChatHostedStableRowProbe(id: "chat.back") }
+            #endif
             .accessibilityLabel("Back")
         }
         ToolbarItem(placement: .principal) {
