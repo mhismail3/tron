@@ -30,9 +30,7 @@ struct ChatTopBar<Title: View>: View {
 
     private func control(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(TronTypography.buttonSM)
-                .imageScale(.large)
+            TronToolbarGlyph(symbol)
                 .tronToolbarAction(accent: .tronPrimary)
                 .frame(width: Self.control, height: Self.control)
                 .contentShape(Circle())
