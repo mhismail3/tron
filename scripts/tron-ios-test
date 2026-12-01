@@ -34,6 +34,8 @@ Commands:
   build                Provision, generate, and build reusable test products: the app and
                        the TronMobileUITests bundle (scheme Tron UI Validation).
   run                  Run reusable products: the --only-testing journeys, or the minimal set.
+                       RealGatewayPairAndChatUITests journeys go to
+                       scripts/ios-gateway-e2e-test run-ui, which builds and owns their fixture.
   diagnose             Explicit verbose-diagnostics run with a larger finite deadline.
   status               Report toolchain, lane, owned simulator, lease, products, and the newest
                        run this worktree started in this lane.
@@ -336,6 +338,10 @@ if [[ "$command" == clean-unowned ]]; then
   [[ -n "$unowned_udid" && -n "$unowned_name" ]] || die "clean-unowned requires an exact UUID and NAME"
   [[ "$unowned_udid" =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]] || die "clean-unowned requires a canonical simulator UUID"
   ((all_simulators == 0 && ${#selectors[@]} == 0)) || die "clean-unowned does not take --all or test selectors"
+fi
+
+if [[ "$command" == run && " ${selectors[*]-} " == *" -only-testing:TronMobileUITests/RealGatewayPairAndChatUITests/"* ]]; then
+  exec "$ROOT/scripts/ios-gateway-e2e-test" run-ui ${lane:+--lane "$lane"} "${selectors[@]/#-only-testing:/--only-testing:}"
 fi
 
 case "$command" in
