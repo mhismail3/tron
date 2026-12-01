@@ -160,9 +160,10 @@ class GateTests(unittest.TestCase):
     def test_installed_dependencies_that_differ_from_the_merged_lockfile_are_reinstalled_before_the_checks(self) -> None:
         root, tree = self.scratch / 'root', self.scratch / 'tree'
         (root / 'packages/gateway/node_modules').mkdir(parents=True)
-        for path in [*gate.GATEWAY_TESTS, *gate.PROCESS_TESTS]:
-            (tree / 'packages/gateway' / path).parent.mkdir(parents=True, exist_ok=True)
-            (tree / 'packages/gateway' / path).touch()
+        (tree / 'tools/verify').mkdir(parents=True)
+        (tree / 'tools/verify/gate.py').write_text("GATEWAY_TESTS = ['src/merged.test.ts']\nPROCESS_TESTS = []\n")
+        (tree / 'packages/gateway/src').mkdir(parents=True)
+        (tree / 'packages/gateway/src/merged.test.ts').touch()
         entry = {'version': '1.6.0-tron.1', 'resolved': 'file:pi.tgz'}
         (tree / 'packages/gateway/package-lock.json').write_text(json.dumps(
             {'packages': {'': {}, 'node_modules/pi': {**entry, 'integrity': 'sha512-new'}}}))
@@ -179,6 +180,7 @@ class GateTests(unittest.TestCase):
                              [(str(self.scratch / 'bin/npm'), tree / 'packages/gateway')] if reinstalled else [])
             self.assertEqual((tree / 'packages/gateway/node_modules').is_symlink(), not reinstalled)
             ran.parallel.assert_called_once()
+            self.assertIn('src/merged.test.ts', dict((name, command) for name, command, _ in ran.parallel.call_args.args[0])['gateway'])
 
     def test_the_tron_entry_point_passes_its_arguments_to_the_gate(self) -> None:
         result = subprocess.run([str(Path(__file__).resolve().parents[3] / 'scripts/tron'), 'gate', '--nope'],
