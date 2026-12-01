@@ -52,6 +52,12 @@ enum LipGeometry {
         return Int(min(max(value, half), 256 - half).rounded(.toNearestOrEven))
     }
 
+    static func previewCrop(_ image: LipGray, _ anchors: [SIMD2<Double>]) -> [UInt8] {
+        let transform = LipSimilarity.fit(anchors, reference)
+        let mouth = transform.apply(anchors[3])
+        return crop(image, transform, cx: center(mouth.x), cy: center(mouth.y))
+    }
+
     static func mean(_ points: [SIMD2<Double>]) -> SIMD2<Double> {
         points.reduce(SIMD2<Double>.zero, +) / Double(max(points.count, 1))
     }
@@ -112,6 +118,7 @@ final class LipCropStream {
     private var pending: [LipGray] = []
     private var count = 0
     private var lastValid = -1
+    private var lastFound = -1
     private var lastAnchors: [SIMD2<Double>]?
     private var emitted = 0
 
@@ -121,15 +128,22 @@ final class LipCropStream {
         pending.append(frame)
         if let found {
             if let previous = lastAnchors {
-                let gap = index - lastValid
+                let gap = index - lastFound
                 for k in stride(from: 1, to: gap, by: 1) {
-                    anchors.append(zip(previous, found).map { p, q in p + (q - p) * (Double(k) / Double(gap)) })
+                    let value = zip(previous, found).map { p, q in p + (q - p) * (Double(k) / Double(gap)) }
+                    let slot = lastFound + k
+                    if slot < anchors.count {
+                        if slot >= emitted { anchors[slot] = value }
+                    } else {
+                        anchors.append(value)
+                    }
                 }
             } else {
                 anchors.append(contentsOf: Array(repeating: found, count: index))
             }
             anchors.append(found)
             lastValid = index
+            lastFound = index
             lastAnchors = found
         } else if let held = lastAnchors, index - lastValid > LipGeometry.window {
             anchors.append(contentsOf: Array(repeating: held, count: index - lastValid))

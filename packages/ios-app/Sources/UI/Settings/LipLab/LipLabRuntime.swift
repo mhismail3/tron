@@ -133,6 +133,9 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     private var visionMillis = 0.0
     private var partial = ""
     private var onLive: (@Sendable (LipLive) -> Void)?
+    private var sample: [[UInt8]]?
+    private var sampleTimer: DispatchSourceTimer?
+    private var sampleIndex = 0
 
     func start(onLive: @escaping @Sendable (LipLive) -> Void, completion: @escaping @Sendable (String?) -> Void) {
         queue.async { [self] in
@@ -150,6 +153,8 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     func stop() {
         queue.async { [self] in
             recording = false
+            sampleTimer?.cancel()
+            sampleTimer = nil
             session.stopRunning()
             onLive = nil
             link?.close()
@@ -158,6 +163,25 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
     }
 
     func use(_ recognizer: LipRecognizer?) { queue.async { self.recognizer = recognizer } }
+
+    func useSample(_ crops: [[UInt8]]?) {
+        queue.async { [self] in
+            sample = crops
+            publish(face: crops != nil, image: crops?.first.flatMap(LipDevice.image))
+        }
+    }
+
+    private func publish(face: Bool, image: CGImage?) {
+        onLive?(LipLive(face: face, frames: crops.count, crop: image, partial: partial, visionMillis: visionMillis))
+    }
+
+    private func tickSample() {
+        guard recording, let sample, !sample.isEmpty else { return }
+        let crop = sample[sampleIndex % sample.count]
+        sampleIndex += 1
+        accept(crop)
+        if sampleIndex % 3 == 0 { publish(face: true, image: LipDevice.image(crop)) }
+    }
 
     func use(path: LipPath, server: URL?, model: String) {
         queue.async { [self] in
@@ -211,12 +235,22 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             inference.async { recognizer?.reset() }
             link?.reset()
             recording = true
+            if sample != nil {
+                sampleIndex = 0
+                let timer = DispatchSource.makeTimerSource(queue: queue)
+                timer.schedule(deadline: .now(), repeating: .milliseconds(40))
+                timer.setEventHandler { [weak self] in self?.tickSample() }
+                timer.resume()
+                sampleTimer = timer
+            }
         }
     }
 
     func end(transcribe: Bool, completion: @escaping @Sendable ([[UInt8]], LipResult?, String?) -> Void) {
         queue.async { [self] in
             recording = false
+            sampleTimer?.cancel()
+            sampleTimer = nil
             defer { streaming = false }
             let released = LipDevice.now()
             for crop in stream.finish() { accept(crop) }
@@ -300,12 +334,7 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
         if anchors == nil { lastFace = nil } else { lastFace = face }
         visionMillis = 0.9 * visionMillis + 0.1 * (LipDevice.now() - t0)
         if recording {
-            if let face {
-                let box = VNImageRectForNormalizedRect(face.boundingBox, width, height)
-                let side = max(box.width, box.height) * 1.6
-                lastBox = CGRect(x: box.midX - side / 2, y: CGFloat(height) - box.midY - side / 2, width: side, height: side)
-                    .integral.intersection(CGRect(x: 0, y: 0, width: width, height: height))
-            }
+            if let face { lastBox = Self.box(face, width: width, height: height) }
             if lastBox.isEmpty { lastBox = CGRect(x: 0, y: 0, width: width, height: height) }
             let gray = Self.luma(buffer, lastBox)
             let repeats = lastTime.map { max(1, min(3, Int(((time - $0) * 25).rounded()))) } ?? 1
@@ -315,11 +344,21 @@ final class LipLabEngine: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate
             }
         }
         let now = LipDevice.now()
-        if now - lastEmit > 100, let onLive {
+        if now - lastEmit > 100, onLive != nil {
             lastEmit = now
-            onLive(LipLive(face: anchors != nil, frames: crops.count, crop: crops.last.flatMap(LipDevice.image),
-                           partial: partial, visionMillis: visionMillis))
+            var image = recording ? crops.last.flatMap(LipDevice.image) : nil
+            if !recording, let face, let anchors {
+                image = LipDevice.image(LipGeometry.previewCrop(Self.luma(buffer, Self.box(face, width: width, height: height)), anchors))
+            }
+            publish(face: anchors != nil, image: image)
         }
+    }
+
+    private static func box(_ face: VNFaceObservation, width: Int, height: Int) -> CGRect {
+        let box = VNImageRectForNormalizedRect(face.boundingBox, width, height)
+        let side = max(box.width, box.height) * 1.6
+        return CGRect(x: box.midX - side / 2, y: CGFloat(height) - box.midY - side / 2, width: side, height: side)
+            .integral.intersection(CGRect(x: 0, y: 0, width: width, height: height))
     }
 
     private static func luma(_ buffer: CVPixelBuffer, _ box: CGRect) -> LipGray {
@@ -392,10 +431,6 @@ enum LipStore {
         URL.applicationSupportDirectory.appendingPathComponent("LipLab", isDirectory: true)
     }
 
-    static var clips: URL {
-        URL.documentsDirectory.appendingPathComponent("LipLab/clips", isDirectory: true)
-    }
-
     static func model(_ variant: String) -> URL { root.appendingPathComponent("models/\(variant)", isDirectory: true) }
 
     static func installed() -> [String] {
@@ -462,37 +497,53 @@ enum LipStore {
         try? fm.removeItem(at: staging)
     }
 
-    static func save(clip: [[UInt8]], text: String) throws -> String {
-        try FileManager.default.createDirectory(at: clips, withIntermediateDirectories: true)
-        let name = String(Int(Date().timeIntervalSince1970 * 1000))
-        try Data(clip.joined()).write(to: clips.appendingPathComponent("\(name).u8"))
-        try Data(text.utf8).write(to: clips.appendingPathComponent("\(name).txt"))
-        return name
-    }
+    struct ClipReply: Decodable { var total: Int }
 
-    static func savedClips() -> [(name: String, text: String, sent: Bool)] {
-        let names = ((try? FileManager.default.contentsOfDirectory(atPath: clips.path)) ?? [])
-            .filter { $0.hasSuffix(".u8") }.map { String($0.dropLast(3)) }.sorted()
-        return names.map { name in
-            let text = (try? String(contentsOf: clips.appendingPathComponent("\(name).txt"), encoding: .utf8)) ?? ""
-            return (name, text, FileManager.default.fileExists(atPath: clips.appendingPathComponent("\(name).sent").path))
-        }
-    }
-
-    static func upload(server: URL) async throws -> Int {
-        var sent = 0
-        for clip in savedClips() where !clip.sent {
+    static func upload(server: URL, store: LipClipStore, progress: @escaping @MainActor (Int, Int) -> Void) async throws -> Int? {
+        let pending = store.unsent()
+        var total: Int?
+        for (index, clip) in pending.enumerated() {
+            await progress(index, pending.count)
             var request = URLRequest(url: server.appendingPathComponent("clips"))
             request.httpMethod = "POST"
+            request.timeoutInterval = 20
             request.setValue(clip.name, forHTTPHeaderField: "X-Name")
             request.setValue(clip.text, forHTTPHeaderField: "X-Text")
-            let body = try Data(contentsOf: clips.appendingPathComponent("\(clip.name).u8"))
-            let (_, response) = try await URLSession.shared.upload(for: request, from: body)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw LipLabError.link("clip upload refused") }
-            try Data().write(to: clips.appendingPathComponent("\(clip.name).sent"))
-            sent += 1
+            request.setValue(clip.replay ? "1" : "0", forHTTPHeaderField: "X-Replay")
+            let (data, response) = try await URLSession.shared.upload(for: request, from: try store.crops(of: clip))
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard code == 200 else { throw LipLabError.link("the Mac refused clip \(index + 1) of \(pending.count) (HTTP \(code))") }
+            total = try JSONDecoder().decode(ClipReply.self, from: data).total
+            try store.markSent(clip.name)
         }
-        return sent
+        await progress(pending.count, pending.count)
+        return total
+    }
+
+    struct Health: Decodable { var clips: Int; var demoClips: Int }
+
+    static func health(server: URL) async throws -> Health {
+        var request = URLRequest(url: server.appendingPathComponent("health"))
+        request.timeoutInterval = 5
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw LipLabError.link("health check refused") }
+        return try JSONDecoder().decode(Health.self, from: data)
+    }
+
+    static func sample(server: URL) async throws -> [[UInt8]] {
+        let bytes = [UInt8](try await fetch(server.appendingPathComponent("bench/00.u8")))
+        return (0..<(bytes.count / 9216)).map { Array(bytes[($0 * 9216)..<(($0 + 1) * 9216)]) }
+    }
+
+    static func explain(_ error: Error, server: String) -> String {
+        if let url = error as? URLError {
+            switch url.code {
+            case .cannotConnectToHost, .cannotFindHost, .timedOut, .networkConnectionLost, .notConnectedToInternet, .dnsLookupFailed:
+                return "Can't reach the Mac lab server at \(server). Check this iPhone is on the tailnet and the server is running."
+            default: break
+            }
+        }
+        return error.localizedDescription
     }
 
     static func bench(server: URL) async throws -> [(crops: [[UInt8]], text: String)] {
