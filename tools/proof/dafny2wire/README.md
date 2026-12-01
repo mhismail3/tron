@@ -49,7 +49,7 @@ is marked `import=<path>`: types.ts imports it and fails to compile unless it eq
 Swift codec is proven against the TypeScript one in the test below. The iOS app decodes those datatypes with it
 (`JSONValue.decodeWire`, which reports a `WireError` as a `DecodingError`; an RPC response goes through
 `GatewayResponseDecoding`, which reports that as the method's `invalid_response` failure) and checks their invariants in its
-own validators beside each consumer; the protocol types not yet listed are still decoded by hand models (#2380).
+own validators beside each consumer.
 
 `dafny2wire/dafny2wire.mjs` (`proof wire --generate`) turns `// @wire` Dafny datatypes into `wire.ts` and
 `Wire.swift` codecs: records; `// @wire enum` (a JSON literal per constructor: `{:wire "x"}`, `{:wire 1}`,

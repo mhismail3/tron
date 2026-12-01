@@ -93,7 +93,7 @@ export function upstreamErrorInfo(raw: string, provider: string): UpstreamErrorI
   else if (/timeout|timed?\s*out|ETIMEDOUT/iu.test(text)) { category = "timeout"; friendly = `The connection to ${name} timed out`; }
   else if (/ECONNRESET|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|fetch failed|network|connection (?:reset|closed|failed)|socket hang up/iu.test(text)) { category = "network"; friendly = `Could not connect to ${name}`; }
   else if (limitKind(text) || httpStatus === 429) {
-    category = limitKind(text) === "quota" || /quota/iu.test(text) ? "usage-limit" : "rate-limit";
+    category = limitKind(text) === "quota" || /quota|subscription_sharing/iu.test(text) ? "usage-limit" : "rate-limit";
     friendly = category === "usage-limit" ? `Usage limit reached for ${name}` : `Rate limited by ${name}`;
   }
   else if (httpStatus && httpStatus >= 500) { category = "unavailable"; friendly = `${name} is temporarily unavailable`; }

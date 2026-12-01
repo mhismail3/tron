@@ -16,6 +16,8 @@ export async function createProviderModelRuntime(agentDir: string, create?: () =
   })))())))));
 }
 
+const evidenced = new WeakSet<FetchFunction>();
+
 function installRetryAfterEvidence(runtime: ModelRuntime): ModelRuntime {
   const streamSimple = runtime.streamSimple.bind(runtime);
   runtime.streamSimple = ((model, context, options) =>
@@ -24,7 +26,8 @@ function installRetryAfterEvidence(runtime: ModelRuntime): ModelRuntime {
 }
 
 function retryAfterEvidence(fetch: FetchFunction): FetchFunction {
-  return async (input, init) => {
+  if (evidenced.has(fetch)) return fetch;
+  const wrapped: FetchFunction = async (input, init) => {
     const response = await fetch(input, init);
     if (response.status !== 429) return response;
     const millis = Number(response.headers.get("retry-after-ms") ?? NaN);
@@ -37,6 +40,7 @@ function retryAfterEvidence(fetch: FetchFunction): FetchFunction {
     let body: string;
     try {
       const value = JSON.parse(text) as { error?: unknown };
+      if (value === null || typeof value !== "object" || Array.isArray(value)) throw new TypeError("not a JSON object");
       const error = value.error !== null && typeof value.error === "object" && !Array.isArray(value.error) ? value.error : undefined;
       body = JSON.stringify(error ? { ...value, error: { ...error, retry_after_ms: wait } } : { ...value, retry_after_ms: wait });
     } catch { body = `${text} retry_after_ms: ${wait}`; }
@@ -44,4 +48,6 @@ function retryAfterEvidence(fetch: FetchFunction): FetchFunction {
     for (const name of ["content-length", "content-encoding", "transfer-encoding"]) headers.delete(name);
     return new Response(body, { status: response.status, statusText: response.statusText, headers });
   };
+  evidenced.add(wrapped);
+  return wrapped;
 }

@@ -3198,6 +3198,126 @@ package struct TranscriptForkBoundary: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package struct ProcessTranscriptLeasePage: Hashable, Sendable {
+  package var items: [TranscriptItem]
+  package var start: Int
+  package var end: Int
+  package var total: Int
+  package var nextEntryId: String?
+  package var leafEntryId: String?
+  package var forkBoundary: TranscriptForkBoundary?
+  package init(items: [TranscriptItem], start: Int, end: Int, total: Int, nextEntryId: String? = nil, leafEntryId: String? = nil, forkBoundary: TranscriptForkBoundary? = nil) {
+    self.items = items
+    self.start = start
+    self.end = end
+    self.total = total
+    self.nextEntryId = nextEntryId
+    self.leafEntryId = leafEntryId
+    self.forkBoundary = forkBoundary
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ProcessTranscriptLeasePage {
+    let o = try wObj(v, p)
+    let f_items: [TranscriptItem] = wAbsent(o.value("items")) ? [] : try wSeq(o.value("items")!, p + ".items") { x, q in try TranscriptItem.decode(x, q) }
+    let f_start: Int = wAbsent(o.value("start")) ? 0 : try wInt(o.value("start")!, p + ".start", nat: false)
+    let f_end: Int = wAbsent(o.value("end")) ? 0 : try wInt(o.value("end")!, p + ".end", nat: false)
+    let f_total: Int = wAbsent(o.value("total")) ? 0 : try wInt(o.value("total")!, p + ".total", nat: false)
+    let f_nextEntryId: String? = wAbsent(o.value("nextEntryId")) ? nil : try wStr(o.value("nextEntryId")!, p + ".nextEntryId")
+    let f_leafEntryId: String? = wAbsent(o.value("leafEntryId")) ? nil : try wStr(o.value("leafEntryId")!, p + ".leafEntryId")
+    let f_forkBoundary: TranscriptForkBoundary? = wAbsent(o.value("forkBoundary")) ? nil : try TranscriptForkBoundary.decode(o.value("forkBoundary")!, p + ".forkBoundary")
+    return ProcessTranscriptLeasePage(items: f_items, start: f_start, end: f_end, total: f_total, nextEntryId: f_nextEntryId, leafEntryId: f_leafEntryId, forkBoundary: f_forkBoundary)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"items\":" + "[" + self.items.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"start\":" + String(self.start)
+    s += ",\"end\":" + String(self.end)
+    s += ",\"total\":" + String(self.total)
+    s += (self.nextEntryId == nil ? "" : ",\"nextEntryId\":" + wEscape(self.nextEntryId!))
+    s += (self.leafEntryId == nil ? "" : ",\"leafEntryId\":" + wEscape(self.leafEntryId!))
+    s += (self.forkBoundary == nil ? "" : ",\"forkBoundary\":" + self.forkBoundary!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ProcessTranscriptPageResult: Hashable, Sendable {
+  package var items: [TranscriptItem]
+  package var start: Int
+  package var end: Int
+  package var total: Int
+  package var nextEntryId: String?
+  package var leafEntryId: String?
+  package var forkBoundary: TranscriptForkBoundary?
+  package var revision: String
+  package init(items: [TranscriptItem], start: Int, end: Int, total: Int, nextEntryId: String? = nil, leafEntryId: String? = nil, forkBoundary: TranscriptForkBoundary? = nil, revision: String) {
+    self.items = items
+    self.start = start
+    self.end = end
+    self.total = total
+    self.nextEntryId = nextEntryId
+    self.leafEntryId = leafEntryId
+    self.forkBoundary = forkBoundary
+    self.revision = revision
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ProcessTranscriptPageResult {
+    let o = try wObj(v, p)
+    let f_items: [TranscriptItem] = wAbsent(o.value("items")) ? [] : try wSeq(o.value("items")!, p + ".items") { x, q in try TranscriptItem.decode(x, q) }
+    let f_start: Int = wAbsent(o.value("start")) ? 0 : try wInt(o.value("start")!, p + ".start", nat: false)
+    let f_end: Int = wAbsent(o.value("end")) ? 0 : try wInt(o.value("end")!, p + ".end", nat: false)
+    let f_total: Int = wAbsent(o.value("total")) ? 0 : try wInt(o.value("total")!, p + ".total", nat: false)
+    let f_nextEntryId: String? = wAbsent(o.value("nextEntryId")) ? nil : try wStr(o.value("nextEntryId")!, p + ".nextEntryId")
+    let f_leafEntryId: String? = wAbsent(o.value("leafEntryId")) ? nil : try wStr(o.value("leafEntryId")!, p + ".leafEntryId")
+    let f_forkBoundary: TranscriptForkBoundary? = wAbsent(o.value("forkBoundary")) ? nil : try TranscriptForkBoundary.decode(o.value("forkBoundary")!, p + ".forkBoundary")
+    let f_revision: String = wAbsent(o.value("revision")) ? "" : try wStr(o.value("revision")!, p + ".revision")
+    return ProcessTranscriptPageResult(items: f_items, start: f_start, end: f_end, total: f_total, nextEntryId: f_nextEntryId, leafEntryId: f_leafEntryId, forkBoundary: f_forkBoundary, revision: f_revision)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"items\":" + "[" + self.items.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"start\":" + String(self.start)
+    s += ",\"end\":" + String(self.end)
+    s += ",\"total\":" + String(self.total)
+    s += (self.nextEntryId == nil ? "" : ",\"nextEntryId\":" + wEscape(self.nextEntryId!))
+    s += (self.leafEntryId == nil ? "" : ",\"leafEntryId\":" + wEscape(self.leafEntryId!))
+    s += (self.forkBoundary == nil ? "" : ",\"forkBoundary\":" + self.forkBoundary!.encode())
+    s += ",\"revision\":" + wEscape(self.revision)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ProcessTranscriptLease: Hashable, Sendable {
+  package var leaseId: String
+  package var processId: String
+  package var childSessionRef: String
+  package var canAbort: Bool
+  package var revision: String
+  package var page: ProcessTranscriptLeasePage
+  package init(leaseId: String, processId: String, childSessionRef: String, canAbort: Bool, revision: String, page: ProcessTranscriptLeasePage) {
+    self.leaseId = leaseId
+    self.processId = processId
+    self.childSessionRef = childSessionRef
+    self.canAbort = canAbort
+    self.revision = revision
+    self.page = page
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ProcessTranscriptLease {
+    let o = try wObj(v, p)
+    let f_leaseId: String = wAbsent(o.value("leaseId")) ? "" : try wStr(o.value("leaseId")!, p + ".leaseId")
+    let f_processId: String = wAbsent(o.value("processId")) ? "" : try wStr(o.value("processId")!, p + ".processId")
+    let f_childSessionRef: String = wAbsent(o.value("childSessionRef")) ? "" : try wStr(o.value("childSessionRef")!, p + ".childSessionRef")
+    let f_canAbort: Bool = wAbsent(o.value("canAbort")) ? false : try wBool(o.value("canAbort")!, p + ".canAbort")
+    let f_revision: String = wAbsent(o.value("revision")) ? "" : try wStr(o.value("revision")!, p + ".revision")
+    let f_page: ProcessTranscriptLeasePage = wAbsent(o.value("page")) ? try ProcessTranscriptLeasePage.decode(.object(WireObject([])), p + ".page") : try ProcessTranscriptLeasePage.decode(o.value("page")!, p + ".page")
+    return ProcessTranscriptLease(leaseId: f_leaseId, processId: f_processId, childSessionRef: f_childSessionRef, canAbort: f_canAbort, revision: f_revision, page: f_page)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"leaseId\":" + wEscape(self.leaseId)
+    s += ",\"processId\":" + wEscape(self.processId)
+    s += ",\"childSessionRef\":" + wEscape(self.childSessionRef)
+    s += ",\"canAbort\":" + (self.canAbort ? "true" : "false")
+    s += ",\"revision\":" + wEscape(self.revision)
+    s += ",\"page\":" + self.page.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package enum ToolExecutionStateStatus: String, CaseIterable, Hashable, Sendable {
   case running = "running"
   case completed = "completed"
