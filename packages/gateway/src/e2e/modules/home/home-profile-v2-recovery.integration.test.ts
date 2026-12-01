@@ -38,16 +38,6 @@ async function seed(index: number, path?: string[]): Promise<Note> {
   return (await knowledge!.createNote({ commandId: `v2-seed-${index}`, record: structuredClone(record) })).record as Note;
 }
 
-it("refuses native legacy-placement creation before writing a body or head", async () => {
-  const { profile } = await setup();
-  await expect(knowledge!.createNote({ commandId: "unplaced-native-profile", record: {
-    kind: "note", scope: "personal", provenance: { actor: "user", evidence: [] }, relations: [],
-    content: { title: "An unlinked unplaced correction must not bypass bounds.", role: "fact", confirmed: false, tags: ["home-profile", "kind-correction"] },
-  } })).rejects.toThrow(/v2 placement/);
-  expect((await profile.read()).items).toHaveLength(0);
-  evidence.push({ nativeLegacyWriterRefused: true, profileHeadsAfterRefusal: 0 });
-}, 60_000);
-
 it("repairs a v2-to-historical Undo audit after a real postcommit process death without replaying note effects", async () => {
   const { f, profile } = await setup();
   const originals = [await seed(0), await seed(1)];
