@@ -56,29 +56,14 @@ UDID_D = "DDDDDDDD-DDDD-DDDD-DDDD-DDDDDDDDDDDD"
 UDID_E = "EEEEEEEE-EEEE-EEEE-EEEE-EEEEEEEEEEEE"
 
 READER_SOURCES = {
-    "memory_pressure": '''import os, sys
-from pathlib import Path
-values = Path(os.environ["FAKE_READER_VALUES"])
-mode = os.environ.get("FAKE_MEMORY_MODE", "")
-if mode == "unavailable":
-    print("memory_pressure: not installed", file=sys.stderr)
-    raise SystemExit(2)
-percent = (values / "free-percent").read_text().strip() if (values / "free-percent").exists() else "90"
-print("System-wide memory free percentage: " + percent + ("" if mode == "garbled" else "%"))
+    "memory_pressure": '''print("System-wide memory free percentage: 90%")
 ''',
-    "sysctl": '''import os, sys
-from pathlib import Path
-values = Path(os.environ["FAKE_READER_VALUES"])
-mode = os.environ.get("FAKE_SYSCTL_MODE", "")
+    "sysctl": '''import sys
 key = sys.argv[-1]
-if mode == "unavailable-swap" and key == "vm.swapusage":
-    print("sysctl: vm.swapusage unavailable", file=sys.stderr)
-    raise SystemExit(2)
 if key == "hw.memsize":
-    print((values / "physical-bytes").read_text().strip() if (values / "physical-bytes").exists() else "38654705664")
+    print("38654705664")
 elif key == "vm.swapusage":
-    used = (values / "swap-used-mb").read_text().strip() if (values / "swap-used-mb").exists() else "0"
-    print("total = 16384.00M  used = " + used + "M  free = 0.00M  (encrypted)")
+    print("total = 16384.00M  used = 0M  free = 0.00M  (encrypted)")
 else:
     print("unexpected sysctl key: " + key, file=sys.stderr)
     raise SystemExit(2)
@@ -367,13 +352,13 @@ if sys.argv[1:] == ['--version']:
         except FileNotFoundError:
             return []
 
-    def wait_until(self, condition: Callable[[], bool], what: str, timeout: float = 60) -> None:
-        deadline = time.time() + timeout
+    def wait_until(self, condition: Callable[[], bool], what: str) -> None:
+        deadline = time.time() + 60
         while time.time() < deadline:
             if condition():
                 return
             time.sleep(0.02)
-        self.fail(f"{what} within {timeout:g}s")
+        self.fail(f"{what} within 60s")
 
     def host_slot_files(self, environment: dict[str, str]) -> list[Path]:
         """The slot files that name a holder, in the host-wide run state directory."""
@@ -496,7 +481,7 @@ class SimulatorHarness(SyntheticReaders):
         self.fake_xcrun = self.root / "xcrun"
         self.install_readers(self.root)
         self.synthetic_stub(
-            self.fake_xcrun, """import json, os, sys, time
+            self.fake_xcrun, """import json, os, sys
 from pathlib import Path
 path = Path(os.environ['FAKE_SIMCTL_INVENTORY'])
 doc = json.loads(path.read_text())
@@ -517,15 +502,6 @@ if command == 'create':
     path.write_text(json.dumps(doc)); print(udid); raise SystemExit(0)
 if command in ('boot', 'shutdown', 'delete'):
     udid = args[1]
-    if command == 'boot':
-        # A boot takes the Mac's memory: a case can make the reader report the
-        # memory the boot consumed, which is what admission must see next.
-        delay = float(os.environ.get('FAKE_BOOT_DELAY_SECONDS') or 0)
-        if delay:
-            time.sleep(delay)
-        consumed = os.environ.get('FAKE_FREE_PERCENT_AFTER_BOOT')
-        if consumed:
-            (Path(os.environ['FAKE_READER_VALUES']) / 'free-percent').write_text(consumed + '\\n')
     if command == 'shutdown' and os.environ.get('FAKE_DEVELOPMENT_ON_SHUTDOWN'):
         Path(os.environ['FAKE_DEVELOPMENT_ON_SHUTDOWN']).write_text(udid + '\\n')
     if command == 'shutdown' and os.environ.get('FAKE_CLAIM_TARGET_ON_SHUTDOWN'):
@@ -1043,7 +1019,6 @@ if args[:4] == ['xcresulttool', 'get', 'test-results', 'tests']:
     print('{}'); raise SystemExit(0)
 if args[:2] == ['xcresulttool', 'get']:
     if os.environ.get('FAKE_SUMMARY_MODE') == 'extract-failure': raise SystemExit(9)
-    if os.environ.get('FAKE_SUMMARY_MODE') == 'missing': raise SystemExit(9)
     print(os.environ.get('FAKE_SUMMARY', '{}')); raise SystemExit(0)
 print('unexpected xcrun arguments', args, file=sys.stderr); raise SystemExit(2)
 """)
@@ -1146,11 +1121,11 @@ shutil.copytree(source, clone)
         )
         return json.loads(completed.stdout)
 
-    def write_products_identity(self, value: dict[str, object] | None = None) -> None:
+    def write_products_identity(self) -> None:
         subprocess.run(
             [sys.executable, str(IDENTITY), "write", "--worktree", str(self.checkout), "--derived-data", str(self.derived)],
             env=self.contained_environment(self.root),
-            check=True, text=True, input=json.dumps(value if value is not None else self.source_identity()),
+            check=True, text=True, input=json.dumps(self.source_identity()),
             stdout=subprocess.DEVNULL,
         )
 
@@ -1219,8 +1194,7 @@ shutil.copytree(source, clone)
         return [line for line in lines if line.split(" ", 1)[0] == command]
 
     def write_lane(
-        self, directory: str, udid: str, *, name: str = "Tron iOS Tests", state: str = "Booted",
-        worktree: str | None = None, last_used: float | None = None,
+        self, directory: str, udid: str, *, name: str = "Tron iOS Tests", worktree: str | None = None,
     ) -> Path:
         """One lane under the runner's root: ownership marker plus its device."""
         lane = self.root / directory
@@ -1233,11 +1207,9 @@ shutil.copytree(source, clone)
         }
         if worktree is not None:
             marker["worktree"] = worktree
-        if last_used is not None:
-            marker["last_used_epoch_seconds"] = int(last_used)
         (lane / "simulator.json").write_text(json.dumps(marker))
         device: dict[str, object] = {
-            "name": name, "udid": udid, "state": state, "isAvailable": True,
+            "name": name, "udid": udid, "state": "Booted", "isAvailable": True,
             "deviceTypeIdentifier": RUNNER_TYPE_ID,
         }
         document = json.loads(self.simulator_inventory.read_text())
@@ -1245,9 +1217,9 @@ shutil.copytree(source, clone)
         self.simulator_inventory.write_text(json.dumps(document))
         return lane
 
-    def write_orphan_lane(self, udid: str, *, name: str = "Tron iOS Tests", directory: str = "orphan-lane") -> Path:
+    def write_orphan_lane(self, udid: str, *, name: str = "Tron iOS Tests") -> Path:
         """A booted owned simulator in another lane, with no process holding it."""
-        return self.write_lane(directory, udid, name=name)
+        return self.write_lane("orphan-lane", udid, name=name)
 
     def latest_run(self) -> Path:
         """The run `status` names as this worktree's and lane's latest run."""
@@ -1715,9 +1687,9 @@ class BuildIdentityFixture(ContainedFixture, unittest.TestCase):
             check=True, text=True, stdout=subprocess.PIPE,
         ).stdout.strip()
 
-    def identity(self, worktree: Path | None = None) -> dict[str, object]:
+    def identity(self) -> dict[str, object]:
         completed = self.run_script(
-            [sys.executable, str(IDENTITY), "show", "--worktree", str(worktree or self.worktree)],
+            [sys.executable, str(IDENTITY), "show", "--worktree", str(self.worktree)],
             self.root, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         self.assertEqual(completed.returncode, 0, completed.stderr)
@@ -2461,8 +2433,8 @@ raise SystemExit(2)
             self.inventory_path.write_text(json.dumps(document))
         return lane
 
-    def wait_for(self, path: Path, timeout: float = 10) -> None:
-        deadline = time.time() + timeout
+    def wait_for(self, path: Path) -> None:
+        deadline = time.time() + 10
         while time.time() < deadline:
             if path.exists() and path.read_text().strip():
                 return
@@ -2479,14 +2451,14 @@ raise SystemExit(2)
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
             return False
 
-    def wait_for_lock(self, path: Path, *, held: bool, timeout: float = 30) -> None:
+    def wait_for_lock(self, path: Path, *, held: bool) -> None:
         """Wait until a live process does (or no longer does) hold `path`'s flock."""
-        deadline = time.time() + timeout
+        deadline = time.time() + 30
         while time.time() < deadline:
             if self.lock_holder(path) == held:
                 return
             time.sleep(0.05)
-        self.fail(f"{path} was never {'taken' if held else 'released'} within {timeout:g}s")
+        self.fail(f"{path} was never {'taken' if held else 'released'} within 30s")
 
     def hold_lease(self, lane: Path, *, command: str | None = None) -> subprocess.Popen[str]:
         """A live process holding a lane's lease, as a running command does.
@@ -3164,11 +3136,11 @@ class ReclaimFixture(LaneHarness, unittest.TestCase):
         return f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime(started))}-run.A{self.serial:05d}"
 
     def write_run(
-        self, *, worktree: Path, lane: str = "default", started: float | None = None, name: str | None = None,
+        self, *, worktree: Path, lane: str = "default", started: float | None = None,
     ) -> Path:
         """A run directory with the owner the runner writes when it creates it."""
         started = time.time() if started is None else started
-        run = self.results_root / (name or self.run_name(started))
+        run = self.results_root / self.run_name(started)
         run.mkdir()
         (run / "owner.json").write_text(json.dumps({
             "schema": "tron.ios-test-run-owner.v1", "worktree": str(worktree),
@@ -3316,32 +3288,14 @@ class StatusFixture(LaneHarness, unittest.TestCase):
 
     Failure modes these cases target, written before the code:
 
-    1. A booted simulator is missing from the view, or one appears twice, so an
-       agent cannot see what holds memory before its final response.
-    2. The view cannot tell an owned lane from the Development simulator from an
-       unowned simulator, or hides which process holds a lane's lease.
-    3. Uptime is wrong, invented, or missing although the process table proves it,
-       so "for how long" cannot be answered.
-    4. Simulator.app is not listed (the 2026-09-27 incident's 4.5-day process), or
-       its row claims an uptime while it is not running.
     5. The view mutates state - taking a lease, booting, shutting down or removing
        anything - so looking at the Mac changes it.
     6. The view takes each lane's lease to find out who holds it, so a command
        starting at that moment fails 73 as if the lane were busy (review P2-2).
     """
 
-    def add_device(self, udid: str, *, name: str, state: str = "Booted") -> None:
-        """An unowned device: in the inventory, with no Tron ownership marker."""
-        document = self.inventory()
-        device: dict[str, object] = {
-            "name": name, "udid": udid, "state": state, "isAvailable": True,
-            "deviceTypeIdentifier": TYPE_ID,
-        }
-        document["devices"][RUNTIME_ID].append(device)
-        self.inventory_path.write_text(json.dumps(document))
-
-    def status_all(self, *, environment: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-        return self.runner("status", "--all", environment=environment)
+    def status_all(self) -> subprocess.CompletedProcess[str]:
+        return self.runner("status", "--all")
 
     def status_row(self, output: str, marker: str) -> str:
         """The one table row that contains `marker`, for example one owner."""
@@ -3591,11 +3545,11 @@ exec "{real_node}" "$@"
         result["TRON_NODE_BIN"] = str(node)
         return result
 
-    def add_device(self, udid: str, *, name: str, state: str = "Booted") -> None:
+    def add_device(self, udid: str, *, name: str) -> None:
         """A device no Tron ownership marker claims."""
         document = self.inventory()
         document["devices"].setdefault(RUNNER_RUNTIME_ID, []).append({
-            "name": name, "udid": udid, "state": state, "isAvailable": True,
+            "name": name, "udid": udid, "state": "Booted", "isAvailable": True,
             "deviceTypeIdentifier": TYPE_ID,
         })
         self.inventory_path.write_text(json.dumps(document))
@@ -3608,9 +3562,9 @@ exec "{real_node}" "$@"
             return []
         return [line.split(" ", 1)[0] for line in lines]
 
-    def wait_until_lane_booted(self, marker_path: Path, timeout: float = 30) -> str:
+    def wait_until_lane_booted(self, marker_path: Path) -> str:
         """The UDID of the lane a running command booted, once it is Booted."""
-        deadline = time.time() + timeout
+        deadline = time.time() + 30
         while time.time() < deadline:
             try:
                 marker = json.loads(marker_path.read_text())
@@ -3619,7 +3573,7 @@ exec "{real_node}" "$@"
             except (OSError, KeyError, json.JSONDecodeError):
                 pass
             time.sleep(0.05)
-        self.fail(f"no booted device for {marker_path} within {timeout:g}s")
+        self.fail(f"no booted device for {marker_path} within 30s")
 
     def status_row(self, output: str, owner: str) -> str:
         """The one `status --all` row carrying this owner marker."""
@@ -3758,10 +3712,10 @@ class ProfilerLifecycleFixture(LifecycleHarness, unittest.TestCase):
             "TRON_PROFILE_RESULTS_DIR": str(self.root / "profile-results"),
         }
 
-    def profile(self, *arguments: str, timeout: float = 120) -> subprocess.CompletedProcess[str]:
+    def profile(self, *arguments: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [str(PROFILER), *arguments], env=self.environment,
-            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout,
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120,
         )
 
     def lane_marker(self) -> dict[str, object]:
@@ -5607,15 +5561,15 @@ class DevelopmentSimulatorFixture(LifecycleHarness, unittest.TestCase):
        shuts down the Development simulator.
     """
 
-    def remember_development(self, udid: str = UDID_A, *, state: str = "Booted", name: str = "iPhone 17 Pro") -> None:
+    def remember_development(self, udid: str = UDID_A) -> None:
         self.development_marker.parent.mkdir(parents=True, exist_ok=True)
         self.development_marker.write_text(udid + "\n")
-        self.add_device(udid, name=name, state=state)
+        self.add_device(udid, name="iPhone 17 Pro")
 
-    def development(self, *arguments: str, timeout: float = 60) -> subprocess.CompletedProcess[str]:
+    def development(self, *arguments: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [str(DEVELOPMENT), *arguments], env=self.environment,
-            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout,
+            text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,
         )
 
     def test_install_waits_for_a_host_slot_while_all_are_held(self) -> None:
@@ -5875,10 +5829,10 @@ class DeviceLeaseFixture(ContainedFixture, unittest.TestCase):
         self.started.append((process, output))
         return process
 
-    def wait_reached(self, gate: str, timeout: float = 30) -> int:
+    def wait_reached(self, gate: str) -> int:
         """The process group of the command tree that reached `gate`."""
         path = self.gates / f"{gate}.reached"
-        deadline = time.time() + timeout
+        deadline = time.time() + 30
         while time.time() < deadline:
             text = path.read_text().strip() if path.exists() else ""
             if text:
@@ -5888,7 +5842,7 @@ class DeviceLeaseFixture(ContainedFixture, unittest.TestCase):
                 self.groups.append(group)
                 return group
             time.sleep(0.05)
-        self.fail(f"no command reached the {gate!r} gate within {timeout:g}s\n" + self.tool_log.read_text())
+        self.fail(f"no command reached the {gate!r} gate within 30s\n" + self.tool_log.read_text())
 
     def open_gate(self, gate: str) -> None:
         (self.gates / f"{gate}.open").write_text("")
