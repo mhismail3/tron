@@ -55,22 +55,6 @@ export async function applyConnectionsResidue(plan: ResiduePlan, backup: string,
   }
 }
 
-export async function restoreConnectionsResidue(backup: string, agentDir: string): Promise<boolean> {
-  const release = await acquireAgentRuntimeLock(agentDir);
-  try {
-    const manifest = JSON.parse(await readFile(join(backup, "manifest.json"), "utf8")) as Manifest;
-    const current = await readFile(manifest.path);
-    if (digest(current) === manifest.before) return false;
-    if (digest(current) !== manifest.after) throw new Error(`${manifest.path} changed after the migration; restore it by hand from ${backup}`);
-    const original = await readFile(join(backup, "connections.json"));
-    if (digest(original) !== manifest.before) throw new Error("The backup does not match its manifest");
-    await publish(manifest.path, original, current);
-    return true;
-  } finally {
-    await release();
-  }
-}
-
 async function publish(path: string, bytes: Buffer, expected: Buffer): Promise<void> {
   const temporary = `${path}.migration-${process.pid}.tmp`;
   const handle = await open(temporary, "wx", 0o600);
@@ -86,25 +70,21 @@ async function publish(path: string, bytes: Buffer, expected: Buffer): Promise<v
   try { await syncDurably(directory); } finally { await directory.close(); }
 }
 
-const USAGE = "usage: migrate connections-residue --tron-home <dir> [--apply --backup <new dir> | --restore --backup <dir>]\n";
+const USAGE = "usage: migrate connections-residue --tron-home <dir> [--apply --backup <new dir>]\n";
 
 async function main(argv: readonly string[]): Promise<number> {
   const options = new Map<string, string>(); const flags = new Set<string>();
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]!;
-    if (argument === "--apply" || argument === "--restore") flags.add(argument);
+    if (argument === "--apply") flags.add(argument);
     else if ((argument === "--tron-home" || argument === "--backup") && argv[index + 1] !== undefined) options.set(argument, argv[++index]!);
     else { process.stderr.write(`unknown argument ${argument}\n${USAGE}`); return 64; }
   }
   const backup = options.get("--backup");
   const tronHome = options.get("--tron-home");
-  if (!tronHome || ((flags.has("--apply") || flags.has("--restore")) && !backup) || flags.size > 1) { process.stderr.write(USAGE); return 64; }
+  if (!tronHome || (flags.has("--apply") && !backup)) { process.stderr.write(USAGE); return 64; }
   const home = resolve(tronHome);
   const agentDir = resolveAgentDir(home);
-  if (flags.has("--restore")) {
-    process.stdout.write(`${JSON.stringify({ restored: await restoreConnectionsResidue(resolve(backup!), agentDir) })}\n`);
-    return 0;
-  }
   const plan = await planConnectionsResidue(home);
   const { before: _before, after: _after, ...summary } = plan;
   process.stdout.write(`plan ${JSON.stringify(summary)}\n`);

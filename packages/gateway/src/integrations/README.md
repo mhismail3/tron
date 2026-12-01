@@ -33,7 +33,7 @@ for historical instances. Native settings expose MCP servers, not retired Connec
 Services setup. `scripts/tron migrate connections-residue` (`connections-residue-migration.ts`)
 is the maintainer's one-shot, backed-up removal of retired setup operations, receipts and
 Raindrop collection mappings; instances and credential references stay. Dry run unless
-`--apply --backup <new dir>`; `--restore --backup <dir>` puts back only bytes it published.
+`--apply --backup <new dir>`.
 Apply and restore take the agent runtime lock, so both refuse while a Gateway owns the
 agent directory.
 It and the Raindrop mapping validator are deleted once the live run is verified.
