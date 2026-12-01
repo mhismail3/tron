@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -139,5 +139,16 @@ describe("push policy migration at Gateway start", () => {
     await expect(migratePushPolicy(home)).rejects.toThrow("three policy booleans");
     expect(await readFile(documentPath(home))).toEqual(before);
     await expect(stat(settingsPath(home))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("refuses a backup location that is a symbolic link", async () => {
+    const home = await seed();
+    const elsewhere = join(home, "elsewhere");
+    await mkdir(elsewhere);
+    await mkdir(join(home, "state", "migrations"), { recursive: true });
+    await symlink(elsewhere, backupPath(home));
+    const document = await readFile(documentPath(home));
+    await expect(migratePushPolicy(home)).rejects.toThrow("not a link");
+    expect(await readFile(documentPath(home))).toEqual(document);
   });
 });

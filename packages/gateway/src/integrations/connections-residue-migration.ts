@@ -73,22 +73,22 @@ async function publish(path: string, bytes: Buffer, expected: Buffer): Promise<v
 const USAGE = "usage: migrate connections-residue --tron-home <dir> [--apply --backup <new dir>]\n";
 
 async function main(argv: readonly string[]): Promise<number> {
-  const options = new Map<string, string>(); const flags = new Set<string>();
+  const options = new Map<string, string>(); let apply = false;
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index]!;
-    if (argument === "--apply") flags.add(argument);
+    if (argument === "--apply") apply = true;
     else if ((argument === "--tron-home" || argument === "--backup") && argv[index + 1] !== undefined) options.set(argument, argv[++index]!);
     else { process.stderr.write(`unknown argument ${argument}\n${USAGE}`); return 64; }
   }
   const backup = options.get("--backup");
   const tronHome = options.get("--tron-home");
-  if (!tronHome || (flags.has("--apply") && !backup)) { process.stderr.write(USAGE); return 64; }
+  if (!tronHome || (apply && !backup)) { process.stderr.write(USAGE); return 64; }
   const home = resolve(tronHome);
   const agentDir = resolveAgentDir(home);
   const plan = await planConnectionsResidue(home);
   const { before: _before, after: _after, ...summary } = plan;
   process.stdout.write(`plan ${JSON.stringify(summary)}\n`);
-  if (flags.has("--apply")) process.stdout.write(`${JSON.stringify({ applied: await applyConnectionsResidue(plan, resolve(backup!), agentDir) })}\n`);
+  if (apply) process.stdout.write(`${JSON.stringify({ applied: await applyConnectionsResidue(plan, resolve(backup!), agentDir) })}\n`);
   return 0;
 }
 
