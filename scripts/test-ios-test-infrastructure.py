@@ -3531,11 +3531,6 @@ process.once("SIGINT", () => server.close(() => process.exit(0)));
         proxy_source.write_text(f'''const fs = require("node:fs");
 const http = require("node:http");
 const controlFailure = "{self.fixture_knob("proxy-control-failure")}";
-const startupFailure = "{self.fixture_knob("proxy-startup-failure")}";
-if (fs.existsSync(startupFailure) && fs.readFileSync(startupFailure, "utf8").trim() === "1") {{
-  console.error("fixture proxy startup failure evidence");
-  process.exit(42);
-}}
 const server = http.createServer((request, response) => {{
   if (request.url === "/_fixture/control") {{
     // The harness reads the owned proxy's link statistics as journey evidence.
@@ -3730,8 +3725,6 @@ if "test-without-building" in arguments and "-resultBundlePath" in arguments:
     invocation = Path(calls).read_text().splitlines() if calls and Path(calls).exists() else []
     failure = int(os.environ.get("FAKE_XCODEBUILD_FIRST_TEST_EXIT") or 0)
     if failure and len(invocation) == 1:
-        if os.environ.get("FAKE_XCODEBUILD_FIRST_TEST_BUNDLE") == "1":
-            Path(arguments[arguments.index("-resultBundlePath") + 1]).mkdir(parents=True, exist_ok=True)
         raise SystemExit(failure)
     bundle = Path(arguments[arguments.index("-resultBundlePath") + 1])
     bundle.mkdir(parents=True, exist_ok=True)
@@ -4092,8 +4085,7 @@ class GatewayE2EFixture(LifecycleHarness, unittest.TestCase):
             "FAKE_XCODEBUILD_LOG": str(self.root / "ui-xcodebuild.jsonl"),
         })
         for variable, knob in (("FAKE_E2E_GATEWAY_CONNECTIONS", "connection-counts"),
-                               ("FAKE_E2E_PROXY_CONTROL_FAILURE", "proxy-control-failure"),
-                               ("FAKE_E2E_PROXY_STARTUP_FAILURE", "proxy-startup-failure")):
+                               ("FAKE_E2E_PROXY_CONTROL_FAILURE", "proxy-control-failure")):
             if variable in extra:
                 self.fixture_knob(knob).write_text(extra.pop(variable) + "\n")
         environment.update(extra)
