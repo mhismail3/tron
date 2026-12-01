@@ -91,7 +91,8 @@ document holds no policy.
   (exact public HTTPS). One `/v3/notifications` route, no category/action metadata,
   no redirects, 20 s deadline, 2 KiB request and
   16 KiB response bounds, HMAC over method, path, timestamp, request ID and body hash.
-  Transient outcomes retry with the same request ID; ambiguous ones are terminal.
+  Transient outcomes retry with the same request ID after the relay's `retryAfterSeconds`
+  (5, 20, 60, then 180 s when it names none) until the intent expires; ambiguous ones are terminal.
   Relay `invalid_signature`/`installation_unavailable` invalidate the grant. The relay
   owns the per-device backstop (120/hour, 1,000 routine/day; ask and explicit notify
   skip the daily cap); `rate_limited` is terminal. The Gateway adds no quota.

@@ -219,6 +219,8 @@ export class GatewayAutomationExecutor implements AutomationExecutor {
           error.retryable,
           `target-${error.code}`,
           error.code === "busy",
+          false,
+          retryAfterMs(error.details),
         );
       }
       throw new AutomationAdmissionError(
@@ -279,4 +281,9 @@ export class GatewayAutomationExecutor implements AutomationExecutor {
   async acknowledgeRecovery(record: AutomationRecord, run: AutomationRun): Promise<void> {
     if (run.targetSnapshot.kind !== "home" && run.operationId && run.executionSessionId) await this.sessions.clearOwnedOperationMarker(run.executionSessionId, run.operationId);
   }
+}
+
+function retryAfterMs(details: unknown): number | undefined {
+  const value = (details as { retryAfterMs?: unknown } | undefined)?.retryAfterMs;
+  return Number.isSafeInteger(value) && (value as number) >= 0 ? value as number : undefined;
 }

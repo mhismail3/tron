@@ -94,7 +94,8 @@ uses those same identity codecs as the scheduler, executor and cold catalog.
   This effect-free ordering describes automation runs; Home task briefs keep their
   earlier binding marker before refusal, as documented by the Run owner.
 - **Settlement.** Occurrences and runs are durable before dispatch. Pre-admission
-  transient failures retry with bounded backoff; accepted agent failures do not.
+  transient failures retry with bounded backoff (five attempts); a `busy` refusal waits exactly
+  its `retryAfterMs` (else about 5 s) without spending an attempt; accepted agent failures do not.
   Accepted work without exact terminal evidence becomes `outcomeUnknown`, blocks
   future occurrences and needs an explicit receipt-backed resolution (refused until
   its process-local owner retires). Successful completion stays marked until the

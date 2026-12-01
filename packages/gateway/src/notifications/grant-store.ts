@@ -147,7 +147,7 @@ function isTarget(value: unknown): value is PendingTarget {
       && exact(route, ["sessionId", "machineId"]) && id(route.sessionId)
       && typeof route.machineId === "string" && Buffer.byteLength(route.machineId) > 0
       && Buffer.byteLength(route.machineId) <= 256 && !CONTROL_CHARACTER.test(route.machineId)))
-    && Number.isSafeInteger(v.attempts) && (v.attempts as number) >= 0 && (v.attempts as number) <= 8
+    && Number.isSafeInteger(v.attempts) && (v.attempts as number) >= 0
     && timestamp(v.nextAttemptAt) && ["pending", "accepted_by_apns", "retryable", "invalid_token", "permanent_failure", "ambiguous", "expired"].includes(v.outcome as string);
 }
 function isIntent(value: unknown): value is PendingIntent {
@@ -172,7 +172,7 @@ function isRevocation(value: unknown): value is RevocationTombstone {
   const v = value as Record<string, unknown>;
   return exact(v, ["grantId", "secret", "requestId", "createdAt", "attempts", "nextAttemptAt"])
     && id(v.grantId) && isEndpointSecret(v.secret) && id(v.requestId) && timestamp(v.createdAt)
-    && Number.isSafeInteger(v.attempts) && (v.attempts as number) >= 0 && (v.attempts as number) <= 32 && timestamp(v.nextAttemptAt);
+    && Number.isSafeInteger(v.attempts) && (v.attempts as number) >= 0 && timestamp(v.nextAttemptAt);
 }
 function isInboxEntry(value: unknown): value is NotificationInboxEntry {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;

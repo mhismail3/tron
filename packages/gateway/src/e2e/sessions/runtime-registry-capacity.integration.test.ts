@@ -15,6 +15,9 @@ import {
   type RuntimeLifecycleRecord,
 } from "../../kernel/session/runtime-registry.js";
 import { RuntimeSlot } from "../../kernel/run/runtime-slot.js";
+import { AutomationScheduler } from "../../automations/automation-scheduler.js";
+import { AutomationStore } from "../../automations/automation-store.js";
+import { GatewayAutomationExecutor } from "../../automations/automation-executor.js";
 import { waitFor } from "../../../test-support/wait-for.js";
 import { catalogOwner, createColdRegistryFixture, settleCatalog } from "../../../test-support/runtime-registry-fixture.js";
 function subscribeAudience(registry: RuntimeRegistry, sessionId: string): void {
@@ -599,5 +602,31 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       retryAfterMs: HEAP_REFUSAL_RETRY_AFTER_MS,
     }]);
     expect(protectedSlot.isDisposed).toBe(false);
+  });
+  it("holds an automation refused for heap pressure for exactly the refusal's retryAfterMs", async () => {
+    const mebibyte = 1_024 * 1_024;
+    const fixture = await coldFixture("automation-heap-busy", { heapSample: () => ({ usedBytes: 900 * mebibyte, limitBytes: 1_000 * mebibyte }) });
+    const store = new AutomationStore(join(fixture.root, "tron"));
+    await store.initialize();
+    const created = await store.create({
+      name: "Heap busy", target: { kind: "existingSession", sessionId: fixture.manager.getSessionId() },
+      trigger: { kind: "once", at: new Date(Date.now() + 3_600_000).toISOString() }, action: { kind: "sessionPrompt", text: "heap busy" }, provenance: { kind: "local" },
+    });
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    const work = fixture.registry.administrativeWorkRegistry;
+    const scheduler = new AutomationScheduler(store, new GatewayAutomationExecutor(fixture.registry, work, undefined, undefined), { hostEpoch: work.runtimeEpoch });
+    try {
+      scheduler.start();
+      const before = Date.now();
+      await scheduler.runNow(created.id, created.revision);
+      const run = await waitFor(() => store.get(created.id).currentRun?.state === "waiting" && store.get(created.id).currentRun, "the busy admission to wait");
+      const after = Date.now();
+      expect({ reason: run.reason, attempts: run.preAdmissionAttemptCount }).toEqual({ reason: "target-busy", attempts: 0 });
+      const wait = Date.parse(run.retryAt!);
+      expect(wait - after, "no later than the refusal's retryAfterMs").toBeLessThanOrEqual(HEAP_REFUSAL_RETRY_AFTER_MS);
+      expect(wait - before, "no sooner than the refusal's retryAfterMs").toBeGreaterThanOrEqual(HEAP_REFUSAL_RETRY_AFTER_MS);
+    } finally {
+      await scheduler.dispose();
+    }
   });
 });

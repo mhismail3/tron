@@ -21,10 +21,6 @@ function profileModelChange(sessionId, session) {
 
 const PRESENTATION_LEASE_RENEWAL_MS = 15_000;
 const REQUEST_TIMEOUT_MS = 30_000;
-const PHONE_RETRY_INITIAL_SECONDS = 2;
-const PHONE_RETRY_MULTIPLIER = 1.7;
-const PHONE_RETRY_MAXIMUM_SECONDS = 15;
-const PHONE_RETRY_JITTER_FRACTION = 0.2;
 
 const [command, configPath] = process.argv.slice(2);
 if (!["seed", "run", "catalog", "multi"].includes(command) || !configPath) {
@@ -43,6 +39,10 @@ const CONNECTION = {
   helloDeadlineMs: CONNECTION_CONTRACT.clientHelloDeadline.milliseconds,
   ...(config.connection ?? {}),
 };
+const PHONE_RETRY = Object.fromEntries([...readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "packages", "ios-app",
+  "Core", "Support", "ReconnectDelayPolicy.swift"), "utf8").match(/static let standard = ReconnectDelayPolicy\(([^)]*)\)/u)?.[1]
+  .matchAll(/(initialSeconds|multiplier|maximumSeconds|jitterFraction): ([\d.]+)/gu) ?? []].map(([, key, value]) => [key, Number(value)]));
+if (Object.keys(PHONE_RETRY).length !== 4) fail("ReconnectDelayPolicy.standard no longer names its four numbers");
 const gatewayRequire = createRequire(join(config.gatewayDir, "package.json"));
 const { applyTranscriptDelta } = await import(pathToFileURL(join(config.gatewayDir, "dist/protocol/transcript-delta.js")).href);
 const started = performance.now();
@@ -979,13 +979,13 @@ function messageOf(error) {
 const RESTART_MEASURED_CLIENTS = ["mobile", "dashboard", "driver"];
 
 function phoneRetryDelayMs(failures) {
-  let nominal = PHONE_RETRY_INITIAL_SECONDS;
+  let nominal = PHONE_RETRY.initialSeconds;
   for (let index = 1; index < Math.max(1, failures); index += 1) {
-    if (nominal >= PHONE_RETRY_MAXIMUM_SECONDS) break;
-    nominal = Math.min(nominal * PHONE_RETRY_MULTIPLIER, PHONE_RETRY_MAXIMUM_SECONDS);
+    if (nominal >= PHONE_RETRY.maximumSeconds) break;
+    nominal = Math.min(nominal * PHONE_RETRY.multiplier, PHONE_RETRY.maximumSeconds);
   }
-  const lower = nominal * (1 - PHONE_RETRY_JITTER_FRACTION);
-  const upper = Math.min(nominal * (1 + PHONE_RETRY_JITTER_FRACTION), PHONE_RETRY_MAXIMUM_SECONDS);
+  const lower = nominal * (1 - PHONE_RETRY.jitterFraction);
+  const upper = Math.min(nominal * (1 + PHONE_RETRY.jitterFraction), PHONE_RETRY.maximumSeconds);
   return (lower + (upper - lower) * Math.random()) * 1000;
 }
 

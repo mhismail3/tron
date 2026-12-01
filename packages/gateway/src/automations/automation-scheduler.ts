@@ -44,6 +44,7 @@ export class AutomationAdmissionError extends Error {
     readonly reason: string,
     readonly busy = false,
     readonly outcomeUnknown = false,
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = "AutomationAdmissionError";
@@ -593,7 +594,8 @@ export class AutomationScheduler {
     const attempt = run.preAdmissionAttemptCount + (admission.busy ? 0 : 1);
     if (admission.retryable && (admission.busy || attempt < MAXIMUM_PRE_ADMISSION_ATTEMPTS)) {
       const nominal = admission.busy ? 5_000 : Math.min(5 * 60_000, 5_000 * 2 ** Math.max(0, attempt - 1));
-      const backoff = Math.round(nominal * (0.8 + Math.min(1, Math.max(0, this.random())) * 0.4));
+      const backoff = admission.busy && admission.retryAfterMs !== undefined ? admission.retryAfterMs
+        : Math.round(nominal * (0.8 + Math.min(1, Math.max(0, this.random())) * 0.4));
       await this.store.mutateState(automationId, (current) => {
         if (current.currentRun?.runId !== run.runId) return current;
         const waiting = { ...current.currentRun, state: "waiting" as const, reason: admission.reason,
