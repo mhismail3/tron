@@ -17,6 +17,7 @@
 // @swift SessionProcessOverview SessionProcessDelta ProcessTranscriptChanged SessionProcessHistoryPage
 // @swift ExtensionSurfaceKind ExtensionSurfacePlacement ExtensionSurfaceLifecycle ExtensionSurfaceInputMode
 // @swift DeviceInvoke
+// @swift ProcessTranscriptLease ProcessTranscriptPageResult
 // @swift SessionSnapshot SessionTranscriptDelta SessionTreeNode ExtensionPresentationMutation ExtensionFormAnswer
 // Swift decoders refuse these when absent: invariants the iOS hand decoders enforced.
 // @swift-required ContentPart.thinkingRunOrdinal

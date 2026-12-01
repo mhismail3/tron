@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import TronMobileCore
 
-struct ProcessTranscriptPage: Decodable, Hashable, Sendable {
+struct ProcessTranscriptPage: Hashable, Sendable {
     let items: [TranscriptItem]
     let start: Int
     let end: Int
@@ -23,24 +23,6 @@ struct ProcessTranscriptPage: Decodable, Hashable, Sendable {
         self.nextEntryId = nextEntryId; self.leafEntryId = leafEntryId; self.forkBoundary = forkBoundary
     }
 
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        let items = try values.decode([JSONValue].self, forKey: .items).map { try $0.decodeWire(TranscriptItem.decode) }
-        let start = try values.decode(Int.self, forKey: .start)
-        let end = try values.decode(Int.self, forKey: .end)
-        let total = try values.decode(Int.self, forKey: .total)
-        let nextEntryId = try values.decodeIfPresent(String.self, forKey: .nextEntryId)
-        let leafEntryId = try values.decodeIfPresent(String.self, forKey: .leafEntryId)
-        let forkBoundary = try values.decodeIfPresent(JSONValue.self, forKey: .forkBoundary)
-            .map { try $0.decodeWire(TranscriptForkBoundary.decode) }
-        guard Self.valid(items: items, start: start, end: end, total: total,
-                         nextEntryId: nextEntryId, leafEntryId: leafEntryId, forkBoundary: forkBoundary) else {
-            throw DecodingError.dataCorruptedError(forKey: .items, in: values, debugDescription: "Invalid read-only process transcript page")
-        }
-        self.items = items; self.start = start; self.end = end; self.total = total
-        self.nextEntryId = nextEntryId; self.leafEntryId = leafEntryId; self.forkBoundary = forkBoundary
-    }
-
     private static func valid(
         items: [TranscriptItem], start: Int, end: Int, total: Int,
         nextEntryId: String?, leafEntryId: String?, forkBoundary: TranscriptForkBoundary?
@@ -51,36 +33,25 @@ struct ProcessTranscriptPage: Decodable, Hashable, Sendable {
             && (leafEntryId.map { !$0.isEmpty && $0.utf8.count <= 512 } ?? true)
     }
 
-    private enum CodingKeys: String, CodingKey { case items, start, end, total, nextEntryId, leafEntryId, forkBoundary }
 }
 
-private struct ProcessTranscriptOpenResponse: Decodable, Sendable {
-    let leaseId: String
-    let processId: String
-    let childSessionRef: String
-    let canAbort: Bool?
-    let revision: String
-    let page: ProcessTranscriptPage
+extension ProcessTranscriptLease {
+    static func admitted(_ v: WireJSON, _ p: String) throws -> (lease: Self, page: ProcessTranscriptPage) {
+        let lease = try decode(v, p)
+        let page = lease.page
+        guard let admitted = try? ProcessTranscriptPage(
+            items: page.items, start: page.start, end: page.end, total: page.total,
+            nextEntryId: page.nextEntryId, leafEntryId: page.leafEntryId, forkBoundary: page.forkBoundary
+        ) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Invalid read-only process transcript page"))
+        }
+        return (lease, admitted)
+    }
 }
 
-private struct ProcessTranscriptPageResponse: Decodable, Sendable {
-    let page: ProcessTranscriptPage?
-    let revision: String
-
-    private enum CodingKeys: String, CodingKey { case items, start, end, total, nextEntryId, leafEntryId, forkBoundary, revision }
-
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        let items = try values.decode([JSONValue].self, forKey: .items).map { try $0.decodeWire(TranscriptItem.decode) }
-        let start = try values.decode(Int.self, forKey: .start)
-        let end = try values.decode(Int.self, forKey: .end)
-        let total = try values.decode(Int.self, forKey: .total)
-        let nextEntryId = try values.decodeIfPresent(String.self, forKey: .nextEntryId)
-        let leafEntryId = try values.decodeIfPresent(String.self, forKey: .leafEntryId)
-        let forkBoundary = try values.decodeIfPresent(JSONValue.self, forKey: .forkBoundary)
-            .map { try $0.decodeWire(TranscriptForkBoundary.decode) }
-        revision = try values.decode(String.self, forKey: .revision)
-        page = try? ProcessTranscriptPage(
+extension ProcessTranscriptPageResult {
+    var page: ProcessTranscriptPage? {
+        try? ProcessTranscriptPage(
             items: items, start: start, end: end, total: total,
             nextEntryId: nextEntryId, leafEntryId: leafEntryId, forkBoundary: forkBoundary
         )
@@ -293,11 +264,11 @@ final class ReadOnlySubagentSessionStore {
                     self.viewerConnectionAdmission = connectionAdmission
                 }
                 struct Params: Encodable { let sessionId, processId, viewerId, subscriptionToken: String }
-                let response: ProcessTranscriptOpenResponse = try await client.request(
+                let (response, openedPage) = try GatewayResponseDecoding.decode(try await client.requestValue(
                     "session.processTranscript.open",
                     Params(sessionId: parentSessionID, processId: processID, viewerId: viewerID, subscriptionToken: admittedParentSubscriptionToken),
                     expectedConnection: connectionAdmission
-                )
+                ), method: "session.processTranscript.open", ProcessTranscriptLease.admitted)
                 guard !Task.isCancelled else {
                     Self.closeDetached(client: client, leaseID: viewerID, connectionAdmission: connectionAdmission)
                     return
@@ -323,7 +294,7 @@ final class ReadOnlySubagentSessionStore {
                     self.childSessionRef = response.childSessionRef
                     self.canAbort = response.canAbort == true
                     self.revision = response.revision
-                    guard self.install(response.page) else {
+                    guard self.install(openedPage) else {
                         self.leaseID = nil
                         self.canAbort = false
                         self.status = .failed("The canonical subagent transcript is inconsistent.")
@@ -390,12 +361,12 @@ final class ReadOnlySubagentSessionStore {
                     let expectedNextEntryId: String?
                     let expectedRevision: String
                 }
-                let response: ProcessTranscriptPageResponse = try await client.request(
+                let response = try GatewayResponseDecoding.decode(try await client.requestValue(
                     "session.processTranscript.page",
                     Params(leaseId: leaseID, before: before,
                            expectedNextEntryId: expectedNext, expectedRevision: revision),
                     expectedConnection: connectionAdmission
-                )
+                ), method: "session.processTranscript.page", ProcessTranscriptPageResult.decode)
                 guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
                     guard let self,
@@ -515,11 +486,11 @@ final class ReadOnlySubagentSessionStore {
                 let expectedRevision: String
             }
             do {
-                let response: ProcessTranscriptPageResponse = try await client.request(
+                let response = try GatewayResponseDecoding.decode(try await client.requestValue(
                     "session.processTranscript.page",
                     Params(leaseId: leaseID, expectedRevision: expectedRevision),
                     expectedConnection: connectionAdmission
-                )
+                ), method: "session.processTranscript.page", ProcessTranscriptPageResult.decode)
                 guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
                     guard let self,
@@ -738,7 +709,7 @@ final class ReadOnlySubagentSessionStore {
         }
     }
 
-    private static func admits(_ response: ProcessTranscriptOpenResponse) -> Bool {
+    private static func admits(_ response: ProcessTranscriptLease) -> Bool {
         !response.leaseId.isEmpty && response.leaseId.utf8.count <= 256
             && !response.childSessionRef.isEmpty && response.childSessionRef.utf8.count <= 512
             && !response.childSessionRef.contains("/") && !response.childSessionRef.contains("\\")
