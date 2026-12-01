@@ -758,6 +758,7 @@ export class NotificationService {
 
   private async recordOutcome(intentId: string, grantId: string, result: RelayNotificationResult | RelayNotificationOutcome): Promise<void> {
     let outcome: RelayNotificationOutcome = typeof result === "string" ? result : result.status;
+    const retryAfterSeconds = typeof result === "string" ? undefined : result.retryAfterSeconds;
     if (outcome === "in_progress") outcome = "retryable";
     if (outcome === "rate_limited") outcome = "permanent_failure";
     if (outcome === "invalid_grant") outcome = "invalid_token";
@@ -769,9 +770,11 @@ export class NotificationService {
       const target = intent?.targets.find((candidate) => candidate.grantId === grantId);
       if (!intent || !target || !ACTIVE_OUTCOMES.has(target.outcome)) return undefined;
       target.attempts += 1;
-      if (outcome === "retryable" && target.attempts < RETRY_DELAYS_MS.length && Date.parse(intent.expiresAt) > now) {
+      const nextAttemptAt = now + (retryAfterSeconds === undefined
+        ? RETRY_DELAYS_MS[Math.min(target.attempts, RETRY_DELAYS_MS.length) - 1]! : retryAfterSeconds * 1_000);
+      if (outcome === "retryable" && nextAttemptAt < Date.parse(intent.expiresAt)) {
         target.outcome = "retryable";
-        target.nextAttemptAt = iso(now + RETRY_DELAYS_MS[target.attempts - 1]!);
+        target.nextAttemptAt = iso(nextAttemptAt);
       } else {
         target.outcome = outcome === "retryable" ? "permanent_failure" : outcome;
       }
@@ -808,7 +811,7 @@ export class NotificationService {
         if (!candidate) return undefined;
         if (revoked) current.revocations = current.revocations.filter((entry) => entry.grantId !== item.grantId);
         else {
-          candidate.attempts = Math.min(32, candidate.attempts + 1);
+          candidate.attempts += 1;
           candidate.nextAttemptAt = iso(this.now() + Math.min(60 * 60_000, 5_000 * 2 ** Math.min(candidate.attempts, 9)));
         }
         return prune(current, this.now());

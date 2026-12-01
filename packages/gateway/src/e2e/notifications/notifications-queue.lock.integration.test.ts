@@ -41,6 +41,7 @@ afterEach(async () => { for (const release of owned.splice(0).reverse()) await r
 
 class Relay {
   available = true;
+  result: Record<string, unknown> = { status: "accepted_by_apns" };
   readonly requests: RelayRequest[] = [];
   readonly fetcher = async (url: string, init: { method?: string; headers?: unknown; body?: unknown }) => {
     const status = this.available ? 200 : 503;
@@ -50,7 +51,7 @@ class Relay {
       requestDigest: (init.headers as Record<string, string> | undefined)?.["x-tron-request-id"] ?? "",
       envelope: init.body ? JSON.parse(String(init.body)) as unknown : null,
     });
-    const body = !this.available ? "" : init.method === "DELETE" ? JSON.stringify({ version: 1, revoked: true }) : JSON.stringify({ status: "accepted_by_apns" });
+    const body = !this.available ? "" : init.method === "DELETE" ? JSON.stringify({ version: 1, revoked: true }) : JSON.stringify(this.result);
     return new Response(body, { status }) as never;
   };
 }
@@ -373,6 +374,28 @@ describe("gateway/notifications delivery locks", () => {
     const entry = (message: string) => ({ version: 1, id: expect.any(String), kind: "agent_finished", title, message, outcome: "accepted_by_apns",
       sessionId, isUnread: true, createdAt: ISO, updatedAt: ISO });
     expect(inbox, "the phone's inbox lists both, newest first, unread").toEqual({ notifications: [entry(stoppedMessage), entry(finishedMessage)], revision: expect.stringMatching(/^[0-9a-f]{32}$/u), unreadCount: 2 });
+  }, 60_000);
+
+  it("notifications-retry-after: a throttled push is retried exactly the relay's retryAfterSeconds later", async () => {
+    const lock = await pushLock("notifications-retry-after");
+    const { gateway, relay, sessionId } = lock;
+    lock.freeze();
+    relay.result = { status: "retryable", reason: "TooManyRequests", retryAfterSeconds: 7 };
+    gateway.script([() => fauxAssistantMessage("Finished while APNs throttles.")]);
+    expect((await lock.prompt("finish while APNs throttles")).ok).toBe(true);
+    await gateway.settled(sessionId);
+    const intent = await waitFor(async () => {
+      const pending = (await lock.document()).pending[0] as unknown as { createdAt: string; targets: Array<{ attempts: number; nextAttemptAt: string }> } | undefined;
+      return pending?.targets[0]?.attempts === 1 ? pending : undefined;
+    }, "the throttled first attempt");
+    expect(Date.parse(intent.targets[0]!.nextAttemptAt) - Date.parse(intent.createdAt), "the next attempt waits the relay's 7 s").toBe(7_000);
+    relay.result = { status: "accepted_by_apns" };
+    lock.advance(6_999);
+    await lock.service().drain();
+    expect(posts(relay), "nothing is sent before the wait ends").toHaveLength(1);
+    lock.advance(1);
+    await waitFor(async () => (await lock.document()).pending.length === 0, "the retry at exactly +7 s");
+    expect(posts(relay).map((post) => post.id), "under the same request id").toEqual([posts(relay)[0]!.id, posts(relay)[0]!.id]);
   }, 60_000);
 
   it("notifications-queued-cancel: removing the registration cancels a queued push and revokes the grant once the relay is back", async () => {

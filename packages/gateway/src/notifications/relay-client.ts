@@ -3,7 +3,7 @@ import { isIP } from "node:net";
 import { GatewayError } from "../errors.js";
 
 export type RelayNotificationOutcome = "accepted_by_apns" | "retryable" | "invalid_token" | "invalid_grant" | "permanent_failure" | "ambiguous" | "rate_limited" | "in_progress";
-export interface RelayNotificationResult { status: RelayNotificationOutcome; reason?: string }
+export interface RelayNotificationResult { status: RelayNotificationOutcome; reason?: string; retryAfterSeconds?: number }
 interface RelayFetchResponse { status: number; headers: Headers; body: ReadableStream<Uint8Array> | null; }
 type RelayFetch = (input: string, init: RequestInit) => Promise<RelayFetchResponse>;
 
@@ -49,7 +49,7 @@ export function relaySignature(secret: string, method: "POST" | "DELETE", path: 
     .digest("hex");
 }
 
-function exactResult(value: unknown): { status: Exclude<RelayNotificationOutcome, "invalid_grant">; reason?: string } | undefined {
+function exactResult(value: unknown): RelayNotificationResult | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const object = value as Record<string, unknown>;
   const allowed = new Set(["status", "apnsId", "reason", "retryAfterSeconds"]);
@@ -64,6 +64,7 @@ function exactResult(value: unknown): { status: Exclude<RelayNotificationOutcome
     ? {
       status: object.status as Exclude<RelayNotificationOutcome, "invalid_grant">,
       ...(reason ? { reason } : {}),
+      ...(object.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: object.retryAfterSeconds as number }),
     }
     : undefined;
 }

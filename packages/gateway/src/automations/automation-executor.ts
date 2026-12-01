@@ -219,6 +219,8 @@ export class GatewayAutomationExecutor implements AutomationExecutor {
           error.retryable,
           `target-${error.code}`,
           error.code === "busy",
+          false,
+          (error.details as { retryAfterMs?: number } | undefined)?.retryAfterMs,
         );
       }
       throw new AutomationAdmissionError(
