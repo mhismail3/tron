@@ -15,7 +15,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     return actual.open(...args);
   } };
 });
-import { applyConnectionsResidue, planConnectionsResidue, restoreConnectionsResidue } from "../../../integrations/connections-residue-migration.js";
+import { applyConnectionsResidue, planConnectionsResidue } from "../../../integrations/connections-residue-migration.js";
 import { createTronCoreExtension } from "../../../workspace/tron-core-extension.js";
 
 it("projects retained connection state read-only and redacts credential references through the agent tool", async () => {
@@ -63,7 +63,7 @@ it("projects retained connection state read-only and redacts credential referenc
   }
 });
 
-it("removes retired setup operations, receipts and Raindrop mappings once, behind a restorable backup", async () => {
+it("removes retired setup operations, receipts and Raindrop mappings once, behind a backup", async () => {
   const root = await mkdtemp(join(tmpdir(), "tron-connections-residue-"));
   try {
     const home = join(root, "tron"), directory = join(home, "state", "integrations"), path = join(directory, "connections.json"), agentDir = join(home, "agent");
@@ -94,20 +94,17 @@ it("removes retired setup operations, receipts and Raindrop mappings once, behin
     beforePublish.hook = () => writeFile(path, concurrent, { mode: 0o600 });
     await expect(applyConnectionsResidue(await planConnectionsResidue(home), join(root, "late"), agentDir)).rejects.toThrow(/changed since it was read/);
     expect(await readFile(path, "utf8")).toBe(concurrent);
-    await expect(restoreConnectionsResidue(join(root, "late"), agentDir)).rejects.toThrow(/ENOENT.*manifest\.json/);
     await writeFile(path, original, { mode: 0o600 });
     beforePublish.directorySync = directory;
     await expect(applyConnectionsResidue(await planConnectionsResidue(home), join(root, "unsynced"), agentDir)).rejects.toThrow(/directory sync failed/);
     expect(await planConnectionsResidue(home)).toEqual({ path, setupOperations: 0, receipts: 0, collectionMappings: 0 });
-    expect(await restoreConnectionsResidue(join(root, "unsynced"), agentDir)).toBe(true);
-    expect(await readFile(path)).toEqual(original);
     await writeFile(path, original, { mode: 0o600 });
     await writeFile(path, JSON.stringify({ ...state, setupOperations: { jev: { ...state.setupOperations.jev, status: "unknown" } } }), { mode: 0o600 });
     await expect(planConnectionsResidue(home)).rejects.toThrow(/Setup operation is invalid/);
     await writeFile(path, original, { mode: 0o600 });
 
     const backup = join(root, "backup");
-    let gateway = await acquireAgentRuntimeLock(agentDir);
+    const gateway = await acquireAgentRuntimeLock(agentDir);
     try { await expect(applyConnectionsResidue(await planConnectionsResidue(home), backup, agentDir)).rejects.toThrow(/Another Tron Gateway/); }
     finally { await gateway(); }
     expect(await readFile(path)).toEqual(original);
@@ -118,22 +115,6 @@ it("removes retired setup operations, receipts and Raindrop mappings once, behin
     expect(await new ConnectionOwner(home).snapshot()).toEqual({ definitions: [], capabilities: [], stateRevision: 8, setupOperations: [],
       instances: [{ ...projected, credentialConfigured: true, credentialAvailability: "unknown", providerIdentity: "unknown" }] });
     expect(await planConnectionsResidue(home)).toEqual({ path, setupOperations: 0, receipts: 0, collectionMappings: 0 });
-
-    const migrated = await readFile(path);
-    await writeFile(path, JSON.stringify({ ...JSON.parse(migrated.toString("utf8")), stateRevision: 9 }), { mode: 0o600 });
-    await expect(restoreConnectionsResidue(backup, agentDir)).rejects.toThrow(/changed after the migration/);
-    await writeFile(path, migrated, { mode: 0o600 });
-    await writeFile(join(backup, "connections.json"), "{}");
-    await expect(restoreConnectionsResidue(backup, agentDir)).rejects.toThrow(/does not match its manifest/);
-    expect(await readFile(path)).toEqual(migrated);
-    await writeFile(join(backup, "connections.json"), original);
-    gateway = await acquireAgentRuntimeLock(agentDir);
-    try { await expect(restoreConnectionsResidue(backup, agentDir)).rejects.toThrow(/Another Tron Gateway/); }
-    finally { await gateway(); }
-    expect(await readFile(path)).toEqual(migrated);
-    expect(await restoreConnectionsResidue(backup, agentDir)).toBe(true);
-    expect(await readFile(path)).toEqual(original);
-    expect(await restoreConnectionsResidue(backup, agentDir)).toBe(false);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
