@@ -1040,7 +1040,7 @@ if args[:2] == ['simctl', 'bootstatus']:
 if args[:3] == ['xcresulttool', 'get', 'build-results']:
     print('{}'); raise SystemExit(0)
 if args[:4] == ['xcresulttool', 'get', 'test-results', 'tests']:
-    print(os.environ.get('FAKE_TESTS', '{}')); raise SystemExit(0)
+    print('{}'); raise SystemExit(0)
 if args[:2] == ['xcresulttool', 'get']:
     if os.environ.get('FAKE_SUMMARY_MODE') == 'extract-failure': raise SystemExit(9)
     if os.environ.get('FAKE_SUMMARY_MODE') == 'missing': raise SystemExit(9)
