@@ -21,10 +21,12 @@ def git(root, *args):
 def resolve(root, ref):
     listed = git(root, "ls-remote", "origin", f"refs/heads/{ref}", f"refs/tags/{ref}")
     remote = dict(reversed(line.split("\t")) for line in listed.splitlines())
-    for name in (f"refs/heads/{ref}", f"refs/tags/{ref}"):
-        if name in remote:
-            git(root, "fetch", "--no-tags", "origin", name)
-            return git(root, "rev-parse", "--verify", f"{remote[name]}^{{commit}}")
+    if f"refs/heads/{ref}" in remote:
+        git(root, "fetch", "--no-tags", "origin", f"+refs/heads/{ref}:refs/remotes/origin/{ref}")
+        return git(root, "rev-parse", "--verify", f"refs/remotes/origin/{ref}^{{commit}}")
+    if f"refs/tags/{ref}" in remote:
+        git(root, "fetch", "--no-tags", "origin", f"refs/tags/{ref}")
+        return git(root, "rev-parse", "--verify", f"{remote[f'refs/tags/{ref}']}^{{commit}}")
     if re.fullmatch(r"[0-9a-f]{4,40}", ref):
         git(root, "fetch", "--no-tags", "origin")
         revision = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
