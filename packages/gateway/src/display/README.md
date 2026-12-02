@@ -42,8 +42,9 @@ per lease (its own Cua session and Locked use turn, sharing the module's console
 gate), ends the turn at the child's `agent_end` and closes the client when the lease
 closes for any reason, including a killed child. At most 64 leases are open. Tron
 adds no lock across children or the parent: the Cua daemon serializes concurrent
-actions from separate Cua sessions; observations are not serialized (real-daemon
-proof, #2785). A child action queued behind long typing can pass its 10 s deadline
+`type_text`, `click`, `hotkey`, `press_key` and `set_value` from separate Cua
+sessions (real-daemon proof, #2785); the other actions and observations are unproven
+(see `tools/computer-bench/surfaces.json`). A child action queued behind long typing can pass its 10 s deadline
 and report an unknown outcome while the daemon still runs it.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
