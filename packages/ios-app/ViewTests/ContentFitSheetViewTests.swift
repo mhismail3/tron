@@ -92,12 +92,12 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.activate("Open Settings")
             try await app.until("Settings opens") { sheetChain(app).count == 1 }
             try await assertEvenInset(app, "settings")
-            for (step, key) in ["settings-link-Connections", "Details for Fixture", "Server info"].enumerated() {
+            for (step, (key, checked)) in [("settings-link-Connections", true), ("Details for Fixture", false), ("Server info", true)].enumerated() {
                 try await app.waitForTopSheetToSettle()
                 _ = try await revealed(app, key)
                 try await app.activate(key)
                 try await app.until("\(key) opens") { sheetChain(app).count == step + 2 }
-                if key != "Details for Fixture" { try await assertEvenInset(app, "settings-\(key)") }
+                if checked { try await assertEvenInset(app, key) }
             }
         }
     }
@@ -1338,7 +1338,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     private func assertEvenInset(_ app: MountedFixture, _ name: String, ready: String = "Done") async throws {
         try await app.until("\(name) presents") { app.button(ready) != nil || app.element("home-sheet-done-manage") != nil }
-        try await app.until("\(name) has grown to its loaded content") {
+        try await app.until("\(name) fits its loaded content") {
             guard let scroll = mainScroll(app) else { return false }
             return scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom <= scroll.bounds.height + 0.5
         }
