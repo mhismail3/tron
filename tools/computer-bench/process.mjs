@@ -78,8 +78,8 @@ export function userIdleSeconds() {
 
 export function lockedUseLease(log = "/Library/Application Support/Tron/LockedUse/audit.log") {
   try {
-    const last = readFileSync(log, "utf8").trimEnd().split("\n").reverse().map((line) => /^\S+ (unlocked|relock|relocked) id=(\d+)/u.exec(line)).find(Boolean);
-    return last?.[1] === "unlocked" ? Number(last[2]) : undefined;
+    const last = readFileSync(log, "utf8").trimEnd().split("\n").reverse().map((line) => /^\S+ (?:unlocked id=(\d+)|relocked? id=|serving |stale lease |watchdog exited)/u.exec(line)).find(Boolean);
+    return last?.[1] ? Number(last[1]) : undefined;
   } catch { return undefined; }
 }
 
