@@ -491,7 +491,13 @@ export class AutomationScheduler {
       delete next.currentRun.reason;
       return next;
     });
-    if (claimed.currentRun?.claimId !== claimId) return;
+    if (claimed.currentRun?.claimId !== claimId) {
+      if (claimed.currentRun?.runId === run.runId && claimed.currentRun.state === "cancelling") {
+        await this.commitTerminal(claimed.id, run.runId, { state: "cancelled", reason: claimed.currentRun.reason ?? "user-cancelled" });
+        this.wake();
+      }
+      return;
+    }
     const admission = this.dispatchReservations.get(run.runId)!;
 
     let handle: AutomationExecutionHandle;
