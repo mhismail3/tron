@@ -41,8 +41,10 @@ authenticated by a per-session token, and the Gateway owns one `CuaComputerClien
 per lease (its own Cua session and Locked use turn, sharing the module's console
 gate), ends the turn at the child's `agent_end` and closes the client when the lease
 closes for any reason, including a killed child. At most 64 leases are open. Tron
-adds no lock across children or the parent. Unproven claim: concurrent computer invocations across the parent and child leases are serialized by the Cua daemon's mutex (#2785); if the native proof fails, at most one child lease will be live and others
-refused.
+adds no lock across children or the parent: the Cua daemon serializes concurrent
+actions from separate Cua sessions; observations are not serialized (real-daemon
+proof, #2785). A child action queued behind long typing can pass its 10 s deadline
+and report an unknown outcome while the daemon still runs it.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,
