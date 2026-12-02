@@ -114,8 +114,10 @@ struct ServerStatusMonitor: Sendable {
             case .open(let info, let connection):
                 let base = await snapshot(for: .success(info), setup: setup, probeCache: probeCache, probeMode: .reusable)
                 guard !Task.isCancelled else { connection.close(); return }
-                let stopping = await follow(connection, base: base, continuation: continuation)
+                continuation.yield(.snapshot(base))
+                let stopping = await follow(connection, continuation: continuation)
                 connection.close()
+                continuation.yield(.draining(false))
                 nextLaunchdProbe = ContinuousClock.now.advanced(by: .seconds(stopping ? restartGrace : 0))
             case .closed(let result):
                 let now = ContinuousClock.now
@@ -141,29 +143,17 @@ struct ServerStatusMonitor: Sendable {
 
     private static func follow(
         _ connection: GatewayWebSocketTransport.Connection,
-        base: ServerStatusSnapshot,
         continuation: AsyncStream<ServerStatusObservation>.Continuation
     ) async -> Bool {
         let deadline = GatewayWebSocketTransport.Deadline(timeout: reconcileInterval)
         let request: [String: Any] = ["type": "request", "id": drainRequestID, "method": "gateway.drain.status", "params": [:]]
         guard (try? await connection.send(jsonObject: request, deadline: deadline)) != nil else { return false }
-        var seeded = base
-        var published = false
         while let data = try? await connection.receiveData(deadline: deadline) {
             switch statusFrame(data: data) {
             case .stopping:
                 return true
-            case .drainStatus(let draining):
-                guard !published else { continue }
-                seeded.draining = draining
-                published = true
-                continuation.yield(.snapshot(seeded))
             case .draining(let draining):
-                if published {
-                    continuation.yield(.draining(draining))
-                } else {
-                    seeded.draining = draining
-                }
+                continuation.yield(.draining(draining))
             case .ignore:
                 continue
             }
@@ -174,7 +164,6 @@ struct ServerStatusMonitor: Sendable {
     static let drainRequestID = "mac-drain-status"
 
     enum StatusFrame: Equatable {
-        case drainStatus(Bool)
         case draining(Bool)
         case stopping
         case ignore
@@ -182,20 +171,18 @@ struct ServerStatusMonitor: Sendable {
 
     static func statusFrame(data: Data) -> StatusFrame {
         guard let frame = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .ignore }
-        if frame["type"] as? String == "response", frame["id"] as? String == drainRequestID {
-            guard frame["ok"] as? Bool == true,
-                  let draining = draining(phase: (frame["result"] as? [String: Any])?["phase"]) else { return .drainStatus(false) }
-            return .drainStatus(draining)
-        }
-        guard frame["type"] as? String == "event" else { return .ignore }
-        switch frame["topic"] as? String {
-        case "system.stopping":
+        let phase: Any?
+        switch (frame["type"] as? String, frame["topic"] as? String) {
+        case ("response", _) where frame["id"] as? String == drainRequestID && frame["ok"] as? Bool == true:
+            phase = (frame["result"] as? [String: Any])?["phase"]
+        case ("event", "system.stopping"):
             return .stopping
-        case "system.status":
-            return draining(phase: (frame["payload"] as? [String: Any])?["drainPhase"]).map(StatusFrame.draining) ?? .ignore
+        case ("event", "system.status"):
+            phase = (frame["payload"] as? [String: Any])?["drainPhase"]
         default:
             return .ignore
         }
+        return draining(phase: phase).map(StatusFrame.draining) ?? .ignore
     }
 
     private static func draining(phase: Any?) -> Bool? {

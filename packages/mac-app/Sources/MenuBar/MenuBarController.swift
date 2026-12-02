@@ -21,6 +21,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private(set) var debugPairingWindowAdmission: DebugGatewayObserver.Admission?
 
     private(set) var snapshot: ServerStatusSnapshot
+    private(set) var gatewayDraining = false
 
     init(setup: EnvironmentSetup, debugSetup: EnvironmentSetup = .debug) {
         self.setup = setup
@@ -89,9 +90,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         case .snapshot(let snapshot):
             applyObservedSnapshot(snapshot)
         case .draining(let draining):
-            var current = snapshot
-            current.draining = draining
-            applyObservedSnapshot(current)
+            guard gatewayDraining != draining else { return }
+            gatewayDraining = draining
+            rebuildMenu()
         }
     }
 
@@ -197,9 +198,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         refreshDebugGatewayState()
         Task { [weak self] in
             guard let self else { return }
-            var freshSnapshot = await self.explicitStatusSnapshot()
+            let freshSnapshot = await self.explicitStatusSnapshot()
             await MainActor.run {
-                freshSnapshot.draining = self.snapshot.draining
                 self.applyObservedSnapshot(freshSnapshot)
             }
         }
@@ -253,6 +253,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             tronHome: setup.tronHome,
             defaultServerPort: setup.serverPort,
             canManageLaunchAgent: setup.canManageLaunchAgent,
+            gatewayDraining: gatewayDraining,
             debugGateway: debugGatewayState
         )
         menu.removeAllItems()

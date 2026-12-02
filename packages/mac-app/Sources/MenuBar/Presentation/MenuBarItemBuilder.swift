@@ -30,12 +30,13 @@ enum MenuBarItemBuilder {
         tronHome: URL,
         defaultServerPort: Int,
         canManageLaunchAgent: Bool,
+        gatewayDraining: Bool = false,
         debugGateway: DebugGatewayMenuState = .unavailable
     ) -> [MenuItemDescriptor] {
         var items: [MenuItemDescriptor] = []
 
         let controlsEnabled = !snapshot.state.isBusy
-        let serviceControlsEnabled = controlsEnabled && canManageLaunchAgent && !snapshot.draining
+        let serviceControlsEnabled = controlsEnabled && canManageLaunchAgent && !gatewayDraining
 
         items.append(.header(headerContent(
             snapshot: snapshot,
@@ -210,7 +211,6 @@ struct ServerStatusSnapshot: Equatable {
     var processID: Int?
     var uptime: String?
     var debugAdmission: DebugGatewayObserver.Admission?
-    var draining = false
 
     init(
         state: ServerStatusState,

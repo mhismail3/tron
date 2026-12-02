@@ -65,12 +65,12 @@ sole 9848 listener, selected manifest, `system.info`) and may show its pairing, 
   `system.info` version, channel, revision, fingerprint and epoch. `LaunchAgentRegistrationPlan`
   derives keep, refusal or an ordered bootout/unregister/register list once and executes it
   sequentially, stopping at the first failure; failed capture or an unobserved PID refuses repair.
-- `ServerStatusMonitor` keeps one authenticated socket open: `system.info` on open sets the
-  snapshot and `gateway.drain.status` seeds the drain phase; `system.status` events then update only
-  that phase (Restart and Uninstall are disabled while the Gateway drains), and `system.stopping`
-  or a dropped socket ends it. The socket is reopened every 5 min (full reconcile) and 10 s after
-  any drop or failed open; launchd
-  is probed only while disconnected, at once and then every 5 min (60 s after `system.stopping`).
+- `ServerStatusMonitor` keeps one authenticated socket open. `system.info` on open sets the
+  snapshot; the `gateway.drain.status` answer and later `system.status` events set the
+  controller-owned draining flag (Restart and Uninstall are disabled while the Gateway drains),
+  which socket loss clears. `system.stopping`, a drop or the 5 min socket deadline (full
+  reconcile) ends the socket; the next open follows 10 s later. launchd is probed only while
+  disconnected, at once and then every 5 min (60 s after `system.stopping`).
   Full Stable admission reruns only when the runtime fence changes (launchd PID and start
   identity, selection and manifest stamps); refusals are re-proved on every open. Tailscale
   resolution is reused about five minutes; a failed open re-resolves once and retries only if
