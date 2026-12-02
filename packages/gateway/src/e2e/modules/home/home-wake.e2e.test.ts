@@ -603,7 +603,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
   const isWorker = (context: Parameters<FauxResponseFactory>[0]) => context.messages.some(message => message.role === "system" && JSON.stringify(message).includes("This is a finite Home task."));
   const briefed = (context: Parameters<FauxResponseFactory>[0], marker: string) => JSON.stringify(context.messages).includes(marker);
   const start = (f: Fixture, taskId: string, intent: string) => homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId, intent, target: f.cwd });
-  const dispatcher = (f: Fixture) => (homeOwnerOf(f.registry) as unknown as { tasks: { sweepStalls(now: number): Promise<void>; commands: { sweep(): Promise<void> } } }).tasks;
+  const dispatcher = (f: Fixture) => (homeOwnerOf(f.registry) as unknown as { tasks: { sweepStalls(now: number): Promise<void>; commands: { sweep(): Promise<void>; reading(): { cpuSeconds: ReadonlyMap<string, number> } | undefined } } }).tasks;
   const parked = async (f: Fixture, sessionId: string) => {
     const waiting = (await f.registry.acquire(sessionId)).ownedTurns.waitingTask;
     return waiting !== undefined && waiting.wakeOperationId === undefined;
@@ -766,8 +766,12 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const t0 = Date.now();
     await dispatcher(f).commands.sweep();
     await dispatcher(f).sweepStalls(t0);
-    await new Promise(resolve => setTimeout(resolve, 1_500));
-    await dispatcher(f).commands.sweep();
+    const first = new Map(dispatcher(f).commands.reading()!.cpuSeconds);
+    await waitFor(async () => {
+      await dispatcher(f).commands.sweep();
+      const cpu = dispatcher(f).commands.reading()!.cpuSeconds;
+      return runs.every(run => (cpu.get(run.taskId) ?? 0) !== (first.get(run.taskId) ?? 0));
+    }, "task command CPU time moves");
     await dispatcher(f).sweepStalls(t0 + 46 * 60 * 1000);
     for (const run of runs) expect((await settledTask(f, run.taskId)).stall).toBeUndefined();
     expect(homeTurns).toBe(0);
