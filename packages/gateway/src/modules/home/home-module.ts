@@ -90,7 +90,6 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
     const composition = inputs();
     const sessions = native();
     const taskInputs: HomeTaskPolicyInputs = {
-      settings: () => composition.settings()?.model,
       modelRuntime: () => composition.modelRuntime,
       modelQueueOf: (role, scope) => sessions.modelQueueOf(role, scope),
       hostMemory: composition.hostMemory,

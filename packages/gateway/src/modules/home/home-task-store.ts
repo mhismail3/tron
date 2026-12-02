@@ -46,7 +46,6 @@ export interface HomeTaskRecord {
   operationId: string | null;
   stopIntent: { operationId: string; requestedAt: string } | null;
   spend: { sourceDigest: string; inputTokens: number; outputTokens: number; cacheReadTokens?: number; cacheWriteTokens?: number } | null;
-  budget?: { inputTokens?: number; outputTokens?: number };
   resumes?: { taskId: string; operationId: string; instruction?: string };
   queuedAt?: string;
   reportRef: { resultId: string; sessionId: string; entryId: string; digest: string } | null;
@@ -476,7 +475,7 @@ function timestamp(value: unknown): boolean { return typeof value === "number" &
 function unique(records: Record<string, unknown>[]): boolean { return new Set(records.map(record => record.id)).size === records.length; }
 function invalid(): never { throw new HomeTaskStoreError("invalid-record"); }
 function immutableTask(task: HomeTaskRecord): string {
-  return JSON.stringify([task.createdAt, task.taskId, task.homeId, task.generation, task.routeGeneration, task.intent.text, task.intentDigest, task.target, task.budget ?? null, task.resumes ?? null]);
+  return JSON.stringify([task.createdAt, task.taskId, task.homeId, task.generation, task.routeGeneration, task.intent.text, task.intentDigest, task.target, task.resumes ?? null]);
 }
 
 function authorityReferencesResolve(task: HomeTaskRecord, authorization: HomeTaskAuthorizationState): boolean {
@@ -490,7 +489,7 @@ function validateAuthorityReferences(task: HomeTaskRecord, authorization: HomeTa
 
 function validateTask(value: unknown): HomeTaskRecord {
   if (!keys(value, ["version", "taskId", "revision", "createdAt", "updatedAt", "homeId", "generation", "intent", "intentDigest", "target",
-    "grantRef", "scopeRef", "lifecycle", "sessionId", "operationId", "stopIntent", "spend", "reportRef", "terminalEvidence", "routeGeneration", "wake"], ["budget", "resumes", "queuedAt", "checkins", "attention", "lastAttentionAt", "stall"])
+    "grantRef", "scopeRef", "lifecycle", "sessionId", "operationId", "stopIntent", "spend", "reportRef", "terminalEvidence", "routeGeneration", "wake"], ["resumes", "queuedAt", "checkins", "attention", "lastAttentionAt", "stall"])
     || value.version !== 1 || !identifier(value.taskId) || value.taskId === "authorization" || !positive(value.revision)
     || !timestamp(value.createdAt) || (value.createdAt as number) > 9_999_999_999_999
     || !timestamp(value.updatedAt) || (value.updatedAt as number) < (value.createdAt as number)
@@ -511,8 +510,6 @@ function validateTask(value: unknown): HomeTaskRecord {
     || (value.spend.cacheReadTokens === undefined) !== (value.spend.cacheWriteTokens === undefined)
     || (value.spend.cacheReadTokens !== undefined && (!count(value.spend.cacheReadTokens) || !count(value.spend.cacheWriteTokens))))) invalid();
   if (value.queuedAt !== undefined && (!text(value.queuedAt, 64) || !Number.isFinite(Date.parse(value.queuedAt as string)))) invalid();
-  if (value.budget !== undefined && (!keys(value.budget, [], ["inputTokens", "outputTokens"]) || Object.keys(value.budget).length === 0
-    || Object.values(value.budget).some(tokens => !positive(tokens)))) invalid();
   if (value.resumes !== undefined && (!keys(value.resumes, ["taskId", "operationId"], ["instruction"]) || !identifier(value.resumes.taskId)
     || value.resumes.taskId === value.taskId || !identifier(value.resumes.operationId)
     || (value.resumes.instruction !== undefined && !text(value.resumes.instruction, 32 * 1_024)))) invalid();

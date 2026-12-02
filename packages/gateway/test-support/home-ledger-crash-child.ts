@@ -9,7 +9,7 @@ const owner = new HomeOwner({
   tronHome,
   trust: {} as never,
   workspace: new TronWorkspace(tronHome),
-  taskPolicy: homeTaskPolicy({ settings: () => undefined, modelQueueOf: async () => [], modelRuntime: () => undefined }, { inspect: async () => { throw new Error("unused task target"); } }),
+  taskPolicy: homeTaskPolicy({ modelQueueOf: async () => [], modelRuntime: () => undefined }, { inspect: async () => { throw new Error("unused task target"); } }),
   runtimes: {
     serializeSessionMutation: async <T>(_id: string, commit: () => Promise<T>) => commit(),
     noteSessionListChanged: () => {},

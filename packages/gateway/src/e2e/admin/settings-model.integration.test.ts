@@ -26,6 +26,7 @@ import { ScopeToolCatalog } from "../../admin/tool-catalog.js";
 import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
+import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-migration.js";
 
 const ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-resolve.json");
 const RENDERER_ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-renderer.integration.json");
@@ -503,5 +504,42 @@ describe("settings renderer contract", () => {
     const history = await f.settingsChanges.history({ limit: 50 }, { kind: "ui", id: "device:phone" }) as unknown as { entries: ChangeEntry[] };
     expect(history.entries).toEqual([]);
     transcript.push({ case: "dry run refused", response: dryRun });
+  });
+});
+
+describe("retired task budget migration", () => {
+  it("backs up first over a partial backup, removes only the task budget once, restores byte-exact and resumes after a crash before its manifest", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-budget-task-"));
+    roots.push(home);
+    const write = async (path: string, value: unknown) => {
+      await mkdir(dirname(join(home, path)), { recursive: true, mode: 0o700 });
+      await writeFile(join(home, path), `${JSON.stringify(value, null, 2)}\n`);
+    };
+    const task = { version: 1, taskId: "kept", budget: { outputTokens: 10 }, spend: null };
+    await write("state/home/profile.json", { model: { chat: "a/b" }, budget: { task: { outputTokens: 5 } } });
+    await write("state/settings/gateway.json", { homeWorkerLimit: 2, taskBudget: { inputTokens: 9 }, dailySpendCents: {} });
+    await write("state/home/tasks/1791619489646-kept.json", task);
+    await write("state/home/tasks/1791619489647-plain.json", { version: 1, taskId: "plain", spend: { budget: 1 } });
+    const paths = ["state/home/profile.json", "state/settings/gateway.json", "state/home/tasks/1791619489646-kept.json", "state/home/tasks/1791619489647-plain.json"];
+    const before = await Promise.all(paths.map(path => readFile(join(home, path))));
+    await mkdir(join(budgetTaskBackup(home), "files", "state/home"), { recursive: true });
+    await writeFile(join(budgetTaskBackup(home), "files", paths[0]!), before[0]!.subarray(0, 7));
+    const migrated = await migrateBudgetTask(home);
+    expect(migrated).toMatchObject({ backup: budgetTaskBackup(home), files: 3 });
+    const read = async (path: string) => JSON.parse(await readFile(join(home, path), "utf8"));
+    expect(await read(paths[0]!)).toEqual({ model: { chat: "a/b" } });
+    expect(await read(paths[1]!)).toEqual({ homeWorkerLimit: 2, dailySpendCents: {} });
+    expect(await read(paths[2]!)).toEqual({ version: 1, taskId: "kept", spend: null });
+    expect(await readFile(join(home, paths[3]!))).toEqual(before[3]);
+    for (const [index, path] of paths.slice(0, 3).entries()) expect(await readFile(join(budgetTaskBackup(home), "files", path))).toEqual(before[index]);
+    expect(await migrateBudgetTask(home)).toBeUndefined();
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
+    expect(await migrateBudgetTask(home)).toMatchObject({ files: 3 });
+    await rm(join(budgetTaskBackup(home), "manifest.json"));
+    await write(paths[0]!, JSON.parse(before[0]!.toString("utf8")));
+    expect(await migrateBudgetTask(home)).toMatchObject({ files: 3 });
+    expect(await readFile(join(budgetTaskBackup(home), "files", paths[0]!))).toEqual(before[0]);
+    expect(await read(paths[1]!)).toEqual({ homeWorkerLimit: 2, dailySpendCents: {} });
   });
 });

@@ -69,7 +69,6 @@ mechanism; its restricted execution recipe is not expanded by this redesign (dec
 | `permissions.macTerminalKey` | connections | M | no | no | yes | Enrollment/revocation, next connection |
 | `permissions.defaultProjectTrust` | trust | M | no | no | yes | Next trust decision |
 | `permissions.floor` | approvals | M | no | no | yes | Next change; maintainer only |
-| `permissions.budget.task` | workers | H | yes | no | yes | New tasks; lower live, raise approved/new admission |
 | `run.queue.steeringMode` | run | C,P,M | yes | yes | no | Next delivery boundary |
 | `run.queue.followUpMode` | run | C,P,M | yes | yes | no | Next delivery boundary |
 | `run.retry.enabled` | run | C,P,M | yes | yes | no | Next request, no replay of accepted prompts |
@@ -106,12 +105,12 @@ trust and explicit credential separation. Learned profile notes never become an 
   Explicit override equal to Global still gets Overridden until reverted. All resets use expected
   revisions, tiering, receipts and undo. Lowering a safety floor still needs the maintainer's tap.
 - Home workers: retain current bounded admission inheritance, not an ambient Home recipe. Capture
-  worker model queue/thinking, subagent queue and task budget at delegation; explicit task choices
+  worker model queue/thinking, and subagent queue at delegation; explicit task choices
   replace that seed; store resulting choices in the worker's Session override. Other worker defaults
   come from Global, not arbitrary Home tool/connection settings. A worker's trusted Project model and
   thinking beat its queue or profile seed; a model or thinking Home names explicitly beats the Project.
   Later Home model/queue edits affect future admissions, not existing
-  workers; retain the existing live task-budget lowering boundary (raises never expand an active task).
+  workers.
 - `settings` + `taskId` edits that worker's same override store. Model/thinking/Run changes apply next
   request with the existing fenced notification; busy tools/context changes wait. Session-scope writes over a Project value apply and win.
 - Home remains hot-reloadable at supported boundaries. Keep its current restricted recipe: no repo,

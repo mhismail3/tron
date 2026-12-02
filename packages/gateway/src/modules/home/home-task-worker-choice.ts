@@ -130,7 +130,6 @@ export async function dispatchWithWorkerChoice(owner: Pick<HomeOwner, "dispatchT
 type WorkerModelCatalog = Pick<ModelRuntime, "getModel" | "checkAuth" | "getAllAvailable">;
 
 export interface HomeTaskPolicyInputs {
-  settings: HomeWorkerChoicePort["settings"];
   modelQueueOf(role: Parameters<typeof modelQueueKey>[0], scope: "home"): Promise<string[]>;
   modelRuntime(): WorkerModelCatalog | undefined;
   hostMemory?: (() => Promise<HostMemory>) | undefined;
@@ -149,13 +148,6 @@ export function homeTaskPolicy(inputs: HomeTaskPolicyInputs, trust: Pick<TrustSe
       return inspection.cwd;
     },
     hostMemory: inputs.hostMemory ?? sampleHostMemory,
-    budget: async () => {
-      const settings = inputs.settings();
-      if (!settings) return undefined;
-      const resolution = await settings.resolve({ kind: "home" }, undefined, ["permissions.budget.task"], { storeState: false });
-      return resolution.keys.find(key => key.key === "permissions.budget.task")?.value as
-        { inputTokens?: number; outputTokens?: number } | undefined;
-    },
     modelQueues: () => homeTaskModelQueues(inputs.modelQueueOf),
     admitChoice: async (choice: HomeTaskWorkerChoice) => admitTaskWorkerChoice(inputs.modelRuntime(), choice),
   };

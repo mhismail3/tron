@@ -20,7 +20,7 @@ keeps its original publication/acknowledgement order and reads that single index
 The registry composes one real K5 DelegationOperations shared by Home/automations;
 its single native interruption operation preserves K2 abort-reason identity and
 capture/steer/abort ordering. Home has no native control I/O binding.
-K5 owns worker report/budget/reminder finish-turn policy and resumed-worker
+K5 owns worker report/reminder finish-turn policy and resumed-worker
 lease/bind/failure-release orchestration. Native pipeline installation passes the
 same frame, SDK runtime object and captured report owner, without copied state or
 an early diagnostic-sink read. The existing K5 `OwnedTurnOwner` holds the single live
