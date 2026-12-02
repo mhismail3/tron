@@ -98,9 +98,6 @@ enum AttachmentFilePreviewPolicy {
         mimeType: String,
         rendersMarkdownImages: Bool = false
     ) async throws -> PreparedAttachmentFilePreview {
-        guard ChatMediaPolicy.admitsEncodedByteCount(data.count) else {
-            throw ChatMediaLoadError.encodedPayloadTooLarge
-        }
         try Task.checkCancellation()
         return try await Task.detached(priority: .userInitiated) {
             try prepareSynchronously(data: data, name: name, mimeType: mimeType, rendersMarkdownImages: rendersMarkdownImages)

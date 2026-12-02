@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { gunzipSync } from "node:zlib";
 import { DefaultPackageManager, SettingsManager, type Extension, type ExtensionFactory, type InlineExtension, type DefaultResourceLoader, type PackageSource, type ResolvedPaths, type SourceInfo } from "../pi/coding-agent.js";
 import { piExtensionAliases, isUserBrowserPackage } from "../pi/packages.js";
-import type { ModuleLog } from "../host/module-host.js";
+import type { ModuleLog, RequiredChildExtension } from "../host/module-host.js";
 import { GatewayError } from "../../errors.js";
 import { delegatedArtifactRoot, DELEGATED_PROVIDER_ROOT_ENV } from "./delegated-provider.js";
 import { managedProducerAPI, type ManagedInternalWake } from "./managed-producer.js";
@@ -62,7 +62,7 @@ const managedExtensions = new WeakSet<Extension>();
 export function isManagedSubagentExtension(extension: Extension): boolean { return managedExtensions.has(extension); }
 
 interface RequiredChildApi {
-  registerRequiredChildExtensions?: (input: { sessionId: string; extensions: readonly { id: string; path: string }[] }) => { dispose(): void };
+  registerRequiredChildExtensions?: (input: { sessionId: string; extensions: readonly RequiredChildExtension[] }) => { dispose(): void };
 }
 interface Entry { name: string; type: string; bytes: Buffer; target: string; mode: number; }
 interface JitiOptions { moduleCache: boolean; alias: Record<string, string>; fsCache: string }
@@ -404,7 +404,7 @@ export class ManagedSubagents {
     };
   }
 
-  async requireChildExtensions(sessionId: string, extensions: readonly { id: string; path: string }[]): Promise<{ dispose(): void }> {
+  async requireChildExtensions(sessionId: string, extensions: readonly RequiredChildExtension[]): Promise<{ dispose(): void }> {
     this.requireBoundArtifactRoot(this.tronHome);
     const root = this.verify();
     this.requiredChildApi ??= this.loadModule(join(root, "src", "api", "required-child-extensions.ts")) as Promise<RequiredChildApi>;
@@ -444,7 +444,7 @@ export class ManagedSubagents {
   }
   private childTaskApi: Promise<{ registerChildTaskContext(input: { sessionId: string; taskPrefix: string }): { dispose(): void } }> | undefined;
   private requiredChildApi: Promise<RequiredChildApi> | undefined;
-  private readonly childExtensions = new Map<string, { groups: Map<symbol, Array<{ id: string; path: string }>>; registration?: { dispose(): void } | undefined }>();
+  private readonly childExtensions = new Map<string, { groups: Map<symbol, RequiredChildExtension[]>; registration?: { dispose(): void } | undefined }>();
 
   private async loadFactory(path: string): Promise<ExtensionFactory> {
     const factory = await this.loadModule(path, { defaultExport: true });

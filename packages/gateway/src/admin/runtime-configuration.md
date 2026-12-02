@@ -78,6 +78,12 @@ provider that carries a credential is edited in `models.json` or the app.
   answer `manual_code` with the redirect, or `auth.callback` relays one code or error
   plus state by a fixed no-proxy GET to Pi's listener; nothing is logged. A loopback
   port another operation owns is withheld. Pi owns state, PKCE and tokens.
+- Every provider login is remote: the user is on a client, never at the Gateway host, so a
+  login must surface its URL through Pi's `AuthInteraction` (`auth_url`, or `info` with
+  `links` before a `manual_code` prompt, which iOS shows together) and never open a host
+  browser. The Gateway sets no per-package or process-wide headless variable: environment
+  is process-wide, not per request, and a package-specific switch is a shim. A package that
+  opens a host browser is fixed in that package.
 
 ## Packages
 

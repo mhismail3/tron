@@ -56,11 +56,9 @@ protocol ProviderAuthCoordinatorDelegate: AnyObject {
 }
 
 enum ProviderCatalogPolicy {
-    static let maximumItems = 1_000
-    static let maximumStringBytes = 4 * 1_048_576
-
-    static func validate(_ providers: [ProviderSummary]) throws {
-        guard providers.count <= maximumItems else { throw invalidCatalog() }
+    static func validate(_ providers: [ProviderSummary], _ limits: GatewayCatalogLimits) throws {
+        let maximumStringBytes = limits.maximumBytes
+        guard providers.count <= limits.maximumItems else { throw invalidCatalog() }
         var identities = Set<String>()
         var stringBytes = 0
         for provider in providers {
@@ -89,23 +87,10 @@ enum ProviderCatalogPolicy {
     }
 }
 
-enum ModelCatalogPolicy {
-    static let requestPageSize = 500
-    static let maximumPages = 50
-    static let maximumItems = 25_000
-    static let maximumStringBytes = 16 * 1_048_576
-
-    static func admitsStringBytes(current: Int, candidate: Int) -> Bool {
-        guard current >= 0, current <= maximumStringBytes, candidate >= 0 else { return false }
-        return candidate <= maximumStringBytes - current
-    }
-}
-
 enum RecentModelCatalogPolicy {
-    static let maximumItems = 12
     static let maximumStringBytes = 512
 
-    static func admit(_ models: [RecentModelRef]) -> [RecentModelRef] {
+    static func admit(_ models: [RecentModelRef], maximumItems: Int) -> [RecentModelRef] {
         var seen = Set<ModelRef>()
         var admitted: [RecentModelRef] = []
         admitted.reserveCapacity(min(models.count, maximumItems))
@@ -124,6 +109,7 @@ enum RecentModelCatalogPolicy {
 }
 
 struct ModelCatalogAccumulator {
+    let limits: GatewayCatalogLimits
     private(set) var models: [ModelSummary] = []
     private(set) var rejection: String?
     private var identities = Set<ModelRef>()
@@ -131,10 +117,9 @@ struct ModelCatalogAccumulator {
     private var stringBytes = 0
 
     mutating func append(_ page: [ModelSummary], hasNextPage: Bool) throws {
-        guard pageCount < ModelCatalogPolicy.maximumPages,
-              !(hasNextPage && pageCount + 1 == ModelCatalogPolicy.maximumPages),
-              page.count <= ModelCatalogPolicy.requestPageSize,
-              page.count <= ModelCatalogPolicy.maximumItems - models.count else {
+        guard page.count <= limits.maximumPageItems,
+              page.count <= limits.maximumItems - models.count,
+              !(hasNextPage && models.count + page.count == limits.maximumItems) else {
             throw invalidPagination(reason: "page_bounds", path: "models")
         }
         var pageIdentities = Set<ModelRef>()
@@ -156,10 +141,7 @@ struct ModelCatalogAccumulator {
             }
             pageStringBytes += bytes
         }
-        guard ModelCatalogPolicy.admitsStringBytes(
-            current: stringBytes,
-            candidate: pageStringBytes
-        ) else { throw invalidPagination(reason: "string_bytes", path: "models") }
+        guard pageStringBytes <= limits.maximumBytes - stringBytes else { throw invalidPagination(reason: "string_bytes", path: "models") }
         identities.formUnion(pageIdentities)
         models.append(contentsOf: page)
         pageCount += 1
@@ -368,7 +350,8 @@ extension ProviderAuthCoordinator {
             )
             guard profileGeneration == admittedProfileGeneration,
                   recentModelsLoadGeneration == admittedLoadGeneration else { return }
-            let admitted = RecentModelCatalogPolicy.admit(response.models)
+            guard let maximumItems = await client.info?.limits.recentModels else { return }
+            let admitted = RecentModelCatalogPolicy.admit(response.models, maximumItems: maximumItems)
             if admitted != recentModels { recentModels = admitted }
         } catch is CancellationError {
         } catch {
@@ -405,7 +388,8 @@ extension ProviderAuthCoordinator {
     func refreshCatalog(target: ProviderCatalogTarget, reportErrors: Bool = true) async -> Bool {
         guard !Task.isCancelled else { return false }
         let admission = beginCatalogLoad(target: target)
-        var accumulator = ModelCatalogAccumulator()
+        guard let limits = await client.info?.limits else { return false }
+        var accumulator = ModelCatalogAccumulator(limits: limits.modelCatalog)
         do {
             async let providerRequest: ProviderResponse = client.request(
                 "provider.list",
@@ -418,7 +402,7 @@ extension ProviderAuthCoordinator {
                     try await client.requestValue("model.list", ModelParams(
                         sessionId: target.sessionID,
                         cursor: cursor,
-                        limit: ModelCatalogPolicy.requestPageSize
+                        limit: limits.modelCatalog.maximumPageItems
                     )),
                     method: "model.list", ModelPage.decode)
                 guard admits(admission) else { return false }
@@ -435,7 +419,7 @@ extension ProviderAuthCoordinator {
             } while cursor != nil
             let providers = try await providerRequest.providers
             guard admits(admission) else { return false }
-            try ProviderCatalogPolicy.validate(providers)
+            try ProviderCatalogPolicy.validate(providers, limits.providerCatalog)
             catalogByTarget[target] = ProviderCatalog(providers: providers, models: accumulator.models)
             if recentModels.isEmpty { Task { await loadRecentModels() } }
             return true
@@ -1131,7 +1115,7 @@ extension ProviderAuthCoordinator {
 
     func installHostedRecentModels(_ models: [RecentModelRef]) {
         recentModelsLoadGeneration &+= 1
-        recentModels = RecentModelCatalogPolicy.admit(models)
+        recentModels = RecentModelCatalogPolicy.admit(models, maximumItems: models.count)
     }
 
     #endif

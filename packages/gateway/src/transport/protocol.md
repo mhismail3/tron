@@ -73,7 +73,10 @@ Every socket starts with `{"type":"hello","protocolVersion":12}`. Hello, pairing
 `system.info` carry `machineId` (per Tron home), `gatewayChannel` (`stable` or `dev`;
 `TRON_GATEWAY_CHANNEL` is validated, absence means `stable`) and `machineGroupID`
 (one physical Mac across homes; a connection-group hint only, clients fall back to
-`machineId`). The phone may send `diagnostics: {clientId, attemptId, epoch}`; each
+`machineId`). Hello and `system.info` also carry `limits` (`GatewayLimits` in
+`Protocol.dfy`): the upload/blob byte bound, automation interval, deadline and content
+bounds, provider and model catalog bounds and the recent-model count, each read from the
+module that enforces it; clients read these instead of copying them. The phone may send `diagnostics: {clientId, attemptId, epoch}`; each
 value is kept only as a token of ≤ 64 `[A-Za-z0-9-]` characters and stamped as
 `peerClientId`/`peerAttemptId`/`peerEpoch`; the answer adds `connectionId`. Both are
 diagnostic only.

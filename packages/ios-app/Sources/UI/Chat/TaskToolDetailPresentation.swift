@@ -5,7 +5,7 @@ extension HomeToolDetailPresentation {
     static func task(_ call: Call) -> HomeToolDetailPresentation? {
         let action = call.string("action")
         let taskID = call.string("taskId")
-        guard let action, ["list", "status", "report", "steer", "interrupt", "resume", "stop", "rename"].contains(action) else { return nil }
+        guard let action else { return nil }
         let targetTitle = call.detail("title") ?? taskID
         let (icon, title): (String, String) = switch action {
         case "status": ("list.bullet.clipboard", "Task status")
@@ -90,11 +90,13 @@ extension HomeToolDetailPresentation {
         var rows: [TaskRow] = []
         for value in tasks {
             guard let task = value.objectValue, let id = task["taskId"]?.stringValue, !id.isEmpty,
-                  let state = task["state"]?.stringValue, ["starting", "running", "settled"].contains(state) else { return nil }
+                  let state = task["state"]?.stringValue, !state.isEmpty else { return nil }
             let outcome = task["outcome"]?.stringValue
             let checkin = task["checkins"]?.arrayValue?.last?.objectValue
             let attention = outcome == "needs-input" || checkin?["blocker"]?.stringValue != nil
-            let label = attention ? "Needs attention" : state == "starting" ? "Starting" : state == "running" ? "Running" : outcome == "final" ? "Finished" : outcome == "interrupted" ? "Stopped" : "Needs attention"
+            let label = attention ? "Needs attention" : state == "starting" ? "Starting" : state == "running" ? "Running"
+                : state != "settled" ? state.replacingOccurrences(of: "-", with: " ").capitalized
+                : outcome == "final" ? "Finished" : outcome == "interrupted" ? "Stopped" : "Needs attention"
             let tone: Tone = label == "Needs attention" ? .failure : state == "starting" ? .pending : label == "Stopped" ? .neutral : .success
             let text = checkin.map { fields in
                 ["step", "done", "next", "blocker"].compactMap { fields[$0]?.stringValue }.filter { !$0.isEmpty }.joined(separator: " · ")

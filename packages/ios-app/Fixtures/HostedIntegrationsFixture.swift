@@ -319,7 +319,7 @@ actor HostedIntegrationsSocket: GatewaySocketConnection {
         inbound = [try! JSONEncoder.gateway.encode(JSONValue.object([
             "type": .string("hello"), "gatewayVersion": .string("fixture"), "piVersion": .string("fixture"),
             "protocolVersion": .number(Double(TronGatewayProtocolContract.protocolVersion)), "minProtocolVersion": .number(Double(TronGatewayProtocolContract.minimumProtocolVersion)), "machineId": .string(machineID),
-            "machineName": .string("Studio server"), "machineGroupID": .string(machineGroupID ?? machineID), "gatewayChannel": .string("stable"), "capabilities": .array([])]))]
+            "machineName": .string("Studio server"), "machineGroupID": .string(machineGroupID ?? machineID), "gatewayChannel": .string("stable"), "capabilities": .array([]), "limits": HostedGatewayLimits.value]))]
         Task { await gateway.attach(self) }
     }
     func send(_ data: Data) async throws {

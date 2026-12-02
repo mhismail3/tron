@@ -8,6 +8,8 @@ interface CatalogPage<T> {
 
 const MODEL_CATALOG_MAX_ITEMS = 25_000;
 const MODEL_CATALOG_MAX_ENCODED_BYTES = 16 * 1_048_576;
+const MODEL_CATALOG_MAX_PAGE_ITEMS = 500;
+export const MODEL_CATALOG_LIMITS = { maximumItems: MODEL_CATALOG_MAX_ITEMS, maximumBytes: MODEL_CATALOG_MAX_ENCODED_BYTES, maximumPageItems: MODEL_CATALOG_MAX_PAGE_ITEMS };
 const MODEL_CATALOG_PAGE_ENCODED_BYTES = 800_000;
 const MODEL_CATALOG_LEASE_TTL_MS = 30_000;
 const MODEL_CATALOG_LEASES_PER_OWNER = 4;
@@ -161,8 +163,8 @@ function pagePreparedCatalog<T>(
 
 function catalogPageLimit(rawLimit: unknown): number {
   const limit = rawLimit === undefined ? 200 : Number(rawLimit);
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
-    throw new GatewayError("invalid_request", "limit must be between 1 and 500");
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > MODEL_CATALOG_MAX_PAGE_ITEMS) {
+    throw new GatewayError("invalid_request", `limit must be between 1 and ${MODEL_CATALOG_MAX_PAGE_ITEMS}`);
   }
   return limit;
 }

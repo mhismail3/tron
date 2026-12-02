@@ -252,7 +252,7 @@ package struct GatewayUpdateStatus: Codable, Hashable, Sendable {
     }
 }
 
-package struct GatewayInfo: Codable, Hashable, Sendable {
+package struct GatewayInfo: Decodable, Hashable, Sendable {
     package let gatewayVersion: String
     package let piVersion: String
     package let protocolVersion: Int
@@ -268,9 +268,10 @@ package struct GatewayInfo: Codable, Hashable, Sendable {
     package let pushRegistrationRevision: String?
     package let lanEndpoints: [GatewayLanEndpoint]
     package let lanPin: String?
+    package let limits: GatewayLimits
 
     package init(gatewayVersion: String, piVersion: String, protocolVersion: Int, minProtocolVersion: Int,
-         machineId: String, machineGroupID: String? = nil, machineName: String, capabilities: [String],
+         machineId: String, machineGroupID: String? = nil, machineName: String, capabilities: [String], limits: GatewayLimits,
          gatewayChannel: String = "stable", sourceRevision: String? = nil,
          buildFingerprint: String? = nil, runtimeEpoch: String? = nil,
          pushRegistrationRevision: String? = nil,
@@ -284,6 +285,7 @@ package struct GatewayInfo: Codable, Hashable, Sendable {
         self.machineGroupID = machineGroupID ?? machineId
         self.machineName = machineName
         self.capabilities = capabilities
+        self.limits = limits
         self.gatewayChannel = gatewayChannel
         self.sourceRevision = sourceRevision
         self.buildFingerprint = buildFingerprint
@@ -293,7 +295,7 @@ package struct GatewayInfo: Codable, Hashable, Sendable {
         self.lanPin = lanPin
     }
 
-    private enum CodingKeys: String, CodingKey { case gatewayVersion, piVersion, protocolVersion, minProtocolVersion, machineId, machineGroupID, machineName, capabilities, gatewayChannel, sourceRevision, buildFingerprint, runtimeEpoch, pushRegistrationRevision, lanEndpoints, lanPin }
+    private enum CodingKeys: String, CodingKey { case gatewayVersion, piVersion, protocolVersion, minProtocolVersion, machineId, machineGroupID, machineName, capabilities, gatewayChannel, sourceRevision, buildFingerprint, runtimeEpoch, pushRegistrationRevision, lanEndpoints, lanPin, limits }
 
     package init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -306,6 +308,7 @@ package struct GatewayInfo: Codable, Hashable, Sendable {
             machineGroupID: try values.decodeIfPresent(String.self, forKey: .machineGroupID),
             machineName: try values.decode(String.self, forKey: .machineName),
             capabilities: try values.decode([String].self, forKey: .capabilities),
+            limits: try values.decode(JSONValue.self, forKey: .limits).decodeWire(GatewayLimits.decode),
             gatewayChannel: try GatewayChannelPolicy.admit(values.decode(String.self, forKey: .gatewayChannel)),
             sourceRevision: try values.decodeIfPresent(String.self, forKey: .sourceRevision),
             buildFingerprint: try values.decodeIfPresent(String.self, forKey: .buildFingerprint),

@@ -8392,3 +8392,115 @@ package struct DeviceInvoke: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package struct GatewayAutomationLimits: Hashable, Sendable {
+  package var minimumIntervalSeconds: Int
+  package var minimumWorkspaceIntervalSeconds: Int
+  package var maximumIntervalSeconds: Int
+  package var minimumDeadlineSeconds: Int
+  package var maximumDeadlineSeconds: Int
+  package var defaultDeadlineSeconds: Int
+  package var maximumPromptBytes: Int
+  package var maximumNotificationBytes: Int
+  package var maximumHistory: Int
+  package var maximumPreviewOccurrences: Int
+  package init(minimumIntervalSeconds: Int, minimumWorkspaceIntervalSeconds: Int, maximumIntervalSeconds: Int, minimumDeadlineSeconds: Int, maximumDeadlineSeconds: Int, defaultDeadlineSeconds: Int, maximumPromptBytes: Int, maximumNotificationBytes: Int, maximumHistory: Int, maximumPreviewOccurrences: Int) {
+    self.minimumIntervalSeconds = minimumIntervalSeconds
+    self.minimumWorkspaceIntervalSeconds = minimumWorkspaceIntervalSeconds
+    self.maximumIntervalSeconds = maximumIntervalSeconds
+    self.minimumDeadlineSeconds = minimumDeadlineSeconds
+    self.maximumDeadlineSeconds = maximumDeadlineSeconds
+    self.defaultDeadlineSeconds = defaultDeadlineSeconds
+    self.maximumPromptBytes = maximumPromptBytes
+    self.maximumNotificationBytes = maximumNotificationBytes
+    self.maximumHistory = maximumHistory
+    self.maximumPreviewOccurrences = maximumPreviewOccurrences
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> GatewayAutomationLimits {
+    let o = try wObj(v, p)
+    let f_minimumIntervalSeconds: Int = wAbsent(o.value("minimumIntervalSeconds")) ? try wMissing(p + ".minimumIntervalSeconds") : try wInt(o.value("minimumIntervalSeconds")!, p + ".minimumIntervalSeconds", nat: false)
+    let f_minimumWorkspaceIntervalSeconds: Int = wAbsent(o.value("minimumWorkspaceIntervalSeconds")) ? try wMissing(p + ".minimumWorkspaceIntervalSeconds") : try wInt(o.value("minimumWorkspaceIntervalSeconds")!, p + ".minimumWorkspaceIntervalSeconds", nat: false)
+    let f_maximumIntervalSeconds: Int = wAbsent(o.value("maximumIntervalSeconds")) ? try wMissing(p + ".maximumIntervalSeconds") : try wInt(o.value("maximumIntervalSeconds")!, p + ".maximumIntervalSeconds", nat: false)
+    let f_minimumDeadlineSeconds: Int = wAbsent(o.value("minimumDeadlineSeconds")) ? try wMissing(p + ".minimumDeadlineSeconds") : try wInt(o.value("minimumDeadlineSeconds")!, p + ".minimumDeadlineSeconds", nat: false)
+    let f_maximumDeadlineSeconds: Int = wAbsent(o.value("maximumDeadlineSeconds")) ? try wMissing(p + ".maximumDeadlineSeconds") : try wInt(o.value("maximumDeadlineSeconds")!, p + ".maximumDeadlineSeconds", nat: false)
+    let f_defaultDeadlineSeconds: Int = wAbsent(o.value("defaultDeadlineSeconds")) ? try wMissing(p + ".defaultDeadlineSeconds") : try wInt(o.value("defaultDeadlineSeconds")!, p + ".defaultDeadlineSeconds", nat: false)
+    let f_maximumPromptBytes: Int = wAbsent(o.value("maximumPromptBytes")) ? try wMissing(p + ".maximumPromptBytes") : try wInt(o.value("maximumPromptBytes")!, p + ".maximumPromptBytes", nat: false)
+    let f_maximumNotificationBytes: Int = wAbsent(o.value("maximumNotificationBytes")) ? try wMissing(p + ".maximumNotificationBytes") : try wInt(o.value("maximumNotificationBytes")!, p + ".maximumNotificationBytes", nat: false)
+    let f_maximumHistory: Int = wAbsent(o.value("maximumHistory")) ? try wMissing(p + ".maximumHistory") : try wInt(o.value("maximumHistory")!, p + ".maximumHistory", nat: false)
+    let f_maximumPreviewOccurrences: Int = wAbsent(o.value("maximumPreviewOccurrences")) ? try wMissing(p + ".maximumPreviewOccurrences") : try wInt(o.value("maximumPreviewOccurrences")!, p + ".maximumPreviewOccurrences", nat: false)
+    return GatewayAutomationLimits(minimumIntervalSeconds: f_minimumIntervalSeconds, minimumWorkspaceIntervalSeconds: f_minimumWorkspaceIntervalSeconds, maximumIntervalSeconds: f_maximumIntervalSeconds, minimumDeadlineSeconds: f_minimumDeadlineSeconds, maximumDeadlineSeconds: f_maximumDeadlineSeconds, defaultDeadlineSeconds: f_defaultDeadlineSeconds, maximumPromptBytes: f_maximumPromptBytes, maximumNotificationBytes: f_maximumNotificationBytes, maximumHistory: f_maximumHistory, maximumPreviewOccurrences: f_maximumPreviewOccurrences)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"minimumIntervalSeconds\":" + String(self.minimumIntervalSeconds)
+    s += ",\"minimumWorkspaceIntervalSeconds\":" + String(self.minimumWorkspaceIntervalSeconds)
+    s += ",\"maximumIntervalSeconds\":" + String(self.maximumIntervalSeconds)
+    s += ",\"minimumDeadlineSeconds\":" + String(self.minimumDeadlineSeconds)
+    s += ",\"maximumDeadlineSeconds\":" + String(self.maximumDeadlineSeconds)
+    s += ",\"defaultDeadlineSeconds\":" + String(self.defaultDeadlineSeconds)
+    s += ",\"maximumPromptBytes\":" + String(self.maximumPromptBytes)
+    s += ",\"maximumNotificationBytes\":" + String(self.maximumNotificationBytes)
+    s += ",\"maximumHistory\":" + String(self.maximumHistory)
+    s += ",\"maximumPreviewOccurrences\":" + String(self.maximumPreviewOccurrences)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct GatewayCatalogLimits: Hashable, Sendable {
+  package var maximumItems: Int
+  package var maximumBytes: Int
+  package var maximumPageItems: Int
+  package init(maximumItems: Int, maximumBytes: Int, maximumPageItems: Int) {
+    self.maximumItems = maximumItems
+    self.maximumBytes = maximumBytes
+    self.maximumPageItems = maximumPageItems
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> GatewayCatalogLimits {
+    let o = try wObj(v, p)
+    let f_maximumItems: Int = wAbsent(o.value("maximumItems")) ? try wMissing(p + ".maximumItems") : try wInt(o.value("maximumItems")!, p + ".maximumItems", nat: false)
+    let f_maximumBytes: Int = wAbsent(o.value("maximumBytes")) ? try wMissing(p + ".maximumBytes") : try wInt(o.value("maximumBytes")!, p + ".maximumBytes", nat: false)
+    let f_maximumPageItems: Int = wAbsent(o.value("maximumPageItems")) ? try wMissing(p + ".maximumPageItems") : try wInt(o.value("maximumPageItems")!, p + ".maximumPageItems", nat: false)
+    return GatewayCatalogLimits(maximumItems: f_maximumItems, maximumBytes: f_maximumBytes, maximumPageItems: f_maximumPageItems)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"maximumItems\":" + String(self.maximumItems)
+    s += ",\"maximumBytes\":" + String(self.maximumBytes)
+    s += ",\"maximumPageItems\":" + String(self.maximumPageItems)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct GatewayLimits: Hashable, Sendable {
+  package var maxUploadBytes: Int
+  package var automations: GatewayAutomationLimits
+  package var automationCatalog: GatewayCatalogLimits
+  package var providerCatalog: GatewayCatalogLimits
+  package var modelCatalog: GatewayCatalogLimits
+  package var recentModels: Int
+  package init(maxUploadBytes: Int, automations: GatewayAutomationLimits, automationCatalog: GatewayCatalogLimits, providerCatalog: GatewayCatalogLimits, modelCatalog: GatewayCatalogLimits, recentModels: Int) {
+    self.maxUploadBytes = maxUploadBytes
+    self.automations = automations
+    self.automationCatalog = automationCatalog
+    self.providerCatalog = providerCatalog
+    self.modelCatalog = modelCatalog
+    self.recentModels = recentModels
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> GatewayLimits {
+    let o = try wObj(v, p)
+    let f_maxUploadBytes: Int = wAbsent(o.value("maxUploadBytes")) ? try wMissing(p + ".maxUploadBytes") : try wInt(o.value("maxUploadBytes")!, p + ".maxUploadBytes", nat: false)
+    let f_automations: GatewayAutomationLimits = wAbsent(o.value("automations")) ? try wMissing(p + ".automations") : try GatewayAutomationLimits.decode(o.value("automations")!, p + ".automations")
+    let f_automationCatalog: GatewayCatalogLimits = wAbsent(o.value("automationCatalog")) ? try wMissing(p + ".automationCatalog") : try GatewayCatalogLimits.decode(o.value("automationCatalog")!, p + ".automationCatalog")
+    let f_providerCatalog: GatewayCatalogLimits = wAbsent(o.value("providerCatalog")) ? try wMissing(p + ".providerCatalog") : try GatewayCatalogLimits.decode(o.value("providerCatalog")!, p + ".providerCatalog")
+    let f_modelCatalog: GatewayCatalogLimits = wAbsent(o.value("modelCatalog")) ? try wMissing(p + ".modelCatalog") : try GatewayCatalogLimits.decode(o.value("modelCatalog")!, p + ".modelCatalog")
+    let f_recentModels: Int = wAbsent(o.value("recentModels")) ? try wMissing(p + ".recentModels") : try wInt(o.value("recentModels")!, p + ".recentModels", nat: false)
+    return GatewayLimits(maxUploadBytes: f_maxUploadBytes, automations: f_automations, automationCatalog: f_automationCatalog, providerCatalog: f_providerCatalog, modelCatalog: f_modelCatalog, recentModels: f_recentModels)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"maxUploadBytes\":" + String(self.maxUploadBytes)
+    s += ",\"automations\":" + self.automations.encode()
+    s += ",\"automationCatalog\":" + self.automationCatalog.encode()
+    s += ",\"providerCatalog\":" + self.providerCatalog.encode()
+    s += ",\"modelCatalog\":" + self.modelCatalog.encode()
+    s += ",\"recentModels\":" + String(self.recentModels)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}

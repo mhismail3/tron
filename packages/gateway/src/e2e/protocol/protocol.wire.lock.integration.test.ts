@@ -41,7 +41,9 @@ describe("gateway/protocol wire contract locks", () => {
     expect(accepted.frames[0]).toMatchObject(identity);
     expect(info.ok).toBe(true);
     expect(info.result).toMatchObject(identity);
-
+    const limits = (info.result as { limits: unknown }).limits;
+    expect(Protocol.decodeGatewayLimits(limits)).toEqual(limits);
+    expect((accepted.frames[0] as { limits?: unknown }).limits).toEqual(limits);
   });
 
   it("protocol 12: handshake, refusal and the method shapes clients use", async () => {

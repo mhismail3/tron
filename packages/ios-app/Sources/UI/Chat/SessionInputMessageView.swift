@@ -334,10 +334,14 @@ private struct InboundHomeReport {
         guard let payload, let data = try? JSONEncoder().encode(payload),
               let report = try? JSONDecoder().decode(Report.self, from: data),
               report.version == 1, !report.taskId.isEmpty, !report.operationId.isEmpty,
-              !report.resultId.isEmpty, !report.text.isEmpty,
-              ["progress", "needs-input", "final"].contains(report.outcome) else { return nil }
+              !report.resultId.isEmpty, !report.text.isEmpty, !report.outcome.isEmpty else { return nil }
         text = report.text
-        outcome = report.outcome == "final" ? "Final report" : report.outcome == "needs-input" ? "Needs input" : "Progress"
+        outcome = switch HomeTaskOutcome(rawValue: report.outcome) {
+        case .final: "Final report"
+        case .needsInput: "Needs input"
+        case .progress: "Progress"
+        default: report.outcome.replacingOccurrences(of: "-", with: " ").capitalized
+        }
         envelope = payload
     }
 }

@@ -4,6 +4,7 @@ import { Type } from "../kernel/pi/ai.js";
 import type { SessionContext } from "../kernel/host/module-host.js";
 import type { JsonValue } from "../protocol/types.js";
 import { GatewayError } from "../errors.js";
+import { MAXIMUM_AUTOMATION_NOTIFICATION_BYTES, MAXIMUM_AUTOMATION_PROMPT_BYTES } from "./automation-contract.js";
 
 export interface ScheduleToolRequest {
   action: "list" | "show" | "create" | "update" | "enable" | "pause" | "delete" | "runNow" | "cancel" | "resolve";
@@ -38,8 +39,8 @@ export interface ScheduleToolOperations {
 const parameters = Type.Object({
   action: StringEnum(["list", "show", "create", "update", "enable", "pause", "delete", "runNow", "cancel", "resolve"] as const),
   name: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
-  prompt: Type.Optional(Type.String({ minLength: 1, maxLength: 65_536 })),
-  notificationMessage: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
+  prompt: Type.Optional(Type.String({ minLength: 1, maxLength: MAXIMUM_AUTOMATION_PROMPT_BYTES })),
+  notificationMessage: Type.Optional(Type.String({ minLength: 1, maxLength: MAXIMUM_AUTOMATION_NOTIFICATION_BYTES })),
   target: Type.Optional(StringEnum(["currentSession", "newSessionInWorkspace", "home"] as const)),
   at: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
   expiresAt: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),

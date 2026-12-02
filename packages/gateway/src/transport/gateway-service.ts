@@ -10,7 +10,7 @@ import { asUncertainOutcome, GatewayError } from "../errors.js";
 import { runtimeIdentity } from "./runtime-identity.js";
 import { DeviceLogStore } from "./device-logs.js";
 import { HOME_CAPABILITY, HOME_CHAPTER_LIST_CAPABILITY, HOME_MEMORY_VIEW_CAPABILITY, HOME_PROFILE_LIST_CAPABILITY, HOME_PROFILE_EDIT_CAPABILITY } from "../protocol/capabilities.js";
-import type { CommandDetail, GatewayRestartResponse, JsonValue, ModelPage, ModelRef, SessionCommands, SessionListPage } from "../protocol/types.js";
+import type { CommandDetail, GatewayLimits, GatewayRestartResponse, JsonValue, ModelPage, ModelRef, SessionCommands, SessionListPage } from "../protocol/types.js";
 import { encodeHomeTaskStatusResult } from "../protocol/types.js";
 import { admitHomeMemoryView, admitHomeMemoryEvidence } from "../episodic/home-memory-browser.js";
 import { GATEWAY_VERSION, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION } from "../version.js";
@@ -58,7 +58,7 @@ import {
 import type { GatewayLogger } from "./logger.js";
 import type { CommandReceiptBinding, CommandReceiptStore } from "./command-receipts.js";
 import { fitSessionSnapshot, safeJson } from "../kernel/projection/projection.js";
-import { ModelCatalogPager } from "./model-pagination.js";
+import { MODEL_CATALOG_LIMITS, ModelCatalogPager } from "./model-pagination.js";
 import { SessionListPaginationStore } from "./session-list-pagination.js";
 import type { NotificationService } from "../notifications/notification-service.js";
 import { AsyncMutex } from "../util/async-mutex.js";
@@ -68,7 +68,8 @@ import { admitPromptText, admitResourceInvocations } from "../kernel/resources/r
 import type { AutomationService } from "../automations/automation-service.js";
 import { AUTOMATIONS_CAPABILITY } from "../automations/types.js";
 import { AutomationPaginationStore } from "../automations/automation-pagination.js";
-import { admitsAutomationTrigger } from "../automations/automation-contract.js";
+import { AUTOMATION_CATALOG_LIMITS, AUTOMATION_LIMITS, MAXIMUM_AUTOMATION_PAGE_ITEMS, MAXIMUM_AUTOMATION_PREVIEW_OCCURRENCES, admitsAutomationTrigger } from "../automations/automation-contract.js";
+import { MAXIMUM_RECENT_MODELS } from "../providers/recent-models.js";
 import { ProviderUsageOwner, providerUsageSupported, providerUsageLentTo, providerLocalOnly, PROVIDER_USAGE_CAPABILITY } from "../providers/provider-usage.js";
 import { openAIModelEligibility } from "../providers/openai-model-eligibility.js";
 import type { ProfileStore } from "../modules/home/profile-store.js";
@@ -417,6 +418,14 @@ export class GatewayService {
 
   info(): JsonValue {
     const { config } = this.dependencies;
+    const limits: GatewayLimits = {
+      maxUploadBytes: config.maxUploadBytes,
+      automations: AUTOMATION_LIMITS,
+      automationCatalog: AUTOMATION_CATALOG_LIMITS,
+      providerCatalog: { maximumItems: PROVIDER_CATALOG_MAX_ITEMS, maximumBytes: PROVIDER_CATALOG_MAX_STRING_BYTES, maximumPageItems: PROVIDER_CATALOG_MAX_ITEMS },
+      modelCatalog: MODEL_CATALOG_LIMITS,
+      recentModels: MAXIMUM_RECENT_MODELS,
+    };
     return {
       gatewayVersion: GATEWAY_VERSION,
       piVersion: PI_VERSION,
@@ -426,6 +435,7 @@ export class GatewayService {
       machineGroupID: config.machineGroupID,
       machineName: config.machineName,
       gatewayChannel: this.updateService.channel,
+      limits: safeJson(limits),
       ...runtimeIdentity(),
       ...(this.dependencies.notifications
         ? { pushRegistrationRevision: this.dependencies.notifications.registrationRevision }
@@ -985,7 +995,7 @@ export class GatewayService {
           throw new GatewayError("invalid_request", "Automation list accepts only cursor and limit");
         }
         const cursor = optionalString(params.cursor, "cursor", 64);
-        const limit = params.limit === undefined ? 100 : integer(params.limit, "limit", 1, 100);
+        const limit = params.limit === undefined ? MAXIMUM_AUTOMATION_PAGE_ITEMS : integer(params.limit, "limit", 1, MAXIMUM_AUTOMATION_PAGE_ITEMS);
         this.requireObserverAdmission(client);
         return safeJson(this.automationPages.page(client.id, this.requireAutomations().list(), cursor, limit));
       }
@@ -997,7 +1007,7 @@ export class GatewayService {
         if (!admitsAutomationTrigger(params.trigger)) throw new GatewayError("invalid_request", "Automation trigger is invalid");
         const after = params.after === undefined ? new Date().toISOString() : string(params.after, "after", { max: 64 });
         if (!isGatewayTimestamp(after)) throw new GatewayError("invalid_request", "Preview after must be a Gateway timestamp");
-        const limit = params.limit === undefined ? 5 : integer(params.limit, "limit", 1, 20);
+        const limit = params.limit === undefined ? 5 : integer(params.limit, "limit", 1, MAXIMUM_AUTOMATION_PREVIEW_OCCURRENCES);
         return safeJson(this.requireAutomations().schedulePreview(params.trigger, after, limit));
       }
       case "automation.get": {

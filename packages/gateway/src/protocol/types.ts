@@ -3677,6 +3677,67 @@ export function decodeDeviceEvent(v: unknown, p = "$"): DeviceEvent {
 export function encodeDeviceEvent(v: DeviceEvent): string {
   return "{" + (',"event":' + JSON.stringify(v.event) + (v.payload === undefined ? "" : ',"payload":' + JSON.stringify(v.payload))).slice(1) + "}";
 }
+/**
+ * Automation bounds the Gateway admits (automation-contract.ts): interval seconds, the 24 h floor for
+ * a new session per run, execution deadline seconds and its default, action content bytes, the
+ * terminal runs a definition keeps and the occurrences one schedule preview returns.
+ */
+export interface GatewayAutomationLimits {
+  minimumIntervalSeconds: number;
+  minimumWorkspaceIntervalSeconds: number;
+  maximumIntervalSeconds: number;
+  minimumDeadlineSeconds: number;
+  maximumDeadlineSeconds: number;
+  defaultDeadlineSeconds: number;
+  maximumPromptBytes: number;
+  maximumNotificationBytes: number;
+  maximumHistory: number;
+  maximumPreviewOccurrences: number;
+}
+export function decodeGatewayAutomationLimits(v: unknown, p = "$"): GatewayAutomationLimits {
+  const o = obj(v, p);
+  only(o, p, ["minimumIntervalSeconds","minimumWorkspaceIntervalSeconds","maximumIntervalSeconds","minimumDeadlineSeconds","maximumDeadlineSeconds","defaultDeadlineSeconds","maximumPromptBytes","maximumNotificationBytes","maximumHistory","maximumPreviewOccurrences"]);
+  return { minimumIntervalSeconds: int(own(o, "minimumIntervalSeconds"), p + ".minimumIntervalSeconds"), minimumWorkspaceIntervalSeconds: int(own(o, "minimumWorkspaceIntervalSeconds"), p + ".minimumWorkspaceIntervalSeconds"), maximumIntervalSeconds: int(own(o, "maximumIntervalSeconds"), p + ".maximumIntervalSeconds"), minimumDeadlineSeconds: int(own(o, "minimumDeadlineSeconds"), p + ".minimumDeadlineSeconds"), maximumDeadlineSeconds: int(own(o, "maximumDeadlineSeconds"), p + ".maximumDeadlineSeconds"), defaultDeadlineSeconds: int(own(o, "defaultDeadlineSeconds"), p + ".defaultDeadlineSeconds"), maximumPromptBytes: int(own(o, "maximumPromptBytes"), p + ".maximumPromptBytes"), maximumNotificationBytes: int(own(o, "maximumNotificationBytes"), p + ".maximumNotificationBytes"), maximumHistory: int(own(o, "maximumHistory"), p + ".maximumHistory"), maximumPreviewOccurrences: int(own(o, "maximumPreviewOccurrences"), p + ".maximumPreviewOccurrences") };
+}
+export function encodeGatewayAutomationLimits(v: GatewayAutomationLimits): string {
+  return "{" + (',"minimumIntervalSeconds":' + encNum(v.minimumIntervalSeconds) + ',"minimumWorkspaceIntervalSeconds":' + encNum(v.minimumWorkspaceIntervalSeconds) + ',"maximumIntervalSeconds":' + encNum(v.maximumIntervalSeconds) + ',"minimumDeadlineSeconds":' + encNum(v.minimumDeadlineSeconds) + ',"maximumDeadlineSeconds":' + encNum(v.maximumDeadlineSeconds) + ',"defaultDeadlineSeconds":' + encNum(v.defaultDeadlineSeconds) + ',"maximumPromptBytes":' + encNum(v.maximumPromptBytes) + ',"maximumNotificationBytes":' + encNum(v.maximumNotificationBytes) + ',"maximumHistory":' + encNum(v.maximumHistory) + ',"maximumPreviewOccurrences":' + encNum(v.maximumPreviewOccurrences)).slice(1) + "}";
+}
+/**
+ * A catalog's bounds: rows, bytes as its owner measures them (the provider catalog's string bytes,
+ * the model and automation catalogs' encoded bytes) and rows per page (a single-page catalog states
+ * its whole row bound).
+ */
+export interface GatewayCatalogLimits { maximumItems: number; maximumBytes: number; maximumPageItems: number }
+export function decodeGatewayCatalogLimits(v: unknown, p = "$"): GatewayCatalogLimits {
+  const o = obj(v, p);
+  only(o, p, ["maximumItems","maximumBytes","maximumPageItems"]);
+  return { maximumItems: int(own(o, "maximumItems"), p + ".maximumItems"), maximumBytes: int(own(o, "maximumBytes"), p + ".maximumBytes"), maximumPageItems: int(own(o, "maximumPageItems"), p + ".maximumPageItems") };
+}
+export function encodeGatewayCatalogLimits(v: GatewayCatalogLimits): string {
+  return "{" + (',"maximumItems":' + encNum(v.maximumItems) + ',"maximumBytes":' + encNum(v.maximumBytes) + ',"maximumPageItems":' + encNum(v.maximumPageItems)).slice(1) + "}";
+}
+/**
+ * `system.info.limits` (also in the hello frame): bounds the Gateway owns and enforces, advertised so
+ * clients read them instead of copying them. `maxUploadBytes` bounds one upload or blob;
+ * `automationCatalog` bounds definitions, their stored bytes and `automation.list` page rows;
+ * `recentModels` is the length of `model.recent`.
+ */
+export interface GatewayLimits {
+  maxUploadBytes: number;
+  automations: GatewayAutomationLimits;
+  automationCatalog: GatewayCatalogLimits;
+  providerCatalog: GatewayCatalogLimits;
+  modelCatalog: GatewayCatalogLimits;
+  recentModels: number;
+}
+export function decodeGatewayLimits(v: unknown, p = "$"): GatewayLimits {
+  const o = obj(v, p);
+  only(o, p, ["maxUploadBytes","automations","automationCatalog","providerCatalog","modelCatalog","recentModels"]);
+  return { maxUploadBytes: int(own(o, "maxUploadBytes"), p + ".maxUploadBytes"), automations: decodeGatewayAutomationLimits(own(o, "automations"), p + ".automations"), automationCatalog: decodeGatewayCatalogLimits(own(o, "automationCatalog"), p + ".automationCatalog"), providerCatalog: decodeGatewayCatalogLimits(own(o, "providerCatalog"), p + ".providerCatalog"), modelCatalog: decodeGatewayCatalogLimits(own(o, "modelCatalog"), p + ".modelCatalog"), recentModels: int(own(o, "recentModels"), p + ".recentModels") };
+}
+export function encodeGatewayLimits(v: GatewayLimits): string {
+  return "{" + (',"maxUploadBytes":' + encNum(v.maxUploadBytes) + ',"automations":' + encodeGatewayAutomationLimits(v.automations) + ',"automationCatalog":' + encodeGatewayCatalogLimits(v.automationCatalog) + ',"providerCatalog":' + encodeGatewayCatalogLimits(v.providerCatalog) + ',"modelCatalog":' + encodeGatewayCatalogLimits(v.modelCatalog) + ',"recentModels":' + encNum(v.recentModels)).slice(1) + "}";
+}
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type SameKeys<A, B> = A extends unknown ? Same<keyof A, keyof Extract<B, A>> : never;
 type Equal<A, B> = Same<A, B> extends true ? (false extends SameKeys<A, B> ? false : true) : false;

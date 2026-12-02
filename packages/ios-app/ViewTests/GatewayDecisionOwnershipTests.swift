@@ -74,9 +74,29 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
                                                            maximum: 200_000_000, default: 1_000_000, effective: 150_000_000,
                                                            override: .null, source: .model)
         XCTAssertTrue(SessionSnapshotTranscriptAdmissionPolicy.admit(snapshot), "A session snapshot shows the Gateway's limits as sent")
-        var catalog = ModelCatalogAccumulator()
+        var catalog = ModelCatalogAccumulator(limits: GatewayCatalogLimits(maximumItems: 1, maximumBytes: 1_024, maximumPageItems: 1))
         try catalog.append([model], hasNextPage: false)
         XCTAssertEqual(catalog.models.first?.contextWindowLimits, limits)
+    }
+
+    func testTheAppReadsTheGatewaysLimitsFromHelloAndRefusesAHelloWithoutThem() throws {
+        let base = #"{"type":"hello","gatewayVersion":"g","piVersion":"p","protocolVersion":12,"minProtocolVersion":12,"machineId":"m","machineName":"M","gatewayChannel":"stable","capabilities":[]"#
+        let limits = #"{"maxUploadBytes":7,"automations":{"minimumIntervalSeconds":120,"minimumWorkspaceIntervalSeconds":3600,"maximumIntervalSeconds":7200,"minimumDeadlineSeconds":60,"maximumDeadlineSeconds":600,"defaultDeadlineSeconds":300,"maximumPromptBytes":10,"maximumNotificationBytes":5,"maximumHistory":64,"maximumPreviewOccurrences":20},"automationCatalog":{"maximumItems":3,"maximumBytes":100,"maximumPageItems":2},"providerCatalog":{"maximumItems":2,"maximumBytes":50,"maximumPageItems":2},"modelCatalog":{"maximumItems":2,"maximumBytes":50,"maximumPageItems":1},"recentModels":4}"#
+        XCTAssertThrowsError(try JSONDecoder.gateway.decode(GatewayHello.self, from: Data((base + "}").utf8)), "A Gateway that does not advertise its limits is refused")
+        let info = try JSONDecoder.gateway.decode(GatewayHello.self, from: Data((base + #","limits":"# + limits + "}").utf8)).info
+        XCTAssertEqual(info.limits.maxUploadBytes, 7)
+        XCTAssertEqual(info.limits.recentModels, 4)
+        let automation = info.limits.automations
+        let interval = { (seconds: Int) in GatewayAutomationTrigger(kind: "interval", everySeconds: seconds, anchorAt: "2026-12-02T00:00:00Z") }
+        XCTAssertTrue(AutomationAdmissionPolicy.admits(interval(7_200), automation), "The Gateway's interval bound is admitted as sent")
+        XCTAssertFalse(AutomationAdmissionPolicy.admits(interval(60), automation), "Below the Gateway's floor is refused")
+        XCTAssertTrue(AutomationAdmissionPolicy.admitsNewSessionInterval(interval(3_600), automation), "The Gateway's workspace floor, not a copied 24 h")
+        XCTAssertFalse(AutomationAdmissionPolicy.admits(GatewayAutomationAction(kind: "notification", message: "123456"), automation))
+        XCTAssertTrue(AutomationAdmissionPolicy.admits(GatewayAutomationAction(kind: "notification", message: "12345"), automation))
+        let model = ModelSummary(provider: "f", providerName: "F", id: "a", name: "A", latest: false, virtual: false, reasoning: false, input: ["text"],
+                                 contextWindow: 1, maxTokens: 1, available: true)
+        var catalog = ModelCatalogAccumulator(limits: info.limits.modelCatalog)
+        XCTAssertThrowsError(try catalog.append([model, model], hasNextPage: false), "A page above the Gateway's page bound is refused")
     }
 
     func testSnapshotEventsInstallInOrderAndResynchronizeOnGapsAndRuntimeChanges() {

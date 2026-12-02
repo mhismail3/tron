@@ -11,7 +11,6 @@ struct AutomationGatewayEndpoint: Identifiable, Sendable {
 private enum AutomationCatalogTraversalPolicy {
     static let maximumPages = 16
     static let maximumProfiles = 128
-    static let maximumRetainedItems = 4_096
     static let maximumRetainedBytes = 8 * 1_048_576
 }
 
@@ -94,7 +93,8 @@ final class AutomationCatalogCoordinator {
             let totalBytes = next.reduce(0) { result, bucket in
                 result + ((try? JSONEncoder().encode(bucket.summaries).count) ?? AutomationCatalogTraversalPolicy.maximumRetainedBytes + 1)
             }
-            guard totalCount <= AutomationCatalogTraversalPolicy.maximumRetainedItems,
+            let maximumItems = requestedEndpoints.reduce(0) { $0 + $1.client.limits.automationCatalog.maximumItems }
+            guard totalCount <= maximumItems,
                   totalBytes <= AutomationCatalogTraversalPolicy.maximumRetainedBytes else {
                 self.errorMessage = "The combined Automation catalog exceeds the iPhone's bounded display capacity. Filter or remove Automations on a Gateway."
                 self.hasLoaded = true
@@ -143,7 +143,7 @@ final class AutomationCatalogCoordinator {
                     var page = try await endpoint.client.list()
                     let expectedRevision = page.catalogRevision
                     var summaries: [GatewayAutomationSummary] = []
-                    summaries.reserveCapacity(min(status.automationCount, AutomationAdmissionPolicy.maximumRetainedCount))
+                    summaries.reserveCapacity(status.automationCount)
                     var seenIDs = Set<String>()
                     var seenCursors = Set<String>()
                     var pageCount = 0
@@ -152,11 +152,11 @@ final class AutomationCatalogCoordinator {
                         pageCount += 1
                         guard pageCount <= AutomationCatalogTraversalPolicy.maximumPages,
                               page.catalogRevision == expectedRevision,
-                              summaries.count <= AutomationAdmissionPolicy.maximumRetainedCount - page.items.count else {
+                              summaries.count <= endpoint.client.limits.automationCatalog.maximumItems - page.items.count else {
                             throw GatewayFailure(code: "conflict", message: "Automations changed while loading.", retryable: true, details: nil)
                         }
                         let pageBytes = try JSONEncoder().encode(page.items).count
-                        guard retainedBytes <= AutomationAdmissionPolicy.maximumAggregateBytes - pageBytes else {
+                        guard retainedBytes <= endpoint.client.limits.automationCatalog.maximumBytes - pageBytes else {
                             throw GatewayFailure(code: "invalid_response", message: "The Automation catalog exceeds its bounded display capacity.", retryable: false, details: nil)
                         }
                         retainedBytes += pageBytes

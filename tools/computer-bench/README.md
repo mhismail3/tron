@@ -63,14 +63,14 @@ attachment or launch admission.
 
 `background-delivery` fails when any background
 Cua action changed the frontmost app. `foreground-delivery` runs only with `--foreground`
-and after 120 s without user input, so it never takes the shared Mac from a user;
-otherwise it reports `idle`. `permission-prompt` and `locked-refusal` are listed as not
+and after 120 s without user input, or inside an open Locked use lease: the latest lease line of `LockedUse/audit.log` is `unlocked id=N`, re-read before each foreground action, where a relock, broker start (`serving`), crash recovery (`stale lease`) or `watchdog exited` line closes it. A lease starts only on a locked Mac with no HID input for 10 s and ends on physical input. Otherwise it reports `idle`. Residual: after a broker crash the log still reads `unlocked` until a broker start writes its `stale lease`/`serving` line; the watchdog has already relocked the Mac, so element-tree reads fail as `screen_locked` before any input. `permission-prompt` and `locked-refusal` are listed as not
 measured: a real TCC prompt changes system permissions and refusal needs a locked Mac.
 
 ## Surfaces
 
 [`surfaces.json`](surfaces.json) records, with code citations, whether each tool is a
-first-class tool (`first-class`), reachable only through bash (`shell`) or absent (`none`)
+first-class tool (`first-class`), first-class with a named unproven claim (`partial`, not scored), reachable
+only through bash (`shell`) or absent (`none`)
 on Home turns, delegated workers and ordinary/automation sessions, and pi-subagents
 children. Home admits `computer` and its managed native browser on every activation. A tool
 scores on a surface only where it is first-class: an availability gap is a failure.

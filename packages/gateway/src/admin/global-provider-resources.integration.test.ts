@@ -185,6 +185,43 @@ describe("global provider resources", () => {
     expect(resources).toBeDefined();
   });
 
+  it("carries an extension provider's info links and manual-code prompt from provider.list to auth.completed", async () => {
+    const f = await fixture();
+    await writeFile(f.extensionPath, `export default (pi) => pi.registerProvider({
+      id: "manual-links", name: "Manual links fixture",
+      auth: { oauth: {
+        name: "Manual links fixture",
+        async login(interaction) {
+          interaction.notify({ type: "info", message: "Open this link, then paste the redirect.", links: [{ url: "https://example.invalid/authorize?state=fixture", label: "Authorize" }] });
+          const code = await interaction.prompt({ type: "manual_code", message: "Paste the callback URL" });
+          return { type: "oauth", refresh: "fixture-refresh-" + code, access: "fixture-access-" + code, expires: Date.now() + 60000 };
+        },
+        async refresh(credential) { return credential; },
+        async toAuth(credential) { return { apiKey: credential.access }; },
+      } },
+      getModels: () => [],
+    });\n`);
+    await configure(f.agentDir, [f.extensionPath]);
+    const resources = await f.createResources();
+    const local = { ...client, isLocal: true };
+    const gateway = new GatewayService({ display: {} as never, modelRuntime: f.runtime, auth: f.broker,
+      sessions: { isAdministrativeDrainStarted: false }, globalProviderResources: resources } as unknown as GatewayServiceDependencies);
+    await expect(gateway.invoke(local, "provider.list", {})).resolves.toMatchObject({
+      providers: expect.arrayContaining([expect.objectContaining({ id: "manual-links", authMethods: ["oauth"] })]),
+    });
+    const { operationId } = await gateway.invoke(local, "auth.begin", { providerId: "manual-links", authType: "oauth", commandId: "manual-links-1" }) as { operationId: string };
+    await f.waitForAuthEvent(() => f.events.some((event) => event.topic === "auth.prompt"));
+    expect(f.events.map(({ topic }) => topic)).toEqual(["auth.event", "auth.prompt"]);
+    expect(f.events[0]!.payload).toMatchObject({ operationId, event: { type: "info", links: [{ url: "https://example.invalid/authorize?state=fixture", label: "Authorize" }] } });
+    const prompt = f.events[1]!.payload as { promptId: string; prompt: unknown };
+    expect(prompt.prompt).toEqual({ type: "manual_code", message: "Paste the callback URL" });
+    await expect(gateway.invoke(local, "auth.respond", { operationId, promptId: prompt.promptId, value: "callback" })).resolves.toEqual({ answered: true });
+    await f.waitForAuthEvent(() => f.events.some((event) => event.topic === "auth.completed"));
+    expect(f.events.at(-1)).toMatchObject({ topic: "auth.completed", payload: { operationId, providerId: "manual-links", success: true } });
+    expect(f.runtime.isUsingOAuth("manual-links")).toBe(true);
+    expect(JSON.stringify(f.events)).not.toContain("fixture-access-callback");
+  });
+
   it("reconciles global package/settings changes but never imports project-only providers", async () => {
     const f = await fixture();
     const globalExtension = join(f.root, "global.ts");
