@@ -72,10 +72,14 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("the queued message editor") { app.element("Queued message") != nil }
             try await assertBottomInset(app, "queued-message", ready: "Save queued message")
         }
-        try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-report"]) { app in
-            try await app.activate("Technical details")
-            try await app.until("the technical details over the report") { sheetChain(app).count == 2 }
-            try await assertBottomInset(app, "technical-details")
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
+            try await openManageHome(app)
+            try await app.activate("home-manage-memory-browser")
+            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
+            try await app.activate("home-memory-row-39")
+            try await app.activate("home-memory-info")
+            try await app.until("the technical details") { app.element("home-memory-technical-details") != nil }
+            try await assertBottomInset(app, "memory-technical-details")
         }
         try await mounted(["-tron-session-configuration-fixture", "-manage-session-review"]) { app in
             try await app.activate("Manage running session")
