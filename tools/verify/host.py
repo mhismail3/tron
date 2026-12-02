@@ -116,7 +116,8 @@ def job_run(job: dict) -> int:
         lock.write(json.dumps({**job['requester'], 'sha': sha}))
         lock.flush()
         if (checkout / '.git').exists():
-            steps = [('git', '-C', str(checkout), 'checkout', '--quiet', '--detach', '--force', sha),
+            steps = [('chmod', '-R', 'u+w', str(checkout)),
+                     ('git', '-C', str(checkout), 'checkout', '--quiet', '--detach', '--force', sha),
                      ('git', '-C', str(checkout), 'clean', '-ffdxq', '-e', '/packages/gateway/node_modules',
                       '-e', '/packages/mac-app/build', '-e', '/packages/ios-app/TronMobile.xcodeproj')]
         else:
