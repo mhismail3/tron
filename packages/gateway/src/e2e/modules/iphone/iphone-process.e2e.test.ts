@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { appendFile, chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -156,7 +157,7 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     expect(forged.error?.code).toBe("invalid_request");
     await ok(phone, "device.result", { commandId: "capture-result-ok", invocationId: shot.invocationId, outcome: "ok", image: { mimeType: "image/png", data: "iVBORw0KGgo=" } });
     session = await settled(mac, sessionId, "Seen.");
-    expect(JSON.parse(toolText(session, "capture-ok")), "the script receives the picture and shows it").toContainEqual(expect.objectContaining({ type: "image", mimeType: "image/png" }));
+    expect(JSON.parse(toolText(session, "capture-ok")), "the script receives the picture and shows it").toContainEqual(expect.objectContaining({ type: "image", mimeType: "image/png", blobId: createHash("sha256").update("image/png\0").update(Buffer.from("iVBORw0KGgo=", "base64")).digest("base64url") }));
 
     gateway.provider.script(capture("capture-off", "Refusal handled."));
     await ok(mac, "session.prompt", { commandId: "capture-prompt-3", sessionId, text: "Once more." });

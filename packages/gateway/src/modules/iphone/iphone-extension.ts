@@ -98,14 +98,15 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
         image: Type.Optional(Type.Object({ type: Type.Literal("image"), mimeType: Type.String(), data: Type.String() })),
       }),
       execute: async (_id, _params, signal) => {
-        const answer = input.bus.hosts("screen.capture") ? await input.bus.invoke("screen.capture", {}, 15_000, signal) : undefined;
-        const outcome = answer?.outcome ?? "unavailable";
+        const answer: PhoneAnswer = input.bus.hosts("screen.capture") ? await input.bus.invoke("screen.capture", {}, 15_000, signal) : { outcome: "unavailable" };
+        const outcome = answer.outcome;
         input.captured(outcome);
-        const image = answer?.outcome === "ok" && answer.image ? { type: "image" as const, ...answer.image } : undefined;
-        const text = !answer ? "unavailable: no connected iPhone has \"Let Tron see this screen\" turned on with Tron open. Ask Mohsin to turn it on in Tron's settings."
-          : image ? "ok: the Tron app's screen on the iPhone."
-          : answer.outcome === "ok" ? "error: the iPhone sent no picture."
-          : JSON.parse(answerText(answer)).text as string;
+        const image = outcome === "ok" && answer.image ? { type: "image" as const, ...answer.image } : undefined;
+        const text = image ? "ok: the Tron app's screen on the iPhone."
+          : outcome === "unavailable" ? "unavailable: no connected iPhone has \"Let Tron see this screen\" turned on with Tron open. Ask Mohsin to turn it on in Tron's settings."
+          : outcome === "ok" ? "error: the iPhone sent no picture."
+          : outcome === "unknown" ? `unknown: ${answer.text ?? "the outcome was not reported"}`
+          : `${outcome}: ${answer.text ?? "no detail"}`;
         return { content: [{ type: "text" as const, text }, ...(image ? [image] : [])],
           structuredContent: { outcome, text, ...(image ? { image } : {}) }, details: { outcome } };
       },
