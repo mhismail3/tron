@@ -77,7 +77,9 @@ interrupted or failed receipt and retires its marker before idle is published.
   `allowCancel`, one atomic answer; one pending form per session, Other ≤ 32 KiB,
   envelope ≤ 192 KiB. Closing the sheet keeps the draft and the interaction pending.
   Its guideline puts copyable text in the message or a fenced `context` block. A
-  foreign same-name registration fails closed.
+  foreign same-name registration fails closed. In Home, `ask_user` shows a form only
+  while a client presents the Home session (`isSessionPresented`); otherwise it returns
+  `absent` (cancelled, no form) at once. Native change cards are unaffected.
 - Extensions detect `tron.form.v1` on the Pi UI context; `undefined` means no answer
   (cancel, retirement or abort), never a decision. The audited
   `@zhushanwen/pi-ask-user@7.0.15` adapter (exact source, manifest and lock
