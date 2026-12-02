@@ -2746,6 +2746,19 @@ class SweepFixture(OwnedLaneFixture):
         self.assertEqual(again.stdout, "")
         self.assertEqual(self.shutdown_targets(), [UDID_A])
 
+    def test_reap_erases_an_over_cap_shut_down_lane_unless_it_is_leased(self) -> None:
+        """#2784: lanes left shut down at 46 GB and 28 GB are reclaimed by the sweep."""
+        held = self.owned_lane("lane-a", UDID_A)
+        self.owned_lane("lane-b", UDID_B)
+        for udid in (UDID_A, UDID_B):
+            self.update_device(udid, state="Shutdown", dataPathSize=9 << 30)
+        self.hold_lease(held)
+        result = self.reap()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.device_entry(UDID_A)["dataPathSize"], 9 << 30)
+        self.assertEqual(self.device_entry(UDID_B)["dataPathSize"], 0)
+        self.assertEqual(self.shutdown_targets(), [])
+
     def test_reap_skips_a_lane_a_live_process_holds(self) -> None:
         """Failure mode 4: a held lane is never shut down."""
         held = self.owned_lane("lane-a", UDID_A)

@@ -952,10 +952,15 @@ def shutdown_owned(marker_path: Path, arguments: argparse.Namespace) -> str:
 def erase_over_cap(marker: dict[str, Any], arguments: argparse.Namespace) -> None:
     """Erase the shut-down lane simulator whose data exceeds LANE_DATA_CAP_BYTES; the caller holds its lease."""
     current = find_device(inventory(), marker["udid"])
-    size = current[1].get("dataPathSize") if current is not None else None
-    if isinstance(size, int) and size > LANE_DATA_CAP_BYTES and current[1].get("state") == "Shutdown":
+    if current is not None and over_cap(current[1]) and current[1].get("state") == "Shutdown":
         simctl("erase", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
-        print(f"erased {marker['name']}: its data reached {human_size(size)}, over the {human_size(LANE_DATA_CAP_BYTES)} cap")
+        print(f"erased {marker['name']}: its data reached {human_size(current[1]['dataPathSize'])}, "
+              f"over the {human_size(LANE_DATA_CAP_BYTES)} cap")
+
+
+def over_cap(device: dict[str, Any]) -> bool:
+    size = device.get("dataPathSize")
+    return isinstance(size, int) and not isinstance(size, bool) and size > LANE_DATA_CAP_BYTES
 
 
 def sweep_lane(arguments: argparse.Namespace, marker_path: Path) -> str:
@@ -985,7 +990,7 @@ def sweep_lane(arguments: argparse.Namespace, marker_path: Path) -> str:
     if development_overlap:
         print(f"warning: skipping {marker_path}: it names the remembered Development simulator", file=sys.stderr)
         return "skipped"
-    if current is None or current[1].get("state") != "Booted":
+    if current is None or (current[1].get("state") != "Booted" and not over_cap(current[1])):
         return "idle"
     with lease_hold(marker_path.parent / LEASE_NAME) as held:
         if not held:
@@ -993,10 +998,13 @@ def sweep_lane(arguments: argparse.Namespace, marker_path: Path) -> str:
         try:
             document = inventory()
             current = find_device(document, marker["udid"])
-            if current is None or current[1].get("state") != "Booted":
+            if current is None:
                 return "idle"
             if marker["udid"] == development_udid(arguments):
                 raise DestinationError("the lane's marker now names the remembered Development simulator")
+            if current[1].get("state") != "Booted":
+                erase_over_cap(marker, arguments)
+                return "idle"
             simctl("shutdown", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
             erase_over_cap(marker, arguments)
         except DestinationError as error:
