@@ -7918,7 +7918,8 @@ package struct HomeTaskSummary: Hashable, Sendable {
   package var attention: Bool
   package var checkins: [HomeTaskCheckin]
   package var pendingGrant: Bool
-  package init(title: String, project: String, taskId: String, createdAt: Int, updatedAt: Int, sessionId: Nullable<String>, target: String, lifecycle: HomeTaskLifecycle, outcome: Nullable<HomeTaskOutcome>, spend: Nullable<HomeTaskSummarySpend>, attention: Bool, checkins: [HomeTaskCheckin], pendingGrant: Bool) {
+  package var waitingFor: HomeTaskWaitFor?
+  package init(title: String, project: String, taskId: String, createdAt: Int, updatedAt: Int, sessionId: Nullable<String>, target: String, lifecycle: HomeTaskLifecycle, outcome: Nullable<HomeTaskOutcome>, spend: Nullable<HomeTaskSummarySpend>, attention: Bool, checkins: [HomeTaskCheckin], pendingGrant: Bool, waitingFor: HomeTaskWaitFor? = nil) {
     self.title = title
     self.project = project
     self.taskId = taskId
@@ -7932,6 +7933,7 @@ package struct HomeTaskSummary: Hashable, Sendable {
     self.attention = attention
     self.checkins = checkins
     self.pendingGrant = pendingGrant
+    self.waitingFor = waitingFor
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeTaskSummary {
     let o = try wObj(v, p)
@@ -7948,7 +7950,8 @@ package struct HomeTaskSummary: Hashable, Sendable {
     let f_attention: Bool = wAbsent(o.value("attention")) ? false : try wBool(o.value("attention")!, p + ".attention")
     let f_checkins: [HomeTaskCheckin] = wAbsent(o.value("checkins")) ? [] : try wSeq(o.value("checkins")!, p + ".checkins") { x, q in try HomeTaskCheckin.decode(x, q) }
     let f_pendingGrant: Bool = wAbsent(o.value("pendingGrant")) ? false : try wBool(o.value("pendingGrant")!, p + ".pendingGrant")
-    return HomeTaskSummary(title: f_title, project: f_project, taskId: f_taskId, createdAt: f_createdAt, updatedAt: f_updatedAt, sessionId: f_sessionId, target: f_target, lifecycle: f_lifecycle, outcome: f_outcome, spend: f_spend, attention: f_attention, checkins: f_checkins, pendingGrant: f_pendingGrant)
+    let f_waitingFor: HomeTaskWaitFor? = wAbsent(o.value("waitingFor")) ? nil : try HomeTaskWaitFor.decode(o.value("waitingFor")!, p + ".waitingFor")
+    return HomeTaskSummary(title: f_title, project: f_project, taskId: f_taskId, createdAt: f_createdAt, updatedAt: f_updatedAt, sessionId: f_sessionId, target: f_target, lifecycle: f_lifecycle, outcome: f_outcome, spend: f_spend, attention: f_attention, checkins: f_checkins, pendingGrant: f_pendingGrant, waitingFor: f_waitingFor)
   }
   package func encode() -> String {
     var s = ""
@@ -7965,6 +7968,7 @@ package struct HomeTaskSummary: Hashable, Sendable {
     s += ",\"attention\":" + (self.attention ? "true" : "false")
     s += ",\"checkins\":" + "[" + self.checkins.map { $0.encode() }.joined(separator: ",") + "]"
     s += ",\"pendingGrant\":" + (self.pendingGrant ? "true" : "false")
+    s += (self.waitingFor == nil ? "" : ",\"waitingFor\":" + self.waitingFor!.encode())
     return "{" + String(s.dropFirst()) + "}"
   }
 }

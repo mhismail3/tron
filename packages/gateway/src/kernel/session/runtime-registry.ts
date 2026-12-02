@@ -3430,6 +3430,8 @@ export class RuntimeRegistry implements SessionOperations {
       [...slot.administrativeSuspectForegroundWorkTokens()]
     ));
     for (const work of workFacts) {
+      const owned = work.kind === "foreground-agent-operation" && work.sessionId !== undefined ? this.slots.get(work.sessionId)?.ownedTurns : undefined;
+      if (owned?.worker?.waiting && owned.waitingTask && owned.waitingTask.wakeOperationId === undefined) continue;
       const foregroundIsSuspect = work.kind === "foreground-agent-operation"
         && (work.sessionId === undefined
           || !this.slots.has(work.sessionId)

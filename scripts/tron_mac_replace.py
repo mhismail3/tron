@@ -277,11 +277,11 @@ class Runner:
         return f'stopped {len(stopped)} worker{"s" if len(stopped) != 1 else ""}' if stopped else 'no running workers'
 
     def stop_workers(self):
-        """Stop running Home workers through the task stop path; sessions, worktrees and claims stay."""
+        """Stop running Home workers that are not parked on a wait; the drain settles parked ones and the version event resumes them."""
         platform, active, cursor = self.platform, [], None
         while True:
             page = platform.rpc('home.taskList', {'limit': 50, **({'cursor': cursor} if cursor else {})})
-            active += [task for task in page.get('items', []) if task.get('lifecycle') == 'active' and task.get('sessionId')]
+            active += [task for task in page.get('items', []) if task.get('lifecycle') == 'active' and task.get('sessionId') and not task.get('waitingFor')]
             cursor = page.get('nextCursor')
             if not cursor:
                 break

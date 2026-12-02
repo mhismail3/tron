@@ -1110,11 +1110,13 @@ export class HomeTaskDispatcher {
     const page = await this.store.page({ ...input, lineages: true }, signal);
     const items: HomeTaskSummary[] = [];
     for (const { task, pendingGrant } of page.items) {
+      const { waitingFor } = this.activity(task.taskId, task.operationId);
       items.push({
         taskId: task.taskId, createdAt: task.createdAt, updatedAt: task.updatedAt, sessionId: task.sessionId, target: task.target,
         lifecycle: task.lifecycle, outcome: task.terminalEvidence?.outcome ?? null, spend: task.spend,
         attention: homeTaskNeedsAttention(task),
         checkins: currentCheckins(task), pendingGrant, ...await this.display(task),
+        ...(waitingFor ? { waitingFor } : {}),
       });
     }
     return { items, counts: page.counts, ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}) };
