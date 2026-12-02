@@ -68,7 +68,7 @@ import { admitPromptText, admitResourceInvocations } from "../kernel/resources/r
 import type { AutomationService } from "../automations/automation-service.js";
 import { AUTOMATIONS_CAPABILITY } from "../automations/types.js";
 import { AutomationPaginationStore } from "../automations/automation-pagination.js";
-import { AUTOMATION_CATALOG_LIMITS, AUTOMATION_LIMITS, MAXIMUM_AUTOMATION_PAGE_ITEMS, admitsAutomationTrigger } from "../automations/automation-contract.js";
+import { AUTOMATION_CATALOG_LIMITS, AUTOMATION_LIMITS, MAXIMUM_AUTOMATION_PAGE_ITEMS, MAXIMUM_AUTOMATION_PREVIEW_OCCURRENCES, admitsAutomationTrigger } from "../automations/automation-contract.js";
 import { MAXIMUM_RECENT_MODELS } from "../providers/recent-models.js";
 import { ProviderUsageOwner, providerUsageSupported, providerUsageLentTo, providerLocalOnly, PROVIDER_USAGE_CAPABILITY } from "../providers/provider-usage.js";
 import { openAIModelEligibility } from "../providers/openai-model-eligibility.js";
@@ -418,6 +418,14 @@ export class GatewayService {
 
   info(): JsonValue {
     const { config } = this.dependencies;
+    const limits: GatewayLimits = {
+      maxUploadBytes: config.maxUploadBytes,
+      automations: AUTOMATION_LIMITS,
+      automationCatalog: AUTOMATION_CATALOG_LIMITS,
+      providerCatalog: { maximumItems: PROVIDER_CATALOG_MAX_ITEMS, maximumBytes: PROVIDER_CATALOG_MAX_STRING_BYTES, maximumPageItems: PROVIDER_CATALOG_MAX_ITEMS },
+      modelCatalog: MODEL_CATALOG_LIMITS,
+      recentModels: MAXIMUM_RECENT_MODELS,
+    };
     return {
       gatewayVersion: GATEWAY_VERSION,
       piVersion: PI_VERSION,
@@ -427,14 +435,7 @@ export class GatewayService {
       machineGroupID: config.machineGroupID,
       machineName: config.machineName,
       gatewayChannel: this.updateService.channel,
-      limits: {
-        maxUploadBytes: config.maxUploadBytes,
-        automations: AUTOMATION_LIMITS,
-        automationCatalog: AUTOMATION_CATALOG_LIMITS,
-        providerCatalog: { maximumItems: PROVIDER_CATALOG_MAX_ITEMS, maximumBytes: PROVIDER_CATALOG_MAX_STRING_BYTES, maximumPageItems: PROVIDER_CATALOG_MAX_ITEMS },
-        modelCatalog: MODEL_CATALOG_LIMITS,
-        recentModels: MAXIMUM_RECENT_MODELS,
-      } satisfies GatewayLimits as unknown as JsonValue,
+      limits: safeJson(limits),
       ...runtimeIdentity(),
       ...(this.dependencies.notifications
         ? { pushRegistrationRevision: this.dependencies.notifications.registrationRevision }
@@ -1006,7 +1007,7 @@ export class GatewayService {
         if (!admitsAutomationTrigger(params.trigger)) throw new GatewayError("invalid_request", "Automation trigger is invalid");
         const after = params.after === undefined ? new Date().toISOString() : string(params.after, "after", { max: 64 });
         if (!isGatewayTimestamp(after)) throw new GatewayError("invalid_request", "Preview after must be a Gateway timestamp");
-        const limit = params.limit === undefined ? 5 : integer(params.limit, "limit", 1, 20);
+        const limit = params.limit === undefined ? 5 : integer(params.limit, "limit", 1, MAXIMUM_AUTOMATION_PREVIEW_OCCURRENCES);
         return safeJson(this.requireAutomations().schedulePreview(params.trigger, after, limit));
       }
       case "automation.get": {

@@ -593,11 +593,14 @@ final class AppModel {
         let workspaceInspection = WorkspaceInspectionService(client: client)
         let chatMedia = ChatMediaLoader(
             fetch: chatMediaFetch ?? { identity in
+                guard let maximumBytes = lifecycle.gatewayInfo?.limits.maxUploadBytes else {
+                    throw GatewayFailure(code: "disconnected", message: "The Mac gateway is offline.", retryable: true, details: nil)
+                }
                 let value = try await client.blob(
                     id: identity.blobID,
                     sessionID: identity.sessionID,
                     profileID: identity.profileID,
-                    maximumBytes: lifecycle.gatewayInfo?.limits.maxUploadBytes ?? 0
+                    maximumBytes: maximumBytes
                 )
                 return ChatMediaPayload(data: value.0, mimeType: value.1)
             },

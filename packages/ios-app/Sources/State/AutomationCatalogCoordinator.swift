@@ -156,7 +156,7 @@ final class AutomationCatalogCoordinator {
                             throw GatewayFailure(code: "conflict", message: "Automations changed while loading.", retryable: true, details: nil)
                         }
                         let pageBytes = try JSONEncoder().encode(page.items).count
-                        guard retainedBytes <= AutomationAdmissionPolicy.maximumAggregateBytes - pageBytes else {
+                        guard retainedBytes <= endpoint.client.limits.automationCatalog.maximumBytes - pageBytes else {
                             throw GatewayFailure(code: "invalid_response", message: "The Automation catalog exceeds its bounded display capacity.", retryable: false, details: nil)
                         }
                         retainedBytes += pageBytes

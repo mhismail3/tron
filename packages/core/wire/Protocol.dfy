@@ -25,6 +25,7 @@
 // @swift-required GatewayAutomationLimits.minimumIntervalSeconds GatewayAutomationLimits.minimumWorkspaceIntervalSeconds GatewayAutomationLimits.maximumIntervalSeconds
 // @swift-required GatewayAutomationLimits.minimumDeadlineSeconds GatewayAutomationLimits.maximumDeadlineSeconds GatewayAutomationLimits.defaultDeadlineSeconds
 // @swift-required GatewayAutomationLimits.maximumPromptBytes GatewayAutomationLimits.maximumNotificationBytes
+// @swift-required GatewayAutomationLimits.maximumHistory GatewayAutomationLimits.maximumPreviewOccurrences
 // @swift-required GatewayCatalogLimits.maximumItems GatewayCatalogLimits.maximumBytes GatewayCatalogLimits.maximumPageItems
 module Protocol {
   datatype Option<T> = None | Some(v: T)
@@ -2399,7 +2400,8 @@ module Protocol {
   datatype DeviceEvent = DeviceEvent(event: string, payload: Option<string>)
 
   /// Automation bounds the Gateway admits (automation-contract.ts): interval seconds, the 24 h floor for
-  /// a new session per run, execution deadline seconds and its default, and action content bytes.
+  /// a new session per run, execution deadline seconds and its default, action content bytes, the
+  /// terminal runs a definition keeps and the occurrences one schedule preview returns.
   // @wire
   datatype GatewayAutomationLimits = GatewayAutomationLimits(
       minimumIntervalSeconds: int,
@@ -2409,11 +2411,14 @@ module Protocol {
       maximumDeadlineSeconds: int,
       defaultDeadlineSeconds: int,
       maximumPromptBytes: int,
-      maximumNotificationBytes: int
+      maximumNotificationBytes: int,
+      maximumHistory: int,
+      maximumPreviewOccurrences: int
     )
 
-  /// A catalog's bounds: rows, UTF-8 bytes of its projected strings and rows per page (a single-page
-  /// catalog states its whole row bound).
+  /// A catalog's bounds: rows, bytes as its owner measures them (the provider catalog's string bytes,
+  /// the model and automation catalogs' encoded bytes) and rows per page (a single-page catalog states
+  /// its whole row bound).
   // @wire
   datatype GatewayCatalogLimits = GatewayCatalogLimits(maximumItems: int, maximumBytes: int, maximumPageItems: int)
 

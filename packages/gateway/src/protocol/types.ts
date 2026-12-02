@@ -3666,7 +3666,8 @@ export function encodeDeviceEvent(v: DeviceEvent): string {
 }
 /**
  * Automation bounds the Gateway admits (automation-contract.ts): interval seconds, the 24 h floor for
- * a new session per run, execution deadline seconds and its default, and action content bytes.
+ * a new session per run, execution deadline seconds and its default, action content bytes, the
+ * terminal runs a definition keeps and the occurrences one schedule preview returns.
  */
 export interface GatewayAutomationLimits {
   minimumIntervalSeconds: number;
@@ -3677,18 +3678,21 @@ export interface GatewayAutomationLimits {
   defaultDeadlineSeconds: number;
   maximumPromptBytes: number;
   maximumNotificationBytes: number;
+  maximumHistory: number;
+  maximumPreviewOccurrences: number;
 }
 export function decodeGatewayAutomationLimits(v: unknown, p = "$"): GatewayAutomationLimits {
   const o = obj(v, p);
-  only(o, p, ["minimumIntervalSeconds","minimumWorkspaceIntervalSeconds","maximumIntervalSeconds","minimumDeadlineSeconds","maximumDeadlineSeconds","defaultDeadlineSeconds","maximumPromptBytes","maximumNotificationBytes"]);
-  return { minimumIntervalSeconds: int(own(o, "minimumIntervalSeconds"), p + ".minimumIntervalSeconds"), minimumWorkspaceIntervalSeconds: int(own(o, "minimumWorkspaceIntervalSeconds"), p + ".minimumWorkspaceIntervalSeconds"), maximumIntervalSeconds: int(own(o, "maximumIntervalSeconds"), p + ".maximumIntervalSeconds"), minimumDeadlineSeconds: int(own(o, "minimumDeadlineSeconds"), p + ".minimumDeadlineSeconds"), maximumDeadlineSeconds: int(own(o, "maximumDeadlineSeconds"), p + ".maximumDeadlineSeconds"), defaultDeadlineSeconds: int(own(o, "defaultDeadlineSeconds"), p + ".defaultDeadlineSeconds"), maximumPromptBytes: int(own(o, "maximumPromptBytes"), p + ".maximumPromptBytes"), maximumNotificationBytes: int(own(o, "maximumNotificationBytes"), p + ".maximumNotificationBytes") };
+  only(o, p, ["minimumIntervalSeconds","minimumWorkspaceIntervalSeconds","maximumIntervalSeconds","minimumDeadlineSeconds","maximumDeadlineSeconds","defaultDeadlineSeconds","maximumPromptBytes","maximumNotificationBytes","maximumHistory","maximumPreviewOccurrences"]);
+  return { minimumIntervalSeconds: int(own(o, "minimumIntervalSeconds"), p + ".minimumIntervalSeconds"), minimumWorkspaceIntervalSeconds: int(own(o, "minimumWorkspaceIntervalSeconds"), p + ".minimumWorkspaceIntervalSeconds"), maximumIntervalSeconds: int(own(o, "maximumIntervalSeconds"), p + ".maximumIntervalSeconds"), minimumDeadlineSeconds: int(own(o, "minimumDeadlineSeconds"), p + ".minimumDeadlineSeconds"), maximumDeadlineSeconds: int(own(o, "maximumDeadlineSeconds"), p + ".maximumDeadlineSeconds"), defaultDeadlineSeconds: int(own(o, "defaultDeadlineSeconds"), p + ".defaultDeadlineSeconds"), maximumPromptBytes: int(own(o, "maximumPromptBytes"), p + ".maximumPromptBytes"), maximumNotificationBytes: int(own(o, "maximumNotificationBytes"), p + ".maximumNotificationBytes"), maximumHistory: int(own(o, "maximumHistory"), p + ".maximumHistory"), maximumPreviewOccurrences: int(own(o, "maximumPreviewOccurrences"), p + ".maximumPreviewOccurrences") };
 }
 export function encodeGatewayAutomationLimits(v: GatewayAutomationLimits): string {
-  return "{" + (',"minimumIntervalSeconds":' + encNum(v.minimumIntervalSeconds) + ',"minimumWorkspaceIntervalSeconds":' + encNum(v.minimumWorkspaceIntervalSeconds) + ',"maximumIntervalSeconds":' + encNum(v.maximumIntervalSeconds) + ',"minimumDeadlineSeconds":' + encNum(v.minimumDeadlineSeconds) + ',"maximumDeadlineSeconds":' + encNum(v.maximumDeadlineSeconds) + ',"defaultDeadlineSeconds":' + encNum(v.defaultDeadlineSeconds) + ',"maximumPromptBytes":' + encNum(v.maximumPromptBytes) + ',"maximumNotificationBytes":' + encNum(v.maximumNotificationBytes)).slice(1) + "}";
+  return "{" + (',"minimumIntervalSeconds":' + encNum(v.minimumIntervalSeconds) + ',"minimumWorkspaceIntervalSeconds":' + encNum(v.minimumWorkspaceIntervalSeconds) + ',"maximumIntervalSeconds":' + encNum(v.maximumIntervalSeconds) + ',"minimumDeadlineSeconds":' + encNum(v.minimumDeadlineSeconds) + ',"maximumDeadlineSeconds":' + encNum(v.maximumDeadlineSeconds) + ',"defaultDeadlineSeconds":' + encNum(v.defaultDeadlineSeconds) + ',"maximumPromptBytes":' + encNum(v.maximumPromptBytes) + ',"maximumNotificationBytes":' + encNum(v.maximumNotificationBytes) + ',"maximumHistory":' + encNum(v.maximumHistory) + ',"maximumPreviewOccurrences":' + encNum(v.maximumPreviewOccurrences)).slice(1) + "}";
 }
 /**
- * A catalog's bounds: rows, UTF-8 bytes of its projected strings and rows per page (a single-page
- * catalog states its whole row bound).
+ * A catalog's bounds: rows, bytes as its owner measures them (the provider catalog's string bytes,
+ * the model and automation catalogs' encoded bytes) and rows per page (a single-page catalog states
+ * its whole row bound).
  */
 export interface GatewayCatalogLimits { maximumItems: number; maximumBytes: number; maximumPageItems: number }
 export function decodeGatewayCatalogLimits(v: unknown, p = "$"): GatewayCatalogLimits {

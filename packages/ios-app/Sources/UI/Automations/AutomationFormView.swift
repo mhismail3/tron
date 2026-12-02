@@ -156,7 +156,7 @@ struct AutomationFormView: View {
     @PresentationState private var timezone = TimeZone.current.identifier
     @PresentationState private var misfirePolicy = "latest"
     @PresentationState private var overlapPolicy = "skip"
-    @PresentationState private var deadlineMinutes = 60
+    @PresentationState private var deadlineMinutes = 0
     @PresentationState private var enabledOnSave = false
     @PresentationState private var loadedRevision: Int?
     @PresentationState private var loadedActivation: AutomationActivation?
@@ -373,7 +373,7 @@ struct AutomationFormView: View {
                                     selectedProfileID = endpoint.profile.id
                                     targetSessionID = sessions.first?.id ?? ""
                                     targetMode = actionKind == .notification ? .existingSession : .workspace
-            if let limits { deadlineMinutes = limits.defaultDeadlineSeconds / 60 }
+                                    if !isEditing { deadlineMinutes = (endpoint.client.limits.automations.defaultDeadlineSeconds) / 60 }
                                     workspacePath = ""
                                     workspaceTrustInspection = nil
                                 }
@@ -989,7 +989,8 @@ struct AutomationFormView: View {
 
     private var deadlineMinuteRange: ClosedRange<Int> {
         guard let limits else { return deadlineMinutes...deadlineMinutes }
-        return (limits.minimumDeadlineSeconds / 60)...max(limits.minimumDeadlineSeconds, limits.maximumDeadlineSeconds) / 60
+        let minimum = limits.minimumDeadlineSeconds / 60
+        return minimum...max(minimum, limits.maximumDeadlineSeconds / 60)
     }
 
     private var actionContentByteLimit: Int {
@@ -1017,6 +1018,7 @@ struct AutomationFormView: View {
                 && !NewSessionTrustPolicy.requiresDecision(workspaceTrustInspection)
         }
         guard let limits else { return false }
+        let deadlineIsValid = limits.minimumDeadlineSeconds <= deadlineMinutes * 60 && deadlineMinutes * 60 <= limits.maximumDeadlineSeconds
         let intervalIsValid = targetMode != .workspace
             || AutomationAdmissionPolicy.admitsNewSessionInterval(trigger, limits)
         return initialized && (!isEditing || loadedRevision != nil)
@@ -1029,6 +1031,7 @@ struct AutomationFormView: View {
             && resourceIsValid
             && scheduleIsValid
             && intervalIsValid
+            && deadlineIsValid
             && AutomationAdmissionPolicy.admits(trigger, limits)
     }
 
@@ -1095,6 +1098,7 @@ struct AutomationFormView: View {
         guard let selection else {
             targetMode = actionKind == .notification ? .existingSession : .workspace
             targetSessionID = sessions.first?.id ?? ""
+            deadlineMinutes = (limits?.defaultDeadlineSeconds ?? 0) / 60
             initialized = true
             return
         }

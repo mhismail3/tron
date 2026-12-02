@@ -387,8 +387,7 @@ package struct GatewayAutomationPreview: Decodable, Hashable, Sendable {
     package init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         occurrences = try values.decode([String].self, forKey: .occurrences)
-        guard (0...20).contains(occurrences.count),
-              occurrences.allSatisfy({ GatewayTimestamp.parse($0) != nil }),
+        guard occurrences.allSatisfy({ GatewayTimestamp.parse($0) != nil }),
               occurrences == occurrences.sorted(),
               Set(occurrences).count == occurrences.count else {
             throw DecodingError.dataCorruptedError(
@@ -409,7 +408,6 @@ package struct GatewayAutomationDeleteResponse: Codable, Hashable, Sendable {
 
 package enum AutomationAdmissionPolicy {
     package static let capability = "automations.v2"
-    package static let maximumAggregateBytes = 2 * 1_048_576
 
     package static func admits(_ summary: GatewayAutomationSummary, _ limits: GatewayAutomationLimits) -> Bool {
         opaqueID(summary.id)
@@ -436,7 +434,7 @@ package enum AutomationAdmissionPolicy {
                 && trigger.timezone == nil && trigger.localTime == nil && trigger.weekdays == nil
         case "interval":
             return trigger.at == nil
-                && trigger.everySeconds.map { (limits.minimumIntervalSeconds...limits.maximumIntervalSeconds).contains($0) } == true
+                && trigger.everySeconds.map { limits.minimumIntervalSeconds <= $0 && $0 <= limits.maximumIntervalSeconds } == true
                 && trigger.anchorAt.flatMap(GatewayTimestamp.parse) != nil
                 && trigger.timezone == nil && trigger.localTime == nil && trigger.weekdays == nil
         case "calendar":
@@ -564,14 +562,14 @@ package enum AutomationAdmissionPolicy {
             && (record.target.isWorkspace ? admitsNewSessionInterval(record.trigger, limits) : true)
             && ["latest", "skip"].contains(record.misfirePolicy)
             && ["skip", "queueLatest"].contains(record.overlapPolicy)
-            && (limits.minimumDeadlineSeconds...limits.maximumDeadlineSeconds).contains(record.executionDeadlineSeconds)
+            && limits.minimumDeadlineSeconds <= record.executionDeadlineSeconds && record.executionDeadlineSeconds <= limits.maximumDeadlineSeconds
             && admits(record.action, limits)
             && GatewayTimestamp.parse(record.createdAt) != nil
             && GatewayTimestamp.parse(record.updatedAt) != nil
             && (record.nextOccurrenceAt.map({ GatewayTimestamp.parse($0) != nil }) ?? true)
             && (record.currentRun.map({ admits($0, limits) && !$0.state.isTerminal }) ?? true)
             && (record.lastRun.map({ admits($0, limits) && $0.state.isTerminal }) ?? true)
-            && record.history.count <= 64
+            && record.history.count <= limits.maximumHistory
             && record.history.allSatisfy({ admits($0, limits) && $0.state.isTerminal })
             && record.consecutiveFailureCount >= 0
             && (record.blockedReason.map({ bounded($0, maximum: 256) }) ?? true)

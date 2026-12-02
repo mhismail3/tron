@@ -66,7 +66,12 @@ final class AutomationRPCClient {
     }
     func preview(trigger: GatewayAutomationTrigger, after: Date? = nil, limit: Int = 10) async throws -> GatewayAutomationPreview {
         struct Params: Encodable { let trigger: GatewayAutomationTrigger; let after: String?; let limit: Int }
-        return try await request("automation.schedule.preview", Params(trigger: trigger, after: after?.gatewayISO8601, limit: min(20, max(1, limit))))
+        let maximum = limits.automations.maximumPreviewOccurrences
+        let value: GatewayAutomationPreview = try await request("automation.schedule.preview", Params(trigger: trigger, after: after?.gatewayISO8601, limit: min(maximum, max(1, limit))))
+        guard value.occurrences.count <= maximum else {
+            throw GatewayFailure(code: "invalid_response", message: "The Automation preview is invalid.", retryable: false, details: nil)
+        }
+        return value
     }
 
     func mutate(method: String, parameters: Encodable) async throws -> JSONValue {

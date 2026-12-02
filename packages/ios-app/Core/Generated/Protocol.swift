@@ -8401,7 +8401,9 @@ package struct GatewayAutomationLimits: Hashable, Sendable {
   package var defaultDeadlineSeconds: Int
   package var maximumPromptBytes: Int
   package var maximumNotificationBytes: Int
-  package init(minimumIntervalSeconds: Int, minimumWorkspaceIntervalSeconds: Int, maximumIntervalSeconds: Int, minimumDeadlineSeconds: Int, maximumDeadlineSeconds: Int, defaultDeadlineSeconds: Int, maximumPromptBytes: Int, maximumNotificationBytes: Int) {
+  package var maximumHistory: Int
+  package var maximumPreviewOccurrences: Int
+  package init(minimumIntervalSeconds: Int, minimumWorkspaceIntervalSeconds: Int, maximumIntervalSeconds: Int, minimumDeadlineSeconds: Int, maximumDeadlineSeconds: Int, defaultDeadlineSeconds: Int, maximumPromptBytes: Int, maximumNotificationBytes: Int, maximumHistory: Int, maximumPreviewOccurrences: Int) {
     self.minimumIntervalSeconds = minimumIntervalSeconds
     self.minimumWorkspaceIntervalSeconds = minimumWorkspaceIntervalSeconds
     self.maximumIntervalSeconds = maximumIntervalSeconds
@@ -8410,6 +8412,8 @@ package struct GatewayAutomationLimits: Hashable, Sendable {
     self.defaultDeadlineSeconds = defaultDeadlineSeconds
     self.maximumPromptBytes = maximumPromptBytes
     self.maximumNotificationBytes = maximumNotificationBytes
+    self.maximumHistory = maximumHistory
+    self.maximumPreviewOccurrences = maximumPreviewOccurrences
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> GatewayAutomationLimits {
     let o = try wObj(v, p)
@@ -8421,7 +8425,9 @@ package struct GatewayAutomationLimits: Hashable, Sendable {
     let f_defaultDeadlineSeconds: Int = wAbsent(o.value("defaultDeadlineSeconds")) ? try wMissing(p + ".defaultDeadlineSeconds") : try wInt(o.value("defaultDeadlineSeconds")!, p + ".defaultDeadlineSeconds", nat: false)
     let f_maximumPromptBytes: Int = wAbsent(o.value("maximumPromptBytes")) ? try wMissing(p + ".maximumPromptBytes") : try wInt(o.value("maximumPromptBytes")!, p + ".maximumPromptBytes", nat: false)
     let f_maximumNotificationBytes: Int = wAbsent(o.value("maximumNotificationBytes")) ? try wMissing(p + ".maximumNotificationBytes") : try wInt(o.value("maximumNotificationBytes")!, p + ".maximumNotificationBytes", nat: false)
-    return GatewayAutomationLimits(minimumIntervalSeconds: f_minimumIntervalSeconds, minimumWorkspaceIntervalSeconds: f_minimumWorkspaceIntervalSeconds, maximumIntervalSeconds: f_maximumIntervalSeconds, minimumDeadlineSeconds: f_minimumDeadlineSeconds, maximumDeadlineSeconds: f_maximumDeadlineSeconds, defaultDeadlineSeconds: f_defaultDeadlineSeconds, maximumPromptBytes: f_maximumPromptBytes, maximumNotificationBytes: f_maximumNotificationBytes)
+    let f_maximumHistory: Int = wAbsent(o.value("maximumHistory")) ? try wMissing(p + ".maximumHistory") : try wInt(o.value("maximumHistory")!, p + ".maximumHistory", nat: false)
+    let f_maximumPreviewOccurrences: Int = wAbsent(o.value("maximumPreviewOccurrences")) ? try wMissing(p + ".maximumPreviewOccurrences") : try wInt(o.value("maximumPreviewOccurrences")!, p + ".maximumPreviewOccurrences", nat: false)
+    return GatewayAutomationLimits(minimumIntervalSeconds: f_minimumIntervalSeconds, minimumWorkspaceIntervalSeconds: f_minimumWorkspaceIntervalSeconds, maximumIntervalSeconds: f_maximumIntervalSeconds, minimumDeadlineSeconds: f_minimumDeadlineSeconds, maximumDeadlineSeconds: f_maximumDeadlineSeconds, defaultDeadlineSeconds: f_defaultDeadlineSeconds, maximumPromptBytes: f_maximumPromptBytes, maximumNotificationBytes: f_maximumNotificationBytes, maximumHistory: f_maximumHistory, maximumPreviewOccurrences: f_maximumPreviewOccurrences)
   }
   package func encode() -> String {
     var s = ""
@@ -8433,6 +8439,8 @@ package struct GatewayAutomationLimits: Hashable, Sendable {
     s += ",\"defaultDeadlineSeconds\":" + String(self.defaultDeadlineSeconds)
     s += ",\"maximumPromptBytes\":" + String(self.maximumPromptBytes)
     s += ",\"maximumNotificationBytes\":" + String(self.maximumNotificationBytes)
+    s += ",\"maximumHistory\":" + String(self.maximumHistory)
+    s += ",\"maximumPreviewOccurrences\":" + String(self.maximumPreviewOccurrences)
     return "{" + String(s.dropFirst()) + "}"
   }
 }

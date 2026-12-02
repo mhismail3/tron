@@ -7,6 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { GatewayError } from "../errors.js";
 import { abortableRead } from "../util/abortable-read.js";
 import { CONTROL_CHARACTER } from "../foundation/control-characters.js";
+import { DEFAULT_MAX_UPLOAD_BYTES } from "../config.js";
 
 interface BlobValueBase {
   mimeType: string;
@@ -44,7 +45,7 @@ export interface BlobByteRange {
   end?: number;
 }
 
-const BLOB_MAX_ITEM_BYTES = 25 * 1_048_576;
+const BLOB_MAX_ITEM_BYTES = DEFAULT_MAX_UPLOAD_BYTES;
 const BLOB_MAX_ITEMS = 128;
 const BLOB_MAX_TOTAL_BYTES = 200 * 1_048_576;
 const BLOB_MAX_MIME_TYPE_BYTES = 1_024;
