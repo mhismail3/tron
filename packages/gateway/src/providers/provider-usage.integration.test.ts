@@ -386,6 +386,13 @@ describe("metered provider spend", () => {
       const [, openrouter] = (await new ModelQueueOwner({ tronHome: root, runtime, usage, queue: async () => [model, keyOnly], now: () => clock,
         dailySpendCents: async () => limits }).availability("worker")).models;
       expect(openrouter).toMatchObject({ model: keyOnly, available: false, reason: "metered: balance unavailable" });
+      limits = { moonshotai: 700 };
+      clock = new Date(2026, 11, 3, 9, 0, 0).getTime();
+      expect(await read(40)).toBeNull();
+      balance = 38;
+      clock += 10_000;
+      const [cached] = (await queue.availability("worker")).models;
+      expect(cached).toMatchObject({ available: false, reason: "metered: $8.00 of $7.00 today" });
     } finally {
       await rm(root, { recursive: true, force: true });
     }
