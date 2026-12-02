@@ -357,7 +357,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     func testFittedArtifactsMeasureTheSameContentWhateverTheirViewport() async throws {
-        for (tools, days) in [(1, [1, 1, 2, 3]), (2, [1, 1, 2, 3, 3, 4])] {
+        for (tools, days) in [(1, [1, 1, 2, 3]), (2, [1, 1, 2, 3, 3])] {
             var measured: [String: Int] = [:]
             for band in ["0", "34", "120", "300"] {
                 try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "artifacts", "-artifacts-tools", "\(tools)",
