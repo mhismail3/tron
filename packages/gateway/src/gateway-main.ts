@@ -1,6 +1,7 @@
 import { workspaceModule } from "./workspace/workspace-module.js";
 import { MacTerminalService } from "./security/mac-terminal-service.js";
 import { ManagedSubagents } from "./kernel/delegation/managed-subagents.js";
+import { PROGRESS_SILENCE_MS } from "./kernel/delegation/progress-liveness.js";
 import { homedir } from "node:os";
 import { existsSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import { SettingsManager, createEventBus } from "./kernel/pi/coding-agent.js";
@@ -655,7 +656,6 @@ async function shutdown(reason: string, exitCode = 0, drainAcceptedWork = false)
   }
 }
 
-const DRAIN_STALL_LIMIT_MS = 180_000;
 type AdministrativeExitMode = "restart" | "stop";
 interface AdministrativeExitOwner {
   mode: AdministrativeExitMode;
@@ -708,7 +708,7 @@ async function runRestartDrain(restartNow: boolean): Promise<void> {
     let decision: ReturnType<RestartDrainProgress["evaluate"]> | undefined;
     let lastWaitLogAt = Number.NEGATIVE_INFINITY;
     const completed = await sessions.waitUntilIdle((snapshot) => {
-      decision = progress.evaluate(snapshot, Date.now(), DRAIN_STALL_LIMIT_MS);
+      decision = progress.evaluate(snapshot, Date.now(), PROGRESS_SILENCE_MS);
       if (decision.outcome === "stalled" || decision.outcome === "unresolved-owners") {
         if (decision.outcome === "stalled") {
           logDrainBlockers(logger, "restart", snapshot);
