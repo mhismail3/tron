@@ -1338,6 +1338,10 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     private func assertEvenInset(_ app: MountedFixture, _ name: String, ready: String = "Done") async throws {
         try await app.until("\(name) presents") { app.button(ready) != nil || app.element("home-sheet-done-manage") != nil }
+        try await app.until("\(name) has grown to its loaded content") {
+            guard let scroll = mainScroll(app) else { return false }
+            return scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom <= scroll.bounds.height + 0.5
+        }
         try await settle(app, name)
         capture(app, "\(name)-bottom")
         let surfaces = MountedFixture.elements(in: app.top).filter {
