@@ -466,20 +466,16 @@ struct TronFeedEmptyState<Header: View, Placeholder: View>: View {
     @ViewBuilder let placeholder: () -> Placeholder
 
     var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-                    header()
-                    VStack(spacing: TronListMetrics.feedGap) { placeholder() }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .tronFeedInsets()
-                .frame(minHeight: proxy.size.height)
+        ScrollView {
+            VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
+                header()
+                VStack(spacing: TronListMetrics.feedGap) { placeholder() }
+                    .frame(maxWidth: .infinity)
             }
-            .tronScrollEdgeChrome()
-            .environment(\.tronSheetMeasuresContent, false)
-            .accessibilityIdentifier(identifier)
+            .tronFeedInsets()
         }
+        .tronScrollEdgeChrome()
+        .accessibilityIdentifier(identifier)
     }
 }
 

@@ -17,7 +17,6 @@ private struct TronContentFitSheetModifier: ViewModifier {
     @State private var measured: CGFloat?
     @State private var settled: CGFloat?
     @State private var loading = false
-    @State private var opensLarge = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.tronPadSheetScene) private var padScene
     @Environment(\.dismiss) private var dismiss
@@ -26,7 +25,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
     @State private var appeared = false
 
     private var settledContent: CGFloat? {
-        guard !opensLarge, padScene?.mode == nil, !dynamicTypeSize.isAccessibilitySize else { return nil }
+        guard padScene?.mode == nil, !dynamicTypeSize.isAccessibilitySize else { return nil }
         return loading ? settled : measured
     }
 
@@ -69,10 +68,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
             .onPreferenceChange(TronSheetLoadingPreferenceKey.self) { request in
                 let next = request != nil
                 guard next != loading else { return }
-                update {
-                    loading = next
-                    if next, settled == nil { opensLarge = true }
-                }
+                update { loading = next }
             }
             .background { TronSheetTargetReporter(target: fitHeight.map { .fit($0) } ?? .large, dismiss: dismiss,
                                                    style: colorScheme == .dark ? .dark : .light) }
@@ -239,15 +235,16 @@ struct TronSheetFitScrollModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if measures {
+            let bottom = TronSheetWindowMetrics.current.bottomInset
             content
                 .environment(\.tronSheetMeasuresContent, false)
                 .ignoresSafeArea(.container, edges: .bottom)
-                .contentMargins(.bottom, fits ? 0 : TronSheetWindowMetrics.current.bottomInset)
+                .contentMargins(.bottom, bottom)
                 .scrollBounceBehavior(.basedOnSize, axes: .vertical)
                 .scrollClipDisabled(fits)
                 .onScrollGeometryChange(for: CGFloat?.self) { geometry in
                     let insets = geometry.contentInsets
-                    return insets.top > 0 || insets.bottom > 0 ? insets.top + geometry.contentSize.height : nil
+                    return insets.top > 0 || insets.bottom > 0 ? insets.top + geometry.contentSize.height + bottom : nil
                 } action: { _, next in
                     if let next { needed = next }
                 }
@@ -255,14 +252,6 @@ struct TronSheetFitScrollModifier: ViewModifier {
         } else {
             content
         }
-    }
-}
-
-enum TronSurfaceShape {
-    static func resolve(cornerRadius: CGFloat, inFittedSheet: Bool) -> AnyShape {
-        guard inFittedSheet else { return AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }
-        return AnyShape(ConcentricRectangle(uniformTopCorners: .fixed(cornerRadius),
-                                            uniformBottomCorners: .concentric(minimum: .fixed(cornerRadius))))
     }
 }
 

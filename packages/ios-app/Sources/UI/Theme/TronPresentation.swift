@@ -196,10 +196,9 @@ private struct TronGlassSurfaceModifier: ViewModifier {
     let interactive: Bool
     let respectsSettingsTheme: Bool
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
-    @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
-        let shape = TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fits)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let resolvedAccent = respectsSettingsTheme ? settingsTheme?.surfaceAccent ?? accent : accent
         content
             #if HOSTED_TEST
@@ -218,10 +217,9 @@ private struct TronScrollSurfaceModifier: ViewModifier {
     let cornerRadius: CGFloat
     let tintOpacity: Double
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
-    @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
-        let shape = TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fits)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let resolvedAccent = settingsTheme?.surfaceAccent ?? accent
         content
             #if HOSTED_TEST
@@ -455,10 +453,9 @@ private struct TronFieldSurfaceModifier: ViewModifier {
     let surfaceTint: Color
     let border: Color
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
-    @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
-        let shape = TronSurfaceShape.resolve(cornerRadius: TronSpacing.cornerMD, inFittedSheet: fits)
+        let shape = RoundedRectangle(cornerRadius: TronSpacing.cornerMD, style: .continuous)
         content
             .textFieldStyle(.plain)
             .font(monospaced ? TronTypography.code(size: TronTypography.sizeBody) : TronTypography.input)
@@ -498,10 +495,9 @@ private struct TronInlineFieldModifier: ViewModifier {
 private struct TronTextEditorSurfaceModifier: ViewModifier {
     let monospaced: Bool
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
-    @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
-        let shape = TronSurfaceShape.resolve(cornerRadius: TronSpacing.cornerMD, inFittedSheet: fits)
+        let shape = RoundedRectangle(cornerRadius: TronSpacing.cornerMD, style: .continuous)
         content
             .font(monospaced ? TronTypography.codeBlock : TronTypography.body)
             .foregroundStyle(Color.tronTextPrimary)
