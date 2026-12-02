@@ -61,7 +61,12 @@ async function runTool(name, options, ctx) {
   const ids = Object.keys(adapter.tasks).filter((id) => !options.only || options.only.includes(id));
   if (!ids.length) return tool;
   const setupStarted = performance.now();
-  try { await adapter.setup(ctx); } catch (error) { tool.probe = { ...probe, ok: false, reason: `setup failed: ${error.message}` }; await adapter.teardown().catch(() => {}); return tool; }
+  try { await adapter.setup(ctx); } catch (error) {
+    const detail = `setup failed: ${String(error.message ?? error).slice(0, 400)}`;
+    for (const id of ids) tool.tasks[id] = [{ status: "fail", ms: 0, detail, stoleFocus: false }];
+    await adapter.teardown().catch(() => {});
+    return tool;
+  }
   tool.setupMs = Math.round(performance.now() - setupStarted);
   try {
     for (let rep = 0; rep < options.reps; rep += 1) {
