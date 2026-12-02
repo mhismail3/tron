@@ -239,7 +239,10 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
                 !["model.thinking[role=chat]", "context.compaction.enabled", "permissions.budget.task"].contains($0.objectValue?["key"]?.stringValue ?? "")
             })])
         case "session.context":
-            result = .object(["activeTools": .array(HostedSettingsReviewSchema.tools.map(JSONValue.string))])
+            result = .object(["activeTools": .array(HostedSettingsReviewSchema.tools.map(JSONValue.string)),
+                "instructions": .object(["text": .string("You are Tron.\n\nFollow AGENTS.md."), "sections": .array([
+                    .object(["id": .string("preamble"), "text": .string("You are Tron.")]),
+                    .object(["id": .string("project"), "text": .string("Follow AGENTS.md.")])])])])
         case let method where HostedManageSessionReview.enabled && HostedManageSessionReview.handles(method):
             if method == "session.workspace.inspect", HostedLaunch.arguments.contains("-workspace-capture-delay") {
                 try await Task.sleep(for: .seconds(1))
@@ -345,6 +348,14 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
             result = try HostedLargeHistory.page(params, runtime: snapshot.runtimeGeneration)
         case "session.history.entry" where HostedLargeHistory.enabled:
             result = try HostedLargeHistory.entry(params, runtime: snapshot.runtimeGeneration)
+        case "session.processHistory.list":
+            result = .object(["historyRevision": .string("fixture-history"), "activities": .array([]), "nextCursor": .null])
+        case "session.history.entry":
+            let text = "Nested history prompt"
+            result = try JSONValue.encode(SessionHistoryEntryPage(
+                runtimeGeneration: snapshot.runtimeGeneration, entryId: "fixture-prompt", text: text, offset: 0, nextOffset: nil,
+                previousOffset: nil, totalCharacters: text.utf16.count,
+                metadata: .object(["role": .string("user"), "timestamp": .string("2026-01-01T00:00:00Z"), "type": .string("message")])))
         case "session.history.list" where HostedLaunch.arguments.contains("-history-empty"):
             result = try JSONValue.encode(SessionHistoryPage(runtimeGeneration: snapshot.runtimeGeneration,
                 nodes: [], older: nil, newer: nil, totalEntries: 0))

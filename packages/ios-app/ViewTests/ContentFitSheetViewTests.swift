@@ -47,13 +47,13 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await openManageHome(app)
             try await assertFitted(app, "manage-home")
         }
-        for (row, child) in [("Subagent History", nil), ("Session History", "history-row-fixture-prompt")] as [(String, String?)] {
+        for (row, child) in [("Subagent History", nil), ("Instructions", nil), ("Session History", "history-row-fixture-prompt")] as [(String, String?)] {
             try await mounted(["-tron-session-configuration-fixture", "-manage-session-review"]) { app in
                 try await app.activate("Manage running session")
                 try await app.activate(row)
                 if let child { try await app.activate(child) }
                 try await app.until("\(row) presents") { app.element("sheet-loading") == nil && app.button("Done") != nil }
-                try await assertFitted(app, child == nil ? "subagent-history" : "history-entry")
+                try await assertFitted(app, child == nil ? row.lowercased().replacingOccurrences(of: " ", with: "-") : "history-entry")
             }
         }
     }
