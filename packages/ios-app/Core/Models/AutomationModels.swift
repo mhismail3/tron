@@ -569,10 +569,10 @@ package enum AutomationAdmissionPolicy {
             && GatewayTimestamp.parse(record.createdAt) != nil
             && GatewayTimestamp.parse(record.updatedAt) != nil
             && (record.nextOccurrenceAt.map({ GatewayTimestamp.parse($0) != nil }) ?? true)
-            && (record.currentRun.map({ admits($0) && !$0.state.isTerminal }) ?? true)
-            && (record.lastRun.map({ admits($0) && $0.state.isTerminal }) ?? true)
+            && (record.currentRun.map({ admits($0, limits) && !$0.state.isTerminal }) ?? true)
+            && (record.lastRun.map({ admits($0, limits) && $0.state.isTerminal }) ?? true)
             && record.history.count <= 64
-            && record.history.allSatisfy({ admits($0) && $0.state.isTerminal })
+            && record.history.allSatisfy({ admits($0, limits) && $0.state.isTerminal })
             && record.consecutiveFailureCount >= 0
             && (record.blockedReason.map({ bounded($0, maximum: 256) }) ?? true)
     }
