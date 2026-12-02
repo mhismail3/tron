@@ -488,6 +488,7 @@ export class AutomationScheduler {
         claimId,
       };
       delete next.currentRun.retryAt;
+      delete next.currentRun.reason;
       return next;
     });
     if (claimed.currentRun?.claimId !== claimId) return;
