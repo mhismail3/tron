@@ -234,7 +234,6 @@ struct HomeSheet: View {
                     ScrollView {
                         TronTechnicalMetadataSection(title: "Memory", items: metadata, accent: accent)
                             .tronSheetContentInsets()
-                            .accessibilityIdentifier("home-memory-technical-details")
                     }
                     .tronScrollEdgeChrome()
                 }

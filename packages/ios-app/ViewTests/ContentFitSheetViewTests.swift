@@ -74,7 +74,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
             try await app.activate("home-memory-row-39")
             try await app.activate("home-memory-info")
-            try await app.until("the technical details") { app.element("home-memory-technical-details") != nil }
+            try await app.until("the technical details") { app.navigationTitle("Technical details") != nil }
             try await assertEvenInset(app, "memory-technical-details")
         }
         try await mounted(["-tron-ask-user-fixture", "-tron-ask-user-queued-message"]) { app in
