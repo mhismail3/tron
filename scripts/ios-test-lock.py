@@ -73,7 +73,7 @@ from process_group import signal_group  # noqa: E402
 
 LOCKED_EXIT = 73
 INHERITED_LEASE_EXIT = 74
-SIMULATOR_TIMEOUT_SECONDS = 120.0
+SIMULATOR_TIMEOUT_SECONDS = 180.0
 COMMAND_TREE_GRACE_SECONDS = 30.0
 SIMULATOR = Path(__file__).resolve().parent / "ios-test-simulator.py"
 HOST_SLOT_DIRECTORY_NAME = "ios-host-slots"

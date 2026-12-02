@@ -119,7 +119,8 @@ repository-managed XcodeGen. If the tool is absent, install it with
 Use `scripts/validate-ios-artifact.py` on signed products and
 `packages/ios-app/scripts/verify-archive-privacy.sh` for a manually-created
 archive. Never install Release or DevicePerformance through the ordinary helper.
-Do not archive, upload, deploy, or erase app/Keychain data; the one exception
+Do not archive, upload, deploy, or erase app/Keychain data on a device or the
+Development simulator (lane erases belong to the tooling); the one exception
 is publishing a user-requested development `share` to this Mac's tailnet-only
 share host above.
 
@@ -160,7 +161,8 @@ reclaim simulators yourself.
   `--keep-booted` asks to reuse it for a tight test-fix loop. A signal reaches
   the whole command tree and the release waits up to 30 s for it (then warns
   and releases), so a stopped test is not left running under a released
-  simulator. A lane a live
+  simulator. A release, or a sweep of any lane no command leases, erases a lane
+  simulator whose data has grown past 8 GB. A lane a live
   process leases is never disturbed, by the tooling or by an agent.
 - Every command that provisions a lane's simulator first sweeps: orphaned owned
   lanes (booted with no live lease) are shut down, and lanes unused for 7 days

@@ -35,6 +35,7 @@ MARKER_NAME = "simulator.json"
 LEASE_NAME = "lease.lock"
 SWEEP_DEPTH = 2
 LANE_TTL_SECONDS = 7 * 24 * 60 * 60
+LANE_DATA_CAP_BYTES = 8 << 30
 LANE_DIRECTORY_PREFIX = "ios-test"
 HOLDER_START_TOLERANCE_SECONDS = 5.0
 OWNERSHIP_MARKER_NAME = ".tron-ios-test-owned"
@@ -926,7 +927,8 @@ def shutdown_owned(marker_path: Path, arguments: argparse.Namespace) -> str:
     """Shut down the booted simulator one ownership marker names, bounded.
 
     Returns "shutdown", or why there was nothing to do: "already-shutdown",
-    "missing" (the marker outlived its device) or "not-provisioned".
+    "missing" (the marker outlived its device) or "not-provisioned". A shut-down
+    simulator whose data exceeds LANE_DATA_CAP_BYTES is erased.
     """
     marker = load_marker(marker_path)
     if marker is None:
@@ -939,14 +941,30 @@ def shutdown_owned(marker_path: Path, arguments: argparse.Namespace) -> str:
     current = find_device(document, marker["udid"])
     if current is None:
         return "missing"
-    if current[1].get("state") != "Booted":
-        return "already-shutdown"
-    simctl("shutdown", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
-    return "shutdown"
+    outcome = "already-shutdown"
+    if current[1].get("state") == "Booted":
+        simctl("shutdown", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
+        outcome = "shutdown"
+    erase_over_cap(marker, arguments)
+    return outcome
+
+
+def erase_over_cap(marker: dict[str, Any], arguments: argparse.Namespace) -> None:
+    """Erase the shut-down lane simulator whose data exceeds LANE_DATA_CAP_BYTES; the caller holds its lease."""
+    current = find_device(inventory(), marker["udid"])
+    if current is not None and over_cap(current[1]) and current[1].get("state") == "Shutdown":
+        simctl("erase", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
+        print(f"erased {marker['name']}: its data reached {human_size(current[1]['dataPathSize'])}, "
+              f"over the {human_size(LANE_DATA_CAP_BYTES)} cap")
+
+
+def over_cap(device: dict[str, Any]) -> bool:
+    size = device.get("dataPathSize")
+    return isinstance(size, int) and not isinstance(size, bool) and size > LANE_DATA_CAP_BYTES
 
 
 def sweep_lane(arguments: argparse.Namespace, marker_path: Path) -> str:
-    """Release one orphaned lane: booted with no live process holding its lease.
+    """Release one orphaned lane (booted with no live lease holder) and erase an unleased over-cap lane.
 
     Returns "released", or "busy" (a live owner holds the lease), "idle"
     (nothing booted), "skipped" (not safely releasable) or "failed".
@@ -972,7 +990,7 @@ def sweep_lane(arguments: argparse.Namespace, marker_path: Path) -> str:
     if development_overlap:
         print(f"warning: skipping {marker_path}: it names the remembered Development simulator", file=sys.stderr)
         return "skipped"
-    if current is None or current[1].get("state") != "Booted":
+    if current is None or (current[1].get("state") != "Booted" and not over_cap(current[1])):
         return "idle"
     with lease_hold(marker_path.parent / LEASE_NAME) as held:
         if not held:
@@ -980,11 +998,15 @@ def sweep_lane(arguments: argparse.Namespace, marker_path: Path) -> str:
         try:
             document = inventory()
             current = find_device(document, marker["udid"])
-            if current is None or current[1].get("state") != "Booted":
+            if current is None:
                 return "idle"
             if marker["udid"] == development_udid(arguments):
                 raise DestinationError("the lane's marker now names the remembered Development simulator")
+            if current[1].get("state") != "Booted":
+                erase_over_cap(marker, arguments)
+                return "idle"
             simctl("shutdown", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
+            erase_over_cap(marker, arguments)
         except DestinationError as error:
             print(f"warning: could not release {marker['name']} ({marker_path}): {error}", file=sys.stderr)
             return "failed"

@@ -36,8 +36,8 @@ view tests and hosted reconnect journeys, or `checkpoint` for both) and `mac`. T
 (`tools/verify/host.py`) refuses a dirty tree, pushes HEAD to the host's bare `~/tron-ci/tron.git`,
 runs one job per host at a time (one heavy job per host; a second waits and names the holder) in
 `~/tron-ci/jobs/<lane>`, `npm ci`s only when the Gateway lockfile or pinned Node changed, and streams
-the lane's own output and exit. Exit 69 means no result (unreachable, unset or unprepared host, or
-stopped before the lane started), never a test verdict; closing the session stops the job, waiting or
+the lane's own output and exit. Exit 69 means no result (unreachable, unset or unprepared host, under 20 GiB
+free disk, or stopped before the lane started), never a test verdict; closing the session stops the job, waiting or
 running. Real-Gateway iOS journeys stay `scripts/ios-gateway-e2e-test`; `ios run --only-testing
 TronMobileUITests/RealGatewayPairAndChatUITests/<method>` hands them to its `run-ui`, which builds
 and runs each against its own fixture with an isolated temporary Tron home, here or on a host.
