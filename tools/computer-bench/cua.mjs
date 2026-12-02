@@ -38,7 +38,9 @@ export function cua(options) {
     return found.window_id;
   }
   async function observe(target, extra = {}) {
-    return call("get_window_state", { pid: target.pid, window_id: target.window, include_screenshot: false, tree_format: "elements", max_elements: 160, max_depth: 12, ...extra });
+    const snapshot = await call("get_window_state", { pid: target.pid, window_id: target.window, include_screenshot: false, tree_format: "elements", max_elements: 160, max_depth: 12, ...extra });
+    if (snapshot.background_input?.exact_window?.status === "screen_locked") throw new Error("screen_locked: the Mac locked during the run; the driver returns no tree");
+    return snapshot;
   }
   async function token(target, role, label) {
     const snapshot = await observe(target, target === chrome?.target ? { query: label } : {});
@@ -48,7 +50,7 @@ export function cua(options) {
   }
   async function act(tool, target, args) {
     const before = frontmostApp();
-    const output = await call(tool, { pid: target.pid, window_id: target.window, ...args });
+    const output = await call(tool, { pid: target.pid, window_id: target.window, post_action_wait: "none", ...args });
     const after = frontmostApp();
     return { claim: effect(output), stoleFocus: !args.delivery_mode && before !== after, output };
   }

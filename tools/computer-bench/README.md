@@ -20,7 +20,7 @@ never edit measured results.
 | Adapter | What it drives | How |
 |---|---|---|
 | `agent-browser` | The engine behind Tron's `agent_browser` tool | the Gateway's pinned engine (`packages/gateway/node_modules`, resolved through `pi-agent-browser-native` exactly as the managed builtin does; prepare Gateway dependencies first) with `--json --session cb2476-<pid>`; its own managed Chrome for Testing. `COMPUTER_BENCH_AGENT_BROWSER` selects a candidate engine |
-| `cua` | The embedded Cua driver behind Tron's `computer` tool | `cua-driver call` on the Native Host socket (`$(getconf DARWIN_USER_TEMP_DIR)/tron-cua-*/s`), using only operations `computer` admits (`packages/gateway/src/machine/cua-client.ts`), element tokens from a fresh observation, and Tron's 200-element/16-depth observation cap |
+| `cua` | The embedded Cua driver behind Tron's `computer` tool | `cua-driver call` on the Native Host socket (`$(getconf DARWIN_USER_TEMP_DIR)/tron-cua-*/s`), using only operations `computer` admits (`packages/gateway/src/machine/cua-client.ts`), element tokens from a fresh observation, the `computer` action default `post_action_wait: "none"` and Tron's 200-element/16-depth observation cap; a locked Mac fails a task as `screen_locked` |
 | `browser-use` | browser-use 1.0 / browser-harness, only if a venv already exists | `<venv>/bin/browser-use` with Python on stdin, its own headless Chrome for Testing on a free port; `BH_HOME` in the run directory; telemetry, update checks and domain skills off. Default venv `~/Workspace/browser-use-eval-20261110/.venv` (`COMPUTER_BENCH_BROWSER_USE_VENV`) |
 
 For an isolated Cua candidate, set both `COMPUTER_BENCH_CUA_DRIVER` to its CLI and
