@@ -35,11 +35,13 @@ function childOwner(gate: ConsoleGate) {
       return runComputer(gate, client, { tool: message.tool, arguments: message.arguments as Record<string, unknown> }, controllers.get(id)!.signal);
     };
     const close = () => closing ??= (async () => {
-      clearTimeout(handshake); sockets.delete(socket); leases.delete(socket);
+      clearTimeout(handshake); leases.delete(socket);
       for (const controller of controllers.values()) controller.abort();
       if (client) { try { await client.close(); } finally { await gate.endTurn(turn); } }
     })().catch(() => {});
-    sockets.set(socket, new Promise(resolve => socket.once("close", () => resolve(close()))));
+    const closed = new Promise<void>(resolve => socket.once("close", () => resolve(close())));
+    sockets.set(socket, closed);
+    void closed.then(() => sockets.delete(socket));
     socket.setEncoding("utf8");
     socket.on("error", () => {});
     socket.on("data", (chunk: string) => {
