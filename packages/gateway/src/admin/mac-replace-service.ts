@@ -108,9 +108,10 @@ export class MacReplaceService {
     const journal = await this.journal();
     if (!journal || journal.id !== operationId) throw new GatewayError("not_found", "No such Mac replacement");
     if (!TERMINAL.has(String(journal.state))) throw new GatewayError("conflict", "The Mac replacement has not settled");
-    await this.announce(journal);
-    if (!this.dependencies.notify) return { state: "unavailable" };
-    const state = await this.dependencies.notify({ sourceId: `mac-replace:${operationId}:${String(journal.attempt)}`, message: resultMessage(journal) });
+    const state = this.dependencies.notify
+      ? await this.dependencies.notify({ sourceId: `mac-replace:${operationId}:${String(journal.attempt)}`, message: resultMessage(journal) })
+      : "unavailable";
+    await this.announce(journal).catch(() => {});
     return { state };
   }
 
@@ -121,9 +122,9 @@ export class MacReplaceService {
     const key = `${String(journal.id)}:${String(journal.attempt)}`;
     if (!this.dependencies.versionChanged || !from || !to || from === to || this.announced.has(key)) return;
     if (journal.state !== "succeeded" && journal.state !== "rolled-back") return;
-    this.announced.add(key);
     const migrations = Array.isArray(journal.migrations) ? journal.migrations.filter((name): name is string => typeof name === "string") : [];
     await this.dependencies.versionChanged({ from, to, migrations, rolledBack: journal.state === "rolled-back" });
+    this.announced.add(key);
   }
 
   async resumeWorker(operationId: string, taskId: string): Promise<JsonValue> {
