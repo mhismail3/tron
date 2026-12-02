@@ -169,7 +169,7 @@ struct HomeSheet: View {
                     TronSettingsSections(alignment: .leading, spacing: 18) {
                         content
                     }
-                    .padding(18)
+                    .tronSheetContentInsets()
                 }
                 .tronScrollEdgeChrome()
             }
@@ -233,8 +233,7 @@ struct HomeSheet: View {
                 TronDocumentSheet(title: "Technical details") {
                     ScrollView {
                         TronTechnicalMetadataSection(title: "Memory", items: metadata, accent: accent)
-                            .padding(18)
-                            .accessibilityIdentifier("home-memory-technical-details")
+                            .tronSheetContentInsets()
                     }
                     .tronScrollEdgeChrome()
                 }
@@ -338,7 +337,7 @@ struct HomeTextReader: View {
                 TronMarkdownView(text: reading.text, streaming: false)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(18)
+                    .tronSheetContentInsets()
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("home-reading-text")
             }

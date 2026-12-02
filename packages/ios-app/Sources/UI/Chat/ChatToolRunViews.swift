@@ -554,9 +554,7 @@ struct ToolRunDetailSheet: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, 4)
-                .padding(.bottom, 16)
+                .tronSheetContentInsets(top: 4)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .defaultScrollAnchor(.top, for: .initialOffset)

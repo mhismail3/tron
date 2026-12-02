@@ -17,7 +17,6 @@ private struct TronContentFitSheetModifier: ViewModifier {
     @State private var measured: CGFloat?
     @State private var settled: CGFloat?
     @State private var loading = false
-    @State private var opensLarge = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.tronPadSheetScene) private var padScene
     @Environment(\.dismiss) private var dismiss
@@ -26,7 +25,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
     @State private var appeared = false
 
     private var settledContent: CGFloat? {
-        guard !opensLarge, padScene?.mode == nil, !dynamicTypeSize.isAccessibilitySize else { return nil }
+        guard padScene?.mode == nil, !dynamicTypeSize.isAccessibilitySize else { return nil }
         return loading ? settled : measured
     }
 
@@ -69,10 +68,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
             .onPreferenceChange(TronSheetLoadingPreferenceKey.self) { request in
                 let next = request != nil
                 guard next != loading else { return }
-                update {
-                    loading = next
-                    if next, settled == nil { opensLarge = true }
-                }
+                update { loading = next }
             }
             .background { TronSheetTargetReporter(target: fitHeight.map { .fit($0) } ?? .large, dismiss: dismiss,
                                                    style: colorScheme == .dark ? .dark : .light) }
@@ -266,7 +262,15 @@ enum TronSurfaceShape {
     }
 }
 
+enum TronSheetLayout {
+    static let inset: CGFloat = 18
+}
+
 extension View {
+    func tronSheetContentInsets(top: CGFloat = TronSheetLayout.inset) -> some View {
+        padding(.horizontal, TronSheetLayout.inset).padding(.top, top).padding(.bottom, TronSheetLayout.inset)
+    }
+
     func tronContentFitSheet() -> some View {
         modifier(TronContentFitSheetModifier())
     }

@@ -219,7 +219,7 @@ struct SessionContextSheet: View {
                         TronSheetLoadingState(label: "Loading session…", accent: .tronPrimary)
                     }
                 }
-                .padding(18)
+                .tronSheetContentInsets()
                 .environment(\.tronSettingsSecondaryTextSizeAdjustment, SessionSummaryTypography.metadataSizeAdjustment)
             }
             .tronScrollEdgeChrome()

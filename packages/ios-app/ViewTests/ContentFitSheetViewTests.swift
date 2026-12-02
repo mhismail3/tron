@@ -47,21 +47,46 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await openManageHome(app)
             try await assertFitted(app, "manage-home")
         }
+        for (row, child) in [("Subagent History", nil), ("Instructions", nil), ("Session History", "history-row-fixture-prompt")] as [(String, String?)] {
+            try await mounted(["-tron-session-configuration-fixture", "-manage-session-review"]) { app in
+                try await app.activate("Manage running session")
+                try await app.activate(row)
+                if let child { try await app.activate(child) }
+                try await app.until("\(row) presents") { app.element("sheet-loading") == nil && app.button("Done") != nil }
+                try await assertFitted(app, child == nil ? row.lowercased().replacingOccurrences(of: " ", with: "-") : "history-entry")
+            }
+        }
     }
 
-    func testBottomCardIsConcentricWithTheSheet() async throws {
-        for surface in ["worker-tools-short", "worker-report", "worker-ask-user"] {
+    func testLastCardSitsOneInsetInsideTheSheetWithConcentricCorners() async throws {
+        for surface in ["worker-tools-short", "worker-report", "worker-ask-user", "worker-zoom", "context-details"] {
             try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", surface]) { app in
-                try await assertConcentricBottom(app, surface)
+                try await assertEvenInset(app, surface)
             }
         }
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
             try await openManageHome(app)
-            try await assertConcentricBottom(app, "manage-home")
+            try await assertEvenInset(app, "manage-home")
+        }
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
+            try await openManageHome(app)
+            try await app.activate("home-manage-memory-browser")
+            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
+            try await app.activate("home-memory-row-39")
+            try await app.activate("home-memory-info")
+            try await app.until("the technical details") { app.navigationTitle("Technical details") != nil }
+            try await assertEvenInset(app, "memory-technical-details")
         }
         try await mounted(["-tron-ask-user-fixture", "-tron-ask-user-queued-message"]) { app in
             try await app.until("the queued message editor") { app.element("Queued message") != nil }
-            try await assertConcentricBottom(app, "queued-message", ready: "Save queued message")
+            try await assertEvenInset(app, "queued-message", ready: "Save queued message")
+        }
+        try await mounted(["-tron-session-configuration-fixture", "-manage-session-review"]) { app in
+            try await app.activate("Manage running session")
+            try await app.activate("Session History")
+            try await app.activate("history-row-fixture-prompt")
+            try await app.until("the history entry content") { app.element("sheet-loading") == nil && app.element("Nested history prompt") != nil }
+            try await assertEvenInset(app, "history-entry")
         }
     }
 
@@ -902,29 +927,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testTechnicalDetailsTableKeepsRoomAboveTheSheetsRoundedBottom() async throws {
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
-            try await openManageHome(app)
-            try await app.activate("home-manage-memory-browser")
-            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
-            try await app.activate("home-memory-row-39")
-            try await app.activate("home-memory-info")
-            try await app.until("the technical details") { app.element("home-memory-technical-details") != nil }
-            try await settle(app, "memory-technical-details")
-            capture(app, "technical-details-bottom")
-            let sheet = sheetFrame(app)
-            XCTAssertGreaterThan(sheet.minY, 120, "the table fits its sheet")
-            let surface = try XCTUnwrap(MountedFixture.elements(in: app.top).filter {
-                MountedFixture.identifier($0) == "home-memory-technical-details" && ($0.accessibilityLabel ?? "").isEmpty
-            }.map(\.accessibilityFrame).max { $0.width * $0.height < $1.width * $1.height }, "the table's glass surface")
-            let rows = MountedFixture.elements(in: app.top).map(\.accessibilityFrame)
-                .filter { $0.height > 1 && $0.height < surface.height - 1 && surface.insetBy(dx: -0.5, dy: -0.5).contains($0) }
-            let first = try XCTUnwrap(rows.min { $0.minY < $1.minY }), last = try XCTUnwrap(rows.max { $0.maxY < $1.maxY })
-            XCTAssertGreaterThanOrEqual(surface.maxY - last.maxY, first.minY - surface.minY + 6,
-                "The last row keeps extra room above the concentric bottom corners: surface \(surface) first \(first) last \(last)")
-        }
-    }
-
     func testTextEntryEndsOnTheKeyboardsDoneKeyWithNoBarAboveIt() async throws {
         XCTAssertTrue(TronTextEntry.isTypedReturn(from: "one two", to: "one\n two"), "A typed return in a multi-line field ends entry")
         XCTAssertFalse(TronTextEntry.isTypedReturn(from: "one", to: "one\ntwo"), "Pasted lines are text, not a return")
@@ -1101,7 +1103,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             let parent = try XCTUnwrap(sheetChain(app).first)
             XCTAssertGreaterThan(sheetFrame(app).minY, 120, "the report sheet fits its content")
             @MainActor func bottomCard() -> CGRect? {
-                MountedFixture.elements(in: parent.view).filter { MountedFixture.identifier($0) == "tron-sheet-surface" }
+                MountedFixture.elements(in: parent.view).filter { (MountedFixture.identifier($0) ?? "").hasPrefix("tron-sheet-surface") }
                     .map(\.accessibilityFrame).max { $0.maxY < $1.maxY }
             }
             @MainActor func laidOut(_ card: CGRect) -> CGFloat {
@@ -1322,20 +1324,33 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             "\(name): a fitted sheet must not scroll (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), bounds \(scroll.bounds.height))")
     }
 
-    private func assertConcentricBottom(_ app: MountedFixture, _ name: String, ready: String = "Done") async throws {
+    private func assertEvenInset(_ app: MountedFixture, _ name: String, ready: String = "Done") async throws {
         try await app.until("\(name) presents") { app.button(ready) != nil || app.element("home-sheet-done-manage") != nil }
         try await settle(app, name)
-        capture(app, "\(name)-corners")
+        capture(app, "\(name)-bottom")
         let surfaces = MountedFixture.elements(in: app.top).filter {
             let id = MountedFixture.identifier($0) ?? ""
-            return id == "tron-sheet-surface" || id.hasPrefix("tool-run-summary-")
+            return id.hasPrefix("tron-sheet-surface") || id.hasPrefix("tool-run-summary-")
         }
-            .map(\.accessibilityFrame)
-        let card = try XCTUnwrap(surfaces.max { $0.maxY < $1.maxY }, "\(name) has a card")
+        let marker = try XCTUnwrap(surfaces.max { $0.accessibilityFrame.maxY < $1.accessibilityFrame.maxY }, "\(name) has a card")
+        let card = marker.accessibilityFrame
         let sheet = sheetFrame(app)
+        let inset = TronSheetLayout.inset * sheet.width / app.window.bounds.width
         XCTAssertGreaterThan(sheet.minY, 120, "\(name) fits its content")
-        XCTAssertEqual(sheet.maxY - card.maxY, card.minX - sheet.minX, accuracy: 1,
-                       "\(name): the bottom card's concentric corners share the sheet's corner centres only when its bottom gap equals its side gap; card \(card) sheet \(sheet)")
+        XCTAssertEqual(card.minX - sheet.minX, inset, accuracy: 1, "\(name): the last card sits one inset in from the sheet's side; card \(card) sheet \(sheet)")
+        XCTAssertEqual(sheet.maxY - card.maxY, inset, accuracy: 1,
+                       "\(name): the last card sits one inset above the sheet's bottom edge, with no band below it; card \(card) sheet \(sheet)")
+        if MountedFixture.identifier(marker)?.hasPrefix("tron-sheet-surface") == true {
+            XCTAssertEqual(MountedFixture.identifier(marker), "tron-sheet-surface.concentric",
+                           "\(name): the last card's bottom corners are concentric with the sheet's, its radius the sheet's minus the inset")
+        }
+        let content = MountedFixture.elements(in: app.top).filter {
+            !($0.accessibilityLabel ?? "").isEmpty && $0.accessibilityFrame.height < card.height - 1
+                && card.insetBy(dx: -0.5, dy: -0.5).contains($0.accessibilityFrame)
+        }.map(\.accessibilityFrame)
+        let lowest = content.max { $0.maxY < $1.maxY } ?? card
+        XCTAssertLessThanOrEqual(lowest.maxY, app.window.bounds.maxY - app.window.safeAreaInsets.bottom / 2,
+                                 "\(name): the last card's content clears the home indicator; content \(lowest) window \(app.window.bounds)")
     }
 
     private func capture(_ app: MountedFixture, _ name: String) {
@@ -1417,7 +1432,7 @@ final class KeyboardStack {
         let cards = chain.compactMap { $0.view.superview }
         func frame(_ view: UIView) -> CGRect { let layer = view.layer.presentation() ?? view.layer; return layer.convert(layer.bounds, to: nil) }
         let surfaces = chain.last.map { front in
-            MountedFixture.elements(in: front.view).filter { MountedFixture.identifier($0) == "tron-sheet-surface" }.map(\.accessibilityFrame)
+            MountedFixture.elements(in: front.view).filter { (MountedFixture.identifier($0) ?? "").hasPrefix("tron-sheet-surface") }.map(\.accessibilityFrame)
         } ?? []
         return Layout(cards: cards.map(frame), contents: chain.map { $0.view.frame }, insets: chain.map(\.additionalSafeAreaInsets),
                       covers: cards.map { card in card.superview?.subviews.first { $0 !== card }?.backgroundColor?.cgColor.alpha ?? 0 },

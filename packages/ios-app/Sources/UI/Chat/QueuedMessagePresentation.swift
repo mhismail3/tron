@@ -540,7 +540,7 @@ struct QueuedMessageEditorSheet: View {
                         }
                     }
                 }
-                .padding(18)
+                .tronSheetContentInsets()
             }
             .scrollDismissesKeyboard(.interactively)
             .tronScrollEdgeChrome()

@@ -228,7 +228,7 @@ struct SessionTreeSheet: View {
                                 TronSheetLoadingState(label: "Loading history…", accent: .tronPrimary)
                             }
                         }
-                        .tronFeedInsets()
+                        .tronSheetContentInsets(top: 4)
                     }
                     .tronScrollEdgeChrome()
                     .accessibilityIdentifier("session-history-viewport")
@@ -457,7 +457,7 @@ struct HistoryEntryDetailsSheet: View {
                     actionGroup
                     content
                 }
-                .padding(18)
+                .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .defaultScrollAnchor(.top)
@@ -629,7 +629,7 @@ struct HistoryNavigationSheet: View {
                     Button(working ? "Working…" : SessionHistoryPolicy.navigationTitle(for: node)) { navigate() }
                         .buttonStyle(TronActionButtonStyle(role: .primary))
                         .disabled(working || !current || !SessionHistoryPolicy.canNavigate(node: node, leafID: leafID))
-                }.padding(18)
+                }.tronSheetContentInsets()
             }.tronScrollEdgeChrome().tronNavigationTitle(SessionHistoryPolicy.navigationTitle(for: node), accent: .tronPrimary)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Image(systemName: "checkmark").tronToolbarAction(accent: .tronPrimary) }.accessibilityLabel("Done") } }
         }.tronTopBlur(.sheet)
@@ -673,7 +673,7 @@ struct HistoryForkSheet: View {
                         }
                     }
                     Button(working ? "Creating…" : "Create Fork") { fork() }.buttonStyle(TronActionButtonStyle(role: .primary)).disabled(working || !current)
-                }.padding(18)
+                }.tronSheetContentInsets()
             }.tronScrollEdgeChrome().tronNavigationTitle("Fork Session", accent: .tronPrimary)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Image(systemName: "checkmark").tronToolbarAction(accent: .tronPrimary) }.disabled(working).accessibilityLabel("Done") } }
         }.tronTopBlur(.sheet).interactiveDismissDisabled(working)

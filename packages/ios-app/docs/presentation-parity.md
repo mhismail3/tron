@@ -136,8 +136,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   the status bar and its deck when it overflows or at accessibility text sizes. Every height change
   after the open (content, push/pop, loading to loaded, Dynamic Type) runs on the stage's one spring;
   Reduce Motion applies it instantly. While a `TronSheetLoadingState` is shown the sheet holds its last
-  settled height; a sheet that is loading before it has ever settled opens full height and stays
-  there. A sheet's height never reaches the sheet that presented it. A pushed sheet is measured
+  settled height; a sheet that is loading before it has ever settled opens full height, then springs
+  to its fitted height once loaded. A sheet's height never reaches the sheet that presented it. A pushed sheet is measured
   before it rises, so it opens at its final height.
   A child sheet opens over its parent at its own fitted height whatever the parent's size; the
   sheets behind step back as a deck with Glass Lab's `SheetDeck` geometry: the card just behind sits on
@@ -179,11 +179,15 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   between its pages never resizes it. While a sheet fits,
   every `tronGlassSurface`/`tronScrollSurface` uses `ConcentricRectangle` bottom corners
   (fixed card radius as the minimum), so only the card nearest the sheet's bottom edge grows to
-  share the sheet corners' centres; no surface marks itself as last.
-  Feeds and their loading, empty and error states share one inset owner, `tronFeedInsets`, so a
+  share the sheet corners' centres; no surface marks itself as last. Every fitted sheet's content takes
+  one inset, `TronSheetLayout.inset` (18 pt), on its sides and bottom through `tronSheetContentInsets`,
+  so the last card ends one inset above the sheet's edge with bottom corners of the sheet radius minus
+  that inset; the floating card's own 8 pt margin plus the inset clears the home indicator, so no
+  component adds padding below or inside its last row for it.
+  Feeds and their loading, empty and error states take the same `tronSheetContentInsets`, so a
   failure card keeps the same bottom inset as the rows it replaces.
-  Scrolls that fill their viewport (`TronFeedEmptyState`) or are nested opt out through
-  `tronSheetMeasuresContent`. `ContentFitSheetViewTests` samples the presented frame per display
+  An empty feed (`TronFeedEmptyState`) is measured like any feed, so it fits its caption and
+  placeholder. Nested scrolls opt out through `tronSheetMeasuresContent`. `ContentFitSheetViewTests` samples the presented frame per display
   frame and fails on any overshoot or post-open move.
 - **iPad sheets.** On iPad managed sheets stay native system sheets sized by `TronSheetDetentDriver`:
   one detent at the measured content height (plus the keyboard's height above the bottom safe area),

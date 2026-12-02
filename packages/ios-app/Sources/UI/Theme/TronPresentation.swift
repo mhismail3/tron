@@ -203,7 +203,7 @@ private struct TronGlassSurfaceModifier: ViewModifier {
         let resolvedAccent = respectsSettingsTheme ? settingsTheme?.surfaceAccent ?? accent : accent
         content
             #if HOSTED_TEST
-            .background { Color.clear.accessibilityElement().accessibilityIdentifier("tron-sheet-surface") }
+            .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
             .contentShape(shape)
             .glassEffect(
@@ -225,7 +225,7 @@ private struct TronScrollSurfaceModifier: ViewModifier {
         let resolvedAccent = settingsTheme?.surfaceAccent ?? accent
         content
             #if HOSTED_TEST
-            .background { Color.clear.accessibilityElement().accessibilityIdentifier("tron-sheet-surface") }
+            .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
             .contentShape(shape)
             .background {
@@ -509,7 +509,7 @@ private struct TronTextEditorSurfaceModifier: ViewModifier {
             .scrollContentBackground(.hidden)
             .padding(TronSpacing.md)
             #if HOSTED_TEST
-            .background { Color.clear.accessibilityElement().accessibilityIdentifier("tron-sheet-surface") }
+            .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
             .background(Color.tronSurfaceElevated.opacity(0.55), in: shape)
             .overlay { shape.stroke(Color.tronBorder.opacity(0.55), lineWidth: 0.5) }

@@ -454,11 +454,6 @@ struct TronFeedPositionChip: View {
     }
 }
 
-extension View {
-    func tronFeedInsets() -> some View {
-        padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
-    }
-}
 
 struct TronFeedEmptyState<Header: View, Placeholder: View>: View {
     let identifier: String
@@ -466,20 +461,16 @@ struct TronFeedEmptyState<Header: View, Placeholder: View>: View {
     @ViewBuilder let placeholder: () -> Placeholder
 
     var body: some View {
-        GeometryReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-                    header()
-                    VStack(spacing: TronListMetrics.feedGap) { placeholder() }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .tronFeedInsets()
-                .frame(minHeight: proxy.size.height)
+        ScrollView {
+            VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
+                header()
+                VStack(spacing: TronListMetrics.feedGap) { placeholder() }
+                    .frame(maxWidth: .infinity)
             }
-            .tronScrollEdgeChrome()
-            .environment(\.tronSheetMeasuresContent, false)
-            .accessibilityIdentifier(identifier)
+            .tronSheetContentInsets(top: 4)
         }
+        .tronScrollEdgeChrome()
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -526,7 +517,7 @@ struct TronFeed<Item: Identifiable, Header: View, Row: View>: View where Item.ID
                     TronFeedStateRow(tail: tail, retry: retry)
                         .onAppear { if tail == .idle { loadMore() } }
                 }
-                .tronFeedInsets()
+                .tronSheetContentInsets(top: 4)
             }
             .safeAreaPadding(.bottom, fits ? 0 : chipRoom)
             .accessibilityIdentifier(identifier)
