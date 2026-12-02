@@ -106,7 +106,7 @@
     "state/mac/.onboarded": {"owner": "mac-app/server", "class": "keep"},
     "state/mac/mac-app-version.json": {"owner": "mac-app/server", "class": "rebuild"},
     "state/mac/.mac-wrapper.*.lock": {"owner": "mac-app/server"},
-    "internal/run/ios-host-slots": {"owner": "repo/ios", "subtree": true, "prune": {"when": "one file per admitted holder, removed when it ends or at the next admission"}},
+    "internal/run/ios-host-slots": {"owner": "repo/ios", "subtree": true, "prune": {"when": "one file per admitted holder, emptied when its job ends and removed at the next admission"}},
     "internal/run/ios-simulator-udid": {"owner": "repo/ios", "class": "rebuild"},
     "internal/run/ios-simulator.lease.lock": {"owner": "repo/ios"},
     "internal/run/ios-device-*.lease.lock": {"owner": "repo/ios"},

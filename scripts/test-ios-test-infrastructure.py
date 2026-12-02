@@ -20,6 +20,7 @@ import threading
 import time
 from typing import Any, Callable
 import unittest
+import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
 SIMULATOR = ROOT / "scripts/ios-test-simulator.py"
@@ -178,21 +179,27 @@ def containment_violation(environment: dict[str, str]) -> str | None:
     return None
 
 
+def replace_text(path: Path, text: str, mode: int = 0o644) -> None:
+    """Write by rename, so a reader running meanwhile sees the old or the new file, never an empty one."""
+    staged = path.with_name(f".{path.name}.{uuid.uuid4().hex}")
+    staged.write_text(text)
+    staged.chmod(mode)
+    os.replace(staged, path)
+
+
 def write_readers(root: Path) -> None:
     """The injectable host readers, one set per fixture root, so no case reads this Mac's own memory."""
     (root / "readers").mkdir(exist_ok=True)
     (root / "reader-values").mkdir(exist_ok=True)
     for name, source in READER_SOURCES.items():
-        path = root / "readers" / name
-        path.write_text("#!/usr/bin/env python3\n" + source)
-        path.chmod(0o755)
+        replace_text(root / "readers" / name, "#!/usr/bin/env python3\n" + source, 0o755)
 
 
 def set_host_memory(environment: dict[str, str], *, pressure: str = "1", swap: str = "0M") -> None:
     """The kernel pressure level (1 normal, 2 warn, 4 critical) and swap in use the next host reading reports."""
     values = Path(environment["FAKE_READER_VALUES"])
-    (values / "pressure").write_text(pressure)
-    (values / "swap-used").write_text(swap)
+    replace_text(values / "pressure", pressure)
+    replace_text(values / "swap-used", swap)
 
 
 class ContainedSubprocess:
@@ -477,7 +484,7 @@ class SyntheticReaders(ContainedFixture):
 
     def reader_value(self, name: str, value: str) -> None:
         """One report value for the next invocation through these readers."""
-        (self.reader_values / name).write_text(value)
+        replace_text(self.reader_values / name, value)
 
 
 class SimulatorHarness(SyntheticReaders):
@@ -2118,6 +2125,26 @@ with open(state / 'events', 'a', encoding='utf-8') as events:
         self.assertEqual(self.started(), ["job0"])
         set_host_memory(self.environment, swap="100M")
         self.wait_until(lambda: "job1" in self.started(), "the second job to start once swap stops growing")
+
+    def admitted_at_once(self, name: str) -> bool:
+        result = self.run_script([
+            sys.executable, str(LOCK), '--lock', str(self.root / f'{name}/lease.lock'), '--host-slot',
+            '--host-slot-wait-seconds', '0', '--', sys.executable, '-c', 'pass',
+        ], self.root, stderr=subprocess.PIPE, text=True, timeout=10)
+        self.assertIn(result.returncode, (0, 73), result.stderr)
+        return result.returncode == 0
+
+    def test_swap_growth_with_no_live_holder_admits(self) -> None:
+        """Failure mode 1: swap that grew after the last admitted job ended holds no one."""
+        set_host_memory(self.environment, swap="100M")
+        self.assertTrue(self.admitted_at_once("first"))
+        set_host_memory(self.environment, swap="900M")
+        self.assertTrue(self.admitted_at_once("second"))
+
+    def test_an_unreadable_reading_admits(self) -> None:
+        """Failure mode 1: a reader that reports nothing usable must not hold every job forever."""
+        set_host_memory(self.environment, pressure="unknown", swap="unknown")
+        self.assertTrue(self.admitted_at_once("unreadable"))
 
     def test_bounded_wait_defers_without_starting_and_releases_lane(self) -> None:
         set_host_memory(self.environment, pressure="4")

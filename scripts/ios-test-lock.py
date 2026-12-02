@@ -151,7 +151,7 @@ def held_slot_files() -> list[tuple[Path, str]]:
     """
     holders: list[tuple[Path, str]] = []
     directory = host_slot_directory()
-    for path in sorted([*directory.glob("holder-*.lock"), *directory.glob("slot-*.lock")]):
+    for path in sorted(directory.glob("holder-*.lock")):
         try:
             handle = path.open("r", encoding="utf-8")
         except OSError:
@@ -189,7 +189,7 @@ def admit(directory: Path) -> tuple[IO[str] | None, str]:
     with (directory / "admission.lock").open("a+", encoding="utf-8") as admission:
         fcntl.flock(admission.fileno(), fcntl.LOCK_EX)
         held = {path for path, _ in held_slot_files()}
-        for path in [*directory.glob("holder-*.lock"), *directory.glob("slot-*.lock")]:
+        for path in directory.glob("holder-*.lock"):
             if path not in held:
                 path.unlink(missing_ok=True)
         pressure, swap = read_host_memory()
