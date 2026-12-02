@@ -93,6 +93,10 @@ uses those same identity codecs as the scheduler, executor and cold catalog.
   runtime-registry integration case also proves that no marker, lease or work survives.
   This effect-free ordering describes automation runs; Home task briefs keep their
   earlier binding marker before refusal, as documented by the Run owner.
+- **Host admission.** There is no automation count. Each scan starts every due run while
+  `hostAdmission()` (`foundation/host-memory.ts`) admits; under warn or critical kernel memory
+  pressure due runs stay `waiting` with reason `memory-pressure` and the next scan (at most 60 s)
+  takes a fresh reading. `MAXIMUM_DISPATCHES_PER_SCAN` (64) bounds one scan's work.
 - **Settlement.** Occurrences and runs are durable before dispatch. Pre-admission
   transient failures retry with bounded backoff (five attempts); a `busy` refusal waits exactly
   its `retryAfterMs` (else about 5 s) without spending an attempt; accepted agent failures do not.

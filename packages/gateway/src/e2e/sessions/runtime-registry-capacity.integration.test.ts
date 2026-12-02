@@ -15,11 +15,11 @@ import {
   type RuntimeLifecycleRecord,
 } from "../../kernel/session/runtime-registry.js";
 import { RuntimeSlot } from "../../kernel/run/runtime-slot.js";
-import { AutomationScheduler } from "../../automations/automation-scheduler.js";
+import { AutomationScheduler, type AutomationExecutionResult, type AutomationExecutor } from "../../automations/automation-scheduler.js";
 import { AutomationStore } from "../../automations/automation-store.js";
 import { GatewayAutomationExecutor } from "../../automations/automation-executor.js";
 import { waitFor } from "../../../test-support/wait-for.js";
-import { catalogOwner, createColdRegistryFixture, settleCatalog } from "../../../test-support/runtime-registry-fixture.js";
+import { catalogOwner, createColdRegistryFixture, settleCatalog, temporaryRoot } from "../../../test-support/runtime-registry-fixture.js";
 function subscribeAudience(registry: RuntimeRegistry, sessionId: string): void {
   registry.subscribe("test-audience", sessionId);
 }
@@ -614,7 +614,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     });
     vi.spyOn(Math, "random").mockReturnValue(1);
     const work = fixture.registry.administrativeWorkRegistry;
-    const scheduler = new AutomationScheduler(store, new GatewayAutomationExecutor(fixture.registry, work, undefined, undefined), { hostEpoch: work.runtimeEpoch });
+    const scheduler = new AutomationScheduler(store, new GatewayAutomationExecutor(fixture.registry, work, undefined, undefined), { hostEpoch: work.runtimeEpoch, hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" as const }) });
     try {
       scheduler.start();
       const before = Date.now();
@@ -626,6 +626,42 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       expect(wait - after, "no later than the refusal's retryAfterMs").toBeLessThanOrEqual(HEAP_REFUSAL_RETRY_AFTER_MS);
       expect(wait - before, "no sooner than the refusal's retryAfterMs").toBeGreaterThanOrEqual(HEAP_REFUSAL_RETRY_AFTER_MS);
     } finally {
+      await scheduler.dispose();
+    }
+  });
+  it("admits due automations on host memory pressure alone: five start together, and critical pressure holds them until a normal reading", async () => {
+    const root = await temporaryRoot("tron-automation-host-admission-");
+    const store = new AutomationStore(join(root, "tron"));
+    await store.initialize();
+    let pressure: "normal" | "critical" = "critical";
+    const started: string[] = [];
+    let finish!: () => void;
+    const held = new Promise<AutomationExecutionResult>(resolve => { finish = () => resolve({ state: "succeeded" }); });
+    const executor: AutomationExecutor = { start: async (_record, run) => { started.push(run.runId); return { completion: held, cancel: async () => {} }; } };
+    const scheduler = new AutomationScheduler(store, executor, { hostEpoch: "host-admission", hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure }) });
+    try {
+      scheduler.start();
+      const runs = [];
+      for (const index of [1, 2, 3, 4, 5]) {
+        const created = await store.create({
+          name: `Due ${index}`, target: { kind: "existingSession", sessionId: `host-admission-${index}` },
+          trigger: { kind: "once", at: new Date(Date.now() + 3_600_000).toISOString() }, action: { kind: "sessionPrompt", text: `due ${index}` }, provenance: { kind: "local" },
+        });
+        runs.push((await scheduler.runNow(created.id, created.revision)).runId);
+      }
+      await scheduler.scan();
+      const elapsed = store.snapshot()[0]!;
+      await store.mutateState(elapsed.id, current => ({ ...current, currentRun: { ...current.currentRun!, state: "waiting", reason: "target-busy", retryAt: new Date(Date.now() - 1_000).toISOString() } }));
+      await scheduler.scan();
+      expect(started).toEqual([]);
+      expect(store.snapshot().map(record => record.currentRun?.retryAt)).toEqual(runs.map(() => undefined));
+      expect(store.snapshot().map(record => [record.currentRun?.state, record.currentRun?.reason])).toEqual(runs.map(() => ["waiting", "memory-pressure"]));
+      pressure = "normal";
+      scheduler.wake();
+      await waitFor(() => started.length === 5, "all five due automations to start on a normal reading");
+      expect(started.sort()).toEqual([...runs].sort());
+    } finally {
+      finish();
       await scheduler.dispose();
     }
   });

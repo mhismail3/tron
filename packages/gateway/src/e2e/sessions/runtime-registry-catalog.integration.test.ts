@@ -807,7 +807,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       executionSessionId: randomUUID(), state: "running", createdAt: scheduledFor, preAdmissionAttemptCount: 0, operationId: automationOperationId(runId),
     } }));
     const work = registry.administrativeWorkRegistry;
-    service = new AutomationService(store, new AutomationScheduler(store, new GatewayAutomationExecutor(registry, work, undefined, undefined), { hostEpoch: work.runtimeEpoch }), registry);
+    service = new AutomationService(store, new AutomationScheduler(store, new GatewayAutomationExecutor(registry, work, undefined, undefined), { hostEpoch: work.runtimeEpoch, hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" as const }) }), registry);
     try {
       await expect(service.initialize()).rejects.toMatchObject({ code: "busy", diagnosticReason: "catalog_not_ready" });
       expect(store.get(created.id).currentRun?.state).toBe("running");

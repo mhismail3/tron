@@ -90,6 +90,7 @@ import { ConnectionOwner } from "./integrations/connection-owner.js";
 import { delegatedArtifactRoot, delegatedProviderEnvironment, ensureDelegatedArtifactRoot } from "./kernel/delegation/delegated-provider.js";
 import { runtimeIdentity } from "./transport/runtime-identity.js";
 import { assertHomeLayout, tronHomePath } from "./foundation/tron-home-layout.js";
+import { sampleHostMemory } from "./foundation/host-memory.js";
 
 const moduleGraphLoadedAt = performance.now();
 process.env.PI_TELEMETRY = "0";
@@ -532,6 +533,7 @@ const automationExecutor = new GatewayAutomationExecutor(
 );
 const automationScheduler = new AutomationScheduler(automationStore, automationExecutor, {
   hostEpoch: workRegistry.runtimeEpoch,
+  hostMemory: sampleHostMemory,
   onHomePending: () => home().notifyTrigger(),
   onDiagnostic: (message, automationId, runId) => logAutomationDiagnostic(logger, message, automationId, runId),
   onBlocked: async (record, run) => {
