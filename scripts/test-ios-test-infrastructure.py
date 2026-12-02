@@ -2748,7 +2748,7 @@ class SweepFixture(OwnedLaneFixture):
         self.assertEqual(self.shutdown_targets(), [UDID_A])
 
     def test_reap_erases_an_over_cap_shut_down_lane_unless_it_is_leased(self) -> None:
-        """#2784: lanes left shut down at 46 GB and 28 GB are reclaimed by the sweep."""
+        """#2784: a shut-down lane over the 8 GB cap (9 GB here) is reclaimed by the sweep."""
         held = self.owned_lane("lane-a", UDID_A)
         self.owned_lane("lane-b", UDID_B)
         for udid in (UDID_A, UDID_B):
