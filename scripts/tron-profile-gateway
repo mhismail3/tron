@@ -53,6 +53,8 @@ REPORT = ROOT / "scripts/tron_profile_report.py"
 PROCESS_OWNER = ROOT / "scripts/ios-test-process.py"
 sys.path.insert(0, str(ROOT / "scripts"))
 import tron_profile_report as report_module  # noqa: E402
+sys.path.insert(0, str(ROOT / "scripts/process"))
+from process_group import signal_group  # noqa: E402
 
 EXIT_OK = 0
 EXIT_USAGE = 2
@@ -593,8 +595,7 @@ class FixtureGateway:
                     process.kill()
                     process.wait(timeout=10)
         finally:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(process.pid, signal.SIGKILL)
+            signal_group(process.pid, signal.SIGKILL)
             with contextlib.suppress(subprocess.TimeoutExpired):
                 process.wait(timeout=10)
 
@@ -658,8 +659,7 @@ def run_driver(fixture: FixtureGateway, scenario: Scenario, output: Path, warmup
             raise ProfileFailure(f"scenario driver exceeded its {overall:.0f} s deadline", EXIT_TIMEOUT, driver_log) from error
         finally:
             if driver.poll() is None:
-                with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(driver.pid, signal.SIGKILL)
+                signal_group(driver.pid, signal.SIGKILL)
                 driver.wait(timeout=10)
     if status != 0:
         raise ProfileFailure(f"scenario driver failed (exit {status})", EXIT_MEASUREMENT, driver_log)
@@ -1020,8 +1020,7 @@ def run_multi_driver(fixture: FixtureGateway, run_dir: Path, phase: str, label: 
             raise ProfileFailure(f"{label}: driver exceeded its {deadline} s deadline", EXIT_TIMEOUT, driver_log) from error
         finally:
             if driver.poll() is None:
-                with contextlib.suppress(ProcessLookupError, PermissionError):
-                    os.killpg(driver.pid, signal.SIGKILL)
+                signal_group(driver.pid, signal.SIGKILL)
                 driver.wait(timeout=10)
     if status != 0:
         raise ProfileFailure(f"{label}: multi-session driver failed (exit {status})", EXIT_MEASUREMENT, driver_log)

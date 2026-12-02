@@ -13,6 +13,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "process"))
+from process_group import signal_group  # noqa: E402
+
 
 def git(root, *args):
     return subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True, text=True).stdout.strip()
@@ -70,10 +73,7 @@ def main():
             child = subprocess.Popen([str(worktree / command[0]), *command[1:]], cwd=worktree, env=env,
                                      start_new_session=True)
             def stop(signum, _frame):
-                try:
-                    os.killpg(child.pid, signum)
-                except (ProcessLookupError, PermissionError):
-                    pass
+                signal_group(child.pid, signum)
             previous = {sig: signal.signal(sig, stop) for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP)}
             try:
                 status = child.wait()

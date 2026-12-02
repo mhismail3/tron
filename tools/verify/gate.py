@@ -15,6 +15,9 @@ import sys
 import tempfile
 import time
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/process"))
+from process_group import signal_group  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[2]
 DEADLINE = 58.0
 TOKEN = 'TRON_GATE_CHECKED_SHA'
@@ -116,10 +119,7 @@ class Gate:
     def stop(self) -> None:
         for process in self.running:
             if process.poll() is None:
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                signal_group(process.pid, signal.SIGKILL)
             process.wait()
         self.running.clear()
         for stream in self.streams:

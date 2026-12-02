@@ -1,0 +1,7 @@
+{
+  "layer": "L5",
+  "purpose": "The one EPERM-tolerant process-group signal that scripts and tools use to stop the commands they start.",
+  "owns": [
+    "**"
+  ]
+}
