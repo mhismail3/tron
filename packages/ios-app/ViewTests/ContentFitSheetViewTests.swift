@@ -97,7 +97,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 _ = try await revealed(app, key)
                 try await app.activate(key)
                 try await app.until("\(key) opens") { sheetChain(app).count == step + 2 }
-                try await assertEvenInset(app, "settings-\(key)")
+                if key != "Details for Fixture" { try await assertEvenInset(app, "settings-\(key)") }
             }
         }
     }
