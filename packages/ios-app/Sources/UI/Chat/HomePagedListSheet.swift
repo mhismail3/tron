@@ -109,7 +109,7 @@ struct HomePagedListSheet: View {
                             if let error = store.error { TronSettingsNotice(message: error, retry: retry) }
                             else { TronSheetLoadingState(label: "Loading Home…", accent: accent) }
                         }
-                        .tronFeedInsets()
+                        .tronSheetContentInsets(top: 4)
                     }
                     .tronScrollEdgeChrome()
                     .accessibilityIdentifier("\(identifier)-viewport")

@@ -228,7 +228,7 @@ struct SessionTreeSheet: View {
                                 TronSheetLoadingState(label: "Loading history…", accent: .tronPrimary)
                             }
                         }
-                        .tronFeedInsets()
+                        .tronSheetContentInsets(top: 4)
                     }
                     .tronScrollEdgeChrome()
                     .accessibilityIdentifier("session-history-viewport")

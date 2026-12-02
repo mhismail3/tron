@@ -136,7 +136,7 @@ struct ArtifactsSheet: View {
                                 placeholder
                             }
                         }
-                        .tronFeedInsets()
+                        .tronSheetContentInsets(top: 4)
                     }
                     .tronScrollEdgeChrome()
                     .accessibilityIdentifier("artifacts-viewport")

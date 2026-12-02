@@ -184,7 +184,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   so the last card ends one inset above the sheet's edge with bottom corners of the sheet radius minus
   that inset; the floating card's own 8 pt margin plus the inset clears the home indicator, so no
   component adds padding below or inside its last row for it.
-  Feeds and their loading, empty and error states share one inset owner, `tronFeedInsets`, so a
+  Feeds and their loading, empty and error states take the same `tronSheetContentInsets`, so a
   failure card keeps the same bottom inset as the rows it replaces.
   An empty feed (`TronFeedEmptyState`) is measured like any feed, so it fits its caption and
   placeholder. Nested scrolls opt out through `tronSheetMeasuresContent`. `ContentFitSheetViewTests` samples the presented frame per display

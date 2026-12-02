@@ -68,6 +68,15 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await openManageHome(app)
             try await assertEvenInset(app, "manage-home")
         }
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
+            try await openManageHome(app)
+            try await app.activate("home-manage-memory-browser")
+            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
+            try await app.activate("home-memory-row-39")
+            try await app.activate("home-memory-info")
+            try await app.until("the technical details") { app.element("home-memory-technical-details") != nil }
+            try await assertEvenInset(app, "memory-technical-details")
+        }
         try await mounted(["-tron-ask-user-fixture", "-tron-ask-user-queued-message"]) { app in
             try await app.until("the queued message editor") { app.element("Queued message") != nil }
             try await assertEvenInset(app, "queued-message", ready: "Save queued message")
@@ -1331,8 +1340,10 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         XCTAssertEqual(card.minX - sheet.minX, inset, accuracy: 1, "\(name): the last card sits one inset in from the sheet's side; card \(card) sheet \(sheet)")
         XCTAssertEqual(sheet.maxY - card.maxY, inset, accuracy: 1,
                        "\(name): the last card sits one inset above the sheet's bottom edge, with no band below it; card \(card) sheet \(sheet)")
-        XCTAssertNotEqual(MountedFixture.identifier(marker), "tron-sheet-surface",
-                       "\(name): the last card's bottom corners are concentric with the sheet's, its radius the sheet's minus the inset")
+        if MountedFixture.identifier(marker)?.hasPrefix("tron-sheet-surface") == true {
+            XCTAssertEqual(MountedFixture.identifier(marker), "tron-sheet-surface.concentric",
+                           "\(name): the last card's bottom corners are concentric with the sheet's, its radius the sheet's minus the inset")
+        }
         let content = MountedFixture.elements(in: app.top).filter {
             !($0.accessibilityLabel ?? "").isEmpty && $0.accessibilityFrame.height < card.height - 1
                 && card.insetBy(dx: -0.5, dy: -0.5).contains($0.accessibilityFrame)

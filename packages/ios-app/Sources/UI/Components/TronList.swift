@@ -454,11 +454,6 @@ struct TronFeedPositionChip: View {
     }
 }
 
-extension View {
-    func tronFeedInsets() -> some View {
-        tronSheetContentInsets(top: 4)
-    }
-}
 
 struct TronFeedEmptyState<Header: View, Placeholder: View>: View {
     let identifier: String
@@ -472,7 +467,7 @@ struct TronFeedEmptyState<Header: View, Placeholder: View>: View {
                 VStack(spacing: TronListMetrics.feedGap) { placeholder() }
                     .frame(maxWidth: .infinity)
             }
-            .tronFeedInsets()
+            .tronSheetContentInsets(top: 4)
         }
         .tronScrollEdgeChrome()
         .accessibilityIdentifier(identifier)
@@ -522,7 +517,7 @@ struct TronFeed<Item: Identifiable, Header: View, Row: View>: View where Item.ID
                     TronFeedStateRow(tail: tail, retry: retry)
                         .onAppear { if tail == .idle { loadMore() } }
                 }
-                .tronFeedInsets()
+                .tronSheetContentInsets(top: 4)
             }
             .safeAreaPadding(.bottom, fits ? 0 : chipRoom)
             .accessibilityIdentifier(identifier)
