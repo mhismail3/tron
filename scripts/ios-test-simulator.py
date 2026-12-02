@@ -35,6 +35,7 @@ MARKER_NAME = "simulator.json"
 LEASE_NAME = "lease.lock"
 SWEEP_DEPTH = 2
 LANE_TTL_SECONDS = 7 * 24 * 60 * 60
+LANE_DATA_CAP_BYTES = 8 << 30
 LANE_DIRECTORY_PREFIX = "ios-test"
 HOLDER_START_TOLERANCE_SECONDS = 5.0
 OWNERSHIP_MARKER_NAME = ".tron-ios-test-owned"
@@ -926,7 +927,8 @@ def shutdown_owned(marker_path: Path, arguments: argparse.Namespace) -> str:
     """Shut down the booted simulator one ownership marker names, bounded.
 
     Returns "shutdown", or why there was nothing to do: "already-shutdown",
-    "missing" (the marker outlived its device) or "not-provisioned".
+    "missing" (the marker outlived its device) or "not-provisioned". A shut-down
+    simulator whose data exceeds LANE_DATA_CAP_BYTES is erased.
     """
     marker = load_marker(marker_path)
     if marker is None:
@@ -939,10 +941,16 @@ def shutdown_owned(marker_path: Path, arguments: argparse.Namespace) -> str:
     current = find_device(document, marker["udid"])
     if current is None:
         return "missing"
-    if current[1].get("state") != "Booted":
-        return "already-shutdown"
-    simctl("shutdown", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
-    return "shutdown"
+    outcome = "already-shutdown"
+    if current[1].get("state") == "Booted":
+        simctl("shutdown", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
+        outcome = "shutdown"
+    current = find_device(inventory(), marker["udid"])
+    size = current[1].get("dataPathSize") if current is not None else None
+    if isinstance(size, int) and size > LANE_DATA_CAP_BYTES and current[1].get("state") == "Shutdown":
+        simctl("erase", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
+        print(f"erased {marker['name']}: its data reached {human_size(size)}, over the {human_size(LANE_DATA_CAP_BYTES)} cap")
+    return outcome
 
 
 def sweep_lane(arguments: argparse.Namespace, marker_path: Path) -> str:

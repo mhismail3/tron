@@ -2343,6 +2343,15 @@ if command == 'delete':
     for devices in document['devices'].values():
         devices[:] = [device for device in devices if device['udid'] != udid]
     inventory_path.write_text(json.dumps(document)); raise SystemExit(0)
+if command == 'erase':
+    document = json.loads(inventory_path.read_text())
+    for devices in document['devices'].values():
+        for device in devices:
+            if device['udid'] == udid:
+                if device['state'] != 'Shutdown':
+                    print('fake simctl: erase needs a shut-down device', file=sys.stderr); raise SystemExit(1)
+                device['dataPathSize'] = 0
+    inventory_path.write_text(json.dumps(document)); raise SystemExit(0)
 print('unexpected simctl arguments: ' + repr(arguments), file=sys.stderr)
 raise SystemExit(2)
 """)
@@ -2544,6 +2553,19 @@ class ReleaseFixture(OwnedLaneFixture):
                 self.assertEqual(completed.stderr, "")
                 self.assertEqual(self.device_entry(UDID_A)["state"], "Shutdown")
                 self.assertEqual(self.shutdown_targets(), [UDID_A])
+                self.log_path.unlink()
+
+    def test_a_release_erases_only_a_simulator_whose_data_outgrew_the_cap(self) -> None:
+        """#2784: a lane's data grew to 46 GB across releases and filled the host's disk."""
+        for size, erased in ((9 << 30, True), (1 << 30, False)):
+            with self.subTest(size=size):
+                self.owned_lane("ios-test", UDID_A)
+                self.update_device(UDID_A, dataPathSize=size)
+                completed = self.run_locker(sys.executable, "-c", "pass")
+                self.assertEqual(completed.returncode, 0, completed.stderr)
+                self.assertEqual(self.device_entry(UDID_A)["state"], "Shutdown")
+                self.assertEqual(f"erase {UDID_A}" in self.log_path.read_text().splitlines(), erased)
+                self.assertEqual(self.device_entry(UDID_A)["dataPathSize"], 0 if erased else size)
                 self.log_path.unlink()
 
     def test_a_signalled_holder_still_releases_the_simulator(self) -> None:

@@ -163,7 +163,8 @@ PY
 effective_settings="$generated_root/local-device-settings.txt"
 xcodebuild -showBuildSettings \
   -project "$generated_root/TronMobile.xcodeproj" \
-  -scheme "Tron Device" -configuration LocalDevice >"$effective_settings" 2>&1
+  -scheme "Tron Device" -configuration LocalDevice \
+  -derivedDataPath "$generated_root/DerivedData" >"$effective_settings" 2>&1
 python3 - "$effective_settings" <<'PY'
 from pathlib import Path
 import re, sys

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import platform
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import time
 BASE = 'tron-ci'
 LANES = ('gateway', 'tooling', 'ios', 'mac')
 NO_RESULT = 69
+MIN_FREE_BYTES = 20 << 30
 
 
 def no_result(reason: str) -> int:
@@ -115,6 +117,9 @@ def job_run(job: dict) -> int:
         lock.truncate()
         lock.write(json.dumps({**job['requester'], 'sha': sha}))
         lock.flush()
+        free = shutil.disk_usage(base).free
+        if free < MIN_FREE_BYTES:
+            return no_result(f'the host has {free / (1 << 30):.1f} GiB free, below the {MIN_FREE_BYTES >> 30} GiB a lane needs')
         if (checkout / '.git').exists():
             steps = [('chmod', '-R', 'u+w', str(checkout)),
                      ('git', '-C', str(checkout), 'checkout', '--quiet', '--detach', '--force', sha),
