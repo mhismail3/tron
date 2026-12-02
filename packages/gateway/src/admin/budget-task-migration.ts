@@ -65,7 +65,7 @@ export async function migrateBudgetTask(tronHome: string): Promise<{ backup: str
     await copyFile(change.path, copy);
     if (!(await readFile(copy)).equals(change.bytes)) throw new Error(`${change.path} changed while it was backed up`);
     await syncPath(copy);
-    for (let directory = dirname(copy); directory !== dirname(backup); directory = dirname(directory)) await syncPath(directory);
+    for (let directory = dirname(copy); directory !== dirname(dirname(backup)); directory = dirname(directory)) await syncPath(directory);
   }
   for (const change of changes) await durableAtomicWriteJson(change.path, change.after);
   const saved = (await readdir(files, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile())

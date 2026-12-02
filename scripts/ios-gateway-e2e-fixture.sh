@@ -151,10 +151,6 @@ const restartTurn = async (context) => {
   while (!existsSync(goFile) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 200));
   return fauxAssistantMessage("Restart journey turn finished.");
 };
-// The native settings-card journey (#2232): "SETTINGS-CARD-JOURNEY <n>" asks Home's
-// settings tool to set Moonshot's daily spend limit to n cents, which a raise sends to
-// the shared change card. Home memory summaries of that chat answer a plain line,
-// so they never request a change.
 const SETTINGS_CARD_MARKER = "SETTINGS-CARD-JOURNEY";
 const isMemorySummary = (context) => String(context.systemPrompt ?? "").startsWith("Write one concise");
 const settingsCardTurn = (context) => {
