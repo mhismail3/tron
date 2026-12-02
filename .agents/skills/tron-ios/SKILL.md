@@ -44,7 +44,7 @@ Simulator tests are on-demand proof, never part of the gate. Commit the source f
 `scripts/tron test ios` (this host's `scripts/tron-ios-test`), or `scripts/tron test --host mini ios ...`
 for the same command on the Mac mini at this commit; heavy simulator work goes to the mini. Run one heavy
 job per host under the global Shared machines rules. Native helpers below
-remain host-local execution owners for in-lease work. Their 3 host slots are a ceiling, not a target.
+remain host-local execution owners for in-lease work, admitted on host memory, not a job count.
 
 ```bash
 scripts/tron-ios-simulator install
@@ -168,12 +168,13 @@ reclaim simulators yourself.
   and the products of worktrees that no longer exist. `scripts/tron-ios-test
   reap` runs that same sweep on demand, and `prune` reclaims disk alone.
 - Home plans simulator work across workers; your brief's "Heavy work" paragraph says when and in what
-  shape to run. `scripts/ios-test-lock.py --host-slot` holds the ceiling of 3 simulator jobs on this
-  Mac: `tron-ios-test` (`build`, `run`, `checkpoint`, `prepare`, `diagnose`), `tron-profile ios`, `ios-gateway-e2e-test` (all but `stop`/`clean`) and
-  `tron-ios-simulator install` take a slot after their lane's lease, and a job that finds all slots
-  held waits and names the holders. `scripts/tron-ios-test slots` shows them. The slot is a kernel
-  `flock`, so a killed or crashed job frees it once its command tree has ended. Each lane keeps its own simulator and DerivedData. There is no CPU,
-  memory or load admission, and none should be scripted around a run. Run only one simulator job per
+  shape to run. `scripts/ios-test-lock.py --host-slot` admits simulator jobs on this
+  Mac by the Gateway's `hostAdmission()` rule: kernel memory pressure normal and no swap growth since
+  the last admission, with no job count. `tron-ios-test` (`build`, `run`, `checkpoint`, `prepare`, `diagnose`), `tron-profile ios`, `ios-gateway-e2e-test` (all but `stop`/`clean`) and
+  `tron-ios-simulator install` are admitted after their lane's lease; a job that is not admitted waits,
+  printing the reading and the holders. `scripts/tron-ios-test slots` lists the admitted holders. Each
+  holder is a kernel `flock`ed file, so a killed or crashed job leaves the registry once its command tree has ended. Each lane keeps its own simulator and DerivedData. There is no CPU
+  or load admission, and none should be scripted around a run. Run only one simulator job per
   worktree.
 - `scripts/tron-ios-test status --all` is the read-only view of everything
   holding this Mac's memory: the Mac's own free memory and swap in use, every
@@ -210,7 +211,7 @@ reclaim simulators yourself.
   naming the holder) with raw `xcodebuild`, `simctl` or `devicectl`; wait for
   the holder's command to finish.
 - Never build for, boot, install on or drive a simulator or device through an
-  agent tool outside the `scripts/ios-test-lock.py` leases and slots: Xcode's
+  agent tool outside the `scripts/ios-test-lock.py` leases and host admission: Xcode's
   MCP (`xcrun mcpbridge`; Xcode 27 `xcrun mcp-server`), XcodeBuildMCP,
   MobileBuildMCP, AXe or any similar MCP/CLI. They bypass the lanes and the
   3-slot cap; use the commands above.

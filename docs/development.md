@@ -281,7 +281,7 @@ owns fail-before/pass-after in the owning test and test changes with independent
 root fixes or causal reverts; no retry-to-green.
 
 Home plans the queue (`packages/gateway/docs/host-load.md`). The host-local iOS runner, profiler,
-Gateway E2E harness and Development simulator helper still take their native simulator lease and one
-of three host slots through `scripts/ios-test-lock.py --host-slot`; that ceiling is not a target.
-`scripts/tron-ios-test slots` reads this host's slots.
+Gateway E2E harness and Development simulator helper still take their native simulator lease and are
+admitted on host memory (pressure normal, no swap growth) through `scripts/ios-test-lock.py --host-slot`.
+`scripts/tron-ios-test slots` lists this host's admitted holders.
 [iOS parallel workers](../packages/ios-app/docs/development.md#parallel-worker-resource-ownership).
