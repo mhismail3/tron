@@ -10,7 +10,7 @@ read-only browser and native live viewing, and nested-call presentation.
 `tron-display-extension.ts`, `display-contract.ts`, `display-artifact-store.ts`,
 `browser-live-view*.ts`, `browser-live-cdp.ts`, `browser-tool-reference.ts`,
 `native-live-view.ts`, `nested-presentation-extension.ts` and the capture/computer
-extensions. Native capture qualification: [native tool
+extensions, including `computer-contract.ts` and the child `computer-child.ts`. Native capture qualification: [native tool
 settlement](../../docs/native-tool-settlement.md).
 
 ## Contract
@@ -33,6 +33,16 @@ extension attribution consumes that scope without depending on the live-view reg
 **Computer descriptor.** `computer-module.ts` owns `tron-computer` metadata and
 its per-session extension. Availability remains Mac-only, sampled when the
 runtime requests its extension; session identity is read at each operation.
+Native subagent children get `computer` only when their own `tools` list names it
+(pi-subagents `toolNames` gate; its tests show a capability ceiling or exclusion
+never opts a child in). The module writes a 0600 scope module beside a private 0600
+Unix socket in a 0700 `/tmp` directory; the child holds one lease connection
+authenticated by a per-session token, and the Gateway owns one `CuaComputerClient`
+per lease (its own Cua session and Locked use turn, sharing the module's console
+gate), ends the turn at the child's `agent_end` and closes the client when the lease
+closes for any reason, including a killed child. At most 64 leases are open. Tron
+adds no lock across children or the parent. Unproven claim: concurrent computer invocations across the parent and child leases are serialized by the Cua daemon's mutex (#2785); if the native proof fails, at most one child lease will be live and others
+refused.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,
