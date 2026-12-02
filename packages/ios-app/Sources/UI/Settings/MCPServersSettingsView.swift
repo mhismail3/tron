@@ -149,7 +149,7 @@ struct MCPServersSettingsView: View {
                 .buttonStyle(.plain)
                 .tronGlassSurface(accent: accent, interactive: true)
                 .disabled(working)
-            }.padding(.horizontal, 20).padding(.vertical, 18)
+            }.tronSheetContentInsets()
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {

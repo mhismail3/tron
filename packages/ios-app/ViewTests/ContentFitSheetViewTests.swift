@@ -88,6 +88,18 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("the history entry content") { app.element("sheet-loading") == nil && app.element("Nested history prompt") != nil }
             try await assertEvenInset(app, "history-entry")
         }
+        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
+            try await app.activate("Open Settings")
+            try await app.until("Settings opens") { sheetChain(app).count == 1 }
+            try await assertEvenInset(app, "settings")
+            for (step, (key, checked)) in [("settings-link-Connections", true), ("Details for Fixture", false), ("Server info", true)].enumerated() {
+                try await app.waitForTopSheetToSettle()
+                _ = try await revealed(app, key)
+                try await app.activate(key)
+                try await app.until("\(key) opens") { sheetChain(app).count == step + 2 }
+                if checked { try await assertEvenInset(app, key) }
+            }
+        }
     }
 
     func testEveryKeyboardSequenceEndsAtTheNoKeyboardLayout() async throws {
@@ -1326,11 +1338,15 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     private func assertEvenInset(_ app: MountedFixture, _ name: String, ready: String = "Done") async throws {
         try await app.until("\(name) presents") { app.button(ready) != nil || app.element("home-sheet-done-manage") != nil }
+        try await app.until("\(name) fits its loaded content") {
+            guard let scroll = mainScroll(app) else { return false }
+            return scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom <= scroll.bounds.height + 0.5
+        }
         try await settle(app, name)
         capture(app, "\(name)-bottom")
         let surfaces = MountedFixture.elements(in: app.top).filter {
             let id = MountedFixture.identifier($0) ?? ""
-            return id.hasPrefix("tron-sheet-surface") || id.hasPrefix("tool-run-summary-")
+            return id.hasPrefix("tron-sheet-surface") || id.hasPrefix("tool-run-summary-") || id.hasPrefix("settings-link-")
         }
         let marker = try XCTUnwrap(surfaces.max { $0.accessibilityFrame.maxY < $1.accessibilityFrame.maxY }, "\(name) has a card")
         let card = marker.accessibilityFrame

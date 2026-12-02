@@ -112,7 +112,7 @@ struct MacReplacementSheet: View {
                         offlineRow(operation: nil)
                     }
                 }
-                .padding(20)
+                .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .tronScrollEdgeChrome()

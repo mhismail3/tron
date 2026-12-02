@@ -122,7 +122,7 @@ private struct CommandLifecycleDetailsSheet: View {
                     TronTechnicalMetadataSection(title: "Command", items: metadata, accent: accent)
                     TronTechnicalMetadataSection(title: "Canonical identity", items: identity, accent: .tronSlate)
                 }
-                .padding(18)
+                .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .defaultScrollAnchor(.top, for: .initialOffset)

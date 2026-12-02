@@ -381,7 +381,7 @@ struct JSONFieldSheet: View {
                     rootValue: rootValue,
                     pathComponents: selection.components
                 )
-                .padding(18)
+                .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
             .navigationBarTitleDisplayMode(.inline)

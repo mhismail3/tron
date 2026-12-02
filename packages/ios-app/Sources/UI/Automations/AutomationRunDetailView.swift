@@ -47,7 +47,7 @@ struct AutomationRunDetailView: View {
                     AutomationFactsGroup(executionSection) { openSession }
                     ForEach(sections) { AutomationFactsGroup($0) }
                 }
-                .padding(18)
+                .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
             .navigationBarTitleDisplayMode(.inline)

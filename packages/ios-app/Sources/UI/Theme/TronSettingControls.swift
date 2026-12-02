@@ -106,8 +106,7 @@ struct TronChoicePicker<ID: Hashable>: View {
                     .accessibilityIdentifier(optionIdentifierPrefix + choice.label)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .tronSheetContentInsets(top: 12)
         }
         .tronScrollEdgeChrome()
         .tronNavigationTitle(title)

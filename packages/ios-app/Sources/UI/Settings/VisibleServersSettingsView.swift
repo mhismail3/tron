@@ -18,7 +18,7 @@ struct VisibleServersSettingsView: View {
                         settings.dashboardFilter.toggle(source.profileID)
                     }
                 }
-            }.padding(20)
+            }.tronSheetContentInsets()
         }
         .tronScrollEdgeChrome()
         .tronNavigationTitle("Visible Servers")

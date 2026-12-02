@@ -115,7 +115,7 @@ struct HomeTaskSheet: View {
     private var sheet: some View {
         NavigationStack {
             ScrollView {
-                TronSettingsSections(alignment: .leading, spacing: 18) { sections }.padding(18)
+                TronSettingsSections(alignment: .leading, spacing: 18) { sections }.tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
             .navigationBarTitleDisplayMode(.inline)
