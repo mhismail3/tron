@@ -164,7 +164,6 @@ struct ConnectionsSettingsView: View {
                     TronToggleRow(
                         icon: "eye",
                         title: "Let Tron see this screen",
-                        detail: "Tron can take a picture of the Tron app to check its own changes. You'll see a flash each time.",
                         isOn: Binding(get: { model.deviceHost.screenCaptureAllowed }, set: { allowed in
                             model.deviceHost.screenCaptureAllowed = allowed
                             Task { await model.announceDeviceCapabilities() }
@@ -172,6 +171,7 @@ struct ConnectionsSettingsView: View {
                     )
                     .accessibilityIdentifier("settings-screen-capture")
                 }
+                .tronSettingsCaption("Tron can take a picture of the Tron app to check its own changes. You'll see a flash each time.")
 
                 TronSettingsGroup(
                     "Logs",
