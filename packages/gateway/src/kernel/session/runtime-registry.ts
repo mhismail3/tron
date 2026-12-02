@@ -25,6 +25,7 @@ import type {
   AdministrativeDrainBlockerCategory,
   AdministrativeDrainBlockerSummary,
   AdministrativeDrainPhase,
+  SystemStatus,
   AdministrativeDrainSnapshot,
   SessionArchiveFilter,
   SessionCreationOrigin,
@@ -491,6 +492,7 @@ export class RuntimeRegistry implements SessionOperations {
       broadcast: SessionBroadcast;
       sessionSummaryChanged: (summary: SessionSummaryUpdate) => void;
       sessionListChanged: () => void;
+      systemStatusChanged?: (status: SystemStatus) => void;
       sessionRekeyed?: (previousId: string, nextId: string) => void;
       beforeSessionRekey?: (previousId: string, nextId: string, runtime: RuntimeSlot) => Promise<void>;
       beforeSessionDelete?: (sessionId: string) => Promise<void>;
@@ -3399,6 +3401,7 @@ export class RuntimeRegistry implements SessionOperations {
       this.drainPhase = "preparing";
       this.drainFingerprint = "";
       this.drainRevision += 1;
+      this.options.systemStatusChanged?.({ drainPhase: this.drainPhase });
     }
     return this.administrativeDrainSnapshot(answeringWorkToken);
   }
@@ -3408,6 +3411,7 @@ export class RuntimeRegistry implements SessionOperations {
     this.drainPhase = phase;
     this.drainRevision += 1;
     this.drainFingerprint = "";
+    this.options.systemStatusChanged?.({ drainPhase: phase });
   }
 
   administrativeDrainSnapshot(answeringWorkToken?: string): AdministrativeDrainSnapshot {

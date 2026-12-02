@@ -56,7 +56,7 @@ struct EnvironmentSetup: Sendable {
 
     var pingServer: @Sendable (String?) async -> ServerPingResult
 
-    var statusPollPingServer: (@Sendable (String?) async -> ServerPingResult)?
+    var openStatusSocket: @Sendable (String?) async -> ServerStatusOpen
 
     var restartGateway: @Sendable () async throws -> GatewayRestartClient.Response = {
         throw GatewayRestartClient.Failure.transport
@@ -228,14 +228,14 @@ struct EnvironmentSetup: Sendable {
                 guard let host = await resolveHost() else { return .unreachable }
                 return await Self.ping(host: host, port: profile.port, token: token)
             },
-            statusPollPingServer: { token in
-                guard let host = await tailscaleHost.host() else { return .unreachable }
-                let result = await Self.ping(host: host, port: profile.port, token: token)
-                guard Self.failedAddressLookup(result) else { return result }
+            openStatusSocket: { token in
+                guard let host = await tailscaleHost.host() else { return .closed(.unreachable) }
+                let opened = await Self.openStatus(host: host, port: profile.port, token: token)
+                guard case .closed(let result) = opened, Self.failedAddressLookup(result) else { return opened }
                 guard let retried = await tailscaleHost.host(previousPingFailed: true), retried != host else {
-                    return result
+                    return opened
                 }
-                return await Self.ping(host: retried, port: profile.port, token: token)
+                return await Self.openStatus(host: retried, port: profile.port, token: token)
             },
             restartGateway: {
                 let host = await resolveHost()
@@ -308,6 +308,16 @@ struct EnvironmentSetup: Sendable {
         }
     }
 
+    private static func openStatus(host: String, port: Int, token: String?) async -> ServerStatusOpen {
+        do {
+            return try await ServerPing.open(host: host, port: port, token: token)
+        } catch is CancellationError {
+            return .closed(.timeout)
+        } catch {
+            return .closed(.unreachable)
+        }
+    }
+
     private static func failedAddressLookup(_ result: ServerPingResult) -> Bool {
         switch result {
         case .unreachable, .timeout: return true
@@ -348,6 +358,7 @@ struct EnvironmentSetup: Sendable {
             validateBundledHelper: { nil },
             validateGatewayPayload: { nil },
             pingServer: { _ in .unreachable },
+            openStatusSocket: { _ in .closed(.unreachable) },
             restartGateway: { throw GatewayRestartClient.Failure.transport },
             updateGateway: { _ in throw GatewayRestartClient.Failure.transport },
             gatewayUpdateCommandStatus: { _ in throw GatewayRestartClient.Failure.transport },

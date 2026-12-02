@@ -153,7 +153,7 @@ enum MacAppStartupMaintenance {
         case .requiresApproval, .launchdRefused, .binaryMissing, .unknown:
             health = nil
         }
-        let snapshot = await ServerStatusPoller.singleSnapshot(setup: setup)
+        let snapshot = await ServerStatusMonitor.singleSnapshot(setup: setup)
         await MainActor.run {
             controller?.applySnapshot(snapshot)
         }

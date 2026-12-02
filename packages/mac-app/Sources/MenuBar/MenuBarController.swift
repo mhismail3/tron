@@ -6,10 +6,10 @@ import SwiftUI
 final class MenuBarController: NSObject, NSMenuDelegate {
     private let setup: EnvironmentSetup
     private let debugSetup: EnvironmentSetup
-    private let poller: ServerStatusPoller
+    private let monitor: ServerStatusMonitor
     private let actionHandler: MenuBarActionHandler
     private var statusItem: NSStatusItem?
-    private var pollerTask: Task<Void, Never>?
+    private var monitorTask: Task<Void, Never>?
     private var debugRefreshTask: Task<Void, Never>?
     private var debugRefreshGeneration: UInt64 = 0
     private var pairingInfoWindowController: NSWindowController?
@@ -21,11 +21,12 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private(set) var debugPairingWindowAdmission: DebugGatewayObserver.Admission?
 
     private(set) var snapshot: ServerStatusSnapshot
+    private(set) var gatewayDraining = false
 
     init(setup: EnvironmentSetup, debugSetup: EnvironmentSetup = .debug) {
         self.setup = setup
         self.debugSetup = debugSetup
-        self.poller = ServerStatusPoller(setup: setup)
+        self.monitor = ServerStatusMonitor(setup: setup)
         self.actionHandler = MenuBarActionHandler(setup: setup)
         self.snapshot = ServerStatusSnapshot.checking
         super.init()
@@ -46,11 +47,11 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         rebuildMenu()
         refreshDebugGatewayState()
 
-        pollerTask = Task { [weak self] in
+        monitorTask = Task { [weak self] in
             guard let self else { return }
-            for await snapshot in self.poller.snapshots() {
+            for await observation in self.monitor.observations() {
                 await MainActor.run {
-                    self.applyPolledSnapshot(snapshot)
+                    self.applyObservation(observation)
                 }
             }
         }
@@ -59,8 +60,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     func dispose() {
         permissionSettingsWindow?.close()
         permissionSettingsWindow = nil
-        pollerTask?.cancel()
-        pollerTask = nil
+        monitorTask?.cancel()
+        monitorTask = nil
         debugRefreshGeneration &+= 1
         debugRefreshTask?.cancel()
         debugRefreshTask = nil
@@ -84,7 +85,18 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         rebuildMenu()
     }
 
-    func applyPolledSnapshot(_ snapshot: ServerStatusSnapshot) {
+    func applyObservation(_ observation: ServerStatusObservation) {
+        switch observation {
+        case .snapshot(let snapshot):
+            applyObservedSnapshot(snapshot)
+        case .draining(let draining):
+            guard gatewayDraining != draining else { return }
+            gatewayDraining = draining
+            rebuildMenu()
+        }
+    }
+
+    func applyObservedSnapshot(_ snapshot: ServerStatusSnapshot) {
         guard !self.snapshot.state.isBusy else { return }
         applySnapshot(snapshot)
     }
@@ -188,13 +200,13 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             guard let self else { return }
             let freshSnapshot = await self.explicitStatusSnapshot()
             await MainActor.run {
-                self.applyPolledSnapshot(freshSnapshot)
+                self.applyObservedSnapshot(freshSnapshot)
             }
         }
     }
 
     func explicitStatusSnapshot() async -> ServerStatusSnapshot {
-        await poller.explicitSnapshot()
+        await monitor.explicitSnapshot()
     }
 
     func showPairingInfoWindow() {
@@ -241,6 +253,7 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             tronHome: setup.tronHome,
             defaultServerPort: setup.serverPort,
             canManageLaunchAgent: setup.canManageLaunchAgent,
+            gatewayDraining: gatewayDraining,
             debugGateway: debugGatewayState
         )
         menu.removeAllItems()

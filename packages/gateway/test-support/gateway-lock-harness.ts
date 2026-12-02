@@ -205,6 +205,7 @@ export async function startLockGateway(name: string, options: LockGatewayOptions
     broadcast: (sessionId, topic, payload) => server?.broadcastSession(sessionId, topic, payload as never),
     sessionSummaryChanged: () => {},
     sessionListChanged: () => server?.notifySessionListChanged(),
+    systemStatusChanged: (status) => server?.broadcast("system.status", status as never),
     sessionRekeyed: (previous, next) => server?.rekeySession(previous, next),
     ...(options.home ? { gatewayModelRuntime: modelRuntime, homeMemorySummarizer: options.home.memorySummarizer } : {}),
   });

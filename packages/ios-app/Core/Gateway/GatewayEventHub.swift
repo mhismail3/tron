@@ -8,7 +8,7 @@ package enum GatewayDiagnosticTopicAdmission {
         "session.closed", "session.operationFailed", "session.extensionError",
         "session.structureChanged", "session.contextChanged", "session.resourcesChanged",
         "session.processTranscript.changed", "transport.disconnected", "transport.resyncRequired",
-        "system.stopping", "notification.inbox.changed", "auth.prompt", "auth.event",
+        "system.stopping", "system.status", "notification.inbox.changed", "auth.prompt", "auth.event",
         "auth.completed", "automation.changed", "settings.changed", "trust.changed",
         "providers.changed",
         "models.recentChanged", "models.catalogChanged", "mcp.changed", "devices.changed", "device.invoke"

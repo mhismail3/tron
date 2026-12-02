@@ -8,15 +8,30 @@ enum ServerPingResult: Sendable, Equatable {
     case malformedResponse
 }
 
+enum ServerStatusOpen: Sendable {
+    case open(ServerPingInfo, GatewayWebSocketTransport.Connection)
+    case closed(ServerPingResult)
+}
+
 enum ServerPing {
     static let requestID = "mac-system-info"
     static let supportedProtocolVersion = TronGatewayProtocolContract.protocolVersion
     static let minimumProtocolVersion = TronGatewayProtocolContract.minimumProtocolVersion
 
     static func ping(host: String, port: Int, token: String?, timeout: TimeInterval = 3) async throws -> ServerPingResult {
+        switch try await open(host: host, port: port, token: token, timeout: timeout) {
+        case .open(let info, let connection):
+            connection.close()
+            return .success(info)
+        case .closed(let result):
+            return result
+        }
+    }
+
+    static func open(host: String, port: Int, token: String?, timeout: TimeInterval = 3) async throws -> ServerStatusOpen {
         try Task.checkCancellation()
         guard let url = socketURL(host: host, port: port) else {
-            return .unreachable
+            return .closed(.unreachable)
         }
 
         var request = URLRequest(url: url, timeoutInterval: timeout)
@@ -39,46 +54,48 @@ enum ServerPing {
                 minimumProtocolVersion: minimumProtocolVersion,
                 deadline: deadline
             )
-            defer { connection.close() }
+            var keep = false
+            defer { if !keep { connection.close() } }
             try await connection.send(jsonObject: payload, deadline: deadline)
 
             for _ in 0..<8 {
                 guard let raw = try await connection.receiveData(deadline: deadline) else {
-                    return .malformedResponse
+                    return .closed(.malformedResponse)
                 }
                 switch decodeFrame(data: raw) {
                 case .result(let info):
-                    return .success(info)
+                    keep = true
+                    return .open(info, connection)
                 case .ignore:
                     continue
                 case .error, .malformed:
-                    return .malformedResponse
+                    return .closed(.malformedResponse)
                 }
             }
-            return .malformedResponse
+            return .closed(.malformedResponse)
         } catch is CancellationError {
             throw CancellationError()
         } catch {
             try Task.checkCancellation()
             if let transportFailure = error as? GatewayWebSocketTransport.Failure {
                 switch transportFailure {
-                case .timeout: return .timeout
-                case .invalidHello: return .malformedResponse
-                case .upgrade(let statusCode) where statusCode == 401: return .unauthorized
+                case .timeout: return .closed(.timeout)
+                case .invalidHello: return .closed(.malformedResponse)
+                case .upgrade(let statusCode) where statusCode == 401: return .closed(.unauthorized)
                 default: break
                 }
             }
             if let urlError = error as? URLError {
                 switch urlError.code {
-                case .userAuthenticationRequired: return .unauthorized
-                case .timedOut: return .timeout
+                case .userAuthenticationRequired: return .closed(.unauthorized)
+                case .timedOut: return .closed(.timeout)
                 case .cannotConnectToHost, .cannotFindHost, .networkConnectionLost,
-                     .notConnectedToInternet, .dnsLookupFailed: return .unreachable
-                case .badServerResponse: return .unauthorized
-                default: return .unreachable
+                     .notConnectedToInternet, .dnsLookupFailed: return .closed(.unreachable)
+                case .badServerResponse: return .closed(.unauthorized)
+                default: return .closed(.unreachable)
                 }
             }
-            return .unreachable
+            return .closed(.unreachable)
         }
     }
 

@@ -14,7 +14,7 @@ and [payload staging and selection](scripts/README.md).
 
 - `Sources/App/`: startup modes, lifecycle, single instance, coordinated Quit.
 - `Sources/Wizard/`: location, installation, permissions, Tailscale, pairing, finish.
-- `Sources/MenuBar/`: status poller, controls, pairing window, Gateway logs, feedback.
+- `Sources/MenuBar/`: status monitor, controls, pairing window, Gateway logs, feedback.
 - `Sources/Server/`: `LaunchAgent/` (SMAppService), `Health/` (authenticated health,
   restart and stop clients, one response-envelope decoder), `Paths/` (identities, paths).
 - `Sources/Support/Pairing/`: invitation URL and QR. `Sources/Resources/Library/`: the
@@ -65,10 +65,16 @@ sole 9848 listener, selected manifest, `system.info`) and may show its pairing, 
   `system.info` version, channel, revision, fingerprint and epoch. `LaunchAgentRegistrationPlan`
   derives keep, refusal or an ordered bootout/unregister/register list once and executes it
   sequentially, stopping at the first failure; failed capture or an unobserved PID refuses repair.
-- `ServerStatusPoller` pings every 30 s; full Stable admission reruns only when the runtime fence
-  changes (launchd PID and start identity, selection and manifest stamps). Refusals are re-proved
-  every cycle; Tailscale resolution is reused about five minutes; a failed poll re-resolves once
-  and retries the ping only if the address changed. Explicit actions resolve live
+- `ServerStatusMonitor` keeps one authenticated socket open. `system.info` on open sets the
+  snapshot; the `gateway.drain.status` answer and later `system.status` events set the
+  controller-owned draining flag (Restart and Uninstall are disabled while the Gateway drains),
+  which a dropped socket, `system.stopping` or a failed open clears (the reconcile end keeps it). `system.stopping`, a drop or the 5 min socket deadline (full
+  reconcile) ends the socket; the next open follows 10 s later. launchd is probed only while
+  disconnected, at once and then every 5 min (60 s after `system.stopping`).
+  Full Stable admission reruns only when the runtime fence changes (launchd PID and start
+  identity, selection and manifest stamps); refusals are re-proved on every open. Tailscale
+  resolution is reused about five minutes; a failed open re-resolves once and retries only if
+  the address changed. Explicit actions resolve live
   and run full admission. A refusal shows **Update required** with `why` in
   `observer.state-changed`. Runtime differing from the selection shows **Update incomplete** with
   **Rerun Gateway Update** (`gateway.update`, `mode: auto`, reconciled by `command.status`).
