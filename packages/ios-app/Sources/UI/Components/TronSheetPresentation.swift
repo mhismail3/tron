@@ -192,6 +192,10 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         HostedPresentationProbe.sheetDrag = { controller, state, translation, velocity in
             TronSheetStage.stage(of: controller)?.drag(state, translation: translation, velocity: velocity)
         }
+        HostedPresentationProbe.sheetPan = { controller, point, state, translation, velocity in
+            guard let stage = TronSheetStage.stage(of: controller) else { return }
+            stage.pan(state, at: stage.card.convert(point, from: nil), translation: translation, velocity: velocity)
+        }
         HostedPresentationProbe.sheetDragBegins = { controller, point in
             guard let stage = TronSheetStage.stage(of: controller) else { return false }
             return stage.beginsDrag(at: stage.card.convert(point, from: nil))
@@ -479,8 +483,13 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     @objc private func tapped() { requestDismiss(velocity: 0) }
 
     @objc private func panned(_ gesture: UIPanGestureRecognizer) {
-        if gesture.state == .began { dragScroll = scrollView(at: gesture.location(in: card)) }
-        drag(gesture.state, translation: gesture.translation(in: containerView).y, velocity: gesture.velocity(in: containerView).y)
+        pan(gesture.state, at: gesture.location(in: card),
+            translation: gesture.translation(in: containerView).y, velocity: gesture.velocity(in: containerView).y)
+    }
+
+    fileprivate func pan(_ state: UIGestureRecognizer.State, at point: CGPoint, translation: CGFloat, velocity: CGFloat) {
+        if state == .began { dragScroll = scrollView(at: point) }
+        drag(state, translation: translation, velocity: velocity)
     }
 
     fileprivate func drag(_ state: UIGestureRecognizer.State, translation: CGFloat, velocity: CGFloat) {
