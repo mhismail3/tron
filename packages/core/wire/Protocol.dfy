@@ -635,7 +635,7 @@ module Protocol {
   // @wire
   datatype ExtensionRunChild = ExtensionRunChild(
       id: string,
-      /// Exact producer identity. Absent when `id` is only a compatibility display fallback.
+      /// Exact producer identity. Absent when the producer reported none; `id` is then the label and index.
       producerId: Option<string>,
       label_: string,
       /// Opaque validated child-session identity. Absolute paths never cross the wire.
@@ -643,10 +643,8 @@ module Protocol {
       /// Exact run that reserved a fresh child path when it differs from this
       /// stable process producer. Opaque and absent for fork-context children.
       sessionOwnerId: Option<string>,
-      /// Coarse compatibility status retained for older native clients.
-      status: ExtensionRunStatus,
-      /// Rich delegated-run state, independent of the parent tool status.
-      lifecycle: Option<ExtensionRunLifecycleState>,
+      /// Delegated-run state, independent of the parent tool status.
+      lifecycle: ExtensionRunLifecycleState,
       attention: Option<ExtensionRunAttention>,
       task: Option<string>,
       lastActivityAt: Option<string>,
@@ -673,10 +671,8 @@ module Protocol {
 
   // @wire
   datatype ExtensionRunActivity = ExtensionRunActivity(
-      /// Compatibility row identity. New clients use activityId when present.
-      id: string,
       /// Deterministic identity derived from canonical session + real tool call.
-      activityId: Option<string>,
+      activityId: string,
       runId: Option<string>,
       toolCallId: string,
       source: ExtensionToolOrigin,

@@ -170,7 +170,6 @@ async function refreshSubagentActivityFromArtifactRead(turns: OwnedTurnOwner,
         ?? (previous === undefined ? rediscoveredTerminalAt(effectiveState, effectiveCompletedAt, observedAt) : observedAt);
     const recentUntil = terminalAt ? new Date(Date.parse(terminalAt) + 900_000).toISOString() : undefined;
     const activity = turns.operations.childSessionAdmission.attach(projectExtensionRunActivity(artifactValue, {
-      id: previous?.id ?? toolCallId,
       activityId: activityKey,
       toolCallId,
       source: previous?.source ?? turns.subagentExtensionOrigin(),
@@ -355,7 +354,6 @@ export async function refreshExtensionActivityFromArtifact(turns: OwnedTurnOwner
       : previous.lifecycle?.terminalAt ?? observedAt;
     const recentUntil = terminalAt ? new Date(Date.parse(terminalAt) + 900_000).toISOString() : undefined;
     const activity = turns.operations.childSessionAdmission.attach(projectExtensionRunActivity(artifactValue, {
-      id: previous.id,
       activityId: activityKey,
       toolCallId,
       source: previous.source,

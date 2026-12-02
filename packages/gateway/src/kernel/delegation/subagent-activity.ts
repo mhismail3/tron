@@ -56,7 +56,7 @@ export function liveActivitySubagentRuns(turns: OwnedTurnOwner, activity: Extens
   const detached = activity.runId === undefined ? undefined : turns.extensionRunOwnership.get(activity.runId)?.detachedChildKeys;
   return liveWorkflowChildren(turns, activity).flatMap(child => {
     const runId = detached?.get(child.producerId ?? child.id);
-    return runId === undefined ? [] : [{ runId, agent: child.label, state: child.lifecycle ?? child.status,
+    return runId === undefined ? [] : [{ runId, agent: child.label, state: child.lifecycle,
       startedAt: child.startedAt ?? activity.startedAt, lastActivityAt: child.lastActivityAt ?? null }];
   });
 }
@@ -88,7 +88,7 @@ function liveWorkflowChildren(turns: OwnedTurnOwner, activity: ExtensionRunActiv
   const detached = activity.runId === undefined ? undefined : turns.extensionRunOwnership.get(activity.runId)?.detachedChildKeys;
   if (!detached?.size) return [];
   return activity.children.filter(child => {
-    const state = child.lifecycle ?? child.status;
+    const state = child.lifecycle;
     return detached.has(child.producerId ?? child.id) && (state === "queued" || state === "running" || state === "paused");
   });
 }
@@ -355,7 +355,6 @@ export function updateExtensionActivity(turns: OwnedTurnOwner,
   const terminalAt = terminal ? current?.lifecycle?.terminalAt ?? observedAt : current?.lifecycle?.terminalAt;
   const recentUntil = terminalAt ? new Date(Date.parse(terminalAt) + 900_000).toISOString() : undefined;
   const activity = turns.operations.childSessionAdmission.attach(projectExtensionRunActivity(value, {
-    id: toolCallId,
     activityId: activityKey,
     toolCallId,
     source: extensionOrigin,
@@ -396,7 +395,6 @@ export function updateExtensionActivity(turns: OwnedTurnOwner,
     turns.stopExtensionActivityWatcher(syntheticToolCallId!);
     turns.extensionActivities.delete(syntheticToolCallId!);
     const merged = turns.operations.childSessionAdmission.attach(projectExtensionRunActivity(value, {
-      id: toolCallId,
       activityId: activityKey,
       toolCallId,
       source: extensionOrigin,
@@ -458,7 +456,7 @@ export function onExtensionActivityExpiry(turns: OwnedTurnOwner, frame: Activity
   if (turns.operations.disposed) return;
   let removed = false;
   for (const [toolCallId, activity] of turns.extensionActivities) {
-    const key = activity.activityId ?? activity.id;
+    const key = activity.activityId;
     if (!frame.expiredActivityIds.includes(key)) continue;
     turns.extensionActivities.delete(toolCallId);
     turns.forgetExtensionArtifactReads(toolCallId);

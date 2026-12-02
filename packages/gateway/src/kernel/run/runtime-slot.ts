@@ -2307,7 +2307,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     return [...this.ownedTurns.extensionActivities.values()]
       .filter((activity) => extensionActivityOwnsLiveWork(this.ownedTurns, activity)
         && ["asynchronous", "workflow"].includes(activity.mode?.toLowerCase() ?? ""))
-      .map((activity) => `${activity.toolCallId}:${activity.runId ?? activity.activityId ?? activity.id}`)
+      .map((activity) => `${activity.toolCallId}:${activity.runId ?? activity.activityId}`)
       .sort();
   }
 
@@ -4265,7 +4265,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     this.unregisterExtensionExpiry();
     this.unregisterProcessExpiry();
     for (const activity of this.ownedTurns.extensionActivities.values()) {
-      this.dependencies.extensionActivityRecency.remove(activity.activityId ?? activity.id);
+      this.dependencies.extensionActivityRecency.remove(activity.activityId);
     }
     for (const processId of this.processActivities.keys()) {
       this.dependencies.processActivityRecency.remove(processId);

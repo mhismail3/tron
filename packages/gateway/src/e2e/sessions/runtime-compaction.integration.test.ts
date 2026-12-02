@@ -291,7 +291,7 @@ describe("compaction operation admission and authoritative reconciliation", { co
     const activities = fresh.ownedTurns.extensionActivities;
     const now = new Date().toISOString();
     const child: ExtensionRunActivity = {
-      id: "async-tool", activityId: "async-activity", runId: "async-run", toolCallId: "async-tool",
+      activityId: "async-activity", runId: "async-run", toolCallId: "async-tool",
       source: { source: "pi-subagents" }, title: "Subagent", mode: "asynchronous", status: "running",
       startedAt: now, updatedAt: now, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: now },

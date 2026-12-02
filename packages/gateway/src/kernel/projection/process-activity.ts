@@ -153,7 +153,7 @@ function childRows(
     const processId = exactChildId
       ? subagentProcessId(sessionId, activity.toolCallId, exactChildId)
       : undefined;
-    const reportedState = extensionState(child.lifecycle ?? (child.status === "running" ? "running" : child.status === "failed" ? "failed" : "completed"));
+    const reportedState = extensionState(child.lifecycle);
     const state = parentState === "unknown"
       ? "unknown"
       : parentIsTerminal && !terminalStates.has(reportedState) ? parentState : reportedState;

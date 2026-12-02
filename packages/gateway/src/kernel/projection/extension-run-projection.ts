@@ -293,7 +293,7 @@ export function boundExtensionActivities(activities: readonly ExtensionRunActivi
   let hitBytes = false;
   const seenIDs = new Set<string>();
   for (const activity of ordered) {
-    const activityID = activity.activityId ?? activity.id;
+    const activityID = activity.activityId;
     if (seenIDs.has(activityID)) {
       omittedBytes += Buffer.byteLength(JSON.stringify(activity)) + 1;
       continue;
@@ -351,13 +351,6 @@ function producerTime(value: unknown): string | undefined {
     }
   }
   return isoTime(value);
-}
-
-function status(value: unknown, fallback: ExtensionRunStatus): ExtensionRunStatus {
-  if (value === "failed" || value === "partial") return "failed";
-  if (value === "completed" || value === "complete" || value === "stopped" || value === "rejected") return "completed";
-  if (value === "running" || value === "pending" || value === "detached" || value === "paused" || value === "queued") return "running";
-  return fallback;
 }
 
 const lifecycleStates = new Set<ExtensionRunLifecycleState>([
@@ -723,7 +716,6 @@ function child(
     id: producerId ?? `${label}:${index}`,
     ...(producerId ? { producerId } : {}),
     label,
-    status: childLifecycle === "stopped" ? "completed" : status(progress?.status ?? source.status, fallbackStatus),
     lifecycle: childLifecycle,
     attention: childAttention,
     ...(task ? { task } : {}),
@@ -838,7 +830,6 @@ export function extensionActivityStatusFromTool(
 export function projectExtensionRunActivity(
   value: unknown,
   base: {
-    id: string;
     toolCallId: string;
     source: ExtensionToolOrigin;
     title: string;
@@ -850,7 +841,7 @@ export function projectExtensionRunActivity(
     completedAt?: string;
     durationMs?: number;
     previous?: ExtensionRunActivity;
-    activityId?: string;
+    activityId: string;
     sequence?: number;
     observedAt: string;
     terminalAt?: string;
@@ -921,8 +912,7 @@ export function projectExtensionRunActivity(
   const mode = text(base.mode, 64) ?? text(details?.mode, 64) ?? previous?.mode;
 
   return {
-    id: base.id,
-    ...(base.activityId ? { activityId: base.activityId } : previous?.activityId ? { activityId: previous.activityId } : {}),
+    activityId: base.activityId,
     ...(runId ? { runId } : {}),
     toolCallId: base.toolCallId,
     source: base.source,

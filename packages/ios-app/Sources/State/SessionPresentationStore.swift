@@ -2165,7 +2165,7 @@ extension SessionPresentationStore {
             snapshot.liveActivityRevision < previous
         } ?? false
         for prior in previous {
-            guard let index = admitted.firstIndex(where: { $0.stableID == prior.stableID }) else {
+            guard let index = admitted.firstIndex(where: { $0.activityId == prior.activityId }) else {
                 if staleLiveProjection { admitted.append(prior) }
                 continue
             }
@@ -2185,7 +2185,7 @@ extension SessionPresentationStore {
         }
         admitted = ExtensionActivityAdmissionPolicy.admitted(
             admitted,
-            preserving: Set(admitted.filter(\.isLive).map(\.stableID))
+            preserving: Set(admitted.filter(\.isLive).map(\.activityId))
         )
         if staleLiveProjection, let previousLiveRevision, let previousActivityAsOf {
             result.liveActivityRevision = previousLiveRevision
@@ -2248,14 +2248,14 @@ extension SessionPresentationStore {
         _ activity: ExtensionRunActivity,
         into activities: [ExtensionRunActivity]
     ) -> ([ExtensionRunActivity], Bool) {
-        let key = activity.stableID
+        let key = activity.activityId
         var result = activities
-        guard let index = result.firstIndex(where: { $0.stableID == key }) else {
+        guard let index = result.firstIndex(where: { $0.activityId == key }) else {
             result.append(activity)
-            let prioritized = [activity] + result.filter { $0.stableID != key }
+            let prioritized = [activity] + result.filter { $0.activityId != key }
             return (ExtensionActivityAdmissionPolicy.admitted(
                 prioritized,
-                preserving: Set(prioritized.filter { $0.isLive || $0.stableID == key }.map(\.stableID))
+                preserving: Set(prioritized.filter { $0.isLive || $0.activityId == key }.map(\.activityId))
             ), true)
         }
         let previous = result[index]
@@ -2266,10 +2266,10 @@ extension SessionPresentationStore {
         }
         if let old = previousLifecycle?.sequence, let next = nextLifecycle?.sequence, next <= old { return (activities, false) }
         result[index] = activity
-        let prioritized = [activity] + result.filter { $0.stableID != key }
+        let prioritized = [activity] + result.filter { $0.activityId != key }
         return (ExtensionActivityAdmissionPolicy.admitted(
             prioritized,
-            preserving: Set(prioritized.filter { $0.isLive || $0.stableID == key }.map(\.stableID))
+            preserving: Set(prioritized.filter { $0.isLive || $0.activityId == key }.map(\.activityId))
         ), true)
     }
 
