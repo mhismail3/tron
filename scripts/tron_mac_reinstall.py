@@ -23,6 +23,8 @@ import uuid
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / 'tools/home-layout'))
 import home_layout  # noqa: E402
+sys.path.insert(0, str(REPO / 'scripts/process'))
+from process_group import signal_group  # noqa: E402
 
 STAGED_REGISTRY = Path(home_layout.REGISTRY).name
 MAX_ENTRIES = 1_000_000
@@ -385,10 +387,7 @@ def command(argv, category, timeout=1200, env=None, accepted=(0,)):
         try:
             code = child.wait(timeout=timeout)
         except (subprocess.TimeoutExpired, KeyboardInterrupt):
-            try:
-                os.killpg(child.pid, signal.SIGTERM)
-            except (ProcessLookupError, PermissionError):
-                pass
+            signal_group(child.pid, signal.SIGTERM)
             try:
                 child.wait(timeout=5)
             except subprocess.TimeoutExpired:

@@ -737,6 +737,7 @@ class SlimSimulatorFixture(SimulatorHarness, unittest.TestCase):
         (self.checkout / "config").mkdir()
         for source in (SIMULATOR, PROCESS):
             shutil.copy2(source, self.checkout / "scripts" / source.name)
+        shutil.copytree(ROOT / "scripts/process", self.checkout / "scripts/process", ignore=shutil.ignore_patterns("__pycache__"))
         self.cli = self.root / "tools/bin/simslim"
         self.cli_log = self.root / "simslim.jsonl"
         self.synthetic_stub(self.cli, '''import json, os, subprocess, sys
@@ -5803,7 +5804,7 @@ class DeviceLeaseFixture(ContainedFixture, unittest.TestCase):
         (self.root / "main-source-admission").write_text("fixture-admission")
         for relative in (
             "config/ci-toolchain.env", "scripts/tron-ios-simulator", "scripts/tron-ios-device",
-            "scripts/tron-xcodebuild", "scripts/ios-test-lock.py", "scripts/ios-test-simulator.py", "scripts/tron_rebuild_lock.py", "scripts/ios-test-build-identity.py",
+            "scripts/tron-xcodebuild", "scripts/ios-test-lock.py", "scripts/process/process_group.py", "scripts/ios-test-simulator.py", "scripts/tron_rebuild_lock.py", "scripts/ios-test-build-identity.py",
         ):
             source = ROOT / relative
             target = worktree / relative

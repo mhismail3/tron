@@ -68,6 +68,9 @@ import time
 import uuid
 from typing import Any, Callable, IO
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "process"))
+from process_group import signal_group  # noqa: E402
+
 LOCKED_EXIT = 73
 INHERITED_LEASE_EXIT = 74
 SIMULATOR_TIMEOUT_SECONDS = 120.0
@@ -237,15 +240,6 @@ def take_host_slot(interrupted: Callable[[], bool], resource: str, wait_seconds:
     return None
 
 
-def process_group_exists(process_group: int) -> bool:
-    """Whether any process is still in this command's process group."""
-    try:
-        os.killpg(process_group, 0)
-    except (ProcessLookupError, PermissionError):
-        return False
-    return True
-
-
 def wait_for_command_tree(process_group: int, grace_seconds: float = COMMAND_TREE_GRACE_SECONDS) -> bool:
     """Wait for a signalled command's whole process group to end, bounded.
 
@@ -256,10 +250,10 @@ def wait_for_command_tree(process_group: int, grace_seconds: float = COMMAND_TRE
     """
     deadline = time.monotonic() + grace_seconds
     while time.monotonic() < deadline:
-        if not process_group_exists(process_group):
+        if not signal_group(process_group, 0):
             return True
         time.sleep(0.05)
-    return not process_group_exists(process_group)
+    return not signal_group(process_group, 0)
 
 
 def simulator_booted(marker: Path, development_state: Path) -> bool | None:
@@ -451,10 +445,7 @@ def main() -> int:
             nonlocal interrupted
             interrupted = signum
             if process is not None and process.poll() is None:
-                try:
-                    os.killpg(process.pid, signum)
-                except (ProcessLookupError, PermissionError):
-                    pass
+                signal_group(process.pid, signum)
 
         previous = {
             signum: signal.signal(signum, forward)

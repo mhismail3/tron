@@ -41,6 +41,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import tron_profile_attribution as attribution  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parent / "process"))
+from process_group import signal_group  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 IOS = ROOT / "packages/ios-app"
@@ -474,10 +476,7 @@ class TraceRecorder:
     @staticmethod
     def _kill_group(process: subprocess.Popen[bytes]) -> None:
         """Kill xctrace with the helpers it spawned (its own session)."""
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
+        signal_group(process.pid, signal.SIGKILL)
         process.wait()
 
     def finish(self) -> None:
