@@ -605,6 +605,8 @@ print(json.dumps([task['taskId'] for task in stopped]))
     expect(after.workers[0]!.state).toBe("resumed");
     await expect(app.request("mac.replace.resumeWorker", { commandId: randomUUID(), operationId: operation, taskId: "replace-worker" }))
       .rejects.toThrow(/already resumed/u);
+    await homeOwnerOf(f.registry).stopTask({ taskId: parked.taskId, operationId: parked.operationId });
+    expect((await parked.completion).terminalEvidence).toMatchObject({ outcome: "needs-input", reason: "wait-stopped" });
     evidence.push({ case: "mac-replace-stop-and-resume", stopped: "replace-worker", resumed: resumed.taskId, sessionId });
   }, 60_000);
 });
