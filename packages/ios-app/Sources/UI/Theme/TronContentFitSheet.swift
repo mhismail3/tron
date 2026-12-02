@@ -235,16 +235,15 @@ struct TronSheetFitScrollModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if measures {
-            let bottom = TronSheetWindowMetrics.current.bottomInset
             content
                 .environment(\.tronSheetMeasuresContent, false)
                 .ignoresSafeArea(.container, edges: .bottom)
-                .contentMargins(.bottom, bottom)
+                .contentMargins(.bottom, fits ? 0 : TronSheetWindowMetrics.current.bottomInset)
                 .scrollBounceBehavior(.basedOnSize, axes: .vertical)
                 .scrollClipDisabled(fits)
                 .onScrollGeometryChange(for: CGFloat?.self) { geometry in
                     let insets = geometry.contentInsets
-                    return insets.top > 0 || insets.bottom > 0 ? insets.top + geometry.contentSize.height + bottom : nil
+                    return insets.top > 0 || insets.bottom > 0 ? insets.top + geometry.contentSize.height : nil
                 } action: { _, next in
                     if let next { needed = next }
                 }
@@ -255,7 +254,23 @@ struct TronSheetFitScrollModifier: ViewModifier {
     }
 }
 
+enum TronSurfaceShape {
+    static func resolve(cornerRadius: CGFloat, inFittedSheet: Bool) -> AnyShape {
+        guard inFittedSheet else { return AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }
+        return AnyShape(ConcentricRectangle(uniformTopCorners: .fixed(cornerRadius),
+                                            uniformBottomCorners: .concentric(minimum: .fixed(cornerRadius))))
+    }
+}
+
+enum TronSheetLayout {
+    static let inset: CGFloat = 18
+}
+
 extension View {
+    func tronSheetContentInsets(top: CGFloat = TronSheetLayout.inset) -> some View {
+        padding(.horizontal, TronSheetLayout.inset).padding(.top, top).padding(.bottom, TronSheetLayout.inset)
+    }
+
     func tronContentFitSheet() -> some View {
         modifier(TronContentFitSheetModifier())
     }

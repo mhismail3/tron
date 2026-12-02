@@ -48,9 +48,7 @@ struct ToolDetailSheet: View {
                 }
             }
             .environment(\.tronSettingsSecondaryTextSizeAdjustment, TronSettingsLayoutPolicy.metadataSizeAdjustment)
-            .padding(.horizontal, 16)
-            .padding(.top, 2)
-            .padding(.bottom, 16)
+            .tronSheetContentInsets(top: 2)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .defaultScrollAnchor(.top, for: .initialOffset)

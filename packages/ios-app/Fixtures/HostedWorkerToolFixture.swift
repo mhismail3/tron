@@ -29,6 +29,9 @@ struct HostedWorkerToolFixture: View {
                         } else {
                             let tool = if surface == "worker-report" { Self.reportForReview }
                                 else if surface.hasPrefix("worker-ask-user") { Self.completedAskUser(surface) }
+                                else if surface == "worker-zoom" { Self.tool("zoom", request: .object(["id": .number(46448), "n": .number(1)]),
+                                    details: .object(["status": .string("ok")]),
+                                    content: "46448+0|talk: The light and dark previews are attached for review, and nothing merges until the intended diff is approved.") }
                                 else { HostedSixSmallUIFixture.checkin(blocked: true) }
                             ToolDetailSheet(tool: tool)
                                 .toolbar { ToolbarItem(placement: .principal) { ToolDetailNavigationTitle(tool: tool) } }

@@ -196,13 +196,14 @@ private struct TronGlassSurfaceModifier: ViewModifier {
     let interactive: Bool
     let respectsSettingsTheme: Bool
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
+    @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shape = TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fits)
         let resolvedAccent = respectsSettingsTheme ? settingsTheme?.surfaceAccent ?? accent : accent
         content
             #if HOSTED_TEST
-            .background { Color.clear.accessibilityElement().accessibilityIdentifier("tron-sheet-surface") }
+            .background { Color.clear.accessibilityElement().accessibilityIdentifier("tron-sheet-surface").accessibilityValue(fits ? "concentric" : "") }
             #endif
             .contentShape(shape)
             .glassEffect(
@@ -217,13 +218,14 @@ private struct TronScrollSurfaceModifier: ViewModifier {
     let cornerRadius: CGFloat
     let tintOpacity: Double
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
+    @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shape = TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fits)
         let resolvedAccent = settingsTheme?.surfaceAccent ?? accent
         content
             #if HOSTED_TEST
-            .background { Color.clear.accessibilityElement().accessibilityIdentifier("tron-sheet-surface") }
+            .background { Color.clear.accessibilityElement().accessibilityIdentifier("tron-sheet-surface").accessibilityValue(fits ? "concentric" : "") }
             #endif
             .contentShape(shape)
             .background {
@@ -453,9 +455,10 @@ private struct TronFieldSurfaceModifier: ViewModifier {
     let surfaceTint: Color
     let border: Color
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
+    @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: TronSpacing.cornerMD, style: .continuous)
+        let shape = TronSurfaceShape.resolve(cornerRadius: TronSpacing.cornerMD, inFittedSheet: fits)
         content
             .textFieldStyle(.plain)
             .font(monospaced ? TronTypography.code(size: TronTypography.sizeBody) : TronTypography.input)
@@ -495,9 +498,10 @@ private struct TronInlineFieldModifier: ViewModifier {
 private struct TronTextEditorSurfaceModifier: ViewModifier {
     let monospaced: Bool
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
+    @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: TronSpacing.cornerMD, style: .continuous)
+        let shape = TronSurfaceShape.resolve(cornerRadius: TronSpacing.cornerMD, inFittedSheet: fits)
         content
             .font(monospaced ? TronTypography.codeBlock : TronTypography.body)
             .foregroundStyle(Color.tronTextPrimary)
@@ -505,7 +509,7 @@ private struct TronTextEditorSurfaceModifier: ViewModifier {
             .scrollContentBackground(.hidden)
             .padding(TronSpacing.md)
             #if HOSTED_TEST
-            .background { Color.clear.accessibilityElement().accessibilityIdentifier("tron-sheet-surface") }
+            .background { Color.clear.accessibilityElement().accessibilityIdentifier("tron-sheet-surface").accessibilityValue(fits ? "concentric" : "") }
             #endif
             .background(Color.tronSurfaceElevated.opacity(0.55), in: shape)
             .overlay { shape.stroke(Color.tronBorder.opacity(0.55), lineWidth: 0.5) }

@@ -58,43 +58,26 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testBottomCardKeepsTheHomeIndicatorInsetAboveTheSheetsEdge() async throws {
-        for surface in ["worker-tools-short", "worker-report", "worker-ask-user"] {
+    func testLastCardSitsOneInsetInsideTheSheetWithConcentricCorners() async throws {
+        for surface in ["worker-tools-short", "worker-report", "worker-ask-user", "worker-zoom", "context-details"] {
             try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", surface]) { app in
-                try await assertBottomInset(app, surface)
+                try await assertEvenInset(app, surface)
             }
         }
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
             try await openManageHome(app)
-            try await assertBottomInset(app, "manage-home")
+            try await assertEvenInset(app, "manage-home")
         }
         try await mounted(["-tron-ask-user-fixture", "-tron-ask-user-queued-message"]) { app in
             try await app.until("the queued message editor") { app.element("Queued message") != nil }
-            try await assertBottomInset(app, "queued-message", ready: "Save queued message")
-        }
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
-            try await openManageHome(app)
-            try await app.activate("home-manage-memory-browser")
-            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
-            try await app.activate("home-memory-row-39")
-            try await app.activate("home-memory-info")
-            try await app.until("the technical details") { app.element("home-memory-technical-details") != nil }
-            try await settle(app, "memory-technical-details")
-            let sheet = sheetFrame(app)
-            let table = try XCTUnwrap(MountedFixture.elements(in: app.top).filter {
-                MountedFixture.identifier($0) == "home-memory-technical-details" && ($0.accessibilityLabel ?? "").isEmpty
-            }.map(\.accessibilityFrame).max { $0.width * $0.height < $1.width * $1.height }, "the table's glass surface")
-            let indicator = app.window.safeAreaInsets.bottom * sheet.width / app.window.bounds.width
-            XCTAssertGreaterThan(sheet.minY, 120, "the table fits its sheet")
-            XCTAssertEqual(sheet.maxY - table.maxY, table.minX - sheet.minX + indicator, accuracy: 1,
-                           "the metadata table keeps its side gap plus the home-indicator inset below it; table \(table) sheet \(sheet)")
+            try await assertEvenInset(app, "queued-message", ready: "Save queued message")
         }
         try await mounted(["-tron-session-configuration-fixture", "-manage-session-review"]) { app in
             try await app.activate("Manage running session")
             try await app.activate("Session History")
             try await app.activate("history-row-fixture-prompt")
             try await app.until("the history entry content") { app.element("sheet-loading") == nil && app.element("Nested history prompt") != nil }
-            try await assertBottomInset(app, "history-entry")
+            try await assertEvenInset(app, "history-entry")
         }
     }
 
@@ -1332,25 +1315,28 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             "\(name): a fitted sheet must not scroll (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), bounds \(scroll.bounds.height))")
     }
 
-    private func assertBottomInset(_ app: MountedFixture, _ name: String, ready: String = "Done",
-) async throws {
+    private func assertEvenInset(_ app: MountedFixture, _ name: String, ready: String = "Done") async throws {
         try await app.until("\(name) presents") { app.button(ready) != nil || app.element("home-sheet-done-manage") != nil }
         try await settle(app, name)
         capture(app, "\(name)-bottom")
-        let surfaces = MountedFixture.elements(in: app.top).filter {
-            let id = MountedFixture.identifier($0) ?? ""
-            return id == "tron-sheet-surface" || id.hasPrefix("tool-run-summary-")
-        }
-            .map(\.accessibilityFrame)
-        let card = try XCTUnwrap(surfaces.max { $0.maxY < $1.maxY }, "\(name) has a card")
+        let surfaces = MountedFixture.elements(in: app.top).filter { MountedFixture.identifier($0) == "tron-sheet-surface" }
+        let marker = try XCTUnwrap(surfaces.max { $0.accessibilityFrame.maxY < $1.accessibilityFrame.maxY }, "\(name) has a card")
+        let card = marker.accessibilityFrame
         let sheet = sheetFrame(app)
+        let inset = TronSheetLayout.inset * sheet.width / app.window.bounds.width
         XCTAssertGreaterThan(sheet.minY, 120, "\(name) fits its content")
-        let indicator = app.window.safeAreaInsets.bottom * sheet.width / app.window.bounds.width
-        XCTAssertGreaterThan(indicator, 0, "\(name): the host device has a home indicator")
-        XCTAssertGreaterThanOrEqual(sheet.maxY - card.maxY, indicator + 8,
-                                    "\(name): the bottom card ends above the home indicator, never on the sheet's edge; card \(card) sheet \(sheet)")
-        XCTAssertEqual(sheet.maxY - card.maxY, card.minX - sheet.minX + indicator, accuracy: 1,
-                       "\(name): a fitted sheet keeps its side gap plus the home-indicator inset below its bottom card, as a full-height sheet does; card \(card) sheet \(sheet)")
+        XCTAssertEqual(card.minX - sheet.minX, inset, accuracy: 1, "\(name): the last card sits one inset in from the sheet's side; card \(card) sheet \(sheet)")
+        XCTAssertEqual(sheet.maxY - card.maxY, inset, accuracy: 1,
+                       "\(name): the last card sits one inset above the sheet's bottom edge, with no band below it; card \(card) sheet \(sheet)")
+        XCTAssertEqual(marker.accessibilityValue, "concentric",
+                       "\(name): the last card's bottom corners are concentric with the sheet's, its radius the sheet's minus the inset")
+        let content = MountedFixture.elements(in: app.top).filter {
+            !($0.accessibilityLabel ?? "").isEmpty && $0.accessibilityFrame.height < card.height - 1
+                && card.insetBy(dx: -0.5, dy: -0.5).contains($0.accessibilityFrame)
+        }.map(\.accessibilityFrame)
+        let lowest = try XCTUnwrap(content.max { $0.maxY < $1.maxY }, "\(name): the last card has content")
+        XCTAssertLessThanOrEqual(lowest.maxY, app.window.bounds.maxY - app.window.safeAreaInsets.bottom + 0.5,
+                                 "\(name): the last card's content clears the home indicator; content \(lowest) window \(app.window.bounds)")
     }
 
     private func capture(_ app: MountedFixture, _ name: String) {

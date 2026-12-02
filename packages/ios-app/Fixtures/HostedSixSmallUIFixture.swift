@@ -14,7 +14,7 @@ struct HostedSixSmallUIFixture: View {
         Color.clear
             .tronManagedSheet(isPresented: $showing, identity: "six-ui.\(surface)") {
                 Group {
-                    if surface == "workspace" {
+                    if surface == "workspace" || surface == "context-details" {
                         destination
                     } else {
                         NavigationStack {
@@ -63,6 +63,8 @@ struct HostedSixSmallUIFixture: View {
         case "workspace":
             WorkspaceInspectorSheet(sessionID: "fixture-chat")
                 .frame(maxWidth: HostedLaunch.arguments.contains("-six-ui-narrow") ? 320 : .infinity)
+        case "context-details":
+            InboundContextDetailsSheet(item: Self.contextItem)
         case "checkin", "checkin-blocked":
             ToolDetailSheet(tool: Self.checkin(blocked: surface == "checkin-blocked"))
                 .tronNavigationTitle("Checkin")
@@ -86,6 +88,8 @@ struct HostedSixSmallUIFixture: View {
             "cost": ["input": input, "output": output, "cacheRead": 0, "cacheWrite": 0], "releaseDate": "2026-09-01"
         ]), as: UTF8.self)))
     }
+
+    static let contextItem = try! JSONValue.wire(#"{"kind":"customMessage","id":"fixture-context","timestamp":"2026-10-24T09:00:00Z","customType":"fixture.context","content":[{"id":"fixture-context-text","ordinal":0,"type":"text","text":"The worker finished the sheet review. Every fitted sheet now keeps one even inset on its sides and bottom, and the last card's corners follow the sheet's own curve."}]}"#).decodeWire(TranscriptItem.decode)
 
     static func checkin(blocked: Bool) -> ChatToolPresentation {
         let request: JSONValue = .object([

@@ -268,8 +268,7 @@ struct AgentInstructionsOverview: View {
                 }
                 TronSettingsCaption("Some model providers add their own text to each request. That text is not part of these instructions.").containerValue(\.tronSettingsSection, false)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .tronSheetContentInsets(top: 12)
         }
         .tronScrollEdgeChrome()
         .tronManagedSheet(item: $selection, identity: { "agent-instructions.section.\($0.id)" }) { selection in
@@ -339,7 +338,7 @@ private struct AgentInstructionsSectionSheet: View {
                         entryGroup
                     }
                 }
-                .padding(18)
+                .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .defaultScrollAnchor(.top)

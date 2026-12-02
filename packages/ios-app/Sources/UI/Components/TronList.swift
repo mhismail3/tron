@@ -456,7 +456,7 @@ struct TronFeedPositionChip: View {
 
 extension View {
     func tronFeedInsets() -> some View {
-        padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
+        tronSheetContentInsets(top: 4)
     }
 }
 

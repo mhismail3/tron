@@ -454,7 +454,7 @@ struct InboundContextDetailsSheet: View {
                         )
                     }
                 }
-                .padding(18)
+                .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .defaultScrollAnchor(.top, for: .initialOffset)

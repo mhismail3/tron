@@ -132,7 +132,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   the Breakdown list. No disclosures or a lone container.
 - **Sizing and stacking.** The presenter applies `tronContentFitSheet` once; no surface sizes
   itself. Each `tronScrollEdgeChrome` scroll that carries a sheet inset reports its top inset plus
-  content height plus the home-indicator inset, and the card takes that height, or the full height below
+  content height (never its bottom inset), and the card takes that height, or the full height below
   the status bar and its deck when it overflows or at accessibility text sizes. Every height change
   after the open (content, push/pop, loading to loaded, Dynamic Type) runs on the stage's one spring;
   Reduce Motion applies it instantly. While a `TronSheetLoadingState` is shown the sheet holds its last
@@ -167,10 +167,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   sheet caches keyboard state and any sequence that ends with the keyboard down settles at the
   no-keyboard layout. While the keyboard lifts the front sheet, the backdrop turns opaque (the dimmed
   background colour) so the presenter's composer and toolbar never show around the sheet.
-  The measured scroll extends under the bottom safe area and always keeps a bottom content margin of
-  the home-indicator inset, which the fitted height includes, so a fitted sheet ends its content at the
-  same distance from its bottom edge as a full-height sheet, never exceeds its frame and cannot scroll
-  or bounce; it also does not clip, so
+  The measured scroll extends under the bottom safe area; a fitted sheet adds no bottom content
+  margin, so content never exceeds its frame and the sheet cannot scroll or bounce; it also does not clip, so
   while a fitted sheet rises or resizes its content and bottom card are clipped once, by the sheet's own
   rounded shape. A paged sheet (the ask_user form) keeps every page mounted and measured, offsets them by
   one page position that follows the finger, and reports only the current page's height through
@@ -178,15 +176,21 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   finger and takes the new page's height as the turn settles. Under Reduce Motion the pages cross-fade. The completed ask_user review
   sheet instead lays its status row and every page out in one measured scroll (the status scrolls with the page,
   as in the live form) and fits the tallest page (capped at the screen, taller pages scroll), so swiping
-  between its pages never resizes it.
+  between its pages never resizes it. While a sheet fits,
+  every `tronGlassSurface`/`tronScrollSurface` uses `ConcentricRectangle` bottom corners
+  (fixed card radius as the minimum), so only the card nearest the sheet's bottom edge grows to
+  share the sheet corners' centres; no surface marks itself as last. Every fitted sheet's content takes
+  one inset, `TronSheetLayout.inset` (18 pt), on its sides and bottom through `tronSheetContentInsets`,
+  so the last card ends one inset above the sheet's edge with bottom corners of the sheet radius minus
+  that inset; the floating card's own 8 pt margin plus the inset clears the home indicator, so no
+  component adds padding below or inside its last row for it.
   Feeds and their loading, empty and error states share one inset owner, `tronFeedInsets`, so a
   failure card keeps the same bottom inset as the rows it replaces.
   An empty feed (`TronFeedEmptyState`) is measured like any feed, so it fits its caption and
   placeholder. Nested scrolls opt out through `tronSheetMeasuresContent`. `ContentFitSheetViewTests` samples the presented frame per display
   frame and fails on any overshoot or post-open move.
 - **iPad sheets.** On iPad managed sheets stay native system sheets sized by `TronSheetDetentDriver`:
-  one detent at the measured content height less the bottom safe area UIKit adds to an edge-attached
-  sheet (plus the keyboard's height above the bottom safe area),
+  one detent at the measured content height (plus the keyboard's height above the bottom safe area),
   or `.large`, changed through `UISheetPresentationController.animateChanges`; a nested sheet never
   opens shorter than the sheet it covers (the driver floors a child at its presenter's applied
   detent), so UIKit never tucks the parent. On iPadOS 27 `TronPadSheetMode` sets their geometry. A scene at least 1100 pt wide (every full-screen landscape iPad)
