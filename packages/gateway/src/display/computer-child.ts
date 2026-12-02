@@ -19,7 +19,7 @@ function lease(socketPath: string, token: string): Promise<Lease> {
       for (let index = buffer.indexOf("\n"); index >= 0; index = buffer.indexOf("\n")) {
         const reply = JSON.parse(buffer.slice(0, index)) as { ready?: true; id?: number; result?: unknown; error?: string };
         buffer = buffer.slice(index + 1);
-        if (!ready) { ready = reply.ready === true; if (ready) resolve({ socket, pending }); else socket.destroy(); continue; }
+        if (!ready) { ready = true; resolve({ socket, pending }); continue; }
         const entry = pending.get(reply.id!); pending.delete(reply.id!);
         if (reply.error !== undefined) entry?.reject(new Error(reply.error)); else entry?.resolve(reply.result);
       }
@@ -39,8 +39,7 @@ export function computerChild(socketPath: string, token: string): ExtensionFacto
     };
     const request = async (message: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> => {
       signal?.throwIfAborted();
-      const line = JSON.stringify(message);
-      if (Buffer.byteLength(line) > 72 * 1024) throw new Error("Computer arguments exceed their bound; nothing was sent");
+      if (message.arguments !== undefined && Buffer.byteLength(JSON.stringify(message.arguments)) > 64 * 1024) throw new Error("Computer arguments exceed their bound; nothing was sent");
       const { socket, pending } = await open();
       signal?.throwIfAborted();
       const id = ++next;

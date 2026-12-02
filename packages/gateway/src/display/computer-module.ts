@@ -17,8 +17,7 @@ function childOwner(gate: ConsoleGate) {
   const grants = new Map<string, { token: string; path: string }>();
   const scopes = new Map<string, string>();
   const leases = new Map<Socket, string>();
-  const sockets = new Set<Socket>();
-  const closings = new Set<Promise<void>>();
+  const sockets = new Map<Socket, Promise<void>>();
   let root: string | undefined;
   let server: Server | undefined;
   let opening: Promise<void> | undefined;
@@ -26,7 +25,6 @@ function childOwner(gate: ConsoleGate) {
     let scope: string | undefined, client: CuaComputerClient | undefined, turn = "", buffer = "", closing: Promise<void> | undefined;
     const controllers = new Map<number, AbortController>();
     const handshake = setTimeout(() => socket.destroy(), 5_000);
-    sockets.add(socket);
     const reply = (message: Record<string, unknown>) => { if (!socket.destroyed) socket.write(`${JSON.stringify(message)}\n`); };
     const end = async () => { if (client) { try { await client.endTurn(); } finally { await gate.endTurn(turn); turn = lockedUseTurn(scope!, randomUUID()); } } };
     const invoke = (id: number, message: Record<string, unknown>) => {
@@ -34,21 +32,16 @@ function childOwner(gate: ConsoleGate) {
       if (message.op !== "invoke" || typeof message.tool !== "string" || !message.arguments || typeof message.arguments !== "object" || Array.isArray(message.arguments)) throw new Error("Invalid child computer request");
       const owner = scope!;
       client ??= new CuaComputerClient({ canonicalSessionID: owner, runtimeLoadID: randomUUID() }, unlock => gate.admit(owner, unlock ? turn : undefined));
-      const controller = new AbortController(); controllers.set(id, controller);
-      return runComputer(gate, client, { tool: message.tool, arguments: message.arguments as Record<string, unknown> }, controller.signal).finally(() => controllers.delete(id));
+      return runComputer(gate, client, { tool: message.tool, arguments: message.arguments as Record<string, unknown> }, controllers.get(id)!.signal);
     };
-    const close = () => closing ??= (() => {
-      const done = (async () => {
-        clearTimeout(handshake); sockets.delete(socket); leases.delete(socket);
-        for (const controller of controllers.values()) controller.abort();
-        if (client) { try { await client.close(); } finally { await gate.endTurn(turn); } }
-      })().catch(() => {}).finally(() => closings.delete(done));
-      closings.add(done);
-      return done;
-    })();
+    const close = () => closing ??= (async () => {
+      clearTimeout(handshake); sockets.delete(socket); leases.delete(socket);
+      for (const controller of controllers.values()) controller.abort();
+      if (client) { try { await client.close(); } finally { await gate.endTurn(turn); } }
+    })().catch(() => {});
+    sockets.set(socket, new Promise(resolve => socket.once("close", () => resolve(close()))));
     socket.setEncoding("utf8");
     socket.on("error", () => {});
-    socket.on("close", () => { void close(); });
     socket.on("data", (chunk: string) => {
       buffer += chunk;
       if (buffer.length > 80 * 1024) { socket.destroy(); return; }
@@ -67,7 +60,8 @@ function childOwner(gate: ConsoleGate) {
         const id = fields.id;
         if (typeof id !== "number" || !Number.isSafeInteger(id)) { socket.destroy(); return; }
         if (fields.op === "abort") { controllers.get(id)?.abort(); continue; }
-        void Promise.resolve().then(() => invoke(id, fields)).then(result => reply({ id, result }), (error: unknown) => reply({ id, error: error instanceof Error ? error.message : String(error) }));
+        controllers.set(id, new AbortController());
+        void Promise.resolve().then(() => invoke(id, fields)).finally(() => controllers.delete(id)).then(result => reply({ id, result }), (error: unknown) => reply({ id, error: error instanceof Error ? error.message : String(error) }));
       }
     });
   };
@@ -103,8 +97,9 @@ function childOwner(gate: ConsoleGate) {
   const stop = async () => {
     await opening?.catch(() => {});
     await Promise.allSettled([...grants.keys()].map(retire));
-    for (const socket of sockets) socket.destroy();
-    await Promise.allSettled([...closings]);
+    const closed = [...sockets.values()];
+    for (const socket of sockets.keys()) socket.destroy();
+    await Promise.allSettled(closed);
     if (server) await new Promise<void>(resolve => server!.close(() => resolve()));
     if (root) await rm(root, { recursive: true, force: true });
   };
