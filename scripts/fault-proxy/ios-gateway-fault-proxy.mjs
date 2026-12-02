@@ -34,10 +34,10 @@ async function startFaultProxy({ targetPort, token, verifyTarget, restartGateway
     queuedPayloadBytes: 0, queueHighWaterBytes: 0,
     scheduleOverflows: 0, dispatchedRPCs: 0, settledRPCs: 0,
     originalAuthority: null, heartbeatRoundTripMilliseconds: [],
+    bridgesOpened: 0, forwardedHellos: 0,
   };
   const outstandingClientPings = [];
   let clientPingSequence = 0;
-  let bridgeSequence = 0;
   let heldHTTP = false;
   let releaseHTTP;
   let httpHoldTimer;
@@ -276,7 +276,7 @@ async function startFaultProxy({ targetPort, token, verifyTarget, restartGateway
         headers: request.headers.authorization ? { authorization: request.headers.authorization } : {},
         maxPayload: maximumBytes, perMessageDeflate: compressed ? { clientMaxWindowBits: false } : false, autoPong: false,
       });
-      const connectionOrdinal = ++bridgeSequence;
+      const connectionOrdinal = ++linkStats.bridgesOpened;
       const pending = [];
       const heldFrames = [];
       let pendingBytes = 0, heldBytes = 0;
@@ -371,6 +371,7 @@ async function startFaultProxy({ targetPort, token, verifyTarget, restartGateway
         }
         if ((policy.mode === "hold-hello" && frame.type === "hello")
           || ((policy.mode === "hold-open" || policy.mode === "hold-sync") && frame.type === "response" && frame.id === targetID)) holding = true;
+        if (!holding && frame.type === "hello") linkStats.forwardedHellos++;
         if (holding) {
           if (heldFrames.length >= maximumFrames || heldBytes + data.length > maximumBytes) { terminate(); return; }
           heldFrames.push([data, binary]); heldBytes += data.length;

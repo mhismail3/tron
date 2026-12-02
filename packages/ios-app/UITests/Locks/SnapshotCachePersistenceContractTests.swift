@@ -27,7 +27,7 @@ final class SnapshotCachePersistenceContractTests: XCTestCase {
     @MainActor
     private func tap(_ app: XCUIApplication, _ id: String) throws {
         let button = app.buttons[id]
-        guard button.waitForExistence(timeout: 5) else { XCTFail("Missing action \(id)"); throw Failure.missing(id) }
+        guard button.exists else { XCTFail("Missing action \(id)"); throw Failure.missing(id) }
         button.tap()
     }
 
@@ -35,7 +35,7 @@ final class SnapshotCachePersistenceContractTests: XCTestCase {
     private func inspect(_ app: XCUIApplication) throws -> [String: Any] {
         try tap(app, "cache.inspect")
         let text = app.staticTexts["cache.file-report"]
-        guard text.waitForExistence(timeout: 5), let data = text.label.data(using: .utf8),
+        guard text.exists, let data = text.label.data(using: .utf8),
               let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             XCTFail("Invalid actual-file report"); throw Failure.malformedReport
         }
