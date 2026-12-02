@@ -102,10 +102,9 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   < 8 MiB, backup-excluded, complete-until-first-authentication). It never stores transcripts or
   archived rows. Only catalog changes write it; live summaries coalesce into one trailing save;
   backgrounding writes inside the draft checkpoint's assertion. A version-4 row is the generated
-  `SessionSummary`'s canonical encoding (declaration order), which is one of the byte strings the
-  previous `Codable` writer produced. Compatibility covers JS-safe integers from a v8 Gateway,
-  in any key order; an absent `summaryRevision` writes back as 0. Out-of-domain or corrupt files
-  are discarded and the catalog fully refetches through `session.list`. The file holds only
+  `SessionSummary`'s canonical encoding (declaration order), read only through the generated
+  decoder. A file or row it refuses, including values outside the JS-safe integer domain, is
+  discarded and the catalog fully refetches through `session.list`. The file holds only
   Gateway-owned summaries and archived count, not device-only data; drafts and profile credentials
   have separate stores. Row preflight examines the generated summary, not the presentation wrapper.
   Client-only Gateway profile fields live in `CatalogSession` and are never stored.

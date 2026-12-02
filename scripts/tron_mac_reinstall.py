@@ -440,7 +440,6 @@ class MacPlatform:
             value = command(['/bin/launchctl', 'getenv', key], 'environment-probe', timeout=15)
             require(not value.strip(), 'custom-configuration: launchd override requires a reviewed owner decision')
         command(['/bin/launchctl', 'print', f'gui/{os.getuid()}'], 'launchd-probe', timeout=15)
-        self.services_absent(('com.tron.server.dev', 'com.tron.gateway.dev'))
         self.port_free(9848)
 
     def services_absent(self, labels):

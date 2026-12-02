@@ -10,7 +10,7 @@ import { durableAtomicWriteJson } from "./foundation/durable-json.js";
 import { readSecureJson, SecureJsonFileError } from "./foundation/secure-json.js";
 import { GatewayError } from "./errors.js";
 import { resolveTronHome } from "./tron-home.js";
-import { assertHomeLayout, initializeHomeLayout, tronHomePath } from "./foundation/tron-home-layout.js";
+import { tronHomePath } from "./foundation/tron-home-layout.js";
 import { CONTROL_CHARACTER } from "./foundation/control-characters.js";
 
 export interface GatewayConfig {
@@ -300,7 +300,6 @@ async function loadMachineGroupID(environment: NodeJS.ProcessEnv): Promise<strin
     return injected;
   }
   const path = machineGroupIdentityPath(environment);
-  if (!environment.TRON_MACHINE_GROUP_PATH?.trim()) await assertHomeLayout(dirname(dirname(path)));
   try {
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     const value = await updateJsonLocked<unknown>(
@@ -353,9 +352,7 @@ export async function loadConfig(
   environment: NodeJS.ProcessEnv = process.env,
 ): Promise<GatewayConfig> {
   const tronHome = resolveTronHome(environment);
-  await assertHomeLayout(tronHome);
   const machineGroupID = await loadMachineGroupID(environment);
-  await initializeHomeLayout(tronHome);
   const configPath = tronHomePath(tronHome, "state/gateway.json");
   const next = await loadOrCreateStoredGatewayConfig(configPath);
   const pushServiceOrigin = await loadProductPushOrigin();

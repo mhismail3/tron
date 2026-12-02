@@ -97,12 +97,6 @@ private final class SnapshotCacheFixtureDriver {
         guard !started else { return }
         started = true
         do {
-            if mode == "row-compat" {
-                let object = await SnapshotCacheRowCompat.report(cache: cache, root: cacheRoot)
-                if let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) { report = String(decoding: data, as: UTF8.self) }
-                phase = "ready"
-                return
-            }
             if mode == "phase-frames" {
                 phaseFrames(); phase = "ready"
                 return
@@ -196,7 +190,6 @@ private final class SnapshotCacheFixtureDriver {
     }
 
     func inspectFiles() {
-        guard mode != "row-compat" else { return }
         let files = (try? FileManager.default.contentsOfDirectory(at: cacheRoot, includingPropertiesForKeys: nil)) ?? []
         var documents: [[String: Any]] = []
         for url in files.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {

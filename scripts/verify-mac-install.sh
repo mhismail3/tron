@@ -430,16 +430,9 @@ for installer in "$APP"/Contents/Library/Privileged/*.bundle/Contents/Resources/
 done
 
 observe_debug() {
-  local legacy_output listener_pids listener_pid lifecycle lifecycle_state expected_port expected_home
+  local listener_pids listener_pid lifecycle lifecycle_state expected_port expected_home
   local supervisor_pid supervisor_start actual_supervisor_start child_pid child_start actual_start
   local command_line listeners listener host auth_info debug_host
-  legacy_output="$(launchctl print "gui/$UID_VALUE/com.tron.server.dev" 2>/dev/null || true)"
-  if [[ -n "$legacy_output" ]]; then
-    fail "legacy com.tron.server.dev SMAppService is loaded; scripts/tron dev must be the sole Debug owner"
-  else
-    pass "no legacy Debug SMAppService is loaded"
-  fi
-
   listener_pids="$(lsof -nP -tiTCP:9848 -sTCP:LISTEN 2>/dev/null || true)"
   if [[ -z "$listener_pids" ]]; then
     pass "Debug Gateway is absent (optional)"
