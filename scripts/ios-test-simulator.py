@@ -964,7 +964,7 @@ def over_cap(device: dict[str, Any]) -> bool:
 
 
 def sweep_lane(arguments: argparse.Namespace, marker_path: Path) -> str:
-    """Release one orphaned lane: booted with no live process holding its lease.
+    """Release one orphaned lane (booted with no live lease holder) and erase an unleased over-cap lane.
 
     Returns "released", or "busy" (a live owner holds the lease), "idle"
     (nothing booted), "skipped" (not safely releasable) or "failed".
