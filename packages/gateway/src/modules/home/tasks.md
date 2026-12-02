@@ -105,7 +105,7 @@ task ID, operation and worker slot.
 - Any accepted steer ends the wait. Stop, the 24-hour ceiling or a drain settle
   an open wait as `needs-input` (`wait-stopped`, `wait-deadline`, `wait-drained`, else `wait-ended`)
   with the wait as `detail`; resume continues it as usual. `home.taskList` rows carry a running
-  worker's open wait as `waitingFor`; a parked worker is no drain blocker, and the Mac replacement
+  worker's open wait as `waitingFor`; a worker parked on an open check-in wait is no drain blocker (one parked only on detached work still is), and the Mac replacement
   stops only active workers without one, leaving parked workers for the drain. After a Mac replacement settles at a new
   revision, `mac.replace.complete` resumes in place every Home task whose latest record settled
   `wait-drained` (`HomeOwner.releaseParkedWorkers`) and hands Home one attributed
