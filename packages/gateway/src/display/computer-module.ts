@@ -17,19 +17,35 @@ function childOwner(gate: ConsoleGate) {
   const grants = new Map<string, { token: string; path: string }>();
   const scopes = new Map<string, string>();
   const leases = new Map<Socket, string>();
+  const sockets = new Set<Socket>();
+  const closings = new Set<Promise<void>>();
   let root: string | undefined;
   let server: Server | undefined;
   let opening: Promise<void> | undefined;
   const serve = (socket: Socket) => {
     let scope: string | undefined, client: CuaComputerClient | undefined, turn = "", buffer = "", closing: Promise<void> | undefined;
     const controllers = new Map<number, AbortController>();
+    const handshake = setTimeout(() => socket.destroy(), 5_000);
+    sockets.add(socket);
     const reply = (message: Record<string, unknown>) => { if (!socket.destroyed) socket.write(`${JSON.stringify(message)}\n`); };
     const end = async () => { if (client) { try { await client.endTurn(); } finally { await gate.endTurn(turn); turn = lockedUseTurn(scope!, randomUUID()); } } };
-    const close = () => closing ??= (async () => {
-      leases.delete(socket);
-      for (const controller of controllers.values()) controller.abort();
-      if (client) { try { await client.close(); } finally { await gate.endTurn(turn); } }
-    })().catch(() => {});
+    const invoke = (id: number, message: Record<string, unknown>) => {
+      if (message.op === "end") return end().then(() => undefined);
+      if (message.op !== "invoke" || typeof message.tool !== "string" || !message.arguments || typeof message.arguments !== "object" || Array.isArray(message.arguments)) throw new Error("Invalid child computer request");
+      const owner = scope!;
+      client ??= new CuaComputerClient({ canonicalSessionID: owner, runtimeLoadID: randomUUID() }, unlock => gate.admit(owner, unlock ? turn : undefined));
+      const controller = new AbortController(); controllers.set(id, controller);
+      return runComputer(gate, client, { tool: message.tool, arguments: message.arguments as Record<string, unknown> }, controller.signal).finally(() => controllers.delete(id));
+    };
+    const close = () => closing ??= (() => {
+      const done = (async () => {
+        clearTimeout(handshake); sockets.delete(socket); leases.delete(socket);
+        for (const controller of controllers.values()) controller.abort();
+        if (client) { try { await client.close(); } finally { await gate.endTurn(turn); } }
+      })().catch(() => {}).finally(() => closings.delete(done));
+      closings.add(done);
+      return done;
+    })();
     socket.setEncoding("utf8");
     socket.on("error", () => {});
     socket.on("close", () => { void close(); });
@@ -37,26 +53,21 @@ function childOwner(gate: ConsoleGate) {
       buffer += chunk;
       if (buffer.length > 80 * 1024) { socket.destroy(); return; }
       for (let index = buffer.indexOf("\n"); index >= 0; index = buffer.indexOf("\n")) {
-        let message: { token?: unknown; id?: unknown; op?: unknown; tool?: unknown; arguments?: unknown };
+        let message: unknown;
         try { message = JSON.parse(buffer.slice(0, index)); } catch { socket.destroy(); return; }
         buffer = buffer.slice(index + 1);
+        if (!message || typeof message !== "object" || Array.isArray(message)) { socket.destroy(); return; }
+        const fields = message as Record<string, unknown>;
         if (!scope) {
-          scope = typeof message.token === "string" ? scopes.get(message.token) : undefined;
+          scope = typeof fields.token === "string" ? scopes.get(fields.token) : undefined;
           if (!scope || leases.size >= 64) { socket.destroy(); return; }
-          leases.set(socket, scope); turn = lockedUseTurn(scope, randomUUID()); reply({ ready: true });
+          clearTimeout(handshake); leases.set(socket, scope); turn = lockedUseTurn(scope, randomUUID()); reply({ ready: true });
           continue;
         }
-        const id = message.id;
+        const id = fields.id;
         if (typeof id !== "number" || !Number.isSafeInteger(id)) { socket.destroy(); return; }
-        if (message.op === "abort") { controllers.get(id)?.abort(); continue; }
-        const owner = scope;
-        const work = message.op === "end" ? end().then(() => undefined) : (() => {
-          if (message.op !== "invoke" || typeof message.tool !== "string" || !message.arguments || typeof message.arguments !== "object" || Array.isArray(message.arguments)) throw new Error("Invalid child computer request");
-          client ??= new CuaComputerClient({ canonicalSessionID: owner, runtimeLoadID: randomUUID() }, unlock => gate.admit(owner, unlock ? turn : undefined));
-          const controller = new AbortController(); controllers.set(id, controller);
-          return runComputer(gate, client, { tool: message.tool, arguments: message.arguments as Record<string, unknown> }, controller.signal).finally(() => controllers.delete(id));
-        })();
-        void Promise.resolve().then(() => work).then(result => reply({ id, result }), (error: unknown) => reply({ id, error: error instanceof Error ? error.message : String(error) }));
+        if (fields.op === "abort") { controllers.get(id)?.abort(); continue; }
+        void Promise.resolve().then(() => invoke(id, fields)).then(result => reply({ id, result }), (error: unknown) => reply({ id, error: error instanceof Error ? error.message : String(error) }));
       }
     });
   };
@@ -65,7 +76,12 @@ function childOwner(gate: ConsoleGate) {
     server = createServer(serve);
     await new Promise<void>((resolve, reject) => { server!.once("error", reject); server!.listen(join(root!, "s"), resolve); });
     await chmod(join(root, "s"), 0o600);
-  })().catch(async error => { opening = undefined; if (root) await rm(root, { recursive: true, force: true }); throw error; });
+  })().catch(async error => {
+    opening = undefined;
+    if (server) { const failed = server; server = undefined; await new Promise<void>(resolve => failed.close(() => resolve())); }
+    if (root) await rm(root, { recursive: true, force: true });
+    throw error;
+  });
   const grant = async (scope: string) => {
     await open();
     let entry = grants.get(scope);
@@ -87,6 +103,8 @@ function childOwner(gate: ConsoleGate) {
   const stop = async () => {
     await opening?.catch(() => {});
     await Promise.allSettled([...grants.keys()].map(retire));
+    for (const socket of sockets) socket.destroy();
+    await Promise.allSettled([...closings]);
     if (server) await new Promise<void>(resolve => server!.close(() => resolve()));
     if (root) await rm(root, { recursive: true, force: true });
   };
