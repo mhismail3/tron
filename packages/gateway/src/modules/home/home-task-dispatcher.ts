@@ -32,6 +32,7 @@ import { basename } from "node:path";
 import { TRON_ASK_USER_INTERRUPTED } from "../../extensions/tron-ask-user-contract.js";
 import { abortableRead } from "../../util/abortable-read.js";
 import { HostPressure, type HostPressureDiagnostic } from "./host-pressure.js";
+import { ProgressLiveness } from "../../kernel/delegation/progress-liveness.js";
 import { TaskCommandSweep, type HeavyProcessKind, type TaskCommandDiagnostic } from "./task-command-sweep.js";
 import { homeTaskNeedsAttention } from "./home-task-lineage.js";
 import { readHomeTaskHistory } from "./home-task-history.js";
@@ -98,9 +99,8 @@ interface HomeTaskControlRow {
 interface HomeTaskRunningTool { name: string; startedAt: string }
 interface LiveOperation {
   taskId: string; sessionId: string; operationId: string; reports: HomeTaskReportOwner;
-  heavy: boolean; heavyClaim: boolean; heavyDone: number; waitBaseline: number; waitSince: number; stalledSince?: string;
+  heavy: boolean; heavyClaim: boolean; heavyDone: number; waitBaseline: number; waitSince: number; checkins: number; stalledSince?: string;
 }
-const HOME_TASK_STALL_MS = 45 * 60 * 1000;
 const HOME_TASK_STALL_SWEEP_MS = 60_000;
 
 function editDistance(a: string, b: string): number {
@@ -199,6 +199,7 @@ export class HomeTaskDispatcher {
   private readonly live = new Map<string, LiveOperation>();
   private readonly settled = new Set<string>();
   private stallTimer: NodeJS.Timeout | undefined;
+  private readonly liveness = new ProgressLiveness();
   private readonly pressure: HostPressure;
   readonly commands: TaskCommandSweep;
   private readonly setup = new AsyncMutex();
@@ -545,6 +546,8 @@ export class HomeTaskDispatcher {
           return { ...current, checkins: [...current.checkins ?? [], accepted].slice(-HOME_TASK_CHECKIN_LIMIT),
             ...(attention === "requested" ? { lastAttentionAt: accepted.at, attention: { checkin: accepted, wake: this.inbox.attentionEvent(current, accepted) } } : {}) };
         });
+        const live = this.live.get(saved.taskId);
+        if (live?.operationId === operationId) live.checkins++;
         this.diagnostic?.({ event: "home.task.checkin", taskHash: hash(saved.taskId), operationHash: hash(operationId), revision: saved.revision, attention: accepted.attention });
         if (accepted.attention === "requested") await this.inbox.publishAttention(saved.taskId).catch(() => {});
         return { checkin: accepted, reply: this.checkinAccepted(task.taskId, reports, accepted, targetSettled) };
@@ -600,7 +603,7 @@ export class HomeTaskDispatcher {
         late => { this.transition(late, "operation-bound"); void this.refuseAdmission(late, "admission-cancelled").catch(() => {}); });
       this.transition(task, "operation-bound");
       this.commands.bind(slot.id, task.taskId);
-      this.live.set(task.taskId, { taskId: task.taskId, sessionId: slot.id, operationId, reports, heavy: false, heavyClaim: false, heavyDone: 0, waitBaseline: 0, waitSince: 0 });
+      this.live.set(task.taskId, { taskId: task.taskId, sessionId: slot.id, operationId, reports, heavy: false, heavyClaim: false, heavyDone: 0, waitBaseline: 0, waitSince: 0, checkins: 0 });
       let resolve!: (terminal: OwnedOperationTerminal) => void;
       const terminal = new Promise<OwnedOperationTerminal>(done => { resolve = done; });
       const cancellation = async (reason = "interrupted") => {
@@ -716,7 +719,8 @@ export class HomeTaskDispatcher {
   }
 
   private settleLive(taskId: string, reports: HomeTaskReportOwner): void {
-    if (this.live.get(taskId)?.reports === reports) this.live.delete(taskId);
+    const op = this.live.get(taskId);
+    if (op?.reports === reports) { this.live.delete(taskId); this.liveness.forget(op.operationId); }
     this.releaseWaits();
   }
 
@@ -803,15 +807,19 @@ export class HomeTaskDispatcher {
         continue;
       }
       const activity = this.activity(op.taskId, op.operationId);
-      if (!activity.lastEntryAt || now - Date.parse(activity.lastEntryAt) < HOME_TASK_STALL_MS || op.stalledSince === activity.lastEntryAt) continue;
-      op.stalledSince = activity.lastEntryAt;
+      const tool = [...this.sessions.liveRuntime(op.sessionId)?.toolExecutions.values() ?? []].filter(call => call.status === "running")
+        .map(call => `${call.toolCallId}:${call.progressSequence}`).join(",");
+      const idleSince = this.liveness.silentSince(op.operationId,
+        { entry: activity.lastEntryAt, toolOutput: tool, checkins: op.checkins, cpuSeconds: this.commands.reading()?.cpuSeconds.get(op.taskId) }, now);
+      if (!idleSince || op.stalledSince === idleSince) continue;
       const runningTool = activity.runningTool?.name ?? null;
       const saved = await this.store.update(op.taskId, current => current.lifecycle !== "active" || current.operationId !== op.operationId
         || (current.stall && !["acknowledged", "blocked", "outcome-unknown"].includes(current.stall.wake.state)) ? current
-        : { ...current, stall: { operationId: op.operationId, idleSince: activity.lastEntryAt!, runningTool,
-          wake: this.inbox.stallEvent(current, op.operationId, activity.lastEntryAt!, new Date(now).toISOString()) } });
-      if (saved.stall?.idleSince === activity.lastEntryAt && saved.stall.operationId === op.operationId) {
-        this.diagnostic?.({ event: "home.task.stall", taskHash: hash(op.taskId), operationHash: hash(op.operationId), idleMs: now - Date.parse(activity.lastEntryAt) });
+        : { ...current, stall: { operationId: op.operationId, idleSince, runningTool,
+          wake: this.inbox.stallEvent(current, op.operationId, idleSince, new Date(now).toISOString()) } });
+      if (saved.stall?.idleSince === idleSince && saved.stall.operationId === op.operationId) {
+        op.stalledSince = idleSince;
+        this.diagnostic?.({ event: "home.task.stall", taskHash: hash(op.taskId), operationHash: hash(op.operationId), idleMs: now - Date.parse(idleSince) });
         await this.inbox.publishAttention(op.taskId).catch(() => {});
       }
     }
