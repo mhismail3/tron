@@ -532,10 +532,22 @@ describe("workers stopped by a Mac app replacement (#984)", () => {
     } } });
     const entered = { count: 0 };
     const seen: string[] = [];
-    f.faux.setResponses([holding(entered), (context: Context) => {
-      seen.push(lastUser(context));
-      return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
-    }]);
+    let parkedTurns = 0;
+    const respond = (context: Context, options?: { signal?: AbortSignal }) => {
+      const brief = JSON.stringify(context.messages);
+      if (!brief.includes("This is a finite Home task.")) return fauxAssistantMessage("Noted.");
+      if (brief.includes("Parked work")) return ++parkedTurns === 1
+        ? fauxAssistantMessage([fauxToolCall("checkin", { step: "Waiting", done: "Ready", next: "Continue", waitFor: { home: "Which branch?" } })], { stopReason: "toolUse" })
+        : fauxAssistantMessage("Waiting for Home.");
+      if (lastUser(context).includes("The Mac app was replaced")) {
+        seen.push(lastUser(context));
+        return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
+      }
+      return holding(entered)(context, options);
+    };
+    f.faux.setResponses(Array.from({ length: 20 }, () => respond));
+    const parked = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "parked-worker", intent: "Parked work", target: f.cwd });
+    await waitFor(async () => parkedTurns === 2 && (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.some(row => row.taskId === "parked-worker" && row.waitingFor?.home === "Which branch?"), "parked worker lists its open wait");
     const running = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "replace-worker", intent: "Long work", target: f.cwd });
     await waitFor(() => entered.count === 1, "worker turn");
     const operation = randomUUID();
@@ -549,14 +561,9 @@ from tron_mac_replace_journal import Journal, write_json_atomic
 from tron_mac_replace_platform import MacPlatform
 class Fixture(MacPlatform):
     port = int(sys.argv[3])
-    # This test process hosts the fixture Gateway; without this the platform
-    # asks launchd for the live com.tron.server job and probes Stable (#1072).
-    def gateway_pid(self): return int(sys.argv[9])
     def token(self): return json.loads((Path(sys.argv[4]) / 'state/local-auth.json').read_text())['bearerToken']
     def node(self): return Path(sys.argv[5]), Path(sys.argv[6])
     def protocol(self): return int(sys.argv[7])
-    # The Gateway is this test process, not the installed launchd job: endpoint discovery
-    # reads this PID's listeners exactly as it reads the job's.
     def gateway_pid(self): return int(sys.argv[9])
 store, operation = Path(sys.argv[2]), sys.argv[8]
 journal = Journal.create(store / operation, operation, 'full', 'fixture', {'root': '.', 'revision': '0' * 40, 'fromRevision': '1' * 40})
@@ -565,10 +572,14 @@ journal.start_step('drain-workers')
 stopped = Runner(Fixture(), journal).stop_workers()
 journal.finish_step('drain-workers', f'stopped {len(stopped)}')
 journal.settle('succeeded')
+print(json.dumps([task['taskId'] for task in stopped]))
 `, join(REPO, "scripts"), store, String(port), f.tronHome, process.execPath, join(REPO, "packages/gateway/node_modules"),
       String((await import("../../../version.js")).PROTOCOL_VERSION), operation, String(process.pid)], { encoding: "utf8" });
     expect(drain.stderr).toBe("");
+    expect(JSON.parse(drain.stdout)).toEqual(["replace-worker"]);
     expect(await running.completion).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" } });
+    expect(await homeOwnerOf(f.registry).taskStatus("parked-worker")).toMatchObject({ lifecycle: "active", operationId: parked.operationId });
+    expect(f.registry.administrativeDrainSnapshot().blockers.filter(blocker => blocker.sessionId === parked.sessionId)).toEqual([]);
     const sessionId = (await homeOwnerOf(f.registry).taskStatus("replace-worker")).sessionId!;
     expect(sessionId).toBeTruthy();
 

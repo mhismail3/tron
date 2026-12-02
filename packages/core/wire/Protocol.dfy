@@ -2271,7 +2271,9 @@ module Protocol {
       spend: Nullable<HomeTaskSummarySpend>,
       attention: bool,
       checkins: seq<HomeTaskCheckin>,
-      pendingGrant: bool
+      pendingGrant: bool,
+      /// The open wait a running worker is parked on.
+      waitingFor: Option<HomeTaskWaitFor>
     )
 
   // @wire
