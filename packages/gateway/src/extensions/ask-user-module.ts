@@ -6,5 +6,5 @@ export const askUserModule: ModuleDescriptor = {
   purpose: "Lets the agent ask you one bounded decision question.",
   tools: ["ask_user"],
   commands: [],
-  start: () => ({ extension: () => createTronAskUserExtension() }),
+  start: () => ({ extension: session => createTronAskUserExtension(() => session.profile().chapter && !session.presented()) }),
 };

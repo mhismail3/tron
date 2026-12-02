@@ -89,10 +89,7 @@ def job_run(job: dict) -> int:
             pass
         stopped.set()
         for child in running:
-            try:
-                os.killpg(child.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+            signal_group(child.pid, signal.SIGTERM)
     threading.Thread(target=watch, daemon=True).start()
 
     def run(*command: str) -> subprocess.CompletedProcess:
@@ -156,19 +153,15 @@ def job_run(job: dict) -> int:
                 return no_result('cannot unlock the signing keychain')
         if stopped.is_set():
             return no_result('stopped before the lane started')
+        sys.path.insert(0, str(checkout / 'scripts/process'))
+        from process_group import signal_group
         child = subprocess.Popen([str(checkout / 'scripts/tron'), 'test', lane, *job['args']], cwd=checkout, env=env,
                                  stdin=subprocess.DEVNULL, start_new_session=True)
         running.append(child)
         if stopped.is_set():
-            try:
-                os.killpg(child.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
+            signal_group(child.pid, signal.SIGTERM)
         code = child.wait()
-        try:
-            os.killpg(child.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
+        signal_group(child.pid, signal.SIGKILL)
         return min(128 - code if code < 0 else code, 254)
 
 
