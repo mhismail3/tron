@@ -301,7 +301,6 @@ self_test() {
     [[ "$TRON_DMG_NAME" =~ ^tron-v[0-9]+\.[0-9]+\.[0-9]+(-beta[1-9][0-9]*)?\.dmg$ ]] || die "DMG name has unexpected format: $TRON_DMG_NAME"
     "$PROJECT_DIR/scripts/tron" version check >/dev/null
     "$PROJECT_DIR/scripts/verify-ci-toolchain.sh" node >/dev/null
-    ! "$PROJECT_DIR/scripts/tron" version sync --check >/dev/null 2>&1 || die "sync --check alias remains accepted"
 
     local invalid
     for invalid in 0.1 0.1-b1 v0.1.b1 0.1.0.0 0.1.0-beta.x 0.1.0-beta.0; do

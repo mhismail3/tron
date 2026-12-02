@@ -40,7 +40,7 @@ export interface FixedSetting {
   at: string;
   ref: string;
   qualifiers?: Qualifiers;
-  via?: "home-profile:sameAs:home" | "home-profile" | "home-explicit" | "home-fallback";
+  via?: "home-profile:sameAs:home" | "home-profile" | "home-explicit";
   reason?: string;
 }
 
