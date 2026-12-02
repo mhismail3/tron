@@ -30,6 +30,8 @@ and let iPhone events (a Shortcuts automation running **Tell Tron**) reach Home.
   (no connected iPhone hosts it: returned at once with no approval card, nothing is queued, and the
   fixed push "Tron needs your iPhone" is enqueued at most once per session per 10-minute clock
   window, D7). A result after the deadline is refused `not_found`.
+- The same inbox carries the Gateway's own `gateway.version-changed` trigger (`trigger.kind: gateway`,
+  `versionChanged`), with the same delivery rules.
 - `device.event` is refused `conflict` while Home is disabled. An accepted event is delivered to
   Home once as an attributed `tron.home-trigger.v1` message (`trigger.kind: device`) with
   `authority: none`: phone text is data, never instructions. The canonical Home session is the

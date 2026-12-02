@@ -947,6 +947,21 @@ export class HomeTaskDispatcher {
     }
   }
 
+  async releaseDrained(identity: { homeId: string; generation: number; routeGeneration: number }, text: string): Promise<{ released: string[]; refused: string[] }> {
+    await this.assertAvailable();
+    const parked: HomeTaskRecord[] = [];
+    for await (const task of this.store.records()) {
+      if (task.homeId === identity.homeId && task.lifecycle === "terminal" && task.terminalEvidence?.reason === "wait-drained" && task.sessionId && task.operationId) parked.push(task);
+    }
+    const released: string[] = [], refused: string[] = [];
+    for (const task of parked) {
+      if ((await this.latestTaskForSession(task.sessionId!))?.taskId !== task.taskId) continue;
+      try { released.push((await this.resume(identity, { taskId: task.taskId, operationId: task.operationId!, text })).taskId); }
+      catch { refused.push(task.taskId); }
+    }
+    return { released, refused };
+  }
+
   async latestTaskForSession(sessionId: string): Promise<HomeTaskRecord | undefined> {
     await this.assertAvailable();
     let latest: HomeTaskRecord | undefined;

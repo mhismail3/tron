@@ -437,6 +437,15 @@ export class HomeOwner {
     return this.resumeTask({ taskId: task.taskId, operationId: task.operationId, text }, undefined, workToken, images, maintainerCommand ? { maintainerCommand } : undefined);
   }
 
+  async releaseParkedWorkers(change: { from: string; to: string; migrations: readonly string[] }): Promise<{ released: string[]; refused: string[] }> {
+    const owner = await this.taskOwner();
+    const record = this.record;
+    if (this.unavailable || !record?.enabled) return { released: [], refused: [] };
+    const migrations = change.migrations.length ? ` after migrations ${change.migrations.join(", ")}` : "";
+    return owner.releaseDrained({ homeId: record.homeId, generation: record.generation, routeGeneration: record.routeGeneration },
+      `Tron was updated from ${change.from} to ${change.to}${migrations}. The update ended the wait this task parked on; continue the task in place.`);
+  }
+
   async latestWorkerTask(sessionId: string): Promise<{ taskId: string; lifecycle: string; operationId: string | null } | undefined> {
     const task = await (await this.taskOwner()).latestTaskForSession(sessionId);
     return task ? { taskId: task.taskId, lifecycle: task.lifecycle, operationId: task.operationId } : undefined;

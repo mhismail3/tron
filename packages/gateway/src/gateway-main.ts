@@ -798,6 +798,7 @@ const service = new GatewayService({
   automations,
   knowledge,
   home: home(),
+  homeTriggers: iphone.events,
   mcpAdmin,
 });
 outsideSettings.startWatching(error => logger.log("warning", "Outside settings comparison failed", {

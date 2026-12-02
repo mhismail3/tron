@@ -22,12 +22,15 @@ interface MacReplaceDependencies {
   notify?: (input: { sourceId: string; message: string }) => Promise<string>;
   latestWorkerTask?: (sessionId: string) => Promise<{ taskId: string; lifecycle: string; operationId: string | null } | undefined>;
   resumeTask?: (input: { taskId: string; operationId: string; text: string }) => Promise<JsonValue>;
+  versionChanged?: (change: { from: string; to: string; migrations: string[]; rolledBack: boolean }) => Promise<void>;
   environment?: NodeJS.ProcessEnv;
 }
 
 const RESUME_TEXT = "The Mac app was replaced while this task ran, so it was stopped and preserved. Continue the task in place from where you left off.";
 
 export class MacReplaceService {
+  private readonly announced = new Set<string>();
+
   constructor(private readonly dependencies: MacReplaceDependencies) {}
 
   private get store(): string { return join(dirname(this.dependencies.tronHome), ".tron-maintenance", "replace"); }
@@ -105,9 +108,23 @@ export class MacReplaceService {
     const journal = await this.journal();
     if (!journal || journal.id !== operationId) throw new GatewayError("not_found", "No such Mac replacement");
     if (!TERMINAL.has(String(journal.state))) throw new GatewayError("conflict", "The Mac replacement has not settled");
-    if (!this.dependencies.notify) return { state: "unavailable" };
-    const state = await this.dependencies.notify({ sourceId: `mac-replace:${operationId}:${String(journal.attempt)}`, message: resultMessage(journal) });
+    const state = this.dependencies.notify
+      ? await this.dependencies.notify({ sourceId: `mac-replace:${operationId}:${String(journal.attempt)}`, message: resultMessage(journal) })
+      : "unavailable";
+    await this.announce(journal).catch(() => {});
     return { state };
+  }
+
+  private async announce(journal: Record<string, JsonValue>): Promise<void> {
+    const source = journal.source as Record<string, JsonValue> | null;
+    const from = typeof source?.fromRevision === "string" ? source.fromRevision.slice(0, 12) : "";
+    const to = typeof source?.revision === "string" ? source.revision.slice(0, 12) : "";
+    const key = `${String(journal.id)}:${String(journal.attempt)}`;
+    if (!this.dependencies.versionChanged || !from || !to || from === to || this.announced.has(key)) return;
+    if (journal.state !== "succeeded" && journal.state !== "rolled-back") return;
+    const migrations = Array.isArray(journal.migrations) ? journal.migrations.filter((name): name is string => typeof name === "string") : [];
+    await this.dependencies.versionChanged({ from, to, migrations, rolledBack: journal.state === "rolled-back" });
+    this.announced.add(key);
   }
 
   async resumeWorker(operationId: string, taskId: string): Promise<JsonValue> {

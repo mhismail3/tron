@@ -728,11 +728,12 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     checkinEvidence.push({ case: "heavy-slot-handoff", holder: holderFinal.terminalEvidence });
   });
 
-  it("settles an open wait as needs-input on Stop and on a drain", async () => {
+  it("settles an open wait as needs-input on Stop and on a drain, and a version change releases only the drained wait in place", async () => {
     const f = await fixture();
     await configure(f);
     let turns = 0;
     const respond: FauxResponseFactory = context => {
+      if (isWorker(context) && briefed(context, "Tron was updated from aaa1111 to bbb2222")) return fauxAssistantMessage([reportCall("released", "Continued after the update")], { stopReason: "toolUse" });
       if (isWorker(context)) {
         if (++turns % 2 === 1) return fauxAssistantMessage([fauxToolCall("checkin", { step: "Need a heavy slot", done: "Built", next: "Run suite", waitFor: { home: "May I take the mini?" } })], { stopReason: "toolUse" });
         return fauxAssistantMessage("Waiting.");
@@ -748,7 +749,17 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     await waitFor(() => parked(f, drained.sessionId), "parked before drain");
     f.registry.beginAdministrativeDrain();
     expect((await drained.completion).terminalEvidence).toMatchObject({ outcome: "needs-input", reason: "wait-drained" });
-    checkinEvidence.push({ case: "wait-stop-drain" });
+    f.registry = await f.restart();
+    const change = { from: "aaa1111", to: "bbb2222", migrations: [] };
+    const released = await homeOwnerOf(f.registry).releaseParkedWorkers(change);
+    expect(released).toEqual({ released: ["wait-drain.resume-1"], refused: [] });
+    const resumed = await homeOwnerOf(f.registry).taskStatus("wait-drain.resume-1");
+    expect(resumed).toMatchObject({ sessionId: drained.sessionId, resumes: { taskId: drained.taskId } });
+    await waitFor(async () => (await homeOwnerOf(f.registry).taskStatus("wait-drain.resume-1")).lifecycle === "terminal", "released worker reports");
+    expect(await homeOwnerOf(f.registry).taskStatus("wait-drain.resume-1")).toMatchObject({ terminalEvidence: { outcome: "final" } });
+    expect((await homeOwnerOf(f.registry).taskStatus(stopped.taskId)).terminalEvidence).toMatchObject({ reason: "wait-stopped" });
+    expect(await homeOwnerOf(f.registry).releaseParkedWorkers(change)).toEqual({ released: [], refused: [] });
+    checkinEvidence.push({ case: "wait-stop-drain", released });
   });
 
   it("does not wake Home for a running command that streams output or burns CPU past the silence window (#2748)", async () => {
