@@ -39,7 +39,7 @@ export function cua(options) {
   }
   async function observe(target, extra = {}) {
     const snapshot = await call("get_window_state", { pid: target.pid, window_id: target.window, include_screenshot: false, tree_format: "elements", max_elements: 160, max_depth: 12, ...extra });
-    if (snapshot.background_input?.exact_window?.status === "screen_locked") throw new Error("screen_locked: the Mac locked during the run; the driver returns no tree");
+    if (snapshot.background_input?.exact_window?.status === "screen_locked" || /^screen_locked\b/u.test(snapshot.degraded_reason ?? "")) throw new Error("screen_locked: the Mac locked during the run; the driver returns no tree");
     return snapshot;
   }
   async function token(target, role, label) {
