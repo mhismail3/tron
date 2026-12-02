@@ -169,8 +169,8 @@ reclaim simulators yourself.
   reap` runs that same sweep on demand, and `prune` reclaims disk alone.
 - Home plans simulator work across workers; your brief's "Heavy work" paragraph says when and in what
   shape to run. `scripts/ios-test-lock.py --host-slot` admits simulator jobs on this
-  Mac by the Gateway's `hostAdmission()` rule: kernel memory pressure normal and no swap growth since
-  the last admission, with no job count. `tron-ios-test` (`build`, `run`, `checkpoint`, `prepare`, `diagnose`), `tron-profile ios`, `ios-gateway-e2e-test` (all but `stop`/`clean`) and
+  Mac while kernel memory pressure is normal (the one check it shares with the Gateway's
+  `hostAdmission()`) and, by its own rule, swap has not grown since the last admission; there is no job count. `tron-ios-test` (`build`, `run`, `checkpoint`, `prepare`, `diagnose`), `tron-profile ios`, `ios-gateway-e2e-test` (all but `stop`/`clean`) and
   `tron-ios-simulator install` are admitted after their lane's lease; a job that is not admitted waits,
   printing the reading and the holders. `scripts/tron-ios-test slots` lists the admitted holders. Each
   holder is a kernel `flock`ed file, so a killed or crashed job leaves the registry once its command tree has ended. Each lane keeps its own simulator and DerivedData. There is no CPU
@@ -213,8 +213,8 @@ reclaim simulators yourself.
 - Never build for, boot, install on or drive a simulator or device through an
   agent tool outside the `scripts/ios-test-lock.py` leases and host admission: Xcode's
   MCP (`xcrun mcpbridge`; Xcode 27 `xcrun mcp-server`), XcodeBuildMCP,
-  MobileBuildMCP, AXe or any similar MCP/CLI. They bypass the lanes and the
-  3-slot cap; use the commands above.
+  MobileBuildMCP, AXe or any similar MCP/CLI. They bypass the lanes and
+  host admission; use the commands above.
 - Never install a production Release artifact through the ordinary device
   helper or automate signing, archive delivery, upload, or deployment. The
   user-requested development `share` is not a release path.
