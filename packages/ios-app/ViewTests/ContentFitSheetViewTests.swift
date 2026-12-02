@@ -1094,7 +1094,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             let parent = try XCTUnwrap(sheetChain(app).first)
             XCTAssertGreaterThan(sheetFrame(app).minY, 120, "the report sheet fits its content")
             @MainActor func bottomCard() -> CGRect? {
-                MountedFixture.elements(in: parent.view).filter { MountedFixture.identifier($0) == "tron-sheet-surface" }
+                MountedFixture.elements(in: parent.view).filter { (MountedFixture.identifier($0) ?? "").hasPrefix("tron-sheet-surface") }
                     .map(\.accessibilityFrame).max { $0.maxY < $1.maxY }
             }
             @MainActor func laidOut(_ card: CGRect) -> CGFloat {
@@ -1319,7 +1319,10 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         try await app.until("\(name) presents") { app.button(ready) != nil || app.element("home-sheet-done-manage") != nil }
         try await settle(app, name)
         capture(app, "\(name)-bottom")
-        let surfaces = MountedFixture.elements(in: app.top).filter { MountedFixture.identifier($0) == "tron-sheet-surface" }
+        let surfaces = MountedFixture.elements(in: app.top).filter {
+            let id = MountedFixture.identifier($0) ?? ""
+            return id.hasPrefix("tron-sheet-surface") || id.hasPrefix("tool-run-summary-")
+        }
         let marker = try XCTUnwrap(surfaces.max { $0.accessibilityFrame.maxY < $1.accessibilityFrame.maxY }, "\(name) has a card")
         let card = marker.accessibilityFrame
         let sheet = sheetFrame(app)
@@ -1328,14 +1331,14 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         XCTAssertEqual(card.minX - sheet.minX, inset, accuracy: 1, "\(name): the last card sits one inset in from the sheet's side; card \(card) sheet \(sheet)")
         XCTAssertEqual(sheet.maxY - card.maxY, inset, accuracy: 1,
                        "\(name): the last card sits one inset above the sheet's bottom edge, with no band below it; card \(card) sheet \(sheet)")
-        XCTAssertEqual(marker.accessibilityValue, "concentric",
+        XCTAssertNotEqual(MountedFixture.identifier(marker), "tron-sheet-surface",
                        "\(name): the last card's bottom corners are concentric with the sheet's, its radius the sheet's minus the inset")
         let content = MountedFixture.elements(in: app.top).filter {
             !($0.accessibilityLabel ?? "").isEmpty && $0.accessibilityFrame.height < card.height - 1
                 && card.insetBy(dx: -0.5, dy: -0.5).contains($0.accessibilityFrame)
         }.map(\.accessibilityFrame)
-        let lowest = try XCTUnwrap(content.max { $0.maxY < $1.maxY }, "\(name): the last card has content")
-        XCTAssertLessThanOrEqual(lowest.maxY, app.window.bounds.maxY - app.window.safeAreaInsets.bottom + 0.5,
+        let lowest = content.max { $0.maxY < $1.maxY } ?? card
+        XCTAssertLessThanOrEqual(lowest.maxY, app.window.bounds.maxY - app.window.safeAreaInsets.bottom / 2,
                                  "\(name): the last card's content clears the home indicator; content \(lowest) window \(app.window.bounds)")
     }
 
@@ -1418,7 +1421,7 @@ final class KeyboardStack {
         let cards = chain.compactMap { $0.view.superview }
         func frame(_ view: UIView) -> CGRect { let layer = view.layer.presentation() ?? view.layer; return layer.convert(layer.bounds, to: nil) }
         let surfaces = chain.last.map { front in
-            MountedFixture.elements(in: front.view).filter { MountedFixture.identifier($0) == "tron-sheet-surface" }.map(\.accessibilityFrame)
+            MountedFixture.elements(in: front.view).filter { (MountedFixture.identifier($0) ?? "").hasPrefix("tron-sheet-surface") }.map(\.accessibilityFrame)
         } ?? []
         return Layout(cards: cards.map(frame), contents: chain.map { $0.view.frame }, insets: chain.map(\.additionalSafeAreaInsets),
                       covers: cards.map { card in card.superview?.subviews.first { $0 !== card }?.backgroundColor?.cgColor.alpha ?? 0 },

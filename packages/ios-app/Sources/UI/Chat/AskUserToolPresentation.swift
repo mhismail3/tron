@@ -303,7 +303,7 @@ struct AskUserCompletedFormView: View {
                     .font(TronTypography.code(size: TronTypography.sizeCaption, weight: .semibold))
                     .foregroundStyle(Color.tronPrimary)
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, TronSheetLayout.inset)
         .padding(.top, 16)
         .padding(.bottom, 8)
     }
@@ -341,9 +341,7 @@ struct AskUserCompletedFormView: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 8)
-        .padding(.bottom, 20)
+        .tronSheetContentInsets(top: 8)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 

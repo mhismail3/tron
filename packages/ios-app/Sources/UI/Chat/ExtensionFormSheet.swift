@@ -233,9 +233,7 @@ struct ExtensionFormSheet: View {
                     .frame(height: 0)
                     .id(otherEditorScrollID(question))
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 16)
-            .padding(.bottom, 20)
+            .tronSheetContentInsets(top: 16)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
         .scrollEdgeEffectStyle(.soft, for: .all)
