@@ -547,6 +547,46 @@ describe("typed changes and exact native acceptance", () => {
     expect(undone[0]).toMatchObject({ actor: { kind: "ui", id: "device:phone" }, status: "applied", target: { kind: "session", sessionId: chat.id }, layer: "global", before: true, after: false, commandId: acceptCommand });
   });
 
+  it("answers Home's ask_user as absent with no form while the maintainer is away, keeps the Approvals card, and shows one form when he is present", async () => {
+    const f = await fixture();
+    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const decisions = { questions: ["Branch?", "Model?", "Order?"].map(question => ({ question, options: [{ label: "Keep (Recommended)" }, { label: "Change" }] })) };
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("ask_user", decisions, { id: "absent-ask" })], { stopReason: "toolUse" }), fauxAssistantMessage("Took the reversible option")]);
+    await home.prompt("Decide while I am away");
+    await waitFor(() => !home.isBusy, "absent ask settled");
+    const absent = home.canonicalSessionEntries().find(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolCallId === "absent-ask");
+    expect(absent).toMatchObject({ message: { isError: false, details: { cancelled: true, answers: {} } } });
+    expect(absent?.type === "message" && absent.message.role === "toolResult" && textOf(absent.message)).toMatch(/^Absent:/u);
+    expect(home.snapshot().extensionPresentation.pendingInteractions).toEqual([]);
+
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("settings", { action: "change", reason: "Choose the exact shell", changes: [
+      { key: "tools.shell.path", layer: "global", op: "set", value: "/bin/zsh" }] }, { id: "absent-card" })], { stopReason: "toolUse" }), fauxAssistantMessage("Declined")]);
+    const carding = home.prompt("Change the shell while I am away");
+    const card = await waitFor(() => home.snapshot().extensionPresentation.pendingInteractions[0], "Approvals card while absent");
+    expect(card.method).toBe("change");
+    await settingsService(f).invoke(phone, "extension.respond", { commandId: `absent-card-${++sequence}`, sessionId: home.id, interactionId: card.id,
+      hostEpoch: card.hostEpoch, presentationRevision: card.presentationRevision, value: { digest: card.method === "change" ? card.review.digest : "", approved: false } });
+    await carding;
+    await waitFor(() => !home.isBusy, "declined card settled");
+
+    f.registry.subscribe("phone", home.id);
+    f.registry.setPresentationVisibility({ clientId: "phone", sessionId: home.id, subscriptionToken: "subscription", revision: 1, visible: true });
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("ask_user", decisions, { id: "present-ask" })], { stopReason: "toolUse" }), fauxAssistantMessage("Answered")]);
+    const asking = home.prompt("Decide while I watch");
+    const form = await waitFor(() => home.snapshot().extensionPresentation.pendingInteractions[0], "one form while present").catch(error => {
+      throw new Error(`${error.message}; visible=${f.registry.isSessionPresented(home.id)}; tail=${JSON.stringify(home.canonicalSessionEntries().slice(-4)).slice(0, 3000)}`);
+    });
+    expect(home.snapshot().extensionPresentation.pendingInteractions).toHaveLength(1);
+    expect(form.method === "form" && form.form.questions.map(question => question.options[0]!.label)).toEqual(["Keep (Recommended)", "Keep (Recommended)", "Keep (Recommended)"]);
+    home.respondToInteraction(form.id, form.hostEpoch, form.presentationRevision,
+      { version: 1, answers: [0, 1, 2].map(index => ({ questionId: `question-${index}`, optionIds: [`question-${index}-option-0`] })) }, false);
+    await asking;
+    await waitFor(() => !home.isBusy, "present ask settled");
+    expect(home.canonicalSessionEntries().find(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolCallId === "present-ask"))
+      .toMatchObject({ message: { isError: false, details: { cancelled: false } } });
+  });
+
   it("applies a reversible routine edit in its original real tool turn without any approval reader or form", async () => {
     const f = await fixture();
     await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
