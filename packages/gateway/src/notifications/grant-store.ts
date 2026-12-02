@@ -189,7 +189,7 @@ function isInboxEntry(value: unknown): value is NotificationInboxEntry {
       && Buffer.byteLength(v.machineId) <= 256 && !CONTROL_CHARACTER.test(v.machineId)))
     && ["queued", "accepted_by_apns", "failed", "ambiguous", "expired"].includes(v.outcome as string);
 }
-export function validateNotificationDocument(value: unknown): NotificationDocument {
+function validateNotificationDocument(value: unknown): NotificationDocument {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("not object");
   const v = value as Record<string, unknown>;
   if (!exact(v, ["version", "grants", "pending", "receipts", "revocations", "inbox"]) || v.version !== 3) throw new Error("shape");
