@@ -130,7 +130,6 @@ export async function dispatchWithWorkerChoice(owner: Pick<HomeOwner, "dispatchT
 type WorkerModelCatalog = Pick<ModelRuntime, "getModel" | "checkAuth" | "getAllAvailable">;
 
 export interface HomeTaskPolicyInputs {
-  settings: HomeWorkerChoicePort["settings"];
   modelQueueOf(role: Parameters<typeof modelQueueKey>[0], scope: "home"): Promise<string[]>;
   modelRuntime(): WorkerModelCatalog | undefined;
   hostMemory?: (() => Promise<HostMemory>) | undefined;

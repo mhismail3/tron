@@ -1,4 +1,3 @@
-import { constants } from "node:fs";
 import { copyFile, mkdir, open, readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { durableAtomicWriteJson, syncDurably } from "../foundation/durable-json.js";
@@ -63,17 +62,16 @@ export async function migrateBudgetTask(tronHome: string): Promise<{ backup: str
   for (const change of changes) {
     const copy = join(files, relative(tronHome, change.path));
     await mkdir(dirname(copy), { recursive: true, mode: 0o700 });
-    try { await copyFile(change.path, copy, constants.COPYFILE_EXCL); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !(await readFile(copy)).equals(change.bytes)) throw error;
-    }
+    await copyFile(change.path, copy);
     if (!(await readFile(copy)).equals(change.bytes)) throw new Error(`${change.path} changed while it was backed up`);
     await syncPath(copy);
     for (let directory = dirname(copy); directory !== dirname(backup); directory = dirname(directory)) await syncPath(directory);
   }
   for (const change of changes) await durableAtomicWriteJson(change.path, change.after);
-  await durableAtomicWriteJson(manifest, { version: 1, files: changes.map(change => relative(tronHome, change.path)) });
+  const saved = (await readdir(files, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile())
+    .map(entry => relative(files, join(entry.parentPath, entry.name))).sort();
+  await durableAtomicWriteJson(manifest, { version: 1, files: saved });
   const quote = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
   const restore = `ditto ${quote(files)} ${quote(tronHome)} && rm ${quote(manifest)}`;
-  return { backup, files: changes.length, restore };
+  return { backup, files: saved.length, restore };
 }

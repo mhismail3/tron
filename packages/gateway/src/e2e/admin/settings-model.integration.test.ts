@@ -508,7 +508,7 @@ describe("settings renderer contract", () => {
 });
 
 describe("retired task budget migration", () => {
-  it("backs up first, removes only the task budget from every store once, and restores byte-exact with the printed command", async () => {
+  it("backs up first over a partial backup, removes only the task budget once, restores byte-exact and resumes after a crash before its manifest", async () => {
     const home = await mkdtemp(join(tmpdir(), "tron-budget-task-"));
     roots.push(home);
     const write = async (path: string, value: unknown) => {
@@ -522,6 +522,8 @@ describe("retired task budget migration", () => {
     await write("state/home/tasks/1791619489647-plain.json", { version: 1, taskId: "plain", spend: { budget: 1 } });
     const paths = ["state/home/profile.json", "state/settings/gateway.json", "state/home/tasks/1791619489646-kept.json", "state/home/tasks/1791619489647-plain.json"];
     const before = await Promise.all(paths.map(path => readFile(join(home, path))));
+    await mkdir(join(budgetTaskBackup(home), "files", "state/home"), { recursive: true });
+    await writeFile(join(budgetTaskBackup(home), "files", paths[0]!), before[0]!.subarray(0, 7));
     const migrated = await migrateBudgetTask(home);
     expect(migrated).toMatchObject({ backup: budgetTaskBackup(home), files: 3 });
     const read = async (path: string) => JSON.parse(await readFile(join(home, path), "utf8"));
@@ -534,5 +536,10 @@ describe("retired task budget migration", () => {
     execFileSync("/bin/sh", ["-c", migrated!.restore]);
     for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
     expect(await migrateBudgetTask(home)).toMatchObject({ files: 3 });
+    await rm(join(budgetTaskBackup(home), "manifest.json"));
+    await write(paths[0]!, JSON.parse(before[0]!.toString("utf8")));
+    expect(await migrateBudgetTask(home)).toMatchObject({ files: 3 });
+    expect(await readFile(join(budgetTaskBackup(home), "files", paths[0]!))).toEqual(before[0]);
+    expect(await read(paths[1]!)).toEqual({ homeWorkerLimit: 2, dailySpendCents: {} });
   });
 });

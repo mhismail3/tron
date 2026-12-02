@@ -115,7 +115,7 @@ async function fixture() {
     hasConversation: async () => manager.getEntries().some(entry => entry.type === "message"),
     retireHomeRuntimes: async () => {},
   };
-  const owner = new HomeOwner({ tronHome, trust, workspace, sessions, taskPolicy: homeTaskPolicy({ settings: () => undefined, modelQueueOf: async () => [], modelRuntime: () => undefined }, { inspect: async () => { throw new Error("unused task target"); } }), runtimes: {
+  const owner = new HomeOwner({ tronHome, trust, workspace, sessions, taskPolicy: homeTaskPolicy({ modelQueueOf: async () => [], modelRuntime: () => undefined }, { inspect: async () => { throw new Error("unused task target"); } }), runtimes: {
     sessionPresent: async () => true,
     sessionFile: async () => expectedPath,
     serializeSessionMutation: async <T>(_id: string, commit: () => Promise<T>) => commit(),

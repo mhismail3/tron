@@ -144,7 +144,7 @@ startupCheckpoint("config-and-locks");
 let transport: GatewayServer;
 {
   const migrated = await migrateBudgetTask(config.tronHome);
-  if (migrated?.files) logger.log("warning", `Removed the retired task budget from ${migrated.files} file(s); backup ${migrated.backup}; to restore, stop Tron and run: ${migrated.restore}`, {
+  if (migrated?.files) logger.log("warning", `Removed the retired task budget from ${migrated.files} file(s); backup ${migrated.backup}; to restore, stop Tron and run (it also discards later edits to those files): ${migrated.restore}`, {
     event: "settings.budget-task-migrated", source: "settings", counts: { files: migrated.files } });
 }
 const devices = new DeviceStore(config.tronHome, config.machineId);
