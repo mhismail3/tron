@@ -501,10 +501,9 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
             let delta = translation - lastTranslation
             lastTranslation = translation
             if let scroll = dragScroll {
-                let top = -scroll.adjustedContentInset.top
-                if drag <= 0, delta < 0 || scroll.contentOffset.y > top + 0.5 { return }
+                if drag <= 0, delta < 0 || scroll.tronVisualTopDistance > 0.5 { return }
                 drag = max(drag + delta, 0)
-                scroll.contentOffset.y = top
+                scroll.contentOffset.y = scroll.tronVisualTopOffset
             } else {
                 drag += delta
             }
@@ -651,5 +650,19 @@ private extension CGRect {
     func blend(to other: CGRect, _ amount: CGFloat) -> CGRect {
         CGRect(x: minX + (other.minX - minX) * amount, y: minY + (other.minY - minY) * amount,
                width: width + (other.width - width) * amount, height: height + (other.height - height) * amount)
+    }
+}
+
+extension UIScrollView {
+    var tronDrawsFlipped: Bool { convert(CGPoint(x: 0, y: 1), to: nil).y < convert(CGPoint.zero, to: nil).y }
+
+    var tronVisualTopOffset: CGFloat {
+        let layoutTop = -adjustedContentInset.top
+        guard tronDrawsFlipped else { return layoutTop }
+        return max(layoutTop, contentSize.height + adjustedContentInset.bottom - bounds.height)
+    }
+
+    var tronVisualTopDistance: CGFloat {
+        tronDrawsFlipped ? tronVisualTopOffset - contentOffset.y : contentOffset.y - tronVisualTopOffset
     }
 }

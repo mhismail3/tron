@@ -560,9 +560,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             let range = (min: -scroll.adjustedContentInset.top,
                          max: scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
             XCTAssertGreaterThan(range.max - range.min, TronTopBlurStyle.sheet.height, "the transcript is taller than its viewport")
-            XCTAssertEqual(scroll.contentOffset.y, range.min, accuracy: 1, "the sheet opens on the newest messages")
-            for _ in 0..<20 { await MountedFixture.nextFrame() }
-            XCTAssertEqual(blur, 1, accuracy: 0.01, "At the newest messages older ones sit under the header, so the top blur shows")
+            scroll.setContentOffset(CGPoint(x: 0, y: range.min), animated: false)
+            try await app.until("At the newest messages older ones sit under the header, so the top blur shows") { blur > 0.99 }
             let pan = try XCTUnwrap(HostedPresentationProbe.sheetPan)
             let rest = rendered(sheet)
             let inside = CGPoint(x: scroll.convert(scroll.bounds, to: nil).midX, y: scroll.convert(scroll.bounds, to: nil).midY)

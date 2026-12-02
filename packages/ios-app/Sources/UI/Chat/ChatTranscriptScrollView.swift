@@ -598,7 +598,7 @@ struct ChatTranscriptScrollView<Earlier: View, Opening: View>: View {
             sizeChangesPinned: scrollCoordinator.usesPinnedSizeChangeAnchor,
             position: $scrollPosition
         )
-        .tronScrollEdgeChrome()
+        .chatTranscriptEdgeChrome(orientation)
         .onChange(of: scrollPosition.isPositionedByUser) { _, positionedByUser in
             guard scrollCoordinator.admitsViewportCallback(capturedActivation: viewportActivation),
                   admitsNativeCallbacks else { return }
