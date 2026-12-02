@@ -114,7 +114,7 @@ TCC globally or edit its databases.
 `scripts/tron checkpoint` fetches current main, reuses the signed Mac full-build path
 (including its bundled Gateway), and prints PASS/FAIL for each of five stage-current
 smoke groups. Existing real-Gateway simulator journeys own pairing, fixture state,
-leases and the three host slots; supplementary real Registry/socket/process tests
+leases and host memory admission; supplementary real Registry/socket/process tests
 cover Home memory/Profile, settings approvals, display persistence, SSH and protocol.
 Each group names its executed probes in `test-results/checkpoint/<sha>/report.json`;
 logs and xcresults survive failures, and later groups still run after a failed probe.

@@ -95,7 +95,7 @@ rules bind every change; `[check]` names today's enforcement. Skills add procedu
 - The Mac is shared. Inspect `scripts/tron-ios-test status --all`; reuse resources and
   stop/remove only what you start, on every exit. Isolate suite `HOME`/`TMPDIR`; tooling
   owns lanes (never hand-erase). Never `git stash`. Prefer commands that exit; long workflows show live progress, fail early and loudly, and keep partial results. [check: review only]
-- Simulator and other heavy proof is on demand, never admission: `scripts/tron test ios ...`, one heavy job per host, under the global Shared machines rules. Native iOS helpers remain host-local execution owners; their 3 host slots are a ceiling, not a number to fill.
+- Simulator and other heavy proof is on demand, never admission: `scripts/tron test ios ...`, one heavy job per host, under the global Shared machines rules. Native iOS helpers remain host-local execution owners; their simulator jobs are admitted on host memory (pressure normal, no swap growth), not a slot count.
 - No broad kills (`pkill node`, `simctl shutdown all`). Stop only what you started; ask
   when unsure; never touch another session's process, lane or lease, nor Stable or its
   children. Reproduce load in-process; if the Mac is slow, take a host reading (`host-resources` skill) and report what is using it.

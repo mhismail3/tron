@@ -22,17 +22,20 @@ command tree: a signal reaches the whole tree, the release waits for it to end,
 and a holder killed outright leaves an orphan the sweep cannot mistake for an
 idle lane.
 
-With --host-slot, the holder also takes one of the HOST_SLOTS host-wide slots
-before its command starts, so no more than HOST_SLOTS simulator-heavy jobs run
-at once on this Mac, across every worktree and worker, and none waits while a
-slot is free. Each job already has its own simulator (its lane's), so a slot
-admits a job rather than a device. A fourth job waits, printing the slots' holders and
-how long it has waited, instead of failing; the slot is a flock like the lease,
-so a holder that was killed or crashed frees it as soon as the command tree it
-started has ended, and no PID file has to be reclaimed. The lane's lease is taken
-first (a busy lane still fails at once with 73), then the slot, in that order for
-every caller, so two jobs can never wait on each other. `--list-host-slots` prints
-the slots without taking one.
+With --host-slot, the holder is also admitted host-wide before its command
+starts: the kernel's memory pressure level (`kern.memorystatus_vm_pressure_level`),
+the one the Gateway's `hostAdmission()` reads, is normal, and swap in use has not
+grown since the last admission while that admitted job still runs. There
+is no job count; one heavy task may run several simulators admitted this way. A
+job that is not admitted waits, rereading the host and printing the reading and
+the holders every HOST_SLOT_REPORT_SECONDS, instead of failing. An unreadable
+level or swap admits. Each admitted job registers itself as one flocked file in
+the host slot directory, so a holder that was killed or crashed leaves the
+registry as soon as the command tree it started has ended; the next admission
+removes its file. The lane's lease is taken first (a busy lane still fails at
+once with 73), then admission, in that order for every caller, so two jobs can
+never wait on each other. `--list-host-slots` prints the holders without being
+admitted.
 
 A command that inherits a lease (`TRON_IOS_TEST_LOCK_HELD`) takes none of its
 own, so it proves with --verify-inherited that the inherited lease is the one
@@ -53,6 +56,8 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import functools
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -60,16 +65,16 @@ import signal
 import subprocess
 import sys
 import time
-from typing import Callable, IO
+import uuid
+from typing import Any, Callable, IO
 
 LOCKED_EXIT = 73
 INHERITED_LEASE_EXIT = 74
 SIMULATOR_TIMEOUT_SECONDS = 120.0
 COMMAND_TREE_GRACE_SECONDS = 30.0
 SIMULATOR = Path(__file__).resolve().parent / "ios-test-simulator.py"
-HOST_SLOTS = 3
 HOST_SLOT_DIRECTORY_NAME = "ios-host-slots"
-HOST_SLOT_POLL_SECONDS = 0.25
+HOST_SLOT_POLL_SECONDS = 0.5
 HOST_SLOT_REPORT_SECONDS = 30.0
 HOST_SLOT_COMMAND_CHARACTERS = 160
 
@@ -121,94 +126,107 @@ def host_slot_directory() -> Path:
     return Path(state) / HOST_SLOT_DIRECTORY_NAME
 
 
-def host_slot_path(index: int) -> Path:
-    return host_slot_directory() / f"slot-{index}.lock"
+@functools.cache
+def simulator_module() -> Any:
+    specification = importlib.util.spec_from_file_location("ios_test_simulator", SIMULATOR)
+    assert specification is not None and specification.loader is not None
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    return module
 
 
-def read_slot_metadata() -> list[str | None]:
-    """The metadata each slot's holder wrote (None when the slot is free), without taking any.
+def read_host_memory() -> tuple[str | None, int | None]:
+    """The kernel's memory pressure level and swap in use; None for either reader that is unavailable."""
+    simulator = simulator_module()
+    level = simulator.run_reader(simulator.sysctl_reader(), ["-n", "kern.memorystatus_vm_pressure_level"])
+    pressure = {"1": "normal", "2": "warn", "4": "critical"}.get((level or "").strip())
+    swap_text = simulator.run_reader(simulator.sysctl_reader(), ["-n", "vm.swapusage"])
+    return pressure, simulator.parse_swap_used_bytes(swap_text) if swap_text is not None else None
 
-    A shared, non-blocking probe: it never keeps a slot from a job taking it,
-    which retries within HOST_SLOT_POLL_SECONDS in any case.
+
+def held_slot_files() -> list[tuple[Path, str]]:
+    """Each registered holder's file and the metadata it wrote, without being admitted.
+
+    A shared, non-blocking probe: a file whose flock is free belongs to no live job.
     """
-    holders: list[str | None] = []
-    for index in range(HOST_SLOTS):
+    holders: list[tuple[Path, str]] = []
+    directory = host_slot_directory()
+    for path in sorted([*directory.glob("holder-*.lock"), *directory.glob("slot-*.lock")]):
         try:
-            handle = host_slot_path(index).open("r", encoding="utf-8")
+            handle = path.open("r", encoding="utf-8")
         except OSError:
-            holders.append(None)
             continue
         with handle:
             try:
                 fcntl.flock(handle.fileno(), fcntl.LOCK_SH | fcntl.LOCK_NB)
             except BlockingIOError:
-                holders.append(handle.read().strip())
+                holders.append((path, handle.read().strip()))
                 continue
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-            holders.append(None)
     return holders
 
 
-def read_slot_holders() -> list[str | None]:
-    """Who holds each slot (None when it is free), without taking any."""
-    return [None if text is None else describe_holder(text) for text in read_slot_metadata()]
+def read_slot_holders() -> list[str]:
+    """Who holds an admitted host-wide simulator job."""
+    return [describe_holder(text) for _, text in held_slot_files()]
 
 
-def slot_worktrees() -> list[str | None]:
-    """The worktree each held slot's job runs in ("" when its holder named none); None when free."""
-    worktrees: list[str | None] = []
-    for text in read_slot_metadata():
-        if text is None:
-            worktrees.append(None)
-            continue
-        try:
-            metadata = json.loads(text)
-        except ValueError:
-            metadata = None
-        worktree = metadata.get("worktree") if isinstance(metadata, dict) else None
-        worktrees.append(worktree if isinstance(worktree, str) else "")
-    return worktrees
+def format_slots(holders: list[str]) -> str:
+    return "\n".join(f"  {holder}" for holder in holders) or "  none"
 
 
-def format_slots(holders: list[str | None]) -> str:
-    return "\n".join(
-        f"  slot {index}: {holder if holder is not None else 'free'}" for index, holder in enumerate(holders)
-    )
+def describe_memory(pressure: str | None, swap: int | None, baseline: int | None) -> str:
+    parts = [f"pressure {pressure or 'unreadable'}"]
+    if swap is not None:
+        parts.append(f"swap in use {simulator_module().human_size(swap)}")
+    if baseline is not None:
+        parts.append(f"{simulator_module().human_size(baseline)} at the last admission")
+    return ", ".join(parts)
 
 
-def take_host_slot(interrupted: Callable[[], bool], resource: str, wait_seconds: float | None = None) -> tuple[int, IO[str]] | None:
-    """Take any free host slot, waiting for one; None if a signal ended the wait.
+def admit(directory: Path) -> tuple[IO[str] | None, str]:
+    """Register this job if host memory admits it; under the admission lock, so admissions serialize."""
+    with (directory / "admission.lock").open("a+", encoding="utf-8") as admission:
+        fcntl.flock(admission.fileno(), fcntl.LOCK_EX)
+        held = {path for path, _ in held_slot_files()}
+        for path in [*directory.glob("holder-*.lock"), *directory.glob("slot-*.lock")]:
+            if path not in held:
+                path.unlink(missing_ok=True)
+        pressure, swap = read_host_memory()
+        baseline: int | None = None
+        if held:
+            try:
+                recorded = json.loads((directory / "admission.json").read_text(encoding="utf-8")).get("swap_used_bytes")
+            except (OSError, ValueError, AttributeError):
+                recorded = None
+            baseline = recorded if isinstance(recorded, int) else None
+        reading = describe_memory(pressure, swap, baseline)
+        if pressure not in (None, "normal") or (swap is not None and baseline is not None and swap > baseline):
+            return None, reading
+        handle = (directory / f"holder-{os.getpid()}-{uuid.uuid4().hex[:8]}.lock").open("x", encoding="utf-8")
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        (directory / "admission.json").write_text(json.dumps({"swap_used_bytes": swap}) + "\n", encoding="utf-8")
+        return handle, reading
 
-    The scan is a non-blocking flock on each slot in turn, so the kernel is the
-    only authority on who holds one: a holder that was killed or crashed has no
-    slot to reclaim. Waiting is the contract here (the lane lease alone fails
-    fast), so it names the holders and the wait on the first look and every
-    HOST_SLOT_REPORT_SECONDS after, and says when the wait ended.
-    """
+
+def take_host_slot(interrupted: Callable[[], bool], resource: str, wait_seconds: float | None = None) -> IO[str] | None:
+    """Wait until host memory admits this job and register it; None if a signal or the bound ended the wait."""
     directory = host_slot_directory()
     directory.mkdir(parents=True, exist_ok=True)
     os.chmod(directory, 0o700)
     began = time.monotonic()
     next_report = began
     while not interrupted():
-        for index in range(HOST_SLOTS):
-            handle = host_slot_path(index).open("a+", encoding="utf-8")
-            try:
-                fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                handle.close()
-                continue
+        handle, reading = admit(directory)
+        if handle is not None:
             if time.monotonic() - began >= HOST_SLOT_POLL_SECONDS:
-                print(
-                    f"{resource}: took host slot {index} of {HOST_SLOTS} after waiting {time.monotonic() - began:.0f}s",
-                    file=sys.stderr, flush=True,
-                )
-            return index, handle
+                print(f"{resource}: admitted after waiting {time.monotonic() - began:.0f}s ({reading})", file=sys.stderr, flush=True)
+            return handle
         now = time.monotonic()
         if now >= next_report:
             print(
-                f"{resource}: all {HOST_SLOTS} host-wide iOS simulator slots are held; "
-                f"waited {now - began:.0f}s for one. Holders:\n{format_slots(read_slot_holders())}",
+                f"{resource}: host memory admits no new simulator job ({reading}); "
+                f"waited {now - began:.0f}s. Holders:\n{format_slots(read_slot_holders())}",
                 file=sys.stderr, flush=True,
             )
             next_report = now + HOST_SLOT_REPORT_SECONDS
@@ -381,11 +399,11 @@ def main() -> int:
     parser.add_argument("--resource", default="iOS test simulator", help="what the lease protects, named when it is contended")
     parser.add_argument("--worktree", help="the worktree whose command holds the lease, named when it is contended")
     parser.add_argument("--host-slot", action="store_true",
-                        help=f"also take one of the {HOST_SLOTS} host-wide simulator slots, waiting for one, before the command starts")
+                        help="also wait until host memory admits this simulator job, and register it, before the command starts")
     parser.add_argument("--host-slot-wait-seconds", type=float,
                         help="bound host-slot acquisition only; exit 73 if unavailable (default: wait indefinitely)")
     parser.add_argument("--list-host-slots", action="store_true",
-                        help="take nothing: print who holds each host-wide simulator slot")
+                        help="take nothing: print the admitted host-wide simulator jobs")
     parser.add_argument("--remove-empty-lane", action="store_true",
                         help="when the command ends, remove the lane directory if the lease file is all it holds")
     parser.add_argument("--verify-inherited", metavar="LANE",
@@ -401,8 +419,9 @@ def main() -> int:
     if arguments.list_host_slots:
         if arguments.command:
             parser.error("--list-host-slots takes no command")
-        print(f"Host-wide iOS simulator slots ({HOST_SLOTS}):")
-        print(format_slots(read_slot_holders()))
+        holders = read_slot_holders()
+        print(f"Host-wide iOS simulator jobs ({len(holders)} admitted):")
+        print(format_slots(holders))
         return 0
     if arguments.lock is None:
         parser.error("--lock is required")
@@ -472,10 +491,9 @@ def main() -> int:
                 taken = take_host_slot(lambda: interrupted is not None, arguments.resource, arguments.host_slot_wait_seconds)
                 if taken is None:
                     return 128 + interrupted if interrupted is not None else LOCKED_EXIT
-                slot_index, slot = taken
+                slot = taken
                 write_metadata(slot, {
-                    "schema": "tron.ios-host-slot.v1",
-                    "slot": slot_index,
+                    "schema": "tron.ios-host-slot.v2",
                     "pid": os.getpid(),
                     "started_at_epoch_seconds": int(time.time()),
                     "command": " ".join(os.path.basename(part) if index == 0 else part
@@ -485,7 +503,7 @@ def main() -> int:
                     "worktree": arguments.worktree or str(Path(__file__).resolve().parent.parent),
                 })
                 del metadata["waiting_for_host_slot"]
-                metadata["host_slot"] = slot_index
+                metadata["host_slot"] = Path(slot.name).name
                 write_metadata(handle, metadata)
             if arguments.marker is not None:
                 metadata["simulator"] = {

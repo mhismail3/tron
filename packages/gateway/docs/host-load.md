@@ -13,8 +13,9 @@ were removed for cause (#1253), and worker-written load guards interrupted passi
 resource audit). Decisions belong to Home. Code keeps only that rule, exclusion and cleanup:
 
 - Each simulator lane and physical device has an exclusive lease.
-- Host slots (`scripts/ios-test-lock.py --host-slot`) are a ceiling of three simulator jobs on this Mac.
-  The ceiling is not a number to fill. A job that needs a slot waits for it and names the holder.
+- Simulator jobs (`scripts/ios-test-lock.py --host-slot`) are admitted on the same kernel level, read
+  in Python, plus no swap growth since the last admission; there is no job count, and one heavy task may
+  run several. A job that is not admitted waits and names the reading and the holders.
 - Each command cleans up its own processes and simulator. Settling a task reaps what its commands left
   (below). Do not kill another worker or Stable.
 

@@ -44,7 +44,7 @@ Commands:
                        simulator no lane owns, the Development simulator, and Simulator.app.
                        Read-only, the same table a refused boot prints, and what an agent
                        runs before its final response.
-  slots                Show the 3 host-wide simulator slots and who holds each. Read-only.
+  slots                Show the admitted host-wide simulator jobs and who holds each. Read-only.
   lanes                List every lane with its worktree, state, lease holder, last use and
                        disk size. Read-only: it takes no lease and removes nothing.
   lane-remove NAME     Delete one lane's simulator and state, and the test products of the
@@ -95,15 +95,15 @@ Options:
 
 Stable exits: 65 test failure, 66 destination, 70 build failure, 73 same-resource
 lease busy, 74 runner failure, 75 process timeout. Signals retain conventional exits.
-Host-wide, at most 3 simulator-heavy jobs run at once across every worktree and worker
-(checkpoint, prepare, build, run, diagnose, the profiler, the Gateway E2E harness and
-`scripts/tron-ios-simulator install` each take one of 3 slots). With
---host-slot-wait-seconds N, acquisition exits 73 after N seconds if no slot is free;
-the bound never times out an admitted build or test. By default a fourth waits, printing
-who holds the slots and how long it has waited, and starts the moment one frees; a
-killed or crashed holder frees its slot. The slots are a ceiling, not a number to fill;
-Home plans heavy work across workers. Run one simulator job per worktree at a time; every lane has its own
-simulator and DerivedData. There is no CPU/memory admission.
+Host-wide, simulator-heavy jobs (checkpoint, prepare, build, run, diagnose, the profiler,
+the Gateway E2E harness and `scripts/tron-ios-simulator install`) are admitted on memory:
+kernel memory pressure normal and no swap growth since the last admission. There is no
+job count. With --host-slot-wait-seconds N, admission exits 73 after N seconds; the bound
+never times out an admitted build or test. By default a job that is not admitted waits,
+printing the reading, the admitted holders and how long it has waited; a killed or crashed
+holder leaves the registry once its command tree ends. Home plans heavy work across
+workers. Run one simulator job per worktree at a time; every lane has its own
+simulator and DerivedData. There is no CPU admission.
 Every command that provisions the simulator first releases orphaned owned lanes
 and prunes results and products; lanes a live process holds are never touched.
 The profiler (scripts/tron-profile ios) and the Gateway E2E harness

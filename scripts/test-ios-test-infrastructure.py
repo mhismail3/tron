@@ -58,12 +58,19 @@ UDID_E = "EEEEEEEE-EEEE-EEEE-EEEE-EEEEEEEEEEEE"
 READER_SOURCES = {
     "memory_pressure": '''print("System-wide memory free percentage: 90%")
 ''',
-    "sysctl": '''import sys
+    "sysctl": '''import os, sys
+from pathlib import Path
+values = Path(os.environ["FAKE_READER_VALUES"])
+def value(name, default):
+    path = values / name
+    return path.read_text().strip() if path.exists() else default
 key = sys.argv[-1]
 if key == "hw.memsize":
     print("38654705664")
 elif key == "vm.swapusage":
-    print("total = 16384.00M  used = 0M  free = 0.00M  (encrypted)")
+    print(f"total = 16384.00M  used = {value('swap-used', '0M')}  free = 0.00M  (encrypted)")
+elif key == "kern.memorystatus_vm_pressure_level":
+    print(value("pressure", "1"))
 else:
     print("unexpected sysctl key: " + key, file=sys.stderr)
     raise SystemExit(2)
@@ -76,15 +83,6 @@ if table.exists():
     sys.stdout.write(table.read_text())
 ''',
 }
-
-
-def host_slot_count() -> int:
-    """The cap the lease entry point itself enforces, read from its one constant."""
-    specification = importlib.util.spec_from_file_location("ios_test_lock", LOCK)
-    assert specification is not None and specification.loader is not None
-    module = importlib.util.module_from_spec(specification)
-    specification.loader.exec_module(module)
-    return module.HOST_SLOTS
 
 
 CONTAINMENT_VARIABLES = (
@@ -178,6 +176,23 @@ def containment_violation(environment: dict[str, str]) -> str | None:
         if resolved != root and not resolved.startswith(root + os.sep):
             return f"{name}={value}"
     return None
+
+
+def write_readers(root: Path) -> None:
+    """The injectable host readers, one set per fixture root, so no case reads this Mac's own memory."""
+    (root / "readers").mkdir(exist_ok=True)
+    (root / "reader-values").mkdir(exist_ok=True)
+    for name, source in READER_SOURCES.items():
+        path = root / "readers" / name
+        path.write_text("#!/usr/bin/env python3\n" + source)
+        path.chmod(0o755)
+
+
+def set_host_memory(environment: dict[str, str], *, pressure: str = "1", swap: str = "0M") -> None:
+    """The kernel pressure level (1 normal, 2 warn, 4 critical) and swap in use the next host reading reports."""
+    values = Path(environment["FAKE_READER_VALUES"])
+    (values / "pressure").write_text(pressure)
+    (values / "swap-used").write_text(swap)
 
 
 class ContainedSubprocess:
@@ -290,7 +305,10 @@ class ContainedFixture:
             "FAKE_CONTAINMENT_ROOT": str(root),
             "FAKE_FIXTURE_OWNER_PID": str(os.getpid()),
             "FAKE_CONTAINMENT_LOG": str(self.containment_log(root)),
+            "TRON_IOS_SYSCTL": str(root / "readers/sysctl"),
+            "FAKE_READER_VALUES": str(root / "reader-values"),
         })
+        write_readers(root)
         environment.pop("TRON_IOS_TEST_DERIVED_DATA", None)
         environment.pop("TRON_IOS_TEST_DISCOVERY_ROOT", None)
         environment.pop("TRON_IOS_TEST_LANE", None)
@@ -363,7 +381,7 @@ if sys.argv[1:] == ['--version']:
     def host_slot_files(self, environment: dict[str, str]) -> list[Path]:
         """The slot files that name a holder, in the host-wide run state directory."""
         directory = Path(environment["TRON_IOS_SIMULATOR_STATE_DIR"]) / "ios-host-slots"
-        return [path for path in sorted(directory.glob("slot-*.lock")) if path.read_text().strip()]
+        return [path for path in sorted(directory.glob("holder-*.lock")) if path.read_text().strip()]
 
     def hold_host_slots(self, environment: dict[str, str], count: int) -> list[subprocess.Popen[bytes]]:
         """Occupy `count` host-wide simulator slots with idle jobs, through the real lease entry point."""
@@ -392,36 +410,34 @@ if sys.argv[1:] == ['--version']:
         self, environment: dict[str, str], lane_lease: Path, run: Callable[[], subprocess.CompletedProcess[str]],
         started: Callable[[], bool] | None, *, status: int | None = 0,
     ) -> None:
-        """An entry point whose slots are all held waits, starts nothing, and runs when one frees.
+        """An entry point that host memory does not admit waits, starts nothing, and runs on a normal reading.
 
         `lane_lease` is the lease file the entry point takes first; while it waits
-        for a slot the holder says so there. `started` reports whether the entry
-        point has begun any simulator work.
+        to be admitted the holder says so there. `started` reports whether the
+        entry point has begun any simulator work.
         """
-        cap = host_slot_count()
-        holders = self.hold_host_slots(environment, cap)
+        set_host_memory(environment, pressure="4")
         outcome: list[subprocess.CompletedProcess[str]] = []
         waiter = threading.Thread(target=lambda: outcome.append(run()))
         try:
             waiter.start()
             self.wait_until(
                 lambda: lane_lease.exists() and '"waiting_for_host_slot": true' in lane_lease.read_text(),
-                "the entry point to queue for a slot",
+                "the entry point to wait for admission",
             )
             time.sleep(1)
-            self.assertFalse(started is not None and started(), "work began while every slot was held")
+            self.assertFalse(started is not None and started(), "work began under critical memory pressure")
             self.assertTrue(waiter.is_alive())
-            holders[0].terminate()
-            holders[0].wait(timeout=10)
+            set_host_memory(environment, pressure="1")
             waiter.join(timeout=120)
-            self.assertFalse(waiter.is_alive(), "the entry point never took the freed slot")
+            self.assertFalse(waiter.is_alive(), "the entry point was never admitted on a normal reading")
         finally:
-            self.stop_host_slot_holders(holders)
+            set_host_memory(environment, pressure="1")
             waiter.join(timeout=120)
         if status is not None:
             self.assertEqual(outcome[0].returncode, status, outcome[0].stdout + outcome[0].stderr)
-        self.assertIn(f"all {cap} host-wide iOS simulator slots are held", outcome[0].stderr)
-        self.assertIn("took host slot", outcome[0].stderr)
+        self.assertIn("host memory admits no new simulator job (pressure critical", outcome[0].stderr)
+        self.assertIn("admitted after waiting", outcome[0].stderr)
         self.assertTrue(started is None or started())
 
     def close_pipes(self, process: subprocess.Popen[str]) -> None:
@@ -448,13 +464,8 @@ class SyntheticReaders(ContainedFixture):
 
     def install_readers(self, root: Path) -> None:
         self.readers = root / "readers"
-        self.readers.mkdir()
         self.reader_values = root / "reader-values"
-        self.reader_values.mkdir()
-        for name, source in READER_SOURCES.items():
-            path = self.readers / name
-            path.write_text("#!/usr/bin/env python3\n" + source)
-            path.chmod(0o755)
+        write_readers(root)
 
     def reader_environment(self) -> dict[str, str]:
         return {
@@ -1471,15 +1482,12 @@ shutil.copytree(source, clone)
     def test_run_forwards_bounded_host_slot_wait_before_simulator_work(self) -> None:
         environment = self.contained_environment(self.root)
         environment['TRON_IOS_SIMULATOR_STATE_DIR'] = str(self.root / 'development-state')
-        holders = self.hold_host_slots(environment, host_slot_count())
-        try:
-            result = self.invoke(extra_args=['--host-slot-wait-seconds', '0', '--only-testing', 'TronMobileUITests/StubTests'])
-            self.assertEqual(result.returncode, 73, result.stderr)
-            self.assertIn('host slot wait expired; deferred', result.stderr)
-            self.assertFalse(self.simctl_calls('create'))
-            self.assertEqual((self.state / 'lease.lock').read_text(), '')
-        finally:
-            self.stop_host_slot_holders(holders)
+        set_host_memory(environment, pressure="4")
+        result = self.invoke(extra_args=['--host-slot-wait-seconds', '0', '--only-testing', 'TronMobileUITests/StubTests'])
+        self.assertEqual(result.returncode, 73, result.stderr)
+        self.assertIn('host slot wait expired; deferred', result.stderr)
+        self.assertFalse(self.simctl_calls('create'))
+        self.assertEqual((self.state / 'lease.lock').read_text(), '')
 
     def test_keep_booted_is_reused_by_the_next_run_in_the_lane(self) -> None:
         """SIM-1: --keep-booted serves a test-fix loop and still releases at the end.
@@ -1979,17 +1987,16 @@ class LockFixture(ContainedFixture, unittest.TestCase):
 
 
 class HostSlotFixture(ContainedFixture, unittest.TestCase):
-    """The host-wide cap on simulator-heavy jobs, through the real lease entry point.
+    """Host-wide admission of simulator-heavy jobs on memory, through the real lease entry point.
 
-    Failure modes these cases target, written before the code:
+    Failure modes these cases target:
 
-    1. Every worktree has its own lane and lease, so nothing bounds how many
-       lanes run at once: workers either exceed the cap the maintainer set or,
-       told to take turns by hand, run below it.
-    2. A job beyond the cap fails instead of waiting, or waits without saying
-       who holds the slots and for how long.
-    3. A killed holder keeps its slot, or a slot is freed while the job it
-       admitted is still running.
+    1. A fixed job count refuses work on an idle host, or admits it on a host
+       under memory pressure or swapping.
+    2. A job that is not admitted fails instead of waiting, or waits without
+       saying the reading, who holds admitted jobs and for how long.
+    3. A killed holder stays registered after the job it admitted has ended, or
+       leaves the registry while that job still runs.
 
     The jobs are a synthetic `xcodebuild` that records how many jobs it saw
     running when it started and then waits for the case to release it; no
@@ -2027,7 +2034,6 @@ with open(state / 'events', 'a', encoding='utf-8') as events:
         self.environment["FAKE_JOB_STATE"] = str(self.state)
         self.job = self.root / "bin/xcodebuild"
         self.synthetic_stub(self.job, self.JOB)
-        self.cap = host_slot_count()
         self.jobs: dict[str, subprocess.Popen[bytes]] = {}
 
     def tearDown(self) -> None:
@@ -2071,105 +2077,104 @@ with open(state / 'events', 'a', encoding='utf-8') as events:
     def release(self, name: str) -> None:
         (self.state / "release" / name).touch()
 
-    def test_at_most_the_cap_overlap_and_the_next_job_waits_then_runs(self) -> None:
+    def test_normal_pressure_admits_a_fourth_job_and_critical_pressure_holds_the_next_until_normal(self) -> None:
         """Failure modes 1 and 2."""
-        names = [f"job{index}" for index in range(self.cap + 1)]
+        names = [f"job{index}" for index in range(4)]
         for name in names:
             self.start_job(name)
-        self.wait_until(lambda: len(self.started()) == self.cap, f"{self.cap} jobs to start")
-        running = self.started()
-        waiter = next(name for name in names if name not in running)
-        stderr = self.root / f"{waiter}.stderr"
-        self.wait_until(lambda: "slots are held" in stderr.read_text(), "the waiting job to name the holders")
-        self.assertEqual(len(self.started()), self.cap, "a job started beyond the cap")
-        self.assertIsNone(self.jobs[waiter].poll(), "the job beyond the cap must wait, not exit")
+        self.wait_until(lambda: len(self.started()) == 4, "four jobs to start on normal pressure")
+        self.assertEqual(max(int(event[2]) for event in self.events() if event[0] == "start"), 4)
+        self.assertEqual(len(self.host_slot_files(self.environment)), 4)
+        set_host_memory(self.environment, pressure="4")
+        self.start_job("waiter")
+        stderr = self.root / "waiter.stderr"
+        self.wait_until(lambda: "admits no new simulator job" in stderr.read_text(), "the waiting job to report the reading")
+        time.sleep(1)
+        self.assertNotIn("waiter", self.started(), "a job started under critical pressure")
+        self.assertIsNone(self.jobs["waiter"].poll(), "the job under critical pressure must wait, not exit")
         message = stderr.read_text()
-        self.assertIn(f"all {self.cap} host-wide iOS simulator slots are held", message)
+        self.assertIn("pressure critical", message)
         self.assertIn("waited 0s", message)
-        self.assertEqual(len(re.findall(r"slot \d: worktree \S+worktree-job\d, PID \d+", message)), self.cap, message)
-        self.release(running[0])
-        self.wait_until(lambda: waiter in self.started(), "the waiting job to start")
-        events = [" ".join(event[:2]) for event in self.events()]
-        self.assertLess(events.index(f"end {running[0]}"), events.index(f"start {waiter}"))
-        for name in names:
+        self.assertEqual(len(re.findall(r"worktree \S+worktree-job\d, PID \d+", message)), 4, message)
+        set_host_memory(self.environment, pressure="1")
+        self.wait_until(lambda: "waiter" in self.started(), "the waiting job to start on a normal reading")
+        self.assertIn("admitted after waiting", stderr.read_text())
+        for name in self.jobs:
             self.release(name)
         for name, process in self.jobs.items():
             self.assertEqual(process.wait(timeout=30), 0, name)
-        overlaps = [int(event[2]) for event in self.events() if event[0] == "start"]
-        self.assertEqual(len(overlaps), self.cap + 1)
-        self.assertEqual(max(overlaps), self.cap, "the jobs must overlap up to the cap and never beyond it")
-        self.assertIn("took host slot", stderr.read_text())
+        self.assertEqual(self.host_slot_files(self.environment), [], "a finished job stayed registered")
+
+    def test_swap_growth_since_the_last_admission_holds_the_next_job(self) -> None:
+        """Failure mode 1: a swapping host admits no more work while the job it last admitted runs."""
+        set_host_memory(self.environment, swap="100M")
+        self.start_job("job0")
+        self.wait_until(lambda: self.started() == ["job0"], "the first job to start")
+        set_host_memory(self.environment, swap="900M")
+        self.start_job("job1")
+        stderr = self.root / "job1.stderr"
+        self.wait_until(lambda: "admits no new simulator job" in stderr.read_text(), "the second job to wait on swap growth")
+        self.assertIn("pressure normal, swap in use 900.0 MB, 100.0 MB at the last admission", stderr.read_text())
+        self.assertEqual(self.started(), ["job0"])
+        set_host_memory(self.environment, swap="100M")
+        self.wait_until(lambda: "job1" in self.started(), "the second job to start once swap stops growing")
 
     def test_bounded_wait_defers_without_starting_and_releases_lane(self) -> None:
-        holders = self.hold_host_slots(self.environment, self.cap)
+        set_host_memory(self.environment, pressure="4")
         lease = self.root / 'bounded/lease.lock'
-        try:
-            result = self.run_script([
-                sys.executable, str(LOCK), '--lock', str(lease), '--host-slot',
-                '--host-slot-wait-seconds', '0', '--', sys.executable, '-c',
-                "from pathlib import Path; Path('started').touch()",
-            ], self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
-            self.assertEqual(result.returncode, 73, result.stderr)
-            self.assertIn('host slot wait expired; deferred', result.stderr)
-            self.assertFalse((self.root / 'started').exists())
-            self.assertEqual(lease.read_text(), '')
-            self.assertEqual(len(self.host_slot_files(self.environment)), self.cap)
-        finally:
-            self.stop_host_slot_holders(holders)
+        result = self.run_script([
+            sys.executable, str(LOCK), '--lock', str(lease), '--host-slot',
+            '--host-slot-wait-seconds', '0', '--', sys.executable, '-c',
+            "from pathlib import Path; Path('started').touch()",
+        ], self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
+        self.assertEqual(result.returncode, 73, result.stderr)
+        self.assertIn('host slot wait expired; deferred', result.stderr)
+        self.assertFalse((self.root / 'started').exists())
+        self.assertEqual(lease.read_text(), '')
+        self.assertEqual(self.host_slot_files(self.environment), [])
+        set_host_memory(self.environment, pressure="1")
         result = self.run_script([
             sys.executable, str(LOCK), '--lock', str(lease), '--host-slot',
             '--host-slot-wait-seconds', '0', '--', sys.executable, '-c', 'import time; time.sleep(0.2)',
         ], self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=10)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_a_killed_holders_slot_is_reclaimed(self) -> None:
-        """Failure mode 3: a killed holder frees its slot once the job it admitted is gone."""
-        names = [f"job{index}" for index in range(self.cap + 1)]
-        for name in names:
-            self.start_job(name)
-        self.wait_until(lambda: len(self.started()) == self.cap, f"{self.cap} jobs to start")
-        running = self.started()
-        waiter = next(name for name in names if name not in running)
-        self.wait_until(lambda: "slots are held" in (self.root / f"{waiter}.stderr").read_text(), "the waiter to queue")
-
-        holder = self.jobs[running[0]]
-        job_pid = int((self.state / "running" / running[0]).read_text())
-        holder.kill()
-        holder.wait(timeout=10)
+    def test_a_killed_holder_stays_registered_until_its_job_ends(self) -> None:
+        """Failure mode 3."""
+        self.start_job("job0")
+        self.wait_until(lambda: self.started() == ["job0"], "the job to start")
+        job_pid = int((self.state / "running" / "job0").read_text())
+        self.jobs["job0"].kill()
+        self.jobs["job0"].wait(timeout=10)
         time.sleep(1)
-        self.assertEqual(len(self.started()), self.cap, "a killed holder's live job lost its slot")
-
+        self.assertEqual(len(self.host_slot_files(self.environment)), 1, "a killed holder's live job left the registry")
         os.kill(job_pid, signal.SIGKILL)
-        self.wait_until(lambda: waiter in self.started(), "the waiting job to take the killed holder's slot")
-        self.assertLessEqual(max(int(event[2]) for event in self.events() if event[0] == "start"), self.cap)
+        self.wait_until(lambda: self.run_script([sys.executable, str(LOCK), "--list-host-slots"], self.root,
+                                                stdout=subprocess.PIPE, text=True, timeout=30).stdout.endswith("(0 admitted):\n  none\n"),
+                        "the killed holder to leave the registry once its job ended")
+        self.start_job("job1")
+        self.wait_until(lambda: "job1" in self.started(), "the next job to start")
+        self.assertEqual(len(list((Path(self.environment["TRON_IOS_SIMULATOR_STATE_DIR"]) / "ios-host-slots").glob("holder-*.lock"))), 1)
 
-    def test_a_signalled_holder_frees_its_slot_when_its_command_ends(self) -> None:
-        names = [f"job{index}" for index in range(self.cap + 1)]
-        for name in names:
-            self.start_job(name)
-        self.wait_until(lambda: len(self.started()) == self.cap, f"{self.cap} jobs to start")
-        running = self.started()
-        waiter = next(name for name in names if name not in running)
-        self.wait_until(lambda: "slots are held" in (self.root / f"{waiter}.stderr").read_text(), "the waiter to queue")
-        self.jobs[running[1]].terminate()
-        self.assertEqual(self.jobs[running[1]].wait(timeout=30), 128 + signal.SIGTERM)
-        self.wait_until(lambda: waiter in self.started(), "the waiting job to take the signalled holder's slot")
+    def test_a_signalled_holder_leaves_the_registry_when_its_command_ends(self) -> None:
+        self.start_job("job0")
+        self.wait_until(lambda: self.started() == ["job0"], "the job to start")
+        self.jobs["job0"].terminate()
+        self.assertEqual(self.jobs["job0"].wait(timeout=30), 128 + signal.SIGTERM)
+        self.assertEqual(self.host_slot_files(self.environment), [])
 
-    def test_a_waiting_job_can_be_interrupted_and_takes_no_slot(self) -> None:
-        holders = self.hold_host_slots(self.environment, self.cap)
-        try:
-            self.start_job("waiter")
-            self.wait_until(lambda: "slots are held" in (self.root / "waiter.stderr").read_text(), "the waiter to queue")
-            self.jobs["waiter"].terminate()
-            self.assertEqual(self.jobs["waiter"].wait(timeout=30), 128 + signal.SIGTERM)
-            self.assertEqual(self.started(), [])
-            lease = self.root / "lane-waiter/lease.lock"
-            self.assertEqual(lease.read_text(), "", "the interrupted job left its lane lease claimed")
-            self.assertEqual(len(self.host_slot_files(self.environment)), self.cap)
-        finally:
-            self.stop_host_slot_holders(holders)
+    def test_a_waiting_job_can_be_interrupted_and_registers_nothing(self) -> None:
+        set_host_memory(self.environment, pressure="4")
+        self.start_job("waiter")
+        self.wait_until(lambda: "admits no new simulator job" in (self.root / "waiter.stderr").read_text(), "the waiter to queue")
+        self.jobs["waiter"].terminate()
+        self.assertEqual(self.jobs["waiter"].wait(timeout=30), 128 + signal.SIGTERM)
+        self.assertEqual(self.started(), [])
+        lease = self.root / "lane-waiter/lease.lock"
+        self.assertEqual(lease.read_text(), "", "the interrupted job left its lane lease claimed")
+        self.assertEqual(self.host_slot_files(self.environment), [])
 
-    def test_a_busy_lane_still_fails_at_once_while_slots_are_free(self) -> None:
+    def test_a_busy_lane_still_fails_at_once_while_memory_admits(self) -> None:
         holder = self.hold_host_slots(self.environment, 1)
         try:
             lease = self.root / "slot-holder-0/lease.lock"
@@ -2181,35 +2186,15 @@ with open(state / 'events', 'a', encoding='utf-8') as events:
         finally:
             self.stop_host_slot_holders(holder)
 
-    def test_slot_worktrees_names_each_holders_worktree_without_taking_a_slot(self) -> None:
-        """#2253: the batch admits a lane past slots its own worktree holds, so the owner names
-        each held slot's worktree (None when free) from the holder's own metadata."""
-        self.start_job("job0")
-        self.wait_until(lambda: self.started() == ["job0"], "the job to start")
-        try:
-            probe = self.run_script([sys.executable, "-c", (
-                "import importlib.util, json, sys\n"
-                "spec = importlib.util.spec_from_file_location('lock', sys.argv[1])\n"
-                "module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)\n"
-                "print(json.dumps(module.slot_worktrees()))"), str(LOCK)],
-                self.root, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30)
-            self.assertEqual(probe.returncode, 0, probe.stderr)
-            worktrees = json.loads(probe.stdout)
-            self.assertEqual(len(worktrees), self.cap)
-            self.assertEqual([worktree for worktree in worktrees if worktree is not None], [str(self.root / "worktree-job0")])
-            self.assertEqual(self.started(), ["job0"], "the probe must take no slot")
-        finally:
-            self.release("job0")
-            self.assertEqual(self.jobs["job0"].wait(timeout=30), 0)
-
-    def test_the_slots_are_listed_without_taking_one(self) -> None:
+    def test_the_holders_are_listed_without_being_admitted(self) -> None:
         holders = self.hold_host_slots(self.environment, 2)
         try:
+            set_host_memory(self.environment, pressure="4")
             listing = self.run_script([sys.executable, str(LOCK), "--list-host-slots"], self.root,
                                       stdout=subprocess.PIPE, text=True, timeout=30)
             self.assertEqual(listing.returncode, 0)
-            self.assertEqual(len(re.findall(r"slot \d: free", listing.stdout)), self.cap - 2, listing.stdout)
-            self.assertEqual(len(re.findall(r"slot \d: worktree \S+, PID \d+", listing.stdout)), 2, listing.stdout)
+            self.assertIn("(2 admitted)", listing.stdout)
+            self.assertEqual(len(re.findall(r"worktree \S+, PID \d+", listing.stdout)), 2, listing.stdout)
             self.assertEqual(len(self.host_slot_files(self.environment)), 2)
         finally:
             self.stop_host_slot_holders(holders)
@@ -4434,15 +4419,15 @@ class GatewayE2EFixture(LifecycleHarness, unittest.TestCase):
         self.assertEqual([entry["test_filter"] for entry in self.ui_runs(environment)], self.owned_ui_journeys())
         self.assertEqual(sorted(self.ui_reports()), sorted(self.owned_ui_journeys()))
 
-    def test_run_ui_refuses_more_lanes_than_host_slots(self) -> None:
-        """#2253: each lane takes a host slot, so a lane count outside 1..cap is
-        refused before anything is leased or built."""
-        for lanes in ("0", "4", "two"):
+    def test_run_ui_refuses_a_lane_count_that_is_not_positive(self) -> None:
+        """#2253: a lane count that is not a positive integer is refused before
+        anything is leased or built; each lane is admitted on host memory."""
+        for lanes in ("0", "two"):
             with self.subTest(lanes=lanes):
                 environment = self.ui_environment(TRON_IOS_E2E_UI_LANES=lanes)
                 result = self.e2e("run-ui", environment=environment)
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                self.assertIn("TRON_IOS_E2E_UI_LANES must be 1 to 3", result.stderr)
+                self.assertIn("TRON_IOS_E2E_UI_LANES must be a positive integer", result.stderr)
                 self.assertEqual(self.xcodebuild_invocations(environment), [])
 
     def test_only_testing_refuses_a_selector_run_ui_does_not_own(self) -> None:
@@ -5791,7 +5776,7 @@ class DeviceLeaseFixture(ContainedFixture, unittest.TestCase):
         (self.root / "main-source-admission").write_text("fixture-admission")
         for relative in (
             "config/ci-toolchain.env", "scripts/tron-ios-simulator", "scripts/tron-ios-device",
-            "scripts/tron-xcodebuild", "scripts/ios-test-lock.py", "scripts/tron_rebuild_lock.py", "scripts/ios-test-build-identity.py",
+            "scripts/tron-xcodebuild", "scripts/ios-test-lock.py", "scripts/ios-test-simulator.py", "scripts/tron_rebuild_lock.py", "scripts/ios-test-build-identity.py",
         ):
             source = ROOT / relative
             target = worktree / relative

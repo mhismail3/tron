@@ -225,9 +225,9 @@ Environment:
   TRON_IOS_E2E_DERIVED_DATA     persistent focused-test DerivedData (default: this
                                 worktree's $TMPDIR/tron-ios-gateway-e2e-derived-UID-WORKTREE_KEY)
   TRON_IOS_E2E_UI_RUN_TIMEOUT_SECONDS  per-journey process deadline for run-ui (default: 900)
-  TRON_IOS_E2E_UI_LANES         lanes run-ui runs its journeys on at once, 1 to the host
-                                slot cap (default: 1). Each extra lane is its own leased
-                                lane (this lane's name + -uiN) with its own host slot,
+  TRON_IOS_E2E_UI_LANES         lanes run-ui runs its journeys on at once (default: 1).
+                                Each extra lane is its own leased lane (this lane's
+                                name + -uiN), admitted on host memory, with its own
                                 simulator and fixture (the fixture directory's laneK);
                                 all take journeys from one queue. After a
                                 failure no lane starts another journey; running ones
@@ -1246,16 +1246,7 @@ if ((${#selectors[@]})); then
   esac
 fi
 if [[ "$command" == run-ui || "$command" == run-ui-lane ]]; then
-  host_slots="$(python3 - "$lock_owner" <<'PY'
-import importlib.util, sys
-spec = importlib.util.spec_from_file_location("ios_test_lock", sys.argv[1])
-module = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(module)
-print(module.HOST_SLOTS)
-PY
-)" || die "cannot read the host-wide simulator slot count"
-  [[ "$ui_lanes" =~ ^[1-9][0-9]*$ ]] && ((ui_lanes <= host_slots)) \
-    || die "TRON_IOS_E2E_UI_LANES must be 1 to $host_slots (one host slot per lane): $ui_lanes"
+  [[ "$ui_lanes" =~ ^[1-9][0-9]*$ ]] || die "TRON_IOS_E2E_UI_LANES must be a positive integer (each lane is admitted on host memory): $ui_lanes"
 fi
 if [[ "$command" != status && "$command" != logs && "$command" != -h && "$command" != --help && "$command" != help ]]; then
   if [[ "${TRON_IOS_TEST_LOCK_HELD:-0}" != 1 ]]; then
