@@ -1,12 +1,16 @@
 import Foundation
+import Observation
 import TronMobileCore
 
 @MainActor
+@Observable
 final class DeviceCapabilityHost {
     typealias Send = @MainActor (String, JSONValue) async throws -> Void
     typealias Open = @MainActor (URL) async -> Bool
+    typealias Capture = @MainActor () async -> (mimeType: String, data: Data)?
 
-    static let capabilities = ["shortcut.list", "shortcut.run"]
+    static let shortcutCapabilities = ["shortcut.list", "shortcut.run"]
+    static let screenCapture = "screen.capture"
     static let listShortcutName = "Tron · List Shortcuts"
     private static let callbackHost = "device-result"
     private static let seenLimit = 64
@@ -19,23 +23,37 @@ final class DeviceCapabilityHost {
     private struct Running { let invocationID: String; let token: String; let deadline: Date }
     private struct Held { let deadline: Date; let params: [String: JSONValue] }
 
-    private let send: Send
-    private let open: Open
-    private let now: @MainActor () -> Date
-    private var running: Running?
-    private var seen: [String] = []
-    private var held: [Held] = []
+    @ObservationIgnored private let send: Send
+    @ObservationIgnored private let open: Open
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let capture: Capture
+    @ObservationIgnored private let now: @MainActor () -> Date
+    @ObservationIgnored private var running: Running?
+    @ObservationIgnored private var seen: [String] = []
+    @ObservationIgnored private var held: [Held] = []
 
-    init(send: @escaping Send, open: @escaping Open, now: @escaping @MainActor () -> Date = Date.init) {
+    static let screenCaptureAllowedKey = "screenCaptureAllowed.v1"
+
+    var screenCaptureAllowed: Bool {
+        didSet { defaults.set(screenCaptureAllowed, forKey: Self.screenCaptureAllowedKey) }
+    }
+
+    init(send: @escaping Send, open: @escaping Open, capture: @escaping Capture = { nil }, defaults: UserDefaults = .standard,
+         now: @escaping @MainActor () -> Date = Date.init) {
         self.send = send
         self.open = open
+        self.capture = capture
+        self.defaults = defaults
         self.now = now
+        screenCaptureAllowed = defaults.bool(forKey: Self.screenCaptureAllowedKey)
     }
+
+    var capabilities: [String] { Self.shortcutCapabilities + (screenCaptureAllowed ? [Self.screenCapture] : []) }
 
     func connected(appBuild: String) async {
         try? await send("device.manifest", .object([
             "commandId": .string(Self.commandID()), "appBuild": .string(appBuild),
-            "capabilities": .array(Self.capabilities.map(JSONValue.string)),
+            "capabilities": .array(capabilities.map(JSONValue.string)),
         ]))
         let pending = held
         held = []
@@ -51,6 +69,17 @@ final class DeviceCapabilityHost {
         seen.append(invoke.invocationId)
         if seen.count > Self.seenLimit { seen.removeFirst(seen.count - Self.seenLimit) }
         guard let deadline = GatewayTimestamp.parse(invoke.deadline), deadline > now() else { return }
+        if invoke.capabilityId == Self.screenCapture {
+            guard screenCaptureAllowed else {
+                return await answer(invoke.invocationId, deadline, "refused", "Let Tron see this screen is off on this iPhone.")
+            }
+            guard let picture = await capture() else {
+                return await answer(invoke.invocationId, deadline, "error", "The Tron app could not take a picture of its screen.")
+            }
+            guard deadline > now() else { return }
+            return await answer(invoke.invocationId, deadline, "ok", nil,
+                                image: .object(["mimeType": .string(picture.mimeType), "data": .string(picture.data.base64EncodedString())]))
+        }
         if let running, running.deadline > now() {
             return await answer(invoke.invocationId, deadline, "error", "Another shortcut is still running on the iPhone.")
         }
@@ -91,9 +120,10 @@ final class DeviceCapabilityHost {
         return true
     }
 
-    private func answer(_ invocationID: String, _ deadline: Date, _ outcome: String, _ text: String?) async {
+    private func answer(_ invocationID: String, _ deadline: Date, _ outcome: String, _ text: String?, image: JSONValue? = nil) async {
         var params: [String: JSONValue] = ["commandId": .string(Self.commandID()), "invocationId": .string(invocationID), "outcome": .string(outcome)]
         if let text { params["text"] = .string(text) }
+        if let image { params["image"] = image }
         do { try await send("device.result", .object(params)) }
         catch let failure as GatewayFailure where failure.answeredByGateway != true { held.append(Held(deadline: deadline, params: params)) }
         catch {}

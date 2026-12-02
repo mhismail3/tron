@@ -630,7 +630,15 @@ final class AppModel {
         self.workspaceInspection = workspaceInspection
         self.deviceHost = DeviceCapabilityHost(
             send: { method, params in _ = try await client.requestValue(method, params) },
-            open: { url in await UIApplication.shared.open(url) }
+            open: { url in await UIApplication.shared.open(url) },
+            capture: {
+                let picture = TronScreenCapture.capture()
+                await appLog.recordCausal(name: "device.screen-capture", outcome: picture == nil ? "failed" : "captured", count: picture?.data.count)
+                if picture != nil {
+                    noticeCenter.post(.init(id: UUID(), title: "Tron looked", lifetime: .automatic(.seconds(3))))
+                }
+                return picture
+            }
         )
         self.chatMedia = chatMedia
         self.chatMediaMemoryPressureObserver = chatMediaMemoryPressureObserver

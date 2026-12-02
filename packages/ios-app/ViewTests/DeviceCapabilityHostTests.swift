@@ -11,6 +11,8 @@ final class DeviceCapabilityHostTests: XCTestCase {
         var connected = true
         var now = Date(timeIntervalSince1970: 1_000)
         var opens = true
+        var captures = 0
+        let defaults = UserDefaults(suiteName: "DeviceCapabilityHostTests-\(UUID().uuidString)")!
     }
 
     private func host(_ phone: Phone) -> DeviceCapabilityHost {
@@ -20,6 +22,8 @@ final class DeviceCapabilityHostTests: XCTestCase {
                 phone.sent.append((method, params.objectValue ?? [:]))
             },
             open: { url in phone.opened.append(url); return phone.opens },
+            capture: { phone.captures += 1; return ("image/jpeg", Data([0xFF, 0xD8, 0xFF])) },
+            defaults: phone.defaults,
             now: { phone.now }
         )
     }
@@ -127,5 +131,36 @@ final class DeviceCapabilityHostTests: XCTestCase {
         phone.opens = false
         await host.handle(invoke("closed", phone))
         XCTAssertEqual(results(phone).first?["outcome"]?.stringValue, "error")
+    }
+
+    func testScreenCaptureIsListedAndRunOnlyWhileTheToggleIsOn() async throws {
+        let phone = Phone()
+        let host = host(phone)
+        let capture = { (id: String) in
+            DeviceInvoke(invocationId: id, capabilityId: "screen.capture", input: WireMap([]),
+                         deadline: GatewayTimestamp.preciseString(from: phone.now.addingTimeInterval(15)))
+        }
+        await host.connected(appBuild: "8")
+        XCTAssertEqual(phone.sent.last?.1["capabilities"], JSONValue.array([.string("shortcut.list"), .string("shortcut.run")]))
+        await host.handle(capture("off"))
+        XCTAssertEqual(phone.captures, 0, "nothing is captured while the toggle is off")
+        XCTAssertEqual(results(phone).last?["outcome"]?.stringValue, "refused")
+        XCTAssertNil(results(phone).last?["image"])
+
+        host.screenCaptureAllowed = true
+        XCTAssertTrue(DeviceCapabilityHost(send: { _, _ in }, open: { _ in false }, defaults: phone.defaults).screenCaptureAllowed,
+                      "the toggle is stored on the device")
+        await host.connected(appBuild: "8")
+        XCTAssertEqual(phone.sent.last { $0.0 == "device.manifest" }?.1["capabilities"],
+                       JSONValue.array([.string("shortcut.list"), .string("shortcut.run"), .string("screen.capture")]))
+        await host.handle(capture("on"))
+        XCTAssertEqual(phone.captures, 1)
+        XCTAssertEqual(results(phone).last?["outcome"]?.stringValue, "ok")
+        XCTAssertEqual(results(phone).last?["image"], JSONValue.object(["mimeType": .string("image/jpeg"), "data": .string("/9j/")]))
+
+        host.screenCaptureAllowed = false
+        await host.handle(capture("late"))
+        XCTAssertEqual(phone.captures, 1, "an invoke after the toggle went off is refused on the device")
+        XCTAssertEqual(results(phone).last?["outcome"]?.stringValue, "refused")
     }
 }
