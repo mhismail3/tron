@@ -2386,8 +2386,7 @@ package struct ExtensionRunChild: Hashable, Sendable {
   package var label: String
   package var childSessionRef: String?
   package var sessionOwnerId: String?
-  package var status: ExtensionRunStatus
-  package var lifecycle: ExtensionRunLifecycleState?
+  package var lifecycle: ExtensionRunLifecycleState
   package var attention: ExtensionRunAttention?
   package var task: String?
   package var lastActivityAt: String?
@@ -2404,13 +2403,12 @@ package struct ExtensionRunChild: Hashable, Sendable {
   package var output: String?
   package var children: [ExtensionRunChild]?
   package var hostStep: ExtensionRunHostStep?
-  package init(id: String, producerId: String? = nil, label: String, childSessionRef: String? = nil, sessionOwnerId: String? = nil, status: ExtensionRunStatus, lifecycle: ExtensionRunLifecycleState? = nil, attention: ExtensionRunAttention? = nil, task: String? = nil, lastActivityAt: String? = nil, currentTool: String? = nil, currentToolStartedAt: String? = nil, currentPath: String? = nil, model: String? = nil, thinking: String? = nil, startedAt: String? = nil, endedAt: String? = nil, toolCount: Int? = nil, turnCount: Int? = nil, durationMs: Int? = nil, output: String? = nil, children: [ExtensionRunChild]? = nil, hostStep: ExtensionRunHostStep? = nil) {
+  package init(id: String, producerId: String? = nil, label: String, childSessionRef: String? = nil, sessionOwnerId: String? = nil, lifecycle: ExtensionRunLifecycleState, attention: ExtensionRunAttention? = nil, task: String? = nil, lastActivityAt: String? = nil, currentTool: String? = nil, currentToolStartedAt: String? = nil, currentPath: String? = nil, model: String? = nil, thinking: String? = nil, startedAt: String? = nil, endedAt: String? = nil, toolCount: Int? = nil, turnCount: Int? = nil, durationMs: Int? = nil, output: String? = nil, children: [ExtensionRunChild]? = nil, hostStep: ExtensionRunHostStep? = nil) {
     self.id = id
     self.producerId = producerId
     self.label = label
     self.childSessionRef = childSessionRef
     self.sessionOwnerId = sessionOwnerId
-    self.status = status
     self.lifecycle = lifecycle
     self.attention = attention
     self.task = task
@@ -2436,8 +2434,7 @@ package struct ExtensionRunChild: Hashable, Sendable {
     let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
     let f_childSessionRef: String? = wAbsent(o.value("childSessionRef")) ? nil : try wStr(o.value("childSessionRef")!, p + ".childSessionRef")
     let f_sessionOwnerId: String? = wAbsent(o.value("sessionOwnerId")) ? nil : try wStr(o.value("sessionOwnerId")!, p + ".sessionOwnerId")
-    let f_status: ExtensionRunStatus = wAbsent(o.value("status")) ? try wMissing(p + ".status") : try ExtensionRunStatus.decode(o.value("status")!, p + ".status")
-    let f_lifecycle: ExtensionRunLifecycleState? = wAbsent(o.value("lifecycle")) ? nil : try ExtensionRunLifecycleState.decode(o.value("lifecycle")!, p + ".lifecycle")
+    let f_lifecycle: ExtensionRunLifecycleState = wAbsent(o.value("lifecycle")) ? .unknown : try ExtensionRunLifecycleState.decode(o.value("lifecycle")!, p + ".lifecycle")
     let f_attention: ExtensionRunAttention? = wAbsent(o.value("attention")) ? nil : try ExtensionRunAttention.decode(o.value("attention")!, p + ".attention")
     let f_task: String? = wAbsent(o.value("task")) ? nil : try wStr(o.value("task")!, p + ".task")
     let f_lastActivityAt: String? = wAbsent(o.value("lastActivityAt")) ? nil : try wStr(o.value("lastActivityAt")!, p + ".lastActivityAt")
@@ -2454,7 +2451,7 @@ package struct ExtensionRunChild: Hashable, Sendable {
     let f_output: String? = wAbsent(o.value("output")) ? nil : try wStr(o.value("output")!, p + ".output")
     let f_children: [ExtensionRunChild]? = wAbsent(o.value("children")) ? nil : try wSeq(o.value("children")!, p + ".children") { x, q in try ExtensionRunChild.decode(x, q) }
     let f_hostStep: ExtensionRunHostStep? = wAbsent(o.value("hostStep")) ? nil : try ExtensionRunHostStep.decode(o.value("hostStep")!, p + ".hostStep")
-    return ExtensionRunChild(id: f_id, producerId: f_producerId, label: f_label, childSessionRef: f_childSessionRef, sessionOwnerId: f_sessionOwnerId, status: f_status, lifecycle: f_lifecycle, attention: f_attention, task: f_task, lastActivityAt: f_lastActivityAt, currentTool: f_currentTool, currentToolStartedAt: f_currentToolStartedAt, currentPath: f_currentPath, model: f_model, thinking: f_thinking, startedAt: f_startedAt, endedAt: f_endedAt, toolCount: f_toolCount, turnCount: f_turnCount, durationMs: f_durationMs, output: f_output, children: f_children, hostStep: f_hostStep)
+    return ExtensionRunChild(id: f_id, producerId: f_producerId, label: f_label, childSessionRef: f_childSessionRef, sessionOwnerId: f_sessionOwnerId, lifecycle: f_lifecycle, attention: f_attention, task: f_task, lastActivityAt: f_lastActivityAt, currentTool: f_currentTool, currentToolStartedAt: f_currentToolStartedAt, currentPath: f_currentPath, model: f_model, thinking: f_thinking, startedAt: f_startedAt, endedAt: f_endedAt, toolCount: f_toolCount, turnCount: f_turnCount, durationMs: f_durationMs, output: f_output, children: f_children, hostStep: f_hostStep)
   }
   package func encode() -> String {
     var s = ""
@@ -2463,8 +2460,7 @@ package struct ExtensionRunChild: Hashable, Sendable {
     s += ",\"label\":" + wEscape(self.label)
     s += (self.childSessionRef == nil ? "" : ",\"childSessionRef\":" + wEscape(self.childSessionRef!))
     s += (self.sessionOwnerId == nil ? "" : ",\"sessionOwnerId\":" + wEscape(self.sessionOwnerId!))
-    s += ",\"status\":" + self.status.encode()
-    s += (self.lifecycle == nil ? "" : ",\"lifecycle\":" + self.lifecycle!.encode())
+    s += ",\"lifecycle\":" + self.lifecycle.encode()
     s += (self.attention == nil ? "" : ",\"attention\":" + self.attention!.encode())
     s += (self.task == nil ? "" : ",\"task\":" + wEscape(self.task!))
     s += (self.lastActivityAt == nil ? "" : ",\"lastActivityAt\":" + wEscape(self.lastActivityAt!))
@@ -2505,8 +2501,7 @@ package struct ExtensionRunActivityLifecycleOmissions: Hashable, Sendable {
   }
 }
 package struct ExtensionRunActivity: Hashable, Sendable {
-  package var id: String
-  package var activityId: String?
+  package var activityId: String
   package var runId: String?
   package var toolCallId: String
   package var source: ExtensionToolOrigin
@@ -2527,8 +2522,7 @@ package struct ExtensionRunActivity: Hashable, Sendable {
   package var children: [ExtensionRunChild]
   package var lifecycle: ExtensionRunLifecycle?
   package var lifecycleOmissions: ExtensionRunActivityLifecycleOmissions?
-  package init(id: String, activityId: String? = nil, runId: String? = nil, toolCallId: String, source: ExtensionToolOrigin, title: String, mode: String? = nil, status: ExtensionRunStatus, startedAt: String, updatedAt: String, completedAt: String? = nil, lastActivityAt: String? = nil, currentTool: String? = nil, currentToolStartedAt: String? = nil, currentPath: String? = nil, toolCount: Int? = nil, turnCount: Int? = nil, durationMs: Int? = nil, output: String? = nil, children: [ExtensionRunChild], lifecycle: ExtensionRunLifecycle? = nil, lifecycleOmissions: ExtensionRunActivityLifecycleOmissions? = nil) {
-    self.id = id
+  package init(activityId: String, runId: String? = nil, toolCallId: String, source: ExtensionToolOrigin, title: String, mode: String? = nil, status: ExtensionRunStatus, startedAt: String, updatedAt: String, completedAt: String? = nil, lastActivityAt: String? = nil, currentTool: String? = nil, currentToolStartedAt: String? = nil, currentPath: String? = nil, toolCount: Int? = nil, turnCount: Int? = nil, durationMs: Int? = nil, output: String? = nil, children: [ExtensionRunChild], lifecycle: ExtensionRunLifecycle? = nil, lifecycleOmissions: ExtensionRunActivityLifecycleOmissions? = nil) {
     self.activityId = activityId
     self.runId = runId
     self.toolCallId = toolCallId
@@ -2553,8 +2547,7 @@ package struct ExtensionRunActivity: Hashable, Sendable {
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ExtensionRunActivity {
     let o = try wObj(v, p)
-    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
-    let f_activityId: String? = wAbsent(o.value("activityId")) ? nil : try wStr(o.value("activityId")!, p + ".activityId")
+    let f_activityId: String = wAbsent(o.value("activityId")) ? "" : try wStr(o.value("activityId")!, p + ".activityId")
     let f_runId: String? = wAbsent(o.value("runId")) ? nil : try wStr(o.value("runId")!, p + ".runId")
     let f_toolCallId: String = wAbsent(o.value("toolCallId")) ? "" : try wStr(o.value("toolCallId")!, p + ".toolCallId")
     let f_source: ExtensionToolOrigin = wAbsent(o.value("source")) ? try ExtensionToolOrigin.decode(.object(WireObject([])), p + ".source") : try ExtensionToolOrigin.decode(o.value("source")!, p + ".source")
@@ -2575,12 +2568,11 @@ package struct ExtensionRunActivity: Hashable, Sendable {
     let f_children: [ExtensionRunChild] = wAbsent(o.value("children")) ? [] : try wSeq(o.value("children")!, p + ".children") { x, q in try ExtensionRunChild.decode(x, q) }
     let f_lifecycle: ExtensionRunLifecycle? = wAbsent(o.value("lifecycle")) ? nil : try ExtensionRunLifecycle.decode(o.value("lifecycle")!, p + ".lifecycle")
     let f_lifecycleOmissions: ExtensionRunActivityLifecycleOmissions? = wAbsent(o.value("lifecycleOmissions")) ? nil : try ExtensionRunActivityLifecycleOmissions.decode(o.value("lifecycleOmissions")!, p + ".lifecycleOmissions")
-    return ExtensionRunActivity(id: f_id, activityId: f_activityId, runId: f_runId, toolCallId: f_toolCallId, source: f_source, title: f_title, mode: f_mode, status: f_status, startedAt: f_startedAt, updatedAt: f_updatedAt, completedAt: f_completedAt, lastActivityAt: f_lastActivityAt, currentTool: f_currentTool, currentToolStartedAt: f_currentToolStartedAt, currentPath: f_currentPath, toolCount: f_toolCount, turnCount: f_turnCount, durationMs: f_durationMs, output: f_output, children: f_children, lifecycle: f_lifecycle, lifecycleOmissions: f_lifecycleOmissions)
+    return ExtensionRunActivity(activityId: f_activityId, runId: f_runId, toolCallId: f_toolCallId, source: f_source, title: f_title, mode: f_mode, status: f_status, startedAt: f_startedAt, updatedAt: f_updatedAt, completedAt: f_completedAt, lastActivityAt: f_lastActivityAt, currentTool: f_currentTool, currentToolStartedAt: f_currentToolStartedAt, currentPath: f_currentPath, toolCount: f_toolCount, turnCount: f_turnCount, durationMs: f_durationMs, output: f_output, children: f_children, lifecycle: f_lifecycle, lifecycleOmissions: f_lifecycleOmissions)
   }
   package func encode() -> String {
     var s = ""
-    s += ",\"id\":" + wEscape(self.id)
-    s += (self.activityId == nil ? "" : ",\"activityId\":" + wEscape(self.activityId!))
+    s += ",\"activityId\":" + wEscape(self.activityId)
     s += (self.runId == nil ? "" : ",\"runId\":" + wEscape(self.runId!))
     s += ",\"toolCallId\":" + wEscape(self.toolCallId)
     s += ",\"source\":" + self.source.encode()

@@ -21,11 +21,11 @@ extension ExtensionRunStatus {
 }
 
 extension ExtensionRunChild: Identifiable {
-    var displayStateName: String { lifecycle?.displayName ?? status.displayName }
+    var displayStateName: String { lifecycle.displayName }
 }
 
 extension ExtensionRunActivity: Identifiable {
-    package var stableID: String { activityId ?? id }
+    package var id: String { activityId }
     package var isLive: Bool { lifecycle?.state.isCurrent ?? (status == .running) }
     var displayStateName: String { lifecycle?.state.displayName ?? status.displayName }
 }
@@ -62,8 +62,7 @@ package enum ExtensionActivityAdmissionPolicy {
 
     package static func admits(_ activity: ExtensionRunActivity) -> Bool {
         var descendantBudget = maximumDescendants
-        guard validID(activity.id, maximum: 512),
-              activity.activityId.map({ validID($0, maximum: 512) }) ?? true,
+        guard validID(activity.activityId, maximum: 512),
               activity.runId.map({ validID($0, maximum: 512) }) ?? true,
               validID(activity.toolCallId, maximum: maximumStringBytes),
               boundedNonEmpty(activity.title, 512),
@@ -100,11 +99,11 @@ package enum ExtensionActivityAdmissionPolicy {
     package static func admitted(_ activities: [ExtensionRunActivity], preserving protectedIDs: Set<String> = []) -> [ExtensionRunActivity] {
         var seen = Set<String>()
         var result = activities.filter { activity in
-            admits(activity) && seen.insert(activity.stableID).inserted
+            admits(activity) && seen.insert(activity.activityId).inserted
         }
         guard result.count > maximumActivities else { return result }
-        let protected = Array(result.filter { protectedIDs.contains($0.stableID) }.prefix(maximumActivities))
-        let others = result.filter { !protectedIDs.contains($0.stableID) }
+        let protected = Array(result.filter { protectedIDs.contains($0.activityId) }.prefix(maximumActivities))
+        let others = result.filter { !protectedIDs.contains($0.activityId) }
         result = protected + Array(others.prefix(max(0, maximumActivities - protected.count)))
         return result
     }

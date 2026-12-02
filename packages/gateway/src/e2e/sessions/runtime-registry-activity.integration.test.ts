@@ -673,7 +673,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const started = Date.now() - 5_000;
     const recoveredAt = started + 3_000;
     internal.extensionActivities.set(sourceToolCallId, {
-      id: sourceToolCallId, activityId: "recovered-source-activity", runId: sourceRunId, toolCallId: sourceToolCallId,
+      activityId: "recovered-source-activity", runId: sourceRunId, toolCallId: sourceToolCallId,
       source: { source: "pi-subagents" }, title: "Pi Subagents", status: "running",
       startedAt: new Date(started).toISOString(), updatedAt: new Date(started + 1_000).toISOString(), children: [],
       lifecycle: { version: 1, state: "paused", attention: "needsAttention", sequence: 1, observedAt: new Date(started + 1_000).toISOString() },
@@ -779,11 +779,11 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     })]);
 
     slot.syncSubagentProcesses({
-      id: "async-tool", activityId: "async-activity", runId: "async-root", toolCallId: "async-tool",
+      activityId: "async-activity", runId: "async-root", toolCallId: "async-tool",
       source: origin, title: "Subagent", mode: "asynchronous", status: "running", startedAt, updatedAt: runningAt,
       children: [{
         id: "async-child", producerId: "async-child", label: "worker",
-        status: "running", lifecycle: "running", currentTool: "bash",
+        lifecycle: "running", currentTool: "bash",
       }],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: runningAt },
     });
@@ -832,14 +832,14 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const startedAt = new Date(Date.now() - 1_000).toISOString();
     const runningAt = new Date().toISOString();
     const base = {
-      id: "async-tool", activityId: "async-activity", runId: "workflow-run", toolCallId: "async-tool",
+      activityId: "async-activity", runId: "workflow-run", toolCallId: "async-tool",
       source: { source: "pi-subagents" }, title: "Pi Subagents", mode: "asynchronous",
       startedAt, updatedAt: runningAt,
     } satisfies Partial<ExtensionRunActivity>;
     internal.syncSubagentProcesses({
       ...base,
       status: "running",
-      children: [{ id: "single-async", label: "worker", status: "running", lifecycle: "running" }],
+      children: [{ id: "single-async", label: "worker", lifecycle: "running" }],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: runningAt },
     } as ExtensionRunActivity);
     internal.publishProcessesForToolCall("async-tool");
@@ -861,7 +861,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       ...base,
       status: "completed",
       completedAt,
-      children: [{ id: "single-async", label: "worker", status: "completed", lifecycle: "completed" }],
+      children: [{ id: "single-async", label: "worker", lifecycle: "completed" }],
       lifecycle: terminalLifecycle,
     } as ExtensionRunActivity);
     internal.publishProcessesForToolCall("async-tool");
@@ -880,7 +880,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       completedAt,
       children: [{
         id: "child-run", producerId: "child-run", label: "worker",
-        status: "completed", lifecycle: "completed", childSessionRef: "child-session",
+        lifecycle: "completed", childSessionRef: "child-session",
       }],
       lifecycle: { ...terminalLifecycle, sequence: 3 },
     } as ExtensionRunActivity);
@@ -986,12 +986,12 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const slot = await fixture.registry.acquire(fixture.manager.getSessionId());
     const internal = slot.ownedTurns;
     const activity: ExtensionRunActivity = {
-      id: "staged-extension", activityId: "staged-extension", toolCallId: "tool-staged-extension",
+      activityId: "staged-extension", toolCallId: "tool-staged-extension",
       source: { source: "pi-subagents" }, title: "Fixture", status: "completed", children: [],
       startedAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:01.000Z",
       lifecycle: { version: 1, state: "completed", attention: "none", sequence: 1, observedAt: "2026-01-01T00:00:01.000Z" },
     };
-    const owner = internal.claimExtensionReceiptOwnership(activity.id);
+    const owner = internal.claimExtensionReceiptOwnership(activity.activityId);
     const file = slot.runtime.session.sessionManager.getSessionFile()!;
     const aside = `${file}.aside`;
     await rename(file, aside);
@@ -1008,7 +1008,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       await rm(file, { recursive: true, force: true });
       await rename(aside, file);
       slot.runPersistence.durableWrites.clear();
-      internal.releaseExtensionReceiptOwnership(activity.id, owner);
+      internal.releaseExtensionReceiptOwnership(activity.activityId, owner);
     }
   });
 
@@ -1063,7 +1063,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const startedAt = new Date(Date.now() - 1_000).toISOString();
     const internal = slot.ownedTurns;
     internal.extensionActivities.set(toolCallId, {
-      id: toolCallId, activityId, runId, toolCallId,
+      activityId, runId, toolCallId,
       source: { source: "pi-subagents" }, title: "Pi Subagents", status: "running",
       startedAt, updatedAt: startedAt, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
@@ -1092,7 +1092,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const startedAt = new Date(Date.now() - 1_000).toISOString();
     const internal = slot.ownedTurns;
     internal.extensionActivities.set(toolCallId, {
-      id: toolCallId, activityId: "retry-activity", runId, toolCallId,
+      activityId: "retry-activity", runId, toolCallId,
       source: { source: "project", owner: { id: "extension:pi-subagents", title: "Subagents", source: "project" } }, title: "Subagents", mode: "asynchronous", status: "running",
       startedAt, updatedAt: startedAt, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
@@ -1157,10 +1157,10 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await mkdir(asyncDir, { recursive: true });
     const startedAt = new Date(Date.now() - 60_000).toISOString();
     const activity: ExtensionRunActivity = {
-      id: toolCallId, activityId: "missing-activity", runId, toolCallId,
+      activityId: "missing-activity", runId, toolCallId,
       source: { source: "project", owner: { id: "extension:pi-subagents", title: "Subagents", source: "project" } }, title: "Subagents", mode: "asynchronous", status: "running",
       startedAt, updatedAt: startedAt,
-      children: [{ id: "child", producerId: "child", label: "worker", status: "running", lifecycle: "running" }],
+      children: [{ id: "child", producerId: "child", label: "worker", lifecycle: "running" }],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
     };
     const internal = slot.ownedTurns;
@@ -1273,7 +1273,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const startedAt = new Date(Date.now() - 1_000).toISOString();
     const internal = slot.ownedTurns;
     internal.extensionActivities.set(toolCallId, {
-      id: toolCallId, activityId, runId, toolCallId,
+      activityId, runId, toolCallId,
       source: { source: "pi-subagents" }, title: "Pi Subagents", status: "running",
       startedAt, updatedAt: startedAt, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
@@ -1306,7 +1306,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const observedAt = new Date().toISOString();
     const internal = slot.ownedTurns;
     internal.extensionActivities.set("terminal-tool", {
-      id: "terminal-tool", activityId: "terminal-activity", runId: "terminal-run", toolCallId: "terminal-tool",
+      activityId: "terminal-activity", runId: "terminal-run", toolCallId: "terminal-tool",
       source: { source: "pi-subagents" }, title: "Pi Subagents", status: "failed",
       startedAt: observedAt, updatedAt: observedAt, children: [],
       lifecycle: {
@@ -1325,7 +1325,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const startedAt = new Date().toISOString();
     const internal = slot.ownedTurns;
     internal.extensionActivities.set("running-tool", {
-      id: "running-tool", activityId: "running-activity", runId: "running-run", toolCallId: "running-tool",
+      activityId: "running-activity", runId: "running-run", toolCallId: "running-tool",
       source: { source: "pi-subagents" }, title: "Pi Subagents", status: "running",
       startedAt, updatedAt: startedAt, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
@@ -1681,7 +1681,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const internal = slot.ownedTurns;
     const started = 1_700_000_000_000;
     internal.extensionActivities.set(toolCallId, {
-      id: toolCallId, activityId: "frozen-real-activity", runId, toolCallId,
+      activityId: "frozen-real-activity", runId, toolCallId,
       source: { source: "pi-subagents" }, title: "Pi Subagents", status: "running",
       startedAt: new Date(started).toISOString(), updatedAt: new Date(started).toISOString(), children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: new Date(started).toISOString() },
@@ -1769,14 +1769,14 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await slot.ownedTurns.discoverExtensionArtifact(asyncDir);
     const admitted = projectedExtensionActivity(slot.snapshot().extensionActivities, toolCallId);
     expect(admitted).toMatchObject({ status: "running", children: expect.arrayContaining([
-      expect.objectContaining({ id: "step-a", status: "completed" }),
-      expect.objectContaining({ id: "step-c", status: "running" }),
+      expect.objectContaining({ id: "step-a", lifecycle: "completed" }),
+      expect.objectContaining({ id: "step-c", lifecycle: "running" }),
     ]) });
 
     await writeHeader(foreignHeader);
     await slot.ownedTurns.discoverExtensionArtifact(asyncDir);
     const afterForeign = projectedExtensionActivity(slot.snapshot().extensionActivities, toolCallId);
-    expect(afterForeign.children.find((child) => child.id === "step-a")?.status).toBe("completed");
+    expect(afterForeign.children.find((child) => child.id === "step-a")?.lifecycle).toBe("completed");
     expect(warnings).toContainEqual(expect.objectContaining({ reason: "ownership-mismatch" }));
     await writeHeader(foreignTerminalHeader);
     await slot.ownedTurns.discoverExtensionArtifact(asyncDir);
@@ -1801,13 +1801,13 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await recoveredSlot.ownedTurns.discoverExtensionArtifact(asyncDir);
     const coldForeign = recoveredSlot.snapshot().extensionActivities?.find((activity) => activity.runId === runId);
     expect(coldForeign?.status).not.toBe("completed");
-    expect(coldForeign?.children.some((child) => child.id === "step-a" && child.status === "completed")).not.toBe(true);
+    expect(coldForeign?.children.some((child) => child.id === "step-a" && child.lifecycle === "completed")).not.toBe(true);
     expect(await receiptCount(recoveredSlot.sessionFile!)).toBe(0);
 
     await writeHeader(ownedHeader);
     await discoverExtensionArtifactsUntil(recoveredRegistry);
     expect(recoveredSlot.snapshot().extensionActivities?.find((activity) => activity.toolCallId === toolCallId)).toMatchObject({
-      status: "running", children: expect.arrayContaining([expect.objectContaining({ id: "step-a", status: "completed" })]),
+      status: "running", children: expect.arrayContaining([expect.objectContaining({ id: "step-a", lifecycle: "completed" })]),
     });
     expect(await receiptCount(recoveredSlot.sessionFile!)).toBe(0);
   });
@@ -1852,13 +1852,13 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await discoverExtensionArtifactsUntil(fixture.registry, () => {
       const activity = (slot.snapshot().extensionActivities ?? []).find((candidate) => candidate.toolCallId === toolCallId);
       return activity?.status === "running"
-        && activity.children.some((child) => child.id === "step-c" && child.status === "running");
+        && activity.children.some((child) => child.id === "step-c" && child.lifecycle === "running");
     });
     expect((slot.snapshot().extensionActivities ?? []).find((activity) => activity.toolCallId === toolCallId)).toMatchObject({
       status: "running", children: expect.arrayContaining([
-        expect.objectContaining({ id: "step-a", status: "completed" }),
-        expect.objectContaining({ id: "step-b", status: "completed" }),
-        expect.objectContaining({ id: "step-c", status: "running" }),
+        expect.objectContaining({ id: "step-a", lifecycle: "completed" }),
+        expect.objectContaining({ id: "step-b", lifecycle: "completed" }),
+        expect.objectContaining({ id: "step-c", lifecycle: "running" }),
       ]),
     });
     expect(slot.snapshot().processOverview.extensionChildOmissions).toMatchObject({ byteLimitExceeded: true });
@@ -1904,13 +1904,13 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await discoverExtensionArtifactsUntil(recoveredRegistry, () => {
       const activity = (recoveredSlot.snapshot().extensionActivities ?? []).find((candidate) => candidate.toolCallId === toolCallId);
       return activity?.status === "running"
-        && activity.children.some((child) => child.id === "step-c" && child.status === "running");
+        && activity.children.some((child) => child.id === "step-c" && child.lifecycle === "running");
     });
     expect((recoveredSlot.snapshot().extensionActivities ?? []).find((activity) => activity.toolCallId === toolCallId)).toMatchObject({
       status: "running", children: expect.arrayContaining([
-        expect.objectContaining({ id: "step-a", status: "completed" }),
-        expect.objectContaining({ id: "step-b", status: "completed" }),
-        expect.objectContaining({ id: "step-c", status: "running" }),
+        expect.objectContaining({ id: "step-a", lifecycle: "completed" }),
+        expect.objectContaining({ id: "step-b", lifecycle: "completed" }),
+        expect.objectContaining({ id: "step-c", lifecycle: "running" }),
       ]),
     });
 
@@ -2280,7 +2280,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const internal = slot.ownedTurns;
     const started = new Date(startedAt).toISOString();
     internal.extensionActivities.set(toolCallId, {
-      id: toolCallId, activityId: "supervisor-launch-activity", runId, toolCallId,
+      activityId: "supervisor-launch-activity", runId, toolCallId,
       source: { source: "pi-subagents" }, title: "worker", status: "running",
       startedAt: started, updatedAt: started, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: started },

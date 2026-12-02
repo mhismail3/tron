@@ -80,7 +80,7 @@ function attentionState(value: unknown): value is ExtensionRunAttention {
 
 export function makeExtensionActivityReceipt(activity: ExtensionRunActivity, sessionId: string, terminalAt = activity.lifecycle?.terminalAt ?? activity.completedAt ?? activity.updatedAt): ExtensionActivityReceipt | undefined {
   const state = terminalState(activity.lifecycle?.state ?? (activity.status === "failed" ? "failed" : "completed"));
-  const activityId = bounded(activity.activityId ?? activity.id, 256);
+  const activityId = bounded(activity.activityId, 256);
   const observedAt = activity.lifecycle?.observedAt ?? activity.updatedAt;
   if (!state || !activityId || !bounded(sessionId, 256) || !bounded(activity.toolCallId, 256)
     || !finiteTime(terminalAt) || !finiteTime(activity.startedAt) || !finiteTime(observedAt)
@@ -91,7 +91,7 @@ export function makeExtensionActivityReceipt(activity: ExtensionRunActivity, ses
     for (const child of values.slice(0, 32)) {
       if (children.length >= 64) return;
       const id = bounded(child.id, 256); const label = bounded(child.label, 256);
-      const childState = child.lifecycle ?? (child.status === "failed" ? "failed" : child.status === "completed" ? "completed" : "running");
+      const childState = child.lifecycle;
       const childAttention = child.attention ?? "none";
       if (!id || !label || !terminalOrLifecycleState(childState) || !attentionState(childAttention)) continue;
       const childSessionRef = opaqueSessionRef(child.childSessionRef);
@@ -243,9 +243,6 @@ export function extensionReceiptActivity(receipt: ExtensionActivityReceipt): Ext
       ...(child.producerId ? { producerId: child.producerId } : {}),
       ...(child.sessionOwnerId ? { sessionOwnerId: child.sessionOwnerId } : {}),
       label: child.label,
-      status: child.state === "failed" ? "failed" as const
-        : child.state === "running" || child.state === "queued" || child.state === "paused" ? "running" as const
-          : "completed" as const,
       lifecycle: child.state,
       attention: child.attention,
       ...(child.childSessionRef ? { childSessionRef: child.childSessionRef } : {}),
@@ -263,7 +260,6 @@ export function extensionReceiptActivity(receipt: ExtensionActivityReceipt): Ext
     parent.children = [...(parent.children ?? []), node];
   }
   return {
-    id: receipt.activityId,
     activityId: receipt.activityId,
     ...(receipt.runId ? { runId: receipt.runId } : {}),
     toolCallId: receipt.toolCallId,

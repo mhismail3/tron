@@ -37,7 +37,7 @@ export class ExtensionActivityRecency {
   }
 
   upsert(activity: ExtensionRunActivity): ActivityVisibility {
-    const key = activity.activityId ?? activity.id;
+    const key = activity.activityId;
     const existing = this.activities.get(key);
     if (existing?.lifecycle?.sequence !== undefined && activity.lifecycle?.sequence !== undefined
       && activity.lifecycle.sequence <= existing.lifecycle.sequence) {

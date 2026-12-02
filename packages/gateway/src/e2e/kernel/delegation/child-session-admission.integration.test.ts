@@ -63,7 +63,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     }));
     const internal = slot.ownedTurns;
     internal.extensionActivities.set(toolCallId, {
-      id: toolCallId, activityId: "delayed-workflow-activity", runId: rootRunId, toolCallId,
+      activityId: "delayed-workflow-activity", runId: rootRunId, toolCallId,
       source: { source: "project", owner: { id: "extension:pi-subagents", title: "Subagents", source: "project" } }, title: "Subagents", mode: "asynchronous", status: "running",
       startedAt, updatedAt: startedAt, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
@@ -110,7 +110,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const startedAt = new Date(Date.now() - 1_000).toISOString();
     const internal = slot.ownedTurns;
     internal.extensionActivities.set(toolCallId, {
-      id: toolCallId, activityId, runId, toolCallId,
+      activityId, runId, toolCallId,
       source: { source: "project", owner: { id: "extension:pi-subagents", title: "Subagents", source: "project" } }, title: "Subagents", mode: "asynchronous", status: "running",
       startedAt, updatedAt: startedAt, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
@@ -259,7 +259,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const startedAt = new Date(started).toISOString();
     const internal = slot.ownedTurns;
     internal.extensionActivities.set(toolCallId, {
-      id: toolCallId, activityId: "async-single-activity", runId: asyncRunId, toolCallId,
+      activityId: "async-single-activity", runId: asyncRunId, toolCallId,
       source: { source: "project", owner: { id: "extension:pi-subagents", title: "Subagents", source: "project" } }, title: "Subagents", mode: "asynchronous", status: "running",
       startedAt, updatedAt: startedAt, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
@@ -340,7 +340,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const startedAt = new Date(started).toISOString();
     const internal = slot.ownedTurns;
     internal.extensionActivities.set(toolCallId, {
-      id: toolCallId, activityId: "revive-activity", runId: revivedRunId, toolCallId,
+      activityId: "revive-activity", runId: revivedRunId, toolCallId,
       source: { source: "project", owner: { id: "extension:pi-subagents", title: "Subagents", source: "project" } }, title: "Subagents", mode: "asynchronous", status: "running",
       startedAt, updatedAt: startedAt, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
@@ -398,10 +398,10 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await rename(childManager.getSessionFile()!, childFile);
     const startedAt = new Date(Date.now() - 1_000).toISOString();
     const activity: ExtensionRunActivity = {
-      id: "workflow-tool", activityId: "workflow-activity", runId: rootRunId, toolCallId: "workflow-tool",
+      activityId: "workflow-activity", runId: rootRunId, toolCallId: "workflow-tool",
       source: { source: "project", owner: { id: "extension:pi-subagents", title: "Subagents", source: "project" } }, title: "Subagents", mode: "workflow", status: "running",
       startedAt, updatedAt: startedAt,
-      children: [{ id: producerId, producerId, label: "worker", status: "running", lifecycle: "running" }],
+      children: [{ id: producerId, producerId, label: "worker", lifecycle: "running" }],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
     };
     const internal = slot as unknown as {
@@ -437,7 +437,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const startedAt = new Date(Date.now() - 1_000).toISOString();
     const internal = slot.ownedTurns;
     internal.extensionActivities.set("fork-tool", {
-      id: "fork-tool", activityId: "fork-activity", runId: "fork-run", toolCallId: "fork-tool",
+      activityId: "fork-activity", runId: "fork-run", toolCallId: "fork-tool",
       source: { source: "project", owner: { id: "extension:pi-subagents", title: "Subagents", source: "project" } }, title: "Subagents", mode: "asynchronous", status: "running",
       startedAt, updatedAt: startedAt, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
@@ -481,7 +481,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const startedAt = new Date(started).toISOString();
     const internal = slot.ownedTurns;
     internal.extensionActivities.set("single-tool", {
-      id: "single-tool", activityId: "single-activity", runId: "single-run", toolCallId: "single-tool",
+      activityId: "single-activity", runId: "single-run", toolCallId: "single-tool",
       source: { source: "project", owner: { id: "extension:pi-subagents", title: "Subagents", source: "project" } }, title: "Subagents", mode: "asynchronous", status: "running",
       startedAt, updatedAt: startedAt, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
@@ -547,10 +547,10 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await rename(extraDepthRun.getSessionFile()!, extraDepthRunFile);
     const startedAt = new Date().toISOString();
     const activity: ExtensionRunActivity = {
-      id: "tool", activityId: "activity", runId: "expected-run", toolCallId: "tool",
+      activityId: "activity", runId: "expected-run", toolCallId: "tool",
       source: { source: "project", owner: { id: "extension:pi-subagents", title: "Subagents", source: "project" } }, title: "Subagents", mode: "asynchronous", status: "running",
       startedAt, updatedAt: startedAt,
-      children: [{ id: "artifact-child", label: "worker", status: "running" }],
+      children: [{ id: "artifact-child", label: "worker", lifecycle: "running" }],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
     };
     const admission = (slot as unknown as {
@@ -558,7 +558,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     }).childSessionAdmission;
     const attach = admission.attach.bind(admission);
     const child = (sessionFile: string, producerId = "artifact-child", includeProducer = true) => attach({
-      ...activity, children: [{ id: producerId, label: "worker", status: "running" }],
+      ...activity, children: [{ id: producerId, label: "worker", lifecycle: "running" }],
     }, {
       runId: "expected-run",
       results: [{ ...(includeProducer ? { runId: producerId } : {}), agent: producerId, sessionFile }],
@@ -579,10 +579,10 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     unrelated.appendMessage(fauxAssistantMessage("not this run"));
     const startedAt = new Date().toISOString();
     const activity: ExtensionRunActivity = {
-      id: "tool", activityId: "activity", runId: "expected-run", toolCallId: "tool",
+      activityId: "activity", runId: "expected-run", toolCallId: "tool",
       source: { source: "project", owner: { id: "extension:pi-subagents", title: "Subagents", source: "project" } }, title: "Subagents", mode: "asynchronous", status: "running",
       startedAt, updatedAt: startedAt,
-      children: [{ id: "child-run", label: "worker", status: "running" }],
+      children: [{ id: "child-run", label: "worker", lifecycle: "running" }],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: startedAt },
     };
     const admission = (slot as unknown as {
