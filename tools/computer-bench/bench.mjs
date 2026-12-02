@@ -62,8 +62,8 @@ async function runTool(name, options, ctx) {
   if (!ids.length) return tool;
   const setupStarted = performance.now();
   try { await adapter.setup(ctx); } catch (error) {
-    const detail = `setup failed: ${String(error.message ?? error).slice(0, 400)}`;
-    for (const id of ids) tool.tasks[id] = [{ status: "fail", ms: 0, detail, stoleFocus: false }];
+    const detail = `setup failed: ${String(error.message ?? error).slice(0, 400)}`.replace(/\s+/gu, " ").trim();
+    for (const id of name === "cua" ? [...ids, "background-delivery"] : ids) tool.tasks[id] = [{ status: "fail", ms: 0, detail }];
     await adapter.teardown().catch(() => {});
     return tool;
   }
