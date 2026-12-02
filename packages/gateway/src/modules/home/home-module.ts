@@ -80,6 +80,7 @@ export interface HomeComposition {
   modelQueue?: ModelQueueOwner | undefined;
   homeMemorySummarizer?: (() => EpisodicSummarizer) | undefined;
   homeWebTransport?: WebResearchTransport | undefined;
+  hostMemory?: HomeTaskPolicyInputs["hostMemory"];
 }
 
 function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeComposition, native: () => SessionOperations): () => HomeOwner {
@@ -92,6 +93,7 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
       settings: () => composition.settings()?.model,
       modelRuntime: () => composition.modelRuntime,
       modelQueueOf: (role, scope) => sessions.modelQueueOf(role, scope),
+      hostMemory: composition.hostMemory,
     };
     const memoryModels = () => sessions.modelQueueOf("background", "home");
     owner = new HomeOwner({

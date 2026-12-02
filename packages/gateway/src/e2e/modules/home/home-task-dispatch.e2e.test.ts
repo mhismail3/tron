@@ -1267,32 +1267,35 @@ describe("Home task production dispatch", () => {
     expect(home.runtime.session.resourceLoader.getAgentsFiles().agentsFiles).toEqual([{ path: globalRules, content: "GLOBAL_HOME_FRESHNESS_UPDATED\n" }]);
   });
 
-  it("reserves a typed worker limit atomically and releases it after settlement", async () => {
+  it("admits workers on host memory pressure alone, with no worker count", async () => {
     const f = await fixture();
     await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const owner = homeOwnerOf(f.registry);
     await owner.pauseMemory();
-    const current = await f.settings.settingsModel.resolve({ kind: "home" }, undefined, ["run.workers.maxConcurrent"]);
-    expect(current.keys[0]!.value).toBe(4);
-    await f.settings.settingsChanges.change({ kind: "home" }, [{ key: "run.workers.maxConcurrent", layer: "global", op: "set", value: 1 }],
-      { actor: { kind: "ui", id: "fixture" }, commandId: "worker-limit-one" });
+    const policy = (owner as any).tasks.policy;
+    let pressure: "normal" | "critical" = "normal";
+    policy.hostMemory = async () => ({ freeBytes: 1, totalBytes: 2, pressure });
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     const respond: FauxResponseFactory = async () => { await held; return fauxAssistantMessage([reportCall("bounded-worker")], { stopReason: "toolUse" }); };
-    f.faux.setResponses([respond, respond]);
-    const outcomes = await Promise.allSettled([dispatch(f, "cap-first"), dispatch(f, "cap-second")]);
+    const ids = ["open-1", "open-2", "open-3", "open-4", "open-5"];
+    f.faux.setResponses(ids.map(() => respond));
+    const outcomes = await Promise.allSettled(ids.map(id => dispatch(f, id)));
     try {
-      expect(outcomes.filter(result => result.status === "fulfilled")).toHaveLength(1);
-      const refused = outcomes.find(result => result.status === "rejected") as PromiseRejectedResult;
-      expect(refused.reason).toMatchObject({ code: "conflict", message: expect.stringContaining("Home worker limit 1") });
+      expect(outcomes.filter(result => result.status === "rejected")).toEqual([]);
+      expect((await owner.status()).workers.running).toBe(5);
+      pressure = "critical";
+      await expect(dispatch(f, "under-pressure")).rejects.toMatchObject({ code: "conflict", message: expect.stringContaining("memory pressure is critical") });
     } finally {
       release();
       await Promise.all(outcomes.flatMap(result => result.status === "fulfilled" ? [result.value.completion] : []));
     }
+    expect((await owner.status()).workers.running).toBe(0);
+    pressure = "normal";
     f.faux.setResponses([fauxAssistantMessage([reportCall("released-worker")], { stopReason: "toolUse" })]);
-    const after = await (await dispatch(f, "cap-after")).completion;
+    const after = await (await dispatch(f, "pressure-normal")).completion;
     expect(after.terminalEvidence?.outcome).toBe("final");
-    evidence.push({ case: "typed-worker-limit", limit: 1, admitted: outcomes.filter(result => result.status === "fulfilled").length, after: after.taskId });
+    evidence.push({ case: "host-admission", admitted: outcomes.length, refusedUnder: "critical", after: after.taskId });
   });
 
   it.each(["file", "directory"] as const)("settles unknown without replay when the live canonical %s sync is refused", async target => {

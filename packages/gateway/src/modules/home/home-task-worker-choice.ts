@@ -1,6 +1,7 @@
 import type { ModelRuntime } from "../../kernel/pi/coding-agent.js";
 import { clampThinkingLevel, getSupportedThinkingLevels, type Api, type Model, type ModelThinkingLevel } from "../../kernel/pi/ai.js";
 import { GatewayError } from "../../errors.js";
+import { sampleHostMemory, type HostMemory } from "../../foundation/host-memory.js";
 import { isVirtualModel } from "../../providers/virtual-model.js";
 import { ModelQueueExhausted, type ModelQueueOwner } from "../../providers/model-queue.js";
 import { splitModelRef, type ConfirmChange, type modelQueueKey } from "../../kernel/settings/tool-contract.js";
@@ -132,6 +133,7 @@ export interface HomeTaskPolicyInputs {
   settings: HomeWorkerChoicePort["settings"];
   modelQueueOf(role: Parameters<typeof modelQueueKey>[0], scope: "home"): Promise<string[]>;
   modelRuntime(): WorkerModelCatalog | undefined;
+  hostMemory?: (() => Promise<HostMemory>) | undefined;
 }
 
 export async function homeTaskModelQueues(read: HomeTaskPolicyInputs["modelQueueOf"]) {
@@ -146,12 +148,7 @@ export function homeTaskPolicy(inputs: HomeTaskPolicyInputs, trust: Pick<TrustSe
       if (inspection.effectiveDecision !== true) throw new GatewayError("trust_required", "Home tasks require a trusted project");
       return inspection.cwd;
     },
-    workerLimit: async () => {
-      const settings = inputs.settings();
-      if (!settings) throw new GatewayError("conflict", "Home worker settings are unavailable");
-      const resolution = await settings.resolve({ kind: "home" }, undefined, ["run.workers.maxConcurrent"], { storeState: false });
-      return resolution.keys[0]!.value as number;
-    },
+    hostMemory: inputs.hostMemory ?? sampleHostMemory,
     budget: async () => {
       const settings = inputs.settings();
       if (!settings) return undefined;

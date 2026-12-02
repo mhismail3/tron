@@ -77,3 +77,8 @@ export async function sampleHostMemory(): Promise<HostMemory> {
   if (process.platform !== "darwin") return base;
   return { ...base, ...await probeHostKernel() };
 }
+
+export function hostAdmission(reading: { pressure?: HostMemory["pressure"]; heavyHeld?: boolean }): "admit" | "memory-pressure" | "heavy-busy" {
+  if (reading.pressure === "warn" || reading.pressure === "critical") return "memory-pressure";
+  return reading.heavyHeld ? "heavy-busy" : "admit";
+}

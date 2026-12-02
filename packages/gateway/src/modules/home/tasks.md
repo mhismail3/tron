@@ -129,9 +129,10 @@ dispatcher records pending intent, authorizes the snapshot, creates the worker t
 
 - Each admission step has a 60 s deadline and follows the delegating turn's Stop; a refused
   step fails `delegate` and a pending task settles `unknown` (`admission-cancelled`,
-  `admission-timeout`); slow steps log `home.task.dispatch-stage`. Admissions atomically reserve
-  `run.workers.maxConcurrent` (global, default 4); a refusal names the limit and settlement
-  releases the slot. Heavy steps wait in the host-wide queue ([host load](../../../docs/host-load.md)).
+  `admission-timeout`); slow steps log `home.task.dispatch-stage`. There is no worker count:
+  `hostAdmission()` (`foundation/host-memory.ts`) refuses a new task only while kernel memory
+  pressure is warn or critical, naming the level. Heavy steps take the same rule's one heavy job
+  per host in the host-wide queue ([host load](../../../docs/host-load.md)).
 - Model: the first available `model.queue[role=worker]` (else Home's model) and
   `model.thinking[role=worker]` (else Home's), clamped; an explicit choice needs a `reason`.
   Choices are fixed in the brief and reported (`worker`, `subagentModels`; subagents default to
