@@ -10,7 +10,7 @@ read-only browser and native live viewing, and nested-call presentation.
 `tron-display-extension.ts`, `display-contract.ts`, `display-artifact-store.ts`,
 `browser-live-view*.ts`, `browser-live-cdp.ts`, `browser-tool-reference.ts`,
 `native-live-view.ts`, `nested-presentation-extension.ts` and the capture/computer
-extensions. Native capture qualification: [native tool
+extensions, including `computer-contract.ts` and the child `computer-child.ts`. Native capture qualification: [native tool
 settlement](../../docs/native-tool-settlement.md).
 
 ## Contract
@@ -35,12 +35,13 @@ its per-session extension. Availability remains Mac-only, sampled when the
 runtime requests its extension; session identity is read at each operation.
 Native subagent children get `computer` only when their own `tools` list names it
 (pi-subagents `toolNames` gate; a ceiling or exclusion never opts in). The module
-registers a 0600 scope module under `state/computer-children/` that calls the
-Gateway over a private Unix socket with a per-session bearer token; the Gateway
-owns one `CuaComputerClient` per child (its own Cua session, console gate and
-Locked use turn), ends it at the child's `agent_end` and closes it at the child's
-or parent's shutdown. Tron adds no lock between children; concurrent foreground
-input relies on the Cua daemon's own serialization.
+writes a 0600 scope module beside a private 0600 Unix socket in a 0700 `/tmp`
+directory; the child holds one lease connection authenticated by a per-session
+token, and the Gateway owns one `CuaComputerClient` per lease (its own Cua session,
+console gate and Locked use turn), ends the turn at the child's `agent_end` and
+closes the client when the lease closes for any reason, including a killed child.
+At most 64 leases are open. Tron does not serialize input across children;
+whether the Cua daemon serializes concurrent foreground input is unverified.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,

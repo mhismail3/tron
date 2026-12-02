@@ -1,34 +1,55 @@
-import { randomUUID } from "node:crypto";
-import { request } from "node:http";
+import { connect, type Socket } from "node:net";
 import type { ExtensionFactory } from "../kernel/pi/coding-agent.js";
 import { computerTool, type ComputerToolResult } from "./computer-contract.js";
 
-function call(socketPath: string, token: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<ComputerToolResult> {
+type Pending = { resolve(value: unknown): void; reject(error: Error): void };
+type Lease = { socket: Socket; pending: Map<number, Pending> };
+
+function lease(socketPath: string, token: string): Promise<Lease> {
   return new Promise((resolve, reject) => {
-    const payload = JSON.stringify(body);
-    const req = request({ socketPath, path: "/", method: "POST", signal, headers: {
-      authorization: `Bearer ${token}`, "content-type": "application/json", "content-length": Buffer.byteLength(payload),
-    } }, response => {
-      const chunks: Buffer[] = []; let bytes = 0;
-      response.on("data", (chunk: Buffer) => { bytes += chunk.length; if (bytes > 24 * 1024 * 1024) response.destroy(new Error("Computer response exceeds its bound")); else chunks.push(chunk); });
-      response.on("error", reject);
-      response.on("end", () => {
-        if (response.statusCode !== 200) { reject(new Error("The Gateway computer owner is unavailable")); return; }
-        try {
-          const reply = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { error?: string; result?: ComputerToolResult };
-          if (reply.error !== undefined) reject(new Error(reply.error)); else resolve(reply.result!);
-        } catch { reject(new Error("The Gateway computer response is invalid")); }
-      });
+    const socket = connect(socketPath), pending = new Map<number, Pending>();
+    let buffer = "", ready = false;
+    const fail = (error: Error) => { if (!ready) reject(error); for (const entry of pending.values()) entry.reject(error); pending.clear(); };
+    socket.setEncoding("utf8");
+    socket.on("error", fail);
+    socket.on("close", () => fail(new Error("The Gateway computer owner closed this child's computer lease; the last action may have completed. Observe before acting again")));
+    socket.on("data", (chunk: string) => {
+      buffer += chunk;
+      if (buffer.length > 32 * 1024 * 1024) { socket.destroy(new Error("Computer response exceeds its bound")); return; }
+      for (let index = buffer.indexOf("\n"); index >= 0; index = buffer.indexOf("\n")) {
+        const reply = JSON.parse(buffer.slice(0, index)) as { ready?: true; id?: number; result?: unknown; error?: string };
+        buffer = buffer.slice(index + 1);
+        if (!ready) { ready = reply.ready === true; if (ready) resolve({ socket, pending }); else socket.destroy(); continue; }
+        const entry = pending.get(reply.id!); pending.delete(reply.id!);
+        if (reply.error !== undefined) entry?.reject(new Error(reply.error)); else entry?.resolve(reply.result);
+      }
     });
-    req.on("error", reject); req.end(payload);
+    socket.write(`${JSON.stringify({ token })}\n`);
   });
 }
 
 export function computerChild(socketPath: string, token: string): ExtensionFactory {
   return pi => {
-    const child = randomUUID();
-    pi.registerTool(computerTool((params, signal) => call(socketPath, token, { op: "invoke", child, ...params }, signal)));
-    pi.on("agent_end", async () => { await call(socketPath, token, { op: "end", child }).catch(() => {}); });
-    pi.on("session_shutdown", async () => { await call(socketPath, token, { op: "close", child }).catch(() => {}); });
+    let current: Promise<Lease> | undefined;
+    let next = 0;
+    const open = () => {
+      const opened = current ??= lease(socketPath, token);
+      void opened.then(({ socket }) => socket.once("close", () => { if (current === opened) current = undefined; }), () => { if (current === opened) current = undefined; });
+      return opened;
+    };
+    const request = async (message: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> => {
+      signal?.throwIfAborted();
+      const { socket, pending } = await open();
+      const id = ++next;
+      return new Promise((resolve, reject) => {
+        const abort = () => socket.write(`${JSON.stringify({ id, op: "abort" })}\n`);
+        signal?.addEventListener("abort", abort, { once: true });
+        pending.set(id, { resolve: value => { signal?.removeEventListener("abort", abort); resolve(value); }, reject: error => { signal?.removeEventListener("abort", abort); reject(error); } });
+        socket.write(`${JSON.stringify({ ...message, id })}\n`);
+      });
+    };
+    pi.registerTool(computerTool(async (params, signal) => await request({ op: "invoke", ...params }, signal) as ComputerToolResult));
+    pi.on("agent_end", async () => { if (current) await request({ op: "end" }).catch(() => {}); });
+    pi.on("session_shutdown", async () => { const opened = current; current = undefined; (await opened?.catch(() => undefined))?.socket.end(); });
   };
 }

@@ -1,4 +1,6 @@
 import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { connect } from "node:net";
+import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, getCurrentTools, type FauxResponseFactory } from "@earendil-works/pi-ai";
@@ -11,7 +13,7 @@ import { delegatedArtifactRoot, delegatedProviderEnvironment, DELEGATED_PROVIDER
 import type { RuntimeRegistry } from "../../../kernel/session/runtime-registry.js";
 
 const DRIVER = "/Applications/Tron.app/Contents/Library/Native/cua-driver";
-const boundary = vi.hoisted(() => ({ driver: "", host: [] as string[] }));
+const boundary = vi.hoisted(() => ({ driver: "", host: [] as string[], holds: [] as Array<{ exitCode: number | null; signalCode: string | null }> }));
 vi.mock("../../../machine/locked-use.js", async original => {
   const actual = await original<typeof import("../../../machine/locked-use.js")>();
   return { ...actual, LockedUse: class extends actual.LockedUse { constructor() { super("/nonexistent/locked-use.sock"); } } };
@@ -42,8 +44,10 @@ vi.mock("node:child_process", async original => {
       return file === DRIVER ? run(process.execPath, [boundary.driver, ...args], options) : run(file, args, options);
     },
   });
-  const spawn = (file: string, args: string[], options: any) => actual.spawn(file,
-    file === "/usr/bin/osascript" ? args.map(arg => arg === "PreventUserIdleDisplaySleep" ? "PreventUserIdleSystemSleep" : arg) : args, options);
+  const spawn = (file: string, args: string[], options: any) => {
+    if (file !== "/usr/bin/osascript") return actual.spawn(file, args, options);
+    const hold = actual.spawn("/bin/sleep", ["600"], options); boundary.holds.push(hold); return hold;
+  };
   return { ...actual, execFile, spawn };
 });
 
@@ -61,6 +65,7 @@ it("only a child that lists computer loads it, through the Gateway's one compute
   const envKeys = ["PI_CODING_AGENT_DIR", DELEGATED_PROVIDER_ROOT_ENV, "PI_SUBAGENTS_PI_CODING_AGENT_PACKAGE_ROOT", "PI_SUBAGENT_CHILD"];
   const previous = new Map(envKeys.map(key => [key, process.env[key]]));
   let registry: RuntimeRegistry | undefined;
+  let socketRoot: string | undefined;
   const childTools = new Map<string, string[]>(); const childResults = new Map<string, unknown>();
   try {
     await Promise.all([mkdir(agentDir), mkdir(join(cwd, ".pi", "agents"), { recursive: true })]);
@@ -118,11 +123,43 @@ console.log(JSON.stringify({ status: 'completed', ...(args.screenshot_out_file ?
     expect(new Set(observed.map(call => call.session)).size).toBe(2);
     expect(driverCalls.filter(call => call.tool === "end_session").map(call => call.session).sort()).toEqual(observed.map(call => call.session).sort());
     expect(boundary.host.filter(operation => operation === "automationEndpoint")).toHaveLength(2);
-    expect(await readdir(join(tronHome, "state", "computer-children"))).toHaveLength(1);
+    expect(boundary.holds.every(hold => hold.exitCode !== null || hold.signalCode !== null)).toBe(true);
+
+    const child = pathToFileURL(join(process.cwd(), "src", "display", "computer-child.ts")).href;
+    const scopes = (await Promise.all((await readdir("/tmp")).filter(name => name.startsWith("tron-computer-")).map(async name => {
+      const directory = join("/tmp", name);
+      const modules = await readdir(directory).catch(() => [] as string[]);
+      return Promise.all(modules.filter(file => file.endsWith(".ts")).map(async file => ({ directory, text: await readFile(join(directory, file), "utf8") })));
+    }))).flat().filter(({ text }) => text.includes(child));
+    const [scope] = scopes.filter(({ text }) => text.includes("computerChild("));
+    socketRoot = scope!.directory;
+    const [, socketPath, token] = scope!.text.match(/computerChild\(("[^"]+"), ("[0-9a-f]{64}")\)/u)!.map((value, index) => index ? JSON.parse(value) : value);
+    const lease = (credential: string) => new Promise<{ lines: string[]; send(message: object): void; kill(): void; closed: Promise<void> }>(resolve => {
+      const socket = connect(socketPath); const lines: string[] = []; let buffer = "";
+      const closed = new Promise<void>(done => socket.on("close", () => done()));
+      socket.setEncoding("utf8"); socket.on("error", () => {});
+      socket.on("data", (chunk: string) => { buffer += chunk; for (let i = buffer.indexOf("\n"); i >= 0; i = buffer.indexOf("\n")) { lines.push(buffer.slice(0, i)); buffer = buffer.slice(i + 1); } });
+      socket.write(`${JSON.stringify({ token: credential })}\n`);
+      resolve({ lines, send: message => socket.write(`${JSON.stringify(message)}\n`), kill: () => socket.destroy(), closed });
+    });
+    const forged = await lease("0".repeat(64));
+    await forged.closed;
+    expect(forged.lines).toEqual([]);
+    const killed = await lease(token);
+    await waitFor(() => killed.lines.length === 1, "lease admitted");
+    killed.send({ id: 1, op: "invoke", tool: "get_desktop_state", arguments: {} });
+    await waitFor(() => killed.lines.length === 2, "killed child observed");
+    expect(JSON.parse(killed.lines[1]!)).toMatchObject({ id: 1, result: { details: { status: "completed" } } });
+    const ended = () => readFile(calls, "utf8").then(text => text.trim().split("\n").filter(line => line.includes("end_session")).length);
+    const before = await ended();
+    killed.kill();
+    await waitFor(async () => await ended() === before + 1, "a killed child's Cua session ended by the Gateway");
+    await waitFor(() => boundary.holds.every(hold => hold.exitCode !== null || hold.signalCode !== null), "a killed child's display hold released");
     await registry.dispose(); registry = undefined;
-    expect(await readdir(join(tronHome, "state", "computer-children"))).toHaveLength(0);
+    expect(await readdir(scope!.directory)).toEqual(["s"]);
   } finally {
     await registry?.dispose();
+    if (socketRoot) await rm(socketRoot, { recursive: true, force: true });
     for (const [key, value] of previous) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     await rm(root, { recursive: true, force: true });
   }
