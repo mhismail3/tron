@@ -142,6 +142,10 @@ describe("gateway/run lifecycle RPC lock", () => {
     expect(stopCompleted).toBe(true);
     expect(idle.lifecycleRequests).toEqual([{ kind: "stop" }]);
     expect(stopStatus.result).toMatchObject({ phase: "complete", blockerCount: 0, blockerCounts: {}, blockers: [], drainId: stop.result.drainId });
+    expect(mac.events.filter((event) => event.topic === "system.status").map((event) => event.payload),
+      "the Mac sees every drain phase change as a system.status event").toEqual([
+      { drainPhase: "preparing" }, { drainPhase: "waiting" }, { drainPhase: "complete" },
+    ]);
     expect(restartIdle.result).toMatchObject({ restarting: true, scheduled: false, activeSessionIds: [],
       drain: { phase: "preparing", blockerCount: 0, blockerCounts: {}, blockers: [] } });
   }, 60_000);

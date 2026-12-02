@@ -367,6 +367,7 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
   broadcast: (sessionId, topic, payload) => transport?.broadcastSession(sessionId, topic, payload),
   sessionSummaryChanged: (summary) => transport?.broadcast("session.summary", summary as unknown as JsonValue),
   sessionListChanged: () => transport?.notifySessionListChanged(),
+  systemStatusChanged: (status) => transport?.broadcast("system.status", status as unknown as JsonValue),
   sessionRekeyed: (previousId, nextId) => transport?.rekeySession(previousId, nextId),
   beforeSessionRekey: async (previousId, nextId, runtime) => {
     await display.grantReferences(previousId, nextId, runtime);

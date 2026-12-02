@@ -95,6 +95,11 @@ module Protocol {
       suspectProjectionCount: int
     )
 
+  /// `system.status` event: broadcast to every ready connection whenever the administrative drain phase
+  /// changes. The Gateway's identity is fixed per process and travels in `hello` and `system.info`.
+  // @wire
+  datatype SystemStatus = SystemStatus(drainPhase: AdministrativeDrainPhase)
+
   /// `gateway.restart`: whether the Gateway restarts now or after its administrative drain settles.
   /// A restart-now request while a drain is in progress answers only the flags and the drain.
   // @wire

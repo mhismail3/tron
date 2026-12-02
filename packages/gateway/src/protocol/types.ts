@@ -146,6 +146,19 @@ export function encodeAdministrativeDrainSnapshot(v: AdministrativeDrainSnapshot
   return "{" + (',"drainId":' + JSON.stringify(v.drainId) + ',"revision":' + encNum(v.revision) + ',"phase":' + encodeAdministrativeDrainPhase(v.phase) + ',"blockerCount":' + encNum(v.blockerCount) + ',"blockerCounts":' + encDict(v.blockerCounts, (x) => encNum(x)) + ',"blockers":' + "[" + v.blockers.map((x) => encodeAdministrativeDrainBlockerSummary(x)).join(",") + "]" + ',"omittedCount":' + encNum(v.omittedCount) + ',"suspectProjectionCount":' + encNum(v.suspectProjectionCount)).slice(1) + "}";
 }
 /**
+ * `system.status` event: broadcast to every ready connection whenever the administrative drain phase
+ * changes. The Gateway's identity is fixed per process and travels in `hello` and `system.info`.
+ */
+export interface SystemStatus { drainPhase: AdministrativeDrainPhase }
+export function decodeSystemStatus(v: unknown, p = "$"): SystemStatus {
+  const o = obj(v, p);
+  only(o, p, ["drainPhase"]);
+  return { drainPhase: decodeAdministrativeDrainPhase(own(o, "drainPhase"), p + ".drainPhase") };
+}
+export function encodeSystemStatus(v: SystemStatus): string {
+  return "{" + (',"drainPhase":' + encodeAdministrativeDrainPhase(v.drainPhase)).slice(1) + "}";
+}
+/**
  * `gateway.restart`: whether the Gateway restarts now or after its administrative drain settles.
  * A restart-now request while a drain is in progress answers only the flags and the drain.
  */
