@@ -53,6 +53,11 @@ actor StableProbeCache {
     }
 }
 
+enum ServerStatusObservation: Sendable {
+    case snapshot(ServerStatusSnapshot)
+    case draining(Bool)
+}
+
 struct ServerStatusMonitor: Sendable {
     static let reconcileInterval: TimeInterval = 300
     static let reconnectInterval: TimeInterval = 10
@@ -78,10 +83,10 @@ struct ServerStatusMonitor: Sendable {
         )
     }
 
-    func snapshots() -> AsyncStream<ServerStatusSnapshot> {
+    func observations() -> AsyncStream<ServerStatusObservation> {
         let setup = self.setup
         let probeCache = self.probeCache
-        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+        return AsyncStream(bufferingPolicy: .bufferingNewest(8)) { continuation in
             let task = Task {
                 await ServerStatusMonitor.run(setup: setup, probeCache: probeCache, continuation: continuation)
                 continuation.finish()
@@ -101,7 +106,7 @@ struct ServerStatusMonitor: Sendable {
     private static func run(
         setup: EnvironmentSetup,
         probeCache: StableProbeCache,
-        continuation: AsyncStream<ServerStatusSnapshot>.Continuation
+        continuation: AsyncStream<ServerStatusObservation>.Continuation
     ) async {
         var nextLaunchdProbe = ContinuousClock.now
         while !Task.isCancelled {
@@ -109,7 +114,6 @@ struct ServerStatusMonitor: Sendable {
             case .open(let info, let connection):
                 let base = await snapshot(for: .success(info), setup: setup, probeCache: probeCache, probeMode: .reusable)
                 guard !Task.isCancelled else { connection.close(); return }
-                continuation.yield(base)
                 let stopping = await follow(connection, base: base, continuation: continuation)
                 connection.close()
                 nextLaunchdProbe = ContinuousClock.now.advanced(by: .seconds(stopping ? restartGrace : 0))
@@ -119,10 +123,10 @@ struct ServerStatusMonitor: Sendable {
                     if result != .unauthorized { nextLaunchdProbe = now.advanced(by: .seconds(Int64(reconcileInterval))) }
                     let snapshot = await snapshot(for: result, setup: setup, probeCache: probeCache, probeMode: .reusable)
                     guard !Task.isCancelled else { return }
-                    continuation.yield(snapshot)
+                    continuation.yield(.snapshot(snapshot))
                 }
-                guard await pause(reconnectInterval) else { return }
             }
+            guard await pause(reconnectInterval) else { return }
         }
     }
 
@@ -138,18 +142,28 @@ struct ServerStatusMonitor: Sendable {
     private static func follow(
         _ connection: GatewayWebSocketTransport.Connection,
         base: ServerStatusSnapshot,
-        continuation: AsyncStream<ServerStatusSnapshot>.Continuation
+        continuation: AsyncStream<ServerStatusObservation>.Continuation
     ) async -> Bool {
         let deadline = GatewayWebSocketTransport.Deadline(timeout: reconcileInterval)
-        var current = base
+        let request: [String: Any] = ["type": "request", "id": drainRequestID, "method": "gateway.drain.status", "params": [:]]
+        guard (try? await connection.send(jsonObject: request, deadline: deadline)) != nil else { return false }
+        var seeded = base
+        var published = false
         while let data = try? await connection.receiveData(deadline: deadline) {
-            switch statusEvent(data: data) {
+            switch statusFrame(data: data) {
             case .stopping:
                 return true
+            case .drainStatus(let draining):
+                guard !published else { continue }
+                seeded.draining = draining
+                published = true
+                continuation.yield(.snapshot(seeded))
             case .draining(let draining):
-                guard current.draining != draining else { continue }
-                current.draining = draining
-                continuation.yield(current)
+                if published {
+                    continuation.yield(.draining(draining))
+                } else {
+                    seeded.draining = draining
+                }
             case .ignore:
                 continue
             }
@@ -157,26 +171,38 @@ struct ServerStatusMonitor: Sendable {
         return false
     }
 
-    enum StatusEvent: Equatable {
+    static let drainRequestID = "mac-drain-status"
+
+    enum StatusFrame: Equatable {
+        case drainStatus(Bool)
         case draining(Bool)
         case stopping
         case ignore
     }
 
-    static func statusEvent(data: Data) -> StatusEvent {
-        guard let frame = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              frame["type"] as? String == "event" else { return .ignore }
+    static func statusFrame(data: Data) -> StatusFrame {
+        guard let frame = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .ignore }
+        if frame["type"] as? String == "response", frame["id"] as? String == drainRequestID {
+            guard frame["ok"] as? Bool == true,
+                  let draining = draining(phase: (frame["result"] as? [String: Any])?["phase"]) else { return .drainStatus(false) }
+            return .drainStatus(draining)
+        }
+        guard frame["type"] as? String == "event" else { return .ignore }
         switch frame["topic"] as? String {
         case "system.stopping":
             return .stopping
         case "system.status":
-            switch (frame["payload"] as? [String: Any])?["drainPhase"] as? String {
-            case "preparing", "waiting", "complete": return .draining(true)
-            case "idle", "failed": return .draining(false)
-            default: return .ignore
-            }
+            return draining(phase: (frame["payload"] as? [String: Any])?["drainPhase"]).map(StatusFrame.draining) ?? .ignore
         default:
             return .ignore
+        }
+    }
+
+    private static func draining(phase: Any?) -> Bool? {
+        switch phase as? String {
+        case "preparing", "waiting", "complete": return true
+        case "idle", "failed": return false
+        default: return nil
         }
     }
 

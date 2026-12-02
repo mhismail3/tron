@@ -48,9 +48,9 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
         monitorTask = Task { [weak self] in
             guard let self else { return }
-            for await snapshot in self.monitor.snapshots() {
+            for await observation in self.monitor.observations() {
                 await MainActor.run {
-                    self.applyObservedSnapshot(snapshot)
+                    self.applyObservation(observation)
                 }
             }
         }
@@ -82,6 +82,17 @@ final class MenuBarController: NSObject, NSMenuDelegate {
         statusItem?.button?.image = MenuBarIcon.image(for: snapshot.state)
         statusItem?.button?.toolTip = snapshot.state.tooltip
         rebuildMenu()
+    }
+
+    func applyObservation(_ observation: ServerStatusObservation) {
+        switch observation {
+        case .snapshot(let snapshot):
+            applyObservedSnapshot(snapshot)
+        case .draining(let draining):
+            var current = snapshot
+            current.draining = draining
+            applyObservedSnapshot(current)
+        }
     }
 
     func applyObservedSnapshot(_ snapshot: ServerStatusSnapshot) {
