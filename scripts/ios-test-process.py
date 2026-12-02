@@ -19,6 +19,9 @@ import threading
 import uuid
 from typing import NoReturn
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / "process"))
+from process_group import signal_group  # noqa: E402
+
 TIMEOUT_EXIT = 124
 INTERRUPTED_EXIT = 130
 PROCESS_TREE_MAX_BYTES = 64 * 1024
@@ -137,10 +140,7 @@ def bounded_command(command: list[str], seconds: float = 3, limit: int = 256_000
             return bytes(output)
         finally:
             selector.close()
-            try:
-                os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            signal_group(child.pid, signal.SIGKILL)
             try:
                 child.wait(timeout=1)
             except subprocess.TimeoutExpired:
@@ -351,29 +351,13 @@ class XCTestIdleCapture:
             self.worker.join(timeout=20)
 
 
-def process_group_exists(process_group: int) -> bool:
-    try:
-        os.killpg(process_group, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return False
-
-
 def terminate_group(process: subprocess.Popen[bytes], grace_seconds: float) -> None:
-    try:
-        os.killpg(process.pid, signal.SIGTERM)
-    except (ProcessLookupError, PermissionError):
+    if not signal_group(process.pid, signal.SIGTERM):
         return
     deadline = time.monotonic() + grace_seconds
-    while process_group_exists(process.pid) and time.monotonic() < deadline:
+    while signal_group(process.pid, 0) and time.monotonic() < deadline:
         time.sleep(0.05)
-    if process_group_exists(process.pid):
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError):
-            pass
+    signal_group(process.pid, signal.SIGKILL)
     try:
         process.wait(timeout=max(grace_seconds, 1.0))
     except subprocess.TimeoutExpired:
@@ -425,10 +409,7 @@ def main() -> int:
         def forward_signal(signum: int, _frame: object) -> None:
             nonlocal interrupted_signal
             interrupted_signal = signum
-            try:
-                os.killpg(process.pid, signum)
-            except (ProcessLookupError, PermissionError):
-                pass
+            signal_group(process.pid, signum)
 
         previous_handlers = {
             signum: signal.signal(signum, forward_signal)

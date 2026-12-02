@@ -39,6 +39,7 @@ exit "${BUILD_STATUS:-0}"
 ''')
         script.chmod(0o755)
         shutil.copy2(ROOT / "scripts/run-main-source.py", repo / "scripts/run-main-source.py")
+        shutil.copytree(ROOT / "scripts/process", repo / "scripts/process", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(ROOT / "config", repo / "config")
         (repo / ".gitignore").write_text("packages/ios-app/build/\n")
         git(repo, "add", "."); git(repo, "commit", "-m", "main source"); git(repo, "push", "origin", "main")
