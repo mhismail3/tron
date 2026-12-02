@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { GatewayError, isUncertainOutcome, uncertainOutcome } from "../errors.js";
+import { hostAdmission, type HostMemory } from "../foundation/host-memory.js";
 import { automationOperationId } from "../modules/automations/identity.js";
 import { AutomationStore, settleAutomationRun } from "./automation-store.js";
 import { automationOccurrenceId, classifyDueOccurrence } from "./schedule.js";
 import { automationExpired, AUTOMATION_HOME_COOLDOWN_MS, type AutomationRecord, type AutomationRun, type AutomationRunState } from "./types.js";
 
-const MAXIMUM_CONCURRENT_AUTOMATIONS = 4;
 const MAXIMUM_DISPATCHES_PER_SCAN = 64;
 const MAXIMUM_TIMER_DELAY_MS = 60_000;
 const MAXIMUM_PRE_ADMISSION_ATTEMPTS = 5;
@@ -53,6 +53,7 @@ export class AutomationAdmissionError extends Error {
 
 interface AutomationSchedulerOptions {
   hostEpoch: string;
+  hostMemory: () => Promise<HostMemory>;
   onHomePending?: () => void;
   onDiagnostic?: (message: string, automationId: string, runId?: string) => void;
   onBlocked?: (record: AutomationRecord, run: AutomationRun) => Promise<void> | void;
@@ -357,11 +358,22 @@ export class AutomationScheduler {
       ...[...this.active.values()].map(entry => entry.sessionId),
       ...[...this.dispatchReservations.values()].map(entry => entry.sessionId),
     ]);
+    if (candidates.length > 0 && hostAdmission(await this.options.hostMemory()) !== "admit") {
+      for (const record of candidates) {
+        if (record.currentRun!.state === "waiting" && record.currentRun!.reason === "memory-pressure") continue;
+        await this.store.mutateState(record.id, (current) => {
+          if (current.currentRun?.runId !== record.currentRun!.runId
+            || (current.currentRun.state !== "queued" && current.currentRun.state !== "waiting")) return current;
+          const waiting = { ...current.currentRun, state: "waiting" as const, reason: "memory-pressure" };
+          delete waiting.retryAt;
+          return { ...current, currentRun: waiting };
+        });
+      }
+      return;
+    }
     let dispatched = 0;
     for (const record of candidates) {
-      if (!this.admissionOpen
-        || this.active.size + this.dispatchReservations.size >= MAXIMUM_CONCURRENT_AUTOMATIONS
-        || dispatched >= MAXIMUM_DISPATCHES_PER_SCAN) break;
+      if (!this.admissionOpen || dispatched >= MAXIMUM_DISPATCHES_PER_SCAN) break;
       const run = record.currentRun!;
       const runId = run.runId;
       if (this.dispatchReservations.has(runId)) continue;

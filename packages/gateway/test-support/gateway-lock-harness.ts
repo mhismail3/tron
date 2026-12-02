@@ -235,7 +235,7 @@ export async function startLockGateway(name: string, options: LockGatewayOptions
     });
     const work = registry.administrativeWorkRegistry;
     const scheduler = new AutomationScheduler(store,
-      new GatewayAutomationExecutor(registry, work, notificationService, "lock-machine"), { hostEpoch: work.runtimeEpoch,
+      new GatewayAutomationExecutor(registry, work, notificationService, "lock-machine"), { hostEpoch: work.runtimeEpoch, hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" as const }),
         onHomePending: () => homeOwnerOf(registry).notifyTrigger() });
     automations = new AutomationService(store, scheduler, registry, undefined, () => homeOwnerOf(registry).triggerRoute());
     homeTriggers = automations.homeTrigger;
