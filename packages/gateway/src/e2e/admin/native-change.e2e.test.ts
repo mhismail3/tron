@@ -551,7 +551,7 @@ describe("typed changes and exact native acceptance", () => {
     const f = await fixture();
     await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const home = await f.registry.acquire(f.home.sessionId);
-    const decisions = { questions: ["Branch?", "Model?", "Order?"].map(question => ({ question, options: [{ label: "Keep (Recommended)" }, { label: "Change" }] })) };
+    const decisions = { questions: ["Branch", "Model", "Order"].map(header => ({ header, question: `${header}?`, options: [{ label: "Keep (Recommended)" }, { label: "Change" }] })) };
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("ask_user", decisions, { id: "absent-ask" })], { stopReason: "toolUse" }), fauxAssistantMessage("Took the reversible option")]);
     await home.prompt("Decide while I am away");
     await waitFor(() => !home.isBusy, "absent ask settled");
@@ -574,9 +574,7 @@ describe("typed changes and exact native acceptance", () => {
     f.registry.setPresentationVisibility({ clientId: "phone", sessionId: home.id, subscriptionToken: "subscription", revision: 1, visible: true });
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("ask_user", decisions, { id: "present-ask" })], { stopReason: "toolUse" }), fauxAssistantMessage("Answered")]);
     const asking = home.prompt("Decide while I watch");
-    const form = await waitFor(() => home.snapshot().extensionPresentation.pendingInteractions[0], "one form while present").catch(error => {
-      throw new Error(`${error.message}; visible=${f.registry.isSessionPresented(home.id)}; tail=${JSON.stringify(home.canonicalSessionEntries().slice(-4)).slice(0, 3000)}`);
-    });
+    const form = await waitFor(() => home.snapshot().extensionPresentation.pendingInteractions[0], "one form while present");
     expect(home.snapshot().extensionPresentation.pendingInteractions).toHaveLength(1);
     expect(form.method === "form" && form.form.questions.map(question => question.options[0]!.label)).toEqual(["Keep (Recommended)", "Keep (Recommended)", "Keep (Recommended)"]);
     home.respondToInteraction(form.id, form.hostEpoch, form.presentationRevision,
