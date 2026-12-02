@@ -45,7 +45,7 @@ resource view is the actual native options object, preserving the late root read
 there is no copied root or Registry proof wrapper. Home calls K5's projection reader
 on the same native selected-branch evidence cut, without a native projection wrapper.
 
-`worker-turn-boundary.ts` owns actual task report/budget/reminder finish-turn policy
+`worker-turn-boundary.ts` owns actual task report/reminder finish-turn policy
 over the existing native frame and created SDK runtime. It awaits the SDK boundary
 first and preserves late canonical/queue/diagnostic reads and exact queued-input Stop.
 K2 installs that policy; it does not duplicate its algorithm.

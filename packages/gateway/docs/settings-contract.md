@@ -40,7 +40,7 @@ is not, so a project's model still applies to a chat that never chose one and an
 is still refused. A Home task worker's model taken from the worker queue is a seed, not an explicit choice:
 a Project model beats it, while a model Home names explicitly beats the Project. Session edits over a
 Project value apply; `projectSetting` (file and key) is served only when the Project layer wins. Workers inherit only the bounded queue/model, thinking,
-subagent-queue and task-budget recipe. The Project store is
+and subagent-queue recipe. The Project store is
 `.pi/` at the worktree root (`TrustInspection.projectDir`, pi's `projectDir`;
 [project root](../src/machine/README.md#project-root)). Trust is the Global key
 `permissions.projectTrust[project]`, so a repository never trusts itself. Untrusted or
@@ -85,7 +85,6 @@ key table's Layers/Home layers columns list those private bindings; grants own a
 | `permissions.macTerminalKey` | device | connections | global | as allowed | live | next-change | trust |
 | `permissions.macTerminalServer` | — | connections | global | as allowed | live | next-change | trust |
 | `permissions.defaultProjectTrust` | — | trust | global | as allowed | live | next-change | trust |
-| `permissions.budget.task` | — | workers | global, home | as allowed | narrow live, widen fixed | delegate | spend |
 | `run.spend.dailyCents` | — | workers | global | none | live | next-request | spend |
 | `run.queue.steeringMode` | — | run | project, session, global | as allowed | live | next-turn | — |
 | `run.queue.followUpMode` | — | run | project, session, global | as allowed | live | next-turn | — |
@@ -244,8 +243,6 @@ never carry one. A save of Home's model, thinking or tools acquires the runtime'
 lane before publishing any recipe value and retains it through SDK adoption. A busy or
 stale runtime refuses before publication, leaving both the persisted choice and SDK
 unchanged. SDK effects share the recipe's audit identity, not a second chapter edit.
-`permissions.budget.task` (`{ inputTokens?, outputTokens? }`) is fixed at admission; raises
-need an exact native spend tap, lowers apply live.
 
 | Queue role | Runs | Resolves | Empty means |
 |---|---|---|---|
@@ -258,14 +255,19 @@ uncredentialed models; a model whose usage-limit or 429 error names when it ends
 Retry-After, "try again in …") until that time, else 15 minutes for a quota error and 60 s
 for a rate limit, and not at all when that time has passed; and a model whose usage window is full until
 the window's `resetsAt`, or ≥ 95% used when it names no future reset (a snapshot past its reset
-is re-read within the 60 s usage cache). A metered provider (a balance, an OpenRouter key, or
-Anthropic extra usage once every subscription window is full) is skipped unless
-`run.spend.dailyCents` names it (`metered: no daily limit approved`), and once its spend since local
-midnight reaches that limit, until the next local midnight. Spend is the balance drop (or
-extra-usage/key spend rise) summed per local day in `state/model-spend.json`; an unreadable
-balance, a non-USD balance or an unreadable record also skips, as does a stale snapshot that
-carries a balance or billed window (Codex credits, Anthropic extra usage past full windows). Spend
-read inside one 60 s usage-cache window can overshoot the limit by what runs in that window. Raising a limit needs the native
+is re-read within the 60 s usage cache). Billing is declared once per usage adapter
+(`billing` in `src/providers/provider-usage.ts`): `metered` (Moonshot balance, OpenRouter key spend) is
+always metered; `overage` (Anthropic extra usage, Codex credits) is metered only once every
+subscription window is full. A metered provider is skipped unless `run.spend.dailyCents` names it
+(`metered: no daily limit approved`; its option list is derived from the same declarations), and
+once its spend since local midnight reaches that limit, until the next local midnight. Spend is the
+balance drop (or extra-usage/key spend rise) summed per local day in `state/model-spend.json`. A
+metered snapshot that is stale, carries no balance or billed window, or reads a non-USD balance
+skips, as does an unreadable record. With a limit approved, each queue admission re-reads a reading
+older than 5 s, bypassing the 60 s usage cache, so concurrent admissions can overshoot only by what
+starts inside 5 s plus spend the provider has not yet reported. A top-up and spend between two
+readings net out: only the net drop counts, so a balance provider can undercount spend by the
+top-up amount that day. Raising a limit needs the native
 spend tap; lowering applies live. An explicit model choice is not a queue and is not braked. Subagent children read a published projection: `state/model-queue.json`, republished
 at each subagent launch and each recorded limit, or for a task's children
 `state/model-queue-sessions/<sha256(sessionId)>.json`, republished at each subagent launch from

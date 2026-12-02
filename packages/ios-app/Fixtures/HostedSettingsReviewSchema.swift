@@ -5,7 +5,7 @@ import TronMobileCore
 enum HostedSettingsReviewSchema {
     static func key(_ id: String, _ group: String, _ value: JSONValue, _ display: String,
                     subgroup: String? = nil, layer: String = "global", qualifiers: [String: String]? = nil) -> JSONValue {
-        let layers = id.hasPrefix("model.queue") || id == "permissions.budget.task" ? ["session", "global"]
+        let layers = id.hasPrefix("model.queue") ? ["session", "global"]
             : ["model.ref[role=chat]", "model.thinking[role=chat]", "tools.active"].contains(id) ? ["session", "project", "global"]
             : id.hasPrefix("tools.codemode") || id.hasPrefix("tools.shell") || id == "model.thinkingBudgets" ? ["project", "global"]
             : id == "permissions.defaultProjectTrust" || id == "run.cacheWarming" ? ["global"]
@@ -33,7 +33,6 @@ enum HostedSettingsReviewSchema {
         key("model.thinking[role=chat]", "model", .string("high"), "High", layer: "session"),
         key("model.queue[role=worker]", "workers", .array([.string("anthropic/claude-opus-5-5"), .string("openai/gpt-6")]), "2 models", layer: "session"),
         key("model.queue[role=subagent]", "workers", .array([.string("openai/gpt-6-luna")]), "1 model", layer: "session"),
-        key("permissions.budget.task", "workers", .object(["inputTokens": .number(200_000)]), "input 200000", layer: "session"),
         key("context.compaction.enabled", "context", .bool(true), "On"),
         key("context.compaction.reserveTokens", "context", .number(16_384), "16,384 tokens"),
         key("context.compaction.keepRecentTokens", "context", .number(20_000), "20K tokens"),

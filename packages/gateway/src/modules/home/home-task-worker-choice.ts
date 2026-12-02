@@ -149,13 +149,6 @@ export function homeTaskPolicy(inputs: HomeTaskPolicyInputs, trust: Pick<TrustSe
       return inspection.cwd;
     },
     hostMemory: inputs.hostMemory ?? sampleHostMemory,
-    budget: async () => {
-      const settings = inputs.settings();
-      if (!settings) return undefined;
-      const resolution = await settings.resolve({ kind: "home" }, undefined, ["permissions.budget.task"], { storeState: false });
-      return resolution.keys.find(key => key.key === "permissions.budget.task")?.value as
-        { inputTokens?: number; outputTokens?: number } | undefined;
-    },
     modelQueues: () => homeTaskModelQueues(inputs.modelQueueOf),
     admitChoice: async (choice: HomeTaskWorkerChoice) => admitTaskWorkerChoice(inputs.modelRuntime(), choice),
   };

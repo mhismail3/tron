@@ -44,10 +44,10 @@ extension RealGatewayPairAndChatUITests {
         let fixture = try RealGatewayUIFixture.fromEnvironment()
         let tronHome = fixture.tronHome
         func budget() -> Int? {
-            let document = (try? JSONSerialization.jsonObject(with: Data(contentsOf: tronHome.appendingPathComponent("state/home/profile.json")))) as? [String: Any]
-            return ((document?["budget"] as? [String: Any])?["task"] as? [String: Any])?["outputTokens"] as? Int
+            let document = (try? JSONSerialization.jsonObject(with: Data(contentsOf: tronHome.appendingPathComponent("state/settings/gateway.json")))) as? [String: Any]
+            return (document?["dailySpendCents"] as? [String: Any])?["moonshotai"] as? Int
         }
-        func budgetHistory() -> [[String: Any]] { settingsHistory(tronHome, key: "permissions.budget.task") }
+        func budgetHistory() -> [[String: Any]] { settingsHistory(tronHome, key: "run.spend.dailyCents") }
         XCTAssertEqual(budget(), 100)
         let seeded = budgetHistory()
         XCTAssertEqual(seeded.count, 1, "\(seeded)")
@@ -80,13 +80,13 @@ extension RealGatewayPairAndChatUITests {
         let approve = app.buttons["change-review-approve"]
         XCTAssertTrue(waitForHittable(approve, timeout: 15), app.debugDescription)
         approve.doubleTap()
-        XCTAssertTrue(waitUntil(timeout: 60) { budget() == 200 }, "the approved raise never reached the Home store")
+        XCTAssertTrue(waitUntil(timeout: 60) { budget() == 200 }, "the approved raise never reached the Gateway settings store")
         XCTAssertTrue(app.textViews.matching(NSPredicate(format: "label BEGINSWITH 'Settings card journey result:'")).element(boundBy: 1)
             .waitForExistence(timeout: 120), app.debugDescription)
         let applied = budgetHistory().dropFirst(seeded.count)
         XCTAssertEqual(applied.count, 1, "two approve taps must record one change: \(Array(applied))")
         XCTAssertEqual(applied.first?["status"] as? String, "applied")
-        XCTAssertEqual((applied.first?["after"] as? [String: Any])?["outputTokens"] as? Int, 200)
+        XCTAssertEqual((applied.first?["after"] as? [String: Any])?["moonshotai"] as? Int, 200)
         XCTAssertFalse(card.exists, "an approved card must close")
         XCTAssertFalse(app.descendants(matching: .any)["in-app-notice-card"].exists, "the double tap must not surface a second answer's error: \(app.debugDescription)")
         XCTAssertEqual(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Could not submit'")).count, 0)

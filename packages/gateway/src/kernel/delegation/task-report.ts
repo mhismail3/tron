@@ -122,19 +122,11 @@ export class HomeTaskReportOwner {
     void this.deliverRelease(wait.release!).then(delivered => { if (!delivered) delete wait.delivered; }, () => {});
   }
 
-  private budget: ((entries: readonly FileEntry[]) => Promise<boolean>) | undefined;
-  private exceeded = false;
   private reportReminderSent = false;
   takeReportReminder(): boolean {
     if (this.reportReminderSent || !this.acceptsSteering || this.signal.aborted) return false;
     this.reportReminderSent = true;
     return true;
-  }
-  limitBudget(check: (entries: readonly FileEntry[]) => Promise<boolean>): void { this.budget = check; }
-  get budgetExceeded(): boolean { return this.exceeded; }
-  async exceedsBudget(entries: readonly FileEntry[]): Promise<boolean> {
-    if (!this.exceeded && this.budget && await this.budget(entries)) this.exceeded = true;
-    return this.exceeded;
   }
 
   get controlsActive(): boolean { return this.admission !== undefined; }

@@ -155,7 +155,7 @@ interface HomeTaskLaunch {
 }
 const reportDigest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const hash = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
-export type HomeTaskDispatchStage = "choice" | "setup" | "lookup" | "budget" | "target" | "create"
+export type HomeTaskDispatchStage = "choice" | "setup" | "lookup" | "host-memory" | "target" | "create"
   | "authorize" | "restore-epoch" | "create-worker" | "configure-worker" | "bind";
 export const HOME_TASK_DISPATCH_STAGE_DEADLINE_MS = 60_000;
 const HOME_TASK_DISPATCH_STAGE_SLOW_MS = 5_000;
@@ -413,7 +413,6 @@ export class HomeTaskDispatcher {
     }
     const instructions = [...carried, ...(text ? [text] : [])];
     const epoch = await this.stage("setup", taskId, signal, () => this.store.restoreEpoch());
-    const budget = await this.stage("budget", taskId, signal, () => this.policy.budget());
     const entries = await this.sessions.readTaskEvidence(sessionId, { appendStable: true });
     const brief = resumeBrief(previous, instructions, interruptedQuestion(homeTaskOperationSpan(entries, previous.operationId!).run));
     const task = await this.create(taskId, signal, {
@@ -423,7 +422,6 @@ export class HomeTaskDispatcher {
       stopIntent: null, spend: null, reportRef: null, terminalEvidence: null,
       ...(previous.lastAttentionAt ? { lastAttentionAt: previous.lastAttentionAt } : {}),
       resumes: { taskId: previous.taskId, operationId: previous.operationId!, ...(text ? { instruction: text } : {}) },
-      ...(budget && Object.keys(budget).length ? { budget } : {}),
     });
     this.transition(task, "created");
     let authority: Awaited<ReturnType<HomeTaskAuthorization["authorize"]>>;
@@ -487,14 +485,12 @@ export class HomeTaskDispatcher {
       return current;
     }));
     if (await this.stage("lookup", taskId, signal, () => this.store.read(taskId))) throw new GatewayError("conflict", "Task already exists; accepted work is never replayed");
-    const budget = await this.stage("budget", taskId, signal, () => this.policy.budget());
     const target = await this.stage("target", taskId, signal, () => this.policy.canonicalTarget(input.target));
     let task = await this.create(taskId, signal, {
       version: 1, taskId, revision: 1, homeId: identity.homeId, generation: identity.generation, routeGeneration: identity.routeGeneration, wake: null,
       intent: { text: input.intent }, intentDigest: taskIntentDigest(input.intent), target,
       grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null,
       stopIntent: null, spend: null, reportRef: null, terminalEvidence: null,
-      ...(budget && Object.keys(budget).length ? { budget } : {}),
     });
     this.transition(task, "created");
     let authority: Awaited<ReturnType<HomeTaskAuthorization["authorize"]>>;
@@ -507,7 +503,7 @@ export class HomeTaskDispatcher {
 
   private async admit(launch: HomeTaskLaunch, work: GatewayWorkHandle, signal: AbortSignal | undefined): Promise<HomeTaskHandle> {
     try {
-      await this.stage("budget", launch.task.taskId, signal, () => this.setup.run(async () => {
+      await this.stage("host-memory", launch.task.taskId, signal, () => this.setup.run(async () => {
         const memory = await this.policy.hostMemory();
         if (hostAdmission(memory) !== "admit") throw new GatewayError("conflict", `Host memory pressure is ${memory.pressure}; start the task once it returns to normal`);
         this.running.add(launch.task.taskId);
@@ -559,16 +555,6 @@ export class HomeTaskDispatcher {
         catch { return false; }
       });
       admissionReport = reports;
-      reports.limitBudget(async entries => {
-        const current = await this.policy.budget().catch(() => undefined);
-        const limit = (field: "inputTokens" | "outputTokens") => Math.min(task.budget?.[field] ?? Infinity, current?.[field] ?? Infinity);
-        if (limit("inputTokens") === Infinity && limit("outputTokens") === Infinity) return false;
-        const span = homeTaskOperationSpan(entries, operationId);
-        if (span.index < 0) return false;
-        let spend: HomeTaskSpend;
-        try { spend = homeTaskSpend(span.run); } catch { return false; }
-        return homeTaskPromptTokens(spend) >= limit("inputTokens") || spend.outputTokens >= limit("outputTokens");
-      });
       const resume = launch.resume;
       lease = resume
         ? await this.stage("create-worker", taskId, signal, () => dispatch.resumeWorker(resume.sessionId, reports, resume.exceptWorkToken), late => dispatch.abandonWorker(late, reports))
@@ -661,9 +647,9 @@ export class HomeTaskDispatcher {
             reason: current.stopIntent ? "wait-stopped" : deadlineStopped ? "wait-deadline" : !this.sessions.administrativeWorkRegistry.isAdmissionOpen ? "wait-drained" : "wait-ended",
             detail: [...`Waiting for ${homeTaskWaitText(wait)}`].slice(0, HOME_TASK_REFUSAL_DETAIL_CHARACTERS).join("") } } : { ...current, lifecycle: "terminal", spend, wake: this.inbox.event(current),
           reportRef: report && evidence ? { resultId: report.resultId, sessionId: slot.id, entryId: evidence.entryId, digest: reportDigest(report) } : null,
-          terminalEvidence: { outcome: stoppedBeforeConversation ? "interrupted" : detached || deadlineStopFailed || reportStopFailed ? "unknown" : report ? report.outcome : reports.budgetExceeded || deadlineStopped || lastMessage?.stopReason === "length" ? "limited" : interrupted && current.stopIntent ? "interrupted" : "unknown",
+          terminalEvidence: { outcome: stoppedBeforeConversation ? "interrupted" : detached || deadlineStopFailed || reportStopFailed ? "unknown" : report ? report.outcome : deadlineStopped || lastMessage?.stopReason === "length" ? "limited" : interrupted && current.stopIntent ? "interrupted" : "unknown",
             sessionId: slot.id, entryIds: evidence ? [evidence.entryId] : [...(interruption ? [interruption.id] : []), ...(last ? [last.id] : [])],
-            reason: stoppedBeforeConversation ? "stopped-before-conversation" : detached ? "detached-work-outlived-task" : deadlineStopFailed ? "deadline-stop-failed" : reportStopFailed ? current.stopIntent ? "task-stop-failed" : "report-stop-failed" : report ? "explicit-report" : reports.budgetExceeded ? "budget" : deadlineStopped ? "deadline" : lastMessage?.stopReason === "length" ? "length" : interrupted && current.stopIntent ? "task-stop" : "no-report",
+            reason: stoppedBeforeConversation ? "stopped-before-conversation" : detached ? "detached-work-outlived-task" : deadlineStopFailed ? "deadline-stop-failed" : reportStopFailed ? current.stopIntent ? "task-stop-failed" : "report-stop-failed" : report ? "explicit-report" : deadlineStopped ? "deadline" : lastMessage?.stopReason === "length" ? "length" : interrupted && current.stopIntent ? "task-stop" : "no-report",
             ...(failureCause && !current.stopIntent ? { failureCause } : {}) } });
         this.transition(final, final.terminalEvidence!.reason);
         if (detached) this.diagnostic?.({ event: "home.task.detached-work", taskHash: hash(final.taskId), operationHash: hash(operationId), reason: "detached-work-outlived-task" });
