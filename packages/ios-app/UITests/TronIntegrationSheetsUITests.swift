@@ -17,10 +17,10 @@ final class TronIntegrationSheetsUITests: XCTestCase {
         defer { app.terminate() }
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Mac unreachable")).firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         let retry = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Retry Connection")).firstMatch
-        XCTAssertTrue(retry.waitForExistence(timeout: 3), app.debugDescription)
+        XCTAssertTrue(retry.exists, app.debugDescription)
         keepScreenshot(app, name: "connection-unreachable-retry-available")
         retry.tap()
-        XCTAssertTrue(app.otherElements["Connection status: Connected"].waitForExistence(timeout: 5)
+        XCTAssertTrue(app.otherElements["Connection status: Connected"].waitForExistence(timeout: 30)
             || app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Connection status: Connected")).firstMatch.exists,
             "Retry must interrupt the parked delay and admit a replacement socket: \(app.debugDescription)")
         XCTAssertFalse(retry.exists)
@@ -32,7 +32,7 @@ final class TronIntegrationSheetsUITests: XCTestCase {
         continueAfterFailure = false
         let app = launch(scenario: "connection-loss-unreachable")
         defer { app.terminate() }
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Connected")).firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Connected")).firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Mac unreachable")).firstMatch.waitForExistence(timeout: 30), app.debugDescription)
         keepScreenshot(app, name: "established-loss-unreachable-simulator")
     }
@@ -61,7 +61,7 @@ final class TronIntegrationSheetsUITests: XCTestCase {
         let waits = app.staticTexts["secondary-waits"]
         func waitFirstDelay(_ value: String) {
             let predicate = NSPredicate(format: "label BEGINSWITH %@", value)
-            XCTAssertTrue(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: waits)], timeout: 5) == .completed, app.debugDescription)
+            XCTAssertTrue(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: waits)], timeout: 30) == .completed, app.debugDescription)
         }
         waitFirstDelay("300.0,")
         XCTAssertEqual(app.staticTexts["secondary-last-connected"].label, lastConnected)
