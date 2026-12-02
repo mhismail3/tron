@@ -38,7 +38,7 @@ const holding = (entered: { count: number }) => (_context: Context, options?: { 
   });
 };
 
-async function listen(f: Fixture) {
+async function listen(f: Fixture, extra: Partial<GatewayServiceDependencies> = {}) {
   const devices = new DeviceStore(f.tronHome, "machine-task-test");
   await devices.initialize();
   const uploads = {
@@ -49,7 +49,7 @@ async function listen(f: Fixture) {
   };
   const service = new GatewayService({
     display: displayOwnerOf(f.registry), config: { tronHome: f.tronHome }, sessions: f.registry, home: homeOwnerOf(f.registry), uploads,
-    receipts: new CommandReceiptStore(join(f.root, "receipts")), logger: { log: () => {} } } as unknown as GatewayServiceDependencies);
+    receipts: new CommandReceiptStore(join(f.root, "receipts")), logger: { log: () => {} }, ...extra } as unknown as GatewayServiceDependencies);
   const server = new GatewayServer({ display: displayOwnerOf(f.registry), host: "127.0.0.1", port: 0, maxFrameBytes: 1_048_576, devices, sessions: f.registry, service,
     uploads: uploads as never,
     auth: { cancelOwner: () => {}, detachClient: () => {} } as never, logger: { log: () => {} } as never });
@@ -525,7 +525,11 @@ describe("resuming a stopped Home worker in place", () => {
 describe("workers stopped by a Mac app replacement (#984)", () => {
   it("stops a running worker through the orchestrator's real task-stop path and resumes it in place from the replacement", async () => {
     const f = await fixture();
-    const { port } = await listen(f);
+    const announced: Array<{ from: string; to: string; rolledBack: boolean; released: readonly string[] }> = [];
+    const { port } = await listen(f, { homeTriggers: { versionChanged: change => {
+      if (announced.push(change) === 1) throw new Error("Tron Home is not enabled; nothing received this event");
+      return "event";
+    } } });
     const entered = { count: 0 };
     const seen: string[] = [];
     f.faux.setResponses([holding(entered), (context: Context) => {
@@ -555,7 +559,7 @@ class Fixture(MacPlatform):
     # reads this PID's listeners exactly as it reads the job's.
     def gateway_pid(self): return int(sys.argv[9])
 store, operation = Path(sys.argv[2]), sys.argv[8]
-journal = Journal.create(store / operation, operation, 'full', 'fixture', {'root': '.', 'revision': '0' * 40})
+journal = Journal.create(store / operation, operation, 'full', 'fixture', {'root': '.', 'revision': '0' * 40, 'fromRevision': '1' * 40})
 write_json_atomic(store / 'current.json', {'id': operation})
 journal.start_step('drain-workers')
 stopped = Runner(Fixture(), journal).stop_workers()
@@ -571,6 +575,12 @@ journal.settle('succeeded')
     const app = new GatewayProtocolClient(`ws://127.0.0.1:${port}/v1/socket`, await readLocalCredential(f.tronHome));
     await app.connect(5_000);
     cleanups.push(async () => app.close());
+    expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });
+    expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });
+    expect(announced).toHaveLength(2);
+    expect(announced[1]).toMatchObject({ from: "111111111111", to: "000000000000", rolledBack: false });
+    expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });
+    expect(announced).toHaveLength(2);
     const before = await app.request("mac.replace.status", {}) as { operation: { id: string }; workers: Array<{ taskId: string; sessionId: string; state: string }> };
     expect(before.operation.id).toBe(operation);
     expect(before.workers).toEqual([expect.objectContaining({ taskId: "replace-worker", sessionId, state: "resumable" })]);
