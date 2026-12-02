@@ -185,7 +185,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   placeholder. Nested scrolls opt out through `tronSheetMeasuresContent`. `ContentFitSheetViewTests` samples the presented frame per display
   frame and fails on any overshoot or post-open move.
 - **iPad sheets.** On iPad managed sheets stay native system sheets sized by `TronSheetDetentDriver`:
-  one detent at the measured content height (plus the keyboard's height above the bottom safe area),
+  one detent at the measured content height less the bottom safe area UIKit adds to an edge-attached
+  sheet (plus the keyboard's height above the bottom safe area),
   or `.large`, changed through `UISheetPresentationController.animateChanges`; a nested sheet never
   opens shorter than the sheet it covers (the driver floors a child at its presenter's applied
   detent), so UIKit never tucks the parent. On iPadOS 27 `TronPadSheetMode` sets their geometry. A scene at least 1100 pt wide (every full-screen landscape iPad)
