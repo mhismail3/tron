@@ -29,7 +29,7 @@ see the Tron app's screen on his iPhone while he allows it, and let iPhone event
 - `iphone_screen_capture {}` invokes `screen.broadcast` (the whole screen, from the iPhone's ReplayKit
   broadcast extension on its own connection) when a connected iPhone hosts it, else `screen.capture` (the
   Tron app's own window), 15 s deadline, only while a connected iPhone's manifest lists one. A device's
-  new manifest replaces only its connections that host an overlapping capability, so the extension's
+  new manifest replaces only its closed connections and those that host an overlapping capability, so the extension's
   manifest stands beside the app's; the iPhone lists it only while its "Let Tron see this screen" toggle is on, and
   refuses an invoke that arrives after the toggle went off, so the device is the one authority. No
   approval card: the toggle is the standing grant. It returns the picture as an image block and, for

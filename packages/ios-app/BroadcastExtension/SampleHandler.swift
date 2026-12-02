@@ -5,9 +5,10 @@ import ReplayKit
 import TronMobileCore
 import UserNotifications
 
-final class SampleHandler: RPBroadcastSampleHandler {
+final class SampleHandler: RPBroadcastSampleHandler, @unchecked Sendable {
     private let frames = LatestFrame()
     private var session: Task<Void, Never>?
+    private var watch: Task<Void, Never>?
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
         guard ScreenBroadcastPassStore.load() != nil else {
@@ -17,10 +18,23 @@ final class SampleHandler: RPBroadcastSampleHandler {
             return
         }
         let frames = frames
-        session = Task { @MainActor in await ScreenBroadcastSession.run(frames: frames) }
+        let running = Task { @MainActor in await ScreenBroadcastSession.run(frames: frames) }
+        session = running
+        watch = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard ScreenBroadcastPassStore.load() == nil else { continue }
+                running.cancel()
+                self?.finishBroadcastWithError(NSError(domain: "Tron", code: 2, userInfo: [
+                    NSLocalizedDescriptionKey: "Let Tron see this screen was turned off, so Tron stopped watching your screen.",
+                ]))
+                return
+            }
+        }
     }
 
     override func broadcastFinished() {
+        watch?.cancel()
         session?.cancel()
     }
 

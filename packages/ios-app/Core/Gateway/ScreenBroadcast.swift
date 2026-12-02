@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-package struct ScreenBroadcastPass: Codable, Sendable, Equatable {
+package struct ScreenBroadcastPass: Codable, Sendable {
     package let profile: GatewayProfile
     package let token: String
 
@@ -14,20 +14,28 @@ package struct ScreenBroadcastPass: Codable, Sendable, Equatable {
 package enum ScreenBroadcastPassStore {
     private static let accessGroup = "MYGKXH6TY4.com.tron.shared"
     private static let service = "com.tron.mobile.screen-broadcast"
+    private static var app: String {
+        let bundle = Bundle.main.bundleURL
+        let container = bundle.pathExtension == "appex" ? bundle.deletingLastPathComponent().deletingLastPathComponent() : bundle
+        return Bundle(url: container)?.bundleIdentifier ?? ""
+    }
+
     private static var identity: [String: Any] { [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: service,
-        kSecAttrAccount as String: "pass",
+        kSecAttrAccount as String: app,
         kSecAttrAccessGroup as String: accessGroup,
     ] }
 
-    package static func save(_ pass: ScreenBroadcastPass?) {
-        SecItemDelete(identity as CFDictionary)
-        guard let pass, let data = try? JSONEncoder.gateway.encode(pass) else { return }
+    @discardableResult
+    package static func save(_ pass: ScreenBroadcastPass?) -> OSStatus {
+        let deleted = SecItemDelete(identity as CFDictionary)
+        guard deleted == errSecSuccess || deleted == errSecItemNotFound else { return deleted }
+        guard let pass, let data = try? JSONEncoder.gateway.encode(pass) else { return errSecSuccess }
         var item = identity
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(item as CFDictionary, nil)
+        return SecItemAdd(item as CFDictionary, nil)
     }
 
     package static func load() -> ScreenBroadcastPass? {
