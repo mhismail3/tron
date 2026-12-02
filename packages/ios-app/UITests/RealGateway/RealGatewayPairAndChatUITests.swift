@@ -315,8 +315,10 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         XCTAssertTrue(retry.waitForExistence(timeout: 60),
                       "the interrupted open did not expose recovery: \(app.debugDescription)")
         keepScreenshot(app, name: "393-simulator-interrupted-open-before-retry")
+        let bridgesBeforeRetry = try proxyCount(fixture, "bridgesOpened")
         retry.tap()
-        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(try waitForProxyCount(fixture, "bridgesOpened", above: bridgesBeforeRetry, timeout: 90),
+                      "Retry while disconnected never attempted a replacement connection")
         keepScreenshot(app, name: "393-simulator-disconnected-retry")
         XCTAssertFalse(opening.exists,
                        "Retry while disconnected must not replace recovery with an opening spinner")
@@ -538,7 +540,6 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         let paste = firstRun.menuItems["Paste"]
         for _ in 0..<3 where !paste.exists {
             composer.press(forDuration: 1.0)
-            if paste.waitForExistence(timeout: 3) { break }
         }
         XCTAssertTrue(paste.exists, "the composer edit menu offers Paste: \(firstRun.debugDescription)")
         paste.tap()
@@ -681,10 +682,44 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
 
     @MainActor
     func forceReconnect(_ fixture: RealGatewayUIFixture) throws {
+        let opened = try proxyCount(fixture, "bridgesOpened")
         try setProxyMode(fixture, mode: "blackhole")
-        Thread.sleep(forTimeInterval: 25)
+        XCTAssertTrue(try waitForProxyCount(fixture, "bridgesOpened", above: opened, timeout: 90),
+                      "the app never retired its blackholed connection")
+        let hellos = try proxyCount(fixture, "forwardedHellos")
         try setProxyMode(fixture, mode: "pass")
-        Thread.sleep(forTimeInterval: 10)
+        XCTAssertTrue(try waitForProxyCount(fixture, "forwardedHellos", above: hellos, timeout: 90),
+                      "the app never completed a replacement connection")
+    }
+
+    @MainActor
+    func proxyCount(_ fixture: RealGatewayUIFixture, _ key: String, timeout: TimeInterval = 15) throws -> Int {
+        let token = try XCTUnwrap(ProcessInfo.processInfo.environment["TRON_E2E_PROXY_TOKEN"])
+        var request = URLRequest(url: try XCTUnwrap(URL(string: "http://\(fixture.host):\(fixture.port)/_fixture/control")))
+        request.httpMethod = "POST"
+        request.setValue(token, forHTTPHeaderField: "x-tron-fixture-token")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["mode": "link-stats"])
+        let received = ProxyResponse()
+        let completed = expectation(description: "fixture proxy link-stats")
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            received.data = data
+            completed.fulfill()
+        }.resume()
+        wait(for: [completed], timeout: timeout)
+        let stats = try XCTUnwrap(try JSONSerialization.jsonObject(with: XCTUnwrap(received.data)) as? [String: Any])
+        return try XCTUnwrap(stats[key] as? Int, "link-stats has no \(key)")
+    }
+
+    @MainActor
+    func waitForProxyCount(_ fixture: RealGatewayUIFixture, _ key: String, above baseline: Int,
+                           timeout: TimeInterval) throws -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if try proxyCount(fixture, key) > baseline { return true }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while Date() < deadline
+        return false
     }
 
     @MainActor
@@ -1008,4 +1043,8 @@ struct RealGatewayUIFixture {
     func invitationLink(code: String? = nil) -> String {
         "tron://pair?host=\(host)&port=\(port)&code=\(code ?? self.code)"
     }
+}
+
+private final class ProxyResponse: @unchecked Sendable {
+    var data: Data?
 }
