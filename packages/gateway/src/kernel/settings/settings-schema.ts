@@ -12,7 +12,7 @@ interface SectionDeclaration { id: string; title: string; description: string; o
 
 export const SECTIONS: readonly SectionDeclaration[] = [
   { id: "model", title: "Model", description: "Model and thinking", order: 10, chatInline: true },
-  { id: "workers", title: "Workers & delegation", description: "Task budget and retained overrides", order: 15, chatInline: true },
+  { id: "workers", title: "Workers & delegation", description: "Queues, spend limits and retained overrides", order: 15, chatInline: true },
   { id: "context", title: "Compaction", description: "Automatic summaries and retained context", order: 20 },
   { id: "tools", title: "Tools", description: "Available tools, code mode, and shell", order: 30 },
   { id: "run", title: "Connection", description: "Proxy and retained overrides", order: 50 },
@@ -125,30 +125,7 @@ function thinkingBudgetsType(): ValueType {
   };
 }
 
-const TASK_BUDGET_FIELDS = ["inputTokens", "outputTokens"] as const;
-function taskBudgetType(): ValueType {
-  const max = 10_000_000_000;
-  return {
-    ...objectType("numberMap", (value, label) => {
-      const budget = object(value, label);
-      if (Object.keys(budget).some(key => !TASK_BUDGET_FIELDS.some(field => field === key))) {
-        throw new GatewayError("invalid_request", `${label} names a field other than inputTokens or outputTokens`);
-      }
-      const result: Record<string, number> = {};
-      for (const field of TASK_BUDGET_FIELDS) {
-        if (budget[field] !== undefined) result[field] = integer(budget[field], `${label}.${field}`, 1, max);
-      }
-      return result;
-    }, value => Object.entries(value as Record<string, number>)
-      .map(([field, tokens]) => `${field === "inputTokens" ? "input" : "output"} ${tokens}`).join(", ") || "No limit"),
-    options: [{ value: "inputTokens", label: "Input tokens" }, { value: "outputTokens", label: "Output tokens" }],
-    range: { min: 1, max, step: 1, unit: "tokens" },
-  };
-}
-
-const METERED_PROVIDERS = ["moonshotai", "openrouter", "anthropic", "openai-codex"] as const;
-
-function dailySpendType(): ValueType {
+function dailySpendType(meteredProviders: readonly string[]): ValueType {
   const max = 1_000_000;
   return {
     ...objectType("numberMap", (value, label) => {
@@ -162,7 +139,7 @@ function dailySpendType(): ValueType {
       return result;
     }, value => Object.entries(value as Record<string, number>)
       .map(([provider, cents]) => `${provider} $${(cents / 100).toFixed(2)}/day`).join(", ") || "None approved"),
-    options: METERED_PROVIDERS.map(provider => ({ value: provider, label: provider })),
+    options: meteredProviders.map(provider => ({ value: provider, label: provider })),
     range: { min: 0, max, step: 1, unit: "cents" },
   };
 }
@@ -170,11 +147,6 @@ function dailySpendType(): ValueType {
 const raisesSpend = (before: unknown, after: unknown): Direction => {
   const was = (before ?? {}) as Record<string, number>, next = (after ?? {}) as Record<string, number>;
   return Object.entries(next).some(([provider, cents]) => was[provider] === undefined || cents > was[provider]!) ? "widen" : "narrow";
-};
-
-const raisesBudget = (before: unknown, after: unknown): Direction => {
-  const was = (before ?? {}) as Record<string, number>, next = (after ?? {}) as Record<string, number>;
-  return TASK_BUDGET_FIELDS.some(field => was[field] !== undefined && (next[field] === undefined || next[field]! > was[field]!)) ? "widen" : "narrow";
 };
 
 function packagesType(): ValueType {
@@ -204,7 +176,8 @@ const sessionPi = (...path: string[]) => ({ session: { store: "session-settings"
 
 const thinkingType = types.choice(THINKING, true);
 
-export function createSettingsSchema(homeToolNames: readonly string[], compactionInstructionLimit: number, validateTerminalKey: (value: unknown, label: string) => string) {
+export function createSettingsSchema(homeToolNames: readonly string[], compactionInstructionLimit: number, validateTerminalKey: (value: unknown, label: string) => string,
+  meteredProviders: readonly string[]) {
   const KEYS: readonly KeyDeclaration[] = ([
     {
       id: "model.ref[role=chat]", sessionOverridable: true, projectSettable: true, group: "model", fixed: { role: "chat" }, type: types.modelRef(),
@@ -393,14 +366,7 @@ export function createSettingsSchema(homeToolNames: readonly string[], compactio
       control: "choice", confirm: "Always trust loads every new project's extensions and hooks without asking.",
     },
     {
-      tap: "spend", id: "permissions.budget.task", sessionOverridable: true, projectSettable: false, group: "workers", type: taskBudgetType(),
-      layers: { home: { store: "home", path: ["budget", "task"] }, global: { store: "gateway", path: ["taskBudget"] } }, timing: { narrow: "live", widen: "fixed" }, effect: "delegate",
-      direction: raisesBudget, writers: ["ui", "home"],
-      label: "Task budget", help: "Tokens one Home task may use, cached included. Empty is no limit.",
-      order: 50, importance: "essential", control: "list", confirm: "Raising a task budget lets Home's tasks spend more.",
-    },
-    {
-      tap: "spend", id: "run.spend.dailyCents", sessionOverridable: false, projectSettable: false, home: { layers: [] }, group: "workers", type: dailySpendType(),
+      tap: "spend", id: "run.spend.dailyCents", sessionOverridable: false, projectSettable: false, home: { layers: [] }, group: "workers", type: dailySpendType(meteredProviders),
       layers: { global: { store: "gateway", path: ["dailySpendCents"] } }, defaultValue: {}, timing: "live", effect: "next-request",
       direction: raisesSpend, writers: ["ui", "home"],
       label: "Metered spend per day", help: "Cents per local day each pay-per-use provider may spend in automatic model queues. A provider not listed is skipped.",

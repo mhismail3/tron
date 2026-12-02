@@ -236,7 +236,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
                 HostedSettingsReviewSchema.key("model.contextWindow", "model", .number(200_000), "200K tokens", qualifiers: ["model": "\(snapshot.model?.provider ?? "fixture")/\(snapshot.model?.id ?? "model")"]),
                 HostedSettingsReviewSchema.key("model.queue[role=background]", "workers", .array([.string("fixture/memory-a"), .string("fixture/memory-b")]), "2 models")
             ] + HostedSettingsReviewSchema.additionalKeys.filter {
-                !["model.thinking[role=chat]", "context.compaction.enabled", "permissions.budget.task"].contains($0.objectValue?["key"]?.stringValue ?? "")
+                !["model.thinking[role=chat]", "context.compaction.enabled"].contains($0.objectValue?["key"]?.stringValue ?? "")
             })])
         case "session.context":
             result = .object(["activeTools": .array(HostedSettingsReviewSchema.tools.map(JSONValue.string)),

@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-const [gatewayDir, tronHome, agentDir, port, taskBudget] = process.argv.slice(2);
+const [gatewayDir, tronHome, agentDir, port, spendCents] = process.argv.slice(2);
 const load = path => import(pathToFileURL(join(gatewayDir, path)).href);
 const { default: WebSocket } = await load('node_modules/ws/index.js');
 const { readLocalCredential } = await load('dist/client/local-credential.js');
@@ -48,7 +48,7 @@ try {
   const { sessionId } = await request('home.designate', { commandId: randomUUID(), model: { provider: settings.defaultProvider, id: settings.defaultModel } });
   await request('settings.change', { commandId: randomUUID(), target: { kind: 'home' }, changes: [
     { key: 'model.queue[role=background]', layer: 'session', op: 'set', value: [`${settings.defaultProvider}/${settings.defaultModel}`] },
-    ...(taskBudget ? [{ key: 'permissions.budget.task', layer: 'session', op: 'set', value: { outputTokens: Number(taskBudget) } }] : []),
+    ...(spendCents ? [{ key: 'run.spend.dailyCents', layer: 'global', op: 'set', value: { moonshotai: Number(spendCents) } }] : []),
   ] });
   await request('home.prompt', { commandId: randomUUID(), text: 'HOME-AUTOMATION-JOURNEY: initialize Home' });
   while (true) {
@@ -151,20 +151,16 @@ const restartTurn = async (context) => {
   while (!existsSync(goFile) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 200));
   return fauxAssistantMessage("Restart journey turn finished.");
 };
-// The native settings-card journey (#2232): "SETTINGS-CARD-JOURNEY <n>" asks Home's
-// settings tool to set its task budget to n output tokens, which a raise sends to
-// the shared change card. Home memory summaries of that chat answer a plain line,
-// so they never request a change.
 const SETTINGS_CARD_MARKER = "SETTINGS-CARD-JOURNEY";
 const isMemorySummary = (context) => String(context.systemPrompt ?? "").startsWith("Write one concise");
 const settingsCardTurn = (context) => {
   if (isMemorySummary(context)) return fauxAssistantMessage("Settings card journey memory line.");
   const last = context.messages.at(-1);
   if (last?.role === "toolResult") return fauxAssistantMessage("Settings card journey result: " + textOf(last).split("\n")[0]);
-  const outputTokens = Number((latestUserText(context).match(/SETTINGS-CARD-JOURNEY (\d+)/) ?? [])[1]);
+  const cents = Number((latestUserText(context).match(/SETTINGS-CARD-JOURNEY (\d+)/) ?? [])[1]);
   return fauxAssistantMessage([fauxToolCall("settings", { action: "change", reason: "Settings card journey", changes: [
-    { key: "permissions.budget.task", layer: "session", op: "set", value: { outputTokens } },
-  ] }, { id: "e2e-settings-card-" + outputTokens })], { stopReason: "toolUse" });
+    { key: "run.spend.dailyCents", layer: "global", op: "set", value: { moonshotai: cents } },
+  ] }, { id: "e2e-settings-card-" + cents })], { stopReason: "toolUse" });
 };
 const scripted = (context, options, state, model) => {
   if (latestUserText(context).includes(SETTINGS_CARD_MARKER)) return settingsCardTurn(context);

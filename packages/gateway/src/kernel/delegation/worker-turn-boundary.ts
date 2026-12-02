@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { injectedText } from "../host/injected-text.js";
-import type { AgentSession, FileEntry } from "../pi/coding-agent.js";
+import type { AgentSession } from "../pi/coding-agent.js";
 import type { AgentMessage, AgentTurnDecision } from "../pi/agent-core.js";
 import type { AgentPipelineStages } from "../pi/adapters.js";
 import type { HomeTaskReportOwner } from "./task-report.js";
@@ -10,17 +10,15 @@ interface WorkerTurnRuntime {
   readonly runQueue: { readonly queuedMessages: { readonly length: number } };
   readonly lifecycle: { readonly isDraining: boolean };
   readonly dependencies: { homeTaskDiagnostic?: (record: TaskWorkerDiagnostic) => void };
-  canonicalSessionEntries(): FileEntry[];
   hasDetachedDashboardWork(): boolean;
-  abort(kind: "agent", operationId: string, reason: "task-report" | "task-budget"): Promise<void>;
+  abort(kind: "agent", operationId: string, reason: "task-report"): Promise<void>;
 }
 
 export function workerFinishTurn(worker: WorkerTurnRuntime, created: { readonly session: AgentSession },
   taskWorker: HomeTaskReportOwner): NonNullable<AgentPipelineStages["finishTurn"]> {
   return (finishTurn) => async (turn, signal): Promise<AgentTurnDecision | undefined> => {
     const decision = await finishTurn?.(turn, signal);
-    const ending = taskWorker.reportSealed || await taskWorker.exceedsBudget(worker.canonicalSessionEntries());
-    if (!ending) {
+    if (!taskWorker.reportSealed) {
       const release = turn.message.stopReason === "stop" && !signal?.aborted && !worker.lifecycle.isDraining ? taskWorker.takeReleaseInTurn() : undefined;
       if (release !== undefined) {
         await created.session.sendCustomMessage({ customType: "tron.home-task-wait-release.v1",
@@ -42,7 +40,7 @@ export function workerFinishTurn(worker: WorkerTurnRuntime, created: { readonly 
       return decision ?? undefined;
     }
     if (worker.runQueue.queuedMessages.length > 0 || !(await keepQueuedNoticesAsContext(created.session))) {
-      taskWorker.requestStop(() => worker.abort("agent", taskWorker.identity.operationId, taskWorker.reportSealed ? "task-report" : "task-budget"));
+      taskWorker.requestStop(() => worker.abort("agent", taskWorker.identity.operationId, "task-report"));
     }
     return { action: "end" };
   };

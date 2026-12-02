@@ -35,6 +35,7 @@ import { DeviceEventInbox } from "./modules/iphone/device-events.js";
 import { GatewayWorkRegistry } from "./kernel/run/gateway-work-registry.js";
 import { DRAIN_WAIT_LOG_INTERVAL_MS, logDrainBlockers, logUnresolvedDrainOwners, RestartDrainProgress, waitForStopDrain } from "./sessions/restart-drain.js";
 import { acquireAgentRuntimeLock } from "./sessions/agent-runtime-lock.js";
+import { migrateBudgetTask } from "./admin/budget-task-migration.js";
 import type { JsonValue } from "./protocol/types.js";
 import { GatewayLogger } from "./transport/logger.js";
 import { ObservationCounts } from "./transport/observation-counts.js";
@@ -88,14 +89,13 @@ import { admitSearchEmbeddingHelper, NaturalLanguageEmbeddingClient } from "./se
 import { ConnectionOwner } from "./integrations/connection-owner.js";
 import { delegatedArtifactRoot, delegatedProviderEnvironment, ensureDelegatedArtifactRoot } from "./kernel/delegation/delegated-provider.js";
 import { runtimeIdentity } from "./transport/runtime-identity.js";
-import { assertHomeLayout, tronHomePath } from "./foundation/tron-home-layout.js";
+import { tronHomePath } from "./foundation/tron-home-layout.js";
 import { sampleHostMemory } from "./foundation/host-memory.js";
 
 const moduleGraphLoadedAt = performance.now();
 process.env.PI_TELEMETRY = "0";
 const tronHome = resolveTronHome();
 const agentDir = resolveAgentDir(tronHome);
-await assertHomeLayout(tronHome);
 const releaseRuntimeLock = await acquireAgentRuntimeLock(agentDir);
 try {
 const config = await loadConfig();
@@ -141,6 +141,11 @@ function startupCheckpoint(step: string, at = performance.now()): void {
 startupCheckpoint("modules", moduleGraphLoadedAt);
 startupCheckpoint("config-and-locks");
 let transport: GatewayServer;
+{
+  const migrated = await migrateBudgetTask(config.tronHome);
+  if (migrated?.files) logger.log("warning", `Removed the retired task budget from ${migrated.files} file(s); backup ${migrated.backup}; to restore, stop Tron and run (it also discards later edits to those files): ${migrated.restore}`, {
+    event: "settings.budget-task-migrated", source: "settings", counts: { files: migrated.files } });
+}
 const devices = new DeviceStore(config.tronHome, config.machineId);
 await devices.initialize();
 startupCheckpoint("devices");

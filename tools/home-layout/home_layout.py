@@ -1,43 +1,32 @@
 #!/usr/bin/env python3
-"""Checks the Tron-home registry, audits ownership and migrates retired paths offline."""
+"""Checks the Tron-home registry, audits ownership and retires the layout-2 refusal markers once."""
 
 from __future__ import annotations
 
 import argparse
-import contextlib
-import ctypes
 import fnmatch
-import fcntl
 import hashlib
 import json
 import os
 import re
-import signal
+import shlex
+import shutil
 import stat
 import subprocess
 import sys
-import threading
-import time
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import runtime_layout  # noqa: E402
-import stopped_home  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = "packages/gateway/src/foundation/tron-home-layout.json"
 VERSION = 2
 CLASSES = {"keep", "rebuild", "scratch", "log"}
 PRUNED_CLASSES = {"rebuild", "scratch"}
-REGISTRY_FIELDS = {"version", "paths", "retired"}
+REGISTRY_FIELDS = {"version", "paths"}
 ENTRY_FIELDS = {"owner", "class", "backup", "credential", "container", "subtree", "prune", "type"}
 PRUNE_BOUNDS = {"when": str, "maxAge": str, "maxEntries": int, "maxBytes": int, "keepNewest": int}
 PRUNE_FIELDS = {"by": str, **PRUNE_BOUNDS}
 AGE = re.compile(r"[1-9]\d*[mhd]")
 EXTERNAL_OWNERS = re.compile(r"(?:pi-sdk|pi-subagents|extension \S+)")
-RUNTIME_LOCK = "agent/.tron-gateway-runtime.lock.lock"
-RUNTIME_LOCK_STALE_SECONDS = 60
-JOURNAL_MAX_BYTES = 16 * 1024 * 1024
 
 
 class LayoutError(Exception):
@@ -132,10 +121,6 @@ def relative_parts(value: object) -> bool:
     return isinstance(value, str) and bool(value) and not any(part in ("", ".", "..") for part in value.split("/"))
 
 
-def location(value: object) -> bool:
-    return isinstance(value, str) and relative_parts(value[2:] if value.startswith("~/") else value)
-
-
 def prune_problem(prune: object) -> str | None:
     if not isinstance(prune, dict) or prune.keys() - PRUNE_FIELDS.keys():
         return "prune must be an object of by, when, maxAge, maxEntries, maxBytes or keepNewest"
@@ -155,9 +140,9 @@ def shape(registry: object) -> list[str]:
         return [f"registry version must be {VERSION}"]
     if registry.keys() - REGISTRY_FIELDS:
         return [f"unknown registry field(s) {', '.join(sorted(registry.keys() - REGISTRY_FIELDS))}"]
-    paths, retired = registry.get("paths"), registry.get("retired", [])
-    if not isinstance(paths, dict) or not isinstance(retired, list):
-        return ["paths must be an object and retired a list"]
+    paths = registry.get("paths")
+    if not isinstance(paths, dict):
+        return ["paths must be an object"]
     problems = []
     for key, entry in paths.items():
         if not relative_parts(key):
@@ -193,14 +178,6 @@ def shape(registry: object) -> list[str]:
     for key, entry in paths.items():
         if entry.get("subtree") and "prune" not in entry and class_of(paths, key) in PRUNED_CLASSES:
             problems.append(f"{key}: a {class_of(paths, key)} subtree states its prune rule")
-    seen = set()
-    for move in retired:
-        if not isinstance(move, dict) or move.keys() != {"from", "to"} or not location(move["from"]) or not location(move["to"]):
-            problems.append(f"retired: {json.dumps(move)} must be {{from, to}} with home-relative or ~/ paths")
-        elif move["from"] == move["to"] or move["to"].startswith(move["from"] + "/") or {("from", move["from"]), ("to", move["to"])} & seen:
-            problems.append(f"retired: {move['from']} moves once, to a place nothing else moves to")
-        else:
-            seen |= {("from", move["from"]), ("to", move["to"])}
     return problems
 
 
@@ -341,7 +318,7 @@ def source_identity(registry: dict, root: Path) -> dict:
     return {"revision": revision.stdout.strip() if revision.returncode == 0 else None,
             "manifest": REGISTRY, "manifest_version": registry["version"],
             "manifest_sha256": hashlib.sha256((root / REGISTRY).read_bytes()).hexdigest(),
-            "tool_sha256": hashlib.sha256(b"".join((root / "tools/home-layout" / name).read_bytes() for name in ("home_layout.py", "runtime_layout.py", "runtime_rewrites.py", "terminal_layout.py", "stopped_home.py"))).hexdigest()}
+            "tool_sha256": hashlib.sha256((root / "tools/home-layout/home_layout.py").read_bytes()).hexdigest()}
 
 
 def audit(home: str, max_entries: int, root: Path = ROOT, maintenance: str | None = None) -> tuple[int, dict]:
@@ -492,410 +469,38 @@ def maintenance_index(directory: str) -> list[dict]:
         os.close(fd)
 
 
-def observed(path: str) -> os.stat_result | None:
-    try:
-        return os.lstat(path)
-    except (FileNotFoundError, NotADirectoryError):
-        return None
+MARKER = b"retired by layout 2; merge main\n"
+MARKERS = ("gateway", "mac-terminal", "ios-builds")
 
 
-def linked_component(path: str, stop: str) -> bool:
-    parent = os.path.dirname(path)
-    while len(parent) > len(stop):
-        info = observed(parent)
-        if info is not None and stat.S_ISLNK(info.st_mode):
-            return True
-        parent = os.path.dirname(parent)
-    return False
-
-
-def nearest_parent(path: str) -> os.stat_result:
-    parent = os.path.dirname(path)
-    while True:
-        info = observed(parent)
-        if info is not None:
-            return info
-        parent = os.path.dirname(parent)
-
-
-def migration(home: str, root: Path = ROOT, owned=None) -> dict:
-    report = {"home": os.path.abspath(home), "user_home": os.path.abspath(os.path.expanduser("~")), "source": {},
-              "state": None, "moves": [], "blockers": [], "errors": []}
-    try:
-        registry = load(root)
-        if shape(registry):
-            raise LayoutError("invalid_registry")
-        report["source"] = source_identity(registry, root)
-        os.close(open_home(report["home"]))
-        lock = observed(os.path.join(report["home"], RUNTIME_LOCK))
-        if lock is not None and time.time() - lock.st_mtime < RUNTIME_LOCK_STALE_SECONDS and (owned is None or (lock.st_dev, lock.st_ino) not in owned):
-            report["blockers"].append("gateway_running")
-        refusal = stopped_home.probe(sys.modules[__name__], report["home"], owned) if not report["blockers"] else None
-        if refusal:
-            report["blockers"].append(refusal["reason"])
-        report["stopped_proof"] = {"state": "refused" if report["blockers"] else "stopped", "refusal": refusal,
-                                   "owners": ["gateway-runtime-lease", "mac-wrapper-fcntl", "kernel-argv-environment-open-files"]}
-        for move in [*registry.get("retired", []), *runtime_layout.extra_moves(report, registry)]:
-            source, destination = (os.path.join(report["user_home"], value[2:]) if value.startswith("~/") else os.path.join(report["home"], value)
-                                   for value in (move["from"], move["to"]))
-            before, after = observed(source), observed(destination)
-            if move["from"] in runtime_layout.ROOTS and runtime_layout.marker(source):
-                before = None
-            row = {"from": move["from"], "to": move["to"], "source": source, "destination": destination,
-                   "state": "conflict" if before and after else "pending" if before else "done" if after else "absent",
-                   "identity": metadata(before or after) if before or after else None, "refusals": []}
-            if row["state"] == "conflict":
-                row["refusals"].append("destination_exists")
-            if row["state"] == "pending":
-                if row["identity"]["type"] not in ("file", "directory"):
-                    row["refusals"].append("unsafe_type")
-                if linked_component(source, "/") or linked_component(destination, "/"):
-                    row["refusals"].append("symlink_component")
-                parent = nearest_parent(destination)
-                if not stat.S_ISDIR(parent.st_mode) and not stat.S_ISLNK(parent.st_mode):
-                    row["refusals"].append("parent_not_directory")
-                if parent.st_dev != before.st_dev:
-                    row["refusals"].append("cross_volume")
-            report["moves"].append(row)
-        states = {row["state"] for row in report["moves"]}
-        report["state"] = ("nothing_declared" if not report["moves"] else "conflict" if "conflict" in states
-                           else "partly_applied" if {"pending", "done"} <= states else "not_started" if "pending" in states
-                           else "applied" if "done" in states else "nothing_to_move")
-        runtime_layout.plan(sys.modules[__name__], report, registry, owned)
-    except LayoutError as failure:
-        report["errors"].append({"path": failure.path or REGISTRY, "reason": str(failure), "errno": None})
-    except OSError as failure:
-        report["errors"].append({"path": ".", "reason": "home_unavailable", "errno": failure.errno})
-    except ValueError:
-        report["errors"].append({"path": ".", "reason": "rewrite_invalid_record", "errno": None})
-    return report
-
-
-def migrate(home: str, status: bool, root: Path = ROOT) -> tuple[int, dict]:
-    report = migration(home, root)
-    if report["errors"]:
-        return 2, report
-    if status:
-        summary = {key: report[key] for key in ("home", "source", "state", "blockers", "errors")}
-        summary["moves"] = [{key: row[key] for key in ("from", "to", "state")} for row in report["moves"]]
-        return (1 if report["state"] in ("not_started", "partly_applied", "conflict", "applied_without_stamp") else 0), summary
-    try:
-        journal_context(report)
-    except (OSError, ValueError, KeyError, TypeError, LayoutError) as failure:
-        report["blockers"].append(str(failure) if isinstance(failure, LayoutError) else "journal_unavailable")
-    refused = report["blockers"] or any(row["refusals"] for row in report["moves"])
-    return (1 if refused else 0), report
-
-
-def private_directory(path: Path) -> None:
-    missing = []
-    parent = path
-    while observed(str(parent)) is None:
-        missing.append(parent)
-        parent = parent.parent
-    os.close(open_home(str(parent)))
-    for directory in reversed(missing):
-        directory.mkdir(mode=0o700)
-    os.close(open_home(str(path)))
-
-
-def journal_bytes(journal: dict) -> bytes:
-    data = json.dumps(journal, indent=2).encode("utf-8")
-    if len(data) > JOURNAL_MAX_BYTES:
-        raise LayoutError("journal_budget_exceeded")
-    return data
-
-
-def write_journal(path: Path, journal: dict) -> None:
-    data = journal_bytes(journal)
-    temporary = path.with_suffix(".partial")
-    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "wb") as stream:
-        stream.write(data)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temporary, path)
-    fsync_directory(str(path.parent))
-
-
-def fsync_directory(path: str) -> None:
-    fd = open_home(path)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
-def rename_exclusive(source: str, destination: str) -> None:
-    source_fd, destination_fd = open_home(os.path.dirname(source)), open_home(os.path.dirname(destination))
-    try:
-        libc = ctypes.CDLL(None, use_errno=True)
-        if sys.platform == "darwin":
-            result = libc.renameatx_np(source_fd, os.fsencode(os.path.basename(source)), destination_fd,
-                                      os.fsencode(os.path.basename(destination)), 4)
-        else:
-            result = libc.renameat2(source_fd, os.fsencode(os.path.basename(source)), destination_fd,
-                                    os.fsencode(os.path.basename(destination)), 1)
-        if result:
-            raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()))
-        os.fsync(source_fd)
-        os.fsync(destination_fd)
-    finally:
-        os.close(source_fd)
-        os.close(destination_fd)
-
-
-@contextlib.contextmanager
-def maintenance_lock(path: Path):
-    private_directory(path)
-    fd = open_home(str(path))
-    identity = os.fstat(fd)
-    try:
+def retire_markers(home: str, backup: str | None) -> str:
+    if not os.path.isdir(home) or os.path.islink(home):
+        raise LayoutError(f"{home} is not a Tron home directory")
+    present = []
+    for name in MARKERS:
+        path = os.path.join(home, name)
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            raise LayoutError("maintenance_running") from None
-        def check():
-            current = observed(str(path))
-            if current is None or (current.st_dev, current.st_ino) != (identity.st_dev, identity.st_ino):
-                raise LayoutError("maintenance_lock_lost")
-        yield check
-    finally:
-        os.close(fd)
-
-
-@contextlib.contextmanager
-def runtime_lock(path: Path, locate=None, interval=10, owned=None):
-    private_directory(path.parent)
-    previous = observed(str(path))
-    if previous is not None:
-        if (not stat.S_ISDIR(previous.st_mode) or previous.st_uid != os.geteuid()
-                or time.time() - previous.st_mtime < RUNTIME_LOCK_STALE_SECONDS):
-            raise LayoutError("runtime_lock_present")
-        current = observed(str(path))
-        if current is None or (current.st_dev, current.st_ino, current.st_mtime_ns) != (previous.st_dev, previous.st_ino, previous.st_mtime_ns):
-            raise LayoutError("runtime_lock_changed")
-        path.rmdir()
-    path.mkdir(mode=0o700)
-    fd = open_home(str(path))
-    identity = os.fstat(fd)
-    token = (identity.st_dev, identity.st_ino)
-    if owned is not None:
-        owned.add(token)
-    stop = threading.Event()
-    errors = []
-
-    def refresh():
-        while not stop.wait(interval):
-            try:
-                os.utime(fd, None)
-            except OSError as failure:
-                errors.append(failure)
-                return
-
-    def check():
-        current = observed(str(locate() if locate else path))
-        if errors or current is None or (current.st_dev, current.st_ino) != (identity.st_dev, identity.st_ino):
-            raise LayoutError("runtime_lock_lost")
-
-    heartbeat = threading.Thread(target=refresh, daemon=True)
-    heartbeat.start()
-    try:
-        yield check
-    finally:
-        stop.set()
-        heartbeat.join()
-        os.close(fd)
-        if owned is not None:
-            owned.discard(token)
-        current_path = locate() if locate else path
-        current = observed(str(current_path))
-        if current is not None and (current.st_dev, current.st_ino) == (identity.st_dev, identity.st_ino):
-            current_path.rmdir()
-
-
-def move_position(row: dict) -> str:
-    before, after = observed(row["source"]), observed(row["destination"])
-    if row["from"] in runtime_layout.ROOTS and runtime_layout.marker(row["source"]):
-        before = None
-    current = before or after
-    if (before is not None and after is not None or current is None
-            or (current.st_dev, current.st_ino) != (row["identity"]["device"], row["identity"]["inode"])
-            or linked_component(row["source"], "/") or linked_component(row["destination"], "/")):
-        raise LayoutError("move_identity_changed", row["source"])
-    return "pending" if before is not None else "done"
-
-
-def read_journal(path: Path, report: dict) -> dict | None:
-    if observed(str(path)) is None:
-        return None
-    parent = open_home(str(path.parent))
-    try:
-        fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
-    finally:
-        os.close(parent)
-    with os.fdopen(fd) as stream:
-        info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_size > JOURNAL_MAX_BYTES or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077:
-            raise LayoutError("unsafe_journal")
-        contents = stream.read(JOURNAL_MAX_BYTES + 1)
-        if len(contents) > JOURNAL_MAX_BYTES:
-            raise LayoutError("unsafe_journal")
-        journal = json.loads(contents)
-    if (not isinstance(journal, dict) or journal.keys() != {"registry", "moves", "layouts"} or not isinstance(journal["registry"], str)
-            or not isinstance(journal["moves"], list) or not isinstance(journal["layouts"], dict)):
-        raise LayoutError("invalid_journal")
-    if journal["registry"] + ".json" != path.name:
-        raise LayoutError("journal_contract_changed")
-    registry = load()
-    runtime_layout.validate_journal(sys.modules[__name__], journal, registry, report)
-    destinations = set()
-    for row in journal["moves"]:
-        if not isinstance(row, dict):
-            raise LayoutError("invalid_journal")
-        expected = {(move["from"], move["to"]) for move in [*registry["retired"], *runtime_layout.extra_moves({**report, "home": row.get("home", "")}, registry)]}
-        if (not isinstance(row, dict) or (row.get("from"), row.get("to")) not in expected
-                or not isinstance(row.get("home"), str) or not os.path.isabs(row["home"])):
-            raise LayoutError("invalid_journal")
-        locations = [os.path.join(report["user_home"], value[2:]) if value.startswith("~/") else os.path.join(row["home"], value) for value in (row["from"], row["to"])]
-        identity = row.get("identity")
-        if ([row.get("source"), row.get("destination")] != locations or row["destination"] in destinations or not isinstance(identity, dict)
-                or any(type(identity.get(key)) is not int or identity[key] < 0 for key in ("device", "inode"))):
-            raise LayoutError("invalid_journal")
-        destinations.add(row["destination"])
-    return journal
-
-
-def journal_context(report: dict, rollback: bool = False) -> tuple[Path, dict | None]:
-    directory = Path(report["user_home"]) / ".tron-maintenance/layout-v2"
-    names = []
-    if observed(str(directory)) is not None:
-        fd = open_home(str(directory))
-        try:
-            names = sorted(name for name in os.listdir(fd) if re.fullmatch(r"[a-f0-9]{64}\.json", name))
-        finally:
-            os.close(fd)
-    if len(names) > 1:
-        raise LayoutError("journal_ambiguous")
-    path = directory / (names[0] if names else report["source"]["manifest_sha256"] + ".json")
-    journal = read_journal(path, report)
-    claims = {row["destination"]: row for row in journal["moves"]} if journal else {}
-    for claim in claims.values():
-        if not runtime_layout.mutable_claim(sys.modules[__name__], journal, claim):
-            move_position(claim)
-    for row in report["moves"]:
-        claim = claims.get(row["destination"])
-        if row["state"] == "done" and claim is None and not runtime_layout.owned_slot(sys.modules[__name__], journal, report, row):
-            raise LayoutError("unowned_destination")
-        if claim is not None and (claim["from"], claim["to"]) != (row["from"], row["to"]):
-            raise LayoutError("destination_claim_conflict")
-        if not rollback and row["state"] == "pending" and claim is not None and claim["home"] != report["home"]:
-            raise LayoutError("move_owned_by_other_home")
-        layout = journal["layouts"].get(report["home"]) if journal else None
-        if (not rollback and row["state"] == "pending" and layout is not None and layout["direction"] == "applied"
-                and not row["from"].startswith("~/") and not row["to"].startswith("~/")
-                and {"from": row["from"], "to": row["to"]} not in layout["slots"]):
-            raise LayoutError("layout_slots_changed")
-    return path, journal
-
-
-def execute_migration(home: str, rollback: bool, root: Path = ROOT) -> tuple[int, dict]:
-    report = migration(home, root)
-    if report["errors"]:
-        return 2, report
-    if report["blockers"] or any(row["refusals"] for row in report["moves"]):
-        return 1, report
-    try:
-        journal_path, journal = journal_context(report, rollback)
-    except (OSError, ValueError, KeyError, TypeError, LayoutError) as failure:
-        report["blockers"].append(str(failure) if isinstance(failure, LayoutError) else "journal_unavailable")
-        return 1, report
-    report["journal"] = str(journal_path)
-    with contextlib.ExitStack() as locks:
-        try:
-            lock_paths = [Path(report["home"]) / RUNTIME_LOCK]
-            if rollback and journal is None:
-                report["blockers"].append("no_journal")
-                return 1, report
-            if rollback and not any(row["home"] == report["home"] for row in journal["moves"]) and report["home"] not in journal["layouts"]:
-                report["state"] = "nothing_to_rollback"
-                return 0, report
-            owned = set()
-            guards = [locks.enter_context(maintenance_lock(journal_path.parent)),
-                      *(locks.enter_context(runtime_lock(lock, owned=owned)) for lock in lock_paths)]
-            current = migration(home, root, owned)
-            if current["errors"] or current["blockers"] or any(row["refusals"] for row in current["moves"]):
-                report["blockers"].append("plan_changed")
-                return 1, report
-            if rollback and read_journal(journal_path, current) is None:
-                raise LayoutError("no_journal")
-            journal_path, journal = journal_context(current, rollback)
-            if rollback and journal is None:
-                raise LayoutError("no_journal")
-            def identities(plan):
-                return [(row["state"], tuple(row["identity"][key] for key in ("type", "device", "inode")) if row["identity"] else None) for row in plan["moves"]]
-            if identities(current) != identities(report):
-                raise LayoutError("plan_changed")
-            if journal is None:
-                journal = {"registry": report["source"]["manifest_sha256"], "moves": [], "layouts": {}}
-            registry = load(root)
-            if runtime_layout.enabled(registry):
-                owned.update(locks.enter_context(stopped_home.claim(sys.modules[__name__], report["home"])))
-            runtime_layout.adopt_current(sys.modules[__name__], journal, report)
-            if not rollback:
-                claims = {row["destination"] for row in journal["moves"]}
-                for row in current["moves"]:
-                    if row["state"] == "pending" and row["destination"] not in claims:
-                        journal["moves"].append({**row, "home": report["home"]})
-                        claims.add(row["destination"])
-            private_directory(journal_path.parent)
-            runtime_layout.prepare(sys.modules[__name__], current, registry, journal, journal_path, rollback, locks, guards, owned)
-            moves = [row for row in journal["moves"] if row["home"] == report["home"]]
-            if rollback:
-                moves.reverse()
-            for row in moves:
-                move_position(row)
-                source, destination = (row["destination"], row["source"]) if rollback else (row["source"], row["destination"])
-                if source == destination or destination.startswith(source + "/"):
-                    raise LayoutError("destination_inside_source")
-            for guard in guards:
-                guard()
-            write_journal(journal_path, journal)
-            for row in moves:
-                source, destination = (row["destination"], row["source"]) if rollback else (row["source"], row["destination"])
-                for guard in guards:
-                    guard()
-                if move_position(row) == ("done" if rollback else "pending"):
-                    if runtime_layout.enabled(registry):
-                        runtime_layout.before_move(sys.modules[__name__], row, rollback)
-                    private_directory(Path(destination).parent)
-                    rename_exclusive(source, destination)
-                if move_position(row) != ("pending" if rollback else "done"):
-                    raise LayoutError("move_identity_changed")
-                if runtime_layout.enabled(registry):
-                    runtime_layout.after_move(sys.modules[__name__], row, rollback)
-                if rollback:
-                    journal["moves"].remove(row)
-                    write_journal(journal_path, journal)
-            for guard in guards:
-                guard()
-            refusal = stopped_home.probe(sys.modules[__name__], report["home"], owned)
-            if refusal:
-                report["stopped_proof"] = {**report["stopped_proof"], "state": "refused", "refusal": refusal}
-                raise LayoutError(refusal["reason"])
-            runtime_layout.finish(sys.modules[__name__], report, registry, journal, journal_path, rollback)
-            completed = migration(home, root, owned)
-            if completed["errors"] or completed["blockers"] or any(row["refusals"] for row in completed["moves"]):
-                report["completion"] = {"errors": completed["errors"], "blockers": completed["blockers"], "stopped_proof": completed["stopped_proof"], "refusals": [{"from": row["from"], "reasons": row["refusals"]} for row in completed["moves"] if row["refusals"]]}
-                raise LayoutError("plan_changed")
-            if not rollback and any(row["state"] == "pending" for row in completed["moves"]):
-                raise LayoutError("plan_changed")
-            report["state"] = "rolled_back" if rollback else "applied"
-            return 0, report
-        except (OSError, ValueError, KeyError, TypeError, LayoutError) as failure:
-            report["errors"].append({"path": (failure.path or str(journal_path)) if isinstance(failure, LayoutError) else str(journal_path), "reason": str(failure) if isinstance(failure, LayoutError) else type(failure).__name__,
-                                     "errno": failure.errno if isinstance(failure, OSError) else None})
-            return 1, report
+            info = os.lstat(path)
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(info.st_mode) or info.st_size != len(MARKER) or Path(path).read_bytes() != MARKER:
+            raise LayoutError(f"{path} is not a layout-2 refusal marker; nothing changed")
+        present.append(name)
+    if not present:
+        return f"no layout-2 refusal markers in {home}"
+    if backup is None:
+        return "dry run; would back up and remove: " + " ".join(os.path.join(home, name) for name in present)
+    os.makedirs(os.path.dirname(backup), exist_ok=True)
+    os.mkdir(backup, 0o700)
+    for name in present:
+        copy = os.path.join(backup, name)
+        shutil.copy2(os.path.join(home, name), copy)
+        if Path(copy).read_bytes() != Path(home, name).read_bytes():
+            raise LayoutError(f"backup of {name} does not match; nothing removed")
+    for name in present:
+        os.unlink(os.path.join(home, name))
+    restore = " && ".join(f"/bin/cp -p {shlex.quote(os.path.join(backup, name))} {shlex.quote(os.path.join(home, name))}" for name in present)
+    return f"removed {' '.join(present)} from {home}; backup {backup}\nrestore: {restore}"
 
 
 def positive(value: str) -> int:
@@ -914,78 +519,21 @@ def main(argv: list[str]) -> int:
     audit_parser.add_argument("--json", action="store_true", required=True, help="emit metadata report to stdout")
     audit_parser.add_argument("--maintenance", help="also check this maintenance root's README index and backup-set rows")
     audit_parser.add_argument("--max-entries", type=positive, default=10000, help="scan budget; exhaustion exits 2 (default: 10000)")
-    migrate_parser = commands.add_parser("migrate", help="offline retired-path plan, status, apply or inverse rollback, as JSON")
-    migrate_parser.add_argument("--home", required=True, help="installation root; no default or implicit other-home access")
-    mode = migrate_parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--dry-run", action="store_true", help="every move with its identity, destination and refusals")
-    mode.add_argument("--status", action="store_true", help="which moves are pending, done or in conflict")
-    mode.add_argument("--apply", action="store_true", help="journal and rename offline; never start a Gateway")
-    mode.add_argument("--rollback", action="store_true", help="invert journaled renames; carry newer data back")
-    migrate_parser.add_argument("--json", action="store_true", help="JSON is always emitted")
-    repair_parser = commands.add_parser("repair-memory", help="rebind Home memory after a receipted header-only relocation; never starts or stops Tron")
-    repair_parser.add_argument("--home", required=True)
-    repair_parser.add_argument("--journal", required=True)
-    memory_mode = repair_parser.add_mutually_exclusive_group(required=True)
-    memory_mode.add_argument("--dry-run", action="store_true")
-    memory_mode.add_argument("--apply", action="store_true")
-    repair_parser.add_argument("--backup")
+    markers_parser = commands.add_parser("retire-markers", help="one-shot: back up and remove the three layout-2 refusal markers")
+    markers_parser.add_argument("--home", required=True, help="installation root; no default or implicit other-home access")
+    markers_parser.add_argument("--apply", metavar="NEW_BACKUP_DIR", help="copy the markers here first, then remove them; dry run without it")
     args = parser.parse_args(argv)
-    if args.command == "repair-memory":
-        memory_home = os.path.abspath(args.home)
-        module = ROOT / "packages/gateway/dist/episodic/home-source-relocation-migration.js"
-        journal = json.loads(runtime_layout.read_record(sys.modules[__name__], Path(args.journal))[0])
-        receipt_root = runtime_layout.backup_root({"home": memory_home, "user_home": os.path.expanduser("~")}, journal["layouts"][memory_home])
-        module_args = ["--home", memory_home, "--journal", os.path.abspath(args.journal), "--receipt-root", str(receipt_root)]
-        lock_root = Path(args.journal).resolve().parent
-        script = "const m=await import(process.argv[1]); await m.applyHomeSourceRelocation(await m.planHomeSourceRelocation(process.argv[2],process.argv[3],process.argv[4]),process.argv[5],Number(process.argv[6])); console.log(JSON.stringify({applied:true}));"
-        script_args = [memory_home, os.path.abspath(args.journal), str(receipt_root)]
-        if not module.is_file():
-            parser.error("Build the Gateway CLI before repairing memory")
-        if args.apply and not args.backup:
-            parser.error("--apply requires a new --backup directory")
-        command = [str(ROOT / "scripts/tron-node"), "exec", "node", str(module), *module_args]
-        try:
-            with contextlib.ExitStack() as locks:
-                if args.apply:
-                    owned = set()
-                    locks.enter_context(maintenance_lock(lock_root))
-                    guard = locks.enter_context(runtime_lock(Path(args.home).resolve() / RUNTIME_LOCK, owned=owned))
-                    owned.update(locks.enter_context(stopped_home.claim(sys.modules[__name__], memory_home)))
-                    refusal = stopped_home.probe(sys.modules[__name__], memory_home, owned)
-                    if refusal:
-                        raise LayoutError(refusal["reason"])
-                    guard()
-                    command = [str(ROOT / "scripts/tron-node"), "exec", "node", "--input-type=module", "-e", script, module.as_uri(), *script_args, os.path.abspath(args.backup), str(os.getpid())]
-                previous_signal = signal.getsignal(signal.SIGTERM)
-                def interrupted(_number, _frame):
-                    raise KeyboardInterrupt()
-                signal.signal(signal.SIGTERM, interrupted)
-                child = None
-                try:
-                    child = subprocess.Popen(command)
-                    return child.wait()
-                finally:
-                    if child is not None and child.poll() is None:
-                        child.terminate()
-                        try:
-                            child.wait(timeout=10)
-                        except subprocess.TimeoutExpired:
-                            child.kill()
-                            child.wait()
-                    signal.signal(signal.SIGTERM, previous_signal)
-        except KeyboardInterrupt:
-            return 130
-        except (OSError, LayoutError) as error:
-            print(f"home-layout {args.command}: {error}", file=sys.stderr)
-            return 1
     if args.command == "audit":
         code, report = audit(args.home, args.max_entries, maintenance=args.maintenance)
         print(json.dumps(report, indent=2))
         return code
-    if args.command == "migrate":
-        code, report = execute_migration(args.home, args.rollback) if args.apply or args.rollback else migrate(args.home, args.status)
-        print(json.dumps(report, indent=2))
-        return code
+    if args.command == "retire-markers":
+        try:
+            print(retire_markers(os.path.abspath(args.home), os.path.abspath(args.apply) if args.apply else None))
+        except (OSError, LayoutError) as error:
+            print(f"home-layout retire-markers: {error}", file=sys.stderr)
+            return 1
+        return 0
     try:
         problems = check()
     except LayoutError as error:

@@ -23,7 +23,7 @@ following symlinks).
   SHA-256 `intentDigest`, absolute `target` (≤ 4 KiB, not authority), `grantRef` or `scopeRef`,
   `lifecycle` (`pending | active | terminal`), `sessionId`, `operationId`, `stopIntent`
   (never replaced), `spend` (fresh input, cache read and write, output tokens; never a cost),
-  `budget` (`permissions.budget.task` at admission), `reportRef` (`{ resultId, sessionId, entryId, digest }`), `wake`, and `terminalEvidence` (`outcome` `progress | needs-input | final | limited | interrupted | unknown`, `final` needs a report; ≤ 256 entry IDs; `failureCause`
+  `reportRef` (`{ resultId, sessionId, entryId, digest }`), `wake`, and `terminalEvidence` (`outcome` `progress | needs-input | final | limited | interrupted | unknown`, `final` needs a report; ≤ 256 entry IDs; `failureCause`
   only `provider-usage-limit` or `provider-error`).
 - `authorization.json` (`HomeTaskAuthorization`): strict v1 `scopes`, `requests`, `decisions`,
   `grants`; ≤ 4 MiB and 10,000 records per array; each decision names one request once; each
@@ -124,7 +124,7 @@ It is not counted against the needsAttention limit; a new entry re-arms it.
 
 ## Dispatch and workers
 
-Home owns task budget resolution, trusted-target admission, launch queue selection and
+Home owns trusted-target admission, launch queue selection and
 model/thinking admission.
 The dispatcher reads this stateless policy at the existing admission/turn cuts; settings,
 the Gateway model runtime and generic queue IO stay with their canonical native owners.
@@ -195,9 +195,9 @@ its workflows name); nothing extra is persisted.
   `tron-home-task-report` and requests the exact Stop; duplicates reuse it.
 - A plain stop with no report, live child or queued input gets one hidden
   `tron.home-task-report-reminder.v1`; a second is `unknown:no-report`.
-- No report: `unknown`. Length, deadline or budget: `limited`. A failed stop: `unknown`
-  (`deadline-stop-failed`, `task-stop-failed`, `report-stop-failed`). Budget caps spend at the
-  lower of admission and current values, checked per turn.
+- No report: `unknown`. Length or deadline: `limited`. A failed stop: `unknown`
+  (`deadline-stop-failed`, `task-stop-failed`, `report-stop-failed`). Money is braked per metered
+  provider by `run.spend.dailyCents` in the model queue, not per task.
 
 ## Cold reconciliation
 

@@ -50,7 +50,7 @@ interface Adapter {
   source: string;
   scope: "account" | "key";
   oauthOnly?: boolean;
-  metered?: boolean;
+  billing?: "metered" | "overage";
   headers(auth: ResolvedAuth): Record<string, string> | undefined;
   parse(body: unknown): { windows: UsageWindow[]; balances: UsageBalance[] };
   failure?: { status: number; classify(body: unknown): { status: ProviderStatus; message: string } | undefined };
@@ -79,17 +79,17 @@ interface ProviderUsageOptions {
 const adapters: Record<string, Adapter> = {
   anthropic: {
     id: "anthropic", shapes: [{ api: "anthropic-messages", baseUrl: "https://api.anthropic.com" }],
-    endpoint: "https://api.anthropic.com/api/oauth/usage", source: "anthropic.oauth-usage", scope: "account", oauthOnly: true,
+    endpoint: "https://api.anthropic.com/api/oauth/usage", source: "anthropic.oauth-usage", scope: "account", oauthOnly: true, billing: "overage",
     headers: anthropicOAuthHeaders, parse: parseAnthropicOAuthUsage,
   },
   "openai-codex": {
     id: "openai-codex", shapes: [{ api: "openai-codex-responses", baseUrl: "https://chatgpt.com/backend-api" }],
-    endpoint: "https://chatgpt.com/backend-api/wham/usage", source: "openai-codex.wham", scope: "account",
+    endpoint: "https://chatgpt.com/backend-api/wham/usage", source: "openai-codex.wham", scope: "account", billing: "overage",
     headers: codexHeaders, parse: parseCodex,
   },
   openrouter: {
     id: "openrouter", shapes: [{ api: "openai-completions", baseUrl: "https://openrouter.ai/api/v1" }],
-    endpoint: "https://openrouter.ai/api/v1/key", source: "openrouter.key", scope: "key", metered: true,
+    endpoint: "https://openrouter.ai/api/v1/key", source: "openrouter.key", scope: "key", billing: "metered",
     headers: bearerHeaders, parse: parseOpenRouter,
   },
   "kimi-coding": {
@@ -109,12 +109,12 @@ const adapters: Record<string, Adapter> = {
   },
   moonshotai: {
     id: "moonshotai", shapes: [{ api: "openai-completions", baseUrl: "https://api.moonshot.ai/v1" }],
-    endpoint: "https://api.moonshot.ai/v1/users/me/balance", source: "moonshotai.balance", scope: "account", metered: true,
+    endpoint: "https://api.moonshot.ai/v1/users/me/balance", source: "moonshotai.balance", scope: "account", billing: "metered",
     headers: bearerHeaders, parse: parseMoonshotBalance("USD"),
   },
   "moonshotai-cn": {
     id: "moonshotai-cn", shapes: [{ api: "openai-completions", baseUrl: "https://api.moonshot.cn/v1" }],
-    endpoint: "https://api.moonshot.cn/v1/users/me/balance", source: "moonshotai-cn.balance", scope: "account", metered: true,
+    endpoint: "https://api.moonshot.cn/v1/users/me/balance", source: "moonshotai-cn.balance", scope: "account", billing: "metered",
     headers: bearerHeaders, parse: parseMoonshotBalance("CNY"),
   },
   "opencode-go": {
@@ -450,7 +450,8 @@ export function providerUsageSupported(runtime: ModelRuntime, providerId: string
   const adapter = adapterFor(runtime, providerId);
   return adapter !== undefined && (!adapter.oauthOnly || !runtime.hasConfiguredAuth(providerId) || runtime.isUsingOAuth(providerId));
 }
-export function providerUsageMetered(providerId: string): boolean { return adapters[providerId]?.metered === true; }
+export function providerUsageBilling(providerId: string): Adapter["billing"] { return adapters[borrowedUsage[providerId]?.from ?? providerId]?.billing; }
+export const BILLED_USAGE_PROVIDERS: readonly string[] = [...Object.keys(adapters), ...Object.keys(borrowedUsage)].filter(id => providerUsageBilling(id) !== undefined);
 export function providerUsageLentTo(runtime: ModelRuntime, providerId: string): string | null {
   for (const [borrower, borrowed] of Object.entries(borrowedUsage)) {
     if (borrowed.from === providerId && providerUsageSupported(runtime, borrower)) return borrower;
@@ -528,26 +529,26 @@ export class ProviderUsageOwner {
     this.options = { fetch: options.fetch ?? globalThis.fetch, now: options.now ?? Date.now, timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS, events: options.events ?? { emit: () => {}, on: () => () => {} } };
   }
 
-  async read(runtime: ModelRuntime, providerId: string | undefined, signal?: AbortSignal): Promise<ProviderUsageResponse> {
+  async read(runtime: ModelRuntime, providerId: string | undefined, signal?: AbortSignal, fresh = false): Promise<ProviderUsageResponse> {
     const ids = providerId === undefined
       ? [...Object.keys(adapters), ...Object.keys(borrowedUsage), ...Object.keys(extensionUsage)].filter((id) => providerUsageSupported(runtime, id) && runtime.hasConfiguredAuth(id))
       : [providerId];
-    const providers = await Promise.all(ids.slice(0, MAX_PROVIDERS).map((id) => this.readOne(runtime, id, signal)));
+    const providers = await Promise.all(ids.slice(0, MAX_PROVIDERS).map((id) => this.readOne(runtime, id, signal, fresh)));
     return { providers };
   }
-  private async readOne(runtime: ModelRuntime, providerId: string, signal?: AbortSignal): Promise<ProviderUsageSnapshot> {
+  private async readOne(runtime: ModelRuntime, providerId: string, signal?: AbortSignal, fresh = false): Promise<ProviderUsageSnapshot> {
     const borrowed = borrowedUsage[providerId];
-    if (borrowed) return this.readBorrowed(runtime, providerId, borrowed, signal);
+    if (borrowed) return this.readBorrowed(runtime, providerId, borrowed, signal, fresh);
     if (extensionUsage[providerId]) return raceAbort(this.readExtension(runtime, providerId), signal);
     const admission = this.acquireAdmission();
     if (!admission) return emptySnapshot(providerId, "unavailable", adapters[providerId]?.source ?? null, adapters[providerId]?.scope ?? null, "Provider usage is busy");
-    try { return await this.readOneAdmitted(runtime, providerId, signal, admission); }
+    try { return await this.readOneAdmitted(runtime, providerId, signal, admission, fresh); }
     catch (error) {
       if (!admission.fetchStarted && admission.authSettled) admission.release();
       throw error;
     }
   }
-  private async readOneAdmitted(runtime: ModelRuntime, providerId: string, signal: AbortSignal | undefined, admission: ReadAdmission): Promise<ProviderUsageSnapshot> {
+  private async readOneAdmitted(runtime: ModelRuntime, providerId: string, signal: AbortSignal | undefined, admission: ReadAdmission, fresh: boolean): Promise<ProviderUsageSnapshot> {
     const initialBinding = providerBinding(runtime, providerId);
     const adapter = adapterFor(runtime, providerId);
     if (!adapter) {
@@ -583,7 +584,7 @@ export class ProviderUsageOwner {
     }
     const key = this.usageKey(runtime, adapter, authResult.auth);
     const now = this.options.now(); const cached = this.cache.get(key);
-    if (cached && cached.expiresAt > now) {
+    if (cached && cached.expiresAt > now && !(fresh && cached.snapshot.status === "available" && !cached.snapshot.stale)) {
       admission.release();
       const verified = await this.verifyCurrentAuth(runtime, providerId, adapter, key, signal);
       if (verified === undefined) return emptySnapshot(providerId, "unavailable", adapter.source, adapter.scope, "Provider usage is busy");
@@ -625,13 +626,13 @@ export class ProviderUsageOwner {
       flight.waiters -= 1;
     }
   }
-  private async readBorrowed(runtime: ModelRuntime, providerId: string, borrowed: BorrowedUsage, signal?: AbortSignal): Promise<ProviderUsageSnapshot> {
+  private async readBorrowed(runtime: ModelRuntime, providerId: string, borrowed: BorrowedUsage, signal: AbortSignal | undefined, fresh: boolean): Promise<ProviderUsageSnapshot> {
     const lender = adapters[borrowed.from]!;
     if (!borrowerQualifies(runtime, providerId, borrowed)) {
       return emptySnapshot(providerId, "unsupported", lender.source, lender.scope, "Usage is not supported for this provider configuration");
     }
     const initialBinding = providerBinding(runtime, providerId);
-    const lent = await this.readOne(runtime, borrowed.from, signal);
+    const lent = await this.readOne(runtime, borrowed.from, signal, fresh);
     if (!borrowerQualifies(runtime, providerId, borrowed) || !sameBinding(initialBinding, providerBinding(runtime, providerId))) {
       return emptySnapshot(providerId, "unavailable", lender.source, lender.scope, "Provider usage changed while the request was in flight");
     }

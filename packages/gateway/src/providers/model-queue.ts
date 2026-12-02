@@ -6,7 +6,7 @@ import type { ModelRuntime } from "../kernel/pi/coding-agent.js";
 import type { Api, AssistantMessage, Context, Model, SimpleStreamOptions } from "../kernel/pi/ai.js";
 import { GatewayError } from "../errors.js";
 import { splitModelRef } from "../kernel/settings/tool-contract.js";
-import { providerUsageMetered, type ProviderUsageOwner } from "./provider-usage.js";
+import { providerUsageBilling, type ProviderUsageOwner } from "./provider-usage.js";
 import { isVirtualModel } from "./virtual-model.js";
 import {
   exhaustedText, isUsageLimitError, isUsageLimitReason, usageLimitReason, usageLimitSkip,
@@ -17,6 +17,7 @@ import { durableAtomicWriteJson } from "../foundation/durable-json.js";
 import { ModelUsageLedger, ModelUsageLedgerError, type ModelUsageCaller, type ModelUsageIdentity } from "./model-usage-ledger.js";
 
 const MODEL_QUEUE_SKIP_PERCENT = 95;
+const METERED_READING_MS = 5_000;
 const PROJECTION_BYTES = 64 * 1024;
 const SPEND_BYTES = 64 * 1024;
 
@@ -32,6 +33,29 @@ function localDay(at: number): string {
 function nextLocalMidnight(at: number): number {
   const date = new Date(at);
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1).getTime();
+}
+
+type Reading = { kind: Spend["kind"]; amount: number; currency: string | null; fresh: boolean };
+
+function classifyUsage(snapshot: ProviderUsageSnapshot | undefined, billing: ReturnType<typeof providerUsageBilling>, at: number): { skip?: Skip; full?: Skip; reading?: Reading } {
+  const fresh = snapshot?.status === "available" && !snapshot.stale;
+  const billed = (id: string) => id.startsWith("extra-usage-") || id.startsWith("spend-");
+  const quota = snapshot?.windows.filter(window => !billed(window.id) && window.usedPercent !== null) ?? [];
+  let full: Skip | undefined;
+  for (const window of quota) {
+    const reset = window.resetsAt === null ? NaN : Date.parse(window.resetsAt);
+    const known = reset > at;
+    if (window.usedPercent! >= (known ? 100 : MODEL_QUEUE_SKIP_PERCENT)) {
+      full = { reason: `${window.label} usage ${Math.round(window.usedPercent!)}%`, ...(known ? { until: reset } : {}) };
+      break;
+    }
+  }
+  const extra = snapshot?.windows.find(window => billed(window.id) && window.used !== null);
+  const balance = snapshot?.balances[0];
+  if (billing === undefined || (billing === "overage" && ((!extra && !balance) || (quota.length > 0 && !full)))) return fresh && full ? { skip: full } : {};
+  if (!extra && !balance) return { skip: { reason: "metered: balance unavailable" } };
+  return { ...(full ? { full } : {}), reading: extra ? { kind: "extra", amount: extra.used!, currency: extra.unit, fresh }
+    : { kind: "balance", amount: balance!.amount, currency: balance!.currency, fresh } };
 }
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
@@ -263,35 +287,29 @@ export class ModelQueueOwner {
   }
 
   private async usageSkip(provider: string, at: number, signal?: AbortSignal): Promise<Skip | undefined> {
-    let snapshot: ProviderUsageSnapshot | undefined;
-    try { snapshot = (await this.options.usage.read(this.options.runtime, provider, signal)).providers[0]; } catch { snapshot = undefined; }
-    const fresh = snapshot?.status === "available" && !snapshot.stale;
-    const billed = (id: string) => id.startsWith("extra-usage-") || id.startsWith("spend-");
-    const quota = snapshot?.windows.filter(window => !billed(window.id) && window.usedPercent !== null) ?? [];
-    let full: Skip | undefined;
-    for (const window of quota) {
-      const reset = window.resetsAt === null ? NaN : Date.parse(window.resetsAt);
-      const known = reset > at;
-      if (window.usedPercent! >= (known ? 100 : MODEL_QUEUE_SKIP_PERCENT)) {
-        full = { reason: `${window.label} usage ${Math.round(window.usedPercent!)}%`, ...(known ? { until: reset } : {}) };
-        break;
-      }
+    const billing = providerUsageBilling(provider);
+    const read = async (fresh: boolean) => {
+      try { return (await this.options.usage.read(this.options.runtime, provider, signal, fresh)).providers[0]; } catch { return undefined; }
+    };
+    let snapshot = await read(false);
+    let usage = classifyUsage(snapshot, billing, at);
+    if (!usage.reading) return usage.skip;
+    const limit = (await this.options.dailySpendCents?.().catch(() => undefined))?.[provider];
+    if (limit && snapshot?.updatedAt && at - Date.parse(snapshot.updatedAt) >= METERED_READING_MS) {
+      snapshot = await read(true);
+      usage = classifyUsage(snapshot, billing, at);
+      if (!usage.reading) return usage.skip;
     }
-    const extra = snapshot?.windows.find(window => billed(window.id) && window.used !== null);
-    const balance = snapshot?.balances[0];
-    if (!extra && !balance) return providerUsageMetered(provider) ? { reason: "metered: balance unavailable" } : fresh ? full : undefined;
-    if (quota.length > 0 && !full && !providerUsageMetered(provider)) return undefined;
-    const reading = extra ? { kind: "extra" as const, amount: extra.used!, currency: extra.unit }
-      : { kind: "balance" as const, amount: balance!.amount, currency: balance!.currency };
-    const skip = await this.brake(provider, at, reading, fresh);
+    const skip = await this.brake(provider, at, usage.reading, limit);
+    const full = usage.full;
     if (!skip || !full) return skip;
     const until = Math.max(full.until ?? 0, skip.until ?? 0);
     return { reason: `${full.reason}; ${skip.reason}`, ...(until > 0 ? { until } : {}) };
   }
 
-  private brake(provider: string, at: number, reading: { kind: Spend["kind"]; amount: number; currency: string | null }, fresh: boolean): Promise<Skip | undefined> {
+  private brake(provider: string, at: number, reading: Reading, limit: number | undefined): Promise<Skip | undefined> {
     const run = this.spending.then(async (): Promise<Skip | undefined> => {
-      if (!fresh) return { reason: "metered: balance unavailable" };
+      if (!reading.fresh) return { reason: "metered: balance unavailable" };
       if (reading.currency !== "USD") return { reason: `metered: ${reading.currency ?? "unknown"} balance` };
       let records: Record<string, Spend>;
       try { records = await this.spendRecords(); } catch { return { reason: "metered: spend record unreadable" }; }
@@ -306,7 +324,6 @@ export class ModelQueueOwner {
         catch { this.spend = undefined; return { reason: "metered: spend record unwritable" }; }
         this.spend = Promise.resolve(next);
       }
-      const limit = (await this.options.dailySpendCents?.().catch(() => undefined))?.[provider];
       if (limit === undefined) return { reason: "metered: no daily limit approved" };
       return record.spent >= limit ? { reason: `metered: ${dollars(record.spent)} of ${dollars(limit)} today`, until: nextLocalMidnight(at) } : undefined;
     });
