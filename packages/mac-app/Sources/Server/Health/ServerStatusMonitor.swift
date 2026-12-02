@@ -53,20 +53,19 @@ actor StableProbeCache {
     }
 }
 
-struct ServerStatusPoller: Sendable {
+struct ServerStatusMonitor: Sendable {
+    static let reconcileInterval: TimeInterval = 300
+    static let reconnectInterval: TimeInterval = 10
+    static let restartGrace: Int64 = 60
+
     private let setup: EnvironmentSetup
-    private let interval: TimeInterval
     private let probeCache: StableProbeCache
-    private let statusPollPing: @Sendable (String?) async -> ServerPingResult
 
     init(
         setup: EnvironmentSetup,
-        interval: TimeInterval = 30,
         runtimeFence: (@Sendable () async -> StableGatewayObserver.RuntimeFence?)? = nil
     ) {
         self.setup = setup
-        self.interval = interval
-        self.statusPollPing = setup.statusPollPingServer ?? setup.pingServer
         self.probeCache = StableProbeCache(
             runtimeFence: runtimeFence ?? {
                 await StableGatewayObserver.RuntimeFence.read(
@@ -75,29 +74,16 @@ struct ServerStatusPoller: Sendable {
                     bundledPayloadRoot: TronPaths.gatewayPayloadRoot
                 )
             },
-            fullProbe: { info in await ServerStatusPoller.fullProbe(setup: setup, info: info) }
+            fullProbe: { info in await ServerStatusMonitor.fullProbe(setup: setup, info: info) }
         )
     }
 
     func snapshots() -> AsyncStream<ServerStatusSnapshot> {
         let setup = self.setup
-        let interval = self.interval
         let probeCache = self.probeCache
-        let pingServer = self.statusPollPing
         return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let task = Task {
-                while !Task.isCancelled {
-                    let snapshot = await ServerStatusPoller.singleSnapshot(
-                        setup: setup, probeCache: probeCache, probeMode: .reusable, pingServer: pingServer
-                    )
-                    guard !Task.isCancelled else { break }
-                    continuation.yield(snapshot)
-                    do {
-                        try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
-                    } catch is CancellationError {
-                        break
-                    }
-                }
+                await ServerStatusMonitor.run(setup: setup, probeCache: probeCache, continuation: continuation)
                 continuation.finish()
             }
             continuation.onTermination = { _ in
@@ -107,16 +93,97 @@ struct ServerStatusPoller: Sendable {
     }
 
     func explicitSnapshot() async -> ServerStatusSnapshot {
-        await ServerStatusPoller.singleSnapshot(
+        await ServerStatusMonitor.singleSnapshot(
             setup: setup, probeCache: probeCache, probeMode: .explicit
         )
+    }
+
+    private static func run(
+        setup: EnvironmentSetup,
+        probeCache: StableProbeCache,
+        continuation: AsyncStream<ServerStatusSnapshot>.Continuation
+    ) async {
+        var nextLaunchdProbe = ContinuousClock.now
+        while !Task.isCancelled {
+            switch await setup.openStatusSocket(setup.readBearerToken()) {
+            case .open(let info, let connection):
+                let base = await snapshot(for: .success(info), setup: setup, probeCache: probeCache, probeMode: .reusable)
+                guard !Task.isCancelled else { connection.close(); return }
+                continuation.yield(base)
+                let stopping = await follow(connection, base: base, continuation: continuation)
+                connection.close()
+                nextLaunchdProbe = ContinuousClock.now.advanced(by: .seconds(stopping ? restartGrace : 0))
+            case .closed(let result):
+                let now = ContinuousClock.now
+                if result == .unauthorized || now >= nextLaunchdProbe {
+                    if result != .unauthorized { nextLaunchdProbe = now.advanced(by: .seconds(Int64(reconcileInterval))) }
+                    let snapshot = await snapshot(for: result, setup: setup, probeCache: probeCache, probeMode: .reusable)
+                    guard !Task.isCancelled else { return }
+                    continuation.yield(snapshot)
+                }
+                guard await pause(reconnectInterval) else { return }
+            }
+        }
+    }
+
+    private static func pause(_ interval: TimeInterval) async -> Bool {
+        do {
+            try await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func follow(
+        _ connection: GatewayWebSocketTransport.Connection,
+        base: ServerStatusSnapshot,
+        continuation: AsyncStream<ServerStatusSnapshot>.Continuation
+    ) async -> Bool {
+        let deadline = GatewayWebSocketTransport.Deadline(timeout: reconcileInterval)
+        var current = base
+        while let data = try? await connection.receiveData(deadline: deadline) {
+            switch statusEvent(data: data) {
+            case .stopping:
+                return true
+            case .draining(let draining):
+                guard current.draining != draining else { continue }
+                current.draining = draining
+                continuation.yield(current)
+            case .ignore:
+                continue
+            }
+        }
+        return false
+    }
+
+    enum StatusEvent: Equatable {
+        case draining(Bool)
+        case stopping
+        case ignore
+    }
+
+    static func statusEvent(data: Data) -> StatusEvent {
+        guard let frame = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              frame["type"] as? String == "event" else { return .ignore }
+        switch frame["topic"] as? String {
+        case "system.stopping":
+            return .stopping
+        case "system.status":
+            switch (frame["payload"] as? [String: Any])?["drainPhase"] as? String {
+            case "preparing", "waiting", "complete": return .draining(true)
+            case "idle", "failed": return .draining(false)
+            default: return .ignore
+            }
+        default:
+            return .ignore
+        }
     }
 
     static func singleSnapshot(
         setup: EnvironmentSetup,
         probeCache: StableProbeCache? = nil,
-        probeMode: StableProbeCache.Mode = .reusable,
-        pingServer: (@Sendable (String?) async -> ServerPingResult)? = nil
+        probeMode: StableProbeCache.Mode = .reusable
     ) async -> ServerStatusSnapshot {
         guard !Task.isCancelled else { return ServerStatusSnapshot(state: .checking) }
         let token = setup.readBearerToken()
@@ -137,8 +204,15 @@ struct ServerStatusPoller: Sendable {
                 return ServerStatusSnapshot(state: .paused)
             }
         }
+        return await snapshot(for: await setup.pingServer(token), setup: setup, probeCache: probeCache, probeMode: probeMode)
+    }
 
-        let result = await (pingServer ?? setup.pingServer)(token)
+    private static func snapshot(
+        for result: ServerPingResult,
+        setup: EnvironmentSetup,
+        probeCache: StableProbeCache?,
+        probeMode: StableProbeCache.Mode
+    ) async -> ServerStatusSnapshot {
         guard !Task.isCancelled else { return ServerStatusSnapshot(state: .checking) }
         switch result {
         case .success(let info):

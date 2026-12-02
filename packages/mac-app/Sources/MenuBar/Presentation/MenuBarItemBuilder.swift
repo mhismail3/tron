@@ -35,7 +35,7 @@ enum MenuBarItemBuilder {
         var items: [MenuItemDescriptor] = []
 
         let controlsEnabled = !snapshot.state.isBusy
-        let serviceControlsEnabled = controlsEnabled && canManageLaunchAgent
+        let serviceControlsEnabled = controlsEnabled && canManageLaunchAgent && !snapshot.draining
 
         items.append(.header(headerContent(
             snapshot: snapshot,
@@ -210,6 +210,7 @@ struct ServerStatusSnapshot: Equatable {
     var processID: Int?
     var uptime: String?
     var debugAdmission: DebugGatewayObserver.Admission?
+    var draining = false
 
     init(
         state: ServerStatusState,

@@ -56,7 +56,7 @@ struct EnvironmentSetup: Sendable {
 
     var pingServer: @Sendable (String?) async -> ServerPingResult
 
-    var statusPollPingServer: (@Sendable (String?) async -> ServerPingResult)?
+    var openStatusSocket: @Sendable (String?) async -> ServerStatusOpen = { _ in .closed(.unreachable) }
 
     var restartGateway: @Sendable () async throws -> GatewayRestartClient.Response = {
         throw GatewayRestartClient.Failure.transport
@@ -228,14 +228,14 @@ struct EnvironmentSetup: Sendable {
                 guard let host = await resolveHost() else { return .unreachable }
                 return await Self.ping(host: host, port: profile.port, token: token)
             },
-            statusPollPingServer: { token in
-                guard let host = await tailscaleHost.host() else { return .unreachable }
-                let result = await Self.ping(host: host, port: profile.port, token: token)
-                guard Self.failedAddressLookup(result) else { return result }
+            openStatusSocket: { token in
+                guard let host = await tailscaleHost.host() else { return .closed(.unreachable) }
+                let opened = await Self.openStatus(host: host, port: profile.port, token: token)
+                guard case .closed(let result) = opened, Self.failedAddressLookup(result) else { return opened }
                 guard let retried = await tailscaleHost.host(previousPingFailed: true), retried != host else {
-                    return result
+                    return opened
                 }
-                return await Self.ping(host: retried, port: profile.port, token: token)
+                return await Self.openStatus(host: retried, port: profile.port, token: token)
             },
             restartGateway: {
                 let host = await resolveHost()
@@ -305,6 +305,16 @@ struct EnvironmentSetup: Sendable {
             return .timeout
         } catch {
             return .unreachable
+        }
+    }
+
+    private static func openStatus(host: String, port: Int, token: String?) async -> ServerStatusOpen {
+        do {
+            return try await ServerPing.open(host: host, port: port, token: token)
+        } catch is CancellationError {
+            return .closed(.timeout)
+        } catch {
+            return .closed(.unreachable)
         }
     }
 

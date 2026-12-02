@@ -171,6 +171,14 @@ keeps admission, frame preparation, broadcasts and retirement.
   markers, tracks only the active recursion path (shared objects expand per sibling,
   true cycles are marked), and tails large tool-result text before generic previews.
 
+## System status
+
+The Gateway broadcasts `system.status` (`SystemStatus`: `drainPhase`) to every ready
+connection whenever its administrative drain phase changes; `system.stopping` precedes the
+close. Identity (version, channel, revision, fingerprint, epoch) is fixed per process and
+travels only in `hello` and `system.info`. The Mac menu bar holds one local socket on these
+events instead of polling; the phone ignores the topic.
+
 ## Liveness
 
 A 25-second heartbeat terminates a socket only after three consecutive ticks with no
