@@ -14,12 +14,12 @@ package struct ScreenBroadcastPass: Codable, Sendable, Equatable {
 package enum ScreenBroadcastPassStore {
     private static let accessGroup = "MYGKXH6TY4.com.tron.shared"
     private static let service = "com.tron.mobile.screen-broadcast"
-    private static let identity: [String: Any] = [
+    private static var identity: [String: Any] { [
         kSecClass as String: kSecClassGenericPassword,
         kSecAttrService as String: service,
         kSecAttrAccount as String: "pass",
         kSecAttrAccessGroup as String: accessGroup,
-    ]
+    ] }
 
     package static func save(_ pass: ScreenBroadcastPass?) {
         SecItemDelete(identity as CFDictionary)
