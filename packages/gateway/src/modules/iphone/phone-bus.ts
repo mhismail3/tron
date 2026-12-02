@@ -23,7 +23,9 @@ export class PhoneBus {
     if (manifest.capabilities.length > MAXIMUM_CAPABILITIES || manifest.capabilities.some(id => id.length === 0 || id.length > 64)) {
       throw new GatewayError("invalid_request", "Device manifest is out of bounds");
     }
-    for (const [other, known] of this.manifests) if (known.device === device) this.manifests.delete(other);
+    for (const [other, known] of this.manifests) {
+      if (known.device === device && manifest.capabilities.some(id => known.capabilities.has(id))) this.manifests.delete(other);
+    }
     this.manifests.set(client, { device, capabilities: new Set(manifest.capabilities), at: Date.now() });
     return { accepted: true };
   }

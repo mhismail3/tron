@@ -14,7 +14,7 @@ const NAMESPACE = {
     "An iPhone run needs the Tron app open on the iPhone; otherwise the call returns \"unavailable\" at once. Shortcuts briefly comes to the front on the iPhone while it runs.",
     "Each shortcut name runs only after Mohsin approves it once per session on a native card.",
     "An \"unknown\" outcome means the effect is not verified. Never retry it automatically; ask or observe first.",
-    "iphone_screen_capture works only while Mohsin has turned on \"Let Tron see this screen\" on his iPhone and Tron is open there; it shows him a flash each time.",
+    "iphone_screen_capture works only while Mohsin has turned on \"Let Tron see this screen\" on his iPhone. It sees his whole screen while he runs Tron's screen broadcast from Control Center, otherwise only the Tron app while it is open. He is shown each capture.",
   ].join("\n"),
 };
 
@@ -91,18 +91,19 @@ export function createIphoneExtension(input: { sessionId: () => string; bus: Pho
     pi.registerTool({
       name: "iphone_screen_capture", label: "See iPhone screen", exposure, namespace: NAMESPACE,
       annotations: { readOnlyHint: true, openWorldHint: false },
-      description: "Take a picture of the Tron app's screen on Mohsin's iPhone, to check how it looks. Works only while his \"Let Tron see this screen\" setting is on. In codemode the result is { outcome, text, image? }; show the picture with image(result.image).",
+      description: "Take a picture of Mohsin's iPhone screen: the whole screen while he runs Tron's screen broadcast, otherwise the Tron app's own screen. Works only while his \"Let Tron see this screen\" setting is on. In codemode the result is { outcome, text, image? }; show the picture with image(result.image).",
       parameters: Type.Object({}, { additionalProperties: false }),
       outputSchema: Type.Object({
         outcome: Type.String(), text: Type.String(),
         image: Type.Optional(Type.Object({ type: Type.Literal("image"), mimeType: Type.String(), data: Type.String() })),
       }),
       execute: async (_id, _params, signal) => {
-        const answer: PhoneAnswer = input.bus.hosts("screen.capture") ? await input.bus.invoke("screen.capture", {}, 15_000, signal) : { outcome: "unavailable" };
+        const capability = ["screen.broadcast", "screen.capture"].find(id => input.bus.hosts(id));
+        const answer: PhoneAnswer = capability ? await input.bus.invoke(capability, {}, 15_000, signal) : { outcome: "unavailable" };
         const outcome = answer.outcome;
         input.captured(outcome);
         const image = outcome === "ok" && answer.image ? { type: "image" as const, ...answer.image } : undefined;
-        const text = image ? "ok: the Tron app's screen on the iPhone."
+        const text = image ? (capability === "screen.broadcast" ? "ok: the iPhone's whole screen." : "ok: the Tron app's screen on the iPhone.")
           : outcome === "unavailable" ? "unavailable: no connected iPhone has \"Let Tron see this screen\" turned on with Tron open. Ask Mohsin to turn it on in Tron's settings."
           : outcome === "ok" ? "error: the iPhone sent no picture."
           : outcome === "unknown" ? `unknown: ${answer.text ?? "the outcome was not reported"}`
