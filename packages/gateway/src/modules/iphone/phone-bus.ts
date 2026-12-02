@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { GatewayError } from "../../errors.js";
-import { decodeDeviceManifest, decodeDeviceResult, type DeviceInvoke, type DeviceOutcome, type JsonValue } from "../../protocol/types.js";
+import { decodeDeviceManifest, decodeDeviceResult, type DeviceImage, type DeviceInvoke, type DeviceOutcome, type JsonValue } from "../../protocol/types.js";
 
-export type PhoneAnswer = { outcome: DeviceOutcome | "unavailable"; text?: string };
+export type PhoneAnswer = { outcome: DeviceOutcome | "unavailable"; text?: string; image?: DeviceImage };
 type Send = (clientId: string, topic: string, payload: JsonValue) => boolean;
 type Connected = (clientId: string) => boolean;
 interface Pending { device: string; settle(answer: PhoneAnswer): void }
 
 const MAXIMUM_CAPABILITIES = 32;
 const MAXIMUM_TEXT_BYTES = 48 * 1024;
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg"]);
 
 export class PhoneBus {
   private readonly manifests = new Map<string, { device: string; capabilities: ReadonlySet<string>; at: number }>();
@@ -34,10 +35,14 @@ export class PhoneBus {
   result(device: string, params: Record<string, unknown>): JsonValue {
     const { commandId: _commandId, ...body } = params;
     const result = decodeDeviceResult(body);
+    if (result.image && (!IMAGE_TYPES.has(result.image.mimeType) || !/^[A-Za-z0-9+/]+={0,2}$/.test(result.image.data))) {
+      throw new GatewayError("invalid_request", "Device image must be base64 PNG or JPEG");
+    }
     const pending = this.pending.get(result.invocationId);
     if (!pending || pending.device !== device) throw new GatewayError("not_found", "No pending invocation matches this result");
     this.pending.delete(result.invocationId);
-    pending.settle({ outcome: result.outcome, ...(result.text === undefined ? {} : { text: Buffer.from(result.text).subarray(0, MAXIMUM_TEXT_BYTES).toString("utf8") }) });
+    pending.settle({ outcome: result.outcome, ...(result.text === undefined ? {} : { text: Buffer.from(result.text).subarray(0, MAXIMUM_TEXT_BYTES).toString("utf8") }),
+      ...(result.image === undefined ? {} : { image: result.image }) });
     return { accepted: true };
   }
 

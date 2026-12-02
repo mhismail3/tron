@@ -3,7 +3,7 @@
 ## Purpose
 
 Let sessions run Mohsin's Apple Shortcuts on his iPhone or on this Mac and get their output back,
-and let iPhone events (a Shortcuts automation running **Tell Tron**) reach Home. This is the
+see the Tron app's screen on his iPhone while he allows it, and let iPhone events (a Shortcuts automation running **Tell Tron**) reach Home. This is the
 `device.v1` capability of protocol 11.
 
 ## Owns
@@ -12,7 +12,7 @@ and let iPhone events (a Shortcuts automation running **Tell Tron**) reach Home.
   paired device (a reconnect replaces it); an invocation goes to the newest connection that hosts
   the capability, and only the paired device it was sent to may answer it, once.
 - `mac-shortcuts.ts`: the Mac executor, `shortcuts list` and `shortcuts run -i -o` with a deadline.
-- `iphone-extension.ts`: the tools `iphone_shortcuts_list` and `iphone_shortcut_run` in namespace
+- `iphone-extension.ts`: the tools `iphone_shortcuts_list`, `iphone_shortcut_run` and `iphone_screen_capture` in namespace
   `iphone`, `codemode` exposure (`deferred` where the session defers rare tools); never declared up front.
 - `device-events.ts`: the in-memory Home trigger inbox for `device.event`.
 - `module.ts`: the `device.manifest`, `device.result` and `device.event` RPCs and the capability.
@@ -21,10 +21,17 @@ and let iPhone events (a Shortcuts automation running **Tell Tron**) reach Home.
 
 - RPCs (mutations with `commandId`, paired iPhones only; a Mac-local connection is refused):
   `device.manifest {appBuild, capabilities}`, `device.result {invocationId, outcome, text?}`,
-  `device.event {event, payload?}`. Event to the phone: `device.invoke {invocationId,
+  `device.event {event, payload?}`; a `device.result` may carry `image {mimeType, data}` (base64 PNG or JPEG,
+  anything else refused `invalid_request`). Event to the phone: `device.invoke {invocationId,
   capabilityId, input, deadline}`. Types live in `packages/core/wire/Protocol.dfy`.
 - `iphone_shortcut_run {name, device: iphone|mac, input?, timeoutSeconds?}` shows one native card
   per shortcut name and device per session (first use, D6); a declined card runs nothing.
+- `iphone_screen_capture {}` invokes `screen.capture` (15 s deadline) only while a connected iPhone's
+  manifest lists it; the iPhone lists it only while its "Let Tron see this screen" toggle is on, and
+  refuses an invoke that arrives after the toggle went off, so the device is the one authority. No
+  approval card: the toggle is the standing grant. It returns the picture as an image block and, for
+  codemode scripts, `structuredContent {outcome, text, image?}`. Each call logs
+  `iphone.screen.capture` with the session and outcome.
 - Outcomes: `ok` with the text output or `no output`; `error`; `refused`; `unknown` (deadline
   passed or the call was stopped after delivery: never retried automatically); `unavailable`
   (no connected iPhone hosts it: returned at once with no approval card, nothing is queued, and the

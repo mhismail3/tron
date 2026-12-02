@@ -135,6 +135,39 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     expect(gateway.provider.errors).toEqual([]);
   });
 
+  it("captures the iPhone screen only while the device hosts screen.capture, and surfaces the device's refusal with no image", async () => {
+    const { gateway, phone, mac } = await started();
+    const capture = (id: string, reply: string) => script("const shot = await tools.iphone_screen_capture({}); if (shot.image) image(shot.image); return shot.text;", id, reply);
+    const { sessionId } = await ok(mac, "session.create", { commandId: "capture-session", cwd: gateway.cwd });
+    await open(mac, sessionId);
+    await ok(phone, "device.manifest", { commandId: "capture-manifest-off", appBuild: "1", capabilities: ["shortcut.run"] });
+    gateway.provider.script(capture("capture-absent", "Absent handled."));
+    await ok(mac, "session.prompt", { commandId: "capture-prompt-1", sessionId, text: "Look." });
+    let session = await settled(mac, sessionId, "Absent handled.");
+    expect(toolText(session, "capture-absent")).toContain("unavailable");
+    expect(phone.events.filter((event) => event.topic === "device.invoke"), "nothing is sent without the capability").toEqual([]);
+
+    await ok(phone, "device.manifest", { commandId: "capture-manifest-on", appBuild: "1", capabilities: ["shortcut.run", "screen.capture"] });
+    gateway.provider.script(capture("capture-ok", "Seen."));
+    await ok(mac, "session.prompt", { commandId: "capture-prompt-2", sessionId, text: "Look again." });
+    const shot = await waitFor(async () => phone.events.find((event) => event.topic === "device.invoke")?.payload, "the capture invoke");
+    expect(shot).toMatchObject({ capabilityId: "screen.capture", input: {} });
+    const forged = await phone.request("device.result", { commandId: "capture-bad", invocationId: shot.invocationId, outcome: "ok", image: { mimeType: "text/html", data: "PGI+" } });
+    expect(forged.error?.code).toBe("invalid_request");
+    await ok(phone, "device.result", { commandId: "capture-result-ok", invocationId: shot.invocationId, outcome: "ok", image: { mimeType: "image/png", data: "iVBORw0KGgo=" } });
+    session = await settled(mac, sessionId, "Seen.");
+    expect(JSON.parse(toolText(session, "capture-ok")), "the script receives the picture and shows it").toContainEqual(expect.objectContaining({ type: "image", mimeType: "image/png" }));
+
+    gateway.provider.script(capture("capture-off", "Refusal handled."));
+    await ok(mac, "session.prompt", { commandId: "capture-prompt-3", sessionId, text: "Once more." });
+    const late = await waitFor(async () => phone.events.filter((event) => event.topic === "device.invoke")[1]?.payload, "the invoke after the toggle went off");
+    await ok(phone, "device.result", { commandId: "capture-result-off", invocationId: late.invocationId, outcome: "refused", text: "Let Tron see this screen is off." });
+    session = await settled(mac, sessionId, "Refusal handled.");
+    expect(toolText(session, "capture-off")).toContain("refused: Let Tron see this screen is off.");
+    expect(toolText(session, "capture-off")).not.toContain("image");
+    expect(gateway.provider.errors).toEqual([]);
+  });
+
   it("delivers Tell Tron to Home once as an attributed, untrusted message and refuses non-phone senders", async () => {
     const { gateway, phone, mac } = await started();
     const { sessionId: homeId } = await ok(phone, "home.designate", { commandId: "tell-designate", model: { provider: SCRIPTED_PROVIDER, id: SCRIPTED_MODEL } });
