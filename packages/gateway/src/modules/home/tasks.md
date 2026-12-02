@@ -104,7 +104,9 @@ task ID, operation and worker slot.
   A `task` or `heavy` wait is refused while the worker is in a heavy phase. Waiting on itself or an unknown task is refused, a cycle is refused by reply (checked synchronously as the wait opens), and a target already terminal (not merely pending) continues at once.
 - Any accepted steer ends the wait. Stop, the 24-hour ceiling or a drain settle
   an open wait as `needs-input` (`wait-stopped`, `wait-deadline`, `wait-drained`, else `wait-ended`)
-  with the wait as `detail`; resume continues it as usual. After a Mac replacement settles at a new
+  with the wait as `detail`; resume continues it as usual. `home.taskList` rows carry a running
+  worker's open wait as `waitingFor`; a parked worker is no drain blocker, and the Mac replacement
+  stops only active workers without one, leaving parked workers for the drain. After a Mac replacement settles at a new
   revision, `mac.replace.complete` resumes in place every Home task whose latest record settled
   `wait-drained` (`HomeOwner.releaseParkedWorkers`) and hands Home one attributed
   `gateway.version-changed` trigger naming from, to, migrations and the released tasks; a
