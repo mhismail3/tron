@@ -33,6 +33,14 @@ extension attribution consumes that scope without depending on the live-view reg
 **Computer descriptor.** `computer-module.ts` owns `tron-computer` metadata and
 its per-session extension. Availability remains Mac-only, sampled when the
 runtime requests its extension; session identity is read at each operation.
+Native subagent children get `computer` only when their own `tools` list names it
+(pi-subagents `toolNames` gate; a ceiling or exclusion never opts in). The module
+registers a 0600 scope module under `state/computer-children/` that calls the
+Gateway over a private Unix socket with a per-session bearer token; the Gateway
+owns one `CuaComputerClient` per child (its own Cua session, console gate and
+Locked use turn), ends it at the child's `agent_end` and closes it at the child's
+or parent's shutdown. Tron adds no lock between children; concurrent foreground
+input relies on the Cua daemon's own serialization.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
 ordinary `tron.display.v1` tool result in canonical JSONL: bounded title, caption,

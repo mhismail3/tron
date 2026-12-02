@@ -46,7 +46,7 @@ export interface ModelRuntimePolicy {
   contextPolicy(session: AgentSession): ContextPolicy;
   modelChoice(entries: readonly SessionEntry[], afterIndex: number): ModelRef | undefined;
   extensions(session: SessionContext,
-    requireChildren: ((sessionId: string, extensions: readonly { id: string; path: string }[]) => Promise<{ dispose(): void }>) | undefined,
+    requireChildren: ((sessionId: string, extensions: readonly RequiredChildExtension[]) => Promise<{ dispose(): void }>) | undefined,
   ): readonly { name: string; factory: ExtensionFactory }[];
 }
 
@@ -72,6 +72,8 @@ export interface CompactionPolicyLifecycle {
   capture(event: SessionBeforeCompactEvent): void;
 }
 
+export type RequiredChildExtension = Readonly<{ id: string; path: string; toolNames?: readonly string[] }>;
+
 export interface SessionContext {
   sessionId(): string;
   cwd(): string;
@@ -81,7 +83,7 @@ export interface SessionContext {
   taskStopSignal(): AbortSignal | undefined;
   readonly defersRareTools: boolean;
   turnFacts(provider: () => Promise<string | undefined>): void;
-  requireChildExtensions?(sessionId: string, extensions: readonly { id: string; path: string }[]): Promise<{ dispose(): void }>;
+  requireChildExtensions?(sessionId: string, extensions: readonly RequiredChildExtension[]): Promise<{ dispose(): void }>;
   requireChildTaskContext?(sessionId: string, taskPrefix: string): Promise<{ dispose(): void }>;
 
   profile(): SessionProfile;
