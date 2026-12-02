@@ -88,6 +88,18 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("the history entry content") { app.element("sheet-loading") == nil && app.element("Nested history prompt") != nil }
             try await assertEvenInset(app, "history-entry")
         }
+        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
+            try await app.activate("Open Settings")
+            try await app.until("Settings opens") { sheetChain(app).count == 1 }
+            try await assertEvenInset(app, "settings")
+            for (step, key) in ["settings-link-Connections", "Details for Fixture", "Server info"].enumerated() {
+                try await app.waitForTopSheetToSettle()
+                _ = try await revealed(app, key)
+                try await app.activate(key)
+                try await app.until("\(key) opens") { sheetChain(app).count == step + 2 }
+                try await assertEvenInset(app, "settings-\(key)")
+            }
+        }
     }
 
     func testEveryKeyboardSequenceEndsAtTheNoKeyboardLayout() async throws {
