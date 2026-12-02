@@ -168,6 +168,35 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     expect(gateway.provider.errors).toEqual([]);
   });
 
+  it("captures the whole screen through the broadcast extension's own connection, beside the app's capabilities on the same iPhone", async () => {
+    const { gateway, mac } = await started();
+    const token = (await gateway.pair("Broadcasting iPhone")).token;
+    const app = await gateway.connect({ token });
+    const broadcast = await gateway.connect({ token });
+    await ok(app, "device.manifest", { commandId: "app-manifest", appBuild: "1", capabilities: ["shortcut.list", "screen.capture"] });
+    await ok(broadcast, "device.manifest", { commandId: "broadcast-manifest", appBuild: "1", capabilities: ["screen.broadcast"] });
+    const { sessionId } = await ok(mac, "session.create", { commandId: "broadcast-session", cwd: gateway.cwd });
+    await open(mac, sessionId);
+
+    gateway.provider.script(script("return (await tools.iphone_screen_capture({})).text;", "broadcast-capture", "Whole screen seen."));
+    await ok(mac, "session.prompt", { commandId: "broadcast-prompt-1", sessionId, text: "Look at the phone." });
+    const shot = await waitFor(async () => broadcast.events.find((event) => event.topic === "device.invoke")?.payload, "the broadcast invoke");
+    expect(shot).toMatchObject({ capabilityId: "screen.broadcast", input: {} });
+    await ok(broadcast, "device.result", { commandId: "broadcast-result", invocationId: shot.invocationId, outcome: "ok", image: { mimeType: "image/jpeg", data: "/9j/" } });
+    let session = await settled(mac, sessionId, "Whole screen seen.");
+    expect(toolText(session, "broadcast-capture")).toContain("the iPhone's whole screen");
+    expect(app.events.filter((event) => event.topic === "device.invoke"), "the app is not asked while the broadcast runs").toEqual([]);
+
+    gateway.provider.script(script("return JSON.stringify(await tools.iphone_shortcuts_list({ device: \"iphone\" }));", "app-list", "List handled."));
+    await ok(mac, "session.prompt", { commandId: "broadcast-prompt-2", sessionId, text: "List shortcuts." });
+    const list = await waitFor(async () => app.events.find((event) => event.topic === "device.invoke")?.payload, "the app still hosts its shortcuts beside the broadcast");
+    expect(list.capabilityId).toBe("shortcut.list");
+    await ok(app, "device.result", { commandId: "app-list-result", invocationId: list.invocationId, outcome: "ok", text: "Make GIF" });
+    session = await settled(mac, sessionId, "List handled.");
+    expect(toolText(session, "app-list")).toContain("Make GIF");
+    expect(gateway.provider.errors).toEqual([]);
+  });
+
   it("delivers Tell Tron to Home once as an attributed, untrusted message and refuses non-phone senders", async () => {
     const { gateway, phone, mac } = await started();
     const { sessionId: homeId } = await ok(phone, "home.designate", { commandId: "tell-designate", model: { provider: SCRIPTED_PROVIDER, id: SCRIPTED_MODEL } });
