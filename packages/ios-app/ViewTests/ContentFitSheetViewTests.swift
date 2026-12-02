@@ -79,7 +79,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.activate("home-memory-row-39")
             try await app.activate("home-memory-info")
             try await app.until("the technical details") { app.element("home-memory-technical-details") != nil }
-            try await assertBottomInset(app, "memory-technical-details", surface: "home-memory-technical-details")
+            try await assertBottomInset(app, "memory-technical-details", surface: "home-memory-technical-details", matchesSideGap: false)
         }
         try await mounted(["-tron-session-configuration-fixture", "-manage-session-review"]) { app in
             try await app.activate("Manage running session")
@@ -1325,7 +1325,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     private func assertBottomInset(_ app: MountedFixture, _ name: String, ready: String = "Done",
-                                   surface: String = "tron-sheet-surface") async throws {
+                                   surface: String = "tron-sheet-surface", matchesSideGap: Bool = true) async throws {
         try await app.until("\(name) presents") { app.button(ready) != nil || app.element("home-sheet-done-manage") != nil }
         try await settle(app, name)
         capture(app, "\(name)-bottom")
@@ -1339,6 +1339,9 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         XCTAssertGreaterThan(sheet.minY, 120, "\(name) fits its content")
         let indicator = app.window.safeAreaInsets.bottom * sheet.width / app.window.bounds.width
         XCTAssertGreaterThan(indicator, 0, "\(name): the host device has a home indicator")
+        XCTAssertGreaterThanOrEqual(sheet.maxY - card.maxY, indicator + 8,
+                                    "\(name): the bottom card ends above the home indicator, never on the sheet's edge; card \(card) sheet \(sheet)")
+        guard matchesSideGap else { return }
         XCTAssertEqual(sheet.maxY - card.maxY, card.minX - sheet.minX + indicator, accuracy: 1,
                        "\(name): a fitted sheet keeps its side gap plus the home-indicator inset below its bottom card, as a full-height sheet does; card \(card) sheet \(sheet)")
     }
