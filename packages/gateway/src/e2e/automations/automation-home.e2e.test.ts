@@ -821,3 +821,49 @@ it("real Gateway: cancellation before durable claim prevents delivery of the sel
 it("real Gateway: a durable claim fences cancellation and delivers its firing exactly once", async () => {
   await claimCancellationRace("after");
 });
+
+it("real Gateway: a cancellation between dispatch reservation and claim settles the ordinary run as cancelled (#2779)", async () => {
+  const gateway = await startLockGateway("automation-home-gates", options);
+  owned.push(gateway);
+  const phone = await gateway.connect("phone");
+  const ordinary = await phone.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd });
+  expect(ordinary.ok, JSON.stringify(ordinary)).toBe(true);
+  const sessionId = ordinary.result.sessionId as string;
+  const opened = await phone.request("session.open", { sessionId });
+  expect((await phone.request("session.sync", { sessionId, syncToken: opened.result.syncToken })).ok).toBe(true);
+  gateway.script([() => fauxAssistantMessage("Ordinary session is persisted.")]);
+  expect((await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId, text: "Initialize ordinary target." })).ok).toBe(true);
+  await gateway.settled(sessionId);
+  const created = await phone.request("automation.create", { commandId: gateway.commandId(), definition: {
+    name: "Reserved then cancelled", activation: "draft", target: { kind: "existingSession", sessionId },
+    trigger: { kind: "once", at: "2099-01-01T09:00:00.000Z" }, action: { kind: "sessionPrompt", text: "Never delivered." },
+  } });
+  expect(created.ok, JSON.stringify(created)).toBe(true);
+  let release!: () => void;
+  let reached = false;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const mutate = AutomationStore.prototype.mutateState;
+  const barrier = vi.spyOn(AutomationStore.prototype, "mutateState").mockImplementation(async function (this: AutomationStore, id, update) {
+    if (id === created.result.id && !reached) {
+      let claims = false;
+      try { claims = update(structuredClone(this.get(id))).currentRun?.state === "admitting"; } catch {}
+      if (claims) { reached = true; await held; }
+    }
+    return mutate.call(this, id, update);
+  });
+  try {
+    const run = await phone.request("automation.runNow", { commandId: gateway.commandId(), automationId: created.result.id, expectedRevision: created.result.revision });
+    expect(run.ok, JSON.stringify(run)).toBe(true);
+    await waitFor(() => reached, "the dispatch claim barrier");
+    const cancelling = phone.send("automation.run.cancel", { commandId: gateway.commandId(), automationId: created.result.id, runId: run.result.runId });
+    await waitFor(async () => (await phone.request("automation.run.get", { automationId: created.result.id, runId: run.result.runId })).result.state === "cancelling", "the cancel marks the reserved run");
+    release();
+    const cancelled = await cancelling;
+    expect(cancelled.ok, JSON.stringify(cancelled)).toBe(true);
+    expect(cancelled.result).toMatchObject({ runId: run.result.runId, state: "cancelled", reason: "user-cancelled" });
+    const record = (await phone.request("automation.get", { automationId: created.result.id })).result;
+    expect(record.currentRun).toBeUndefined();
+    expect(record.lastRun).toMatchObject({ runId: run.result.runId, state: "cancelled" });
+    expect(JSON.stringify(gateway.record().providerRequests)).not.toContain("Never delivered.");
+  } finally { release(); barrier.mockRestore(); }
+});
