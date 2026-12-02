@@ -36,7 +36,6 @@ typealias ChatMediaAdmission = @MainActor (ChatMediaIdentity) -> Bool
 
 enum ChatMediaLoadError: Error, Equatable, Sendable {
     case capacityExceeded
-    case encodedPayloadTooLarge
     case decodedPayloadTooLarge
     case invalidImage
     case staleIdentity
@@ -58,10 +57,6 @@ enum ChatMediaPolicy {
     static let maximumRetainedInlineArtifactBytes = 4 * 1_024 * 1_024
     static let maximumRetainedInlineArtifactValueBytes = 1 * 1_024 * 1_024
     static let maximumInlineArtifactFlights = 4
-
-    static func admitsEncodedByteCount(_ count: Int) -> Bool {
-        count >= 0 && count <= maximumEncodedBytes
-    }
 
     static func decodedByteCount(bytesPerRow: Int, height: Int, maximum: Int) -> Int? {
         guard bytesPerRow >= 0, height >= 0, maximum >= 0 else { return nil }
@@ -390,9 +385,6 @@ final class ChatMediaLoader {
         let task = Task<any ChatInlineArtifact, Error> { [weak self] in
             let payload = try await workLimiter.run {
                 let payload = try await fetch(identity)
-                guard ChatMediaPolicy.admitsEncodedByteCount(payload.data.count) else {
-                    throw ChatMediaLoadError.encodedPayloadTooLarge
-                }
                 return payload
             }
             try Task.checkCancellation()
@@ -536,9 +528,6 @@ final class ChatMediaLoader {
             let task = Task {
                 try await workLimiter.run {
                     let payload = try await fetch(identity)
-                    guard ChatMediaPolicy.admitsEncodedByteCount(payload.data.count) else {
-                        throw ChatMediaLoadError.encodedPayloadTooLarge
-                    }
                     return try await decode(payload.data)
                 }
             }
@@ -612,9 +601,6 @@ final class ChatMediaLoader {
     }
 
     func prepareLocalFullPreview(_ data: Data) async throws -> UIImage {
-        guard ChatMediaPolicy.admitsEncodedByteCount(data.count) else {
-            throw ChatMediaLoadError.encodedPayloadTooLarge
-        }
         let fullPreviewDecode = self.fullPreviewDecode
         return try await workLimiter.run(priority: true) {
             try await fullPreviewDecode(data)
@@ -685,9 +671,6 @@ final class ChatMediaLoader {
                 let task = Task<PreviewValue, Error> {
                     try await workLimiter.run(priority: true) {
                         let payload = try await fetch(identity)
-                        guard ChatMediaPolicy.admitsEncodedByteCount(payload.data.count) else {
-                            throw ChatMediaLoadError.encodedPayloadTooLarge
-                        }
                         switch kind {
                         case .image: return .image(try await fullPreviewDecode(payload.data))
                         case .file: return .file(payload)
