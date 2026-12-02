@@ -1006,7 +1006,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       if (extensionActivityOwnsLiveWork(this.ownedTurns, activity)) {
         facts.push({
           category: "detached-extension-run",
-          key: activity.activityId ?? activity.toolCallId,
+          key: activity.activityId,
           admittedAt: activity.startedAt,
           ...(activity.lastActivityAt ? { progressAt: activity.lastActivityAt } : {}),
           state: "active",

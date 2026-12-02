@@ -55,7 +55,7 @@ export function liveActivitySubagentRuns(turns: OwnedTurnOwner, activity: Extens
   }];
   const detached = activity.runId === undefined ? undefined : turns.extensionRunOwnership.get(activity.runId)?.detachedChildKeys;
   return liveWorkflowChildren(turns, activity).flatMap(child => {
-    const runId = detached?.get(child.producerId ?? child.id);
+    const runId = child.producerId === undefined ? undefined : detached?.get(child.producerId);
     return runId === undefined ? [] : [{ runId, agent: child.label, state: child.lifecycle,
       startedAt: child.startedAt ?? activity.startedAt, lastActivityAt: child.lastActivityAt ?? null }];
   });
@@ -89,7 +89,7 @@ function liveWorkflowChildren(turns: OwnedTurnOwner, activity: ExtensionRunActiv
   if (!detached?.size) return [];
   return activity.children.filter(child => {
     const state = child.lifecycle;
-    return detached.has(child.producerId ?? child.id) && (state === "queued" || state === "running" || state === "paused");
+    return child.producerId !== undefined && detached.has(child.producerId) && (state === "queued" || state === "running" || state === "paused");
   });
 }
 
@@ -275,7 +275,7 @@ export function canonicalExtensionRunFacts(turns: OwnedTurnOwner): Map<string, C
 export function appendExtensionActivityReceipt(turns: OwnedTurnOwner, activity: ExtensionRunActivity): Promise<void> {
   if (!activity.lifecycle || !["completed", "failed", "stopped", "rejected"].includes(activity.lifecycle.state)) return Promise.resolve();
   const receipt = makeExtensionActivityReceipt(activity, turns.operations.id);
-  const activityId = receipt?.activityId ?? activity.activityId ?? activity.toolCallId;
+  const activityId = activity.activityId;
   const owner = turns.extensionReceiptOwners.get(activityId);
   if (!receipt) {
     turns.releaseExtensionReceiptOwnership(activityId, owner);

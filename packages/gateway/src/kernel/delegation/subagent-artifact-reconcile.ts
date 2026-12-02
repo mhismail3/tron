@@ -345,7 +345,7 @@ export async function refreshExtensionActivityFromArtifact(turns: OwnedTurnOwner
       : superseded
         ? preserveEmbeddedLifecycleMarker(raw, { ...raw, state: "stopped", supersededByRunId: recoveryClaim!.replacementRunId })
         : raw;
-    const activityKey = previous.activityId ?? extensionActivityId(turns.operations.runtime.session.sessionManager.getSessionId(), toolCallId);
+    const activityKey = previous.activityId;
     const sequence = (turns.extensionActivitySequences.get(activityKey) ?? previous.lifecycle?.sequence ?? 0) + 1;
     turns.extensionActivitySequences.set(activityKey, sequence);
     const observedAt = new Date().toISOString();
