@@ -30,12 +30,7 @@ connection RPCs or mutations.
 The agent `connections` tool (`workspace/tron-core-extension.ts`). Production has no
 built-in connection definitions or X/Raindrop adapters and advertises no capabilities
 for historical instances. Native settings expose MCP servers, not retired Connected
-Services setup. `scripts/tron migrate connections-residue` (`connections-residue-migration.ts`)
-is the maintainer's one-shot, backed-up removal of retired setup operations, receipts and
-Raindrop collection mappings; instances and credential references stay. Dry run unless
-`--apply --backup <new dir>`.
-Apply takes the agent runtime lock, so it refuses while a Gateway owns the agent directory.
-It and the Raindrop mapping validator are deleted once the live run is verified.
+Services setup.
 
 ## Signals
 
@@ -49,8 +44,7 @@ scripts/tron gate --check
 scripts/tron test gateway src/e2e/integrations/tests/connections.projection.integration.test.ts
 ```
 
-The same file proves the residue migration (backup, raced and refused publications,
-refusal under a live Gateway's runtime lock) and the retired RPCs' refusal. The projection test seeds retained historical state, reads it through the real agent
+The projection test seeds retained historical state, reads it through the real agent
 `connections` tool, and proves an empty projection without creating storage, exact
 redaction of the credential reference and byte-identical state after the read.
 
