@@ -16,7 +16,7 @@ struct ToolTechnicalDetailsSheet: View {
                     payload("Request", value: tool.request ?? .null)
                     payload("Result", value: ToolTechnicalResultResolver.resolve(tool))
                 }
-                .padding(18)
+                .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .defaultScrollAnchor(.top, for: .initialOffset)

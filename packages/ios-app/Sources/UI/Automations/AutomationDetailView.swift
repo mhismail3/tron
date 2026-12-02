@@ -81,7 +81,7 @@ struct AutomationDetailView: View {
                     else if let errorMessage { errorState(errorMessage) }
                     else if let record { detail(record) }
                 }
-                .padding(18)
+                .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
             .tronNavigationTitle("Automation", accent: .tronPrimary)
@@ -136,7 +136,7 @@ struct AutomationDetailView: View {
                     ScrollView {
                         TronTechnicalMetadataSection(title: "Automation", items: AutomationFactSection.technical(record: record),
                                                      accent: .tronPrimary)
-                            .padding(18)
+                            .tronSheetContentInsets()
                     }
                     .tronScrollEdgeChrome()
                 }

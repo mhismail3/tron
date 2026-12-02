@@ -843,7 +843,7 @@ describe("receipt-backed mutations against their own session work entry", () => 
     const activities = slot.ownedTurns.extensionActivities as Map<string, unknown>;
     const now = new Date().toISOString();
     activities.set("independent-child", {
-      id: "independent-child", activityId: "independent-child", runId: "independent-child", toolCallId: "independent-child",
+      activityId: "independent-child", runId: "independent-child", toolCallId: "independent-child",
       source: { source: "pi-subagents" }, title: "Subagent", mode: "asynchronous", status: "running",
       startedAt: now, updatedAt: now, children: [],
       lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: now },

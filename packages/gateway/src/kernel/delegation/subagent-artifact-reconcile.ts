@@ -170,7 +170,6 @@ async function refreshSubagentActivityFromArtifactRead(turns: OwnedTurnOwner,
         ?? (previous === undefined ? rediscoveredTerminalAt(effectiveState, effectiveCompletedAt, observedAt) : observedAt);
     const recentUntil = terminalAt ? new Date(Date.parse(terminalAt) + 900_000).toISOString() : undefined;
     const activity = turns.operations.childSessionAdmission.attach(projectExtensionRunActivity(artifactValue, {
-      id: previous?.id ?? toolCallId,
       activityId: activityKey,
       toolCallId,
       source: previous?.source ?? turns.subagentExtensionOrigin(),
@@ -346,7 +345,7 @@ export async function refreshExtensionActivityFromArtifact(turns: OwnedTurnOwner
       : superseded
         ? preserveEmbeddedLifecycleMarker(raw, { ...raw, state: "stopped", supersededByRunId: recoveryClaim!.replacementRunId })
         : raw;
-    const activityKey = previous.activityId ?? extensionActivityId(turns.operations.runtime.session.sessionManager.getSessionId(), toolCallId);
+    const activityKey = previous.activityId;
     const sequence = (turns.extensionActivitySequences.get(activityKey) ?? previous.lifecycle?.sequence ?? 0) + 1;
     turns.extensionActivitySequences.set(activityKey, sequence);
     const observedAt = new Date().toISOString();
@@ -355,7 +354,6 @@ export async function refreshExtensionActivityFromArtifact(turns: OwnedTurnOwner
       : previous.lifecycle?.terminalAt ?? observedAt;
     const recentUntil = terminalAt ? new Date(Date.parse(terminalAt) + 900_000).toISOString() : undefined;
     const activity = turns.operations.childSessionAdmission.attach(projectExtensionRunActivity(artifactValue, {
-      id: previous.id,
       activityId: activityKey,
       toolCallId,
       source: previous.source,

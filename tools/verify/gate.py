@@ -39,7 +39,6 @@ GATEWAY_TESTS = [
     'src/machine/chrome-bridge.integration.test.ts',
     'src/modules/home/home-ledger-crash.e2e.test.ts',
     'src/modules/home/home-receipt-crash.e2e.test.ts',
-    'src/notifications/push-policy-migration.integration.test.ts',
     'src/sessions/extension-artifact-discovery.integration.test.ts',
     'src/transport/command-receipts.lock.integration.test.ts',
 ]

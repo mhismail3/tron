@@ -181,8 +181,7 @@ struct ConnectionsSettingsView: View {
                 }
 
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
+            .tronSheetContentInsets()
         }
         .tronScrollEdgeChrome()
         .tronNavigationTitle("Connections")
@@ -604,8 +603,7 @@ struct GatewayConnectionDetailView: View {
                     }
                 )
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 18)
+            .tronSheetContentInsets()
         }
         .tronScrollEdgeChrome()
         .tronNavigationTitle(currentProfile.label)
@@ -1070,7 +1068,7 @@ struct GatewayServerInfoSheet: View {
                             .textSelection(.enabled)
                     }
                 }
-                .padding(20)
+                .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .tronScrollEdgeChrome()

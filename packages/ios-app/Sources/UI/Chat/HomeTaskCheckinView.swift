@@ -11,7 +11,7 @@ struct HomeTaskCheckinSheet: View {
                     TronSettingsGroup("Check-in", accent: .tronPrimary) {
                         HomeTaskCheckinView(checkin: checkin, identifier: "home-history-checkin",
                                             context: "\(item.operationLabel) · \(item.stateLabel)")
-                    }.padding(18)
+                    }.tronSheetContentInsets()
                 }
             }
             .tronScrollEdgeChrome()

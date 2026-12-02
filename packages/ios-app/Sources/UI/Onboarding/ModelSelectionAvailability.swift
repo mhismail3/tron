@@ -25,7 +25,7 @@ struct ModelSelectionLockInfoLink: View {
         ) {
             ScrollView {
                 TronInfoCard(icon: "lock", text: reason, accent: .tronPrimary)
-                    .padding(18)
+                    .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
             .tronNavigationTitle("Configuration")

@@ -683,7 +683,7 @@ struct ComposerResourceDetailSheet: View {
                     summary
                     contentSection
                 }
-                .padding(18)
+                .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .defaultScrollAnchor(.top)

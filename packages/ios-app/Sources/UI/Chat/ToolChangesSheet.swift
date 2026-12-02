@@ -28,7 +28,7 @@ struct ToolChangesSheet: View {
                     }
                     ToolDiffView(lines: diff.lines, surfaceStyle: .scrollOptimized)
                 }
-                .padding(18)
+                .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .defaultScrollAnchor(.top, for: .initialOffset)

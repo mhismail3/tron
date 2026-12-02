@@ -785,14 +785,15 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const f = await fixture();
     await configure(f);
     let homeTurns = 0;
+    let workerAwaitingModel = false;
     const respond: FauxResponseFactory = (context, options) => {
-      if (isWorker(context)) return untilStopped("stopped")(context, options);
+      if (isWorker(context)) { workerAwaitingModel = true; return untilStopped("stopped")(context, options); }
       homeTurns++;
       return fauxAssistantMessage("Leaving it.");
     };
     f.faux.setResponses(Array.from({ length: 8 }, () => respond));
     const run = await start(f, "stalled", "Finite stalled work");
-    await waitFor(async () => (await settledTask(f, run.taskId)).lifecycle === "active", "worker running");
+    await waitFor(() => workerAwaitingModel, "worker waiting on its model, its brief written");
     const t0 = Date.now();
     await dispatcher(f).sweepStalls(t0);
     await dispatcher(f).sweepStalls(t0 + 9 * 60 * 1000);
