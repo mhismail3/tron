@@ -52,7 +52,6 @@ enum ChatMediaPolicy {
     static let maximumThumbnailPixelDimension = 192
     static let maximumFullPreviewPixelDimension = 4_096
     static let maximumDecodedFullPreviewBytes = 64 * 1_024 * 1_024
-    static let maximumEncodedBytes = 25 * 1_024 * 1_024
     static let maximumConcurrentPreparations = 1
     static let maximumThumbnailFlights = 32
     static let maximumRetainedInlineArtifacts = 8

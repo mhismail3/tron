@@ -57,6 +57,7 @@ final class ProfileGatewayFixture {
             "protocolVersion": .number(Double(TronGatewayProtocolContract.protocolVersion)), "minProtocolVersion": .number(Double(TronGatewayProtocolContract.minimumProtocolVersion)),
             "machineId": .string(profile.machineId), "machineName": .string(profile.label),
             "gatewayChannel": .string("stable"), "capabilities": .array(capabilities.map(JSONValue.string)),
+            "limits": try JSONValue.wire(#"{"maxUploadBytes":26214400,"automations":{"minimumIntervalSeconds":60,"minimumWorkspaceIntervalSeconds":86400,"maximumIntervalSeconds":31536000,"minimumDeadlineSeconds":300,"maximumDeadlineSeconds":86400,"defaultDeadlineSeconds":3600,"maximumPromptBytes":65536,"maximumNotificationBytes":512},"automationCatalog":{"maximumItems":1024,"maximumBytes":134217728,"maximumPageItems":100},"providerCatalog":{"maximumItems":1000,"maximumBytes":4194304,"maximumPageItems":1000},"modelCatalog":{"maximumItems":25000,"maximumBytes":16777216,"maximumPageItems":500},"recentModels":12}"#),
         ])
         await socket.enqueue(try JSONEncoder.gateway.encode(hello))
         try await model.connectHostedGateway(profile: profile, token: "fixture-token")

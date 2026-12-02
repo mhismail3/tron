@@ -56,7 +56,7 @@ the hosted test targets link.
   connection after the server has closed it, surfacing `networkConnectionLost`, so mutations
   never share the reusable read session. Blob reads and upload staging are
   paired-profile operations, so a same-profile reconnect does not disturb them. Response bodies are
-  bounded (64 KiB for API responses, 25 MiB for media).
+  bounded (64 KiB for API responses; media by the Gateway's advertised `limits.maxUploadBytes`).
 - **Pairing.** Only `tron://pair` invitations with host, port and an 8–32-character one-time code;
   missing values and duplicate keys fail closed. `GatewayPairer` alone owns `POST /v1/pair`
   (responses ≤ 64 KiB). The device token goes straight to Keychain; profiles persist non-secret

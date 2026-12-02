@@ -41,6 +41,10 @@ describe("gateway/protocol wire contract locks", () => {
     expect(accepted.frames[0]).toMatchObject(identity);
     expect(info.ok).toBe(true);
     expect(info.result).toMatchObject(identity);
+    expect(Protocol.decodeGatewayLimits((info.result as { limits: unknown }).limits)).toMatchObject({ maxUploadBytes: 1_048_576, recentModels: 12,
+      automations: { minimumWorkspaceIntervalSeconds: 86_400, maximumPromptBytes: 65_536, maximumNotificationBytes: 512 },
+      automationCatalog: { maximumItems: 1_024, maximumPageItems: 100 } });
+    expect((accepted.frames[0] as { limits?: unknown }).limits).toEqual((info.result as { limits: unknown }).limits);
 
   });
 

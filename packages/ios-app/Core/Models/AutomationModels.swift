@@ -344,9 +344,8 @@ package struct GatewayAutomationPage: Decodable, Sendable {
         catalogRevision = try values.decode(Int.self, forKey: .catalogRevision)
         items = try values.decode([GatewayAutomationSummary].self, forKey: .items)
         nextCursor = try values.decodeIfPresent(String.self, forKey: .nextCursor)
-        guard catalogRevision >= 0, items.count <= AutomationAdmissionPolicy.maximumPageCount,
+        guard catalogRevision >= 0,
               Set(items.map(\.id)).count == items.count,
-              items.allSatisfy(AutomationAdmissionPolicy.admits),
               nextCursor.map({ !$0.isEmpty && $0.utf8.count <= 64 }) ?? true else {
             throw DecodingError.dataCorruptedError(forKey: .items, in: values, debugDescription: "Automation page is invalid")
         }
@@ -410,19 +409,16 @@ package struct GatewayAutomationDeleteResponse: Codable, Hashable, Sendable {
 
 package enum AutomationAdmissionPolicy {
     package static let capability = "automations.v2"
-    static let minimumNewSessionIntervalSeconds = 86_400
-    static let maximumPageCount = 100
-    package static let maximumRetainedCount = 1_024
     package static let maximumAggregateBytes = 2 * 1_048_576
 
-    package static func admits(_ summary: GatewayAutomationSummary) -> Bool {
+    package static func admits(_ summary: GatewayAutomationSummary, _ limits: GatewayAutomationLimits) -> Bool {
         opaqueID(summary.id)
             && summary.revision >= 1 && summary.stateRevision >= 1
             && bounded(summary.name, maximum: 256)
             && AutomationActionKind(rawValue: summary.actionKind) != nil
             && admits(summary.target)
             && admitsActionTarget(actionKind: summary.typedActionKind, target: summary.target)
-            && admits(summary.trigger)
+            && admits(summary.trigger, limits)
             && summary.consecutiveFailureCount >= 0
             && (summary.blockedReason.map({ bounded($0, maximum: 256) }) ?? true)
             && GatewayTimestamp.parse(summary.createdAt) != nil
@@ -432,7 +428,7 @@ package enum AutomationAdmissionPolicy {
             && (summary.lastRun.map(admits) ?? true)
     }
 
-    package static func admits(_ trigger: GatewayAutomationTrigger) -> Bool {
+    package static func admits(_ trigger: GatewayAutomationTrigger, _ limits: GatewayAutomationLimits) -> Bool {
         switch trigger.kind {
         case "once":
             return trigger.at.flatMap(GatewayTimestamp.parse) != nil
@@ -440,7 +436,7 @@ package enum AutomationAdmissionPolicy {
                 && trigger.timezone == nil && trigger.localTime == nil && trigger.weekdays == nil
         case "interval":
             return trigger.at == nil
-                && trigger.everySeconds.map { (60...31_536_000).contains($0) } == true
+                && trigger.everySeconds.map { (limits.minimumIntervalSeconds...limits.maximumIntervalSeconds).contains($0) } == true
                 && trigger.anchorAt.flatMap(GatewayTimestamp.parse) != nil
                 && trigger.timezone == nil && trigger.localTime == nil && trigger.weekdays == nil
         case "calendar":
@@ -481,13 +477,13 @@ package enum AutomationAdmissionPolicy {
         return actionKind == .sessionPrompt || (!target.isWorkspace && !target.isHome)
     }
 
-    package static func admits(_ action: GatewayAutomationAction) -> Bool {
+    package static func admits(_ action: GatewayAutomationAction, _ limits: GatewayAutomationLimits) -> Bool {
         switch action.typedKind {
         case .sessionPrompt:
             guard let text = action.text,
                   action.message == nil,
                   !text.isEmpty,
-                  text.utf8.count <= 65_536,
+                  text.utf8.count <= limits.maximumPromptBytes,
                   !text.unicodeScalars.contains(where: { $0.value == 0 }) else { return false }
             if let invocation = action.resourceInvocation {
                 guard invocation.source != .extension,
@@ -500,7 +496,7 @@ package enum AutomationAdmissionPolicy {
                   action.resourceInvocation == nil,
                   let message = action.message,
                   !message.isEmpty,
-                  message.utf8.count <= 512,
+                  message.utf8.count <= limits.maximumNotificationBytes,
                   !message.unicodeScalars.contains(where: { $0.value == 0 }) else { return false }
             return true
         case nil:
@@ -524,14 +520,14 @@ package enum AutomationAdmissionPolicy {
         }
     }
 
-    package static func admits(_ run: GatewayAutomationRun) -> Bool {
+    package static func admits(_ run: GatewayAutomationRun, _ limits: GatewayAutomationLimits) -> Bool {
         opaqueID(run.runId)
             && opaqueID(run.occurrenceId)
             && run.automationRevision >= 1
             && GatewayTimestamp.parse(run.scheduledFor) != nil
             && GatewayTimestamp.parse(run.createdAt) != nil
-            && admits(run.triggerSnapshot)
-            && admits(run.actionSnapshot)
+            && admits(run.triggerSnapshot, limits)
+            && admits(run.actionSnapshot, limits)
             && admitsActionTarget(actionKind: run.actionSnapshot.typedKind, target: run.targetSnapshot)
             && run.preAdmissionAttemptCount >= 0
             && admits(run.targetSnapshot)
@@ -555,7 +551,7 @@ package enum AutomationAdmissionPolicy {
             }) ?? true)
     }
 
-    package static func admits(_ record: GatewayAutomationRecord) -> Bool {
+    package static func admits(_ record: GatewayAutomationRecord, _ limits: GatewayAutomationLimits) -> Bool {
         record.schemaVersion == 2
             && opaqueID(record.id)
             && record.revision >= 1 && record.stateRevision >= 1
@@ -564,12 +560,12 @@ package enum AutomationAdmissionPolicy {
             && admits(record.provenance)
             && admits(record.target)
             && admitsActionTarget(actionKind: record.action.typedKind, target: record.target)
-            && admits(record.trigger)
-            && (record.target.isWorkspace ? admitsNewSessionInterval(record.trigger) : true)
+            && admits(record.trigger, limits)
+            && (record.target.isWorkspace ? admitsNewSessionInterval(record.trigger, limits) : true)
             && ["latest", "skip"].contains(record.misfirePolicy)
             && ["skip", "queueLatest"].contains(record.overlapPolicy)
-            && (300...86_400).contains(record.executionDeadlineSeconds)
-            && admits(record.action)
+            && (limits.minimumDeadlineSeconds...limits.maximumDeadlineSeconds).contains(record.executionDeadlineSeconds)
+            && admits(record.action, limits)
             && GatewayTimestamp.parse(record.createdAt) != nil
             && GatewayTimestamp.parse(record.updatedAt) != nil
             && (record.nextOccurrenceAt.map({ GatewayTimestamp.parse($0) != nil }) ?? true)
@@ -602,8 +598,8 @@ package enum AutomationAdmissionPolicy {
             && !value.unicodeScalars.contains(where: { $0.value == 0 || CharacterSet.controlCharacters.contains($0) })
     }
 
-    package static func admitsNewSessionInterval(_ trigger: GatewayAutomationTrigger) -> Bool {
-        trigger.kind != "interval" || (trigger.everySeconds ?? 0) >= minimumNewSessionIntervalSeconds
+    package static func admitsNewSessionInterval(_ trigger: GatewayAutomationTrigger, _ limits: GatewayAutomationLimits) -> Bool {
+        trigger.kind != "interval" || (trigger.everySeconds ?? 0) >= limits.minimumWorkspaceIntervalSeconds
     }
 
     private static func bounded(_ value: String, maximum: Int) -> Bool {
@@ -623,19 +619,23 @@ package struct AutomationDashboardProfile: Identifiable, Hashable, Sendable {
     package let state: DashboardServerConnectionState
     package let capabilities: Set<String>
     package let connectionID: Int?
+    package let limits: GatewayLimits?
 
-    package init(id: String, label: String, state: DashboardServerConnectionState, capabilities: Set<String>, connectionID: Int? = nil) {
+    package init(id: String, label: String, state: DashboardServerConnectionState, capabilities: Set<String>, connectionID: Int? = nil,
+                 limits: GatewayLimits? = nil) {
         self.id = id
         self.label = label
         self.state = state
         self.capabilities = capabilities
         self.connectionID = connectionID
+        self.limits = limits
     }
 }
 
 package enum AutomationEndpointAdmissionPolicy {
     package static func admits(_ profile: AutomationDashboardProfile) -> Bool {
         profile.state == .connected
+            && profile.limits != nil
             && profile.capabilities.contains(AutomationAdmissionPolicy.capability)
     }
 }
