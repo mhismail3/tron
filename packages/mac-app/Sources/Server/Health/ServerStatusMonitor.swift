@@ -120,12 +120,13 @@ struct ServerStatusMonitor: Sendable {
                 if ended != .reconcile { continuation.yield(.draining(false)) }
                 nextLaunchdProbe = ContinuousClock.now.advanced(by: .seconds(ended == .stopping ? restartGrace : 0))
             case .closed(let result):
+                continuation.yield(.draining(false))
                 let now = ContinuousClock.now
                 if result == .unauthorized || now >= nextLaunchdProbe {
                     if result != .unauthorized { nextLaunchdProbe = now.advanced(by: .seconds(Int64(reconcileInterval))) }
-                    let snapshot = await snapshot(for: result, setup: setup, probeCache: probeCache, probeMode: .reusable)
+                    let observed = await snapshot(for: result, setup: setup, probeCache: probeCache, probeMode: .reusable)
                     guard !Task.isCancelled else { return }
-                    continuation.yield(.snapshot(snapshot))
+                    continuation.yield(.snapshot(observed))
                 }
             }
             guard await pause(reconnectInterval) else { return }
