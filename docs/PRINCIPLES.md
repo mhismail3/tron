@@ -7,6 +7,7 @@ what enforces it; a rule with no enforcement is cut. Safety boundaries live in
 ## North star
 
 Every decision is judged against these four (Mohsin, 2026-11-08); how to get there is Home's call.
+Every verdict means something, and every change is small, proven and reversible.
 
 1. **Server:** Tron runs with maximum stability and robustness on the server Mac.
 2. **Devices:** an iPhone, iPad or any device pairs robustly and is a thin, fault-tolerant client
