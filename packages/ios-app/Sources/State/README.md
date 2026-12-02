@@ -45,7 +45,9 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   sends `device.manifest` when a connection reaches `connected`, runs `shortcut.run` and
   `shortcut.list` (the user's `Tron · List Shortcuts`) through the Shortcuts x-callback URL
   (Shortcuts comes to the front; the result returns through `tron://device-result`), runs one
-  invocation at a time, never runs or answers after its deadline or twice, and holds an
+  shortcut at a time, answers `screen.capture` with a JPEG of its own key window (`TronScreenCapture`,
+  ≤ 600 KiB) only while "Let Tron see this screen" is on (listed in the manifest only then, refused
+  on the device otherwise), never runs or answers after its deadline or twice, and holds an
   undelivered result only until its deadline. `TellTronIntent` (Sources/App) opens its own
   short connection, sends `device.event` and fails visibly within 25 s; it never queues.
 - **Scene admission.** The launch phase seeds both catalog-read and push-navigation admission

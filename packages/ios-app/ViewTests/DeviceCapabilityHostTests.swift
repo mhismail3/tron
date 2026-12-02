@@ -148,7 +148,7 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertNil(results(phone).last?["image"])
 
         host.screenCaptureAllowed = true
-        XCTAssertTrue(DeviceCapabilityHost(send: { _, _ in }, open: { _ in false }, defaults: phone.defaults).screenCaptureAllowed,
+        XCTAssertTrue(DeviceCapabilityHost(send: { _, _ in }, open: { _ in false }, capture: { nil }, defaults: phone.defaults).screenCaptureAllowed,
                       "the toggle is stored on the device")
         await host.connected(appBuild: "8")
         XCTAssertEqual(phone.sent.last { $0.0 == "device.manifest" }?.1["capabilities"],

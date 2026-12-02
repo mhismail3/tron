@@ -10,7 +10,7 @@ final class DeviceCapabilityHost {
     typealias Capture = @MainActor () async -> (mimeType: String, data: Data)?
 
     static let shortcutCapabilities = ["shortcut.list", "shortcut.run"]
-    static let screenCapture = "screen.capture"
+    private static let screenCapture = "screen.capture"
     static let listShortcutName = "Tron · List Shortcuts"
     private static let callbackHost = "device-result"
     private static let seenLimit = 64
@@ -32,13 +32,13 @@ final class DeviceCapabilityHost {
     @ObservationIgnored private var seen: [String] = []
     @ObservationIgnored private var held: [Held] = []
 
-    static let screenCaptureAllowedKey = "screenCaptureAllowed.v1"
+    private static let screenCaptureAllowedKey = "screenCaptureAllowed.v1"
 
     var screenCaptureAllowed: Bool {
         didSet { defaults.set(screenCaptureAllowed, forKey: Self.screenCaptureAllowedKey) }
     }
 
-    init(send: @escaping Send, open: @escaping Open, capture: @escaping Capture = { nil }, defaults: UserDefaults = .standard,
+    init(send: @escaping Send, open: @escaping Open, capture: @escaping Capture, defaults: UserDefaults = .standard,
          now: @escaping @MainActor () -> Date = Date.init) {
         self.send = send
         self.open = open
