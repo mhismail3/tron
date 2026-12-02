@@ -80,6 +80,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
     tronHome: options.tronHome, agentDir: options.agentDir, trust: options.trust, notifications, machineId: options.machineId,
     ...(triggerSources ? { triggerSources } : {}),
     homeTaskDiagnostic: options.homeTaskDiagnostic, homeDiagnostic, homeMemoryDiagnostic, homeRequestDiagnostic, homeMemorySummarizer, homeWebTransport,
+    hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" }),
   };
   const { modules, home: owner, projects: projectOwner, recentModels } = await startGatewayModules({ tronHome: options.tronHome, log: { log: () => {} } },
     () => ({ registry, home, display, openAIModelEligibility, connections, scheduleToolOperations, recentModelsChanged, persistenceDiagnostic: options.persistenceDiagnostic, sessionSearch: sessionSearch?.(), maxUploadBytes }), projectOptions);

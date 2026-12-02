@@ -2,13 +2,15 @@
 
 Home owns how heavy work is spread across this Mac and the Mac mini: what runs, when, where and in what
 shape. Heavy work is a simulator test run, a large build, a full test suite or a load test. The Gateway
-itself starts every authorized task without a cap or queue. Home plans each task's heavy phases in its
-brief and adjusts by steer, using the `resource-stewardship` skill. Host pressure is one of its inputs.
+itself enforces one host-admission rule, `hostAdmission()` in `src/foundation/host-memory.ts`: a new
+task starts only while kernel memory pressure (`kern.memorystatus_vm_pressure_level`) is normal, and a
+heavy phase starts only while no other task holds the host's one heavy job. An unreadable level (another
+OS, a failed `sysctl`) admits. There is no worker or automation count. Home plans each task's heavy phases in its brief and adjusts by steer, using
+the `resource-stewardship` skill. Host pressure is one of its inputs.
 
-There is no shared CPU, memory or load-average admission, no gate, no merge lock and no load guard. Do
-not add one. Earlier ones were removed for cause (#1253), and worker-written load guards interrupted
-passing runs (the 2026-11-13 resource audit). Decisions belong to Home. Code keeps only exclusion and
-cleanup:
+There is no CPU or load-average admission, no merge lock and no load guard. Do not add one. Earlier ones
+were removed for cause (#1253), and worker-written load guards interrupted passing runs (the 2026-11-13
+resource audit). Decisions belong to Home. Code keeps only that rule, exclusion and cleanup:
 
 - Each simulator lane and physical device has an exclusive lease.
 - Host slots (`scripts/ios-test-lock.py --host-slot`) are a ceiling of three simulator jobs on this Mac.

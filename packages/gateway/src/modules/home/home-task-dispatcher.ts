@@ -31,6 +31,7 @@ import type { HomeTaskCheckin, HomeTaskCounts, HomeTaskDisplay, HomeTaskPage, Ho
 import { basename } from "node:path";
 import { TRON_ASK_USER_INTERRUPTED } from "../../extensions/tron-ask-user-contract.js";
 import { abortableRead } from "../../util/abortable-read.js";
+import { hostAdmission } from "../../foundation/host-memory.js";
 import { HostPressure, type HostPressureDiagnostic } from "./host-pressure.js";
 import { TaskCommandSweep, type HeavyProcessKind, type TaskCommandDiagnostic } from "./task-command-sweep.js";
 import { homeTaskNeedsAttention } from "./home-task-lineage.js";
@@ -506,8 +507,8 @@ export class HomeTaskDispatcher {
   private async admit(launch: HomeTaskLaunch, work: GatewayWorkHandle, signal: AbortSignal | undefined): Promise<HomeTaskHandle> {
     try {
       await this.stage("budget", launch.task.taskId, signal, () => this.setup.run(async () => {
-        const limit = await this.policy.workerLimit();
-        if (this.running.size >= limit) throw new GatewayError("conflict", `Home worker limit ${limit} reached; wait for a running task to settle`);
+        const memory = await this.policy.hostMemory();
+        if (hostAdmission(memory) !== "admit") throw new GatewayError("conflict", `Host memory pressure is ${memory.pressure}; start the task once it returns to normal`);
         this.running.add(launch.task.taskId);
       }), () => { this.releaseSlot(launch.task.taskId); });
     } catch (error) { await this.admissionFailed(launch.task, error); throw error; }
@@ -738,7 +739,7 @@ export class HomeTaskDispatcher {
   }
 
   private heavyFree(taskId: string): boolean {
-    return [...this.live.values()].every(op => op.taskId === taskId || (!op.heavy && !op.heavyClaim));
+    return hostAdmission({ heavyHeld: [...this.live.values()].some(op => op.taskId !== taskId && (op.heavy || op.heavyClaim)) }) === "admit";
   }
 
   private checkinAccepted(taskId: string, reports: HomeTaskReportOwner, checkin: HomeTaskCheckin, targetSettled: boolean): string {
