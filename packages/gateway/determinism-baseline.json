@@ -190,10 +190,6 @@
     "src/episodic/episodic-memory.e2e.test.ts": {
       "timeout-literal": 9
     },
-    "src/episodic/home-source.e2e.test.ts": {
-      "sleep": 1,
-      "timeout-literal": 1
-    },
     "src/kernel/delegation/managed-subagents.install.integration.test.ts": {
       "timeout-literal": 1
     },
@@ -229,7 +225,7 @@
     },
     "src/security/mac-terminal-service.e2e.test.ts": {
       "sleep": 1,
-      "timeout-literal": 2
+      "timeout-literal": 1
     },
     "src/sessions/extension-artifact-discovery.integration.test.ts": {
       "sleep": 3,

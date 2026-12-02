@@ -45,8 +45,8 @@ async function newRoot(): Promise<string> {
   return root;
 }
 
-async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: "gateway.restart" | "gateway.stop" | "SIGTERM"; legacyHome?: boolean; root?: string; wedgedSession?: boolean }) {
-  const root = options.root ?? await newRoot();
+async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: "gateway.restart" | "gateway.stop" | "SIGTERM"; wedgedSession?: boolean }) {
+  const root = await newRoot();
   const tronHome = join(root, "tron");
   const payloadRoot = join(root, "payload");
   for (const directory of ["home", "tmp", "agent", join("payload", "app", "dist")]) {
@@ -56,10 +56,6 @@ async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: 
   if (options.wedgedSession) {
     await mkdir(join(root, "agent", "extensions"), { recursive: true });
     await writeFile(join(root, "agent", "extensions", "wedged-shutdown.ts"), "export default function (pi) { pi.on(\"session_shutdown\", () => new Promise(() => {})); }\n");
-  }
-  if (options.legacyHome) {
-    await mkdir(join(tronHome, "gateway"), { recursive: true });
-    await writeFile(join(tronHome, "gateway", "only-copy"), "legacy state");
   }
   const preloads = ["--import", pathToFileURL(resolverPreload).href];
   if (options.hangExit === "exit-listener") {
@@ -103,7 +99,6 @@ async function restartSupervisedGateway(options: { hangExit: ExitHang; method?: 
     return (await readLog(tronHome)).some((record) => record.event === "gateway.startup-budget") || undefined;
   }, "the source Gateway is serving");
 
-  if (options.legacyHome) throw new Error("The legacy layout started instead of refusing");
   const { authenticatedRequest, readLocalCredential } = await import(deployModule) as {
     authenticatedRequest: (options: Record<string, unknown>) => Promise<unknown>;
     readLocalCredential: (path: string) => Promise<string>;
@@ -152,15 +147,6 @@ afterAll(async () => {
 });
 
 describe.concurrent("Gateway exit after a supervised restart", () => {
-  it("refuses a legacy home before creating new canonical state", async () => {
-    const root = await newRoot();
-    await expect(restartSupervisedGateway({ hangExit: false, legacyHome: true, root })).rejects.toThrow(/home-layout migrate/);
-    const tronHome = join(root, "tron");
-    expect(await readFile(join(tronHome, "gateway", "only-copy"), "utf8")).toBe("legacy state");
-    await expect(readFile(join(tronHome, "state", "gateway.json"))).rejects.toMatchObject({ code: "ENOENT" });
-    await expect(readFile(join(tronHome, "state", "layout.json"))).rejects.toMatchObject({ code: "ENOENT" });
-  });
-
   it("exits with the relaunch code and is never killed when exit completes", async () => {
     const result = await restartSupervisedGateway({ hangExit: false });
     report.push({ case: "exit completes", code: result.code, signal: result.signal, exitMs: result.exitMs });

@@ -23,7 +23,7 @@ function unchanged(info: Stats, cursor: EpisodicChapterSourceCursor): boolean {
 }
 function fail(message: string): never { throw new EpisodicMemoryError("source", message); }
 
-export async function* homeSourceLines(handle: Awaited<ReturnType<typeof open>>, start: number, end: number, maxLineBytes: number) {
+async function* homeSourceLines(handle: Awaited<ReturnType<typeof open>>, start: number, end: number, maxLineBytes: number) {
   const buffer = Buffer.alloc(64 * 1024);
   let pieces: Buffer[] = [];
   let pendingBytes = 0;

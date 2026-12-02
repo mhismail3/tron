@@ -89,14 +89,13 @@ import { admitSearchEmbeddingHelper, NaturalLanguageEmbeddingClient } from "./se
 import { ConnectionOwner } from "./integrations/connection-owner.js";
 import { delegatedArtifactRoot, delegatedProviderEnvironment, ensureDelegatedArtifactRoot } from "./kernel/delegation/delegated-provider.js";
 import { runtimeIdentity } from "./transport/runtime-identity.js";
-import { assertHomeLayout, tronHomePath } from "./foundation/tron-home-layout.js";
+import { tronHomePath } from "./foundation/tron-home-layout.js";
 import { sampleHostMemory } from "./foundation/host-memory.js";
 
 const moduleGraphLoadedAt = performance.now();
 process.env.PI_TELEMETRY = "0";
 const tronHome = resolveTronHome();
 const agentDir = resolveAgentDir(tronHome);
-await assertHomeLayout(tronHome);
 const releaseRuntimeLock = await acquireAgentRuntimeLock(agentDir);
 try {
 const config = await loadConfig();
