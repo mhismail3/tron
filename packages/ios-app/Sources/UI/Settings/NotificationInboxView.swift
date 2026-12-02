@@ -63,9 +63,7 @@ struct NotificationInboxView: View {
                         viewMoreRow
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 40)
+                .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
             .navigationTitle("")
@@ -297,9 +295,7 @@ private struct NotificationInboxHistoryView: View {
                         onSelect: select
                     )
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 40)
+                .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
             .navigationTitle("")
@@ -444,9 +440,7 @@ private struct NotificationInboxDetailView: View {
                         accent: .tronPrimary
                     )
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 20)
+                .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
             .navigationTitle("")

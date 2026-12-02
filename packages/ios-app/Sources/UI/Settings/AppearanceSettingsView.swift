@@ -284,7 +284,7 @@ struct FontFamilySelectionView: View {
                     }
                 }
             }
-            .padding(20)
+            .tronSheetContentInsets()
         }
         .tronScrollEdgeChrome()
         .tronNavigationTitle(title, accent: .tronPurple)

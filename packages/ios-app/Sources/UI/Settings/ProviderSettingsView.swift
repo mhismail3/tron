@@ -63,8 +63,7 @@ struct ProvidersSettingsView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .tronSheetContentInsets(top: 12)
         }
         .tronScrollEdgeChrome()
         .tronNavigationTitle("Providers")

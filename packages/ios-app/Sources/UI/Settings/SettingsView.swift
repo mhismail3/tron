@@ -32,9 +32,7 @@ struct SettingsView: View {
                     }
                 }
                 .tronSettingsVisualTheme(accent: .tronPrimary)
-                .padding(.horizontal, 20)
-                .padding(.top, 18)
-                .padding(.bottom, 40)
+                .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
             .navigationTitle("")

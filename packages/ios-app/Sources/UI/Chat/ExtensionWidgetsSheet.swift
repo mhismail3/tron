@@ -55,7 +55,7 @@ struct SessionActivitySheet: View {
                             }
                         }
                     }
-                    .padding(18)
+                    .tronSheetContentInsets()
                 }
                 .tronScrollEdgeChrome()
             }
