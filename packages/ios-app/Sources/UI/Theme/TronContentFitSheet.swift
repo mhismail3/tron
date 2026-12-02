@@ -241,11 +241,11 @@ struct TronSheetFitScrollModifier: ViewModifier {
                 .contentMargins(.bottom, fits ? 0 : TronSheetWindowMetrics.current.bottomInset)
                 .scrollBounceBehavior(.basedOnSize, axes: .vertical)
                 .scrollClipDisabled(fits)
-                .onScrollGeometryChange(for: CGFloat?.self) { geometry in
+                .onScrollGeometryChange(for: [CGFloat]?.self) { geometry in
                     let insets = geometry.contentInsets
-                    return insets.top > 0 || insets.bottom > 0 ? insets.top + geometry.contentSize.height : nil
+                    return insets.top > 0 || insets.bottom > 0 ? [insets.top + geometry.contentSize.height, geometry.bounds.height] : nil
                 } action: { _, next in
-                    if let next { needed = next }
+                    if let next { needed = next[0] }
                 }
                 .preference(key: TronSheetFitKey.self, value: needed)
         } else {
