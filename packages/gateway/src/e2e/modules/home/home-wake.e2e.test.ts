@@ -603,7 +603,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
   const isWorker = (context: Parameters<FauxResponseFactory>[0]) => context.messages.some(message => message.role === "system" && JSON.stringify(message).includes("This is a finite Home task."));
   const briefed = (context: Parameters<FauxResponseFactory>[0], marker: string) => JSON.stringify(context.messages).includes(marker);
   const start = (f: Fixture, taskId: string, intent: string) => homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId, intent, target: f.cwd });
-  const dispatcher = (f: Fixture) => (homeOwnerOf(f.registry) as unknown as { tasks: { sweepStalls(now: number): Promise<void> } }).tasks;
+  const dispatcher = (f: Fixture) => (homeOwnerOf(f.registry) as unknown as { tasks: { sweepStalls(now: number): Promise<void>; commands: { sweep(): Promise<void>; reading(): { cpuSeconds: ReadonlyMap<string, number> } | undefined } } }).tasks;
   const parked = async (f: Fixture, sessionId: string) => {
     const waiting = (await f.registry.acquire(sessionId)).ownedTurns.waitingTask;
     return waiting !== undefined && waiting.wakeOperationId === undefined;
@@ -751,7 +751,37 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     checkinEvidence.push({ case: "wait-stop-drain" });
   });
 
-  it("wakes Home once per idle span for a running worker that writes nothing for 45 minutes", async () => {
+  it("does not wake Home for a running command that streams output or burns CPU past the silence window (#2748)", async () => {
+    const f = await fixture();
+    await configure(f);
+    const command = (context: Parameters<FauxResponseFactory>[0]) => briefed(context, "Streaming build") ? "while :; do echo building; sleep 0.2; done" : "while :; do :; done";
+    let homeTurns = 0;
+    const respond: FauxResponseFactory = context => {
+      if (!isWorker(context)) { homeTurns++; return fauxAssistantMessage("Noted."); }
+      return fauxAssistantMessage([fauxToolCall("bash", { command: command(context) })], { stopReason: "toolUse" });
+    };
+    f.faux.setResponses(Array.from({ length: 8 }, () => respond));
+    const runs = [await start(f, "streaming", "Streaming build"), await start(f, "busy", "Busy build")];
+    for (const run of runs) await waitFor(async () => [...(await f.registry.acquire(run.sessionId)).toolExecutions.values()].some(call => call.status === "running"), `${run.taskId} command running`);
+    const t0 = Date.now();
+    await dispatcher(f).commands.sweep();
+    await dispatcher(f).sweepStalls(t0);
+    const first = new Map(dispatcher(f).commands.reading()!.cpuSeconds);
+    await waitFor(async () => {
+      await dispatcher(f).commands.sweep();
+      const cpu = dispatcher(f).commands.reading()!.cpuSeconds;
+      return runs.every(run => (cpu.get(run.taskId) ?? 0) !== (first.get(run.taskId) ?? 0));
+    }, "task command CPU time moves");
+    await dispatcher(f).sweepStalls(t0 + 46 * 60 * 1000);
+    for (const run of runs) expect((await settledTask(f, run.taskId)).stall).toBeUndefined();
+    expect(homeTurns).toBe(0);
+    for (const run of runs) {
+      await homeOwnerOf(f.registry).stopTask({ taskId: run.taskId, operationId: run.operationId });
+      await run.completion;
+    }
+  });
+
+  it("wakes Home once per silent span for a running worker with no progress for 10 minutes", async () => {
     const f = await fixture();
     await configure(f);
     let homeTurns = 0;
@@ -763,11 +793,13 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     f.faux.setResponses(Array.from({ length: 8 }, () => respond));
     const run = await start(f, "stalled", "Finite stalled work");
     await waitFor(async () => (await settledTask(f, run.taskId)).lifecycle === "active", "worker running");
-    await dispatcher(f).sweepStalls(Date.now() + 10 * 60 * 1000);
+    const t0 = Date.now();
+    await dispatcher(f).sweepStalls(t0);
+    await dispatcher(f).sweepStalls(t0 + 9 * 60 * 1000);
     expect((await settledTask(f, run.taskId)).stall).toBeUndefined();
-    await dispatcher(f).sweepStalls(Date.now() + 46 * 60 * 1000);
+    await dispatcher(f).sweepStalls(t0 + 11 * 60 * 1000);
     await waitFor(async () => (await settledTask(f, run.taskId)).stall?.wake.state === "acknowledged", "stall wake delivered");
-    await dispatcher(f).sweepStalls(Date.now() + 90 * 60 * 1000);
+    await dispatcher(f).sweepStalls(t0 + 90 * 60 * 1000);
     const home = await f.registry.acquire(f.home.sessionId);
     const delivered = results(home.canonicalSessionEntries() as Entry[]) as Array<Entry & { content: string }>;
     expect(delivered).toHaveLength(1);

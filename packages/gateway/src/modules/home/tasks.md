@@ -109,9 +109,11 @@ task ID, operation and worker slot.
 
 ### Stall wake
 
-Every 60 s the dispatcher checks each running operation. One with no canonical entry for
-45 minutes that is not parked stores a `stall` outbox (`task-stall-<digest>`: operation, idle
-since, running tool) beside `attention` and wakes Home once per idle span (`home.task.stall`).
+Every 60 s the dispatcher asks `kernel/delegation/progress-liveness.ts`, the one stall owner,
+whether each running, unparked operation made progress: a canonical entry, running-tool output, a
+check-in or CPU time of the task's commands (summed from the command sweep's `ps time=` sample).
+One silent on all four for 10 minutes stores a `stall` outbox (`task-stall-<digest>`: operation,
+silent since, running tool) beside `attention` and wakes Home once per silent span (`home.task.stall`).
 It is not counted against the needsAttention limit; a new entry re-arms it.
 
 ## Dispatch and workers

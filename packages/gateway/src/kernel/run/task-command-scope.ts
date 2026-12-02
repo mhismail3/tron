@@ -68,7 +68,7 @@ export function recordTaskCommandGroup(scope: TaskCommandScope, pgid: number, re
   appendFileSync(scope.groups, `${pgid} ${recordedAtMs}\n`, { mode: 0o600 });
 }
 
-export interface ProcessRow { pid: number; ppid: number; pgid: number; startedAtMs: number; cpu: number; command: string }
+export interface ProcessRow { pid: number; ppid: number; pgid: number; startedAtMs: number; cpu: number; cpuSeconds: number; command: string }
 export type ProcessTable = Map<number, ProcessRow> & { readAtMs: number };
 
 function run(command: string, args: string[]): Promise<{ code: number; stdout: string }> {
@@ -82,16 +82,17 @@ function run(command: string, args: string[]): Promise<{ code: number; stdout: s
 
 export async function readProcessTable(): Promise<ProcessTable | undefined> {
   const readAtMs = Date.now();
-  const result = await run("ps", ["-axo", "pid=,ppid=,pgid=,stat=,lstart=,pcpu=,comm="]);
+  const result = await run("ps", ["-axo", "pid=,ppid=,pgid=,stat=,lstart=,pcpu=,time=,comm="]);
   if (result.code !== 0) return undefined;
   const rows: ProcessTable = Object.assign(new Map<number, ProcessRow>(), { readAtMs });
   for (const line of result.stdout.split("\n")) {
-    const match = line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+([\d.]+)\s+(.*)$/u);
+    const match = line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+([\d.]+)\s+(?:(\d+)-)?([\d:.]+)\s+(.*)$/u);
     if (!match || match[4]!.startsWith("Z")) continue;
     const startedAtMs = Date.parse(match[5]!);
     if (!Number.isFinite(startedAtMs)) continue;
     rows.set(Number(match[1]), { pid: Number(match[1]), ppid: Number(match[2]), pgid: Number(match[3]),
-      startedAtMs, cpu: Number(match[6]), command: match[7]!.split("/").pop() ?? "" });
+      startedAtMs, cpu: Number(match[6]), cpuSeconds: Number(match[7] ?? 0) * 86_400 + match[8]!.split(":").reduce((total, part) => total * 60 + Number(part), 0),
+      command: match[9]!.split("/").pop() ?? "" });
   }
   return rows.has(process.pid) ? rows : undefined;
 }

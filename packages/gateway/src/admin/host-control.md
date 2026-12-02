@@ -131,7 +131,7 @@ not the worker session being resumed.
   never IDs, prompts or paths). `gateway.restart` accepts `restartNow: true` to
   escalate; `gateway.stop` uses the same drain, exits only after a zero-blocker proof
   and records `failed` otherwise. The restart drain stalls after the oldest blocker makes
-  no progress for 180 s, counting progress by any blocker on its session (a Home task held
+  no progress for the shared 10 min silence window (`PROGRESS_SILENCE_MS`, `kernel/delegation/progress-liveness.ts`), counting progress by any blocker on its session (a Home task held
   between turns progresses through its live async runs; the timer never moves back when that run settles),
   then exact cancellation and grace; only-suspect
   `terminal-receipt-persistence` blockers proceed at once. The proven block `sessions/restart-drain`

@@ -25,7 +25,8 @@
     "owned-turn-runtime.ts",
     "subagent-activity.ts",
     "subagent-artifact-reconcile.ts",
-    "subagent-artifact-status.ts"
+    "subagent-artifact-status.ts",
+    "progress-liveness.ts"
   ],
   "dependsOn": [
     "gateway/extension-activity",

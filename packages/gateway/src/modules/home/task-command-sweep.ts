@@ -39,6 +39,7 @@ export interface HostReading {
   memoryFreePercent: number | undefined;
   simulatorsBooted: number | undefined;
   heavy: ReadonlyMap<string, readonly HeavyProcessKind[] | undefined>;
+  cpuSeconds: ReadonlyMap<string, number>;
 }
 
 export type TaskCommandDiagnostic =
@@ -108,7 +109,9 @@ export class TaskCommandSweep {
     const running = table ? await this.walk(table, cpuBusy) : new Map<string, Set<number> | undefined>();
     this.last = { sampledAt, cpuBusy, memoryFreePercent: memory?.memoryAvailablePercent,
       simulatorsBooted: table ? [...table.values()].filter(row => row.command === "launchd_sim").length : undefined,
-      heavy: await this.heavyKinds(running) };
+      heavy: await this.heavyKinds(running),
+      cpuSeconds: new Map([...running].flatMap(([taskId, pids]) => pids && table
+        ? [[taskId, [...pids].reduce((total, pid) => total + (table.get(pid)?.cpuSeconds ?? 0), 0)] as const] : [])) };
   }
 
   private async walk(table: ProcessTable, cpuBusy: number | undefined): Promise<Map<string, Set<number> | undefined>> {
