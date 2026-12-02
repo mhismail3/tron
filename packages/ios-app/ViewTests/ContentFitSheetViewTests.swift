@@ -79,7 +79,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.activate("home-memory-row-39")
             try await app.activate("home-memory-info")
             try await app.until("the technical details") { app.element("home-memory-technical-details") != nil }
-            try await assertBottomInset(app, "memory-technical-details")
+            try await assertBottomInset(app, "memory-technical-details", surface: "home-memory-technical-details")
         }
         try await mounted(["-tron-session-configuration-fixture", "-manage-session-review"]) { app in
             try await app.activate("Manage running session")
@@ -1324,13 +1324,14 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             "\(name): a fitted sheet must not scroll (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), bounds \(scroll.bounds.height))")
     }
 
-    private func assertBottomInset(_ app: MountedFixture, _ name: String, ready: String = "Done") async throws {
+    private func assertBottomInset(_ app: MountedFixture, _ name: String, ready: String = "Done",
+                                   surface: String = "tron-sheet-surface") async throws {
         try await app.until("\(name) presents") { app.button(ready) != nil || app.element("home-sheet-done-manage") != nil }
         try await settle(app, name)
         capture(app, "\(name)-bottom")
         let surfaces = MountedFixture.elements(in: app.top).filter {
             let id = MountedFixture.identifier($0) ?? ""
-            return id == "tron-sheet-surface" || id.hasPrefix("tool-run-summary-")
+            return id == surface || id.hasPrefix("tool-run-summary-")
         }
             .map(\.accessibilityFrame)
         let card = try XCTUnwrap(surfaces.max { $0.maxY < $1.maxY }, "\(name) has a card")
