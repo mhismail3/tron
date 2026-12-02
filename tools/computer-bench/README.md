@@ -63,7 +63,7 @@ attachment or launch admission.
 
 `background-delivery` fails when any background
 Cua action changed the frontmost app. `foreground-delivery` runs only with `--foreground`
-and after 120 s without user input, so it never takes the shared Mac from a user;
+and after 120 s without user input, or while the Locked use audit log's latest lease line is `unlocked` (the Mac was locked, and Locked use relocks on any physical input), so it never takes the shared Mac from a user;
 otherwise it reports `idle`. `permission-prompt` and `locked-refusal` are listed as not
 measured: a real TCC prompt changes system permissions and refusal needs a locked Mac.
 

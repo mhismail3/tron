@@ -1,6 +1,6 @@
 // Purpose: shared process, timing, free-port, Chrome for Testing and CDP helpers for the computer-bench adapters.
 import { spawn, execFileSync } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -74,6 +74,13 @@ export function userIdleSeconds() {
     const nanoseconds = /"HIDIdleTime" = (\d+)/.exec(execFileSync("/usr/sbin/ioreg", ["-c", "IOHIDSystem", "-d", "4"], { encoding: "utf8" }))?.[1];
     return nanoseconds ? Number(nanoseconds) / 1e9 : 0;
   } catch { return 0; }
+}
+
+export function lockedUseLease(log = "/Library/Application Support/Tron/LockedUse/audit.log") {
+  try {
+    const last = readFileSync(log, "utf8").trimEnd().split("\n").reverse().map((line) => /^\S+ (unlocked|relock|relocked) id=(\d+)/u.exec(line)).find(Boolean);
+    return last?.[1] === "unlocked" ? Number(last[2]) : undefined;
+  } catch { return undefined; }
 }
 
 export function pngSize(buffer) {
