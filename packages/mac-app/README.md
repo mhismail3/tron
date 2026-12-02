@@ -68,7 +68,7 @@ sole 9848 listener, selected manifest, `system.info`) and may show its pairing, 
 - `ServerStatusMonitor` keeps one authenticated socket open. `system.info` on open sets the
   snapshot; the `gateway.drain.status` answer and later `system.status` events set the
   controller-owned draining flag (Restart and Uninstall are disabled while the Gateway drains),
-  which socket loss clears. `system.stopping`, a drop or the 5 min socket deadline (full
+  which a dropped socket, `system.stopping` or a failed open clears (the reconcile end keeps it). `system.stopping`, a drop or the 5 min socket deadline (full
   reconcile) ends the socket; the next open follows 10 s later. launchd is probed only while
   disconnected, at once and then every 5 min (60 s after `system.stopping`).
   Full Stable admission reruns only when the runtime fence changes (launchd PID and start

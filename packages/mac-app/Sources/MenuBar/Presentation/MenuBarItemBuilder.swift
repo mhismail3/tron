@@ -30,7 +30,7 @@ enum MenuBarItemBuilder {
         tronHome: URL,
         defaultServerPort: Int,
         canManageLaunchAgent: Bool,
-        gatewayDraining: Bool = false,
+        gatewayDraining: Bool,
         debugGateway: DebugGatewayMenuState = .unavailable
     ) -> [MenuItemDescriptor] {
         var items: [MenuItemDescriptor] = []

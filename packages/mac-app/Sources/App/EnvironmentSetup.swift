@@ -56,7 +56,7 @@ struct EnvironmentSetup: Sendable {
 
     var pingServer: @Sendable (String?) async -> ServerPingResult
 
-    var openStatusSocket: @Sendable (String?) async -> ServerStatusOpen = { _ in .closed(.unreachable) }
+    var openStatusSocket: @Sendable (String?) async -> ServerStatusOpen
 
     var restartGateway: @Sendable () async throws -> GatewayRestartClient.Response = {
         throw GatewayRestartClient.Failure.transport
@@ -358,6 +358,7 @@ struct EnvironmentSetup: Sendable {
             validateBundledHelper: { nil },
             validateGatewayPayload: { nil },
             pingServer: { _ in .unreachable },
+            openStatusSocket: { _ in .closed(.unreachable) },
             restartGateway: { throw GatewayRestartClient.Failure.transport },
             updateGateway: { _ in throw GatewayRestartClient.Failure.transport },
             gatewayUpdateCommandStatus: { _ in throw GatewayRestartClient.Failure.transport },

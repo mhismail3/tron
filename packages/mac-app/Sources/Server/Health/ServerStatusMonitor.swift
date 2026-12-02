@@ -115,10 +115,10 @@ struct ServerStatusMonitor: Sendable {
                 let base = await snapshot(for: .success(info), setup: setup, probeCache: probeCache, probeMode: .reusable)
                 guard !Task.isCancelled else { connection.close(); return }
                 continuation.yield(.snapshot(base))
-                let stopping = await follow(connection, continuation: continuation)
+                let ended = await follow(connection, continuation: continuation)
                 connection.close()
-                continuation.yield(.draining(false))
-                nextLaunchdProbe = ContinuousClock.now.advanced(by: .seconds(stopping ? restartGrace : 0))
+                if ended != .reconcile { continuation.yield(.draining(false)) }
+                nextLaunchdProbe = ContinuousClock.now.advanced(by: .seconds(ended == .stopping ? restartGrace : 0))
             case .closed(let result):
                 let now = ContinuousClock.now
                 if result == .unauthorized || now >= nextLaunchdProbe {
@@ -144,21 +144,27 @@ struct ServerStatusMonitor: Sendable {
     private static func follow(
         _ connection: GatewayWebSocketTransport.Connection,
         continuation: AsyncStream<ServerStatusObservation>.Continuation
-    ) async -> Bool {
+    ) async -> SocketEnd {
         let deadline = GatewayWebSocketTransport.Deadline(timeout: reconcileInterval)
         let request: [String: Any] = ["type": "request", "id": drainRequestID, "method": "gateway.drain.status", "params": [:]]
-        guard (try? await connection.send(jsonObject: request, deadline: deadline)) != nil else { return false }
+        guard (try? await connection.send(jsonObject: request, deadline: deadline)) != nil else { return .dropped }
         while let data = try? await connection.receiveData(deadline: deadline) {
             switch statusFrame(data: data) {
             case .stopping:
-                return true
+                return .stopping
             case .draining(let draining):
                 continuation.yield(.draining(draining))
             case .ignore:
                 continue
             }
         }
-        return false
+        return deadline.remainingNanoseconds == nil ? .reconcile : .dropped
+    }
+
+    enum SocketEnd {
+        case stopping
+        case reconcile
+        case dropped
     }
 
     static let drainRequestID = "mac-drain-status"
@@ -169,20 +175,27 @@ struct ServerStatusMonitor: Sendable {
         case ignore
     }
 
+    private struct DrainStatus: Decodable {
+        let phase: String
+    }
+
     static func statusFrame(data: Data) -> StatusFrame {
-        guard let frame = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .ignore }
-        let phase: Any?
-        switch (frame["type"] as? String, frame["topic"] as? String) {
-        case ("response", _) where frame["id"] as? String == drainRequestID && frame["ok"] as? Bool == true:
-            phase = (frame["result"] as? [String: Any])?["phase"]
-        case ("event", "system.stopping"):
+        let response: GatewayResponseDecoder.Frame<DrainStatus> = GatewayResponseDecoder.decode(data: data, expectedID: drainRequestID)
+        switch response {
+        case .result(let status): return draining(phase: status.phase).map(StatusFrame.draining) ?? .ignore
+        case .error, .malformed: return .ignore
+        case .ignore: break
+        }
+        guard let frame = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              frame["type"] as? String == "event" else { return .ignore }
+        switch frame["topic"] as? String {
+        case "system.stopping":
             return .stopping
-        case ("event", "system.status"):
-            phase = (frame["payload"] as? [String: Any])?["drainPhase"]
+        case "system.status":
+            return draining(phase: (frame["payload"] as? [String: Any])?["drainPhase"]).map(StatusFrame.draining) ?? .ignore
         default:
             return .ignore
         }
-        return draining(phase: phase).map(StatusFrame.draining) ?? .ignore
     }
 
     private static func draining(phase: Any?) -> Bool? {
