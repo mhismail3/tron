@@ -92,7 +92,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.activate("Open Settings")
             try await app.until("Settings opens") { sheetChain(app).count == 1 }
             try await assertEvenInset(app, "settings")
-            for (step, (key, checked)) in [("settings-link-Connections", true), ("Details for Fixture", false), ("Server info", true)].enumerated() {
+            for (step, (key, checked)) in [("settings-link-Connections", true), ("Details for Fixture", true), ("Server info", true)].enumerated() {
                 try await app.waitForTopSheetToSettle()
                 _ = try await revealed(app, key)
                 try await app.activate(key)
