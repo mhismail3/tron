@@ -1445,6 +1445,10 @@ extension AppModel {
     }
 
     func announceDeviceCapabilities() async {
+        let profile = deviceHost.screenCaptureAllowed ? profiles.selected : nil
+        ScreenBroadcastPassStore.save(profile.flatMap { profile in
+            (try? profiles.token(for: profile)).flatMap { $0 }.map { ScreenBroadcastPass(profile: profile, token: $0) }
+        })
         guard connectionState == .connected, lifecycle.gatewayInfo?.capabilities.contains("device.v1") == true else { return }
         await deviceHost.connected(appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")
     }

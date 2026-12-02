@@ -171,7 +171,7 @@ struct ConnectionsSettingsView: View {
                     )
                     .accessibilityIdentifier("settings-screen-capture")
                 }
-                .tronSettingsCaption("Tron can take a picture of the Tron app to check its own changes. You'll see a flash each time.")
+                .tronSettingsCaption("Tron can take a picture of the Tron app to check its own changes. To let it see your whole screen, start Tron's screen broadcast in Control Center. You'll see a flash or a notice each time.")
 
                 TronSettingsGroup(
                     "Logs",

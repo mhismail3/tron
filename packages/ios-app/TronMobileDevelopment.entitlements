@@ -12,5 +12,10 @@
 	<array>
 		<string>group.com.tron.shared</string>
 	</array>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+		<string>$(AppIdentifierPrefix)com.tron.shared</string>
+	</array>
 </dict>
 </plist>

@@ -47,7 +47,12 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   (Shortcuts comes to the front; the result returns through `tron://device-result`), runs one
   shortcut at a time, answers `screen.capture` with a JPEG of its own key window (`TronScreenCapture`,
   ≤ 600 KiB) only while "Let Tron see this screen" is on (listed in the manifest only then, refused
-  on the device otherwise), never runs or answers after its deadline or twice, and holds an
+  on the device otherwise). While it is on, the app keeps a broadcast pass (selected profile and its
+  token, `ScreenBroadcastPassStore`, keychain group `com.tron.shared`) and deletes it when it goes off;
+  the ReplayKit extension (`BroadcastExtension/`, `com.tron.mobile.core.BroadcastUpload`) the user
+  starts from Control Center reads that pass, opens its own connection, hosts only `screen.broadcast`
+  (`ScreenBroadcastHost`), refuses once the pass is gone, answers with a JPEG of the latest frame and
+  shows a 3 s "Tron looked" notification each time. The app never runs or answers after its deadline or twice, and holds an
   undelivered result only until its deadline. `TellTronIntent` (Sources/App) opens its own
   short connection, sends `device.event` and fails visibly within 25 s; it never queues.
 - **Scene admission.** The launch phase seeds both catalog-read and push-navigation admission

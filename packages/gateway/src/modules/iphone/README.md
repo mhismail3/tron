@@ -26,8 +26,11 @@ see the Tron app's screen on his iPhone while he allows it, and let iPhone event
   capabilityId, input, deadline}`. Types live in `packages/core/wire/Protocol.dfy`.
 - `iphone_shortcut_run {name, device: iphone|mac, input?, timeoutSeconds?}` shows one native card
   per shortcut name and device per session (first use, D6); a declined card runs nothing.
-- `iphone_screen_capture {}` invokes `screen.capture` (15 s deadline) only while a connected iPhone's
-  manifest lists it; the iPhone lists it only while its "Let Tron see this screen" toggle is on, and
+- `iphone_screen_capture {}` invokes `screen.broadcast` (the whole screen, from the iPhone's ReplayKit
+  broadcast extension on its own connection) when a connected iPhone hosts it, else `screen.capture` (the
+  Tron app's own window), 15 s deadline, only while a connected iPhone's manifest lists one. A device's
+  new manifest replaces only its connections that host an overlapping capability, so the extension's
+  manifest stands beside the app's; the iPhone lists it only while its "Let Tron see this screen" toggle is on, and
   refuses an invoke that arrives after the toggle went off, so the device is the one authority. No
   approval card: the toggle is the standing grant. It returns the picture as an image block and, for
   codemode scripts, `structuredContent {outcome, text, image?}`. Each call logs

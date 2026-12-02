@@ -163,4 +163,43 @@ final class DeviceCapabilityHostTests: XCTestCase {
         XCTAssertEqual(phone.captures, 1, "an invoke after the toggle went off is refused on the device")
         XCTAssertEqual(results(phone).last?["outcome"]?.stringValue, "refused")
     }
+
+    @MainActor private final class Broadcast {
+        var sent: [[String: JSONValue]] = []
+        var allowed = false
+        var pictures = 0
+        var shown = 0
+        var now = Date(timeIntervalSince1970: 1_000)
+    }
+
+    func testBroadcastAnswersWithTheWholeScreenOnlyWhileTheToggleIsOn() async throws {
+        let phone = Broadcast()
+        let host = ScreenBroadcastHost(
+            send: { method, params in XCTAssertEqual(method, "device.result"); phone.sent.append(params.objectValue ?? [:]) },
+            allowed: { phone.allowed },
+            picture: { phone.pictures += 1; return Data([0xFF, 0xD8, 0xFF]) },
+            shown: { phone.shown += 1 },
+            now: { phone.now }
+        )
+        let invoke = { (id: String) in
+            DeviceInvoke(invocationId: id, capabilityId: "screen.broadcast", input: WireMap([]),
+                         deadline: GatewayTimestamp.preciseString(from: phone.now.addingTimeInterval(15)))
+        }
+        await host.handle(invoke("off"))
+        XCTAssertEqual(phone.pictures, 0, "nothing is captured while Let Tron see this screen is off")
+        XCTAssertEqual(phone.sent.last?["outcome"]?.stringValue, "refused")
+        XCTAssertNil(phone.sent.last?["image"])
+
+        phone.allowed = true
+        await host.handle(invoke("on"))
+        XCTAssertEqual(phone.sent.last?["outcome"]?.stringValue, "ok")
+        XCTAssertEqual(phone.sent.last?["image"], JSONValue.object(["mimeType": .string("image/jpeg"), "data": .string("/9j/")]))
+        XCTAssertEqual(phone.shown, 1, "each capture is shown on the iPhone")
+
+        let late = invoke("late")
+        phone.now = phone.now.addingTimeInterval(20)
+        await host.handle(late)
+        XCTAssertEqual(phone.sent.count, 2, "an invoke past its deadline is never answered")
+        XCTAssertEqual(phone.pictures, 1)
+    }
 }
