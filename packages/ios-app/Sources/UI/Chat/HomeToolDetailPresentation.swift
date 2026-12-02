@@ -48,11 +48,9 @@ struct HomeToolDetailPresentation: Hashable, Sendable {
     let header: Header
     let sections: [Section]
 
-    static let toolNames: Set<String> = ["delegate", "task", "settings", "profile", "zoom", "date", "memory_search", "checkin", "report"]
-
     static func make(tool: ChatToolPresentation) -> HomeToolDetailPresentation? {
         let name = tool.toolName ?? tool.title
-        guard toolNames.contains(name), tool.extensionOrigin.map({ $0.owner?.source == "inline" }) ?? true else { return nil }
+        guard tool.extensionOrigin.map({ $0.owner?.source == "inline" }) ?? true else { return nil }
         let call = Call(tool: tool)
         if call.arguments["truncated"]?.boolValue == true { return nil }
         return switch name {
@@ -321,7 +319,7 @@ extension HomeToolDetailPresentation {
 
         var kind: HomeMemoryItemKind? {
             guard span <= 1 else { return nil }
-            return ["user", "talk", "echo", "event"].first { text.hasPrefix("\($0): ") }.flatMap(HomeMemoryItemKind.init)
+            return HomeMemoryItemKind.allCases.first { text.hasPrefix("\($0.rawValue): ") }
         }
 
         var body: String {

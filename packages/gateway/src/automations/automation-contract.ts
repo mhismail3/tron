@@ -14,16 +14,35 @@ import type {
   AutomationUpdateInput,
 } from "./types.js";
 import { CONTROL_CHARACTER } from "../foundation/control-characters.js";
+import type { GatewayAutomationLimits } from "../protocol/types.js";
 
 export const MAXIMUM_AUTOMATIONS = 1_024;
 export const MAXIMUM_AUTOMATION_RECORD_BYTES = 512 * 1_024;
 export const MAXIMUM_AUTOMATION_AGGREGATE_BYTES = 128 * 1_048_576;
 export const MAXIMUM_AUTOMATION_HISTORY = 64;
+export const MAXIMUM_AUTOMATION_PREVIEW_OCCURRENCES = 20;
 const MINIMUM_AUTOMATION_INTERVAL_SECONDS = 60;
 const MINIMUM_WORKSPACE_INTERVAL_SECONDS = 24 * 60 * 60;
+const MAXIMUM_AUTOMATION_INTERVAL_SECONDS = 365 * 24 * 60 * 60;
 const MINIMUM_AUTOMATION_DEADLINE_SECONDS = 5 * 60;
 const MAXIMUM_AUTOMATION_DEADLINE_SECONDS = 24 * 60 * 60;
 const DEFAULT_AUTOMATION_DEADLINE_SECONDS = 60 * 60;
+export const MAXIMUM_AUTOMATION_PROMPT_BYTES = 64 * 1_024;
+export const MAXIMUM_AUTOMATION_NOTIFICATION_BYTES = 512;
+export const AUTOMATION_LIMITS: GatewayAutomationLimits = {
+  minimumIntervalSeconds: MINIMUM_AUTOMATION_INTERVAL_SECONDS,
+  minimumWorkspaceIntervalSeconds: MINIMUM_WORKSPACE_INTERVAL_SECONDS,
+  maximumIntervalSeconds: MAXIMUM_AUTOMATION_INTERVAL_SECONDS,
+  minimumDeadlineSeconds: MINIMUM_AUTOMATION_DEADLINE_SECONDS,
+  maximumDeadlineSeconds: MAXIMUM_AUTOMATION_DEADLINE_SECONDS,
+  defaultDeadlineSeconds: DEFAULT_AUTOMATION_DEADLINE_SECONDS,
+  maximumPromptBytes: MAXIMUM_AUTOMATION_PROMPT_BYTES,
+  maximumNotificationBytes: MAXIMUM_AUTOMATION_NOTIFICATION_BYTES,
+  maximumHistory: MAXIMUM_AUTOMATION_HISTORY,
+  maximumPreviewOccurrences: MAXIMUM_AUTOMATION_PREVIEW_OCCURRENCES,
+};
+export const MAXIMUM_AUTOMATION_PAGE_ITEMS = 100;
+export const AUTOMATION_CATALOG_LIMITS = { maximumItems: MAXIMUM_AUTOMATIONS, maximumBytes: MAXIMUM_AUTOMATION_AGGREGATE_BYTES, maximumPageItems: MAXIMUM_AUTOMATION_PAGE_ITEMS };
 export const AUTOMATION_FAILURE_CIRCUIT_LIMIT = 3;
 
 const occurrenceId = /^[A-Za-z0-9_-]{43}$/u;
@@ -68,7 +87,7 @@ export function admitsAutomationTrigger(value: unknown): value is AutomationTrig
     return exactKeys(input, ["kind", "everySeconds", "anchorAt"])
       && Number.isSafeInteger(input.everySeconds)
       && (input.everySeconds as number) >= MINIMUM_AUTOMATION_INTERVAL_SECONDS
-      && (input.everySeconds as number) <= 365 * 24 * 60 * 60
+      && (input.everySeconds as number) <= MAXIMUM_AUTOMATION_INTERVAL_SECONDS
       && timestamp(input.anchorAt);
   }
   if (input.kind === "calendar") {
@@ -103,7 +122,7 @@ export function admitsAutomationAction(value: unknown): value is AutomationActio
   if (input.kind === "sessionPrompt") {
     const expected = input.resourceInvocation === undefined
       ? ["kind", "text"] : ["kind", "text", "resourceInvocation"];
-    if (!exactKeys(input, expected) || !bounded(input.text, 64 * 1_024)) return false;
+    if (!exactKeys(input, expected) || !bounded(input.text, MAXIMUM_AUTOMATION_PROMPT_BYTES)) return false;
     try {
       admitPromptText(input.text);
       if (input.resourceInvocation !== undefined) {
@@ -116,7 +135,7 @@ export function admitsAutomationAction(value: unknown): value is AutomationActio
     }
   }
   return input.kind === "notification" && exactKeys(input, ["kind", "message"])
-    && bounded(input.message, 512);
+    && bounded(input.message, MAXIMUM_AUTOMATION_NOTIFICATION_BYTES);
 }
 
 function admitsAutomationProvenance(value: unknown): value is AutomationProvenance {

@@ -156,7 +156,7 @@ struct AutomationFormView: View {
     @PresentationState private var timezone = TimeZone.current.identifier
     @PresentationState private var misfirePolicy = "latest"
     @PresentationState private var overlapPolicy = "skip"
-    @PresentationState private var deadlineMinutes = 60
+    @PresentationState private var deadlineMinutes = 0
     @PresentationState private var enabledOnSave = false
     @PresentationState private var loadedRevision: Int?
     @PresentationState private var loadedActivation: AutomationActivation?
@@ -180,6 +180,7 @@ struct AutomationFormView: View {
         model.automationCatalog.endpoint(for: selectedProfileID)
     }
     private var client: AutomationRPCClient? { selectedEndpoint?.client }
+    private var limits: GatewayAutomationLimits? { client?.limits.automations }
     private var ownsMutationGateway: Bool {
         selectedProfileID == model.profiles.selected?.id
             && model.connectionState == .connected
@@ -372,6 +373,7 @@ struct AutomationFormView: View {
                                     selectedProfileID = endpoint.profile.id
                                     targetSessionID = sessions.first?.id ?? ""
                                     targetMode = actionKind == .notification ? .existingSession : .workspace
+                                    if !isEditing { deadlineMinutes = (endpoint.client.limits.automations.defaultDeadlineSeconds) / 60 }
                                     workspacePath = ""
                                     workspaceTrustInspection = nil
                                 }
@@ -608,7 +610,7 @@ struct AutomationFormView: View {
                     title: "Deadline",
                     subtitle: "\(deadlineMinutes) minutes"
                 ) {
-                    Stepper("Deadline", value: $deadlineMinutes, in: 5...1_440, step: 5)
+                    Stepper("Deadline", value: $deadlineMinutes, in: deadlineMinuteRange, step: 5)
                         .labelsHidden()
                 }
             }
@@ -976,18 +978,25 @@ struct AutomationFormView: View {
     }
 
     private var minimumIntervalAmount: Int {
-        if targetMode == .workspace && intervalUnit == .seconds { return 86_400 }
-        if targetMode == .workspace { return max(1, (86_400 + intervalUnit.seconds - 1) / intervalUnit.seconds) }
-        return intervalUnit == .seconds ? 60 : 1
+        guard let limits else { return 1 }
+        let floor = targetMode == .workspace ? limits.minimumWorkspaceIntervalSeconds : limits.minimumIntervalSeconds
+        return max(1, (floor + intervalUnit.seconds - 1) / intervalUnit.seconds)
     }
 
     private var maximumIntervalAmount: Int {
-        max(minimumIntervalAmount, 31_536_000 / intervalUnit.seconds)
+        max(minimumIntervalAmount, (limits?.maximumIntervalSeconds ?? 0) / intervalUnit.seconds)
+    }
+
+    private var deadlineMinuteRange: ClosedRange<Int> {
+        guard let limits else { return deadlineMinutes...deadlineMinutes }
+        let minimum = limits.minimumDeadlineSeconds / 60
+        return minimum...max(minimum, limits.maximumDeadlineSeconds / 60)
     }
 
     private var actionContentByteLimit: Int {
-        if actionKind == .notification { return 512 }
-        return includesResource ? ComposerResourceInvocation.maximumArgumentBytes : 65_536
+        guard let limits else { return 0 }
+        if actionKind == .notification { return limits.maximumNotificationBytes }
+        return includesResource ? min(ComposerResourceInvocation.maximumArgumentBytes, limits.maximumPromptBytes) : limits.maximumPromptBytes
     }
 
     private var canSave: Bool {
@@ -1008,8 +1017,10 @@ struct AutomationFormView: View {
                 && workspaceTrustInspection != nil
                 && !NewSessionTrustPolicy.requiresDecision(workspaceTrustInspection)
         }
+        guard let limits else { return false }
+        let deadlineIsValid = limits.minimumDeadlineSeconds <= deadlineMinutes * 60 && deadlineMinutes * 60 <= limits.maximumDeadlineSeconds
         let intervalIsValid = targetMode != .workspace
-            || AutomationAdmissionPolicy.admitsNewSessionInterval(trigger)
+            || AutomationAdmissionPolicy.admitsNewSessionInterval(trigger, limits)
         return initialized && (!isEditing || loadedRevision != nil)
             && !trimmedName.isEmpty
             && trimmedName.utf8.count <= 256
@@ -1020,7 +1031,8 @@ struct AutomationFormView: View {
             && resourceIsValid
             && scheduleIsValid
             && intervalIsValid
-            && AutomationAdmissionPolicy.admits(trigger)
+            && deadlineIsValid
+            && AutomationAdmissionPolicy.admits(trigger, limits)
     }
 
     private var trigger: GatewayAutomationTrigger {
@@ -1086,6 +1098,7 @@ struct AutomationFormView: View {
         guard let selection else {
             targetMode = actionKind == .notification ? .existingSession : .workspace
             targetSessionID = sessions.first?.id ?? ""
+            deadlineMinutes = (limits?.defaultDeadlineSeconds ?? 0) / 60
             initialized = true
             return
         }
@@ -1127,7 +1140,7 @@ struct AutomationFormView: View {
             }
             misfirePolicy = record.misfirePolicy
             overlapPolicy = record.overlapPolicy
-            deadlineMinutes = max(5, record.executionDeadlineSeconds / 60)
+            deadlineMinutes = record.executionDeadlineSeconds / 60
             scheduleKind = record.trigger.typedKind ?? .once
             timezone = record.trigger.timezone ?? TimeZone.current.identifier
             weekdays = Set(record.trigger.weekdays ?? Array(weekdays))
@@ -1151,7 +1164,7 @@ struct AutomationFormView: View {
         guard initialized, !Task.isCancelled,
               presentationActivity.allowsPresentationPublication,
               scenePhase == .active else { return }
-        guard let client, AutomationAdmissionPolicy.admits(trigger) else {
+        guard let client, AutomationAdmissionPolicy.admits(trigger, client.limits.automations) else {
             preview = []
             isPreviewing = false
             return
@@ -1224,7 +1237,7 @@ struct AutomationFormView: View {
             return
         }
         intervalUnit = .seconds
-        intervalAmount = max(60, seconds)
+        intervalAmount = seconds
     }
 
     private func setLocalTime(_ value: String) {

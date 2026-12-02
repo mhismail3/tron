@@ -470,6 +470,7 @@ package struct GatewayHello: Decodable, Sendable {
     let machineGroupID: String?
     let machineName: String
     let capabilities: [String]
+    let limits: GatewayLimits
     package let gatewayChannel: String
     let sourceRevision: String?
     let buildFingerprint: String?
@@ -483,7 +484,7 @@ package struct GatewayHello: Decodable, Sendable {
         case type, gatewayVersion, piVersion, protocolVersion, minProtocolVersion,
              machineId, machineGroupID, machineName, capabilities, gatewayChannel,
              sourceRevision, buildFingerprint, runtimeEpoch, pushRegistrationRevision, connectionId,
-             lanEndpoints, lanPin
+             lanEndpoints, lanPin, limits
     }
 
     package init(from decoder: Decoder) throws {
@@ -497,6 +498,7 @@ package struct GatewayHello: Decodable, Sendable {
         machineGroupID = try values.decodeIfPresent(String.self, forKey: .machineGroupID)
         machineName = try values.decode(String.self, forKey: .machineName)
         capabilities = try values.decode([String].self, forKey: .capabilities)
+        limits = try values.decode(JSONValue.self, forKey: .limits).decodeWire(GatewayLimits.decode)
         gatewayChannel = try GatewayChannelPolicy.admit(values.decode(String.self, forKey: .gatewayChannel))
         sourceRevision = try values.decodeIfPresent(String.self, forKey: .sourceRevision)
         buildFingerprint = try values.decodeIfPresent(String.self, forKey: .buildFingerprint)
@@ -520,6 +522,7 @@ package struct GatewayHello: Decodable, Sendable {
             machineGroupID: machineGroupID,
             machineName: machineName,
             capabilities: capabilities,
+            limits: limits,
             gatewayChannel: gatewayChannel,
             sourceRevision: sourceRevision,
             buildFingerprint: buildFingerprint,

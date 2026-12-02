@@ -544,6 +544,7 @@ final class AppModel {
             profiles.profiles.filter { $0.isEnabled && (try? profiles.token(for: $0)) != nil }.compactMap { profile in
                 let state: DashboardServerConnectionState
                 let capabilities: Set<String>
+                let limits: GatewayLimits?
                 if profile.id == lifecycle.selectedProfileID {
                     state = switch lifecycle.connectionState {
                     case .connected: .connected
@@ -555,9 +556,11 @@ final class AppModel {
                     case .unauthorized: .blocked
                     }
                     capabilities = Set(lifecycle.gatewayInfo?.capabilities ?? [])
+                    limits = lifecycle.gatewayInfo?.limits
                 } else {
                     state = dashboardConnections.state(for: profile.id) ?? .stale
                     capabilities = Set(dashboardConnections.infoSnapshot(for: profile.id)?.capabilities ?? [])
+                    limits = dashboardConnections.infoSnapshot(for: profile.id)?.limits
                 }
                 let connectionID = profile.id == lifecycle.selectedProfileID
                     ? lifecycle.connectionID
@@ -567,9 +570,10 @@ final class AppModel {
                     label: profile.label,
                     state: state,
                     capabilities: capabilities,
-                    connectionID: connectionID
+                    connectionID: connectionID,
+                    limits: limits
                 )
-                guard AutomationEndpointAdmissionPolicy.admits(dashboardProfile) else { return nil }
+                guard AutomationEndpointAdmissionPolicy.admits(dashboardProfile), let limits else { return nil }
                 let request: AutomationRPCClient.Request = { method, params in
                     if profile.id == lifecycle.selectedProfileID {
                         return try await client.requestValue(method, params)
@@ -580,6 +584,7 @@ final class AppModel {
                     profile: dashboardProfile,
                     client: AutomationRPCClient(
                         request: request,
+                        limits: limits,
                         mutationExecutor: profile.id == lifecycle.selectedProfileID ? mutationExecutor : nil
                     )
                 )
@@ -588,11 +593,14 @@ final class AppModel {
         let workspaceInspection = WorkspaceInspectionService(client: client)
         let chatMedia = ChatMediaLoader(
             fetch: chatMediaFetch ?? { identity in
+                guard let maximumBytes = await client.info?.limits.maxUploadBytes else {
+                    throw GatewayFailure(code: "disconnected", message: "The Mac gateway is offline.", retryable: true, details: nil)
+                }
                 let value = try await client.blob(
                     id: identity.blobID,
                     sessionID: identity.sessionID,
                     profileID: identity.profileID,
-                    maximumBytes: ChatMediaPolicy.maximumEncodedBytes
+                    maximumBytes: maximumBytes
                 )
                 return ChatMediaPayload(data: value.0, mimeType: value.1)
             },

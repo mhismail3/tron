@@ -1064,7 +1064,7 @@ private actor HostedHomeShellSocket: GatewaySocketConnection {
             let data = try! JSONEncoder.gateway.encode(JSONValue.object(["type": .string("hello"), "gatewayVersion": .string("fixture"),
                 "piVersion": .string("fixture"), "protocolVersion": .number(Double(TronGatewayProtocolContract.protocolVersion)), "minProtocolVersion": .number(Double(TronGatewayProtocolContract.minimumProtocolVersion)),
                 "machineId": .string(machineID), "machineName": .string("Home fixture"),
-                "gatewayChannel": .string("stable"), "capabilities": .array(caps.map(JSONValue.string))]))
+                "gatewayChannel": .string("stable"), "capabilities": .array(caps.map(JSONValue.string)), "limits": HostedGatewayLimits.value]))
             await deliver(data)
             if HostedLaunch.arguments.contains("-home-live-session") { await liveHomeSession() }
         }

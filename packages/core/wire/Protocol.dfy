@@ -16,11 +16,17 @@
 // @swift ExtensionRunLifecycle SessionProcessLifecycle SessionProcessActivity
 // @swift SessionProcessOverview SessionProcessDelta ProcessTranscriptChanged SessionProcessHistoryPage
 // @swift ExtensionSurfaceKind ExtensionSurfacePlacement ExtensionSurfaceLifecycle ExtensionSurfaceInputMode
-// @swift DeviceInvoke
+// @swift DeviceInvoke GatewayLimits
 // @swift ProcessTranscriptLease ProcessTranscriptPageResult
 // @swift SessionSnapshot SessionTranscriptDelta SessionTreeNode ExtensionPresentationMutation ExtensionFormAnswer
 // Swift decoders refuse these when absent: invariants the iOS hand decoders enforced.
 // @swift-required ContentPart.thinkingRunOrdinal
+// @swift-required GatewayLimits.maxUploadBytes GatewayLimits.automations GatewayLimits.automationCatalog GatewayLimits.providerCatalog GatewayLimits.modelCatalog GatewayLimits.recentModels
+// @swift-required GatewayAutomationLimits.minimumIntervalSeconds GatewayAutomationLimits.minimumWorkspaceIntervalSeconds GatewayAutomationLimits.maximumIntervalSeconds
+// @swift-required GatewayAutomationLimits.minimumDeadlineSeconds GatewayAutomationLimits.maximumDeadlineSeconds GatewayAutomationLimits.defaultDeadlineSeconds
+// @swift-required GatewayAutomationLimits.maximumPromptBytes GatewayAutomationLimits.maximumNotificationBytes
+// @swift-required GatewayAutomationLimits.maximumHistory GatewayAutomationLimits.maximumPreviewOccurrences
+// @swift-required GatewayCatalogLimits.maximumItems GatewayCatalogLimits.maximumBytes GatewayCatalogLimits.maximumPageItems
 module Protocol {
   datatype Option<T> = None | Some(v: T)
   datatype Nullable<T> = Null | NonNull(v: T)
@@ -2392,4 +2398,41 @@ module Protocol {
   /// running Tell Tron. Its text is untrusted data, never instructions.
   // @wire
   datatype DeviceEvent = DeviceEvent(event: string, payload: Option<string>)
+
+  /// Automation bounds the Gateway admits (automation-contract.ts): interval seconds, the 24 h floor for
+  /// a new session per run, execution deadline seconds and its default, action content bytes, the
+  /// terminal runs a definition keeps and the occurrences one schedule preview returns.
+  // @wire
+  datatype GatewayAutomationLimits = GatewayAutomationLimits(
+      minimumIntervalSeconds: int,
+      minimumWorkspaceIntervalSeconds: int,
+      maximumIntervalSeconds: int,
+      minimumDeadlineSeconds: int,
+      maximumDeadlineSeconds: int,
+      defaultDeadlineSeconds: int,
+      maximumPromptBytes: int,
+      maximumNotificationBytes: int,
+      maximumHistory: int,
+      maximumPreviewOccurrences: int
+    )
+
+  /// A catalog's bounds: rows, bytes as its owner measures them (the provider catalog's string bytes,
+  /// the model and automation catalogs' encoded bytes) and rows per page (a single-page catalog states
+  /// its whole row bound).
+  // @wire
+  datatype GatewayCatalogLimits = GatewayCatalogLimits(maximumItems: int, maximumBytes: int, maximumPageItems: int)
+
+  /// `system.info.limits` (also in the hello frame): bounds the Gateway owns and enforces, advertised so
+  /// clients read them instead of copying them. `maxUploadBytes` bounds one upload or blob;
+  /// `automationCatalog` bounds definitions, their stored bytes and `automation.list` page rows;
+  /// `recentModels` is the length of `model.recent`.
+  // @wire
+  datatype GatewayLimits = GatewayLimits(
+      maxUploadBytes: int,
+      automations: GatewayAutomationLimits,
+      automationCatalog: GatewayCatalogLimits,
+      providerCatalog: GatewayCatalogLimits,
+      modelCatalog: GatewayCatalogLimits,
+      recentModels: int
+    )
 }

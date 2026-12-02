@@ -339,7 +339,7 @@ private actor HostedSettingsSocket: GatewaySocketConnection {
             let capabilities = HostedLaunch.arguments.contains("-settings-sheet-theme-review")
                 ? #"["sessions.v1","gateway-update.v1","restart-supervised.v1"]"# : #"["sessions.v1"]"#
             return Data("""
-                {"type":"hello","gatewayVersion":"fixture","piVersion":"fixture","protocolVersion":\(TronGatewayProtocolContract.protocolVersion),"minProtocolVersion":\(TronGatewayProtocolContract.minimumProtocolVersion),"machineId":"fixture-machine","machineName":"Fixture","gatewayChannel":"stable","capabilities":\(capabilities)}
+                {"type":"hello","gatewayVersion":"fixture","piVersion":"fixture","protocolVersion":\(TronGatewayProtocolContract.protocolVersion),"minProtocolVersion":\(TronGatewayProtocolContract.minimumProtocolVersion),"machineId":"fixture-machine","machineName":"Fixture","gatewayChannel":"stable","capabilities":\(capabilities),"limits":\(HostedGatewayLimits.json)}
                 """.utf8)
         }
         if !pending.isEmpty { return pending.removeFirst() }
