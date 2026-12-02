@@ -547,6 +547,93 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testSubagentTranscriptBlursAndDragsFromItsVisualTopNotItsNewestEnd() async throws {
+        try await mounted(["-tron-session-configuration-fixture", "-subagent-transcript"]) { app in
+            var blur: CGFloat = 0
+            HostedPresentationProbe.record = { kind, value in if kind == "top-blur" { blur = CGFloat(Double(value) ?? -1) } }
+            defer { HostedPresentationProbe.record = nil }
+            try await openSubagent(app)
+            let sheet = try XCTUnwrap(sheetChain(app).first)
+            let scroll = try XCTUnwrap(mainScroll(app), "the transcript scrolls")
+            let up = scroll.convert(CGPoint(x: 0, y: 1), to: nil).y < scroll.convert(CGPoint.zero, to: nil).y
+            XCTAssertTrue(up, "the transcript is drawn newest-at-origin")
+            let range = (min: -scroll.adjustedContentInset.top,
+                         max: scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height)
+            XCTAssertGreaterThan(range.max - range.min, TronTopBlurStyle.sheet.height, "the transcript is taller than its viewport")
+            scroll.setContentOffset(CGPoint(x: 0, y: range.min), animated: false)
+            try await app.until("At the newest messages older ones sit under the header, so the top blur shows") { blur > 0.99 }
+            let pan = try XCTUnwrap(HostedPresentationProbe.sheetPan)
+            let rest = rendered(sheet)
+            let inside = CGPoint(x: scroll.convert(scroll.bounds, to: nil).midX, y: scroll.convert(scroll.bounds, to: nil).midY)
+            pan(sheet, inside, .began, 0, 0)
+            for step in 1...5 { pan(sheet, inside, .changed, CGFloat(step) * 8, 0); await MountedFixture.nextFrame() }
+            XCTAssertEqual(rendered(sheet).minY, rest.minY, accuracy: 0.5, "A swipe down at the newest messages scrolls the transcript, not the sheet")
+            pan(sheet, inside, .ended, 40, 1800)
+            for _ in 0..<30 { await MountedFixture.nextFrame() }
+            XCTAssertTrue(sheetChain(app).first === sheet, "A flick down at the newest messages does not dismiss the sheet")
+
+            scroll.setContentOffset(CGPoint(x: 0, y: range.max), animated: false)
+            try await app.until("the top blur clears at the transcript's true top") { blur < 0.01 }
+            pan(sheet, inside, .began, 0, 0)
+            for step in 1...5 { pan(sheet, inside, .changed, CGFloat(step) * 8, 0); await MountedFixture.nextFrame() }
+            XCTAssertEqual(rendered(sheet).minY, rest.minY + 40, accuracy: 1, "At the oldest message a swipe down moves the sheet")
+            XCTAssertEqual(scroll.contentOffset.y, range.max, accuracy: 0.5, "The transcript stays at its true top while the sheet moves")
+            pan(sheet, inside, .ended, 40, 1800)
+            try await app.until("a flick at the true top dismisses the sheet") { sheetChain(app).isEmpty }
+        }
+    }
+
+    func testSubagentSheetReopensAndLoadsAfterEveryClose() async throws {
+        try await mounted(["-tron-session-configuration-fixture", "-subagent-transcript"]) { app in
+            for round in 1...4 {
+                try await openSubagent(app)
+                try await app.activate("Done")
+                try await app.until("round \(round): the sheet closes") { sheetChain(app).isEmpty }
+                try await app.until("round \(round): closing releases the viewer lease") { leases(app) == "leases:0 opening:0" }
+            }
+            try await openSubagent(app)
+            try await app.activate("Done")
+            try await app.until("the sheet starts closing") { sheetChain(app).isEmpty || sheetChain(app).first?.isBeingDismissed == true }
+            try await app.activate("Open subagent")
+            try await app.until("a quick reopen loads its transcript") { sheetChain(app).count == 1 && rows(app) > 0 }
+            try await app.activate("Done")
+            try await app.until("the quick reopen closes") { sheetChain(app).isEmpty && leases(app) == "leases:0 opening:0" }
+
+            for round in 1...3 {
+                try await app.activate("Hold subagent opens")
+                try await app.activate("Open subagent")
+                try await app.until("round \(round): the held open is in flight") { leases(app) == "leases:0 opening:1" }
+                try await app.activate("Done")
+                try await app.until("round \(round): closing mid-load retires the opening viewer") { sheetChain(app).isEmpty && leases(app) == "leases:0 opening:0" }
+                try await app.activate("Release subagent opens")
+            }
+            try await openSubagent(app)
+            try await app.activate("Done")
+            try await app.until("the sheet closes after the in-flight rounds") { sheetChain(app).isEmpty && leases(app) == "leases:0 opening:0" }
+
+            try await app.activate("Finish subagent")
+            for round in 1...3 {
+                try await openSubagent(app)
+                try await app.activate("Done")
+                try await app.until("finished round \(round): the sheet closes and releases its lease") { sheetChain(app).isEmpty && leases(app) == "leases:0 opening:0" }
+            }
+        }
+    }
+
+    private func openSubagent(_ app: MountedFixture) async throws {
+        try await app.activate("Open subagent")
+        try await app.until("the subagent transcript loads") { sheetChain(app).count == 1 && rows(app) > 0 }
+        try await app.waitForTopSheetToSettle()
+    }
+
+    private func rows(_ app: MountedFixture) -> Int {
+        MountedFixture.views(ChatHostedNativeRowMarker.self, in: app.top).filter { $0.physicalID.contains("subagent-") && !$0.physicalID.hasPrefix("read-only-") }.count
+    }
+
+    private func leases(_ app: MountedFixture) -> String? {
+        MountedFixture.elements(in: app.window).last { MountedFixture.identifier($0) == "fixture.subagent-leases" }?.accessibilityLabel
+    }
+
     func testDragsStartingOnTheTerminalNeverMoveTheSheet() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-terminal"]) { app in
             try await app.activate("Open Terminal")

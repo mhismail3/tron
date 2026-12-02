@@ -163,6 +163,9 @@ final class ReadOnlySubagentSessionStore {
     private(set) var forkBoundary: TranscriptForkBoundary?
     private(set) var liveActivity: SessionProcessActivity?
 
+    @ObservationIgnored var releaseInvalidations: (@MainActor () -> Void)?
+    var receivesInvalidations: Bool { releaseInvalidations != nil }
+
     init(client: GatewayClient) { self.client = client }
 
     var canLoadEarlier: Bool {
@@ -726,5 +729,13 @@ final class ReadOnlySubagentSessionStore {
                 expectedConnection: connectionAdmission
             )
         }
+    }
+}
+
+extension ReadOnlySubagentSessionStore: PresentationScopedResource {
+    func presentationDidRetire() {
+        close()
+        releaseInvalidations?()
+        releaseInvalidations = nil
     }
 }

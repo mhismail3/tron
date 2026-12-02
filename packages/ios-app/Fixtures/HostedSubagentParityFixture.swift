@@ -33,4 +33,33 @@ enum HostedSubagentParityFixture {
                 ? (1...30).map { row("earlier-\($0)", "Earlier worker \($0)", .completed) } : [])
     }
 }
+
+enum HostedSubagentTranscript {
+    static var enabled: Bool { HostedLaunch.arguments.contains("-subagent-transcript") }
+    static let count = 24
+
+    static func activity(finished: Bool) -> SessionProcessActivity {
+        HostedSubagentParityFixture.historyProcesses(sequence: finished ? 2 : 1, stage: finished ? 6 : 1, resumed: false)[0]
+    }
+
+    static func lease(viewer: String) -> JSONValue {
+        let items: [JSONValue] = (0..<count).map { index in
+            let id = "subagent-\(index)"
+            return .object([
+                "id": .string(id), "presentationId": .string(id),
+                "parentId": index == 0 ? .null : .string("subagent-\(index - 1)"),
+                "timestamp": .string(String(format: "2026-12-01T10:%02d:00Z", index)),
+                "kind": .string("message"), "role": .string("assistant"),
+                "content": .array([.object(["id": .string("\(id)-text"), "ordinal": .number(0), "type": .string("text"),
+                    "text": .string("Finding \(index + 1): the reviewer read the change, traced its owner and checked each caller before moving on to the next file.")])]),
+            ])
+        }
+        return .object([
+            "leaseId": .string(viewer), "processId": .string("worker"), "childSessionRef": .string("fixture-child"),
+            "canAbort": .bool(false), "revision": .string("fixture-revision"),
+            "page": .object(["items": .array(items), "start": .number(0), "end": .number(Double(count)),
+                             "total": .number(Double(count)), "leafEntryId": .string("subagent-\(count - 1)")]),
+        ])
+    }
+}
 #endif

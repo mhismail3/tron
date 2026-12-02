@@ -390,7 +390,6 @@ struct ReadOnlySubagentSessionSheet: View {
     @PresentationState private var scrollPosition = ScrollPosition(idType: String.self)
     @PresentationState private var stopRequested = false
     @PresentationState private var confirmingStop = false
-    @PresentationState private var invalidationSinkID: UUID?
     @PresentationState private var sheetRoutes = ChatTranscriptSheetRouteOwner()
 
     private let tailID = "read-only-subagent-tail"
@@ -445,10 +444,11 @@ struct ReadOnlySubagentSessionSheet: View {
                   let target = model.presentationTarget(for: parentSessionID),
                   let subscriptionToken = model.presentationSubscriptionToken(for: parentSessionID) else { return }
             if store == nil { store = ReadOnlySubagentSessionStore(client: model.client) }
-            if invalidationSinkID == nil, let mountedStore = store {
-                invalidationSinkID = model.registerProcessTranscriptInvalidationSink { [weak mountedStore] change in
+            if let mountedStore = store, !mountedStore.receivesInvalidations {
+                let sink = model.registerProcessTranscriptInvalidationSink { [weak mountedStore] change in
                     mountedStore?.invalidate(change)
                 }
+                mountedStore.releaseInvalidations = { [weak model] in model?.removeProcessTranscriptInvalidationSink(sink) }
             }
             store?.open(
                 parentSessionID: parentSessionID,
@@ -460,13 +460,6 @@ struct ReadOnlySubagentSessionSheet: View {
         }
         .onChange(of: mountedActivity) { _, activity in
             store?.updateLiveActivity(activity)
-        }
-        .onDisappear {
-            store?.close()
-            if let invalidationSinkID {
-                model.removeProcessTranscriptInvalidationSink(invalidationSinkID)
-                self.invalidationSinkID = nil
-            }
         }
         .tronTopBlur(.sheet)
         .tronPresentation()
@@ -626,7 +619,7 @@ struct ReadOnlySubagentSessionSheet: View {
             } action: { _, nearTail in
                 store.updateViewportMode(nearTail ? .pinned : .anchored)
             }
-            .tronScrollEdgeChrome()
+            .chatTranscriptEdgeChrome(orientation)
         }
         .modifier(ChatTranscriptSheetHost(
             routes: sheetRoutes,

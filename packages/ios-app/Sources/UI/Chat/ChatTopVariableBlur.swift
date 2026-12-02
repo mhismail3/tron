@@ -126,14 +126,19 @@ final class TronTopBlurFade {
     func update(offset: CGFloat, distance: CGFloat) {
         let next = offset.isFinite ? min(1, max(0, offset / distance)) : 0
         guard next != progress else { return }
+        #if HOSTED_TEST
+        HostedPresentationProbe.record?("top-blur", "\(next)")
+        #endif
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) { progress = next }
     }
 
     static func revealedOffset(offset: CGFloat, insetTop: CGFloat, insetBottom: CGFloat,
-                               content: CGFloat, container: CGFloat) -> CGFloat {
-        min(offset + insetTop, max(0, content + insetTop + insetBottom - container))
+                               content: CGFloat, container: CGFloat, flipped: Bool) -> CGFloat {
+        let range = max(0, content + insetTop + insetBottom - container)
+        let fromLayoutTop = min(offset + insetTop, range)
+        return flipped ? range - fromLayoutTop : fromLayoutTop
     }
 }
 
@@ -145,7 +150,8 @@ struct TronTopBlurFeed {
         let inset = scrollView.adjustedContentInset
         fade.update(offset: TronTopBlurFade.revealedOffset(
             offset: scrollView.contentOffset.y, insetTop: inset.top, insetBottom: inset.bottom,
-            content: scrollView.contentSize.height, container: scrollView.bounds.height
+            content: scrollView.contentSize.height, container: scrollView.bounds.height,
+            flipped: scrollView.tronDrawsFlipped
         ), distance: distance)
     }
 }
@@ -154,7 +160,16 @@ private struct TronTopBlurFeedKey: EnvironmentKey {
     static let defaultValue: TronTopBlurFeed? = nil
 }
 
+private struct TronTopBlurFlippedKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    var tronTopBlurFlipped: Bool {
+        get { self[TronTopBlurFlippedKey.self] }
+        set { self[TronTopBlurFlippedKey.self] = newValue }
+    }
+
     var tronTopBlurFeed: TronTopBlurFeed? {
         get { self[TronTopBlurFeedKey.self] }
         set { self[TronTopBlurFeedKey.self] = newValue }
@@ -188,10 +203,12 @@ final class TronTopBlurScrollObservation {
 
 private struct TronTopBlurSurfaceModifier: ViewModifier {
     @Environment(\.tronTopBlurStyle) private var style
+    @Environment(\.tronTopBlurFlipped) private var flipped
     @State private var fade = TronTopBlurFade()
 
     func body(content: Content) -> some View {
         let chrome = content
+            .environment(\.tronTopBlurFlipped, false)
             .frame(maxWidth: .infinity)
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar, .bottomBar)
             .toolbarBackground(.clear, for: .navigationBar, .bottomBar)
@@ -202,7 +219,8 @@ private struct TronTopBlurSurfaceModifier: ViewModifier {
                     TronTopBlurFade.revealedOffset(
                         offset: geometry.contentOffset.y, insetTop: geometry.contentInsets.top,
                         insetBottom: geometry.contentInsets.bottom,
-                        content: geometry.contentSize.height, container: geometry.containerSize.height
+                        content: geometry.contentSize.height, container: geometry.containerSize.height,
+                        flipped: flipped
                     )
                 } action: { _, offset in
                     fade.update(offset: offset, distance: style.height)

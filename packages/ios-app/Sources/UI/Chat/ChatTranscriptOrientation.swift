@@ -249,6 +249,10 @@ extension View {
             .scrollEdgeEffectHidden(true, for: Edge.Set(orientation.newestEdge))
     }
 
+    func chatTranscriptEdgeChrome(_ orientation: ChatTranscriptOrientation) -> some View {
+        tronScrollEdgeChrome().environment(\.tronTopBlurFlipped, orientation.verticalScale < 0)
+    }
+
     func chatTranscriptOrientation(_ orientation: ChatTranscriptOrientation) -> some View {
         modifier(ChatTranscriptOrientationModifier(orientation: orientation))
     }
