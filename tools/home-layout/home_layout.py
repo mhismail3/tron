@@ -318,7 +318,7 @@ def source_identity(registry: dict, root: Path) -> dict:
     return {"revision": revision.stdout.strip() if revision.returncode == 0 else None,
             "manifest": REGISTRY, "manifest_version": registry["version"],
             "manifest_sha256": hashlib.sha256((root / REGISTRY).read_bytes()).hexdigest(),
-            "tool_sha256": hashlib.sha256(b"".join((root / "tools/home-layout" / name).read_bytes() for name in ("home_layout.py",))).hexdigest()}
+            "tool_sha256": hashlib.sha256((root / "tools/home-layout/home_layout.py").read_bytes()).hexdigest()}
 
 
 def audit(home: str, max_entries: int, root: Path = ROOT, maintenance: str | None = None) -> tuple[int, dict]:
@@ -474,6 +474,8 @@ MARKERS = ("gateway", "mac-terminal", "ios-builds")
 
 
 def retire_markers(home: str, backup: str | None) -> str:
+    if not os.path.isdir(home) or os.path.islink(home):
+        raise LayoutError(f"{home} is not a Tron home directory")
     present = []
     for name in MARKERS:
         path = os.path.join(home, name)

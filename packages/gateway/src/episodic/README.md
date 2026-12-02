@@ -45,11 +45,8 @@ workspace record `state/workspace-state/episodic-initialized.json`.
   its whole prefix is re-proven. Any other change re-reads an active chapter and
   refuses a sealed one; navigation and context edits re-read the chapter. A parse failure on a changing file
   leaves the cursor for retry; a stable malformed file blocks `source-unavailable`.
-  Partial lines wait for their newline. The Home cursor is strict version 2.
-  Offline header relocations must rebind the admitted cursor, not loosen these
-  source proofs. The receipted one-time [layout repair](../../../../docs/tron-home.md#offline-migration)
-  proves the old prefix with the backed-up header and the unchanged body before
-  publishing the new cursor through `EpisodicStore`. It never re-summarizes history.
+  Partial lines wait for their newline. The Home cursor is strict version 2; a
+  changed sealed source refuses rather than loosening these source proofs.
 - **Reads.** `whenReady(cut)` resolves when every view part before `cut` is built
   (cut 0 at once; beyond the count refused; blocked or aborted rejects).
   `renderView(cut)` is `id+n|text` oldest first. `zoomLines(id, n)` opens line `id+n`
@@ -186,7 +183,7 @@ workspace record `state/workspace-state/episodic-initialized.json`.
 
 | Event | Level | Diagnosis |
 | --- | --- | --- |
-| `episodic.node-blocked` (`reason: source-unavailable`) | warning | Inspect `workspace/state/episodic/<homeId>/state.json` → `blocked.detail`; `Sealed Home source changed since ingestion` after a layout relocation means the session bytes and admitted cursor disagree. Prove the receipted header/body before rebinding; never reset memory or weaken the sealed-source guard. |
+| `episodic.node-blocked` (`reason: source-unavailable`) | warning | Inspect `workspace/state/episodic/<homeId>/state.json` → `blocked.detail`; `Sealed Home source changed since ingestion` means the session bytes and admitted cursor disagree; find what rewrote the session. Never reset memory or weaken the sealed-source guard. |
 | `episodic.layout-rebuilt` (`reason`: `unreadable`, `structure`, `past-catalog`, `content`, `missing-node`; counts `kept`, `split`, `appended`) | warning | Saved layout lines that the catalog could not back were rebuilt from it; a crash or a store edited outside the Gateway. History and catalog are untouched; repeated reasons on every open mean saves are failing (look for `episodic.layout-unsaved`). |
 | `episodic.layout-unsaved` | warning | The frozen layout could not be saved (disk full, permissions); memory keeps running and the next open validates the older file. Free space or fix ownership of `layout.json`; never delete store files. |
 

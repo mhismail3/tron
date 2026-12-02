@@ -97,6 +97,10 @@ private final class SnapshotCacheFixtureDriver {
         guard !started else { return }
         started = true
         do {
+            if mode == "bounds" {
+                await bounds(); phase = "ready"
+                return
+            }
             if mode == "phase-frames" {
                 phaseFrames(); phase = "ready"
                 return
@@ -172,6 +176,26 @@ private final class SnapshotCacheFixtureDriver {
             document["padding"] = String(repeating: "x", count: SnapshotCachePolicy.maximumEncodedBytes + 1 - overhead)
         }
         try JSONSerialization.data(withJSONObject: document, options: [.sortedKeys]).write(to: url, options: .atomic)
+    }
+
+    private func bounds() async {
+        func row(_ id: String, firstMessage: String) -> CatalogSession {
+            CatalogSession(SessionSummary(id: id, name: id, cwd: "/fixture/cache", createdAt: "2026-01-01T00:00:00Z",
+                updatedAt: "2026-01-01T00:00:00Z", messageCount: 1, firstMessage: firstMessage, phase: .idle, summaryRevision: 1))
+        }
+        let full = (0..<SnapshotCachePolicy.maximumSessionCount).map { row("full-\($0)", firstMessage: "Full cache row") }
+        await cache.save(profileID: "bounds-full", sessions: full)
+        let fullRows = await cache.load(profileID: "bounds-full").sessions.count
+        let shell = row("near-limit", firstMessage: "").summary.encode().utf8.count
+        let near = row("near-limit", firstMessage: String(repeating: "x", count: SnapshotCachePolicy.maximumEncodedSessionBytes - 1_024 - shell))
+        await cache.save(profileID: "bounds-near", sessions: [near])
+        let loaded = await cache.load(profileID: "bounds-near").sessions
+        let over = row("over-limit", firstMessage: String(repeating: "x", count: SnapshotCachePolicy.maximumEncodedSessionBytes - shell + 1))
+        await cache.save(profileID: "bounds-over", sessions: [over])
+        let object: [String: Any] = ["fullRows": fullRows, "nearLimitBytes": near.summary.encode().utf8.count,
+            "nearLimitRoundTrips": loaded.map { $0.summary.encode() } == [near.summary.encode()],
+            "overLimitRows": await cache.load(profileID: "bounds-over").sessions.count]
+        if let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) { report = String(decoding: data, as: UTF8.self) }
     }
 
     private func phaseFrames() {

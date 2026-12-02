@@ -84,6 +84,20 @@ final class SnapshotCachePersistenceContractTests: XCTestCase {
     }
 
     @MainActor
+    func testAFullCacheAndARowNearTheByteLimitRoundTripAndAnOversizedRowIsDropped() throws {
+        let app = XCUIApplication()
+        defer { cleanup(app) }
+        launch(app, mode: "bounds", token: UUID().uuidString)
+        _ = try require(app, "cache.phase", label: "ready")
+        let label = app.staticTexts["cache.file-report"].label
+        let report = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(label.utf8)) as? [String: Any])
+        XCTAssertEqual(report["fullRows"] as? Int, 250, "a full legal cache loads under the document's limits")
+        XCTAssertEqual(report["nearLimitBytes"] as? Int, 127 * 1_024)
+        XCTAssertEqual(report["nearLimitRoundTrips"] as? Bool, true, "a row near the byte limit writes and reads back unchanged")
+        XCTAssertEqual(report["overLimitRows"] as? Int, 0, "a row one byte over the limit is not stored")
+    }
+
+    @MainActor
     func testCacheOutsideTheV8GatewaySafeIntegerDomainDropsAndFullyRefetches() throws {
         let app = XCUIApplication(), token = UUID().uuidString
         defer { cleanup(app) }

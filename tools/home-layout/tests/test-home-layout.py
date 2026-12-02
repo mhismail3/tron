@@ -17,7 +17,6 @@ import os
 import shutil
 import stat
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -488,6 +487,11 @@ class RetireMarkersTests(unittest.TestCase):
         self.assertFalse(backup.exists())
         self.assertEqual((home / "gateway").read_bytes(), marker)
         (home / "ios-builds").rmdir()
+        (home / "ios-builds").write_bytes(marker.rstrip(b"\n"))
+        self.assertEqual(fixture.run("retire-markers", "--home", str(home), "--apply", str(backup)).returncode, 1)
+        self.assertFalse(backup.exists())
+        (home / "ios-builds").unlink()
+        self.assertEqual(fixture.run("retire-markers", "--home", str(base / "missing")).returncode, 1)
         applied = fixture.run("retire-markers", "--home", str(home), "--apply", str(backup))
         self.assertEqual(applied.returncode, 0, applied.stderr)
         self.assertFalse((home / "gateway").exists() or (home / "mac-terminal").exists())

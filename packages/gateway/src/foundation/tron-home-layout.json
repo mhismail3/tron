@@ -44,7 +44,6 @@
     "state/home/profile.json": {"owner": "gateway/admin"},
     "state/home/tasks": {"owner": "gateway/home", "subtree": true},
     "state/home/workspace": {"owner": "gateway/home", "subtree": true},
-    "mac-terminal.lock": {"owner": "repo/home-layout", "class": "scratch", "container": true, "prune": {"when": "its offline migration lease releases"}},
     "state/mac-terminal.lock": {"owner": "gateway/security", "class": "scratch", "container": true, "prune": {"when": "its lifecycle lease releases"}},
     "state/settings": {"owner": "gateway/settings", "container": true},
     "state/settings/changes": {"owner": "gateway/settings", "subtree": true},

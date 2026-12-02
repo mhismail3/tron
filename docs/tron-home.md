@@ -69,9 +69,8 @@ move the Stable channel into the operation, or restore it by redeploying.
 `state/subagents` is backed up: delegated-run evidence and resumable results are not
 rebuildable; its owner's release policy is independent of backup selection.
 
-The registry classifies canonical names only. Before migration, old `gateway/`,
-`internal/` and `ios-builds/` addresses have no compatibility classification; unknown
-paths are copied conservatively, including regenerated old-path credentials. Recovery
+The registry classifies canonical names only; unknown paths are copied conservatively,
+including credentials. Recovery
 copies stay local under the private maintenance operation, never in a synced or uploaded
 location. Data recovery files are restricted to `0600` and directories to `0700`,
 without following symlinks or changing source modes. Reinstall retains original source
