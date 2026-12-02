@@ -1,21 +1,8 @@
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { ConnectionOwner } from "../../../integrations/connection-owner.js";
-import { acquireAgentRuntimeLock } from "../../../sessions/agent-runtime-lock.js";
-
-const beforePublish = vi.hoisted(() => ({ hook: undefined as undefined | (() => Promise<void>), directorySync: undefined as undefined | string }));
-vi.mock("node:fs/promises", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs/promises")>();
-  return { ...actual, open: async (...args: Parameters<typeof actual.open>) => {
-    const hook = beforePublish.hook;
-    if (hook && String(args[0]).includes("connections.json.migration-")) { beforePublish.hook = undefined; await hook(); }
-    if (beforePublish.directorySync === String(args[0])) { beforePublish.directorySync = undefined; throw new Error("directory sync failed"); }
-    return actual.open(...args);
-  } };
-});
-import { applyConnectionsResidue, planConnectionsResidue } from "../../../integrations/connections-residue-migration.js";
 import { createTronCoreExtension } from "../../../workspace/tron-core-extension.js";
 
 it("projects retained connection state read-only and redacts credential references through the agent tool", async () => {
@@ -63,59 +50,3 @@ it("projects retained connection state read-only and redacts credential referenc
   }
 });
 
-it("removes retired setup operations, receipts and Raindrop mappings once, behind a backup", async () => {
-  const root = await mkdtemp(join(tmpdir(), "tron-connections-residue-"));
-  try {
-    const home = join(root, "tron"), directory = join(home, "state", "integrations"), path = join(directory, "connections.json"), agentDir = join(home, "agent");
-    expect(await planConnectionsResidue(home)).toEqual({ path, setupOperations: 0, receipts: 0, collectionMappings: 0 });
-    const at = "2026-01-01T00:00:00.000Z";
-    const instance = { id: "raindrop", definitionId: "knowledge.raindrop", implementation: "knowledge-connector", providerAccountId: "1", credentialRef: "connector:raindrop:kept",
-      policy: { enabled: true, allowWrites: false, paidAccessApproved: false, paidBudgetCents: 0, recurringApproved: false }, health: "ready", createdAt: at, updatedAt: at, setupRevision: 2,
-      raindropCollections: [{ collectionId: "-1", role: "triage" }, { collectionId: "42", role: "research" }] };
-    const state = {
-      schemaVersion: 1, stateRevision: 7, instances: { raindrop: instance },
-      setupOperations: { jev: { operationId: "jev", instanceId: "jev", definitionId: "knowledge.jev", method: "token", status: "completed", createdAt: at, updatedAt: at } },
-      receipts: { one: { operation: "setup.complete", requestHash: "h", createdAt: at, result: null } },
-    };
-    await mkdir(directory, { recursive: true, mode: 0o700 });
-    await writeFile(path, JSON.stringify(state), { mode: 0o600 });
-    const original = await readFile(path);
-
-    const plan = await planConnectionsResidue(home);
-    expect(plan).toMatchObject({ setupOperations: 1, receipts: 1, collectionMappings: 1 });
-    expect(await readFile(path)).toEqual(original);
-    await mkdir(join(root, "used"));
-    await writeFile(join(root, "used", "x"), "");
-    await expect(applyConnectionsResidue(plan, join(root, "used"), agentDir)).rejects.toThrow(/not empty/);
-    await writeFile(path, JSON.stringify({ ...state, stateRevision: 8 }), { mode: 0o600 });
-    await expect(applyConnectionsResidue(plan, join(root, "raced"), agentDir)).rejects.toThrow(/changed while it was backed up/);
-    await writeFile(path, original, { mode: 0o600 });
-    const concurrent = JSON.stringify({ ...state, stateRevision: 9 });
-    beforePublish.hook = () => writeFile(path, concurrent, { mode: 0o600 });
-    await expect(applyConnectionsResidue(await planConnectionsResidue(home), join(root, "late"), agentDir)).rejects.toThrow(/changed since it was read/);
-    expect(await readFile(path, "utf8")).toBe(concurrent);
-    await writeFile(path, original, { mode: 0o600 });
-    beforePublish.directorySync = directory;
-    await expect(applyConnectionsResidue(await planConnectionsResidue(home), join(root, "unsynced"), agentDir)).rejects.toThrow(/directory sync failed/);
-    expect(await planConnectionsResidue(home)).toEqual({ path, setupOperations: 0, receipts: 0, collectionMappings: 0 });
-    await writeFile(path, original, { mode: 0o600 });
-    await writeFile(path, JSON.stringify({ ...state, setupOperations: { jev: { ...state.setupOperations.jev, status: "unknown" } } }), { mode: 0o600 });
-    await expect(planConnectionsResidue(home)).rejects.toThrow(/Setup operation is invalid/);
-    await writeFile(path, original, { mode: 0o600 });
-
-    const backup = join(root, "backup");
-    const gateway = await acquireAgentRuntimeLock(agentDir);
-    try { await expect(applyConnectionsResidue(await planConnectionsResidue(home), backup, agentDir)).rejects.toThrow(/Another Tron Gateway/); }
-    finally { await gateway(); }
-    expect(await readFile(path)).toEqual(original);
-    expect(await applyConnectionsResidue(await planConnectionsResidue(home), backup, agentDir)).toBe(true);
-    const { raindropCollections: _mappings, ...kept } = instance;
-    expect(JSON.parse(await readFile(path, "utf8"))).toEqual({ schemaVersion: 1, stateRevision: 8, instances: { raindrop: kept }, setupOperations: {}, receipts: {} });
-    const { credentialRef: _credentialRef, ...projected } = kept;
-    expect(await new ConnectionOwner(home).snapshot()).toEqual({ definitions: [], capabilities: [], stateRevision: 8, setupOperations: [],
-      instances: [{ ...projected, credentialConfigured: true, credentialAvailability: "unknown", providerIdentity: "unknown" }] });
-    expect(await planConnectionsResidue(home)).toEqual({ path, setupOperations: 0, receipts: 0, collectionMappings: 0 });
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});

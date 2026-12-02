@@ -257,27 +257,28 @@ export class DeviceStore {
     return readOwnedDocument(this.authPath, MAXIMUM_LOCAL_AUTH_DOCUMENT_BYTES, "Local Gateway credential storage");
   }
 
-  private async ensureEnrollmentLocked(now: Date): Promise<EnrollmentDocument> {
+  private async ensureEnrollmentLocked(): Promise<EnrollmentDocument> {
+    const now = Date.now();
     const current = (await readOwnedDocument<EnrollmentDocument>(
       this.enrollmentPath,
       MAXIMUM_ENROLLMENT_DOCUMENT_BYTES,
       "Pairing invitation storage",
     )).value ?? null;
-    if (isEnrollmentDocument(current, this.machineId) && Date.parse(current.expiresAt) > now.getTime()) {
+    if (isEnrollmentDocument(current, this.machineId) && Date.parse(current.expiresAt) > now) {
       return current;
     }
     const enrollment: EnrollmentDocument = {
       version: 1,
       code: makeEnrollmentCode(),
-      expiresAt: new Date(now.getTime() + 10 * 60_000).toISOString(),
+      expiresAt: new Date(now + 10 * 60_000).toISOString(),
       machineId: this.machineId,
     };
     await durableAtomicWriteJson(this.enrollmentPath, enrollment);
     return enrollment;
   }
 
-  async ensureEnrollment(now = new Date()): Promise<EnrollmentDocument> {
-    return this.mutex.run(() => this.ensureEnrollmentLocked(now));
+  async ensureEnrollment(): Promise<EnrollmentDocument> {
+    return this.mutex.run(() => this.ensureEnrollmentLocked());
   }
 
   async pair(code: string, deviceName: string): Promise<PairingResult> {
@@ -314,7 +315,7 @@ export class DeviceStore {
         await durableRemove(this.enrollmentPath);
         await durableAtomicWriteJson(this.devicePath, document);
       } catch (error) {
-        await this.ensureEnrollmentLocked(new Date()).catch(() => {});
+        await this.ensureEnrollmentLocked().catch(() => {});
         throw error;
       }
       queueMicrotask(() => { void this.ensureEnrollment().catch(() => { }); });

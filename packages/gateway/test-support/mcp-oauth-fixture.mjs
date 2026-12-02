@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { renameSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 const [portPath] = process.argv.slice(2);
@@ -101,7 +101,10 @@ const server = createServer(async (request, response) => {
 
 server.listen(0, "127.0.0.1", () => {
   origin = `http://127.0.0.1:${server.address().port}`;
-  if (portPath) writeFileSync(portPath, `${server.address().port}`);
+  if (portPath) {
+    writeFileSync(`${portPath}.tmp`, `${server.address().port}`);
+    renameSync(`${portPath}.tmp`, portPath);
+  }
 });
 
 process.on("SIGTERM", () => { server.close(() => process.exit(0)); });

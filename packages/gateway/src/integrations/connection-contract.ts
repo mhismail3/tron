@@ -1,7 +1,7 @@
 import {
   CONNECTION_STATE_SCHEMA_VERSION,
   type ConnectionPolicy, type ConnectionInstance,
-  type RaindropCollectionMapping, type ConnectionOwnerState, type ConnectionOwnerReceipt,
+  type ConnectionOwnerState, type ConnectionOwnerReceipt,
 } from "../modules/integrations/contract.js";
 import { CONTROL_CHARACTER } from "../foundation/control-characters.js";
 
@@ -46,34 +46,11 @@ function validateConnectionInstance(value: unknown): asserts value is Connection
   assertCredentialReference(item.credentialRef); validateConnectionPolicy(item.policy);
   if (item.credentialAvailability !== undefined && !["available", "unavailable", "unknown"].includes(item.credentialAvailability as string) || item.providerIdentity !== undefined && !["admitted", "mismatch", "unknown"].includes(item.providerIdentity as string)) throw new Error("Connection admission observation is invalid");
   if (item.providerDisplayName !== undefined && normalizeProviderDisplayName(item.providerDisplayName) !== item.providerDisplayName) throw new Error("Provider display name is invalid");
-  if (item.raindropCollections !== undefined) {
-    if (item.definitionId !== "knowledge.raindrop") throw new Error("Only Raindrop connections may map collections");
-    if (item.scope !== undefined) throw new Error("Raindrop collection mappings replace the single connector scope");
-    validateRaindropCollectionMappings(item.raindropCollections);
-  }
   if (item.configuration !== undefined) throw new Error(`MCP connection instance ${String(item.id)} is unsupported; configure MCP through Pi mcp.json`);
   if (!["unconfigured", "setup-required", "ready", "disabled", "auth-error", "error", "disconnected"].includes(item.health as string)) throw new Error("Connection health is invalid");
   for (const key of ["createdAt", "updatedAt"] as const) bounded(item[key], `Connection ${key}`, 64);
   if (!Number.isSafeInteger(item.setupRevision) || (item.setupRevision as number) < 0) throw new Error("Connection setup revision is invalid");
   if (item.lastError !== undefined) bounded(item.lastError, "Connection error", 4_096);
-}
-
-function validateRaindropCollectionMappings(value: unknown): asserts value is RaindropCollectionMapping[] {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 64) throw new Error("Raindrop collection mappings must contain 1..64 entries");
-  const ids = new Set<string>();
-  const homes = new Set<string>();
-  for (const mapping of value) {
-    if (!mapping || typeof mapping !== "object" || Array.isArray(mapping)) throw new Error("Raindrop collection mapping is invalid");
-    const item = mapping as Record<string, unknown>;
-    if (typeof item.collectionId !== "string" || !/^-?\d{1,18}$/.test(item.collectionId) || ids.has(item.collectionId)) throw new Error("Raindrop collection IDs must be unique numeric IDs");
-    if (!["research", "personal", "archive", "triage"].includes(item.role as string)) throw new Error("Raindrop collection role is invalid");
-    if (item.role !== "triage") {
-      if (homes.has(item.role as string)) throw new Error(`Raindrop may have at most one ${item.role} home`);
-      homes.add(item.role as string);
-    }
-    if ("scope" in item || "destination" in item) throw new Error("Raindrop collection mappings use roles only");
-    ids.add(item.collectionId);
-  }
 }
 
 export function validateConnectionState(value: unknown): asserts value is ConnectionOwnerState {

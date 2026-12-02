@@ -122,7 +122,12 @@ rules bind every change; `[check]` names today's enforcement. Skills add procedu
 - Issue writes use `scripts/tron work`; reads may use `gh`. A nonzero GraphQL exit is
   uncertain: inspect remote state, never replay. Repository protection is maintainer-only.
 - Answer questions in chat; file concrete work (bodies hold remaining scope; PRs optional);
-  Pi upstream: #198.
+  Pi upstream: #198. One issue per real work item; prefer small issues over long-lived epics,
+  and keep rules in docs, never in an issue. Close fast: question the requirement, delete,
+  simplify, then fix.
+- Labels: one `kind:*`, any `area:*`; `waiting:you` waits on a Mohsin action or decision,
+  `waiting:dep` on a date, another issue or an external dependency; no `waiting:` label means ready.
+  Write every real blocker on its issue, never only in chat; comment only when something changed.
 
 ## Working decisions
 

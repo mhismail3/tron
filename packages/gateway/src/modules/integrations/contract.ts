@@ -15,11 +15,6 @@ export interface ConnectionPolicy {
   recurringApproved: boolean;
 }
 
-export interface RaindropCollectionMapping {
-  collectionId: string;
-  role: "research" | "personal" | "archive" | "triage";
-}
-
 export interface ConnectionInstance {
   id: string;
   definitionId: string;
@@ -27,7 +22,6 @@ export interface ConnectionInstance {
   providerAccountId: string;
   scope?: string;
   credentialRef: string;
-  raindropCollections?: RaindropCollectionMapping[];
   policy: ConnectionPolicy;
   health: ConnectionHealth;
   createdAt: string;
