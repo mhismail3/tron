@@ -44,7 +44,7 @@ describe("gateway/protocol wire contract locks", () => {
 
   });
 
-  it("protocol 11: handshake, refusal and the method shapes clients use", async () => {
+  it("protocol 12: handshake, refusal and the method shapes clients use", async () => {
     vi.stubEnv("TRON_GATEWAY_SOURCE_REVISION", "");
     vi.stubEnv("TRON_GATEWAY_BUILD_FINGERPRINT", "");
     vi.stubEnv("TRON_GATEWAY_RUNTIME_EPOCH", "");

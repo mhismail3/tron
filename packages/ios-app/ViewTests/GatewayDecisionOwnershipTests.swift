@@ -27,14 +27,14 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
     private func extensionActivity(_ id: String, updatedAt: String, lifecycle: ExtensionRunLifecycle,
                                    status: ExtensionRunStatus = .completed, title: String? = nil,
                                    children: [ExtensionRunChild] = []) -> ExtensionRunActivity {
-        ExtensionRunActivity(id: id, toolCallId: id, source: ExtensionToolOrigin(source: "project"), title: title ?? id,
+        ExtensionRunActivity(activityId: id, toolCallId: id, source: ExtensionToolOrigin(source: "project"), title: title ?? id,
                              status: status, startedAt: observed, updatedAt: updatedAt, children: children, lifecycle: lifecycle)
     }
 
     func testTheAppInstallsTheGatewaysDecidedExtensionLifecycleRecencyAndOrder() {
         let decided = ExtensionRunLifecycle(version: .v1, state: .completed, attention: .none, sequence: 2, observedAt: observed, terminalAt: observed,
                                                  recentUntil: "2026-11-23T23:59:00.000Z", visibility: .unknown)
-        let unknownChild = ExtensionRunChild(id: "child", label: "child", status: .running, lifecycle: .unknown)
+        let unknownChild = ExtensionRunChild(id: "child", label: "child", lifecycle: .unknown)
         let sent = extensionActivity("decided", updatedAt: observed, lifecycle: decided, status: .running, children: [unknownChild])
         XCTAssertEqual(ExtensionActivityAdmissionPolicy.admitted([sent]), [sent], "The app installs the Gateway's lifecycle, recency and child state as sent")
         XCTAssertFalse(ExtensionActivityAdmissionPolicy.admits(extensionActivity("oversized", updatedAt: observed, lifecycle: decided,

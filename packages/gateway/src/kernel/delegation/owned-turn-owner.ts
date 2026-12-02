@@ -12,7 +12,7 @@ import { type ToolDefinition } from "../pi/coding-agent.js";
 import type { HomeTaskSubagentRun } from "./task-subagents.js";
 import type { ExtensionRunActivity, ExtensionToolOrigin } from "../../protocol/types.js";
 import { safeJson } from "../projection/projection.js";
-import { extensionActivityId, terminalLifecycleStates, type ExtensionArtifactRejectionReason } from "../projection/extension-run-projection.js";
+import { terminalLifecycleStates, type ExtensionArtifactRejectionReason } from "../projection/extension-run-projection.js";
 import { subagentAbortRoute } from "../projection/process-activity.js";
 import { type OwnedTurnRuntime, type ArtifactReceiptOwner } from "./owned-turn-runtime.js";
 import { SubagentArtifactStatus, WORKFLOW_CHILD_ARTIFACT_DIRECTORIES } from "./subagent-artifact-status.js";
@@ -306,8 +306,7 @@ export class OwnedTurnOwner {
     const previous = this.extensionActivities.get(toolCallId);
     if (!previous || previous.lifecycle && terminalLifecycleStates.has(previous.lifecycle.state)
       || previous.lifecycle?.state === "unknown") return;
-    const activityKey = previous.activityId
-      ?? extensionActivityId(this.operations.runtime.session.sessionManager.getSessionId(), toolCallId);
+    const activityKey = previous.activityId;
     const sequence = (this.extensionActivitySequences.get(activityKey)
       ?? previous.lifecycle?.sequence ?? 0) + 1;
     this.extensionActivitySequences.set(activityKey, sequence);
