@@ -266,7 +266,7 @@ metered snapshot that is stale, carries no balance or billed window, or reads a 
 skips, as does an unreadable record. With a limit approved, each queue admission re-reads a reading
 older than 5 s, bypassing the 60 s usage cache, so concurrent admissions can overshoot only by what
 starts inside 5 s plus spend the provider has not yet reported. A top-up and spend between two
-readings net out: only the net drop counts, so a balance provider can undercount spend by the
+readings net out: only the net drop counts, so a balance provider can undercount spend by up to the
 top-up amount that day. Raising a limit needs the native
 spend tap; lowering applies live. An explicit model choice is not a queue and is not braked. Subagent children read a published projection: `state/model-queue.json`, republished
 at each subagent launch and each recorded limit, or for a task's children
