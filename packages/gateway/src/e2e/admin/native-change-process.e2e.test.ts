@@ -45,15 +45,15 @@ async function homeWithBudget(): Promise<{ gateway: GatewayProcess; phone: Proce
       return home.phase === "idle" && JSON.stringify(home.transcript).includes(`Budget ${label} handled.`) ? { home } : undefined;
     }, `budget ${label} reached its card or settled`);
   };
-  const initial = await budgetChange(100, "initial");
-  expect(initial.card).toBeUndefined();
+  await ok(phone, "settings.change", { commandId: "tap-spend-seed", target: { kind: "global" }, changes: [
+    { key: KEY, layer: "global", op: "set", value: { moonshotai: 100 } }] });
   return { gateway, phone, mac, homeId, budgetChange };
 }
 
 describe("the shared change card across the client socket of a real Gateway process", () => {
   it("refuses local, wrong-digest, retired and stale answers without effect, then applies one tap once (#2232)", async () => {
     const { gateway, phone, mac, homeId, budgetChange } = await homeWithBudget();
-    const budget = async () => (await ok(phone, "settings.resolve", { target: { kind: "home" }, keys: [KEY] })).keys[0].value;
+    const budget = async () => (await ok(phone, "settings.resolve", { target: { kind: "global" }, keys: [KEY] })).keys[0].value;
     const history = async () => await settingsRecordEntries(gateway.tronHome, KEY) as unknown as Array<Record<string, any>>;
     expect(await budget()).toEqual({ moonshotai: 100 });
     const historyBefore = await history();
@@ -105,7 +105,7 @@ describe("the shared change card across the client socket of a real Gateway proc
 
   it("a declined card applies nothing and refuses a late tap (#2232)", async () => {
     const { gateway, phone, homeId, budgetChange } = await homeWithBudget();
-    const budget = async () => (await ok(phone, "settings.resolve", { target: { kind: "home" }, keys: [KEY] })).keys[0].value;
+    const budget = async () => (await ok(phone, "settings.resolve", { target: { kind: "global" }, keys: [KEY] })).keys[0].value;
     const historyBefore = await settingsRecordEntries(gateway.tronHome, KEY);
     const { card } = await budgetChange(300, "declined");
     expect(card).toMatchObject({ method: "change", review: { requiresTap: true } });

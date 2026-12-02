@@ -155,7 +155,6 @@ describe("typed changes and exact native acceptance", () => {
     f.faux.setResponses([
       fauxAssistantMessage([fauxToolCall("settings", { action: "change", reason: "Choose numeric budgets", changes: [
         { key: "model.thinkingBudgets", layer: "global", op: "set", value: { high: 2048 } },
-        { key: "run.spend.dailyCents", layer: "global", op: "set", value: { moonshotai: 100 } },
       ] }, { id: "numeric-maps" })], { stopReason: "toolUse" }), fauxAssistantMessage("Configured"),
     ]);
     await home.prompt("Configure the numeric maps");
@@ -165,7 +164,9 @@ describe("typed changes and exact native acceptance", () => {
       .toMatchObject({ type: "message", message: { role: "toolResult", isError: false } });
     const next = await f.registry.create(f.cwd);
     expect(next.runtime.session.settingsManager.getThinkingBudgets()).toEqual({ high: 2048 });
-    const readBudget = () => service.invoke(phone, "settings.resolve", { target: { kind: "home" }, keys: ["run.spend.dailyCents"] }) as Promise<Resolution>;
+    await service.invoke(phone, "settings.change", { commandId: `spend-seed-${++sequence}`, target: { kind: "global" }, changes: [
+      { key: "run.spend.dailyCents", layer: "global", op: "set", value: { moonshotai: 100 } }] });
+    const readBudget = () => service.invoke(phone, "settings.resolve", { target: { kind: "global" }, keys: ["run.spend.dailyCents"] }) as Promise<Resolution>;
     expect((await readBudget()).keys[0]!.value).toEqual({ moonshotai: 100 });
     for (const value of [{ moonshotai: -1 }, { moonshotai: 0.5 }, { moonshotai: 1_000_001 }, { "not a provider": 3 }]) {
       const id = `invalid-map-${++sequence}`;
@@ -190,7 +191,7 @@ describe("typed changes and exact native acceptance", () => {
     const interaction = await waitFor(() => home.snapshot().extensionPresentation.pendingInteractions[0], "metered spend native card");
     if (interaction.method !== "change") throw new Error("Expected the shared change card");
     expect(interaction.review).toMatchObject({ requiresTap: true, items: [{ label: "Metered spend per day", before: "moonshotai $1.00/day", after: "moonshotai $2.00/day" }] });
-    expect(JSON.parse(interaction.review.items[0]!.exact!)).toMatchObject({ target: { kind: "home" }, key: "run.spend.dailyCents", before: { moonshotai: 100 }, after: { moonshotai: 200 } });
+    expect(JSON.parse(interaction.review.items[0]!.exact!)).toMatchObject({ key: "run.spend.dailyCents", before: { moonshotai: 100 }, after: { moonshotai: 200 } });
     expect((await readBudget()).keys[0]!.value).toEqual({ moonshotai: 100 });
     await service.invoke(phone, "extension.respond", { commandId: `numeric-response-${++sequence}`, sessionId: home.id,
       interactionId: interaction.id, hostEpoch: interaction.hostEpoch, presentationRevision: interaction.presentationRevision,
