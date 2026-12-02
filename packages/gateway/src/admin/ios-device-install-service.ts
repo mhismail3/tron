@@ -285,13 +285,11 @@ function admitDevicectlTargets(value: unknown): IosPhysicalDeviceTarget[] {
     const hardware = record(properties?.hardware);
     const state = record(properties?.state);
     const connection = record(properties?.connection);
-    const legacyHardware = record(raw.hardwareProperties);
-    const deviceProperties = record(raw.deviceProperties);
     const identifier = raw.identifier;
-    const platform = hardware?.platform ?? legacyHardware?.platform;
-    const reality = hardware?.reality ?? legacyHardware?.reality;
-    const deviceType = hardware?.deviceType ?? legacyHardware?.deviceType;
-    const name = state?.name ?? deviceProperties?.name;
+    const platform = hardware?.platform;
+    const reality = hardware?.reality;
+    const deviceType = hardware?.deviceType;
+    const name = state?.name;
     if (typeof identifier !== "string" || !IDENTIFIER.test(identifier)
       || platform !== "iOS" || reality !== undefined && reality !== "physical"
       || deviceType !== "iPhone" && deviceType !== "iPad"
@@ -301,7 +299,7 @@ function admitDevicectlTargets(value: unknown): IosPhysicalDeviceTarget[] {
       name,
       deviceType,
       connectionState: typeof connection?.state === "string" ? connection.state : "unknown",
-      developerModeEnabled: deviceProperties?.developerModeStatus === "enabled",
+      developerModeEnabled: state?.developerModeStatus === "enabled",
     });
     identifiers.add(identifier);
     targets.push(target);
