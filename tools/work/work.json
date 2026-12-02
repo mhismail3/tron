@@ -1,11 +1,6 @@
 {
   "labels": [
     {
-      "name": "epic",
-      "color": "5319e7",
-      "description": "Parent issue for a multi-task effort; holds goal, constraints and decisions"
-    },
-    {
       "name": "kind:bug",
       "color": "d1242f",
       "description": "Kind (exactly one per task): behavior is wrong, including a failing or flaky test"
@@ -61,44 +56,14 @@
       "description": "Documentation only"
     },
     {
-      "name": "lane:next",
-      "color": "0e8a16",
-      "description": "Ready; Home lane picks the top-ranked"
-    },
-    {
-      "name": "lane:blocked-you",
+      "name": "waiting:you",
       "color": "d93f0b",
-      "description": "Waits on a maintainer decision (in the digest)"
+      "description": "Waits on a Mohsin action or decision"
     },
     {
-      "name": "lane:blocked-dep",
+      "name": "waiting:dep",
       "color": "fbca04",
-      "description": "Waits on another lane item or external dependency"
-    },
-    {
-      "name": "lane:parked",
-      "color": "cccccc",
-      "description": "Kept but deliberately not scheduled"
-    },
-    {
-      "name": "lane:meta",
-      "color": "c5def5",
-      "description": "About the Home lane loop itself (rules, briefs, tooling, flow)"
-    },
-    {
-      "name": "slot:gateway",
-      "color": "1d76db",
-      "description": "Lane slot: Gateway/TS/tools work"
-    },
-    {
-      "name": "slot:ios",
-      "color": "5319e7",
-      "description": "Lane slot: iOS/Swift/simulator work"
-    },
-    {
-      "name": "restructure",
-      "color": "0e8a16",
-      "description": "Multi-agent-native restructure epic tree"
+      "description": "Waits on a date, another issue or an external dependency"
     }
   ],
   "project": {
