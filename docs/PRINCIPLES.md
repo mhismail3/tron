@@ -4,6 +4,20 @@ Tron is built by agents for one maintainer. Each rule below gives the evidence i
 what enforces it; a rule with no enforcement is cut. Safety boundaries live in
 [AGENTS.md](../AGENTS.md), and scope and status live in GitHub issues.
 
+## North star
+
+Every decision is judged against these four (Mohsin, 2026-11-08); how to get there is Home's call.
+Every verdict means something, and every change is small, proven and reversible.
+
+1. **Server:** Tron runs with maximum stability and robustness on the server Mac.
+2. **Devices:** an iPhone, iPad or any device pairs robustly and is a thin, fault-tolerant client
+   of the server, so it syncs, catches up and recovers on its own, reliably.
+3. **Capability:** Tron can use the computer exactly as Mohsin would, work on projects, and robustly
+   store and manage its information, memory and history.
+4. **Change velocity with fidelity:** fixes and additions to the app, server and Gateway land as fast
+   as possible with high fidelity: agents can be counted on not to break things, nothing regresses,
+   and the codebase stays clean and maintained (P3), never sprawling.
+
 ## P1 A module owns its code and its tests
 
 **Rule.** The repository is a monorepo: code, tests and fixtures sit in the module that owns them
