@@ -30,6 +30,7 @@ struct ChatTopBar<Title: View>: View {
             Image(systemName: symbol)
                 .font(TronTypography.buttonSM)
                 .imageScale(.large)
+                .dynamicTypeSize(.large ... .xxLarge)
                 .tronToolbarAction(accent: .tronPrimary)
                 .frame(width: Self.control, height: Self.control)
                 .contentShape(Circle())
