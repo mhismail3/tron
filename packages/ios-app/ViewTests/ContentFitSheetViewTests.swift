@@ -1342,7 +1342,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         capture(app, "\(name)-bottom")
         let surfaces = MountedFixture.elements(in: app.top).filter {
             let id = MountedFixture.identifier($0) ?? ""
-            return id.hasPrefix("tron-sheet-surface") || id.hasPrefix("tool-run-summary-")
+            return id.hasPrefix("tron-sheet-surface") || id.hasPrefix("tool-run-summary-") || id.hasPrefix("settings-link-")
         }
         let marker = try XCTUnwrap(surfaces.max { $0.accessibilityFrame.maxY < $1.accessibilityFrame.maxY }, "\(name) has a card")
         let card = marker.accessibilityFrame
