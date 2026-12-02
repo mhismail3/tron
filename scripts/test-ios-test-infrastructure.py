@@ -2731,10 +2731,12 @@ class SweepFixture(OwnedLaneFixture):
         })
         self.inventory_path.write_text(json.dumps(document))
 
+        self.update_device(UDID_A, dataPathSize=9 << 30)
         result = self.reap()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("shut down Tron iOS Tests", result.stdout)
         self.assertEqual(self.shutdown_targets(), [UDID_A])
+        self.assertEqual(self.device_entry(UDID_A)["dataPathSize"], 0)
         self.assertEqual(self.device_entry(UDID_A)["state"], "Shutdown")
         self.assertEqual(self.device_entry(UDID_B)["state"], "Shutdown")
         self.assertEqual(self.device_entry(UDID_D)["state"], "Booted")

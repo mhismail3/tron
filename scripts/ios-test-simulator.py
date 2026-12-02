@@ -945,12 +945,17 @@ def shutdown_owned(marker_path: Path, arguments: argparse.Namespace) -> str:
     if current[1].get("state") == "Booted":
         simctl("shutdown", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
         outcome = "shutdown"
+    erase_over_cap(marker, arguments)
+    return outcome
+
+
+def erase_over_cap(marker: dict[str, Any], arguments: argparse.Namespace) -> None:
+    """Erase the shut-down lane simulator whose data exceeds LANE_DATA_CAP_BYTES; the caller holds its lease."""
     current = find_device(inventory(), marker["udid"])
     size = current[1].get("dataPathSize") if current is not None else None
     if isinstance(size, int) and size > LANE_DATA_CAP_BYTES and current[1].get("state") == "Shutdown":
         simctl("erase", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
         print(f"erased {marker['name']}: its data reached {human_size(size)}, over the {human_size(LANE_DATA_CAP_BYTES)} cap")
-    return outcome
 
 
 def sweep_lane(arguments: argparse.Namespace, marker_path: Path) -> str:
@@ -993,6 +998,7 @@ def sweep_lane(arguments: argparse.Namespace, marker_path: Path) -> str:
             if marker["udid"] == development_udid(arguments):
                 raise DestinationError("the lane's marker now names the remembered Development simulator")
             simctl("shutdown", marker["udid"], timeout=arguments.shutdown_timeout_seconds)
+            erase_over_cap(marker, arguments)
         except DestinationError as error:
             print(f"warning: could not release {marker['name']} ({marker_path}): {error}", file=sys.stderr)
             return "failed"
