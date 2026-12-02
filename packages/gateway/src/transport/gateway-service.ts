@@ -283,6 +283,7 @@ export interface GatewayServiceDependencies {
   automations?: AutomationService;
   knowledge?: ProfileStore;
   home?: HomeOwner;
+  homeTriggers?: { versionChanged(change: { from: string; to: string; migrations: readonly string[]; rolledBack: boolean; released: readonly string[] }): string };
   providerUsage?: ProviderUsageOwner;
   mcpAdmin?: McpAdminService;
 }
@@ -325,6 +326,10 @@ export class GatewayService {
           const slot = await dependencies.sessions.acquire(status.sessionId);
           return safeJson(await home.resumeTask(input, undefined, undefined, [], { confirm: (review, apply) => slot.requestChange({ review, apply }) }));
         },
+        ...(dependencies.homeTriggers ? { versionChanged: async (change: { from: string; to: string; migrations: string[]; rolledBack: boolean }) => {
+          const { released } = change.rolledBack ? { released: [] } : await home.releaseParkedWorkers(change);
+          dependencies.homeTriggers!.versionChanged({ ...change, released });
+        } } : {}),
       } : {}),
     });
     this.iosDeviceInstallService = dependencies.iosDeviceInstallService ?? new IosDeviceInstallService({
