@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { cdpEvaluate, chromeForTesting, freePort, frontmostApp, pngSize, run, userIdleSeconds, waitFor, waitForCdp } from "./process.mjs";
+import { cdpEvaluate, chromeForTesting, freePort, frontmostApp, lockedUseLease, pngSize, run, userIdleSeconds, waitFor, waitForCdp } from "./process.mjs";
 
 const DRIVER = process.env.COMPUTER_BENCH_CUA_DRIVER ?? "/Applications/Tron.app/Contents/Library/Native/cua-driver";
 const SCRATCH_SOURCE = fileURLToPath(new URL("./fixtures/scratch-window.swift", import.meta.url));
@@ -210,11 +210,14 @@ export function cua(options) {
         return report(value === "new value", `value "${value}"`, [step]);
       },
       async "foreground-delivery"() {
-        const idle = userIdleSeconds();
-        if (!options.foreground || idle < IDLE_SECONDS) return { status: "needs-idle", detail: `foreground input moves focus; runs only with --foreground after ${IDLE_SECONDS}s without user input (idle ${Math.round(idle)}s)` };
+        const idle = userIdleSeconds(), lease = lockedUseLease();
+        if (!options.foreground || (idle < IDLE_SECONDS && lease === undefined)) return { status: "needs-idle", detail: `foreground input moves focus; runs only with --foreground after ${IDLE_SECONDS}s without user input or inside a Locked use lease (idle ${Math.round(idle)}s)` };
         await call("get_desktop_state", { include_screenshot: false }).catch(() => call("get_desktop_state", {}));
+        const held = () => { if (idle < IDLE_SECONDS && lockedUseLease() !== lease) throw new Error(`Locked use lease ${lease} ended; no further foreground input`); };
         const before = frontmostApp();
+        held();
         const select = await act("hotkey", page(), { element_token: await token(page(), "AXTextField", "Prefilled"), keys: ["cmd", "a"], delivery_mode: "foreground" });
+        held();
         const type = await act("type_text", page(), { element_token: await token(page(), "AXTextField", "Prefilled"), text: "fg value", delivery_mode: "foreground" });
         await delay(300);
         const value = await pageValue("document.querySelector('#prefilled').value");
