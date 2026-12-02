@@ -63,7 +63,7 @@ attachment or launch admission.
 
 `background-delivery` fails when any background
 Cua action changed the frontmost app. `foreground-delivery` runs only with `--foreground`
-and after 120 s without user input, or inside an open Locked use lease: the latest lease line of `LockedUse/audit.log` is `unlocked id=N`, re-read before each foreground action, where a relock, broker start (`serving`), crash recovery (`stale lease`) or `watchdog exited` line closes it. A lease starts only on a locked Mac with no HID input for 10 s and ends on physical input. Otherwise it reports `idle`. Residual: between a broker crash and its restart the log still reads `unlocked`. `permission-prompt` and `locked-refusal` are listed as not
+and after 120 s without user input, or inside an open Locked use lease: the latest lease line of `LockedUse/audit.log` is `unlocked id=N`, re-read before each foreground action, where a relock, broker start (`serving`), crash recovery (`stale lease`) or `watchdog exited` line closes it. A lease starts only on a locked Mac with no HID input for 10 s and ends on physical input. Otherwise it reports `idle`. Residual: after a broker crash the log still reads `unlocked` until a broker start writes its `stale lease`/`serving` line; the watchdog has already relocked the Mac, so element-tree reads fail as `screen_locked` before any input. `permission-prompt` and `locked-refusal` are listed as not
 measured: a real TCC prompt changes system permissions and refusal needs a locked Mac.
 
 ## Surfaces
