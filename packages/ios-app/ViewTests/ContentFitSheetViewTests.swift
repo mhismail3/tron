@@ -1328,12 +1328,18 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     private func assertFitted(_ app: MountedFixture, _ name: String) async throws {
         try await settle(app, name)
         capture(app, name)
-        let sheet = sheetFrame(app)
-        XCTAssertGreaterThan(sheet.minY, 120, "\(name) fits its content")
         let scroll = try XCTUnwrap(mainScroll(app))
+        try assertSizedToContent(app, name)
         let needed = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
         XCTAssertLessThanOrEqual(needed, scroll.bounds.height + 0.5,
             "\(name): a fitted sheet must not scroll (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), bounds \(scroll.bounds.height))")
+    }
+
+    private func assertSizedToContent(_ app: MountedFixture, _ name: String) throws {
+        let scroll = try XCTUnwrap(mainScroll(app))
+        let needed = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
+        XCTAssertEqual(scroll.bounds.height, needed, accuracy: 1,
+            "\(name) fits its content: the sheet is as tall as its measured content (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), bounds \(scroll.bounds.height))")
     }
 
     private func assertEvenInset(_ app: MountedFixture, _ name: String, ready: String = "Done") async throws {
@@ -1352,7 +1358,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         let card = marker.accessibilityFrame
         let sheet = sheetFrame(app)
         let inset = TronSheetLayout.inset * sheet.width / app.window.bounds.width
-        XCTAssertGreaterThan(sheet.minY, 120, "\(name) fits its content")
+        try assertSizedToContent(app, name)
         XCTAssertEqual(card.minX - sheet.minX, inset, accuracy: 1, "\(name): the last card sits one inset in from the sheet's side; card \(card) sheet \(sheet)")
         XCTAssertEqual(sheet.maxY - card.maxY, inset, accuracy: 1,
                        "\(name): the last card sits one inset above the sheet's bottom edge, with no band below it; card \(card) sheet \(sheet)")
