@@ -441,12 +441,9 @@ class ChatSelectableTextView: UITextView {
     private var loupe: UITextLoupeSession?
     private var pressAnchor: NSRange?
     private var fixedHandleOffset: Int?
-    private var isAdjustingSelection = false
-    private var selectionGeneration = 0
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
-        addInteraction(selectionDisplay)
         addInteraction(editMenu)
         for recognizer in [selectionPress, handleDrag, clearingTap] as [UIGestureRecognizer] {
             recognizer.delegate = delegateProxy
@@ -463,8 +460,20 @@ class ChatSelectableTextView: UITextView {
 
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
-        endKeyboardSelection()
+        Self.activeKeyboardSelection?.endKeyboardSelection()
         return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        selectedRange = NSRange(location: 0, length: 0)
+        return true
+    }
+
+    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        if recognizer.view === self, recognizer.delegate !== delegateProxy, !(recognizer is UITapGestureRecognizer),
+           ChatTextInputFocus.keyboardIsOwned(byAnotherThan: self) { return false }
+        return super.gestureRecognizerShouldBegin(recognizer)
     }
 
     private var hasKeyboardSelection: Bool { Self.activeKeyboardSelection === self }
@@ -486,6 +495,7 @@ class ChatSelectableTextView: UITextView {
         loupe = nil
         selectedRange = NSRange(location: 0, length: 0)
         selectionDisplay.isActivated = false
+        removeInteraction(selectionDisplay)
         editMenu.dismissMenu()
     }
 
@@ -568,8 +578,8 @@ class ChatSelectableTextView: UITextView {
             guard let word = wordRange(at: point) else { return }
             Self.activeKeyboardSelection?.endKeyboardSelection()
             Self.activeKeyboardSelection = self
-            selectionGeneration += 1
             pressAnchor = word
+            addInteraction(selectionDisplay)
             selectionDisplay.isActivated = true
             setKeyboardSelection(word)
             loupe = UITextLoupeSession.begin(at: point, fromSelectionWidgetView: nil, in: self)
@@ -591,8 +601,6 @@ class ChatSelectableTextView: UITextView {
             guard let moving = handleEnd(near: point) else { return }
             let range = selectedRange
             fixedHandleOffset = moving == range.location ? NSMaxRange(range) : range.location
-            selectionGeneration += 1
-            isAdjustingSelection = true
             editMenu.dismissMenu()
             loupe = UITextLoupeSession.begin(at: point, fromSelectionWidgetView: nil, in: self)
         case .changed:
@@ -622,13 +630,11 @@ class ChatSelectableTextView: UITextView {
             endKeyboardSelection()
             return
         }
-        isAdjustingSelection = true
         let bounds = bounds(of: selectedRange)
         editMenu.presentEditMenu(with: UIEditMenuConfiguration(
             identifier: nil,
             sourcePoint: CGPoint(x: bounds.midX, y: bounds.minY)
         ))
-        isAdjustingSelection = false
     }
 
     private func offset(at point: CGPoint) -> Int {
@@ -686,16 +692,6 @@ class ChatSelectableTextView: UITextView {
     fileprivate var keyboardSelectionMenuTarget: CGRect {
         hasKeyboardSelection ? bounds(of: selectedRange) : .null
     }
-
-    fileprivate func keyboardSelectionMenuWillDismiss(_ animator: any UIEditMenuInteractionAnimating) {
-        guard !isAdjustingSelection else { return }
-        let generation = selectionGeneration
-        animator.addCompletion { [weak self] in
-            guard let self, self.selectionGeneration == generation, !self.isAdjustingSelection,
-                  self.fixedHandleOffset == nil else { return }
-            self.endKeyboardSelection()
-        }
-    }
 }
 
 @MainActor
@@ -727,11 +723,6 @@ private final class KeyboardSelectionDelegate: NSObject, @preconcurrency UIGestu
     func editMenuInteraction(_ interaction: UIEditMenuInteraction,
                              targetRectFor configuration: UIEditMenuConfiguration) -> CGRect {
         owner?.keyboardSelectionMenuTarget ?? .null
-    }
-
-    func editMenuInteraction(_ interaction: UIEditMenuInteraction, willDismissMenuFor configuration: UIEditMenuConfiguration,
-                             animator: any UIEditMenuInteractionAnimating) {
-        owner?.keyboardSelectionMenuWillDismiss(animator)
     }
 }
 
