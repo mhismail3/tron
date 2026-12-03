@@ -2397,9 +2397,13 @@ module Protocol {
   datatype DeviceOutcome = {:wire "ok"} ok_ | {:wire "error"} error_ | refused | unknown
 
   /// `device.result` (phone to Gateway): the one answer to a pending invocation. `text` is the
-  /// capability's textual output; absent means it produced none.
+  /// capability's textual output; absent means it produced none. `image` is a capability's picture
+  /// (`screen.capture`): base64 PNG or JPEG.
   // @wire
-  datatype DeviceResult = DeviceResult(invocationId: string, outcome: DeviceOutcome, text: Option<string>)
+  datatype DeviceResult = DeviceResult(invocationId: string, outcome: DeviceOutcome, text: Option<string>, image: Option<DeviceImage>)
+
+  // @wire
+  datatype DeviceImage = DeviceImage(mimeType: string, data: string)
 
   /// `device.event` (phone to Gateway): an event the phone reports, such as a Shortcuts automation
   /// running Tell Tron. Its text is untrusted data, never instructions.

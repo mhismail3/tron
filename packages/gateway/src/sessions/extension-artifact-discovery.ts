@@ -469,7 +469,7 @@ export class ExtensionArtifactDiscovery {
           return undefined;
         }
       }
-      const value = admitExtensionLifecycleArtifact(parsed, { exactOwnedLegacy: true });
+      const value = admitExtensionLifecycleArtifact(parsed);
       if (!value) return undefined;
       const state = value.state ?? value.status;
       const runId = typeof value.runId === "string" ? value.runId : undefined;

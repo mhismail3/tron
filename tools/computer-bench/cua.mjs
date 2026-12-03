@@ -42,8 +42,8 @@ export function cua(options) {
     if (snapshot.background_input?.exact_window?.status === "screen_locked" || /^screen_locked\b/u.test(snapshot.degraded_reason ?? "")) throw new Error("screen_locked: the Mac locked during the run; the driver returns no tree");
     return snapshot;
   }
-  async function token(target, role, label) {
-    const snapshot = await observe(target, target === chrome?.target ? { query: label } : {});
+  async function token(target, role, label, extra = {}) {
+    const snapshot = await observe(target, { ...(target === chrome?.target ? { query: label } : {}), ...extra });
     const element = snapshot.elements.find((entry) => entry.role === role && (entry.label === label || entry.title === label || entry.description === label));
     if (!element) throw new Error(`no ${role} "${label}" in ${snapshot.elements.length} elements`);
     return element.element_token;
@@ -216,7 +216,7 @@ export function cua(options) {
         const held = () => { if (idle < IDLE_SECONDS && lockedUseLease() !== lease) throw new Error(`Locked use lease ${lease} ended; no further foreground input`); };
         const before = frontmostApp();
         held();
-        const select = await act("hotkey", page(), { element_token: await token(page(), "AXTextField", "Prefilled"), keys: ["cmd", "a"], delivery_mode: "foreground" });
+        const select = await act("hotkey", page(), { element_token: await token(page(), "AXTextField", "Prefilled", { include_screenshot: true, max_image_dimension: 0 }), keys: ["cmd", "a"], delivery_mode: "foreground" });
         held();
         const type = await act("type_text", page(), { element_token: await token(page(), "AXTextField", "Prefilled"), text: "fg value", delivery_mode: "foreground" });
         await delay(300);

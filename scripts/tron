@@ -99,10 +99,6 @@ Commands:
   home-layout audit --home PATH --json [--maintenance PATH]
                                     Read-only boundary metadata; exits 0 clean, 1 findings,
                                     2 incomplete/error (docs/tron-home.md)
-  home-layout retire-markers --home PATH [--apply NEW_BACKUP_DIR]
-                                    One-shot: back up and remove the layout-2 refusal
-                                    markers (gateway, mac-terminal, ios-builds);
-                                    prints a restore command; dry run without --apply
   context audit [--report-only]      Render context layers and diagnose duplicates,
                                     volatility and index format; budgets are report-only
   docs modules [<path>]|signals|rpc|settings

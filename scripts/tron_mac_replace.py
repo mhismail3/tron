@@ -48,6 +48,7 @@ WORKER_STOP_TIMEOUT = 10 * 60
 KEPT_APP_NAME = 'Tron.app.kept'
 STAGED_REGISTRY = Path(home_layout.REGISTRY).name
 CLONE_NOFOLLOW = 1
+MIGRATIONS = 'packages/gateway/src/admin/startup-migrations.json'
 RESUME_TEXT = ('The Mac app was replaced while this task ran, so it was stopped and preserved. '
                'Continue the task in place from where you left off.')
 
@@ -64,6 +65,24 @@ def source_protocol(root, revision='HEAD'):
     if not version or not minimum:
         raise Failure('cannot read the source Gateway protocol from packages/gateway/src/version.ts')
     return int(version[1]), int(minimum[1])
+
+
+def pending_migrations(root, revision, tron_home):
+    """The start-up migrations `revision` lists whose backup manifest this home lacks, in run order."""
+    listed = json.loads(source_file(root, revision, MIGRATIONS))
+    return [entry['id'] for entry in listed if not (Path(tron_home) / 'state/migrations' / entry['id'] / 'manifest.json').exists()]
+
+
+def require_expected(decided, expected):
+    """Refuse a start whose fresh plan is not the revision and migrations the maintainer's Replace card approved."""
+    if expected and (decided['revision'] != expected['revision'] or decided['migrations'] != expected['migrations']):
+        raise Failure(f'the plan ({decided["revision"][:9]}, migrations {", ".join(decided["migrations"]) or "none"}) is not the approved '
+                      f'{expected["revision"][:9]} with migrations {", ".join(expected["migrations"]) or "none"}; nothing was started')
+
+
+def migration_restore(tron_home, name):
+    manifest = Path(tron_home) / 'state/migrations' / name / 'manifest.json'
+    return json.loads(manifest.read_text()).get('restore') if manifest.exists() else None
 
 
 def dependency_manifest(package):
@@ -105,6 +124,9 @@ def _plan(platform, root, head, revision, warning):
                             'packages/mac-app', ':(exclude)packages/mac-app/docs'):
             reasons.append(f'Mac app sources changed since the installed build ({app_revision[:9]})')
     running = manifest.get('sourceRevision', '')
+    migrations = pending_migrations(root, revision, platform.tron_home)
+    if migrations and running != revision:
+        reasons.append(f'start-up migrations run after the home snapshot: {", ".join(migrations)}')
     if reasons:
         path, reason = 'full', 'Full signed build: ' + '; '.join(reasons)
     elif running == revision:
@@ -114,7 +136,8 @@ def _plan(platform, root, head, revision, warning):
     if warning:
         reason = f'{reason}. Warning: {warning}'
     return {'path': path, 'reason': reason, 'revision': revision, 'head': head, 'root': str(root),
-            'running': running, 'appRevision': app_revision, 'protocol': protocol, 'warning': warning}
+            'running': running, 'appRevision': app_revision, 'protocol': protocol, 'warning': warning, 'migrations': migrations,
+            'iphoneBuild': published_iphone_build(platform, revision, protocol, minimum)}
 
 
 class Runner:
@@ -437,7 +460,13 @@ class Runner:
 
     def step_start(self):
         self.platform.launch_app(self.log('start'))
-        return self.wait_healthy('start', self.platform.start_timeout)
+        detail = self.wait_healthy('start', self.platform.start_timeout)
+        restores = {name: migration_restore(self.platform.tron_home, name) for name in self.data.get('migrations', [])}
+        self.data['migrationRestores'] = restores
+        self.journal.save()
+        for name, restore in restores.items():
+            self.journal.note(f'migration {name} ran; to restore, stop Tron and run: {restore}')
+        return detail
 
     def wait_healthy(self, step, timeout):
         deadline, last = time.monotonic() + timeout, None
@@ -564,6 +593,14 @@ class Runner:
                 os.close(lock)
             self.data['swap'] = {'snapshot': swap.get('snapshot')}
             self.journal.save()
+            restored = []
+            for name in reversed(self.data.get('migrations', [])):
+                restore = migration_restore(platform.tron_home, name)
+                if restore:
+                    run(['/bin/sh', '-c', restore], log)
+                    restored.append(name)
+            if restored:
+                self.journal.note(f'rollback: restored migrations {", ".join(restored)}')
             platform.launch_app(log)
             detail = self.wait_healthy('rollback', platform.start_timeout)
             from_revision = self.data['source'].get('fromRevision')
@@ -571,7 +608,9 @@ class Runner:
             if from_revision and info.get('sourceRevision') != from_revision:
                 raise Failure(f'restored Gateway reports {info.get("sourceRevision")}, expected {from_revision}')
             self.data['rollback'] = {'state': 'restored', 'endedAt': now(),
-                                     'detail': f'previous app restored; {detail}; selected home-state snapshot kept at {swap.get("snapshot")}'}
+                                     'detail': f'previous app restored; {detail}; '
+                                               + (f'migrations restored: {", ".join(restored)}; ' if restored else '')
+                                               + f'selected home-state snapshot kept at {swap.get("snapshot")}'}
             self.journal.settle('rolled-back')
         except Exception as error:  # noqa: BLE001
             self.data['rollback'] = {'state': 'failed', 'endedAt': now(), 'detail': f'{error} (log: {log})'}
@@ -746,12 +785,13 @@ def launch_runner(platform, journal, script_dir):
     journal.note(f'runner launched as launchd job {label}')
 
 
-def start(platform, root, client_protocol=None, script_dir=None):
+def start(platform, root, client_protocol=None, script_dir=None, expected=None):
     platform.store.mkdir(parents=True, exist_ok=True)
     private_mkdir(platform.store)
     with store_lock(platform):
         journal = current_journal(platform)
         if journal and journal.data['state'] not in TERMINAL_STATES:
+            require_expected({'revision': journal.data['source']['revision'], 'migrations': journal.data.get('migrations', [])}, expected)
             if runner_alive(platform, journal):
                 return journal, 'already running'
             journal.data['source'].update(clientProtocol=client_protocol)
@@ -761,6 +801,7 @@ def start(platform, root, client_protocol=None, script_dir=None):
             return journal, 'resuming interrupted'
         retire_runners(platform)
         decided = plan(platform, root)
+        require_expected(decided, expected)
         if decided['path'] == 'none':
             raise Failure(decided['reason'])
         retry = (journal is not None and journal.data['state'] in ('failed', 'rolled-back')
@@ -773,6 +814,8 @@ def start(platform, root, client_protocol=None, script_dir=None):
                 'root': decided['root'], 'revision': decided['revision'], 'head': decided['head'],
                 'running': decided['running'],
                 'clientProtocol': client_protocol})
+            journal.data['migrations'] = decided['migrations']
+            journal.save()
             write_json_atomic(platform.store / 'current.json', {'id': operation})
         else:
             journal.data['source'].update(clientProtocol=client_protocol)
@@ -870,6 +913,7 @@ def main(platform_factory=MacPlatform, arguments=None):
     parser.add_argument('--follow', action='store_true', help='with --status: stream the journal until it settles')
     parser.add_argument('--json', action='store_true', help='machine-readable output')
     parser.add_argument('--client-protocol', type=int, help=argparse.SUPPRESS)
+    parser.add_argument('--expect', type=json.loads, help=argparse.SUPPRESS)
     args = parser.parse_args(arguments)
     platform = platform_factory()
     root = Path(__file__).resolve().parent.parent
@@ -884,7 +928,7 @@ def main(platform_factory=MacPlatform, arguments=None):
             print(json.dumps(decided) if args.json else f'{decided["path"]}: {decided["reason"]}')
             return 0
         if args.start:
-            journal, outcome = start(platform, root, args.client_protocol)
+            journal, outcome = start(platform, root, args.client_protocol, expected=args.expect)
             if args.json:
                 print(json.dumps({'operationId': journal.data['id'], 'outcome': outcome, 'path': journal.data['path'],
                                   'reason': journal.data['reason'], 'journal': str(journal.log_path)}))

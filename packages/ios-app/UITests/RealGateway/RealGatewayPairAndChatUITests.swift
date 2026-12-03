@@ -180,6 +180,8 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         let statusAppearedAfter = Date().timeIntervalSince(activationRequestedAt)
         XCTAssertGreaterThanOrEqual(statusAppearedAfter, 2,
                                     "recovery appeared before the reconnect outlived the recovery grace")
+        XCTAssertFalse(app.staticTexts["Gateway connection unavailable"].exists,
+                       "a slow foreground reconnect that has not failed showed the unavailable notice (#2796)")
         keepScreenshot(app, name: "878-simulator-delayed-foreground-status")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"), object: transientNotice
@@ -659,7 +661,13 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         assertStays(app, presented: name, never: nil, "Add Server after reconnecting")
         XCTAssertEqual(name.value as? String, "draft-1073", "Add Server lost its draft after reconnecting")
         keepScreenshot(app, name: "1073-mcp-add-after-reconnect")
-        let grabber = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        name.typeText("\n")
+        XCTAssertTrue(waitForAbsence(app.keyboards.firstMatch, timeout: 10),
+                      "the keyboard's Done key did not end text entry: \(app.debugDescription)")
+        XCTAssertEqual(name.value as? String, "draft-1073", "ending text entry lost the Add Server draft")
+        let sheetTitle = app.staticTexts["Add MCP Server"]
+        XCTAssertTrue(sheetTitle.waitForExistence(timeout: 10), app.debugDescription)
+        let grabber = sheetTitle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         grabber.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
         XCTAssertTrue(waitForAbsence(name, timeout: 10), "Add Server did not close: \(app.debugDescription)")
         dismissTopSheet(app)

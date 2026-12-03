@@ -35,7 +35,7 @@ import { DeviceEventInbox } from "./modules/iphone/device-events.js";
 import { GatewayWorkRegistry } from "./kernel/run/gateway-work-registry.js";
 import { DRAIN_WAIT_LOG_INTERVAL_MS, logDrainBlockers, logUnresolvedDrainOwners, RestartDrainProgress, waitForStopDrain } from "./sessions/restart-drain.js";
 import { acquireAgentRuntimeLock } from "./sessions/agent-runtime-lock.js";
-import { migrateBudgetTask } from "./admin/budget-task-migration.js";
+import { runStartupMigrations } from "./admin/startup-migrations.js";
 import type { JsonValue } from "./protocol/types.js";
 import { GatewayLogger } from "./transport/logger.js";
 import { ObservationCounts } from "./transport/observation-counts.js";
@@ -46,7 +46,8 @@ import type { HomeComposition } from "./modules/home/home-module.js";
 import { applyHomeCacheRetention } from "./modules/home/home-request-policy.js";
 import { sessionRuntimeView } from "./providers/openai-model-eligibility.js";
 import type { HomeTaskDiagnostic } from "./modules/home/home-task-dispatcher.js";
-import { homeWorkspaceDirectory } from "./modules/home/home-owner.js";
+import { PROTOCOL_VERSION } from "./version.js";
+import { homeWorkspaceDirectory, type HomeDeliveryPlan } from "./modules/home/home-owner.js";
 import { CommandReceiptStore, COMMAND_RECEIPT_PRUNE_INTERVAL_MS } from "./transport/command-receipts.js";
 import { GatewayService } from "./transport/gateway-service.js";
 import { GatewayServer } from "./transport/server.js";
@@ -142,9 +143,8 @@ startupCheckpoint("modules", moduleGraphLoadedAt);
 startupCheckpoint("config-and-locks");
 let transport: GatewayServer;
 {
-  const migrated = await migrateBudgetTask(config.tronHome);
-  if (migrated?.files) logger.log("warning", `Removed the retired task budget from ${migrated.files} file(s); backup ${migrated.backup}; to restore, stop Tron and run (it also discards later edits to those files): ${migrated.restore}`, {
-    event: "settings.budget-task-migrated", source: "settings", counts: { files: migrated.files } });
+  await runStartupMigrations(config.tronHome, (id, migrated) => logger.log("warning", `Start-up migration ${id} changed ${migrated.files} file(s); backup ${migrated.backup}; to restore, stop Tron and run (it also discards later edits to those files): ${migrated.restore}`, {
+    event: "startup.migration-ran", source: "settings", code: id, counts: { files: migrated.files } }));
 }
 const devices = new DeviceStore(config.tronHome, config.machineId);
 await devices.initialize();
@@ -264,6 +264,7 @@ const iphone = { bus: new PhoneBus((clientId, topic, payload) => transport?.emit
     message: "Open Tron on your iPhone so it can run a shortcut. Calls that already timed out never run later.", route: { sessionId, machineId: config.machineId } }) };
 const homeComposition: HomeComposition = {
   triggerSources: () => automationHomeTrigger ? [automationHomeTrigger, iphone.events] : [iphone.events],
+  delivery: { plan: async () => await service.macReplace.plan() as unknown as HomeDeliveryPlan, start: expected => service.macReplace.start(PROTOCOL_VERSION, expected) },
   modelQueue, modelRuntime,
   settings: () => settingsChanges === undefined ? undefined : { model: settingsModel, changes: settingsChanges },
   knowledge: () => knowledge,

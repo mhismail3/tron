@@ -12,6 +12,7 @@
     "scripts/**"
   ],
   "directories": {
+    "BroadcastExtension": {"name": "broadcast-extension", "layer": "L5"},
     "Core": {"name": "core", "layer": "L1"},
     "E2ETests": {"name": "e2e-tests", "layer": "L5"},
     "MacTerminalSSH": {"name": "mac-terminal-ssh", "layer": "L3"},

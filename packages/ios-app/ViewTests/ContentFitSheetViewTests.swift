@@ -378,8 +378,11 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                     try await app.activate("Artifacts")
                     try await app.until("the listing") { MountedFixture.elements(in: app.top).contains { (MountedFixture.identifier($0) ?? "").hasSuffix("_report-0-container") } }
                     try await settle(app, "band \(band)")
-                    XCTAssertGreaterThan(sheetFrame(app).minY, 120, "band \(band): the sheet is fitted")
-                    measured[band] = Int(try XCTUnwrap(mainScroll(app)).contentSize.height.rounded())
+                    let scroll = try XCTUnwrap(mainScroll(app))
+                    let needed = scroll.contentSize.height + scroll.adjustedContentInset.top
+                    XCTAssertEqual(app.top.bounds.height, needed, accuracy: 1,
+                        "band \(band): the sheet is as tall as its measured content, whatever its viewport (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), sheet \(app.top.bounds.height))")
+                    measured[band] = Int(scroll.contentSize.height.rounded())
                 }
             }
             XCTAssertEqual(Set(measured.values).count, 1, "\(tools) tools, reports on days \(days): a fitted feed's content height must not depend on how much of it is in view, or the sheet's height chases it: \(measured)")
@@ -1113,7 +1116,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("the report sheet") { app.button("Technical details") != nil && sheetChain(app).count == 1 }
             _ = try await app.still("the report sheet") { [Double(sheetFrame(app).minY)] }
             let parent = try XCTUnwrap(sheetChain(app).first)
-            XCTAssertGreaterThan(sheetFrame(app).minY, 120, "the report sheet fits its content")
+            try assertSizedToContent(app, "the report sheet")
             @MainActor func bottomCard() -> CGRect? {
                 MountedFixture.elements(in: parent.view).filter { (MountedFixture.identifier($0) ?? "").hasPrefix("tron-sheet-surface") }
                     .map(\.accessibilityFrame).max { $0.maxY < $1.maxY }
@@ -1241,10 +1244,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         trace.assertStill("\(name): the nested sheet opens at its final height", against: app)
         try await assertFitted(app, "\(name)-over-parent")
         let child = sheetFrame(app)
-        let scroll = try XCTUnwrap(mainScroll(app))
-        let needed = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
-        XCTAssertGreaterThanOrEqual(needed, scroll.bounds.height - 1,
-            "\(name): the nested sheet is sized by its own content, not its parent (content \(needed), sheet \(scroll.bounds.height))")
         let covered = rendered(parent)
         XCTAssertLessThan(covered.width, child.width - 10, "\(name): the parent steps back narrower than the sheet over it, a deck card: \(covered) under \(child)")
         XCTAssertLessThanOrEqual(covered.minY, child.minY - 11.5, "\(name): the parent's top peeks above the sheet over it: \(covered) under \(child)")
@@ -1328,12 +1327,18 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     private func assertFitted(_ app: MountedFixture, _ name: String) async throws {
         try await settle(app, name)
         capture(app, name)
-        let sheet = sheetFrame(app)
-        XCTAssertGreaterThan(sheet.minY, 120, "\(name) fits its content")
         let scroll = try XCTUnwrap(mainScroll(app))
+        try assertSizedToContent(app, name)
         let needed = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
         XCTAssertLessThanOrEqual(needed, scroll.bounds.height + 0.5,
             "\(name): a fitted sheet must not scroll (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), bounds \(scroll.bounds.height))")
+    }
+
+    private func assertSizedToContent(_ app: MountedFixture, _ name: String) throws {
+        let scroll = try XCTUnwrap(mainScroll(app))
+        let needed = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
+        XCTAssertEqual(scroll.bounds.height, needed, accuracy: 1,
+            "\(name) fits its content: the sheet is as tall as its measured content (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), bounds \(scroll.bounds.height))")
     }
 
     private func assertEvenInset(_ app: MountedFixture, _ name: String, ready: String = "Done") async throws {
@@ -1352,7 +1357,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         let card = marker.accessibilityFrame
         let sheet = sheetFrame(app)
         let inset = TronSheetLayout.inset * sheet.width / app.window.bounds.width
-        XCTAssertGreaterThan(sheet.minY, 120, "\(name) fits its content")
+        try assertSizedToContent(app, name)
         XCTAssertEqual(card.minX - sheet.minX, inset, accuracy: 1, "\(name): the last card sits one inset in from the sheet's side; card \(card) sheet \(sheet)")
         XCTAssertEqual(sheet.maxY - card.maxY, inset, accuracy: 1,
                        "\(name): the last card sits one inset above the sheet's bottom edge, with no band below it; card \(card) sheet \(sheet)")

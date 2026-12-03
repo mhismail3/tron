@@ -135,6 +135,68 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     expect(gateway.provider.errors).toEqual([]);
   });
 
+  it("captures the iPhone screen only while the device hosts screen.capture, and surfaces the device's refusal with no image", async () => {
+    const { gateway, phone, mac } = await started();
+    const capture = (id: string, reply: string) => script("const shot = await tools.iphone_screen_capture({}); if (shot.image) image(shot.image); return shot.text;", id, reply);
+    const { sessionId } = await ok(mac, "session.create", { commandId: "capture-session", cwd: gateway.cwd });
+    await open(mac, sessionId);
+    await ok(phone, "device.manifest", { commandId: "capture-manifest-off", appBuild: "1", capabilities: ["shortcut.run"] });
+    gateway.provider.script(capture("capture-absent", "Absent handled."));
+    await ok(mac, "session.prompt", { commandId: "capture-prompt-1", sessionId, text: "Look." });
+    let session = await settled(mac, sessionId, "Absent handled.");
+    expect(toolText(session, "capture-absent")).toContain("unavailable");
+    expect(phone.events.filter((event) => event.topic === "device.invoke"), "nothing is sent without the capability").toEqual([]);
+
+    await ok(phone, "device.manifest", { commandId: "capture-manifest-on", appBuild: "1", capabilities: ["shortcut.run", "screen.capture"] });
+    gateway.provider.script(capture("capture-ok", "Seen."));
+    await ok(mac, "session.prompt", { commandId: "capture-prompt-2", sessionId, text: "Look again." });
+    const shot = await waitFor(async () => phone.events.find((event) => event.topic === "device.invoke")?.payload, "the capture invoke");
+    expect(shot).toMatchObject({ capabilityId: "screen.capture", input: {} });
+    const forged = await phone.request("device.result", { commandId: "capture-bad", invocationId: shot.invocationId, outcome: "ok", image: { mimeType: "text/html", data: "PGI+" } });
+    expect(forged.error?.code).toBe("invalid_request");
+    await ok(phone, "device.result", { commandId: "capture-result-ok", invocationId: shot.invocationId, outcome: "ok", image: { mimeType: "image/png", data: "iVBORw0KGgo=" } });
+    session = await settled(mac, sessionId, "Seen.");
+    expect(JSON.parse(toolText(session, "capture-ok")), "the script receives the picture and shows it").toContainEqual(expect.objectContaining({ type: "image", mimeType: "image/png", blobId: expect.any(String) }));
+
+    gateway.provider.script(capture("capture-off", "Refusal handled."));
+    await ok(mac, "session.prompt", { commandId: "capture-prompt-3", sessionId, text: "Once more." });
+    const late = await waitFor(async () => phone.events.filter((event) => event.topic === "device.invoke")[1]?.payload, "the invoke after the toggle went off");
+    await ok(phone, "device.result", { commandId: "capture-result-off", invocationId: late.invocationId, outcome: "refused", text: "Let Tron see this screen is off." });
+    session = await settled(mac, sessionId, "Refusal handled.");
+    expect(toolText(session, "capture-off")).toContain("refused: Let Tron see this screen is off.");
+    expect(toolText(session, "capture-off")).not.toContain("image");
+    expect(gateway.provider.errors).toEqual([]);
+  });
+
+  it("captures the whole screen through the broadcast extension's own connection, beside the app's capabilities on the same iPhone", async () => {
+    const { gateway, mac } = await started();
+    const token = (await gateway.pair("Broadcasting iPhone")).token;
+    const app = await gateway.connect({ token });
+    const broadcast = await gateway.connect({ token });
+    await ok(app, "device.manifest", { commandId: "app-manifest", appBuild: "1", capabilities: ["shortcut.list", "screen.capture"] });
+    await ok(broadcast, "device.manifest", { commandId: "broadcast-manifest", appBuild: "1", capabilities: ["screen.broadcast"] });
+    const { sessionId } = await ok(mac, "session.create", { commandId: "broadcast-session", cwd: gateway.cwd });
+    await open(mac, sessionId);
+
+    gateway.provider.script(script("return (await tools.iphone_screen_capture({})).text;", "broadcast-capture", "Whole screen seen."));
+    await ok(mac, "session.prompt", { commandId: "broadcast-prompt-1", sessionId, text: "Look at the phone." });
+    const shot = await waitFor(async () => broadcast.events.find((event) => event.topic === "device.invoke")?.payload, "the broadcast invoke");
+    expect(shot).toMatchObject({ capabilityId: "screen.broadcast", input: {} });
+    await ok(broadcast, "device.result", { commandId: "broadcast-result", invocationId: shot.invocationId, outcome: "ok", image: { mimeType: "image/jpeg", data: "/9j/" } });
+    let session = await settled(mac, sessionId, "Whole screen seen.");
+    expect(toolText(session, "broadcast-capture")).toContain("the iPhone's whole screen");
+    expect(app.events.filter((event) => event.topic === "device.invoke"), "the app is not asked while the broadcast runs").toEqual([]);
+
+    gateway.provider.script(script("return JSON.stringify(await tools.iphone_shortcuts_list({ device: \"iphone\" }));", "app-list", "List handled."));
+    await ok(mac, "session.prompt", { commandId: "broadcast-prompt-2", sessionId, text: "List shortcuts." });
+    const list = await waitFor(async () => app.events.find((event) => event.topic === "device.invoke")?.payload, "the app still hosts its shortcuts beside the broadcast");
+    expect(list.capabilityId).toBe("shortcut.list");
+    await ok(app, "device.result", { commandId: "app-list-result", invocationId: list.invocationId, outcome: "ok", text: "Make GIF" });
+    session = await settled(mac, sessionId, "List handled.");
+    expect(toolText(session, "app-list")).toContain("Make GIF");
+    expect(gateway.provider.errors).toEqual([]);
+  });
+
   it("delivers Tell Tron to Home once as an attributed, untrusted message and refuses non-phone senders", async () => {
     const { gateway, phone, mac } = await started();
     const { sessionId: homeId } = await ok(phone, "home.designate", { commandId: "tell-designate", model: { provider: SCRIPTED_PROVIDER, id: SCRIPTED_MODEL } });

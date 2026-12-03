@@ -208,10 +208,10 @@ struct QuickRebuildGroup: View {
     }
 
     private func replaceMacApp() async {
-        guard !requesting, case .ready = replacementState else { return }
+        guard !requesting, case .ready = replacementState, case .success(let plan) = replacementPlan else { return }
         requesting = true
         defer { requesting = false }
-        if await model.startMacReplacement(for: profile) != nil {
+        if await model.startMacReplacement(for: profile, plan: plan) != nil {
             replacementRequested = true
             showReplacement()
         }

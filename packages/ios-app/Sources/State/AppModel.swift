@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Security
 import TronMobileCore
 import UIKit
 
@@ -399,6 +400,7 @@ final class AppModel {
     private var recoveryDisplayTask: Task<Void, Never>?
     private var recoveryDisplayNoticeEpisode: Int?
     private var recoveryDisplayNoticeText: [String]?
+    private var recoveryNoticeAwaitedFailures = 0
 #if HOSTED_TEST
     var hostedDisplayArtifactFile: (@Sendable (String, String, String, Int, Int64) async throws -> URL)?
 #endif
@@ -629,7 +631,15 @@ final class AppModel {
         self.workspaceInspection = workspaceInspection
         self.deviceHost = DeviceCapabilityHost(
             send: { method, params in _ = try await client.requestValue(method, params) },
-            open: { url in await UIApplication.shared.open(url) }
+            open: { url in await UIApplication.shared.open(url) },
+            capture: {
+                let picture = TronScreenCapture.capture()
+                await appLog.recordCausal(name: "device.screen-capture", outcome: picture == nil ? "failed" : "captured", count: picture?.data.count)
+                if picture != nil {
+                    noticeCenter.post(.init(id: UUID(), title: "Tron looked", lifetime: .automatic(.seconds(3))))
+                }
+                return picture
+            }
         )
         self.chatMedia = chatMedia
         self.chatMediaMemoryPressureObserver = chatMediaMemoryPressureObserver
@@ -1217,10 +1227,11 @@ extension AppModel {
         }
     }
 
-    private func beginRecoveryDisplayEpisodeIfNeeded() {
+    private func beginRecoveryDisplayEpisodeIfNeeded(awaitingFailures: Int = 0) {
         guard recoveryDisplayTask == nil,
               recoveryDisplayNoticeEpisode == nil,
               let profileID = profiles.selected?.id else { return }
+        recoveryNoticeAwaitedFailures = awaitingFailures
         recoveryDisplayEpisode &+= 1
         let episode = recoveryDisplayEpisode
         recoveryDisplayProfileID = profileID
@@ -1245,6 +1256,7 @@ extension AppModel {
     }
 
     private func postRecoveryNotice() {
+        guard recoveryNoticeAwaitedFailures == 0 else { return }
         let title = lifecycle.noPathPresentation?.label ?? "Gateway connection unavailable"
         let message = "Retry Connection and Logs are available in Settings."
         guard recoveryDisplayNoticeText != [title, message] else { return }
@@ -1270,6 +1282,7 @@ extension AppModel {
         recoveryDisplayProfileID = nil
         recoveryDisplayNoticeEpisode = nil
         recoveryDisplayNoticeText = nil
+        recoveryNoticeAwaitedFailures = 0
         removeNotice(.gatewayRecovery, scope: .app)
     }
 
@@ -1433,6 +1446,13 @@ extension AppModel {
     }
 
     func announceDeviceCapabilities() async {
+        let profile = deviceHost.screenCaptureAllowed ? profiles.selected : nil
+        let stored = ScreenBroadcastPassStore.save(profile.flatMap { profile in
+            (try? profiles.token(for: profile)).flatMap { $0 }.map { ScreenBroadcastPass(profile: profile, token: $0) }
+        })
+        if stored != errSecSuccess {
+            await appLog.recordCausal(name: "device.screen-broadcast-pass", outcome: "failed", level: "warning", details: "status=\(stored)")
+        }
         guard connectionState == .connected, lifecycle.gatewayInfo?.capabilities.contains("device.v1") == true else { return }
         await deviceHost.connected(appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")
     }
@@ -2242,18 +2262,20 @@ extension AppModel {
         }
     }
 
-    func startMacReplacement(for profile: GatewayProfile) async -> MacReplacementStartAcknowledgement? {
+    func startMacReplacement(for profile: GatewayProfile, plan: MacReplacementPlan) async -> MacReplacementStartAcknowledgement? {
         guard profiles.selected?.id == profile.id,
               let admission = lifecycle.generationAdmission else { return nil }
         do {
             try requireLifecycle(admission)
-            struct Params: Codable { let commandId: String }
+            struct Expected: Codable { let revision: String; let migrations: [String] }
+            struct Params: Codable { let commandId: String; let expected: Expected }
             let commandID = uuidSource.next().uuidString
+            let params = Params(commandId: commandID, expected: Expected(revision: plan.revision, migrations: plan.migrations))
             let acknowledgement: MacReplacementStartAcknowledgement = try await mutationExecutor.perform(
                 method: "mac.replace.start",
                 commandID: commandID
             ) {
-                try await self.client.request("mac.replace.start", Params(commandId: commandID), as: MacReplacementStartAcknowledgement.self)
+                try await self.client.request("mac.replace.start", params, as: MacReplacementStartAcknowledgement.self)
             }
             try requireLifecycle(admission)
             return acknowledgement
@@ -4654,9 +4676,17 @@ extension AppModel: GatewayLifecycleProjectionDelegate {
     }
 
     func lifecycleRecordDiagnostic(event: String, message: String) {
-        if event == "reconnect.scheduled" || event == "reconnect.failure"
-            || event == "reconnect.exhausted" || event == "reconnect.stopped" {
-            beginRecoveryDisplayEpisodeIfNeeded()
+        switch event {
+        case "reconnect.scheduled":
+            beginRecoveryDisplayEpisodeIfNeeded(awaitingFailures: 2)
+        case "reconnect.failure", "reconnect.exhausted", "reconnect.stopped":
+            let retrying = event == "reconnect.failure"
+                && (connectionState == .reconnecting || connectionState == .restarting)
+            beginRecoveryDisplayEpisodeIfNeeded(awaitingFailures: retrying ? 2 : 0)
+            recoveryNoticeAwaitedFailures = retrying ? max(0, recoveryNoticeAwaitedFailures - 1) : 0
+            if recoveryDisplayNoticeEpisode != nil { postRecoveryNotice() }
+        default:
+            break
         }
         diagnostics.recordLifecycle(event: event, message: message)
     }

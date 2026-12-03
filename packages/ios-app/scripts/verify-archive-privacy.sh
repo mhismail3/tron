@@ -13,15 +13,11 @@ fi
 
 app="$(find "$applications" -maxdepth 1 -type d -name '*.app' -print)"
 app_manifest="$app/PrivacyInfo.xcprivacy"
-extension_count="$(find "$app/PlugIns" -maxdepth 1 -type d -name '*.appex' -print | wc -l | tr -d ' ')"
-if [[ "$extension_count" != "1" ]]; then
-  echo "expected exactly one extension in archive, found $extension_count" >&2
-  exit 1
-fi
-extension="$(find "$app/PlugIns" -maxdepth 1 -type d -name '*.appex' -print)"
-extension_manifest="$extension/PrivacyInfo.xcprivacy"
+manifests=("$app_manifest")
+while IFS= read -r extension; do manifests+=("$extension/PrivacyInfo.xcprivacy"); done \
+  < <(find "$app/PlugIns" -maxdepth 1 -type d -name '*.appex' -print | sort)
 
-for manifest in "$app_manifest" "$extension_manifest"; do
+for manifest in "${manifests[@]}"; do
   if [[ ! -f "$manifest" ]]; then
     echo "missing privacy manifest: $manifest" >&2
     exit 1
@@ -29,7 +25,6 @@ for manifest in "$app_manifest" "$extension_manifest"; do
   plutil -lint "$manifest" >/dev/null
 done
 
-python3 "$repo_root/scripts/validate-ios-artifact.py" "$app" \
-  --configuration Release --extension "$extension" --require-profile
+python3 "$repo_root/scripts/validate-ios-artifact.py" "$app" --configuration Release --require-profile
 
-echo "privacy and signed Release metadata verified for app and extension"
+echo "privacy and signed Release metadata verified for app and extensions"

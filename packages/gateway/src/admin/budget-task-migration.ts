@@ -1,6 +1,6 @@
 import { copyFile, mkdir, open, readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import { durableAtomicWriteJson, syncDurably } from "../foundation/durable-json.js";
+import { durableAtomicWriteJson, isDurablePublicationUncertain, syncDurably } from "../foundation/durable-json.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 
 type Document = Record<string, unknown>;
@@ -67,11 +67,23 @@ export async function migrateBudgetTask(tronHome: string): Promise<{ backup: str
     await syncPath(copy);
     for (let directory = dirname(copy); directory !== dirname(dirname(backup)); directory = dirname(directory)) await syncPath(directory);
   }
-  for (const change of changes) await durableAtomicWriteJson(change.path, change.after);
   const saved = (await readdir(files, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile())
     .map(entry => relative(files, join(entry.parentPath, entry.name))).sort();
-  await durableAtomicWriteJson(manifest, { version: 1, files: saved });
   const quote = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
   const restore = `ditto ${quote(files)} ${quote(tronHome)} && rm ${quote(manifest)}`;
+  const written: Change[] = [];
+  let manifestReached = false;
+  try {
+    for (const change of changes) {
+      await durableAtomicWriteJson(change.path, change.after).catch((error: unknown) => { if (isDurablePublicationUncertain(error)) written.push(change); throw error; });
+      written.push(change);
+    }
+    manifestReached = true;
+    await durableAtomicWriteJson(manifest, { version: 1, files: saved, restore });
+  } catch (error) {
+    if (manifestReached && isDurablePublicationUncertain(error)) throw error;
+    for (const change of written.reverse()) { await copyFile(join(files, relative(tronHome, change.path)), change.path); await syncPath(change.path); }
+    throw error;
+  }
   return { backup, files: saved.length, restore };
 }

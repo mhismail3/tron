@@ -3655,16 +3655,26 @@ export function decodeDeviceOutcome(v: unknown, p = "$"): DeviceOutcome { if (!D
 export function encodeDeviceOutcome(v: DeviceOutcome): string { return JSON.stringify(v); }
 /**
  * `device.result` (phone to Gateway): the one answer to a pending invocation. `text` is the
- * capability's textual output; absent means it produced none.
+ * capability's textual output; absent means it produced none. `image` is a capability's picture
+ * (`screen.capture`): base64 PNG or JPEG.
  */
-export interface DeviceResult { invocationId: string; outcome: DeviceOutcome; text?: string }
+export interface DeviceResult { invocationId: string; outcome: DeviceOutcome; text?: string; image?: DeviceImage }
 export function decodeDeviceResult(v: unknown, p = "$"): DeviceResult {
   const o = obj(v, p);
-  only(o, p, ["invocationId","outcome","text"]);
-  return { invocationId: str(own(o, "invocationId"), p + ".invocationId"), outcome: decodeDeviceOutcome(own(o, "outcome"), p + ".outcome"), ...(own(o, "text") === undefined ? {} : { text: str(own(o, "text"), p + ".text") }) };
+  only(o, p, ["invocationId","outcome","text","image"]);
+  return { invocationId: str(own(o, "invocationId"), p + ".invocationId"), outcome: decodeDeviceOutcome(own(o, "outcome"), p + ".outcome"), ...(own(o, "text") === undefined ? {} : { text: str(own(o, "text"), p + ".text") }), ...(own(o, "image") === undefined ? {} : { image: decodeDeviceImage(own(o, "image"), p + ".image") }) };
 }
 export function encodeDeviceResult(v: DeviceResult): string {
-  return "{" + (',"invocationId":' + JSON.stringify(v.invocationId) + ',"outcome":' + encodeDeviceOutcome(v.outcome) + (v.text === undefined ? "" : ',"text":' + JSON.stringify(v.text))).slice(1) + "}";
+  return "{" + (',"invocationId":' + JSON.stringify(v.invocationId) + ',"outcome":' + encodeDeviceOutcome(v.outcome) + (v.text === undefined ? "" : ',"text":' + JSON.stringify(v.text)) + (v.image === undefined ? "" : ',"image":' + encodeDeviceImage(v.image))).slice(1) + "}";
+}
+export interface DeviceImage { mimeType: string; data: string }
+export function decodeDeviceImage(v: unknown, p = "$"): DeviceImage {
+  const o = obj(v, p);
+  only(o, p, ["mimeType","data"]);
+  return { mimeType: str(own(o, "mimeType"), p + ".mimeType"), data: str(own(o, "data"), p + ".data") };
+}
+export function encodeDeviceImage(v: DeviceImage): string {
+  return "{" + (',"mimeType":' + JSON.stringify(v.mimeType) + ',"data":' + JSON.stringify(v.data)).slice(1) + "}";
 }
 /**
  * `device.event` (phone to Gateway): an event the phone reports, such as a Shortcuts automation

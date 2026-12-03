@@ -32,6 +32,11 @@ providers, models, extensions, MCP servers, connected services, paired Macs and 
   The app has no Trusted Projects list: the agent changes `permissions.projectTrust` and
   `permissions.defaultProjectTrust` behind the native card; the untrusted-project prompt and the
   Project Settings trust row (`TrustSettingsView`) also write `permissions.projectTrust`.
+- **Screen.** Connections holds "Let Tron see this screen" (`DeviceCapabilityHost.screenCaptureAllowed`,
+  stored on this iPhone). While on, `device.manifest` lists `screen.capture` and the app answers it
+  with a JPEG (≤ 600 KiB) of its own key window, a white flash and a 3 s "Tron looked" notice; turning
+  it off re-sends the manifest, and an invoke arriving while off is refused on the device. While on,
+  the screen broadcast the user starts from Control Center lets Tron see the whole screen.
 - **Appearance.** Theme selection writes iPhone-local UserDefaults immediately and reloads in
   a fresh process. Emerald, Deep Burgundy and Olive Gold share adaptive primary roles;
   semantic statuses and resource identities do not change with the theme. Explicit theme

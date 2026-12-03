@@ -293,7 +293,7 @@ export class GatewayService {
   private readonly sessionListPages = new SessionListPaginationStore();
   private readonly modelCatalogPages = new ModelCatalogPager();
   private readonly updateService: GatewayUpdateService;
-  private readonly macReplace: MacReplaceService;
+  readonly macReplace: MacReplaceService;
   private readonly iosDeviceInstallService: IosDeviceInstallService;
   private readonly workRegistry: GatewayWorkRegistry | undefined;
   private readonly mobileIdentityLanes = new Map<string, MobileIdentityLane>();
@@ -701,9 +701,12 @@ export class GatewayService {
         return safeJson(await this.macReplace.plan());
       case "mac.replace.start":
         return this.mutation(client, method, params, async () => {
-          rejectUnknownFields(params, ["commandId"], method);
+          rejectUnknownFields(params, ["commandId", "expected"], method);
+          const expected = object(params.expected, "expected");
+          rejectUnknownFields(expected, ["revision", "migrations"], "expected");
+          const plan = { revision: string(expected.revision, "expected.revision", { max: 64 }), migrations: arrayOfStrings(expected.migrations, "expected.migrations", 64) };
           await this.requireNoActiveIosDeviceInstall();
-          return safeJson(await this.macReplace.start(PROTOCOL_VERSION));
+          return safeJson(await this.macReplace.start(PROTOCOL_VERSION, plan));
         });
       case "mac.replace.complete":
         return this.mutation(client, method, params, async () => {
