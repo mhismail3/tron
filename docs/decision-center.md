@@ -55,7 +55,7 @@ decision state, at `state/decisions/` (registered in `foundation/tron-home-layou
 - evidence files copied in at post time to `state/decisions/evidence/<id>/`, so a card stays
   self-sufficient after worktrees and scratch are cleaned.
 
-Bounds: 200 open items, 4 images of at most 2 MB each, 64 KiB of text per item, 10,000
+Bounds: 200 open queue items (`choice` and `action`), 4 images of at most 2 MB each, 64 KiB of text per item, 10,000
 retained records. Over a bound, the store refuses; it never truncates silently. Legal state
 transitions live in a proven core block, `home/decisions`, which replaces `home/obligations`.
 
@@ -131,8 +131,8 @@ The tool has five actions.
 |---|---|---|
 | `post` | any session | Creates a decision with an evidence check: 2–4 options, a `recommended` option that exists, a `why`, and a `consequence` on every option. Returns `{id, state}` and does not block. The reply also lists the last 5 answers with the same `pattern` and their recommended-accept rate (§3). |
 | `list` | any | The poster's own items. Home sees all. |
-| `withdraw` | the poster's lineage only | The item became moot. `reason` is required. |
-| `supersede` | the poster's lineage only | A new post with `supersedes`. The swap is atomic. |
+| `withdraw` | the poster only (its session, or a resume of the same Home task; Home is not the poster of a worker's item) | The item became moot. `reason` is required. |
+| `supersede` | the poster only, as for withdraw | A new post with `supersedes`. The swap is atomic. |
 | `answer` | Home only | Allowed only for `choice` items with `audience: "home"` posted by another session. Never for `action`, `maintainer`, `tap` or `rule` items, and never for its own posts. |
 
 **Card-face budget, enforced at `post`.** The face must be enough to decide, at chat body size,
@@ -172,7 +172,7 @@ There is no in-turn blocking. To wait:
   automations. A stale `revision` is refused. At least one of `optionId` and `text` is
   required.
 - **Home:** `decision answer`, under the limits in the table above.
-- **Tap items:** `decision.answer` refuses them. The iPhone opens the existing
+- **Tap and rule items:** `decision.answer` refuses them. The iPhone opens the existing
   `ChangeReviewSheet`, bound to `tap.{sessionId, interactionId, hostEpoch, presentationRevision}`,
   and answers through the existing `extension.respond` with `NativeChangeAcceptance` and the
   review digest. The queue only presents and indexes these cards. The broker stays the sole
@@ -195,8 +195,9 @@ owner then routes the answer by its poster:
 | Home | Home wake-inbox event, at most one per answer, batched per wake |
 | Ordinary session | Attributed message through the session lane's held-prompt queue (`kernel/run/held-prompt-queue.ts`), as an automation `currentSession` prompt |
 
-The delivered text is `Decision <id> answered: <option label> — "<free text>"`. Its origin is
-`maintainer-decision`, so it carries his authority **for that decision's scope only**. It never
+The delivered text is `Decision <id> answered: <option label> — "<free text>"`. Its origin
+follows `answer.by`: `maintainer-decision` carries his authority **for that decision's scope only**;
+`home-decision` carries only Home's own scope. It never
 grants a tap item, which only its card can.
 
 Delivery is crash-safe. Each delivery appends a canonical custom entry
@@ -289,7 +290,8 @@ anyway: they settle `needs-input`, and Home resumes them into the new form.
   approve, reorder into approval, or batch-approve a tap item, and swiping never answers one.
 - No session can answer its own post. Triggers, automations and wakes have no answer path.
   The Gateway binds the poster, the answering actor and `commandId`.
-- Answers carry maintainer authority only for the scope of the decision they answer.
+- A maintainer answer carries his authority only for the scope of the decision it answers; a Home
+  answer carries only Home's scope.
 - Evidence is copied, so an evidence path cannot be swapped after posting. Images are
   re-encoded and size-bounded. Decision text is private Home data and never goes into
   diagnostics.

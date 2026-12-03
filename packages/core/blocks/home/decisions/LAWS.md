@@ -6,7 +6,7 @@ Block hash: `aa69d10e7f27a247` (over `blocks/home/decisions/Block.dfy`, `laws/ho
 | Gate | Status |
 |---|---|
 | Proof (pinned Dafny, --verify-included-files) | PASS: blocks/home/decisions/Block.dfy: Dafny program verifier finished with 17 verified, 0 errors;  |
-| Independent review | MISSING |
+| Independent review | ACCEPT by reviewer (runs 943216d9, 302db773, 00a58a8f) (anthropic/claude-haiku-5-5, transcript-verified); writer parent (Home task, feat/decision-center S1) (anthropic/claude-opus-5-5); 2026-12-03 |
 | Mutation check | PASS: 93 valid mutants, 93 killed by laws, 0 survived, 0 accepted (blocks/home/decisions/MUTATION.json; statuses 16eabc3fe8b9a9c9) |
 | Cut over | the only implementation: `packages/gateway/src/core/home/decisions` runs this block's compiled core (scripts/tron proof facade) |
 
@@ -22,7 +22,7 @@ lemma T1Transitions(i: Item, e: Event)
 
 **Mutation results.** kills 81 of 93 valid mutants; 29 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: Step returns Next only when open, Allowed and Fresh all hold. Allowed matches Authorized term by term; Target matches CardSettle(a) to answered iff a. Witnesses: Item(choice,home,open,7)+Answer(homeAgent,7) gives Next(answered); Item(tap,maintainer,open,3)+CardSettle(false) gives Next(expired); Item(action,maintainer,open,1)+Expire(1000,1000) gives Next(expired). Dafny not re-run by reviewer (read-only).
 
 ## R1 refusals
 
@@ -37,7 +37,7 @@ lemma R1Refusals(i: Item, e: Event)
 
 **Mutation results.** kills 55 of 93 valid mutants; 6 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: NotOpen only in the first branch; Forbidden only for open and not Allowed; Stale only for an answer with a wrong revision after Allowed. Witnesses: Item(choice,home,withdrawn,2)+Answer(device,2) gives NotOpen; Item(action,maintainer,open,1)+Answer(homeAgent,2) gives Forbidden, not Stale; Item(choice,home,open,2)+Answer(homeAgent,1) gives Stale.
 
 ## S1 answer authority
 
@@ -60,7 +60,7 @@ lemma S1ExpiryDue(i: Item, now: Ms, due: Ms)
 
 **Mutation results.** kills 12 of 93 valid mutants; 0 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: Next on an answer requires not card-backed and (device, or homeAgent on a choice addressed to home); Next on expiry requires now >= due. Witnesses: Item(action,maintainer,open,4)+Answer(device,4) gives Next(answered); Item(choice,home,open,1)+Answer(homeAgent,1) gives Next(answered). Never-the-poster holds because poster is distinct from homeAgent and A1 binds homeAgent only when the poster is not Home. Doc P1 (delivered origin for Home answers) is not a law defect but must be fixed before S4.
 
 ## S2 card authority
 
@@ -74,7 +74,7 @@ lemma S2CardAuthority(i: Item, e: Event)
 
 **Mutation results.** kills 19 of 93 valid mutants; 0 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: Card-backed items move only on CardSettle and CardSettle moves only card-backed items. Witnesses: Item(rule,home,open,9)+CardSettle(true) gives Next(answered); Item(tap,maintainer,open,2)+Answer(device,2) gives Forbidden. Broker bound for card items checked: requestChange goes through request(), capped at EXTENSION_MAX_INTERACTIONS=8 (semantic-ui-broker.ts:351, extension-presentation-store.ts:28), TTL 24 h (semantic-ui-broker.ts:61, :222).
 
 ## K1 open cap
 
@@ -88,7 +88,7 @@ lemma K1OpenCap(open: Count)
 
 **Mutation results.** kills 6 of 93 valid mutants; 4 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: Admit(199)=Posted, Admit(200)=Full. With A2, the only writes that open a queue item are an admitted post, a net-zero supersede and the migration (refuses past cap); kind is immutable, so no other path opens one. The never-above-200 invariant is conditional on A2 and not proven by the block. Residual S7: migration refuses above 200 owed items; check the live owed count before Replace.
 
 ## Law kinds
 
@@ -184,3 +184,7 @@ ghost function Target(e: Event): State {
   case CardSettle(a) => if a then answered else expired
 }
 ```
+
+## Reviewer: general notes
+
+ACCEPT on all five laws at aa69d10e7f27a247; no law or assumption defect changes a verdict. Doc fixes before later slices bind: P1 (docs/decision-center.md section 2 Security boundary and Answer->unblock): Home answers would be delivered with maintainer-decision origin, which contradicts by:home answers; fix before S4. P2 doc: say Home cannot withdraw or supersede a worker's item; name rule items in the Tap-items answer bullet; say 200 open queue items in Bounds. P2 A1: byPoster equal taskId must require both sides present. P2 S6: store the approve bit so section 3 can tell decline from approval. Reviewer ran no commands; Dafny and mutation results are packet claims that match the hash. Round 1 (b68ca614764f3412) rejected K1 (cap not pinned) and asked A1 for receipts, answer validation, expiry deadline, card binding and lineage; round 2 (500c753fdf4a091d) rejected K1 wording until A2 named every write that opens a queue item.
