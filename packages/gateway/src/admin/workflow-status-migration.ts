@@ -1,6 +1,6 @@
 import { copyFile, lstat, mkdir, open, readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import { durableAtomicWriteJson, durableAtomicWriteText, syncDurably } from "../foundation/durable-json.js";
+import { durableAtomicWriteJson, durableAtomicWriteText, isDurablePublicationUncertain, syncDurably } from "../foundation/durable-json.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 
 interface Change { path: string; bytes: Buffer; after: string }
@@ -49,14 +49,24 @@ export async function migrateWorkflowStatus(tronHome: string): Promise<{ backup:
     await syncPath(copy);
     for (let directory = dirname(copy); directory !== dirname(dirname(backup)); directory = dirname(directory)) await syncPath(directory);
   }
-  for (const change of changes) {
-    if (!(await readFile(change.path)).equals(change.bytes)) throw new Error(`${change.path} changed after it was backed up`);
-    await durableAtomicWriteText(change.path, change.after);
-  }
   const saved = (await readdir(files, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile())
     .map(entry => relative(files, join(entry.parentPath, entry.name))).sort();
   const quote = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
   const restore = `ditto ${quote(files)} ${quote(tronHome)} && rm ${quote(manifest)}`;
-  await durableAtomicWriteJson(manifest, { version: 1, files: saved, restore });
+  const written: Change[] = [];
+  let manifestReached = false;
+  try {
+    for (const change of changes) {
+      if (!(await readFile(change.path)).equals(change.bytes)) throw new Error(`${change.path} changed after it was backed up`);
+      await durableAtomicWriteText(change.path, change.after).catch((error: unknown) => { if (isDurablePublicationUncertain(error)) written.push(change); throw error; });
+      written.push(change);
+    }
+    manifestReached = true;
+    await durableAtomicWriteJson(manifest, { version: 1, files: saved, restore });
+  } catch (error) {
+    if (manifestReached && isDurablePublicationUncertain(error)) throw error;
+    for (const change of written.reverse()) { await copyFile(join(files, relative(tronHome, change.path)), change.path); await syncPath(change.path); }
+    throw error;
+  }
   return { backup, files: saved.length, restore };
 }

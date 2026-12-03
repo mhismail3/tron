@@ -42,7 +42,7 @@ rules bind every change; `[check]` names today's enforcement. Skills add procedu
   unless the main listener is loopback; own off setting) only a private host address,
   never a wildcard, TLS-only, certificate kept until an explicit rotation.
 - iOS, Gateway and Mac ship in lockstep; a version mismatch refuses clearly. A persisted format change is
-  a dedicated migration: forward-only, run once, automatic backup first, maintainer-approved each time.
+  a dedicated migration: forward-only, run once, automatic backup first, maintainer-approved each time. The Replace tap is that approval for the migrations its card lists: they run once at Gateway start after the state snapshot, print a restore command, and roll back on failure.
 
 ## Engineering rules
 

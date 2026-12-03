@@ -64,6 +64,7 @@ interface HomeModuleServices {
 
 export interface HomeComposition {
   triggerSources?: HomeOwnerOptions["triggerSources"];
+  delivery?: HomeOwnerOptions["delivery"];
   runtime: HomeSessionProfileServices["runtime"];
   settings(): Readonly<{ model: SettingsModel; changes: SettingsChangePath }> | undefined;
   knowledge(): ProfileStore | undefined;
@@ -98,6 +99,7 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
     owner = new HomeOwner({
       tronHome: composition.tronHome, agentDir: composition.agentDir, trust: composition.trust,
       ...(composition.triggerSources ? { triggerSources: composition.triggerSources } : {}),
+      ...(composition.delivery ? { delivery: composition.delivery } : {}),
       sessions: {
         wakeHome: sessionId => {
           const captured = sessions.liveRuntime(sessionId);

@@ -8,7 +8,24 @@ import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager
 import { fauxProvider, fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { ModelQueueOwner } from "../../providers/model-queue.js";
 import { ProviderUsageOwner } from "../../providers/provider-usage.js";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+
+const publication = vi.hoisted(() => ({ failVisible: undefined as string | undefined, failBefore: undefined as string | undefined }));
+vi.mock("../../foundation/durable-json.js", async importOriginal => {
+  const actual = await importOriginal<typeof import("../../foundation/durable-json.js")>();
+  const injected = <A extends [string, ...unknown[]]>(write: (...args: A) => Promise<void>) => async (...args: A) => {
+    if (publication.failBefore !== undefined && args[0] === publication.failBefore) {
+      publication.failBefore = undefined;
+      throw new Error("injected write failure");
+    }
+    await write(...args);
+    if (publication.failVisible !== undefined && args[0] === publication.failVisible) {
+      publication.failVisible = undefined;
+      throw Object.assign(new Error("injected directory synchronization failure"), { publicationVisible: true });
+    }
+  };
+  return { ...actual, durableAtomicWriteText: injected(actual.durableAtomicWriteText), durableAtomicWriteJson: injected(actual.durableAtomicWriteJson) };
+});
 import { TrustService } from "../../kernel/resources/trust-service.js";
 import { McpAdminService } from "../../admin/mcp-admin-service.js";
 import { piCliBundle } from "../../kernel/pi/packages.js";
@@ -549,6 +566,19 @@ describe("retired task budget migration", () => {
     try { await expect(migrateBudgetTask(home)).rejects.toThrow(); }
     finally { await chmod(join(home, "state/settings"), 0o700); }
     for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
+    const manifest = join(budgetTaskBackup(home), "manifest.json");
+    for (const [inject, target, message] of [["failVisible", paths[1]!, "injected directory synchronization failure"], ["failBefore", "manifest", "injected write failure"]] as const) {
+      await rm(budgetTaskBackup(home), { recursive: true });
+      publication[inject] = target === "manifest" ? manifest : join(home, target);
+      await expect(migrateBudgetTask(home)).rejects.toThrow(message);
+      for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
+      await expect(readFile(manifest)).rejects.toMatchObject({ code: "ENOENT" });
+    }
+    await rm(budgetTaskBackup(home), { recursive: true });
+    publication.failVisible = manifest;
+    await expect(migrateBudgetTask(home)).rejects.toThrow("injected directory synchronization failure");
+    expect(await read(paths[1]!)).toEqual({ homeWorkerLimit: 2, dailySpendCents: {} });
+    expect(await migrateBudgetTask(home)).toBeUndefined();
   });
 });
 
@@ -572,6 +602,13 @@ describe("layout-2 marker migration", () => {
     execFileSync("/bin/sh", ["-c", migrated!.restore]);
     expect(await readFile(join(home, "gateway"), "utf8")).toBe(marker);
     expect(await migrateLayoutMarkers(home)).toMatchObject({ files: 1 });
+    await rm(layoutMarkersBackup(home), { recursive: true });
+    await writeFile(join(home, "gateway"), marker);
+    await mkdir(join(layoutMarkersBackup(home), "files"), { recursive: true });
+    await chmod(layoutMarkersBackup(home), 0o500);
+    try { await expect(migrateLayoutMarkers(home)).rejects.toThrow(); }
+    finally { await chmod(layoutMarkersBackup(home), 0o700); }
+    expect(await readFile(join(home, "gateway"), "utf8")).toBe(marker);
   });
 });
 
@@ -605,6 +642,19 @@ describe("workflow status version migration", () => {
     expect(await migrateWorkflowStatus(home)).toBeUndefined();
     execFileSync("/bin/sh", ["-c", migrated!.restore]);
     for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
+    expect(await migrateWorkflowStatus(home)).toMatchObject({ files: 1 });
+    await rm(workflowStatusBackup(home), { recursive: true });
+    await writeFile(join(home, paths[0]!), before[0]!);
+    await mkdir(join(workflowStatusBackup(home), "files"), { recursive: true });
+    await chmod(workflowStatusBackup(home), 0o500);
+    try { await expect(migrateWorkflowStatus(home)).rejects.toThrow(); }
+    finally { await chmod(workflowStatusBackup(home), 0o700); }
+    for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
+    await rm(workflowStatusBackup(home), { recursive: true });
+    publication.failVisible = join(home, paths[0]!);
+    await expect(migrateWorkflowStatus(home)).rejects.toThrow("injected directory synchronization failure");
+    for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
+    await expect(readFile(join(workflowStatusBackup(home), "manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
     expect(await migrateWorkflowStatus(home)).toMatchObject({ files: 1 });
   });
 });
