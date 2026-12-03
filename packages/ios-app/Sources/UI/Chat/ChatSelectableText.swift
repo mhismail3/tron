@@ -474,7 +474,8 @@ class ChatSelectableTextView: UITextView {
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         if self.point(inside: point, with: event) {
             let ownsSelection = !ChatTextInputFocus.keyboardIsOwned(byAnotherThan: self)
-            for gesture in interactions.compactMap({ $0 as? UITextInteraction }).flatMap(\.gesturesForFailureRequirements) {
+            for gesture in interactions.compactMap({ $0 as? UITextInteraction }).flatMap(\.gesturesForFailureRequirements)
+            where gesture.name != "UITextInteractionNameLinkTap" {
                 gesture.isEnabled = ownsSelection
             }
         }
