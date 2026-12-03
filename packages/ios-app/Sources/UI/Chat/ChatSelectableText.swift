@@ -449,6 +449,7 @@ class ChatSelectableTextView: UITextView {
             recognizer.delegate = delegateProxy
             addGestureRecognizer(recognizer)
         }
+        clearingTap.require(toFail: selectionPress)
     }
 
     @available(*, unavailable)
@@ -475,6 +476,16 @@ class ChatSelectableTextView: UITextView {
         guard super.resignFirstResponder() else { return false }
         selectedRange = NSRange(location: 0, length: 0)
         return true
+    }
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if self.point(inside: point, with: event) {
+            let ownsSelection = !ChatTextInputFocus.keyboardIsOwned(byAnotherThan: self)
+            for gesture in interactions.compactMap({ $0 as? UITextInteraction }).flatMap(\.gesturesForFailureRequirements) {
+                gesture.isEnabled = ownsSelection
+            }
+        }
+        return super.hitTest(point, with: event)
     }
 
     private var hasKeyboardSelection: Bool { Self.activeKeyboardSelection === self }
