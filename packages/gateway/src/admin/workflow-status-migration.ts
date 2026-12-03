@@ -54,15 +54,17 @@ export async function migrateWorkflowStatus(tronHome: string): Promise<{ backup:
   const quote = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
   const restore = `ditto ${quote(files)} ${quote(tronHome)} && rm ${quote(manifest)}`;
   const written: Change[] = [];
+  let manifestReached = false;
   try {
     for (const change of changes) {
       if (!(await readFile(change.path)).equals(change.bytes)) throw new Error(`${change.path} changed after it was backed up`);
       await durableAtomicWriteText(change.path, change.after).catch((error: unknown) => { if (isDurablePublicationUncertain(error)) written.push(change); throw error; });
       written.push(change);
     }
+    manifestReached = true;
     await durableAtomicWriteJson(manifest, { version: 1, files: saved, restore });
   } catch (error) {
-    if (isDurablePublicationUncertain(error) && written.length === changes.length) throw error;
+    if (manifestReached && isDurablePublicationUncertain(error)) throw error;
     for (const change of written.reverse()) { await copyFile(join(files, relative(tronHome, change.path)), change.path); await syncPath(change.path); }
     throw error;
   }
