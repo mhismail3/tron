@@ -661,6 +661,10 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         assertStays(app, presented: name, never: nil, "Add Server after reconnecting")
         XCTAssertEqual(name.value as? String, "draft-1073", "Add Server lost its draft after reconnecting")
         keepScreenshot(app, name: "1073-mcp-add-after-reconnect")
+        name.typeText("\n")
+        XCTAssertTrue(waitForAbsence(app.keyboards.firstMatch, timeout: 10),
+                      "the keyboard's Done key did not end text entry: \(app.debugDescription)")
+        XCTAssertEqual(name.value as? String, "draft-1073", "ending text entry lost the Add Server draft")
         let grabber = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
         grabber.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
         XCTAssertTrue(waitForAbsence(name, timeout: 10), "Add Server did not close: \(app.debugDescription)")
