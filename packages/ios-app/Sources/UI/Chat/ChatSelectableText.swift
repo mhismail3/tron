@@ -458,13 +458,25 @@ class ChatSelectableTextView: UITextView {
         !ChatTextInputFocus.keyboardIsOwned(byAnotherThan: self) && super.canBecomeFirstResponder
     }
 
+    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        let begins = super.gestureRecognizerShouldBegin(recognizer)
+        if begins, !(recognizer is UITapGestureRecognizer) || recognizer.name != nil {
+            if ChatTextInputFocus.keyboardIsOwned(byAnotherThan: self) { ChatSelectionTrace.shared.begin(self, "gesture") }
+            ChatSelectionTrace.shared.mark("view-begins \(type(of: recognizer)) \(recognizer.name ?? "-")")
+        }
+        return begins
+    }
+
     override func becomeFirstResponder() -> Bool {
+        ChatSelectionTrace.shared.mark("become-asked")
         guard super.becomeFirstResponder() else { return false }
+        ChatSelectionTrace.shared.mark("became")
         Self.activeKeyboardSelection?.endKeyboardSelection()
         return true
     }
 
     override func resignFirstResponder() -> Bool {
+        ChatSelectionTrace.shared.mark("resign-asked")
         guard super.resignFirstResponder() else { return false }
         selectedRange = NSRange(location: 0, length: 0)
         return true
@@ -569,6 +581,7 @@ class ChatSelectableTextView: UITextView {
         let point = press.location(in: self)
         switch press.state {
         case .began:
+            ChatSelectionTrace.shared.begin(self, "press")
             guard let word = wordRange(at: point) else { return }
             Self.activeKeyboardSelection?.endKeyboardSelection()
             Self.activeKeyboardSelection = self
@@ -582,6 +595,7 @@ class ChatSelectableTextView: UITextView {
             setKeyboardSelection(NSUnionRange(anchor, word))
             loupe?.move(to: point, withCaretRect: caretRect(atOffset: offset(at: point)), trackingCaret: false)
         case .ended:
+            ChatSelectionTrace.shared.mark("press-ended")
             finishAdjusting()
         default:
             endKeyboardSelection()
@@ -625,6 +639,7 @@ class ChatSelectableTextView: UITextView {
             return
         }
         let bounds = bounds(of: selectedRange)
+        ChatSelectionTrace.shared.mark("menu-present")
         editMenu.presentEditMenu(with: UIEditMenuConfiguration(
             identifier: nil,
             sourcePoint: CGPoint(x: bounds.midX, y: bounds.minY)
@@ -696,7 +711,9 @@ private final class KeyboardSelectionDelegate: NSObject, @preconcurrency UIGestu
     init(owner: ChatSelectableTextView) { self.owner = owner }
 
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-        owner?.keyboardSelectionShouldBegin(recognizer) ?? false
+        let begins = owner?.keyboardSelectionShouldBegin(recognizer) ?? false
+        if begins { ChatSelectionTrace.shared.mark("own-begins \(type(of: recognizer))") }
+        return begins
     }
 
     func gestureRecognizer(_ recognizer: UIGestureRecognizer,

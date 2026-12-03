@@ -252,6 +252,7 @@ struct MultilineComposerTextView: UIViewRepresentable {
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
+            ChatSelectionTrace.shared.mark("composer-began-editing")
             hasMirroredFocus = true
             if !parent.isFocused { parent.isFocused = true }
             publishSelection(from: textView)
@@ -259,6 +260,7 @@ struct MultilineComposerTextView: UIViewRepresentable {
         }
 
         func textViewDidEndEditing(_ textView: UITextView) {
+            ChatSelectionTrace.shared.mark("composer-ended-editing")
             hasMirroredFocus = false
             if parent.isFocused { parent.isFocused = false }
         }

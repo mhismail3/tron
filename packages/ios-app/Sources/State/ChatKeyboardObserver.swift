@@ -83,6 +83,7 @@ final class ChatKeyboardObserver {
             curve: curve
         )
         revision &+= 1
+        ChatSelectionTrace.shared.mark("observer target=\(Int(targetHeight)) dur=\(duration) hide=\(isHide)")
     }
 
     static func targetHeight(
