@@ -100,8 +100,12 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   levels and list markers intact; each block keeps its own static-text accessibility element
   and frame, and a list item reads its marker. Selection stays on at accessibility text sizes.
   With the composer or a comment field holding the keyboard, message text selects without first
-  responder (own drag, handles, loupe, Annotate + system menu), so nothing moves (#2383; device feel
-  needs a Tron Device check). A staged quote's tap keeps the sheet open and reveals the source above it via
+  responder (own drag, handles, loupe, Annotate + system menu); UIKit's text-interaction gestures
+  other than the link tap are off, so they cannot ask for first responder and bounce the keyboard
+  (#2383). That selection outlives its menu: it ends on a tap in its message text, another chat
+  selection or Annotate; composer focus and taps elsewhere leave it drawn. Starting any chat
+  selection clears every other one, so the transcript holds one at a time. A staged quote's tap
+  keeps the sheet open and reveals the source above it via
   `ChatAnnotationPresenter` + a detached `ChatScrollCoordinator` reveal, then flashes it (#2387).
   An anchored quote exposes `chat.annotation.quote` as one button while its source presenter is
   available; its combined accessibility label remains the quoted text.
