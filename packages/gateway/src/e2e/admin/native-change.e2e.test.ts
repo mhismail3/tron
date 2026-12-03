@@ -586,6 +586,38 @@ describe("typed changes and exact native acceptance", () => {
       .toMatchObject({ message: { isError: false, details: { cancelled: false } } });
   });
 
+  it("prepares a Replace checkpoint only when ready, then sends one notify and one Replace card whose tap starts the replace once", async () => {
+    const plan = { startable: true, path: "full", reason: "Full signed build", revision: "b".repeat(40), running: "a".repeat(40), migrations: ["budget-task"],
+      iphoneBuild: null as null | { id: string; page: string } };
+    const started: number[] = [];
+    const f = await fixture(false, false, undefined, false, undefined, { delivery: { plan: async () => plan, start: async () => { started.push(1); return { operationId: "replace-1" }; } } });
+    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const result = (id: string) => home.canonicalSessionEntries().find(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolCallId === id);
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("task", { action: "checkpoint" }, { id: "not-ready" })], { stopReason: "toolUse" }), fauxAssistantMessage("Not ready")]);
+    await home.prompt("Prepare the rebuild checkpoint");
+    await waitFor(() => !home.isBusy, "not-ready checkpoint settled");
+    expect(result("not-ready")).toMatchObject({ message: { isError: false, details: { ready: false, blockers: ["no iPhone build of bbbbbbbbb is published"] } } });
+    expect(home.snapshot().extensionPresentation.pendingInteractions).toEqual([]);
+    expect(f.notifications.filter(input => String(input.sourceId).startsWith("replace-ready:"))).toEqual([]);
+
+    plan.iphoneBuild = { id: "build-1", page: "https://fixture.invalid/" };
+    const copy = "Ready to update Tron to bbbbbbbbb: 0 workers parked, iPhone build ready, 1 migration (backup first). Replace now?";
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("task", { action: "checkpoint" }, { id: "ready" })], { stopReason: "toolUse" }), fauxAssistantMessage("Asked")]);
+    const asking = home.prompt("Prepare the rebuild checkpoint again");
+    const card = await waitFor(() => home.snapshot().extensionPresentation.pendingInteractions[0], "Replace card");
+    if (card.method !== "change") throw new Error("Expected the shared change card");
+    expect(card.review).toMatchObject({ title: "Replace Tron", requiresTap: true, reason: copy });
+    expect(f.notifications.filter(input => String(input.sourceId).startsWith("replace-ready:")).map(input => input.message)).toEqual([copy]);
+    expect(started).toEqual([]);
+    await settingsService(f).invoke(phone, "extension.respond", { commandId: `replace-card-${++sequence}`, sessionId: home.id, interactionId: card.id,
+      hostEpoch: card.hostEpoch, presentationRevision: card.presentationRevision, value: { digest: card.review.digest, approved: true } });
+    await asking;
+    await waitFor(() => !home.isBusy, "approved checkpoint settled");
+    expect(started).toEqual([1]);
+    expect(result("ready")).toMatchObject({ message: { isError: false, details: { ready: true, started: true, text: copy } } });
+  });
+
   it("applies a reversible routine edit in its original real tool turn without any approval reader or form", async () => {
     const f = await fixture();
     await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
