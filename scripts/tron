@@ -130,8 +130,7 @@ Commands:
                                     Privacy-check and audit a public issue comment
   work issue create --title <t> --body-file <md> --kind <label> --area <label>...
                      [--status Ready|Blocked] [--priority P0..P3] [--exit-by YYYY-MM-DD]
-                     [--type epic]
-                                    File a classified task (or an epic) onto the Project
+                                    File a classified task onto the Project
   work issue edit <issue> [--title <t>] [--body-file <md>]
                                     Replace a title or body, e.g. its remaining scope
   work issue labels <issue> [--add <label>] [--remove <label>]
@@ -143,7 +142,7 @@ Commands:
   work project set <issue> [--status Ready|Blocked]
                      [--priority P0|P1|P2|P3]
                                     Set work classification fields
-  work issue parent <issue> --epic <epic>
+  work issue parent <issue> --parent <issue>
   work issue block <issue> --blocked-by <issue>
                                     Create native parent or blocker links
   work auth setup|status            Store the agents' dedicated GitHub token once in

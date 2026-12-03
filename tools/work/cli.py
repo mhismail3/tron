@@ -36,10 +36,9 @@ def main(argv: list) -> int:
     comment.add_argument("--body-file", required=True, type=Path, help="Markdown file to post; payloads are not logged")
     issue = commands.add_parser("issue", help="issue filing, classification and relationship mutations")
     issue_commands = issue.add_subparsers(dest="issue_command", required=True)
-    create_issue = issue_commands.add_parser("create", help="file a task or epic")
+    create_issue = issue_commands.add_parser("create", help="file a classified task")
     create_issue.add_argument("--title", required=True)
     create_issue.add_argument("--body-file", required=True, type=Path)
-    create_issue.add_argument("--type", choices=("task", "epic"), default="task")
     create_issue.add_argument("--kind", help="declared kind: label (required for a task)")
     create_issue.add_argument("--area", action="append", help="declared area: label; repeat for each (one required for a task)")
     create_issue.add_argument("--status", choices=("Ready", "Blocked"), help="Project Status (default Ready)")
@@ -62,9 +61,9 @@ def main(argv: list) -> int:
     reopen_issue.add_argument("issue", type=int)
     reopen_issue.add_argument("--comment-file", required=True, type=Path,
                               help="Markdown reason for reopening (required, posted publicly); not logged")
-    parent_issue = issue_commands.add_parser("parent", help="link an issue under an epic or open tracked maintenance module")
+    parent_issue = issue_commands.add_parser("parent", help="link an issue under an open tracked maintenance module")
     parent_issue.add_argument("issue", type=int)
-    parent_issue.add_argument("--epic", required=True, type=int)
+    parent_issue.add_argument("--parent", required=True, type=int)
     parent_action = parent_issue.add_mutually_exclusive_group()
     parent_action.add_argument("--replace-parent", action="store_true",
                                help="move the issue from its current parent to this one")
@@ -98,7 +97,7 @@ def main(argv: list) -> int:
         if args.command == "issue":
             gh = Gh(root)
             if args.issue_command == "create":
-                tracking.create_issue(gh, root, config, args.title, args.body_file, args.type, args.kind,
+                tracking.create_issue(gh, root, config, args.title, args.body_file, args.kind,
                                       args.area, args.status, args.priority, args.exit_by)
                 return 0
             if args.issue_command == "edit":
@@ -115,9 +114,9 @@ def main(argv: list) -> int:
                 return 0
             if args.issue_command == "parent":
                 if args.remove:
-                    tracking.remove_parent(gh, args.issue, args.epic)
+                    tracking.remove_parent(gh, args.issue, args.parent)
                 else:
-                    tracking.add_parent(gh, root, config, args.issue, args.epic, args.replace_parent)
+                    tracking.add_parent(gh, root, args.issue, args.parent, args.replace_parent)
                 return 0
             if args.issue_command == "block":
                 tracking.add_blocker(gh, root, config, args.issue, args.blocked_by)

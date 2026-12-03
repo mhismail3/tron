@@ -15,7 +15,7 @@ import {
   type RuntimeLifecycleRecord,
 } from "../../kernel/session/runtime-registry.js";
 import { RuntimeSlot } from "../../kernel/run/runtime-slot.js";
-import { AutomationScheduler, type AutomationExecutionResult, type AutomationExecutor } from "../../automations/automation-scheduler.js";
+import { AutomationAdmissionError, AutomationScheduler, type AutomationExecutionResult, type AutomationExecutor } from "../../automations/automation-scheduler.js";
 import { AutomationStore } from "../../automations/automation-store.js";
 import { GatewayAutomationExecutor } from "../../automations/automation-executor.js";
 import { waitFor } from "../../../test-support/wait-for.js";
@@ -625,6 +625,45 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       const wait = Date.parse(run.retryAt!);
       expect(wait - after, "no later than the refusal's retryAfterMs").toBeLessThanOrEqual(HEAP_REFUSAL_RETRY_AFTER_MS);
       expect(wait - before, "no sooner than the refusal's retryAfterMs").toBeGreaterThanOrEqual(HEAP_REFUSAL_RETRY_AFTER_MS);
+    } finally {
+      await scheduler.dispose();
+    }
+  });
+  it("settles a cancel that lands while a retryable admission refusal is being recorded (#2787)", async () => {
+    const root = await temporaryRoot("tron-automation-cancel-admission-");
+    const store = new AutomationStore(join(root, "tron"));
+    await store.initialize();
+    const created = await store.create({
+      name: "Cancel during retry", target: { kind: "existingSession", sessionId: "cancel-during-retry" },
+      trigger: { kind: "once", at: new Date(Date.now() + 3_600_000).toISOString() }, action: { kind: "sessionPrompt", text: "retry" }, provenance: { kind: "local" },
+    });
+    let refused = false;
+    const executor: AutomationExecutor = { start: async () => {
+      refused = true;
+      throw new AutomationAdmissionError("target busy", true, "target-busy", true, false, 60_000);
+    } };
+    const scheduler = new AutomationScheduler(store, executor, { hostEpoch: "host-cancel", hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" as const }) });
+    const mutate = store.mutateState.bind(store);
+    let cancelled: Promise<unknown> | undefined;
+    let issued = false;
+    vi.spyOn(store, "mutateState").mockImplementation((id, update) => {
+      const recorded = mutate(id, update);
+      if (refused && !issued) {
+        issued = true;
+        cancelled = scheduler.cancel(id, run.runId).then(value => value, error => error);
+      }
+      return recorded;
+    });
+    let run!: Awaited<ReturnType<AutomationScheduler["runNow"]>>;
+    try {
+      scheduler.start();
+      run = await scheduler.runNow(created.id, created.revision);
+      await waitFor(() => cancelled, "the cancel to land in the admission-refusal window");
+      const outcome = await cancelled as { state?: string; reason?: string };
+      expect({ state: outcome.state, reason: outcome.reason }).toEqual({ state: "cancelled", reason: "user-cancelled" });
+      const record = store.get(created.id);
+      expect(record.currentRun).toBeUndefined();
+      expect({ runId: record.lastRun?.runId, state: record.lastRun?.state }).toEqual({ runId: run.runId, state: "cancelled" });
     } finally {
       await scheduler.dispose();
     }

@@ -101,7 +101,7 @@ _WAITS_FOR_RECURRENCE = re.compile(
 EXIT_LINE = re.compile(r"^Exit by: (\d{4}-\d{2}-\d{2})\b", re.MULTILINE)
 
 
-def create_issue(gh: Gh, repo: Path, config: dict, title: str, body_file: Path, issue_type: str,
+def create_issue(gh: Gh, repo: Path, config: dict, title: str, body_file: Path,
                  kind: Optional[str], areas: Optional[List[str]], status: Optional[str] = None,
                  priority: Optional[str] = None, exit_by: Optional[str] = None,
                  extra_labels: Optional[List[str]] = None) -> int:
@@ -111,8 +111,6 @@ def create_issue(gh: Gh, repo: Path, config: dict, title: str, body_file: Path, 
         raise TrackingError("issue title must contain 1 to 200 characters")
     if _TEMPLATE_PREFIX.search(title):
         raise TrackingError("drop the title prefix (for example [Task]:); labels carry the type and kind")
-    if issue_type not in {"task", "epic"}:
-        raise TrackingError("issue type must be task or epic")
     try:
         body = body_file.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as error:
@@ -135,26 +133,20 @@ def create_issue(gh: Gh, repo: Path, config: dict, title: str, body_file: Path, 
 
     declared = {label["name"] for label in config["labels"]}
     board = config["issues"]
-    labels: List[str] = []
-    if issue_type == "task":
-        if not kind:
-            raise TrackingError("a task needs --kind with one declared kind: label")
-        if not kind.startswith(board["kindPrefix"]) or kind not in declared:
-            raise TrackingError(f"{kind!r} is not a declared kind label")
-        if not areas:
-            raise TrackingError("a task needs at least one --area with a declared area: label")
-        for area in areas:
-            if not area.startswith(board["areaPrefix"]) or area not in declared:
-                raise TrackingError(f"{area!r} is not a declared area label")
-        if len(set(areas)) != len(areas):
-            raise TrackingError("task area labels must be unique")
-        labels = [kind, *areas]
-    else:
-        if kind is not None or areas:
-            raise TrackingError("epics do not take kind or area labels")
-        labels = [board["epicLabel"]]
+    if not kind:
+        raise TrackingError("a task needs --kind with one declared kind: label")
+    if not kind.startswith(board["kindPrefix"]) or kind not in declared:
+        raise TrackingError(f"{kind!r} is not a declared kind label")
+    if not areas:
+        raise TrackingError("a task needs at least one --area with a declared area: label")
+    for area in areas:
+        if not area.startswith(board["areaPrefix"]) or area not in declared:
+            raise TrackingError(f"{area!r} is not a declared area label")
+    if len(set(areas)) != len(areas):
+        raise TrackingError("task area labels must be unique")
+    labels: List[str] = [kind, *areas]
     for label in extra_labels or []:
-        if (label not in declared or label == board["epicLabel"] or label in labels
+        if (label not in declared or label in labels
                 or label.startswith((board["kindPrefix"], board["areaPrefix"]))):
             raise TrackingError(f"{label!r} is not an additional declared label")
         labels.append(label)
@@ -224,8 +216,6 @@ def set_labels(gh: Gh, config: dict, number: int, additions: List[str], removals
     declared = {label["name"] for label in config["labels"]}
     if set(additions) - declared:
         raise TrackingError("only labels declared in tools/work/work.json may be added")
-    if config["issues"]["epicLabel"] in (set(additions) | set(removals)):
-        raise TrackingError("the epic label is fixed at creation")
     if number <= 0:
         raise TrackingError("issue numbers must be positive")
 
@@ -239,13 +229,12 @@ def set_labels(gh: Gh, config: dict, number: int, additions: List[str], removals
         current = [label["name"] for label in issue.get("labels", [])]
         updated = [label for label in current if label not in removals]
         updated.extend(label for label in additions if label not in updated)
-        if "epic" not in updated:
-            for prefix in taxonomy_prefixes:
-                classified = [label for label in updated if label.startswith(prefix)]
-                if any(label not in declared for label in classified):
-                    raise TrackingError(f"issue labels hold an undeclared {prefix[:-1]} label")
-                if prefix != "area:" and len(classified) > 1:
-                    raise TrackingError(f"an issue holds at most one {prefix[:-1]} label")
+        for prefix in taxonomy_prefixes:
+            classified = [label for label in updated if label.startswith(prefix)]
+            if any(label not in declared for label in classified):
+                raise TrackingError(f"issue labels hold an undeclared {prefix[:-1]} label")
+            if prefix != "area:" and len(classified) > 1:
+                raise TrackingError(f"an issue holds at most one {prefix[:-1]} label")
         additions_needed = [label for label in additions if label not in current]
         removals_needed = [label for label in removals if label in current]
         if not additions_needed and not removals_needed:
@@ -361,14 +350,14 @@ def _related(gh: Gh, issue_id: str, field: str) -> List[str]:
         cursor = page["pageInfo"]["endCursor"]
 
 
-def add_parent(gh: Gh, repo: Path, config: dict, child_number: int, epic_number: int,
+def add_parent(gh: Gh, repo: Path, child_number: int, parent_number: int,
                replace_parent: bool = False) -> None:
     owner, name = _repository(gh)
     child = _issue(gh, f"{owner}/{name}", child_number)
-    epic = _issue(gh, f"{owner}/{name}", epic_number)
-    epic_labels = {label["name"] for label in epic.get("labels", [])}
+    parent = _issue(gh, f"{owner}/{name}", parent_number)
+    parent_labels = {label["name"] for label in parent.get("labels", [])}
     module_parent = False
-    if "kind:maintenance" in epic_labels and epic.get("state") == "open":
+    if "kind:maintenance" in parent_labels and parent.get("state") == "open":
         try:
             manifests = subprocess.run(
                 ["git", "ls-files", "-z", "--", "*.module.json"],
@@ -386,32 +375,30 @@ def add_parent(gh: Gh, repo: Path, config: dict, child_number: int, epic_number:
                     continue
                 if isinstance(data, dict):
                     ids |= {own_id for own_id, *_ in directory_modules(path, data, []).values()}
-        module_parent = epic.get("title") in {f"Module: {own_id}" for own_id in ids}
-    if child_number == epic_number or not (
-        config["issues"]["epicLabel"] in epic_labels or module_parent
-    ):
-        raise TrackingError("parent links require an epic parent or an open maintenance module other than the child")
-    if child["node_id"] in _related(gh, epic["node_id"], "subIssues"):
-        print(f"issue #{child_number} is already a sub-issue of #{epic_number}")
+        module_parent = parent.get("title") in {f"Module: {own_id}" for own_id in ids}
+    if child_number == parent_number or not module_parent:
+        raise TrackingError("parent links require an open maintenance module other than the child")
+    if child["node_id"] in _related(gh, parent["node_id"], "subIssues"):
+        print(f"issue #{child_number} is already a sub-issue of #{parent_number}")
         return
     gh.graphql(
-        "mutation($epic: ID!, $child: ID!, $replace: Boolean!) { addSubIssue(input: "
-        "{issueId: $epic, subIssueId: $child, replaceParent: $replace}) { issue { id } } }",
-        epic=epic["node_id"], child=child["node_id"], replace=replace_parent,
+        "mutation($parent: ID!, $child: ID!, $replace: Boolean!) { addSubIssue(input: "
+        "{issueId: $parent, subIssueId: $child, replaceParent: $replace}) { issue { id } } }",
+        parent=parent["node_id"], child=child["node_id"], replace=replace_parent,
     )
-    print(f"linked issue #{child_number} under parent #{epic_number}")
+    print(f"linked issue #{child_number} under parent #{parent_number}")
 
 
-def remove_parent(gh: Gh, child_number: int, epic_number: int) -> None:
+def remove_parent(gh: Gh, child_number: int, parent_number: int) -> None:
     owner, name = _repository(gh)
     child = _issue(gh, f"{owner}/{name}", child_number)
-    epic = _issue(gh, f"{owner}/{name}", epic_number)
+    parent = _issue(gh, f"{owner}/{name}", parent_number)
     gh.graphql(
-        "mutation($epic: ID!, $child: ID!) { removeSubIssue(input: "
-        "{issueId: $epic, subIssueId: $child}) { issue { id } } }",
-        epic=epic["node_id"], child=child["node_id"],
+        "mutation($parent: ID!, $child: ID!) { removeSubIssue(input: "
+        "{issueId: $parent, subIssueId: $child}) { issue { id } } }",
+        parent=parent["node_id"], child=child["node_id"],
     )
-    print(f"detached issue #{child_number} from parent #{epic_number}")
+    print(f"detached issue #{child_number} from parent #{parent_number}")
 
 
 def add_blocker(gh: Gh, repo: Path, config: dict, issue_number: int, blocker_number: int) -> None:
@@ -429,12 +416,6 @@ def add_blocker(gh: Gh, repo: Path, config: dict, issue_number: int, blocker_num
         issue=issue["node_id"], blocker=blocker["node_id"],
     )
     print(f"linked blocker #{blocker_number} to issue #{issue_number}")
-
-
-def open_sub_issues(gh: Gh, repository: str, number: int) -> List[int]:
-    """Open sub-issue numbers of an issue, read from every page: a finished first page is not a finished epic."""
-    children = gh.rest_pages(f"repos/{repository}/issues/{number}/sub_issues?per_page=100")
-    return [child["number"] for child in children if child.get("state") != "closed"]
 
 
 _CLOSE_REASONS = {"completed": "completed", "not_planned": "not planned"}
@@ -484,12 +465,6 @@ def close_issue(gh: Gh, repo: Path, config: dict, number: int, reason: str, comm
     owner, name = _repository(gh)
     repository = f"{owner}/{name}"
     issue = _issue(gh, repository, number)
-    labels = {label["name"] for label in issue.get("labels", [])}
-    if config["issues"]["epicLabel"] in labels:
-        unfinished = open_sub_issues(gh, repository, number)
-        if unfinished:
-            raise TrackingError(f"#{number} has unfinished sub-issues: "
-                                + ", ".join(f"#{child}" for child in unfinished))
     posted = any(marker in (comment.get("body") or "")
                  for comment in gh.rest_pages(f"repos/{repository}/issues/{number}/comments"))
     is_open = issue.get("state") == "open"
