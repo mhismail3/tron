@@ -98,7 +98,9 @@ type ContextRef =
 Field notes:
 
 - `key` is the poster's stable dedupe key, for example `land:feat/x@abc123`.
-- `kind`: `action` means hands-on work only he can do; `tap` mirrors a native change card.
+- `kind`: `action` means hands-on work only he can do; `tap` mirrors a native change card, and `rule` mirrors
+  the native card of a rule proposal (§3). Posts create only `choice` and `action`; the change broker creates
+  `tap` and `rule` items, which do not count toward the 200-item open cap.
 - `category` is a closed list mapped to the Approvals list plus objective classes.
 - `pattern` is a free slug used to cluster answers for learning.
 - `context` is Markdown: what, why now and what was tried.
@@ -131,7 +133,7 @@ The tool has five actions.
 | `list` | any | The poster's own items. Home sees all. |
 | `withdraw` | the poster's lineage only | The item became moot. `reason` is required. |
 | `supersede` | the poster's lineage only | A new post with `supersedes`. The swap is atomic. |
-| `answer` | Home only | Allowed only for `audience: "home"` items posted by another session. Never for `maintainer` or `tap` items, and never for its own posts. |
+| `answer` | Home only | Allowed only for `choice` items with `audience: "home"` posted by another session. Never for `action`, `maintainer`, `tap` or `rule` items, and never for its own posts. |
 
 **Card-face budget, enforced at `post`.** The face must be enough to decide, at chat body size,
 so the producer writes to a budget instead of the app shrinking text. The Gateway counts
@@ -368,7 +370,8 @@ and say why.":
 +the truth; memory lines never establish that something is owed. Post each decision once with
 +decision post (audience maintainer) and keep working; never ask in prose. Answer
 +audience-home decisions from workers yourself when the question is objective, or escalate
-+by superseding to audience maintainer with your recommendation. An answered decision wakes
++by posting it to audience maintainer with your recommendation and the worker's item as a
++source, then answer the worker's item with his answer. An answered decision wakes
 +you; resume or steer the waiting worker at once. Hands-on steps only he can do are action
 +decisions. Weekly, read decision metrics and propose standing rules for patterns he answers
 +the same way, through the profile or lesson-move change."
@@ -447,7 +450,7 @@ and say why.":
   - Haptics: a medium impact on answer, through `TronHaptics`.
 - **History.** Answered items show the chosen option, whether it was Recommended, any free
   text, and the delivery state (delivered, waiting to resume).
-- **Rule cards.** These are `tap`-kind items with a "Make this a rule" style: the pattern, N
+- **Rule cards.** These are `rule`-kind items with a "Make this a rule" style: the pattern, N
   answers, the accept rate, and the exact rule text and destination.
 - **In chat.** A decision posted by the session he is viewing renders inline in the transcript
   as the same card. `ask_user` forms stay for conversational questions (D2).
