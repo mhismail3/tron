@@ -19,14 +19,20 @@ if [[ "$*" == *"--verify"* ]]; then
   exit 0
 fi
 if [[ "$*" == *"-dvv"* ]]; then
-  if [[ "$path" == *.appex ]]; then
+  if [[ "$path" == *Broadcast*.appex ]]; then
+    echo 'Identifier=com.tron.mobile.core.BroadcastUpload' >&2
+  elif [[ "$path" == *.appex ]]; then
     echo 'Identifier=com.tron.mobile.ShareExtension' >&2
   else
     echo 'Identifier=com.tron.mobile' >&2
   fi
   exit 0
 fi
-if [[ "$path" == *.appex ]]; then
+if [[ "$path" == *Broadcast*.appex ]]; then
+  cat >&2 <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.core.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>keychain-access-groups</key><array><string>MYGKXH6TY4.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></plist>
+PLIST
+elif [[ "$path" == *.appex ]]; then
   cat >&2 <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.ShareExtension</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>com.apple.security.application-groups</key><array><string>group.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></plist>
 PLIST
@@ -42,7 +48,11 @@ cat >"$fakebin/security" <<'SH'
 #!/usr/bin/env bash
 set -euo pipefail
 path="${@: -1}"
-if [[ "$path" == *.appex/* ]]; then
+if [[ "$path" == *Broadcast*.appex/* ]]; then
+  cat <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.core.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>keychain-access-groups</key><array><string>MYGKXH6TY4.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></dict></plist>
+PLIST
+elif [[ "$path" == *.appex/* ]]; then
   cat <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Entitlements</key><dict><key>application-identifier</key><string>MYGKXH6TY4.com.tron.mobile.ShareExtension</string><key>com.apple.developer.team-identifier</key><string>MYGKXH6TY4</string><key>com.apple.security.application-groups</key><array><string>group.com.tron.shared</string></array><key>get-task-allow</key><false/></dict></dict></plist>
 PLIST
@@ -60,7 +70,15 @@ fixture() {
   local archive="$root/$name.xcarchive"
   local app="$archive/Products/Applications/TronMobile.app"
   local extension="$app/PlugIns/TronShareExtension.appex"
-  mkdir -p "$app/_CodeSignature" "$extension/_CodeSignature"
+  local broadcast="$app/PlugIns/TronBroadcastExtension.appex"
+  mkdir -p "$app/_CodeSignature" "$extension/_CodeSignature" "$broadcast/_CodeSignature"
+  cp "$manifest" "$broadcast/PrivacyInfo.xcprivacy"
+  touch "$broadcast/_CodeSignature/CodeResources" "$broadcast/embedded.mobileprovision"
+  cat >"$broadcast/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.tron.mobile.core.BroadcastUpload</string>
+</dict></plist>
+PLIST
   cp "$manifest" "$app/PrivacyInfo.xcprivacy"
   cp "$manifest" "$extension/PrivacyInfo.xcprivacy"
   touch "$app/_CodeSignature/CodeResources" "$extension/_CodeSignature/CodeResources"
@@ -115,7 +133,7 @@ expect_failure "expected exactly one app" "$duplicate_app"
 duplicate_extension="$(fixture duplicate-extension)"
 cp -R "$duplicate_extension/Products/Applications/TronMobile.app/PlugIns/TronShareExtension.appex" \
   "$duplicate_extension/Products/Applications/TronMobile.app/PlugIns/Other.appex"
-expect_failure "expected exactly one extension" "$duplicate_extension"
+expect_failure "unexpected embedded extension" "$duplicate_extension"
 
 malformed="$(fixture malformed)"
 printf 'not a plist\n' > "$malformed/Products/Applications/TronMobile.app/PlugIns/TronShareExtension.appex/PrivacyInfo.xcprivacy"

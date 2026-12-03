@@ -138,6 +138,10 @@ targets:
         embed:
           codeSign: true
           removeHeadersOnCopy: true
+      - target: TronBroadcastExtension
+        embed:
+          codeSign: true
+          removeHeadersOnCopy: true
       - target: TronMobileCore
         embed:
           codeSign: true
@@ -192,6 +196,32 @@ targets:
           CODE_SIGN_ENTITLEMENTS: ShareExtension/ShareExtensionDevelopment.entitlements
         Test:
           PRODUCT_BUNDLE_IDENTIFIER: com.tron.mobile.testhost.ShareExtension
+          CODE_SIGN_ENTITLEMENTS: ""
+
+  TronBroadcastExtension:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: BroadcastExtension
+        excludes:
+          - "**/*.module.json"
+          - "**/README.md"
+    dependencies:
+      - target: TronMobileCore
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tron.mobile.core.BroadcastUpload
+        SWIFT_PACKAGE_NAME: TronIOSApp
+        INFOPLIST_FILE: BroadcastExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: BroadcastExtension/BroadcastExtension.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        PROVISIONING_PROFILE_SPECIFIER: "$(IOS_BROADCAST_PROFILE_SPECIFIER)"
+      configs:
+        Development:
+          PRODUCT_BUNDLE_IDENTIFIER: com.tron.mobile.beta.BroadcastUpload
+        Test:
+          PRODUCT_BUNDLE_IDENTIFIER: com.tron.mobile.testhost.BroadcastUpload
           CODE_SIGN_ENTITLEMENTS: ""
 
   TronMobileE2ETests:
@@ -293,6 +323,7 @@ schemes:
       targets:
         TronMobile: all
         TronShareExtension: all
+        TronBroadcastExtension: all
         TronMobileE2ETests: [test]
     run:
       config: Development
@@ -307,6 +338,7 @@ schemes:
       targets:
         TronMobile: all
         TronShareExtension: all
+        TronBroadcastExtension: all
     run:
       config: LocalDevice
       debugEnabled: false
@@ -320,6 +352,7 @@ schemes:
       targets:
         TronMobile: all
         TronShareExtension: all
+        TronBroadcastExtension: all
         TronMobileUITests: [test]
         TronMobileViewTests: [test]
         TronMobileE2ETests: [test]
@@ -336,6 +369,7 @@ schemes:
       targets:
         TronMobile: all
         TronShareExtension: all
+        TronBroadcastExtension: all
         TronMobileProfiling: [test]
     run:
       config: DevicePerformance
@@ -350,6 +384,7 @@ schemes:
       targets:
         TronMobile: all
         TronShareExtension: all
+        TronBroadcastExtension: all
     profile:
       config: Release
     analyze:

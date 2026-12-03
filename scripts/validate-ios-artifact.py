@@ -12,12 +12,20 @@ from pathlib import Path
 from gateway_protocol_contract import ProtocolContractError, verify_ios_app
 
 EXPECTED = {
-    "Development": ("development", "beta", "com.tron.mobile.beta", "com.tron.mobile.beta.ShareExtension", "development", "development", "NO"),
-    "Test": ("hosted-test", "beta", "com.tron.mobile.testhost", "com.tron.mobile.testhost.ShareExtension", "none", "none", "NO"),
-    "LocalDevice": ("local-device", "production-sandbox", "com.tron.mobile", "com.tron.mobile.ShareExtension", "development", "development", "YES"),
-    "DevicePerformance": ("device-performance", "production-sandbox", "com.tron.mobile", "com.tron.mobile.ShareExtension", "development", "development", "NO"),
-    "Release": ("release", "production", "com.tron.mobile", "com.tron.mobile.ShareExtension", "production", "production", "NO"),
+    "Development": ("development", "beta", "com.tron.mobile.beta", "development", "development", "NO"),
+    "Test": ("hosted-test", "beta", "com.tron.mobile.testhost", "none", "none", "NO"),
+    "LocalDevice": ("local-device", "production-sandbox", "com.tron.mobile", "development", "development", "YES"),
+    "DevicePerformance": ("device-performance", "production-sandbox", "com.tron.mobile", "development", "development", "NO"),
+    "Release": ("release", "production", "com.tron.mobile", "production", "production", "NO"),
 }
+SHARE_GROUPS = ["group.com.tron.shared"]
+BROADCAST_KEYCHAIN = "com.tron.shared"
+
+
+def extensions(bundle: str) -> dict[str, str]:
+    broadcast = "com.tron.mobile.core.BroadcastUpload" if bundle == "com.tron.mobile" else f"{bundle}.BroadcastUpload"
+    return {f"{bundle}.ShareExtension": "share", broadcast: "broadcast"}
+
 CANONICAL_TEAM_ID = "MYGKXH6TY4"
 
 
@@ -100,7 +108,7 @@ def signed_output(app: Path, require_profile: bool) -> dict:
     }
 
 
-def check_entitlements(label: str, signing: dict, expected_apns: str | None, expected_attest: str | None, config: str, expected_identifier: str | None) -> None:
+def check_entitlements(label: str, signing: dict, expected_apns: str | None, expected_attest: str | None, config: str, expected_identifier: str | None, groups: list[str] | None = SHARE_GROUPS) -> None:
     entitlements = signing["entitlements"]
     if not entitlements:
         if config == "Test":
@@ -119,7 +127,7 @@ def check_entitlements(label: str, signing: dict, expected_apns: str | None, exp
                 fail(f"{label} must not carry {key}")
         elif actual != expected:
             fail(f"{label} {key}={actual!r}, expected {expected!r}")
-    if entitlements.get("com.apple.security.application-groups") != ["group.com.tron.shared"]:
+    if entitlements.get("com.apple.security.application-groups") != groups:
         fail(f"{label} has unexpected application groups")
     identifier = entitlements.get("application-identifier")
     team = entitlements.get("com.apple.developer.team-identifier")
@@ -140,19 +148,20 @@ def check_entitlements(label: str, signing: dict, expected_apns: str | None, exp
         fail("Release artifact carries a device provisioning profile")
 
 
-def check_profile(label: str, signing: dict, expected_apns: str | None, config: str, expected_identifier: str) -> None:
+def check_profile(label: str, signing: dict, expected_apns: str | None, config: str, expected_identifier: str, groups: list[str] | None = SHARE_GROUPS) -> None:
     if not signing["profile_data"]:
         return
     entitlements = signing["profile_entitlements"]
     if not entitlements:
         fail(f"{label} provisioning profile has no entitlements")
     application_identifier = entitlements.get("application-identifier")
-    if not application_identifier or not str(application_identifier).endswith("." + expected_identifier):
+    wildcard = groups is None and application_identifier == f"{CANONICAL_TEAM_ID}.*"
+    if not wildcard and (not application_identifier or not str(application_identifier).endswith("." + expected_identifier)):
         fail(f"{label} provisioning profile application identifier does not end in {expected_identifier}: {application_identifier}")
     team = entitlements.get("com.apple.developer.team-identifier")
     if team != CANONICAL_TEAM_ID:
         fail(f"{label} provisioning profile team identifier {team!r} does not match the canonical team")
-    if entitlements.get("com.apple.security.application-groups") != ["group.com.tron.shared"]:
+    if groups and entitlements.get("com.apple.security.application-groups") != groups:
         fail(f"{label} provisioning profile has unexpected application groups")
     if expected_apns and expected_apns != "none" and entitlements.get("aps-environment") != expected_apns:
         fail(f"{label} provisioning profile aps-environment={entitlements.get('aps-environment')!r}, expected {expected_apns!r}")
@@ -163,10 +172,10 @@ def check_profile(label: str, signing: dict, expected_apns: str | None, config: 
         fail(f"{label} {config} provisioning profile must allow get-task-allow")
 
 
-def validate(app: Path, extension: Path, config: str, require_profile: bool) -> None:
+def validate(app: Path, config: str, require_profile: bool) -> None:
     if config not in EXPECTED:
         fail(f"unknown configuration {config}")
-    role, route, bundle, extension_bundle, apns, attest, blur = EXPECTED[config]
+    role, route, bundle, apns, attest, blur = EXPECTED[config]
     if not app.is_dir() or app.suffix != ".app":
         fail(f"not an app bundle: {app}")
     info = load_plist(app / "Info.plist")
@@ -191,30 +200,27 @@ def validate(app: Path, extension: Path, config: str, require_profile: bool) -> 
         fail(f"signed app identifier {app_signing['identifier']!r} does not match {bundle!r}")
     check_entitlements("app", app_signing, apns, attest, config, bundle)
     check_profile("app", app_signing, apns, config, bundle)
-    plugins = app / "PlugIns"
-    candidates = sorted(plugins.glob("*.appex"))
-    if len(candidates) != 1:
-        fail(f"expected one embedded extension, found {len(candidates)}")
-    if not extension:
-        extension = candidates[0]
-    try:
-        extension_resolved = extension.resolve(strict=True)
-        plugins_resolved = plugins.resolve(strict=True)
-    except OSError as exc:
-        fail(f"cannot resolve embedded extension: {exc}")
-    if extension_resolved.parent != plugins_resolved or extension_resolved != candidates[0].resolve(strict=True):
-        fail(f"extension is not the app's sole embedded PlugIns artifact: {extension}")
-    extension = extension_resolved
-    if not extension.is_dir():
-        fail(f"missing extension artifact: {extension}")
-    extension_info = load_plist(extension / "Info.plist")
-    if extension_info.get("CFBundleIdentifier") != extension_bundle:
-        fail(f"extension bundle identifier is {extension_info.get('CFBundleIdentifier')!r}, expected {extension_bundle!r}")
-    extension_signing = signed_output(extension, require_profile)
-    if extension_signing["identifier"] and extension_signing["identifier"] != extension_bundle:
-        fail(f"signed extension identifier {extension_signing['identifier']!r} does not match {extension_bundle!r}")
-    check_entitlements("extension", extension_signing, None, None, config, extension_bundle)
-    check_profile("extension", extension_signing, None, config, extension_bundle)
+    wanted = extensions(bundle)
+    found: dict[str, str] = {}
+    for extension in sorted((app / "PlugIns").glob("*.appex")):
+        if extension.is_symlink() or not extension.is_dir():
+            fail(f"embedded extension is not a directory: {extension}")
+        identifier = load_plist(extension / "Info.plist").get("CFBundleIdentifier")
+        if identifier not in wanted or identifier in found:
+            fail(f"unexpected embedded extension {identifier!r} at {extension}")
+        found[identifier] = wanted[identifier]
+        signing = signed_output(extension, require_profile)
+        if signing["identifier"] and signing["identifier"] != identifier:
+            fail(f"signed extension identifier {signing['identifier']!r} does not match {identifier!r}")
+        groups = SHARE_GROUPS if wanted[identifier] == "share" else None
+        check_entitlements(f"{wanted[identifier]} extension", signing, None, None, config, identifier, groups)
+        check_profile(f"{wanted[identifier]} extension", signing, None, config, identifier, groups)
+        if wanted[identifier] == "broadcast" and config != "Test":
+            keychain = signing["entitlements"].get("keychain-access-groups")
+            if keychain != [f"{CANONICAL_TEAM_ID}.{BROADCAST_KEYCHAIN}"]:
+                fail(f"broadcast extension keychain groups {keychain!r}, expected only the shared broadcast pass group")
+    if set(found) != set(wanted):
+        fail(f"expected embedded extensions {sorted(wanted)}, found {sorted(found)}")
     print(f"validated signed {config} artifact: {app}")
 
 
@@ -222,10 +228,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("app", type=Path)
     parser.add_argument("--configuration", required=True, choices=sorted(EXPECTED))
-    parser.add_argument("--extension", type=Path)
     parser.add_argument("--require-profile", action="store_true")
     args = parser.parse_args()
-    validate(args.app, args.extension, args.configuration, args.require_profile)
+    validate(args.app, args.configuration, args.require_profile)
 
 
 if __name__ == "__main__":

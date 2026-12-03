@@ -160,6 +160,19 @@ struct ConnectionsSettingsView: View {
                     }
                 }
 
+                TronSettingsGroup("Screen", accent: .tronPrimary) {
+                    TronToggleRow(
+                        icon: "eye",
+                        title: "Let Tron see this screen",
+                        isOn: Binding(get: { model.deviceHost.screenCaptureAllowed }, set: { allowed in
+                            model.deviceHost.screenCaptureAllowed = allowed
+                            Task { await model.announceDeviceCapabilities() }
+                        })
+                    )
+                    .accessibilityIdentifier("settings-screen-capture")
+                }
+                .tronSettingsCaption("Tron can take a picture of the Tron app to check its own changes. To let it see your whole screen, start Tron's screen broadcast in Control Center. You'll see a flash or a notice each time.")
+
                 TronSettingsGroup(
                     "Logs",
                     detail: "The newest records from this iPhone. Works without a Mac.",

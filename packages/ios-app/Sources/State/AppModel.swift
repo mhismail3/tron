@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import Security
 import TronMobileCore
 import UIKit
 
@@ -630,7 +631,15 @@ final class AppModel {
         self.workspaceInspection = workspaceInspection
         self.deviceHost = DeviceCapabilityHost(
             send: { method, params in _ = try await client.requestValue(method, params) },
-            open: { url in await UIApplication.shared.open(url) }
+            open: { url in await UIApplication.shared.open(url) },
+            capture: {
+                let picture = TronScreenCapture.capture()
+                await appLog.recordCausal(name: "device.screen-capture", outcome: picture == nil ? "failed" : "captured", count: picture?.data.count)
+                if picture != nil {
+                    noticeCenter.post(.init(id: UUID(), title: "Tron looked", lifetime: .automatic(.seconds(3))))
+                }
+                return picture
+            }
         )
         self.chatMedia = chatMedia
         self.chatMediaMemoryPressureObserver = chatMediaMemoryPressureObserver
@@ -1437,6 +1446,13 @@ extension AppModel {
     }
 
     func announceDeviceCapabilities() async {
+        let profile = deviceHost.screenCaptureAllowed ? profiles.selected : nil
+        let stored = ScreenBroadcastPassStore.save(profile.flatMap { profile in
+            (try? profiles.token(for: profile)).flatMap { $0 }.map { ScreenBroadcastPass(profile: profile, token: $0) }
+        })
+        if stored != errSecSuccess {
+            await appLog.recordCausal(name: "device.screen-broadcast-pass", outcome: "failed", level: "warning", details: "status=\(stored)")
+        }
         guard connectionState == .connected, lifecycle.gatewayInfo?.capabilities.contains("device.v1") == true else { return }
         await deviceHost.connected(appBuild: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "unknown")
     }

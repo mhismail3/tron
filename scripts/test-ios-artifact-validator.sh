@@ -6,7 +6,8 @@ trap 'rm -rf "$tmp"' EXIT
 protocol="$(PYTHONPATH="$root/scripts" python3 -c 'from gateway_protocol_contract import load_contract; print(load_contract().protocol_version)')"
 app="$tmp/TronMobile.app"
 ext="$app/PlugIns/com.tron.mobile.ShareExtension.appex"
-mkdir -p "$ext/_CodeSignature" "$app/_CodeSignature"
+broadcast="$app/PlugIns/com.tron.mobile.core.BroadcastUpload.appex"
+mkdir -p "$ext/_CodeSignature" "$broadcast/_CodeSignature" "$app/_CodeSignature"
 cat >"$app/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>com.tron.mobile</string>
@@ -25,8 +26,13 @@ cat >"$ext/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.tron.mobile.ShareExtension</string>
 </dict></plist>
 PLIST
-touch "$app/_CodeSignature/CodeResources" "$ext/_CodeSignature/CodeResources"
-touch "$app/embedded.mobileprovision" "$ext/embedded.mobileprovision"
+cat >"$broadcast/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.tron.mobile.core.BroadcastUpload</string>
+</dict></plist>
+PLIST
+touch "$app/_CodeSignature/CodeResources" "$ext/_CodeSignature/CodeResources" "$broadcast/_CodeSignature/CodeResources"
+touch "$app/embedded.mobileprovision" "$ext/embedded.mobileprovision" "$broadcast/embedded.mobileprovision"
 fakebin="$tmp/bin"
 mkdir -p "$fakebin"
 cat >"$fakebin/codesign" <<'SH'
@@ -37,9 +43,13 @@ team="${CODESIGN_TEAM:-MYGKXH6TY4}"
 printf '%s\n' "$*" >> "${CODESIGN_LOG:?}"
 if [[ "${CODESIGN_FAIL:-0}" == "1" && "$*" == *"--verify"* ]]; then exit 1; fi
 if [[ "$*" == *"-dvv"* ]]; then
-  [[ "$path" == *.appex ]] && echo 'Identifier=com.tron.mobile.ShareExtension' >&2 || echo 'Identifier=com.tron.mobile' >&2
+  [[ "$path" == *.appex ]] && echo "Identifier=$(basename "$path" .appex)" >&2 || echo 'Identifier=com.tron.mobile' >&2
 else
-  if [[ "$path" == *.appex ]]; then
+  if [[ "$path" == *BroadcastUpload.appex ]]; then
+    cat >&2 <<PLIST
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>$team.com.tron.mobile.core.BroadcastUpload</string><key>com.apple.developer.team-identifier</key><string>$team</string><key>keychain-access-groups</key><array><string>${BROADCAST_KEYCHAIN:-$team.com.tron.shared}</string></array><key>get-task-allow</key><true/></dict></plist>
+PLIST
+  elif [[ "$path" == *.appex ]]; then
     cat >&2 <<PLIST
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>application-identifier</key><string>$team.com.tron.mobile.ShareExtension</string><key>com.apple.developer.team-identifier</key><string>$team</string><key>com.apple.security.application-groups</key><array><string>group.com.tron.shared</string></array><key>get-task-allow</key><true/></dict></plist>
 PLIST
@@ -56,7 +66,11 @@ cat >"$fakebin/security" <<'SH'
 set -eu
 path="${@: -1}"
 team="${PROFILE_TEAM:-MYGKXH6TY4}"
-if [[ "$path" == *.appex/* ]]; then
+if [[ "$path" == *BroadcastUpload.appex/* ]]; then
+  cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>ProvisionedDevices</key><array><string>fixture-device</string></array><key>Entitlements</key><dict><key>application-identifier</key><string>$team.*</string><key>com.apple.developer.team-identifier</key><string>$team</string><key>keychain-access-groups</key><array><string>$team.*</string></array><key>get-task-allow</key><true/></dict></dict></plist>
+PLIST
+elif [[ "$path" == *.appex/* ]]; then
   cat <<PLIST
 <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>ProvisionedDevices</key><array><string>fixture-device</string></array><key>Entitlements</key><dict><key>application-identifier</key><string>$team.com.tron.mobile.ShareExtension</string><key>com.apple.developer.team-identifier</key><string>$team</string><key>com.apple.security.application-groups</key><array><string>group.com.tron.shared</string></array><key>get-task-allow</key><true/></dict></dict></plist>
 PLIST
@@ -70,7 +84,7 @@ chmod +x "$fakebin/security"
 : >"$tmp/codesign.log"
 PATH="$fakebin:$PATH" CODESIGN_LOG="$tmp/codesign.log" \
   python3 "$root/scripts/validate-ios-artifact.py" "$app" --configuration LocalDevice --require-profile
-grep -c -- '--verify' "$tmp/codesign.log" | grep -Fxq 2
+grep -c -- '--verify' "$tmp/codesign.log" | grep -Fxq 3
 python3 - "$app/Info.plist" <<'PY'
 import plistlib, sys
 with open(sys.argv[1], "rb") as handle: document = plistlib.load(handle)
@@ -103,12 +117,25 @@ if PATH="$fakebin:$PATH" CODESIGN_LOG="$tmp/codesign.log" PROFILE_APNS=productio
   echo "validator accepted a provisioning profile with the wrong APNs environment" >&2
   exit 1
 fi
-mkdir -p "$tmp/outside.appex"
-if PATH="$fakebin:$PATH" CODESIGN_LOG="$tmp/codesign.log" \
-  python3 "$root/scripts/validate-ios-artifact.py" "$app" --configuration LocalDevice --extension "$tmp/outside.appex" >/dev/null 2>&1; then
-  echo "validator accepted an extension outside PlugIns" >&2
+if PATH="$fakebin:$PATH" CODESIGN_LOG="$tmp/codesign.log" BROADCAST_KEYCHAIN=MYGKXH6TY4.com.tron.mobile \
+  python3 "$root/scripts/validate-ios-artifact.py" "$app" --configuration LocalDevice --require-profile >/dev/null 2>&1; then
+  echo "validator accepted a broadcast extension that can read the app's own keychain" >&2
   exit 1
 fi
+mv "$broadcast" "$tmp/broadcast.appex"
+if PATH="$fakebin:$PATH" CODESIGN_LOG="$tmp/codesign.log" \
+  python3 "$root/scripts/validate-ios-artifact.py" "$app" --configuration LocalDevice --require-profile >/dev/null 2>&1; then
+  echo "validator accepted an app without its broadcast extension" >&2
+  exit 1
+fi
+mv "$tmp/broadcast.appex" "$broadcast"
+cp -R "$ext" "$app/PlugIns/Other.appex"
+if PATH="$fakebin:$PATH" CODESIGN_LOG="$tmp/codesign.log" \
+  python3 "$root/scripts/validate-ios-artifact.py" "$app" --configuration LocalDevice --require-profile >/dev/null 2>&1; then
+  echo "validator accepted an unexpected embedded extension" >&2
+  exit 1
+fi
+rm -rf "$app/PlugIns/Other.appex"
 python3 - "$app/Info.plist" <<'PY'
 import plistlib, sys
 with open(sys.argv[1], "rb") as handle: document = plistlib.load(handle)
