@@ -37,4 +37,5 @@ scripts/tron test gateway src/modules/decisions/decision-store.integration.test.
 Two answers racing on one revision: one wins and the other is refused; a retried command id
 replays its receipt. A crash with an answer staged restores the committed record; a crash between
 a supersede's two writes leaves exactly one open item; a supersede whose second write fails leaves the
-old item the only open one.
+old item the only open one; a write whose publication is uncertain (directory sync fails after the rename)
+stops the store until restart, so a retry cannot post the item twice.

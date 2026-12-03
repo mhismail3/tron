@@ -4,7 +4,7 @@ import { lstat, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { GatewayError } from "../../errors.js";
-import { durableAtomicWriteJson } from "../../foundation/durable-json.js";
+import { durableAtomicWriteJson, isDurablePublicationUncertain } from "../../foundation/durable-json.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { core, type Answerer, type Event } from "../../core/home/decisions/facade.js";
 import type { Decision, DecisionAnswerReceipt, DecisionCategory, DecisionEvidence, DecisionListPage, DecisionPoster } from "../../protocol/types.js";
@@ -50,12 +50,19 @@ export class DecisionStore {
   private storeRevision = 0;
   private timer: NodeJS.Timeout | undefined;
   private disposed = false;
+  private uncertain = false;
 
   constructor(tronHome: string, private readonly log: Log = () => {}) {
     this.directory = tronHomePath(tronHome, "state/decisions");
   }
 
   get revision(): number { return this.storeRevision; }
+  private locked<T>(operation: () => Promise<T>): Promise<T> {
+    return this.mutex.run(async () => {
+      if (this.uncertain) refuse("conflict", "an earlier write's outcome is uncertain; the store accepts changes again after the Gateway restarts");
+      return operation();
+    });
+  }
   onChange(listener: (change: { revision: number; openCount: number; ids: string[] }) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -91,6 +98,7 @@ export class DecisionStore {
   all(): Decision[] { return structuredClone(this.values()); }
 
   list(input: { state: "open" | "history"; category?: DecisionCategory; cursor?: string; limit: number }): DecisionListPage {
+    if (!Number.isSafeInteger(input.limit) || input.limit < 1 || input.limit > 50) refuse("invalid_request", "limit must be 1–50");
     const counts: Partial<Record<DecisionCategory, number>> = {};
     const open = this.values().filter(decision => decision.state === "open");
     for (const decision of open) counts[decision.category] = (counts[decision.category] ?? 0) + 1;
@@ -107,13 +115,13 @@ export class DecisionStore {
     const item = this.record(id).evidence.find(entry => entry.kind === "image" && entry.name === name);
     if (!item || item.kind !== "image") return refuse("not_found", `decision ${id} has no evidence ${name}`);
     const path = join(this.directory, "evidence", id, name);
-    if (!(await lstat(path)).isFile()) refuse("not_found", `evidence ${name} is unavailable`);
+    if (!(await lstat(path).catch(() => undefined))?.isFile()) refuse("not_found", `evidence ${name} is unavailable`);
     return { name, mimeType: item.mimeType, data: (await readFile(path)).toString("base64") };
   }
 
   async post(caller: DecisionCaller, input: DecisionPostInput, roots: readonly string[]): Promise<{ decision: Decision; existing: boolean }> {
     const prepared = await this.prepare(caller, input, roots);
-    return this.settle(prepared, () => this.mutex.run(async () => {
+    return this.settle(prepared, () => this.locked(async () => {
       const same = this.openKey(input.key);
       if (same) {
         if (this.records.get(same.id)!.digest === prepared.digest) return { decision: structuredClone(same), existing: true };
@@ -127,7 +135,7 @@ export class DecisionStore {
 
   async supersede(caller: DecisionCaller, id: string, input: DecisionPostInput, roots: readonly string[]): Promise<Decision> {
     const prepared = await this.prepare(caller, input, roots);
-    return this.settle(prepared, () => this.mutex.run(async () => {
+    return this.settle(prepared, () => this.locked(async () => {
       const old = this.record(id);
       this.decide(old, { $: "Supersede", byPoster: this.byPoster(caller, old) });
       const other = this.openKey(input.key);
@@ -140,7 +148,7 @@ export class DecisionStore {
 
   async withdraw(caller: DecisionCaller, id: string, reason: string): Promise<Decision> {
     if (!reason.trim() || [...reason].length > 280) refuse("invalid_request", "reason is required (at most 280 characters)");
-    return this.mutex.run(async () => {
+    return this.locked(async () => {
       const item = this.record(id);
       const state = this.decide(item, { $: "Withdraw", byPoster: this.byPoster(caller, item) });
       return (await this.write([{ ...item, state, reason, closedAt: new Date().toISOString() }]))[0]!;
@@ -148,7 +156,7 @@ export class DecisionStore {
   }
 
   async answer(actor: DecisionAnswerActor, id: string, revision: number, optionId: string | undefined, text: string | undefined): Promise<DecisionAnswerReceipt> {
-    return this.mutex.run(async () => {
+    return this.locked(async () => {
       const item = this.record(id);
       if (item.answer?.commandId === actor.commandId) return { state: item.state, revision: item.revision };
       if (optionId === undefined && !text?.trim()) refuse("invalid_request", "an answer names an option, free text or both");
@@ -165,8 +173,8 @@ export class DecisionStore {
     });
   }
 
-  async expireDue(): Promise<void> {
-    await this.mutex.run(async () => {
+  private async expireDue(): Promise<void> {
+    await this.locked(async () => {
       const now = Date.now();
       const due = this.values().filter(item => item.state === "open" && item.expiresAt && Date.parse(item.expiresAt) <= now);
       const writes = due.map(item => ({ ...item, state: this.decide(item, { $: "Expire", now, due: Date.parse(item.expiresAt!) }), reason: "expired",
@@ -225,7 +233,7 @@ export class DecisionStore {
   private openKey(key: string): Decision | undefined { return this.values().find(decision => decision.state === "open" && decision.key === key); }
 
   private byPoster(caller: DecisionCaller, item: Decision): boolean {
-    return caller.sessionId === item.poster.sessionId || (!!caller.taskId && caller.taskId === item.poster.taskId);
+    return !caller.home && (caller.sessionId === item.poster.sessionId || (!!caller.taskId && caller.taskId === item.poster.taskId));
   }
 
   private decide(item: Decision, event: Event): Decision["state"] {
@@ -240,7 +248,7 @@ export class DecisionStore {
     const revision = this.storeRevision + 1;
     const envelopes = decisions.map((decision, index): Envelope => {
       const prior = this.records.get(decision.id);
-      const next = admitRecord(prior ? { ...decision, revision: decision.revision + 1 } : decision);
+      const next = prior ? admitRecord({ ...decision, revision: decision.revision + 1 }) : decision;
       const kept = index === 0 && digest ? digest : prior?.digest;
       return { version: 1, storeRevision: revision, ...(kept ? { digest: kept } : {}), decision: next };
     });
@@ -251,16 +259,22 @@ export class DecisionStore {
         done.push(envelope);
       }
     } catch (error) {
+      if (isDurablePublicationUncertain(error)) {
+        this.uncertain = true;
+        this.log("Decision write outcome is uncertain; the store refuses changes until restart", { event: "decision.publication-uncertain" });
+        throw error;
+      }
       for (const envelope of done.reverse()) {
         const prior = this.records.get(envelope.decision.id);
         const path = join(this.directory, `${envelope.decision.id}.json`);
-        await (prior ? durableAtomicWriteJson(path, prior) : rm(path, { force: true }));
+        await (prior ? durableAtomicWriteJson(path, prior) : rm(path, { force: true })).catch(() => { this.uncertain = true; });
       }
       throw error;
     }
     for (const envelope of envelopes) this.records.set(envelope.decision.id, envelope);
     this.storeRevision = revision;
-    await this.prune(new Set(envelopes.map(envelope => envelope.decision.id)));
+    await this.prune(new Set(envelopes.map(envelope => envelope.decision.id))).catch(error =>
+      this.log("Decision prune failed", { event: "decision.prune-failed", error: error instanceof Error ? error.message : String(error) }));
     const change = { revision, openCount: this.values().filter(item => item.state === "open").length, ids: envelopes.map(envelope => envelope.decision.id) };
     for (const listener of this.listeners) listener(change);
     this.schedule();
