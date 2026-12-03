@@ -1,6 +1,7 @@
 # Decision Center
 
-Status: design, 2026-12-03. Nothing here is built yet. Interactive mockup:
+Status: design, 2026-12-03. D1–D5 answered the same day (§7). Nothing is built, and no slice
+starts until Mohsin approves the polished design. Interactive mockup:
 `~/.tron/workspace/reports/2026-12-03_decision-center/index.html`.
 
 ## Why
@@ -25,7 +26,7 @@ Paths are relative to `packages/gateway/src` unless they start with `ios-app/`.
 
 | # | Surface | Owner (file:line) | Blocks? | Answer flows back | Persistence | Fate |
 |---|---|---|---|---|---|---|
-| 1 | `ask_user` form | `extensions/tron-ask-user-extension.ts:58`; absent path `:78`; absent = Home not viewed `extensions/ask-user-module.ts:9`; broker `kernel/host/semantic-ui-broker.ts:228`; iOS `ExtensionFormSheet.swift`, `AskUserToolPresentation.swift` | Yes: it holds the tool call. Home answers "absent" when he isn't viewing | `extension.respond` → `broker.respond` → tool result | In-memory pending interaction, lost on restart (`tron.ask-user.interrupted.v1`) | **Delete**: replaced by `decision post` plus an in-chat card |
+| 1 | `ask_user` form | `extensions/tron-ask-user-extension.ts:58`; absent path `:78`; absent = Home not viewed `extensions/ask-user-module.ts:9`; broker `kernel/host/semantic-ui-broker.ts:228`; iOS `ExtensionFormSheet.swift`, `AskUserToolPresentation.swift` | Yes: it holds the tool call. Home answers "absent" when he isn't viewing | `extension.respond` → `broker.respond` → tool result | In-memory pending interaction, lost on restart (`tron.ask-user.interrupted.v1`) | **Keep, conversational only** (D2): a question about the request he is making in a chat he is viewing. Everything else becomes a decision. Re-evaluated with live evidence (S12) |
 | 2 | Home obligation ledger | `modules/home/home-obligations.ts:95` (tool), `:39` (replay); `packages/core/laws/home/Obligations.dfy`; rule `modules/home/tron-home-extension.ts:33` | No | He confirms in chat; Home writes `reported-done` | Canonical Home chapter entries `tron.home-obligation.v1` | **Fold** into decision kind `action`; one-shot migration of open items; delete tool, block and law |
 | 3 | "Collect pending decisions into one ask_user" | `modules/home/tron-home-extension.ts:34` | Yes, via #1 | via #1 | none | **Replace** with rule text (§4) |
 | 4 | Native change card (exact tap) | `kernel/host/semantic-ui-broker.ts:213` (requestChange), `:164` (digest check), `:61` (24 h TTL) | Yes: the calling tool waits for tap, decline or expiry | `extension.respond` with `NativeChangeAcceptance{deviceId,commandId}` and the digest | In-memory; outcome in the owner's log | **Keep its authority exactly**; index it into the queue as a `tap` item |
@@ -99,7 +100,12 @@ Field notes:
 - The store binds `poster` from the calling session and tool call. A caller cannot claim it.
 - Every timestamp field is ISO 8601.
 
-### Agent tool: `decision` (replaces `ask_user` and `obligation`)
+### Agent tool: `decision` (replaces `obligation`)
+
+`decision` is the default for anything that waits on Mohsin. Per D2, `ask_user` stays only for
+a conversational question about the request he is making in a chat he is viewing. When he is
+absent, or the question can wait, is on the Approvals list, or comes from Home or a worker, it
+becomes a decision.
 
 The tool has five actions.
 
@@ -192,8 +198,8 @@ Push is owned by the store, not by agents:
 
 ### What is deleted
 
-- `ask_user`: the tool, its interrupted entry, `AskUserToolPresentation.swift`, and the Home
-  rule at `tron-home-extension.ts:34`. `ExtensionFormSheet` remains only for MCP elicitation.
+- The Home rule at `tron-home-extension.ts:34` that batches decisions into one `ask_user`.
+  The `ask_user` tool itself stays, scoped to conversational questions (D2).
 - The `obligation` tool, the `home/obligations` block and law, and `home-obligations.md`. Open
   items migrate once.
 - `checkin` `waitFor.home`, `needsAttention` and its rate limit, the task `attention` field
@@ -278,7 +284,8 @@ The Gateway never auto-answers.
 **Global `~/.tron/agent/AGENTS.md`, Approvals.** Insert after "Also ask for credentials…":
 
 ```diff
-+Ask through the Decision Center, never in prose, issues or a blocking form: post one
++Ask through the Decision Center, never in prose or issues (ask_user only for a
++conversational question about the request he is making in a chat he is viewing): post one
 +self-sufficient decision (context, evidence, 2–4 options with consequences, your
 +recommendation and why, what it blocks) and keep working on everything it does not block.
 +Never make one decision depend on another. Before posting, check standing decisions and
@@ -371,65 +378,41 @@ and say why.":
 - **Rule cards.** These are `tap`-kind items with a "Make this a rule" style: the pattern, N
   answers, the accept rate, and the exact rule text and destination.
 - **In chat.** A decision posted by the session he is viewing renders inline in the transcript
-  as the same card and replaces the ask_user form.
+  as the same card. `ask_user` forms stay for conversational questions (D2).
 
 ## 6. Implementation plan (~2 h slices, in order)
 
 Slices land on `feat/decision-center` and reach main as one lockstep set through the gate, with
-one Replace checkpoint after S9. A slice marked "Free" can start before Mohsin decides anything.
+one Replace checkpoint after S9. D1–D5 are answered, so no slice waits on a decision. No slice
+starts until Mohsin approves the polished design.
 
-| Slice | Content | Proof need (tests only where the policy allows) | Heavy? | Free? |
+| Slice | Content | Proof need (tests only where the policy allows) | Heavy? | Waits on |
 |---|---|---|---|---|
-| S1 | Dafny `home/decisions` block (transitions, bounds) and wire messages in `Protocol.dfy`; generated TS and Swift | Gate protocol step; block proofs | No | Free |
-| S2 | `DecisionStore` + layout path + bounds | Persistence: crash mid-write restores the last committed record; concurrency: two answers race, one wins | No | Free |
-| S3 | `decision` tool (post/list/withdraw/supersede/home answer) + `decision.answer`/`list`/`get`/`evidence` RPCs | Authorization: a worker or Home cannot answer a maintainer item; no session answers its own; a non-UI actor is refused; a stale revision is refused | No | Free |
-| S4 | Delivery outbox: release, steer, Home wake, session prompt | Crash recovery e2e: answer persisted, Gateway killed before delivery, restart delivers exactly once | No (Gateway e2e) | Free |
-| S5 | `checkin waitFor {decision}`; delete `waitFor.home`, `needsAttention`, worker `needs-input`; wake-inbox text; task metrics | Extend `home-wake-inbox.integration.test.ts` (release on answer; drained wait resumes) | No | Free |
-| S6 | Tap index: `requestChange` writes and settles tap records; start-up expiry of orphans; optional `decision` context on reviews | Authorization: `decision.answer` refuses tap items; digest and device acceptance still required | No | Free |
-| S7 | `decisions-v1` migration (obligations → action decisions, backup, rollback); delete the obligation tool, block, law and docs | Migration test: fixture chapter → records; failure rolls back | No | Free (runs only on his Replace tap) |
-| S8 | Retire `ask_user`; inline decision card in chat (iOS) | On-demand simulator proof only | **Yes** (sim) | After D1/D2 |
-| S9 | iOS Decision Center: dashboard row, stack, detail, History; push digest | On-demand simulator journey | **Yes** (sim, device) | After D1 (taste) |
-| S10 | `decision.metrics` projection; rule-proposal path; weekly Home self-check Automation | none (read projection); Automation creation needs his confirmation | No | Code free; Automation needs D4 |
-| S11 | Land the instruction changes of §4 | Exact-wording approval | No | After D5 |
+| S1 | Dafny `home/decisions` block (transitions, bounds) and wire messages in `Protocol.dfy`; generated TS and Swift | Gate protocol step; block proofs | No | Design approval |
+| S2 | `DecisionStore` + layout path + bounds | Persistence: crash mid-write restores the last committed record; concurrency: two answers race, one wins | No | S1 |
+| S3 | `decision` tool (post/list/withdraw/supersede/home answer) + `decision.answer`/`list`/`get`/`evidence` RPCs | Authorization: a worker or Home cannot answer a maintainer item; no session answers its own; a non-UI actor is refused; a stale revision is refused | No | S2 |
+| S4 | Delivery outbox: release, steer, Home wake, session prompt | Crash recovery e2e: answer persisted, Gateway killed before delivery, restart delivers exactly once | No (Gateway e2e) | S3 |
+| S5 | `checkin waitFor {decision}`; delete `waitFor.home`, `needsAttention`, worker `needs-input`; wake-inbox text; task metrics | Extend `home-wake-inbox.integration.test.ts` (release on answer; drained wait resumes) | No | S4 |
+| S6 | Tap index: `requestChange` writes and settles tap records; start-up expiry of orphans; optional `decision` context on reviews | Authorization: `decision.answer` refuses tap items; digest and device acceptance still required | No | S2 |
+| S7 | `decisions-v1` migration (obligations → action decisions, backup, rollback); delete the obligation tool, block, law and docs | Migration test: fixture chapter → records; failure rolls back | No | S3 (runs only on his Replace tap) |
+| S8 | Inline decision card in chat (iOS); `ask_user` stays for conversational questions | On-demand simulator proof only | **Yes** (sim) | S3 |
+| S9 | iOS Decision Center: dashboard row, stack, detail, History; push (first item, hourly digest, quiet hours) | On-demand simulator journey | **Yes** (sim, device) | S3 |
+| S10 | `decision.metrics` projection; rule-proposal path; weekly Home self-check Automation (5 answers in 30 days, ≥90% Recommended) | none (read projection); creating the Automation needs his confirmation in Home | No | S3 |
+| S11 | Land the instruction changes of §4 | none (wording approved, D5) | No | S5 |
+| S12 | Re-evaluate `ask_user` after 30 days of live runs. Home reads `ask_user` calls from canonical transcripts: count, absent-cancel rate, and how many were not conversational. It reads decision metrics alongside, then posts one `scope` decision: keep `ask_user` or fold it into decisions | none (read-only evidence) | No | S9 live for 30 days |
 
 Every slice records red-on-parent and green-on-fix where it fixes behaviour, and needs a
 non-author exact-SHA ACCEPT for its test changes. The wire, persistence and security slices
 (S1–S4, S6–S7) need a full independent review.
 
-## 7. Open decisions for Mohsin
+## 7. Decisions (answered by Mohsin, 2026-12-03)
 
-Each decision stands alone.
+| | Question | Answer | Effect on this design |
+|---|---|---|---|
+| D1 | Should a right swipe answer Recommended? | **Yes**, on choice and action cards only | As designed (§5). Tap and taste cards open their card instead |
+| D2 | Delete `ask_user` entirely? | **Changed: keep it** for conversational requests and steer everything else to decisions. In his words: "Keep ask user and things for conversational requests, but gear everything towards the decision system. We can re evaluate if we need ask user later after some live evidence and runs" | `decision` replaces only `obligation` (§2). The `ask_user` row is Keep (§1). S8 no longer retires it. S12 re-evaluates with live evidence. One §4 line changed |
+| D3 | Push policy? | **Approved**: the first decision pushes, then an hourly digest, silent in quiet hours | As designed (§2, S9) |
+| D4 | Weekly self-check that proposes rules? | **Approved**: 5 answers in 30 days, at least 90% Recommended | As designed (§3, S10) |
+| D5 | §4 wording as drafted, including retiring `waiting:you`? | **Approved** | As drafted, except the one line D2 changed (§4, global AGENTS.md) |
 
-**D1 · Taste · Swipe right answers Recommended?** Blocks S8–S9.
-
-- **Recommended: yes, for choice and action items only.** Tap and taste items open their
-  card instead. This makes the common case one gesture, while authority items keep their
-  deliberate exact tap.
-- *No swipe-to-answer, buttons only:* safer against slips, but every answer costs two
-  motions.
-
-**D2 · Authority/UX · Delete `ask_user` entirely?** Blocks S8.
-
-- **Recommended: delete.** A decision posted in the chat he is viewing renders inline, so
-  nothing is lost, and one system remains.
-- *Keep `ask_user` for live chats:* familiar, but two systems, and those questions never
-  reach the learning loop.
-
-**D3 · Attention · Push policy.** Blocks S9 push.
-
-- **Recommended:** push on the first item, then an hourly digest, and silence during Profile
-  quiet hours. Agents never push decisions themselves.
-- *A push for every decision:* fastest unblock, most interruption.
-
-**D4 · Authority · Weekly self-check Automation that proposes standing rules** (threshold:
-5 answers in 30 days, at least 90% recommended-accept). Blocks S10's Automation.
-
-- **Recommended: approve.** This is the loop that shrinks the queue, and every rule still
-  needs his exact tap.
-- *Manual only:* he asks for proposals when he wants them.
-
-**D5 · Authority · Approve the §4 instruction wording as drafted**, including retiring
-`waiting:you`. Blocks S11.
-
-- **Recommended: approve as written.** Each diff replaces text and adds no layer.
-- *Edit first:* name the lines to change.
+Building waits until he approves the polished design.
