@@ -371,23 +371,12 @@ type ExtensionArtifactAdmission =
   | { accepted: true; artifact: Record<string, unknown> }
   | { accepted: false; reason: "invalid-timestamp" | "missing-terminal-time" | "malformed-artifact" };
 
-export function inspectExtensionLifecycleArtifact(
-  value: unknown,
-  options: { exactOwnedLegacy?: boolean } = {},
-): ExtensionArtifactAdmission {
+export function inspectExtensionLifecycleArtifact(value: unknown): ExtensionArtifactAdmission {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return { accepted: false, reason: "malformed-artifact" };
   }
   const artifact = value as Record<string, unknown>;
-  const historicalVersion = artifact.lifecycleArtifactVersion;
-  const versionAccepted = historicalVersion === EXTENSION_LIFECYCLE_ARTIFACT_VERSION
-    || (options.exactOwnedLegacy === true && (
-      historicalVersion === undefined
-      || (Number.isSafeInteger(historicalVersion)
-        && (historicalVersion as number) >= 1
-        && (historicalVersion as number) < EXTENSION_LIFECYCLE_ARTIFACT_VERSION)
-    ));
-  if (!versionAccepted
+  if (artifact.lifecycleArtifactVersion !== EXTENSION_LIFECYCLE_ARTIFACT_VERSION
     || typeof artifact.runId !== "string" || artifact.runId.trim().length === 0
     || extensionLifecycleState(artifact.state ?? artifact.status) === "unknown") {
     return { accepted: false, reason: "malformed-artifact" };
@@ -420,11 +409,8 @@ export function inspectExtensionLifecycleArtifact(
   return { accepted: true, artifact };
 }
 
-export function admitExtensionLifecycleArtifact(
-  value: unknown,
-  options: { exactOwnedLegacy?: boolean } = {},
-): Record<string, unknown> | undefined {
-  const admission = inspectExtensionLifecycleArtifact(value, options);
+export function admitExtensionLifecycleArtifact(value: unknown): Record<string, unknown> | undefined {
+  const admission = inspectExtensionLifecycleArtifact(value);
   return admission.accepted ? admission.artifact : undefined;
 }
 

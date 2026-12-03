@@ -131,6 +131,11 @@ files `gateway`, `mac-terminal` and `ios-builds` when each is exactly
 `state/migrations/layout-markers/`; any other content stays. Its manifest stops reruns
 and records the restore command. `state/layout.json` stays as an inert, registered stamp.
 
+The `workflow-status-version` start-up migration, shipped with pi-subagents tron.30, stamps
+`lifecycleArtifactVersion: 3` on workflow `state/subagents/async-subagent-runs/*/status.json`
+files written before that release, after backing them up under
+`state/migrations/workflow-status-version/`; the Gateway admits only version 3 artifacts.
+
 ## Rules
 
 - Register paths first. `scripts/tron home-layout check` validates Gateway/Mac/script/tool
