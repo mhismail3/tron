@@ -65,7 +65,7 @@ function row(decision: Decision) {
 
 function postReply(store: DecisionStore, decision: Decision, existing: boolean, home: boolean) {
   const recent = patternAnswers(store.all(), decision.pattern, decision.id).map(answer => home ? answer
-    : { id: answer.id, ...(answer.optionLabel ? { optionLabel: answer.optionLabel } : {}), tookRecommended: answer.tookRecommended, at: answer.at });
+    : { ...(answer.optionLabel ? { optionLabel: answer.optionLabel } : {}), tookRecommended: answer.tookRecommended, at: answer.at });
   const took = recent.filter(answer => answer.tookRecommended).length;
   return { id: decision.id, revision: decision.revision, state: decision.state, existing, recentAnswers: recent,
     ...(recent.length ? { recommendedAcceptRate: `${took}/${recent.length}` } : {}),

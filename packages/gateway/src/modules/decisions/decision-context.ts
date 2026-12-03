@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { constants, createReadStream } from "node:fs";
+import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
@@ -10,6 +10,7 @@ import { redactCredentials } from "../../util/credential-redaction.js";
 
 const EXCERPT_BYTES = 600;
 const LOG_LINES = 40;
+const LOG_SCAN_BYTES = 8 * 1024 * 1024;
 const run = promisify(execFile);
 
 export interface DecisionReaders {
@@ -35,7 +36,8 @@ async function logLines(path: string, from: number, to: number): Promise<string>
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   if (!(await handle.stat()).isFile()) { await handle.close(); throw new Error("the log path is not a regular file"); }
   const lines: string[] = [];
-  const reader = createInterface({ input: createReadStream("", { fd: handle.fd, autoClose: false }), crlfDelay: Infinity });
+  const stream = handle.createReadStream({ end: LOG_SCAN_BYTES - 1 });
+  const reader = createInterface({ input: stream, crlfDelay: Infinity });
   try {
     let number = 0;
     for await (const line of reader) {
@@ -43,7 +45,11 @@ async function logLines(path: string, from: number, to: number): Promise<string>
       if (number >= from) lines.push(line.slice(0, EXCERPT_BYTES));
       if (number >= Math.min(to, from + LOG_LINES - 1)) break;
     }
-  } finally { reader.close(); await handle.close(); }
+  } finally {
+    reader.close();
+    stream.destroy();
+    await handle.close();
+  }
   if (!lines.length) throw new Error(`the file has fewer than ${from} lines`);
   return lines.join("\n");
 }
