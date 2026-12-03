@@ -4,12 +4,13 @@ import { promisify } from "node:util";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { drainDurableWriteStats } from "../../foundation/durable-json.js";
 import { GatewayUpdateService } from "../../admin/gateway-update-service.js";
 import { IosDeviceInstallService } from "../../admin/ios-device-install-service.js";
 import { MacReplaceService } from "../../admin/mac-replace-service.js";
 import { startLockGateway } from "../../../test-support/gateway-lock-harness.js";
+import { GatewayService, type ClientContext } from "../../transport/gateway-service.js";
 
 const roots: string[] = [];
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
@@ -123,5 +124,57 @@ it("Gateway and Mac replacement RPCs return the same invalid repository diagnosi
     expect(replacement.error).toEqual(update.error);
   } finally {
     await gateway.dispose();
+  }
+});
+
+it("mac.replace.start starts only the plan the phone displayed: a missing or mismatched expected plan starts nothing", async () => {
+  const { root } = await fixture();
+  const home = join(root, "account");
+  const sourceRoot = join(root, "checkout");
+  for (const marker of ["packages/gateway/package.json", "packages/ios-app/project.yml", "scripts/tron"]) {
+    await mkdir(dirname(join(sourceRoot, marker)), { recursive: true });
+    await writeFile(join(sourceRoot, marker), "identity fixture\n");
+  }
+  const started = join(root, "started.json");
+  await writeFile(join(sourceRoot, "scripts", "tron_mac_replace.py"), `import json, sys
+sys.path.insert(0, ${JSON.stringify(resolve(import.meta.dirname, "../../../../../scripts"))})
+from tron_mac_replace import Failure, require_expected
+args = sys.argv[1:]
+expected = json.loads(args[args.index('--expect') + 1]) if '--expect' in args else None
+try:
+    require_expected({'revision': 'a' * 40, 'migrations': ['budget-task']}, expected)
+except Failure as failure:
+    print(f'STOP: {failure}', file=sys.stderr)
+    sys.exit(2)
+open(${JSON.stringify(started)}, 'w').write(json.dumps(args))
+print(json.dumps({'operationId': 'fixture', 'outcome': 'started', 'path': 'full', 'reason': 'fixture'}))
+`);
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("TRON_GATEWAY_SUPERVISED", "1");
+  vi.stubEnv("TRON_GATEWAY_CHANNEL", "stable");
+  try {
+    const tronHome = join(home, ".tron");
+    const updateService = new GatewayUpdateService({ tronHome, environment: {} });
+    await updateService.configure({ sourceRoot: await realpath(sourceRoot) });
+    const service = new GatewayService({ display: {} as never, config: { tronHome }, updateService,
+      iosDeviceInstallService: new IosDeviceInstallService({ tronHome, launcher: false }),
+      sessions: { isAdministrativeDrainStarted: false },
+      receipts: { execute: async (_identity: string, _method: string, _command: string, operation: () => Promise<unknown>) => operation() },
+    } as never);
+    const phone = { id: "phone", identity: "device:phone", isLocal: false, isSubscribed: () => true, isRevoked: () => false } as unknown as ClientContext;
+    const start = (params: Record<string, unknown>) => service.invoke(phone, "mac.replace.start", { commandId: "replace-command-1", ...params });
+    const plan = { revision: "a".repeat(40), migrations: ["budget-task"] };
+    for (const refused of [{}, { expected: { revision: plan.revision } }, { expected: { ...plan, extra: true } }]) {
+      await expect(start(refused)).rejects.toMatchObject({ code: "invalid_request" });
+    }
+    for (const mismatched of [{ ...plan, revision: "b".repeat(40) }, { ...plan, migrations: [] }]) {
+      await expect(start({ expected: mismatched })).rejects.toThrow(/not the approved/u);
+    }
+    await expect(stat(started)).rejects.toThrow(/ENOENT/u);
+    expect(await start({ expected: plan })).toMatchObject({ outcome: "started" });
+    const args = JSON.parse(await readFile(started, "utf8")) as string[];
+    expect(JSON.parse(args[args.indexOf("--expect") + 1]!)).toEqual(plan);
+  } finally {
+    vi.unstubAllEnvs();
   }
 });
