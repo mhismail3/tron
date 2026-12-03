@@ -105,6 +105,42 @@ Host-wide exports have a 2 GiB budget, so trace a product scenario with `--itera
 
 What iOS records: [observability](../../gateway/docs/observability.md); copy it with **Copy Logs** in **Settings → Connections**; the phone uploads its app log to the Mac every 60 s while connected.
 
+### Hot reload on the Development simulator
+
+For UI iteration, an agent can reload a saved Swift file into the running Development app in about
+a second, on the same screen with the same state:
+
+```bash
+scripts/tron-ios-simulator hot                       # build, install, launch with the engine
+scripts/tron-ios-simulator hot-wait PATH.swift       # 0 reloaded, 1 compile errors (file:line), 2 timeout
+scripts/tron-ios-simulator screenshot OUT.png        # then look at the result
+```
+
+`hot` builds `Tron Development` into `<per-worktree DerivedData>-hot` with `-Xlinker -interposable`,
+`EMIT_FRONTEND_COMMAND_LINES=YES` and no compilation cache, all on the command line. It launches
+the app with `DYLD_INSERT_LIBRARIES` pointing at a simulator-only dylib built from
+[`HotReload/`](../HotReload): InjectionLite, pinned in `Package.resolved`, plus a shim. The app
+binary never contains the engine. `scripts/validate-ios-artifact.py` refuses an artifact that
+contains the engine or was linked interposable. The engine watches only this worktree's
+`packages/ios-app` (app, Core and local packages). After each save it writes one JSON line to
+`hot-reload.jsonl`, with prose in `engine.log`, both in the hot DerivedData. It also invalidates
+every SwiftUI graph so that bodies re-run with their state kept, and shows a pill: "Reloaded X.swift
+· N ms" or "X.swift didn't compile". If a save doesn't compile, the app keeps the last good code.
+`hot-wait` matches the first reload that starts after the file's last write, so calling it late is
+fine. `install` puts the ordinary build back.
+
+Decide reload or rebuild before saving. "Reloaded" does not mean the edit was safe to reload.
+
+| Edit | Result |
+| --- | --- |
+| Values inside an existing body: padding, spacing, colors, fonts, copy, conditions, method and computed-property bodies | Reloads; visible at once |
+| `init`, `onAppear`/`task` work, closures and values captured at setup | Reloads; visible after you leave the screen and come back |
+| Adding or removing views or modifiers in a `some View` body (its opaque type changes) | Rebuild: SwiftUI crashes on the stale type |
+| Stored properties, enum cases, signatures, generic types, `@Observable`/macro types | Rebuild |
+| Assets, string catalogs, `project.yml`, xcconfigs, `Package.swift`, launch code | Rebuild |
+
+After an edit that needs a rebuild, run `hot` again. Final proof is always an ordinary build.
+
 ## Efficient focused tests
 
 Native UI validation is on-demand integration proof, never part of the gate. Build once, run

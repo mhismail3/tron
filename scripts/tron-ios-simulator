@@ -20,6 +20,9 @@ Usage:
   scripts/tron-ios-simulator status
   scripts/tron-ios-simulator stop
   scripts/tron-ios-simulator remember SIMULATOR_ID
+  scripts/tron-ios-simulator hot
+  scripts/tron-ios-simulator hot-wait SWIFT_FILE [TIMEOUT_SECONDS]
+  scripts/tron-ios-simulator screenshot PNG_PATH
 
 Commands:
   start      Boot the remembered simulator and launch its verified Tron Development app.
@@ -28,6 +31,12 @@ Commands:
              installed Tron Development app.
   stop       Terminate Development and shut down only the remembered simulator.
   remember   Save an explicit simulator ID (`xcrun simctl list devices available`).
+  hot        Build Development for hot reload, install it and launch it with the
+             InjectionLite engine inserted; saved Swift files under this worktree's
+             packages/ios-app reload into the running app.
+  hot-wait   Wait for the reload of SWIFT_FILE after its last write (default 20 s):
+             exit 0 reloaded, 1 compile errors (file:line on stderr), 2 timeout.
+  screenshot Save a PNG of the remembered simulator's screen.
 
 `start`, `install` and `stop` hold the Development simulator's host-wide lease
 (<state directory>/ios-simulator.lease.lock) for the whole command. A command
@@ -64,7 +73,7 @@ hold_development_lease() {
         return
     fi
     local slot=()
-    [[ "$1" != install ]] || slot=(--host-slot)
+    [[ "$1" != install && "$1" != hot ]] || slot=(--host-slot)
     exec python3 "$LOCKER" --lock "$LEASE_LOCK" --resource "Development simulator" \
         --worktree "$ROOT_DIR" ${slot[@]+"${slot[@]}"} -- "$0" "$@"
 }
@@ -147,10 +156,9 @@ installed_development_code_identifier() {
         | awk -F= '/^Identifier=/{ print $2; exit }'
 }
 
-install_development() {
-    local simulator_id="$1"
-    local derived_data
-    derived_data="$(derived_data_path)"
+build_and_install() {
+    local simulator_id="$1" derived_data="$2"
+    shift 2
     boot_simulator "$simulator_id"
     (
         cd "$IOS_DIR"
@@ -160,14 +168,73 @@ install_development() {
             -scheme "Tron Development" \
             -configuration Development \
             -destination "platform=iOS Simulator,id=$simulator_id" \
-            -derivedDataPath "$derived_data"
+            -derivedDataPath "$derived_data" "$@"
     )
 
     local app="$derived_data/Build/Products/Development-iphonesimulator/TronMobile.app"
     [ -d "$app" ] || die "expected simulator app not found: $app"
     xcrun simctl terminate "$simulator_id" "$BUNDLE_ID" 2>/dev/null || true
     xcrun simctl install "$simulator_id" "$app"
-    launch_development "$simulator_id"
+}
+
+install_development() {
+    build_and_install "$1" "$(derived_data_path)"
+    launch_development "$1"
+}
+
+hot_dir() {
+    printf '%s-hot\n' "$(derived_data_path)"
+}
+
+hot_development() {
+    local simulator_id="$1" hot engine
+    hot="$(hot_dir)"
+    engine="$hot/Engine"
+    swift build --package-path "$IOS_DIR/HotReload" --scratch-path "$engine" \
+        --only-use-versions-from-resolved-file --triple arm64-apple-ios26.0-simulator \
+        --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)"
+    build_and_install "$simulator_id" "$hot" \
+        OTHER_LDFLAGS='$(inherited) -Xlinker -interposable' \
+        EMIT_FRONTEND_COMMAND_LINES=YES COMPILATION_CACHE_ENABLE_CACHING=NO
+    rm -f "$hot/hot-reload.jsonl"
+    mkdir -p "$hot/Watch"
+    SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$engine/out/Products/Debug-iphonesimulator/libTronHotReload.dylib" \
+        SIMCTL_CHILD_TRON_HOT_RELOAD_DIR="$hot" \
+        SIMCTL_CHILD_INJECTION_DIRECTORIES="$IOS_DIR,$hot/Watch" \
+        xcrun simctl launch "$simulator_id" "$BUNDLE_ID" >/dev/null
+    local deadline=$((SECONDS + 30))
+    until grep -q '"event":"ready"' "$hot/hot-reload.jsonl" 2>/dev/null; do
+        [ "$SECONDS" -lt "$deadline" ] || die "hot reload engine did not start; see $hot/engine.log"
+        sleep 0.2
+    done
+    echo "Hot reload ready: watching $IOS_DIR; events in $hot/hot-reload.jsonl"
+}
+
+hot_wait() {
+    local source="${1:-}" timeout="${2:-20}"
+    [ -f "$source" ] || die "usage: $0 hot-wait SWIFT_FILE [TIMEOUT_SECONDS]"
+    python3 - "$(hot_dir)/hot-reload.jsonl" "$source" "$timeout" <<'PY'
+import json, os, sys, time
+log, source, timeout = sys.argv[1], sys.argv[2], float(sys.argv[3])
+name, written, deadline = os.path.basename(source), os.path.getmtime(source), time.monotonic() + timeout
+while time.monotonic() < deadline:
+    try:
+        events = [json.loads(line) for line in open(log) if line.strip()]
+    except FileNotFoundError:
+        events = []
+    for event in reversed(events):
+        if event.get("file") == name and event["started"] >= written:
+            print(json.dumps(event))
+            if event["event"] == "reloaded":
+                sys.exit(0)
+            print("\n".join(event.get("errors") or ["compile failed; see engine.log"]), file=sys.stderr)
+            sys.exit(1)
+    time.sleep(0.1)
+print(f"no reload of {name} within {timeout:g} s: is `scripts/tron-ios-simulator hot` running from this "
+      f"worktree and is the file under packages/ios-app? Engine output: {os.path.dirname(log)}/engine.log",
+      file=sys.stderr)
+sys.exit(2)
+PY
 }
 
 stop_development() {
@@ -209,7 +276,7 @@ show_status() {
 
 command="${1:-start}"
 case "$command" in
-    start|install|stop)
+    start|install|stop|hot)
         hold_development_lease "$command"
         ;;
 esac
@@ -230,6 +297,17 @@ case "$command" in
     stop)
         simulator_id="$(resolve_simulator_id)"
         stop_development "$simulator_id"
+        ;;
+    hot)
+        hot_development "$(resolve_simulator_id)"
+        ;;
+    hot-wait)
+        hot_wait "${2:-}" "${3:-20}"
+        ;;
+    screenshot)
+        [ -n "${2:-}" ] || die "usage: $0 screenshot PNG_PATH"
+        xcrun simctl io "$(resolve_simulator_id)" screenshot "$2" >/dev/null
+        echo "$2"
         ;;
     remember)
         simulator_id="${2:-}"

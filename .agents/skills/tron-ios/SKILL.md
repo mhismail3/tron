@@ -51,6 +51,7 @@ scripts/tron-ios-simulator install
 scripts/tron-ios-simulator start
 scripts/tron-ios-simulator status
 scripts/tron-ios-simulator stop
+scripts/tron-ios-simulator hot            # UI iteration: save, hot-wait, screenshot (development.md)
 scripts/tron test ios build
 scripts/tron test ios run --only-testing TronMobileUITests/<Class>/<method>
 scripts/tron test ios run                 # the minimal set, with current built products
