@@ -112,11 +112,12 @@ a second, on the same screen with the same state:
 
 ```bash
 scripts/tron-ios-simulator hot                       # build, install, launch with the engine
-scripts/tron-ios-simulator hot-wait PATH.swift       # 0 reloaded, 1 compile errors (file:line), 2 timeout
+scripts/tron-ios-simulator hot-wait PATH.swift       # 0 reloaded, 1 compile/load errors (file:line), 2 timeout
 scripts/tron-ios-simulator screenshot OUT.png        # then look at the result
 ```
 
-`hot` builds `Tron Development` into `<per-worktree DerivedData>-hot` with `-Xlinker -interposable`,
+`hot` builds `Tron Development` into `test-derived-data/<worktree-key>-hot` (stamped like test products,
+so `scripts/tron-ios-test prune` deletes it once the worktree is gone) with `-Xlinker -interposable`,
 `EMIT_FRONTEND_COMMAND_LINES=YES` and no compilation cache, all on the command line. It launches
 the app with `DYLD_INSERT_LIBRARIES` pointing at a simulator-only dylib built from
 [`HotReload/`](../HotReload): InjectionLite, pinned in `Package.resolved`, plus a shim. The app
@@ -127,7 +128,11 @@ contains the engine or was linked interposable. The engine watches only this wor
 every SwiftUI graph so that bodies re-run with their state kept, and shows a pill: "Reloaded X.swift
 · N ms" or "X.swift didn't compile". If a save doesn't compile, the app keeps the last good code.
 `hot-wait` matches the latest reload that started after the file's last write, so calling it late is
-fine. `install` puts the ordinary build back.
+fine; a failure event names its stage (`compile` or `load`, such as a link error). Each reload
+records `graphs`, the number of SwiftUI graphs it refreshed: `hot-wait` warns when that is 0, the
+sign that an iOS update moved the private AttributeGraph internals the shim relies on. `status`
+says whether the installed build is the hot-reload or the ordinary one; `install` puts the
+ordinary build back.
 
 Decide reload or rebuild before saving. "Reloaded" does not mean the edit was safe to reload.
 

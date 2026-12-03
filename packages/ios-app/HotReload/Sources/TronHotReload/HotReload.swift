@@ -11,14 +11,17 @@ public func tronHotReloadStart() {
 
 final class HotReload: @unchecked Sendable {
     static let shared = HotReload()
-    private let lock = NSLock()
-    private var errors: [String] = []
-    private let drained = DispatchSemaphore(value: 0)
+    private let state = NSCondition()
+    private var lines: [String] = []
+    private var requested = 0
+    private var seen = 0
     private var output: FileHandle?
     private var engine: FileHandle?
     private var file = ""
     private var started = Date()
-    private let marker = "\u{1}tron-hot-reload-sync\n"
+    private var generation = 0
+    private var reloaded = 0
+    private let marker = "\u{1}tron-hot-reload-sync "
 
     func start(folder: String) {
         for name in ["hot-reload.jsonl", "engine.log"] {
@@ -30,18 +33,25 @@ final class HotReload: @unchecked Sendable {
         Recompiler.onCompilationEvent = { [self] name, status, _ in
             switch status {
             case "compiling":
+                generation += 1
                 file = name
                 started = Date()
-                lock.withLock { errors.removeAll() }
+                state.withLock { lines.removeAll() }
             case "failed":
-                emit(["event": "failed", "file": name, "started": started.timeIntervalSince1970, "errors": drainErrors()])
-                pill("\(name) didn't compile", color: .systemRed)
+                fail(stage: "compile", errors: drain().filter { $0.contains(": error: ") })
+            case "compiled":
+                let current = generation
+                DispatchQueue.main.async { DispatchQueue.main.async { [self] in
+                    guard current == generation, reloaded != current else { return }
+                    fail(stage: "load", errors: drain().filter { !$0.contains("Recompiling") && !$0.contains("Compiled in") })
+                } }
             default:
                 break
             }
         }
         NotificationCenter.default.addObserver(forName: Notification.Name("INJECTION_BUNDLE_NOTIFICATION"),
-                                               object: nil, queue: .main) { [self] _ in
+                                               object: nil, queue: nil) { [self] _ in
+            reloaded = generation
             let graphs = MainActor.assumeIsolated { refresh() }
             let ms = Int(Date().timeIntervalSince(started) * 1000)
             emit(["event": "reloaded", "file": file, "started": started.timeIntervalSince1970, "ms": ms, "graphs": graphs])
@@ -51,6 +61,11 @@ final class HotReload: @unchecked Sendable {
             FileManager.default.createFile(atPath: "\(folder)/Watch/warmup.txt", contents: Data("\(Date())".utf8))
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [self] in emit(["event": "ready"]) }
         }
+    }
+
+    private func fail(stage: String, errors: [String]) {
+        emit(["event": "failed", "stage": stage, "file": file, "started": started.timeIntervalSince1970, "errors": errors])
+        pill("\(file) didn't \(stage == "compile" ? "compile" : "load")", color: .systemRed)
     }
 
     private func emit(_ fields: [String: Any]) {
@@ -70,23 +85,30 @@ final class HotReload: @unchecked Sendable {
                 if chunk.isEmpty { return }
                 pending += String(decoding: chunk, as: UTF8.self)
                 while let end = pending.firstIndex(of: "\n") {
-                    let line = String(pending[...end])
+                    let line = String(pending[..<end])
                     pending.removeSubrange(...end)
-                    if line == marker { drained.signal(); continue }
-                    engine?.write(Data(line.utf8))
-                    if line.contains(": error: ") {
-                        lock.withLock { errors.append(line.trimmingCharacters(in: .whitespacesAndNewlines)) }
+                    if line.hasPrefix(marker), let sync = Int(line.dropFirst(marker.count)) {
+                        state.withLock { seen = sync }
+                        state.broadcast()
+                        continue
                     }
+                    engine?.write(Data((line + "\n").utf8))
+                    state.withLock { lines.append(line.trimmingCharacters(in: .whitespaces)) }
                 }
             }
         }
     }
 
-    private func drainErrors() -> [String] {
+    private func drain() -> [String] {
+        requested += 1
+        let sync = requested
         fflush(stdout)
-        _ = marker.withCString { write(STDOUT_FILENO, $0, strlen($0)) }
-        _ = drained.wait(timeout: .now() + 1)
-        return lock.withLock { errors }
+        _ = "\(marker)\(sync)\n".withCString { write(STDOUT_FILENO, $0, strlen($0)) }
+        let deadline = Date().addingTimeInterval(5)
+        state.lock()
+        while seen < sync && state.wait(until: deadline) {}
+        defer { state.unlock() }
+        return lines
     }
 
     @MainActor private func refresh() -> Int {
