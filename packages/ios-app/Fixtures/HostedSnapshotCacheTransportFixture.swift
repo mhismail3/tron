@@ -8,10 +8,14 @@ actor SnapshotCacheFixtureGateway {
     private weak var socket: SnapshotCacheFixtureSocket?
     let offline: Bool
     let pageWithoutSessions: Bool
-    init(offline: Bool, pageWithoutSessions: Bool = false) {
+    let capabilities: [String]
+    private(set) var params: [String: JSONValue] = [:]
+    init(offline: Bool, pageWithoutSessions: Bool = false, capabilities: [String] = ["sessions.v1", "session-archive.v1"]) {
         self.offline = offline
         self.pageWithoutSessions = pageWithoutSessions
+        self.capabilities = capabilities
     }
+    func record(_ method: String, _ value: JSONValue?) { params[method] = value }
     private var openSnapshot = SnapshotCacheFixtureGateway.snapshot()
     private(set) var opens = 0
     func attach(_ socket: SnapshotCacheFixtureSocket) { self.socket = socket }
@@ -50,6 +54,11 @@ actor SnapshotCacheFixtureGateway {
         case "session.commands": return .object(["commands": .array([])])
         case "session.attention.read":
             return .object(["completionRevision": .number(0), "attentionRevision": .number(0), "isUnread": .bool(false)])
+        case "mac.replace.plan":
+            return .object(["path": .string("full"), "reason": .string("Full signed build"), "revision": .string(String(repeating: "a", count: 40)),
+                "migrations": .array([.string("budget-task")]), "startable": .bool(true)])
+        case "mac.replace.start":
+            return .object(["operationId": .string("fixture"), "outcome": .string("started"), "path": .string("full"), "reason": .string("Full signed build")])
         default: return .object([:])
         }
     }
@@ -89,6 +98,7 @@ actor SnapshotCacheFixtureSocket: GatewaySocketConnection {
     func send(_ data: Data) async throws {
         let request = try JSONDecoder.gateway.decode(JSONValue.self, from: data).objectValue ?? [:]
         guard let id = request["id"]?.stringValue, let method = request["method"]?.stringValue else { return }
+        await gateway.record(method, request["params"])
         guard let result = try await gateway.response(method) else { return }
         deliver(try JSONEncoder.gateway.encode(JSONValue.object([
             "type": .string("response"), "id": .string(id), "ok": .bool(true), "result": result])))
@@ -97,7 +107,8 @@ actor SnapshotCacheFixtureSocket: GatewaySocketConnection {
         if !hello {
             hello = true
             await gateway.attach(self)
-            return Data(#"{"type":"hello","gatewayVersion":"fixture","piVersion":"fixture","protocolVersion":\#(TronGatewayProtocolContract.protocolVersion),"minProtocolVersion":\#(TronGatewayProtocolContract.minimumProtocolVersion),"machineId":"cache-fixture-machine","machineName":"Cache fixture","gatewayChannel":"stable","capabilities":["sessions.v1","session-archive.v1"],"limits":\#(HostedGatewayLimits.json)}"#.utf8)
+            let capabilities = String(decoding: try JSONEncoder().encode(gateway.capabilities), as: UTF8.self)
+            return Data(#"{"type":"hello","gatewayVersion":"fixture","piVersion":"fixture","protocolVersion":\#(TronGatewayProtocolContract.protocolVersion),"minProtocolVersion":\#(TronGatewayProtocolContract.minimumProtocolVersion),"machineId":"cache-fixture-machine","machineName":"Cache fixture","gatewayChannel":"stable","capabilities":\#(capabilities),"limits":\#(HostedGatewayLimits.json)}"#.utf8)
         }
         if !frames.isEmpty { return frames.removeFirst() }
         if closed || Task.isCancelled { throw CancellationError() }
