@@ -2,6 +2,7 @@
   "layer": "L5",
   "owns": [
     "Configuration/**",
+    "HotReload/**",
     "README.md",
     "TestPlans/**",
     "TronMobile*.entitlements",

@@ -172,6 +172,21 @@ def check_profile(label: str, signing: dict, expected_apns: str | None, config: 
         fail(f"{label} {config} provisioning profile must allow get-task-allow")
 
 
+def check_no_hot_reload(app: Path) -> None:
+    for binary in sorted(path for path in app.rglob("*") if path.is_file() and not path.is_symlink()):
+        with binary.open("rb") as handle:
+            if handle.read(4) not in {b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"}:
+                continue
+        symbols = subprocess.run(["nm", "-a", str(binary)], text=True, capture_output=True, check=False)
+        fixups = subprocess.run(["xcrun", "dyld_info", "-fixups", str(binary)], text=True, capture_output=True, check=False)
+        if symbols.returncode or fixups.returncode:
+            fail(f"cannot inspect {binary}: {symbols.stderr.strip() or fixups.stderr.strip()}")
+        if "InjectionLite" in symbols.stdout or "tron_hot_reload_start" in symbols.stdout:
+            fail(f"{binary} contains the hot-reload engine")
+        if fixups.stdout.count("<this-image>/") > 64:
+            fail(f"{binary} was linked -interposable (hot-reload builds only)")
+
+
 def validate(app: Path, config: str, require_profile: bool) -> None:
     if config not in EXPECTED:
         fail(f"unknown configuration {config}")
@@ -195,6 +210,7 @@ def validate(app: Path, config: str, require_profile: bool) -> None:
     for key, value in expected.items():
         if info.get(key) != value:
             fail(f"app {key}={info.get(key)!r}, expected {value!r}")
+    check_no_hot_reload(app)
     app_signing = signed_output(app, require_profile)
     if app_signing["identifier"] and app_signing["identifier"] != bundle:
         fail(f"signed app identifier {app_signing['identifier']!r} does not match {bundle!r}")
