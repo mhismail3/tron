@@ -9,7 +9,7 @@ export type Event =
   | { readonly $: "Answer"; readonly actor: Answerer; readonly seen: number }
   | { readonly $: "Withdraw"; readonly byPoster: boolean }
   | { readonly $: "Supersede"; readonly byPoster: boolean }
-  | { readonly $: "Expire" }
+  | { readonly $: "Expire"; readonly now: number; readonly due: number }
   | { readonly $: "CardSettle"; readonly settledAnswered: boolean };
 export interface Item { readonly kind: Kind; readonly audience: Audience; readonly state: State; readonly revision: number }
 export type Kind = "choice" | "action" | "tap" | "rule";
@@ -29,14 +29,14 @@ export interface Core {
 export function bind(M: any): Core {
   const bool = (b: boolean): boolean => { if (typeof b !== "boolean") throw new TypeError(`not a boolean: ${String(b)}`); return b; };
   const inCount = (n: number): number => { if (!Number.isSafeInteger(n) || n < 0 || n > 4294967295) throw new RangeError(`not a Count: ${n}`); return n; };
+  const inMs = (n: number): number => { if (!Number.isSafeInteger(n) || n < 0 || n > 8640000000000000) throw new RangeError(`not a Ms: ${n}`); return n; };
   const inRev = (n: number): number => { if (!Number.isSafeInteger(n) || n < 0 || n > 9007199254740991) throw new RangeError(`not a Rev: ${n}`); return n; };
   const fromAdmission = (v: any): Admission => v.is_Posted ? "Posted" : v.is_Full ? "Full" : bad("Admission");
   const theAnswerer: Record<string, unknown> = Object.assign(Object.create(null), { device: M.Answerer.create_device(), homeAgent: M.Answerer.create_homeAgent(), poster: M.Answerer.create_poster(), other: M.Answerer.create_other() });
   const toAnswerer = (v: Answerer): unknown => theAnswerer[v] ?? unknown("Answerer", v);
   const theAudience: Record<string, unknown> = Object.assign(Object.create(null), { maintainer: M.Audience.create_maintainer(), home: M.Audience.create_home() });
   const toAudience = (v: Audience): unknown => theAudience[v] ?? unknown("Audience", v);
-  const theEvent: Record<string, unknown> = Object.assign(Object.create(null), { Expire: M.Event.create_Expire() });
-  const toEvent = (v: Event): unknown => { switch (v?.$) { case "Answer": return M.Event.create_Answer(toAnswerer(v.actor), inRev(v.seen)); case "Withdraw": return M.Event.create_Withdraw(bool(v.byPoster)); case "Supersede": return M.Event.create_Supersede(bool(v.byPoster)); case "Expire": return theEvent.Expire; case "CardSettle": return M.Event.create_CardSettle(bool(v.settledAnswered)); default: return unknown("Event", v); } };
+  const toEvent = (v: Event): unknown => { switch (v?.$) { case "Answer": return M.Event.create_Answer(toAnswerer(v.actor), inRev(v.seen)); case "Withdraw": return M.Event.create_Withdraw(bool(v.byPoster)); case "Supersede": return M.Event.create_Supersede(bool(v.byPoster)); case "Expire": return M.Event.create_Expire(inMs(v.now), inMs(v.due)); case "CardSettle": return M.Event.create_CardSettle(bool(v.settledAnswered)); default: return unknown("Event", v); } };
   const toItem = (v: Item): unknown => { if (typeof v !== "object" || v === null) return unknown("Item", v); return M.Item.create_Item(toKind(v.kind), toAudience(v.audience), toState(v.state), inRev(v.revision)); };
   const theKind: Record<string, unknown> = Object.assign(Object.create(null), { choice: M.Kind.create_choice(), action: M.Kind.create_action(), tap: M.Kind.create_tap(), rule: M.Kind.create_rule() });
   const toKind = (v: Kind): unknown => theKind[v] ?? unknown("Kind", v);

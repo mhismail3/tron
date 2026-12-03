@@ -10,7 +10,11 @@ abstract module HomeDecisionsLaws {
   newtype Count = x: int | 0 <= x < 0x1_0000_0000
   // Rev: an item's revision, as a JavaScript safe integer.
   newtype Rev = x: int | 0 <= x < 0x20_0000_0000_0000
-  // Kind: choice and action items are answered in the queue; tap and rule items mirror a native change card.
+  // Ms: a time in milliseconds since 1970, up to the latest time a JavaScript Date holds.
+  newtype Ms = x: int | 0 <= x <= 8_640_000_000_000_000
+  // Kind: choice items ask a question; action items ask for hands-on work only the maintainer can do; tap items
+  // mirror a native change card, and rule items mirror the native card of a rule proposal (requestChange with a
+  // decision context).
   datatype Kind = choice | action | tap | rule
   // Audience: who the item asks: the maintainer, or Home on a worker's behalf.
   datatype Audience = maintainer | home
@@ -23,10 +27,10 @@ abstract module HomeDecisionsLaws {
   // automation (other).
   datatype Answerer = device | homeAgent | poster | other
   // Event: an answer by an answerer naming the revision it saw; a withdrawal or supersede, stating whether the caller
-  // is in the poster's lineage; the expiry of an item's own deadline; the settlement of the mirrored native card
-  // (answered: approved or declined; else expired).
-  datatype Event = Answer(actor: Answerer, seen: Rev) | Withdraw(byPoster: bool) | Supersede(byPoster: bool) | Expire
-    | CardSettle(settledAnswered: bool)
+  // is the poster; an expiry asked at time now of an item whose deadline is due; the settlement of the mirrored
+  // native card (answered: approved or declined; else expired).
+  datatype Event = Answer(actor: Answerer, seen: Rev) | Withdraw(byPoster: bool) | Supersede(byPoster: bool)
+    | Expire(now: Ms, due: Ms) | CardSettle(settledAnswered: bool)
   // Outcome: refused because the item is not open, because the actor may not do this, or because the answer names
   // a revision that is not current; else the item moves to a state.
   datatype Outcome = NotOpen | Forbidden | Stale | Next(state: State)
@@ -37,10 +41,18 @@ abstract module HomeDecisionsLaws {
   // block is asked) and binds the answerer from the transport and calling session, never from a parameter: device only
   // for a paired UI client's decision.answer, homeAgent only for Home's tool on an item whose poster session is not
   // Home's, poster when the calling session posted the item, other otherwise. byPoster is true only when the calling
-  // session is the poster or a session of the poster's task lineage. Expire is asked only when the item's expiresAt
-  // has passed on the Gateway clock; CardSettle only by the native change broker when the mirrored card finishes, or
-  // at Gateway start for a card whose interaction died with the previous process. On Next the shell writes the item in
-  // the returned state with its revision plus one, under the store mutex; on a refusal it writes nothing.
+  // session is the poster session or a later operation of the poster's own Home task (a resume of that task); Home,
+  // which dispatched the task, is not its poster. A command id already answered replays its stored receipt before the
+  // block is asked, so a retried answer is never refused as not open. Before asking, the shell has refused an answer
+  // with neither an option nor text, an option the item does not offer, or text over 4 KiB. Expire carries the
+  // Gateway clock and the item's expiresAt (an item without one is never expired). CardSettle is asked only by the
+  // native change broker for the item whose interaction id and host epoch name the card that finished, or at Gateway
+  // start for a card whose interaction died with the previous process. On Next the shell writes the item in the
+  // returned state with its revision plus one, under the store mutex; on a refusal it writes nothing.
+  // Assumption A2: the shell counts the open items from its records under the store mutex and asks Admit before it
+  // writes a new open item from a post; a supersede closes the old item and opens its successor in one write, so it
+  // does not change the open count and is not asked of Admit. Every other bound of a post (options, text budgets,
+  // evidence sizes, retained records, the 14-day expiry cap) is the shell's refusal at post time.
 
   // The cap: at most this many items are open at once.
   const OpenCap: Count := 200
@@ -48,15 +60,20 @@ abstract module HomeDecisionsLaws {
   // CardBacked: an item whose answer belongs to its native change card.
   ghost predicate CardBacked(k: Kind) { k == tap || k == rule }
 
-  // Authorized: who may cause each event. Only a paired device answers, or Home an item addressed to Home; never the
-  // poster, any other session, and never for a card-backed item. Only the poster's lineage withdraws or supersedes,
-  // and only a queue item. A queue item expires by its own deadline; a card-backed item only through its card.
+  // HomeAnswerable: an item Home may answer for a worker: a choice addressed to Home. An action is hands-on work only
+  // the maintainer can do, so Home never closes one.
+  ghost predicate HomeAnswerable(i: Item) { i.kind == choice && i.audience == Audience.home }
+
+  // Authorized: who may cause each event. A paired device answers any queue item (the maintainer may also answer one
+  // addressed to Home); Home answers only a choice addressed to Home; never the poster, any other session, and never
+  // a card-backed item. Only the poster withdraws or supersedes, and only a queue item. A queue item expires only once
+  // its deadline is due; a card-backed item only through its card.
   ghost predicate Authorized(i: Item, e: Event) {
     match e
-    case Answer(a, _) => !CardBacked(i.kind) && (a == device || (a == homeAgent && i.audience == Audience.home))
+    case Answer(a, _) => !CardBacked(i.kind) && (a == device || (a == homeAgent && HomeAnswerable(i)))
     case Withdraw(p) => p && !CardBacked(i.kind)
     case Supersede(p) => p && !CardBacked(i.kind)
-    case Expire => !CardBacked(i.kind)
+    case Expire(now, due) => !CardBacked(i.kind) && now >= due
     case CardSettle(_) => CardBacked(i.kind)
   }
 
@@ -69,7 +86,7 @@ abstract module HomeDecisionsLaws {
     case Answer(_, _) => answered
     case Withdraw(_) => withdrawn
     case Supersede(_) => superseded
-    case Expire => expired
+    case Expire(_, _) => expired
     case CardSettle(a) => if a then answered else expired
   }
 
@@ -93,11 +110,15 @@ abstract module HomeDecisionsLaws {
     ensures Step(i, e) == Forbidden <==> i.state == open && !Authorized(i, e)
     ensures Step(i, e) == Stale <==> i.state == open && Authorized(i, e) && !Fresh(i, e)
 
-  // S1 answer authority: an answer moves an item only when a paired device gives it, or Home gives it for an item
-  // addressed to Home; never the poster itself, any other session or automation, and never for a card-backed item.
+  // S1 answer authority: an answer moves an item only when a paired device gives it, or Home gives it for a choice
+  // addressed to Home; never the poster itself, any other session or automation, never Home for an action or an item
+  // addressed to the maintainer, and never for a card-backed item.
   lemma S1AnswerAuthority(i: Item, a: Answerer, seen: Rev)
     ensures Step(i, Answer(a, seen)).Next? ==>
-      !CardBacked(i.kind) && (a == device || (a == homeAgent && i.audience == Audience.home))
+      !CardBacked(i.kind) && (a == device || (a == homeAgent && i.kind == choice && i.audience == Audience.home))
+  // S1 expiry: an expiry moves an item only once its deadline is due, so nothing closes a queue item early.
+  lemma S1ExpiryDue(i: Item, now: Ms, due: Ms)
+    ensures Step(i, Expire(now, due)).Next? ==> now >= due
 
   // S2 card authority: a card-backed item moves only when its card settles, and a card settlement moves only a
   // card-backed item; the queue cannot answer, withdraw, supersede or expire a card.
@@ -105,8 +126,9 @@ abstract module HomeDecisionsLaws {
     ensures Step(i, e).Next? && CardBacked(i.kind) ==> e.CardSettle?
     ensures Step(i, e).Next? && e.CardSettle? ==> CardBacked(i.kind)
 
-  // K1 open cap: a post is admitted exactly when fewer than the cap are open, so the store never holds more open
-  // items than the cap.
+  // K1 open cap: the cap is 200, and a post is admitted exactly when fewer than 200 items are open. With A2 (only an
+  // admitted post opens an item) the store never holds more than 200 open items.
   lemma K1OpenCap(open: Count)
-    ensures Admit(open) == Posted <==> open < OpenCap
+    ensures OpenCap == 200
+    ensures Admit(open) == Posted <==> open < 200
 }

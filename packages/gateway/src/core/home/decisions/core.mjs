@@ -17,13 +17,13 @@ let HomeDecisions = (function() {
     };
     static Allowed(i, e) {
       if ((e).is_Answer) {
-        return (!(HomeDecisions.__default.Card((i).dtor_kind))) && ((((e).dtor_actor).is_device) || ((((e).dtor_actor).is_homeAgent) && (((i).dtor_audience).is_home)));
+        return (!(HomeDecisions.__default.Card((i).dtor_kind))) && ((((e).dtor_actor).is_device) || (((((e).dtor_actor).is_homeAgent) && (((i).dtor_kind).is_choice)) && (((i).dtor_audience).is_home)));
       } else if ((e).is_Withdraw) {
         return ((e).dtor_byPoster) && (!(HomeDecisions.__default.Card((i).dtor_kind)));
       } else if ((e).is_Supersede) {
         return ((e).dtor_byPoster) && (!(HomeDecisions.__default.Card((i).dtor_kind)));
       } else if ((e).is_Expire) {
-        return !(HomeDecisions.__default.Card((i).dtor_kind));
+        return (!(HomeDecisions.__default.Card((i).dtor_kind))) && (((e).dtor_now) >= ((e).dtor_due));
       } else {
         return HomeDecisions.__default.Card((i).dtor_kind);
       }
@@ -102,6 +102,27 @@ let HomeDecisions = (function() {
     static _Is(__source) {
       let _1_x = new BigNumber(__source);
       return ((_dafny.ZERO).isLessThanOrEqualTo(_1_x)) && ((_1_x).isLessThan(new BigNumber("9007199254740992")));
+    }
+  };
+
+  $module.Ms = class Ms {
+    constructor () {
+    }
+    _parentTraits() {
+      return [];
+    }
+    static *IntegerRange(lo, hi) {
+      while (lo.isLessThan(hi)) {
+        yield lo.toNumber();
+        lo = lo.plus(1);
+      }
+    }
+    static get Default() {
+      return 0;
+    }
+    static _Is(__source) {
+      let _2_x = new BigNumber(__source);
+      return ((_dafny.ZERO).isLessThanOrEqualTo(_2_x)) && ((_2_x).isLessThanOrEqualTo(new BigNumber(8640000000000000)));
     }
   };
 
@@ -452,8 +473,10 @@ let HomeDecisions = (function() {
       $dt.byPoster = byPoster;
       return $dt;
     }
-    static create_Expire() {
+    static create_Expire(now, due) {
       let $dt = new Event(3);
+      $dt.now = now;
+      $dt.due = due;
       return $dt;
     }
     static create_CardSettle(settledAnswered) {
@@ -469,6 +492,8 @@ let HomeDecisions = (function() {
     get dtor_actor() { return this.actor; }
     get dtor_seen() { return this.seen; }
     get dtor_byPoster() { return this.byPoster; }
+    get dtor_now() { return this.now; }
+    get dtor_due() { return this.due; }
     get dtor_settledAnswered() { return this.settledAnswered; }
     toString() {
       if (this.$tag === 0) {
@@ -478,7 +503,7 @@ let HomeDecisions = (function() {
       } else if (this.$tag === 2) {
         return "HomeDecisions.Event.Supersede" + "(" + _dafny.toString(this.byPoster) + ")";
       } else if (this.$tag === 3) {
-        return "HomeDecisions.Event.Expire";
+        return "HomeDecisions.Event.Expire" + "(" + _dafny.toString(this.now) + ", " + _dafny.toString(this.due) + ")";
       } else if (this.$tag === 4) {
         return "HomeDecisions.Event.CardSettle" + "(" + _dafny.toString(this.settledAnswered) + ")";
       } else  {
@@ -495,7 +520,7 @@ let HomeDecisions = (function() {
       } else if (this.$tag === 2) {
         return other.$tag === 2 && this.byPoster === other.byPoster;
       } else if (this.$tag === 3) {
-        return other.$tag === 3;
+        return other.$tag === 3 && this.now === other.now && this.due === other.due;
       } else if (this.$tag === 4) {
         return other.$tag === 4 && this.settledAnswered === other.settledAnswered;
       } else  {
