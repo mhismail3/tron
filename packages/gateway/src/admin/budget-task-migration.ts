@@ -70,8 +70,8 @@ export async function migrateBudgetTask(tronHome: string): Promise<{ backup: str
   for (const change of changes) await durableAtomicWriteJson(change.path, change.after);
   const saved = (await readdir(files, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile())
     .map(entry => relative(files, join(entry.parentPath, entry.name))).sort();
-  await durableAtomicWriteJson(manifest, { version: 1, files: saved });
   const quote = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
   const restore = `ditto ${quote(files)} ${quote(tronHome)} && rm ${quote(manifest)}`;
+  await durableAtomicWriteJson(manifest, { version: 1, files: saved, restore });
   return { backup, files: saved.length, restore };
 }

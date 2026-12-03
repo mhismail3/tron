@@ -48,6 +48,7 @@ WORKER_STOP_TIMEOUT = 10 * 60
 KEPT_APP_NAME = 'Tron.app.kept'
 STAGED_REGISTRY = Path(home_layout.REGISTRY).name
 CLONE_NOFOLLOW = 1
+MIGRATIONS = 'packages/gateway/src/admin/startup-migrations.json'
 RESUME_TEXT = ('The Mac app was replaced while this task ran, so it was stopped and preserved. '
                'Continue the task in place from where you left off.')
 
@@ -64,6 +65,17 @@ def source_protocol(root, revision='HEAD'):
     if not version or not minimum:
         raise Failure('cannot read the source Gateway protocol from packages/gateway/src/version.ts')
     return int(version[1]), int(minimum[1])
+
+
+def pending_migrations(root, revision, tron_home):
+    """The start-up migrations `revision` lists whose backup manifest this home lacks, in run order."""
+    listed = json.loads(source_file(root, revision, MIGRATIONS))
+    return [entry['id'] for entry in listed if not (Path(tron_home) / 'state/migrations' / entry['id'] / 'manifest.json').exists()]
+
+
+def migration_restore(tron_home, name):
+    manifest = Path(tron_home) / 'state/migrations' / name / 'manifest.json'
+    return json.loads(manifest.read_text()).get('restore') if manifest.exists() else None
 
 
 def dependency_manifest(package):
@@ -105,6 +117,9 @@ def _plan(platform, root, head, revision, warning):
                             'packages/mac-app', ':(exclude)packages/mac-app/docs'):
             reasons.append(f'Mac app sources changed since the installed build ({app_revision[:9]})')
     running = manifest.get('sourceRevision', '')
+    migrations = pending_migrations(root, revision, platform.tron_home)
+    if migrations and running != revision:
+        reasons.append(f'start-up migrations run after the home snapshot: {", ".join(migrations)}')
     if reasons:
         path, reason = 'full', 'Full signed build: ' + '; '.join(reasons)
     elif running == revision:
@@ -114,7 +129,7 @@ def _plan(platform, root, head, revision, warning):
     if warning:
         reason = f'{reason}. Warning: {warning}'
     return {'path': path, 'reason': reason, 'revision': revision, 'head': head, 'root': str(root),
-            'running': running, 'appRevision': app_revision, 'protocol': protocol, 'warning': warning}
+            'running': running, 'appRevision': app_revision, 'protocol': protocol, 'warning': warning, 'migrations': migrations}
 
 
 class Runner:
@@ -437,7 +452,13 @@ class Runner:
 
     def step_start(self):
         self.platform.launch_app(self.log('start'))
-        return self.wait_healthy('start', self.platform.start_timeout)
+        detail = self.wait_healthy('start', self.platform.start_timeout)
+        restores = {name: migration_restore(self.platform.tron_home, name) for name in self.data.get('migrations', [])}
+        self.data['migrationRestores'] = restores
+        self.journal.save()
+        for name, restore in restores.items():
+            self.journal.note(f'migration {name} ran; to restore, stop Tron and run: {restore}')
+        return detail
 
     def wait_healthy(self, step, timeout):
         deadline, last = time.monotonic() + timeout, None
@@ -564,6 +585,14 @@ class Runner:
                 os.close(lock)
             self.data['swap'] = {'snapshot': swap.get('snapshot')}
             self.journal.save()
+            restored = []
+            for name in self.data.get('migrations', []):
+                restore = migration_restore(platform.tron_home, name)
+                if restore:
+                    run(['/bin/sh', '-c', restore], log)
+                    restored.append(name)
+            if restored:
+                self.journal.note(f'rollback: restored migrations {", ".join(restored)}')
             platform.launch_app(log)
             detail = self.wait_healthy('rollback', platform.start_timeout)
             from_revision = self.data['source'].get('fromRevision')
@@ -571,7 +600,9 @@ class Runner:
             if from_revision and info.get('sourceRevision') != from_revision:
                 raise Failure(f'restored Gateway reports {info.get("sourceRevision")}, expected {from_revision}')
             self.data['rollback'] = {'state': 'restored', 'endedAt': now(),
-                                     'detail': f'previous app restored; {detail}; selected home-state snapshot kept at {swap.get("snapshot")}'}
+                                     'detail': f'previous app restored; {detail}; '
+                                               + (f'migrations restored: {", ".join(restored)}; ' if restored else '')
+                                               + f'selected home-state snapshot kept at {swap.get("snapshot")}'}
             self.journal.settle('rolled-back')
         except Exception as error:  # noqa: BLE001
             self.data['rollback'] = {'state': 'failed', 'endedAt': now(), 'detail': f'{error} (log: {log})'}
@@ -773,6 +804,8 @@ def start(platform, root, client_protocol=None, script_dir=None):
                 'root': decided['root'], 'revision': decided['revision'], 'head': decided['head'],
                 'running': decided['running'],
                 'clientProtocol': client_protocol})
+            journal.data['migrations'] = decided['migrations']
+            journal.save()
             write_json_atomic(platform.store / 'current.json', {'id': operation})
         else:
             journal.data['source'].update(clientProtocol=client_protocol)
