@@ -217,7 +217,7 @@ releases its claims.
   receipt-verified reserved closure, so look-alikes never become the provider.
   `<tronHome>/state/subagents/` is scanned under one work budget; a synthetic
   `subagent:<runId>` identity is rekeyed when the tool call arrives; terminal status is
-  authoritative; historical artifacts settle only with an exact tool-call/`asyncDir` binding.
+  authoritative; only a `lifecycleArtifactVersion` 3 artifact is admitted.
   Liveness (drain blocker, dashboard phase, task runs) requires one of three things: the
   installed provider's owner, the Gateway's ownerless provider attribution, or any tool's
   run bound to its own call with an admitted `asyncDir`. The last is self-settling through

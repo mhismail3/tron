@@ -21,7 +21,7 @@ const DETACHED_RUN = `
         const runId = "lock-background-run";
         const asyncDir = join(ctx.cwd, ".pi", "subagents", "async-subagent-runs", runId);
         mkdirSync(asyncDir, { recursive: true });
-        writeFileSync(join(asyncDir, "status.json"), JSON.stringify({ runId, state: "running", startedAt: Date.now(), lastUpdate: Date.now() }));
+        writeFileSync(join(asyncDir, "status.json"), JSON.stringify({ lifecycleArtifactVersion: 3, runId, state: "running", startedAt: Date.now(), lastUpdate: Date.now() }));
         return { content: [{ type: "text", text: "Background run started." }], details: { runId, asyncDir, state: "running" } };
       },
     });
@@ -184,7 +184,7 @@ describe("gateway/notifications delivery locks", () => {
 
     const endedAt = Date.now();
     await writeFile(join(gateway.cwd, ".pi", "subagents", "async-subagent-runs", "lock-background-run", "status.json"), JSON.stringify({
-      runId: "lock-background-run", state: "complete", startedAt: endedAt - 1_000, endedAt, lastUpdate: endedAt + 1,
+      lifecycleArtifactVersion: 3, runId: "lock-background-run", state: "complete", startedAt: endedAt - 1_000, endedAt, lastUpdate: endedAt + 1,
     }));
     await waitFor(() => slot.snapshot().extensionActivities?.every((activity) => activity.status === "completed"), "the background run to end");
     expect((await lock.prompt("and now")).ok).toBe(true);

@@ -471,18 +471,18 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     expect(fixture.summaries.at(-1)!.updatedAt).toBe(settledRecency);
   });
 
-  it.each(["complete", "failed"] as const)("reconciles an exact-owned historical %s artifact during administrative drain", async (terminalState) => {
-    const fixture = await coldFixture("historical-terminal-drain");
+  it.each(["complete", "failed"] as const)("reconciles an exact-owned %s artifact during administrative drain", async (terminalState) => {
+    const fixture = await coldFixture("terminal-drain");
     const slot = await fixture.registry.acquire(fixture.manager.getSessionId());
-    const runId = "historical-terminal-run";
-    const toolCallId = "historical-terminal-tool";
+    const runId = "terminal-drain-run";
+    const toolCallId = "terminal-drain-tool";
     const asyncDir = join(fixture.cwd, ".pi", "subagents", "async-subagent-runs", runId);
     await mkdir(asyncDir, { recursive: true });
     const startedAt = new Date(Date.now() - 5_000).toISOString();
     const internal = slot.ownedTurns;
     internal.extensionActivities.set(toolCallId, {
       id: toolCallId,
-      activityId: "historical-terminal-activity",
+      activityId: "terminal-drain-activity",
       runId,
       toolCallId,
       source: { source: "pi-subagents" },
@@ -504,6 +504,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     if (registryInternal.artifactDiscoveryTimer) clearInterval(registryInternal.artifactDiscoveryTimer);
     registryInternal.artifactDiscoveryTimer = undefined;
     await writeFile(join(asyncDir, "status.json"), JSON.stringify({
+      lifecycleArtifactVersion: 3,
       runId,
       state: "running",
       startedAt: Date.parse(startedAt),
@@ -527,6 +528,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
 
     const endedAt = Date.now();
     await writeFile(join(asyncDir, "status.json"), JSON.stringify({
+      lifecycleArtifactVersion: 3,
       runId,
       state: terminalState,
       startedAt: Date.parse(startedAt),
@@ -1073,6 +1075,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       .mockImplementationOnce(() => { throw new Error("injected receipt persistence failure"); });
     const endedAt = Date.now();
     await writeFile(join(asyncDir, "status.json"), JSON.stringify({
+      lifecycleArtifactVersion: 3,
       runId, state: "complete", startedAt: Date.parse(startedAt), endedAt, lastUpdate: endedAt + 1,
     }));
 
@@ -1286,6 +1289,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     });
     const endedAt = Date.now();
     await writeFile(join(asyncDir, "status.json"), JSON.stringify({
+      lifecycleArtifactVersion: 3,
       runId, state: "complete", startedAt: Date.parse(startedAt), endedAt, lastUpdate: endedAt + 1,
     }));
 
@@ -1962,6 +1966,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     });
     internal.extensionRunOwnership.set(runId, { toolCallId, asyncDir, terminal: false });
     const status = JSON.stringify({
+      lifecycleArtifactVersion: 3,
       runId,
       state: "complete",
       startedAt: started,
@@ -2319,10 +2324,10 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     });
     fixture.manager.appendMessage({
       role: "toolResult",
-      toolCallId: "unbound-historical-tool-call",
+      toolCallId: "unbound-tool-call",
       toolName: "subagent",
       content: [{ type: "text", text: "launched" }],
-      details: { runId: "unbound-historical-run", state: "running" },
+      details: { runId: "unbound-run", state: "running" },
       isError: false,
       timestamp: Date.now(),
     });
@@ -2343,16 +2348,17 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     expect(slot.snapshot().extensionActivities ?? []).toEqual([]);
 
     const projectRoot = join(fixture.cwd, ".pi", "subagents", "async-subagent-runs");
-    const unboundHistoricalDir = join(projectRoot, "unbound-historical-run");
-    await mkdir(unboundHistoricalDir, { recursive: true });
-    await writeFile(join(unboundHistoricalDir, "status.json"), JSON.stringify({
-      runId: "unbound-historical-run",
+    const unboundDir = join(projectRoot, "unbound-run");
+    await mkdir(unboundDir, { recursive: true });
+    await writeFile(join(unboundDir, "status.json"), JSON.stringify({
+      lifecycleArtifactVersion: 3,
+      runId: "unbound-run",
       state: "complete",
       startedAt: Date.now() - 1_000,
       lastUpdate: Date.now(),
       endedAt: Date.now(),
     }));
-    await refreshSubagentActivityFromArtifact(internal, unboundHistoricalDir);
+    await refreshSubagentActivityFromArtifact(internal, unboundDir);
     expect(slot.snapshot().extensionActivities ?? []).toEqual([]);
 
     const pathPolicy = slot.ownedTurns;

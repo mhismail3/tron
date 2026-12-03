@@ -2,7 +2,7 @@ import type { ExtensionArtifactDiscoveryOutcome } from "../../sessions/extension
 import { resolve } from "node:path";
 import type { ExtensionRunActivity, ExtensionRunChild } from "../../protocol/types.js";
 import { safeJson } from "../projection/projection.js";
-import { EXTENSION_LIFECYCLE_ARTIFACT_VERSION, admitExtensionRunActivity, extensionActivityId, extensionLifecycleState, observedPausedProcessTerminalAt, recoveredReplacementClaim, inspectExtensionLifecycleArtifact, normalizeExtensionArtifact, projectExtensionRunActivity } from "../projection/extension-run-projection.js";
+import { admitExtensionRunActivity, extensionActivityId, extensionLifecycleState, observedPausedProcessTerminalAt, recoveredReplacementClaim, inspectExtensionLifecycleArtifact, normalizeExtensionArtifact, projectExtensionRunActivity } from "../projection/extension-run-projection.js";
 import { type ArtifactReceiptOwner } from "./owned-turn-runtime.js";
 import type { OwnedTurnOwner } from "./owned-turn-owner.js";
 import { detachedWorkflowChildKeys, isEmbeddedLifecycleArtifact, preserveEmbeddedLifecycleMarker, OversizedExtensionArtifactError, ForeignExtensionArtifactSessionError, extensionArtifactReadFailureReason } from "./subagent-artifact-status.js";
@@ -57,7 +57,7 @@ async function refreshSubagentActivityFromArtifactRead(turns: OwnedTurnOwner,
       return "transient";
     }
     if (bound) turns.extensionArtifactMissingSince.delete(bound[1].toolCallId);
-    const admission = inspectExtensionLifecycleArtifact(rawValue, { exactOwnedLegacy: true });
+    const admission = inspectExtensionLifecycleArtifact(rawValue);
     if (!admission.accepted) {
       if (diagnosticOwner) turns.warnExtensionArtifact(admission.reason, diagnosticOwner);
       return "rejected";
@@ -75,8 +75,6 @@ async function refreshSubagentActivityFromArtifactRead(turns: OwnedTurnOwner,
     }
     const ownership = turns.extensionRunOwnership.get(runId);
     const canonical = (canonicalFacts ?? canonicalExtensionRunFacts(turns)).get(runId);
-    const historicalArtifact = raw.lifecycleArtifactVersion !== EXTENSION_LIFECYCLE_ARTIFACT_VERSION;
-    if (historicalArtifact && !ownership?.asyncDir && !canonical?.asyncDir) return "transient";
     if (canonical?.ambiguous) {
       if (diagnosticOwner) turns.warnExtensionArtifact("ownership-mismatch", diagnosticOwner);
       return "transient";
@@ -269,7 +267,7 @@ export async function refreshExtensionActivityFromArtifact(turns: OwnedTurnOwner
     turns.extensionArtifactMissingSince.delete(toolCallId);
     const tracked = turns.extensionActivityWatchers.get(toolCallId);
     if (tracked?.asyncDir === realAsyncDir) tracked.readRetries = 0;
-    const admission = inspectExtensionLifecycleArtifact(rawValue, { exactOwnedLegacy: true });
+    const admission = inspectExtensionLifecycleArtifact(rawValue);
     if (!admission.accepted) {
       turns.warnExtensionArtifact(admission.reason, `${previous.runId ?? "run"}\0${toolCallId}`);
       return;

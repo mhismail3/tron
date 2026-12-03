@@ -117,6 +117,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     });
     internal.extensionRunOwnership.set(runId, { toolCallId, asyncDir, terminal: false });
     await writeFile(join(asyncDir, "status.json"), JSON.stringify({
+      lifecycleArtifactVersion: 3,
       runId,
       state: "running",
       startedAt: Date.parse(startedAt),
@@ -163,6 +164,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
 
     const endedAt = Date.now();
     await writeFile(join(asyncDir, "status.json"), JSON.stringify({
+      lifecycleArtifactVersion: 3,
       runId,
       state: "complete",
       startedAt: Date.parse(startedAt),
@@ -444,6 +446,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     });
     internal.extensionRunOwnership.set("fork-run", { toolCallId: "fork-tool", asyncDir, terminal: false });
     await writeFile(join(asyncDir, "status.json"), JSON.stringify({
+      lifecycleArtifactVersion: 3,
       runId: "fork-run", state: "running", startedAt: Date.parse(startedAt), lastUpdate: Date.now(),
       mode: "workflow",
       steps: [{ runId: artifactChildId, agent: "filename-must-not-bind", status: "running", sessionFile: forkFile }],
@@ -489,6 +492,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     internal.extensionRunOwnership.set("single-run", { toolCallId: "single-tool", asyncDir, terminal: false });
     const statusPath = join(asyncDir, "status.json");
     await writeFile(statusPath, JSON.stringify({
+      lifecycleArtifactVersion: 3,
       runId: "single-run", state: "running", startedAt: started, lastUpdate: started + 500,
       mode: "single",
       steps: [{ agent: "worker", status: "running", sessionFile: forkFile }],
@@ -502,6 +506,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     });
 
     await writeFile(statusPath, JSON.stringify({
+      lifecycleArtifactVersion: 3,
       runId: "single-run", state: "complete", startedAt: started, endedAt: started + 700, lastUpdate: started + 800,
       mode: "single",
       steps: [{ agent: "worker", status: "complete", sessionFile: forkFile }],
