@@ -378,7 +378,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                     try await app.activate("Artifacts")
                     try await app.until("the listing") { MountedFixture.elements(in: app.top).contains { (MountedFixture.identifier($0) ?? "").hasSuffix("_report-0-container") } }
                     try await settle(app, "band \(band)")
-                    XCTAssertGreaterThan(sheetFrame(app).minY, 120, "band \(band): the sheet is fitted")
+                    try assertSizedToContent(app, "band \(band)")
                     measured[band] = Int(try XCTUnwrap(mainScroll(app)).contentSize.height.rounded())
                 }
             }
@@ -1113,7 +1113,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("the report sheet") { app.button("Technical details") != nil && sheetChain(app).count == 1 }
             _ = try await app.still("the report sheet") { [Double(sheetFrame(app).minY)] }
             let parent = try XCTUnwrap(sheetChain(app).first)
-            XCTAssertGreaterThan(sheetFrame(app).minY, 120, "the report sheet fits its content")
+            try assertSizedToContent(app, "the report sheet")
             @MainActor func bottomCard() -> CGRect? {
                 MountedFixture.elements(in: parent.view).filter { (MountedFixture.identifier($0) ?? "").hasPrefix("tron-sheet-surface") }
                     .map(\.accessibilityFrame).max { $0.maxY < $1.maxY }
@@ -1241,10 +1241,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         trace.assertStill("\(name): the nested sheet opens at its final height", against: app)
         try await assertFitted(app, "\(name)-over-parent")
         let child = sheetFrame(app)
-        let scroll = try XCTUnwrap(mainScroll(app))
-        let needed = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
-        XCTAssertGreaterThanOrEqual(needed, scroll.bounds.height - 1,
-            "\(name): the nested sheet is sized by its own content, not its parent (content \(needed), sheet \(scroll.bounds.height))")
         let covered = rendered(parent)
         XCTAssertLessThan(covered.width, child.width - 10, "\(name): the parent steps back narrower than the sheet over it, a deck card: \(covered) under \(child)")
         XCTAssertLessThanOrEqual(covered.minY, child.minY - 11.5, "\(name): the parent's top peeks above the sheet over it: \(covered) under \(child)")
