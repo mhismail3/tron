@@ -187,7 +187,7 @@ export class DecisionStore {
   private async prepare(caller: DecisionCaller, raw: DecisionPostInput, roots: readonly string[]): Promise<Prepared> {
     const input = { ...raw, evidence: raw.evidence.map(item => item.kind === "text" ? { kind: "text" as const, text: redactCredentials(item.text) } : item) };
     admitPost(input, Date.now());
-    await admitSources(input.sources, roots);
+    input.sources = await admitSources(input.sources, roots);
     const id = `dc-${randomUUID()}`;
     const folder = join(this.directory, "evidence", id);
     const evidence: DecisionEvidence[] = [];

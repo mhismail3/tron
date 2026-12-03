@@ -1,10 +1,14 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { expect, it, onTestFinished } from "vitest";
+import { fauxAssistantMessage, fauxToolCall, type TranscriptContext } from "@earendil-works/pi-ai";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { startLockGateway } from "../../../test-support/gateway-lock-harness.js";
+import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
+import { waitFor } from "../../../test-support/wait-for.js";
 import { DecisionStore } from "./decision-store.js";
 import type { DecisionPostInput } from "./decision-admission.js";
 
@@ -149,4 +153,78 @@ it("a write whose publication is uncertain stops the store: the retry is refused
   await store.initialize();
   onTestFinished(() => store.dispose());
   expect(store.list({ state: "open", limit: 50 }).items.map(item => item.key).sort()).toEqual(["crash", "second"]);
+});
+
+describe("decision authority at the real tool and RPC boundaries", () => {
+  it("only a paired device answers a maintainer item, at its current revision; no session answers its own post; Home answers only a home choice another session posted", async () => {
+    const gateway = await startLockGateway("decisions", { root: await mkdtemp("/tmp/tron-decisions-lock-"), home: { memorySummarizer: () => async () => fauxAssistantMessage("Summary.") } });
+    onTestFinished(() => gateway.dispose());
+    const ids: Record<string, string> = {};
+    const call = (id: string, args: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall("decision", args, { id })], { stopReason: "toolUse" });
+    const answer = (key: string, id: string) => call(id, { action: "answer", id: ids[key], revision: 1, optionId: "alone" });
+    const posted = (key: string, audience: string) => ({ action: "post", ...post(key, { audience: audience as "home" }) });
+    gateway.script(Array.from({ length: 24 }, () => (context: TranscriptContext) => {
+      const last = droppingAnyTurnFrame(context.messages as Array<{ role: string; content?: unknown }>).at(-1)!;
+      if (last.role !== "user") return fauxAssistantMessage("Done.");
+      const said = typeof last.content === "string" ? last.content : (last.content as Array<{ text?: string }>).map(part => part.text ?? "").join("");
+      if (said === "post") return fauxAssistantMessage([
+        fauxToolCall("decision", posted("for-him", "maintainer"), { id: "post-maintainer" }),
+        fauxToolCall("decision", posted("for-home", "home"), { id: "post-home" }),
+        fauxToolCall("decision", posted("for-him-2", "maintainer"), { id: "post-maintainer-2" }),
+      ], { stopReason: "toolUse" });
+      if (said === "answer own") return answer("for-home", "own");
+      if (said === "answer other") return fauxAssistantMessage([fauxToolCall("decision", { action: "answer", id: ids["for-home"], revision: 1, optionId: "alone" }, { id: "other-home" }),
+        fauxToolCall("decision", { action: "answer", id: ids["for-him-2"], revision: 1, optionId: "alone" }, { id: "other-maintainer" })], { stopReason: "toolUse" });
+      return fauxAssistantMessage([fauxToolCall("decision", { action: "answer", id: ids["for-him-2"], revision: 1, optionId: "alone" }, { id: "home-maintainer" }),
+        fauxToolCall("decision", { action: "answer", id: ids["for-home"], revision: 1, optionId: "together", text: "Objective: keep one landing." }, { id: "home-home" })], { stopReason: "toolUse" });
+    }));
+    const phone = await gateway.connect("phone", { clientRole: "mobile" });
+    const mac = await gateway.connect("mac", { local: true });
+    const results = async (sessionId: string) => (await gateway.registry.acquire(sessionId)).canonicalSessionEntries().flatMap(entry =>
+      entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === "decision"
+        ? [{ id: entry.message.toolCallId, error: entry.message.isError, text: (entry.message.content as Array<{ text?: string }>).map(part => part.text).join("") }] : []);
+    const turn = async (sessionId: string, text: string) => {
+      const opened = await phone.request("session.open", { sessionId });
+      expect((await phone.request("session.sync", { sessionId, syncToken: opened.result.syncToken })).ok).toBe(true);
+      const prompted = await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId, text });
+      expect(prompted.ok, JSON.stringify(prompted)).toBe(true);
+      await waitFor(async () => (await results(sessionId)).length > 0 && !(await gateway.registry.acquire(sessionId)).isBusy, `${text} settled`);
+      await gateway.settled(sessionId);
+    };
+    const session = async () => (await phone.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd })).result.sessionId as string;
+    const poster = await session(), other = await session();
+
+    await turn(poster, "post");
+    for (const result of await results(poster)) ids[{ "post-maintainer": "for-him", "post-home": "for-home", "post-maintainer-2": "for-him-2" }[result.id]!] = JSON.parse(result.text).id;
+    expect(Object.keys(ids).sort()).toEqual(["for-him", "for-him-2", "for-home"]);
+    expect((await phone.request("decision.list", { state: "open" })).result.items.map((item: { poster: { sessionId: string } }) => item.poster.sessionId)).toEqual([poster, poster, poster]);
+
+    await turn(poster, "answer own");
+    await turn(other, "answer other");
+    const refused = [...await results(poster), ...await results(other)].filter(result => result.error).map(result => [result.id, result.text]);
+    expect(refused).toEqual([["own", expect.stringMatching(/may not answer/u)], ["other-home", expect.stringMatching(/may not answer/u)], ["other-maintainer", expect.stringMatching(/may not answer/u)]]);
+
+    expect(await mac.request("decision.answer", { commandId: gateway.commandId(), id: ids["for-him"], revision: 1, optionId: "alone" })).toMatchObject({ ok: false, error: { code: "auth_required" } });
+    expect(await mac.request("decision.context", { id: ids["for-him"] })).toMatchObject({ ok: false, error: { code: "auth_required" } });
+    expect(await phone.request("decision.answer", { commandId: gateway.commandId(), id: ids["for-him"], revision: 2, optionId: "alone" })).toMatchObject({ ok: false, error: { code: "conflict" } });
+    const commandId = gateway.commandId();
+    expect((await phone.request("decision.answer", { commandId, id: ids["for-him"], revision: 1, optionId: "alone", text: "Ship it." })).result).toEqual({ state: "answered", revision: 2 });
+    expect((await phone.request("decision.answer", { commandId, id: ids["for-him"], revision: 1, optionId: "alone", text: "Ship it." })).result).toEqual({ state: "answered", revision: 2 });
+    expect((await phone.request("decision.get", { id: ids["for-him"] })).result.answer).toMatchObject({ optionId: "alone", text: "Ship it.", by: "maintainer" });
+
+    const settings = JSON.parse(await readFile(join(gateway.agentDir, "settings.json"), "utf8")) as { defaultProvider: string; defaultModel: string };
+    expect((await phone.request("home.designate", { commandId: gateway.commandId(), model: { provider: settings.defaultProvider, id: settings.defaultModel } })).ok).toBe(true);
+    const model = `${settings.defaultProvider}/${settings.defaultModel}`;
+    expect((await phone.request("settings.change", { commandId: gateway.commandId(), target: { kind: "home" },
+      changes: [{ key: "model.queue[role=background]", layer: "session", op: "set", value: [model] }] })).ok).toBe(true);
+    const home = (await phone.request("home.open", {})).result.sessionId as string;
+    const opened = await phone.request("session.open", { sessionId: home });
+    expect((await phone.request("session.sync", { sessionId: home, syncToken: opened.result.syncToken })).ok).toBe(true);
+    const prompted = await phone.request("home.prompt", { commandId: gateway.commandId(), text: "home answers" });
+    expect(prompted.ok, JSON.stringify(prompted)).toBe(true);
+    await waitFor(async () => (await results(home)).length === 2, "Home's two answers");
+    expect((await results(home)).map(result => [result.id, result.error])).toEqual([["home-maintainer", true], ["home-home", false]]);
+    expect((await phone.request("decision.get", { id: ids["for-home"] })).result).toMatchObject({ state: "answered", answer: { optionId: "together", by: "home" } });
+    expect((await phone.request("decision.get", { id: ids["for-him-2"] })).result.state).toBe("open");
+  });
 });

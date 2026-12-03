@@ -329,7 +329,7 @@ const homeComposition: HomeComposition = {
 };
 const { modules, home, projects } = await startGatewayModules({ tronHome: config.tronHome, log: logger },
   () => ({ registry: sessions, home: homeComposition, openAIModelEligibility, connections, scheduleToolOperations, sessionSearch, maxUploadBytes: config.maxUploadBytes,
-    display, iphone,
+    display, iphone, decisionsChanged: change => transport?.broadcast("decision.changed", change),
     recentModelsChanged: () => transport?.broadcast("models.recentChanged", {}), persistenceDiagnostic }));
 const globalProviderResources = await GlobalProviderResources.create({
   cwd: homedir(),

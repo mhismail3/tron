@@ -58,7 +58,7 @@ const parameters = Type.Object({
 }, { additionalProperties: false });
 
 export function createTronScheduleExtension(input: {
-  session: Pick<SessionContext, "sessionId" | "profile" | "delegatedWorker">;
+  session: Pick<SessionContext, "sessionId" | "profile" | "workerTaskId">;
   operations: ScheduleToolOperations;
 }): ExtensionFactory {
   return (pi) => {
@@ -75,7 +75,7 @@ export function createTronScheduleExtension(input: {
       parameters,
       executionMode: "sequential",
       execute: async (toolCallId, request, _signal, _onUpdate, ctx) => {
-        if (request.action !== "list" && request.action !== "show" && input.session.delegatedWorker()) {
+        if (request.action !== "list" && request.action !== "show" && input.session.workerTaskId() !== undefined) {
           throw new Error("Delegated workers and their subagents cannot mutate automations");
         }
         if (request.action !== "list" && request.action !== "show" && input.session.profile().settingsActor !== "home") {

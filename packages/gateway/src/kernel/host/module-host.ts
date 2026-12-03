@@ -79,7 +79,7 @@ export interface SessionContext {
   cwd(): string;
   modelRuntime: ModelRuntime;
   fixedSettings(): Readonly<Record<string, FixedSetting>>;
-  delegatedWorker(): boolean;
+  workerTaskId(): string | undefined;
   taskStopSignal(): AbortSignal | undefined;
   readonly defersRareTools: boolean;
   turnFacts(provider: () => Promise<string | undefined>): void;

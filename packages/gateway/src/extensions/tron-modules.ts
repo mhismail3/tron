@@ -17,6 +17,7 @@ export const ORDINARY_MODULE_NAMES: readonly string[] = [
   "tron-schedule",
   "tron-notify",
   "tron-iphone",
+  "tron-decisions",
 ];
 
 export function tronModuleSummaries(modules?: ModuleHost): TronModuleSummary[] {

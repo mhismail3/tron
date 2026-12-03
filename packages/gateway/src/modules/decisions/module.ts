@@ -1,0 +1,75 @@
+import { GatewayError } from "../../errors.js";
+import { tronHomePath } from "../../foundation/tron-home-layout.js";
+import type { ModuleDescriptor, RpcHandler } from "../../kernel/host/module-host.js";
+import type { JsonValue } from "../../protocol/types.js";
+import { integer, oneOf, optionalString, rejectUnknownFields, string } from "../../util/validation.js";
+import { decisionContext, type DecisionReaders } from "./decision-context.js";
+import { DecisionStore } from "./decision-store.js";
+import { decisionTool } from "./decision-tool.js";
+
+export interface DecisionOwners extends DecisionReaders {
+  changed?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
+}
+
+const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
+const json = (value: unknown) => value as JsonValue;
+
+export function createDecisionsModule(owners: () => DecisionOwners): ModuleDescriptor<DecisionStore> {
+  return {
+    name: "tron-decisions",
+    purpose: "The Decision Center: agents post self-sufficient decisions and keep working; his paired device answers them.",
+    tools: ["decision"], commands: [],
+    start: async host => {
+      const store = new DecisionStore(host.tronHome, (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }));
+      await store.initialize();
+      store.onChange(change => owners().changed?.(change));
+      const read = (handle: RpcHandler["handle"]): RpcHandler => ({ kind: "read", handle });
+      const paired = (context: { isLocal: boolean }, what: string) => {
+        if (context.isLocal) throw new GatewayError("auth_required", `Only a paired device may ${what} a decision`);
+      };
+      return {
+        contract: store,
+        stop: async () => store.dispose(),
+        rpc: {
+          "decision.list": read(async params => {
+            rejectUnknownFields(params, ["state", "category", "cursor", "limit"], "decision.list");
+            return json(store.list({ state: oneOf(params.state, "state", ["open", "history"] as const),
+              ...(params.category === undefined ? {} : { category: oneOf(params.category, "category", CATEGORIES) }),
+              ...(params.cursor === undefined ? {} : { cursor: string(params.cursor, "cursor", { max: 64 }) }),
+              limit: params.limit === undefined ? 50 : integer(params.limit, "limit", 1, 50) }));
+          }),
+          "decision.get": read(async params => {
+            rejectUnknownFields(params, ["id"], "decision.get");
+            return json(store.get(string(params.id, "id", { max: 64 })));
+          }),
+          "decision.evidence": read(async params => {
+            rejectUnknownFields(params, ["id", "name"], "decision.evidence");
+            return json(await store.evidence(string(params.id, "id", { max: 64 }), string(params.name, "name", { max: 16 })));
+          }),
+          "decision.context": read(async (params, context) => {
+            rejectUnknownFields(params, ["id"], "decision.context");
+            paired(context, "read the details of");
+            const decision = store.get(string(params.id, "id", { max: 64 }));
+            const result = await decisionContext(decision, store.all(), owners(), id => store.get(id));
+            if (Buffer.byteLength(JSON.stringify(result)) > 64 * 1024) throw new GatewayError("conflict", "decision context exceeds 64 KiB");
+            return json(result);
+          }),
+          "decision.answer": { kind: "mutation", handle: async (params, context) => {
+            rejectUnknownFields(params, ["commandId", "id", "revision", "optionId", "text"], "decision.answer");
+            paired(context, "answer");
+            if (params.text !== undefined && typeof params.text !== "string") throw new GatewayError("invalid_request", "text must be a string");
+            return json(await store.answer({ by: "maintainer", deviceId: context.identity, commandId: string(params.commandId, "commandId", { min: 8, max: 160 }) },
+              string(params.id, "id", { max: 64 }), integer(params.revision, "revision", 1, Number.MAX_SAFE_INTEGER),
+              optionalString(params.optionId, "optionId", 32), params.text as string | undefined));
+          } },
+        },
+        extension: session => pi => {
+          pi.registerTool(decisionTool(() => store, toolCallId => ({
+            sessionId: session.sessionId(), toolCallId, home: session.profile().chapter,
+            ...(session.workerTaskId() ? { taskId: session.workerTaskId()! } : {}),
+          }), () => [session.cwd(), tronHomePath(host.tronHome, "workspace/files")]));
+        },
+      };
+    },
+  };
+}

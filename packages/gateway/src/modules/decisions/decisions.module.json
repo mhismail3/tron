@@ -10,12 +10,15 @@
   ],
   "dependsOn": [
     "gateway/core",
+    "gateway/delegation",
     "gateway/foundation",
+    "gateway/host",
     "gateway/machine",
+    "gateway/pi",
     "gateway/protocol",
     "gateway/util"
   ],
   "verify": [
-    "scripts/tron test gateway src/modules/decisions/decision-store.integration.test.ts"
+    "scripts/tron test gateway src/modules/decisions/decisions.integration.test.ts"
   ]
 }

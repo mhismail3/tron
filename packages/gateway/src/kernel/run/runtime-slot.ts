@@ -1212,7 +1212,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         cwd: () => this.cwd,
         modelRuntime, profile: () => this.liveProfile(),
         fixedSettings: () => readSessionFixedSettings(this.sessionManager.getBranch()),
-        delegatedWorker: () => Boolean(this.ownedTurns.worker),
+        workerTaskId: () => this.ownedTurns.worker?.identity.taskId,
         taskStopSignal: () => this.ownedTurns.worker && AbortSignal.any([this.ownedTurns.worker.signal, this.lifecycle.drainSignal]),
         defersRareTools: profile.chapter || Boolean(this.ownedTurns.worker),
         turnFacts: provider => { turnFacts.push(provider); },

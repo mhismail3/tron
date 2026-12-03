@@ -25,13 +25,27 @@ iPhone, and whose answers wake whoever waits.
   the poster's working directory or the internal workspace `files/`, expiry within 14 days and
   64 KiB per record.
 
+- `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer) in ordinary,
+  worker and Home sessions. The Gateway binds the caller (session, Home task id, tool call, whether it
+  is a Home chapter); a post's reply quotes the pattern's last 5 answers and their
+  recommended-accept rate and suggests `proceeding` when all 5 took the recommendation.
+- `decision-context.ts`: the details sheet. Each typed source resolves through its owner (canonical
+  entry, task check-in or report, `git show`, `gh issue view`, a log line range of at most 40
+  lines, another decision); every excerpt is capped at 600 bytes and passes `redactCredentials`;
+  a missing source is `unavailable` with its reason.
+- `module.ts`: the `tron-decisions` module (ordinary and Home sessions) and its RPCs:
+  `decision.list` (open or history, ≤50 a page), `decision.get`, `decision.evidence`,
+  `decision.context` (paired devices only, ≤64 KiB) and `decision.answer` (paired devices only,
+  idempotent by `commandId`, stale revision refused). Every store change broadcasts
+  `decision.changed {revision, openCount, ids}`.
+
 Bounds: 200 open queue items (block law K1); tap and rule items mirror native cards, are opened
 only by the change broker and are not counted.
 
 ## Verify
 
 ```bash
-scripts/tron test gateway src/modules/decisions/decision-store.integration.test.ts
+scripts/tron test gateway src/modules/decisions/decisions.integration.test.ts
 ```
 
 Two answers racing on one revision: one wins and the other is refused; a retried command id
@@ -39,3 +53,8 @@ replays its receipt. A crash with an answer staged restores the committed record
 a supersede's two writes leaves exactly one open item; a supersede whose second write fails leaves the
 old item the only open one; a write whose publication is uncertain (directory sync fails after the rename)
 stops the store until restart, so a retry cannot post the item twice.
+
+At the tool and RPC boundary (lock Gateway, real sessions and sockets): no session answers its own
+post; another session cannot answer a home or maintainer item; a local Mac client can neither answer
+nor read details; a stale revision is refused; a retried command id replays its receipt; Home
+answers a home choice another session posted but never a maintainer item.

@@ -29,6 +29,7 @@ import type { ScheduleToolOperations } from "../automations/tron-schedule-extens
 import type { SessionSearchService } from "../sessions/session-search-service.js";
 import { createIphoneModule, type IphoneOwners } from "../modules/iphone/module.js";
 import { sessionImportModule } from "../modules/session-import/session-import-module.js";
+import { createDecisionsModule } from "../modules/decisions/module.js";
 
 export interface ModuleOwners extends RecentModelSignals {
   registry: RuntimeRegistry;
@@ -40,6 +41,7 @@ export interface ModuleOwners extends RecentModelSignals {
   sessionSearch?: SessionSearchService | undefined;
   maxUploadBytes: number;
   iphone?: IphoneOwners | undefined;
+  decisionsChanged?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
 }
 
 export function gatewayModules(owners: () => ModuleOwners, projectOptions?: ConstructorParameters<typeof ProjectLifecycle>[2]) {
@@ -74,6 +76,14 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     createScheduleModule(() => owners().scheduleToolOperations),
     createNotifyModule(() => ({ notifications: owners().home.notifications, machineId: owners().home.machineId })),
     createIphoneModule(() => owners().iphone),
+    createDecisionsModule(() => ({
+      changed: owners().decisionsChanged,
+      entries: sessionId => registry().readTaskEvidence(sessionId),
+      task: async taskId => {
+        const task = await home.owner().taskResult(taskId);
+        return { sessionId: task.sessionId, checkins: task.checkins ?? [] };
+      },
+    })),
     home.home,
     home.research,
   ] };
