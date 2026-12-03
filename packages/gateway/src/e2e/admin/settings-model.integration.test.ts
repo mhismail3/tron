@@ -1,7 +1,7 @@
 import { TEST_SETTINGS_SCHEMA } from "../../../test-support/settings-schema.js";
 import { displayOwnerOf, createTestRegistry } from "../../../test-support/gateway-registry.js";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
@@ -541,5 +541,11 @@ describe("retired task budget migration", () => {
     expect(await migrateBudgetTask(home)).toMatchObject({ files: 3 });
     expect(await readFile(join(budgetTaskBackup(home), "files", paths[0]!))).toEqual(before[0]);
     expect(await read(paths[1]!)).toEqual({ homeWorkerLimit: 2, dailySpendCents: {} });
+    await rm(budgetTaskBackup(home), { recursive: true });
+    for (const [index, path] of paths.entries()) await writeFile(join(home, path), before[index]!);
+    await chmod(join(home, "state/settings"), 0o500);
+    try { await expect(migrateBudgetTask(home)).rejects.toThrow(); }
+    finally { await chmod(join(home, "state/settings"), 0o700); }
+    for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
   });
 });

@@ -1,0 +1,14 @@
+import listed from "./startup-migrations.json" with { type: "json" };
+import { migrateBudgetTask } from "./budget-task-migration.js";
+
+export interface StartupMigrationResult { backup: string; files: number; restore: string }
+const RUNNERS: Readonly<Record<string, (tronHome: string) => Promise<StartupMigrationResult | undefined>>> = { "budget-task": migrateBudgetTask };
+
+export async function runStartupMigrations(tronHome: string, ran: (id: string, result: StartupMigrationResult) => void): Promise<void> {
+  for (const { id } of listed) {
+    const run = RUNNERS[id];
+    if (!run) throw new Error(`Start-up migration ${id} has no runner`);
+    const result = await run(tronHome);
+    if (result) ran(id, result);
+  }
+}
