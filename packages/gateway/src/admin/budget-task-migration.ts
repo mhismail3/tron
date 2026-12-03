@@ -67,7 +67,13 @@ export async function migrateBudgetTask(tronHome: string): Promise<{ backup: str
     await syncPath(copy);
     for (let directory = dirname(copy); directory !== dirname(dirname(backup)); directory = dirname(directory)) await syncPath(directory);
   }
-  for (const change of changes) await durableAtomicWriteJson(change.path, change.after);
+  const written: Change[] = [];
+  try {
+    for (const change of changes) { await durableAtomicWriteJson(change.path, change.after); written.push(change); }
+  } catch (error) {
+    for (const change of written.reverse()) { await copyFile(join(files, relative(tronHome, change.path)), change.path); await syncPath(change.path); }
+    throw error;
+  }
   const saved = (await readdir(files, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile())
     .map(entry => relative(files, join(entry.parentPath, entry.name))).sort();
   const quote = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;

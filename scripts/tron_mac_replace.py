@@ -586,7 +586,7 @@ class Runner:
             self.data['swap'] = {'snapshot': swap.get('snapshot')}
             self.journal.save()
             restored = []
-            for name in self.data.get('migrations', []):
+            for name in reversed(self.data.get('migrations', [])):
                 restore = migration_restore(platform.tron_home, name)
                 if restore:
                     run(['/bin/sh', '-c', restore], log)
