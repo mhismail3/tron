@@ -9,7 +9,7 @@ let package = Package(
         .package(url: "https://github.com/johnno1962/InjectionLite", revision: "a74f69ece85789c565760a8fca2d6eb8bea57eda"),
     ],
     targets: [
-        .target(name: "TronHotReloadBoot", dependencies: ["TronHotReload"]),
+        .target(name: "TronHotReloadBoot", dependencies: ["TronHotReload"], publicHeadersPath: "."),
         .target(name: "TronHotReload", dependencies: [.product(name: "InjectionLite", package: "InjectionLite")]),
     ]
 )

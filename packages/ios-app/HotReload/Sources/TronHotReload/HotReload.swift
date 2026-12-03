@@ -54,9 +54,7 @@ final class HotReload: @unchecked Sendable {
     }
 
     private func emit(_ fields: [String: Any]) {
-        var record = fields
-        record["time"] = Date().timeIntervalSince1970
-        guard var line = try? JSONSerialization.data(withJSONObject: record, options: .sortedKeys) else { return }
+        guard var line = try? JSONSerialization.data(withJSONObject: fields, options: .sortedKeys) else { return }
         line.append(0x0A)
         output?.write(line)
     }

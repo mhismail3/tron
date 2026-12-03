@@ -219,9 +219,15 @@ log, source, timeout = sys.argv[1], sys.argv[2], float(sys.argv[3])
 name, written, deadline = os.path.basename(source), os.path.getmtime(source), time.monotonic() + timeout
 while time.monotonic() < deadline:
     try:
-        events = [json.loads(line) for line in open(log) if line.strip()]
+        lines = open(log).read().splitlines()
     except FileNotFoundError:
-        events = []
+        lines = []
+    events = []
+    for line in lines:
+        try:
+            events.append(json.loads(line))
+        except ValueError:
+            pass
     for event in reversed(events):
         if event.get("file") == name and event["started"] >= written:
             print(json.dumps(event))
@@ -299,14 +305,16 @@ case "$command" in
         stop_development "$simulator_id"
         ;;
     hot)
-        hot_development "$(resolve_simulator_id)"
+        simulator_id="$(resolve_simulator_id)"
+        hot_development "$simulator_id"
         ;;
     hot-wait)
         hot_wait "${2:-}" "${3:-20}"
         ;;
     screenshot)
         [ -n "${2:-}" ] || die "usage: $0 screenshot PNG_PATH"
-        xcrun simctl io "$(resolve_simulator_id)" screenshot "$2" >/dev/null
+        simulator_id="$(resolve_simulator_id)"
+        xcrun simctl io "$simulator_id" screenshot "$2" >/dev/null
         echo "$2"
         ;;
     remember)

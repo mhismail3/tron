@@ -168,11 +168,13 @@ def check_no_hot_reload(app: Path) -> None:
         with binary.open("rb") as handle:
             if handle.read(4) not in {b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"}:
                 continue
-        symbols = subprocess.run(["nm", "-a", str(binary)], text=True, capture_output=True, check=False).stdout
-        if "InjectionLite" in symbols or "tron_hot_reload_start" in symbols:
+        symbols = subprocess.run(["nm", "-a", str(binary)], text=True, capture_output=True, check=False)
+        fixups = subprocess.run(["xcrun", "dyld_info", "-fixups", str(binary)], text=True, capture_output=True, check=False)
+        if symbols.returncode or fixups.returncode:
+            fail(f"cannot inspect {binary}: {symbols.stderr.strip() or fixups.stderr.strip()}")
+        if "InjectionLite" in symbols.stdout or "tron_hot_reload_start" in symbols.stdout:
             fail(f"{binary} contains the hot-reload engine")
-        fixups = subprocess.run(["xcrun", "dyld_info", "-fixups", str(binary)], text=True, capture_output=True, check=False).stdout
-        if fixups.count("<this-image>/") > 64:
+        if fixups.stdout.count("<this-image>/") > 64:
             fail(f"{binary} was linked -interposable (hot-reload builds only)")
 
 
