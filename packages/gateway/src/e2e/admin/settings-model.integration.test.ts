@@ -27,6 +27,7 @@ import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
 import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-migration.js";
+import { layoutMarkersBackup, migrateLayoutMarkers } from "../../admin/layout-markers-migration.js";
 
 const ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-resolve.json");
 const RENDERER_ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-renderer.integration.json");
@@ -547,5 +548,28 @@ describe("retired task budget migration", () => {
     try { await expect(migrateBudgetTask(home)).rejects.toThrow(); }
     finally { await chmod(join(home, "state/settings"), 0o700); }
     for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
+  });
+});
+
+describe("layout-2 marker migration", () => {
+  it("backs up and removes only exact marker files once, leaves anything else and restores byte-exact", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-layout-markers-"));
+    roots.push(home);
+    const marker = "retired by layout 2; merge main\n";
+    await writeFile(join(home, "gateway"), marker);
+    await writeFile(join(home, "mac-terminal"), marker.trimEnd());
+    await mkdir(join(home, "ios-builds"));
+    await mkdir(join(home, "state"));
+    await writeFile(join(home, "state/layout.json"), '{"version":2}\n');
+    const migrated = await migrateLayoutMarkers(home);
+    expect(migrated).toMatchObject({ backup: layoutMarkersBackup(home), files: 1 });
+    await expect(readFile(join(home, "gateway"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(home, "mac-terminal"), "utf8")).toBe(marker.trimEnd());
+    expect(await readFile(join(home, "state/layout.json"), "utf8")).toBe('{"version":2}\n');
+    expect(await readFile(join(layoutMarkersBackup(home), "files", "gateway"), "utf8")).toBe(marker);
+    expect(await migrateLayoutMarkers(home)).toBeUndefined();
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    expect(await readFile(join(home, "gateway"), "utf8")).toBe(marker);
+    expect(await migrateLayoutMarkers(home)).toMatchObject({ files: 1 });
   });
 });
