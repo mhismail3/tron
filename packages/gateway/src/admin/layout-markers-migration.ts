@@ -1,6 +1,6 @@
 import { copyFile, lstat, mkdir, open, readdir, readFile, rm } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import { durableAtomicWriteJson, syncDurably } from "../foundation/durable-json.js";
+import { durableAtomicWriteJson, isDurablePublicationUncertain, syncDurably } from "../foundation/durable-json.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 
 const MARKER = Buffer.from("retired by layout 2; merge main\n");
@@ -42,6 +42,7 @@ export async function migrateLayoutMarkers(tronHome: string): Promise<{ backup: 
     for (const path of markers) { await rm(path); removed.push(path); }
     await durableAtomicWriteJson(manifest, { version: 1, files: saved, restore });
   } catch (error) {
+    if (isDurablePublicationUncertain(error)) throw error;
     for (const path of removed.reverse()) { await copyFile(join(files, relative(tronHome, path)), path); await syncPath(path); }
     throw error;
   }

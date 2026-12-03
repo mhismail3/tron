@@ -791,6 +791,7 @@ def start(platform, root, client_protocol=None, script_dir=None, expected=None):
     with store_lock(platform):
         journal = current_journal(platform)
         if journal and journal.data['state'] not in TERMINAL_STATES:
+            require_expected({'revision': journal.data['source']['revision'], 'migrations': journal.data.get('migrations', [])}, expected)
             if runner_alive(platform, journal):
                 return journal, 'already running'
             journal.data['source'].update(clientProtocol=client_protocol)

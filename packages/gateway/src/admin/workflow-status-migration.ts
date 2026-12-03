@@ -1,6 +1,6 @@
 import { copyFile, lstat, mkdir, open, readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
-import { durableAtomicWriteJson, durableAtomicWriteText, syncDurably } from "../foundation/durable-json.js";
+import { durableAtomicWriteJson, durableAtomicWriteText, isDurablePublicationUncertain, syncDurably } from "../foundation/durable-json.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 
 interface Change { path: string; bytes: Buffer; after: string }
@@ -57,11 +57,12 @@ export async function migrateWorkflowStatus(tronHome: string): Promise<{ backup:
   try {
     for (const change of changes) {
       if (!(await readFile(change.path)).equals(change.bytes)) throw new Error(`${change.path} changed after it was backed up`);
-      await durableAtomicWriteText(change.path, change.after);
+      await durableAtomicWriteText(change.path, change.after).catch((error: unknown) => { if (isDurablePublicationUncertain(error)) written.push(change); throw error; });
       written.push(change);
     }
     await durableAtomicWriteJson(manifest, { version: 1, files: saved, restore });
   } catch (error) {
+    if (isDurablePublicationUncertain(error) && written.length === changes.length) throw error;
     for (const change of written.reverse()) { await copyFile(join(files, relative(tronHome, change.path)), change.path); await syncPath(change.path); }
     throw error;
   }
