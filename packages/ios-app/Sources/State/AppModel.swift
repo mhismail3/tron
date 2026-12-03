@@ -4662,9 +4662,9 @@ extension AppModel: GatewayLifecycleProjectionDelegate {
         case "reconnect.scheduled":
             beginRecoveryDisplayEpisodeIfNeeded(awaitingFailures: 2)
         case "reconnect.failure", "reconnect.exhausted", "reconnect.stopped":
-            beginRecoveryDisplayEpisodeIfNeeded()
             let retrying = event == "reconnect.failure"
                 && (connectionState == .reconnecting || connectionState == .restarting)
+            beginRecoveryDisplayEpisodeIfNeeded(awaitingFailures: retrying ? 2 : 0)
             recoveryNoticeAwaitedFailures = retrying ? max(0, recoveryNoticeAwaitedFailures - 1) : 0
             if recoveryDisplayNoticeEpisode != nil { postRecoveryNotice() }
         default:
