@@ -455,7 +455,10 @@ class ChatSelectableTextView: UITextView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override var canBecomeFirstResponder: Bool {
-        !ChatTextInputFocus.keyboardIsOwned(byAnotherThan: self) && super.canBecomeFirstResponder
+        let can = !ChatTextInputFocus.keyboardIsOwned(byAnotherThan: self) && super.canBecomeFirstResponder
+        ChatSelectionTrace.shared.mark("can-become=\(can)")
+        ChatSelectionTrace.shared.stack("can-become")
+        return can
     }
 
     override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
@@ -592,8 +595,11 @@ class ChatSelectableTextView: UITextView {
             pressAnchor = word
             addInteraction(selectionDisplay)
             selectionDisplay.isActivated = true
+            ChatSelectionTrace.shared.mark("display-activated")
             setKeyboardSelection(word)
+            ChatSelectionTrace.shared.mark("range-set")
             loupe = UITextLoupeSession.begin(at: point, fromSelectionWidgetView: nil, in: self)
+            ChatSelectionTrace.shared.mark("loupe-begun")
         case .changed:
             guard let anchor = pressAnchor, let word = wordRange(at: point) else { return }
             setKeyboardSelection(NSUnionRange(anchor, word))
