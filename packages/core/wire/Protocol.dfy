@@ -2406,7 +2406,7 @@ module Protocol {
   datatype DecisionOption = DecisionOption(id: string, label_: string, consequence: string, detail: Option<DecisionOptionDetail>)
 
   // @wire
-  datatype DecisionBlocks = DecisionBlocks(text: string, taskId: Option<string>, hoursBlocked: Option<real>)
+  datatype DecisionBlocks = DecisionBlocks(text: string, taskId: Option<string>)
 
   /// What the card face shows inline: an image copied into the store at post time (read through
   /// `decision.evidence` by name), or one short text excerpt.

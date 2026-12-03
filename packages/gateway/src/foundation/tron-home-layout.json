@@ -57,6 +57,7 @@
     "state/model-recents.json": {"owner": "gateway/providers", "prune": {"maxEntries": 12}},
     "cache/model-release-dates.json": {"owner": "gateway/providers", "class": "rebuild"},
     "state/automations": {"owner": "gateway/automations", "subtree": true},
+    "state/decisions": {"owner": "gateway/decisions", "subtree": true, "prune": {"maxEntries": 10000, "when": "closed, delivered items beyond the newest 10,000 records"}},
     "state/integrations": {"owner": "gateway/integrations", "subtree": true},
     "cache/session-search.sqlite": {"owner": "gateway/session-search", "class": "rebuild"},
     "cache/session-search.sqlite-*": {"owner": "gateway/session-search", "class": "scratch"},

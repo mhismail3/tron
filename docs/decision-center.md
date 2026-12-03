@@ -72,7 +72,7 @@ interface Decision {
   evidence: Evidence[];
   options: { id: string; label: string; consequence: string; detail?: { effect: string; reversible: string; cost?: string } }[];
   recommended: string; why: string;
-  blocks: { text: string; taskId?: string; hoursBlocked?: number };
+  blocks: { text: string; taskId?: string };
   proceeding?: true;
   summary?: string;
   sources: ContextRef[];

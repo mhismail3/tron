@@ -8542,24 +8542,20 @@ package struct DecisionOption: Hashable, Sendable {
 package struct DecisionBlocks: Hashable, Sendable {
   package var text: String
   package var taskId: String?
-  package var hoursBlocked: Double?
-  package init(text: String, taskId: String? = nil, hoursBlocked: Double? = nil) {
+  package init(text: String, taskId: String? = nil) {
     self.text = text
     self.taskId = taskId
-    self.hoursBlocked = hoursBlocked
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionBlocks {
     let o = try wObj(v, p)
     let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
     let f_taskId: String? = wAbsent(o.value("taskId")) ? nil : try wStr(o.value("taskId")!, p + ".taskId")
-    let f_hoursBlocked: Double? = wAbsent(o.value("hoursBlocked")) ? nil : try wNum(o.value("hoursBlocked")!, p + ".hoursBlocked")
-    return DecisionBlocks(text: f_text, taskId: f_taskId, hoursBlocked: f_hoursBlocked)
+    return DecisionBlocks(text: f_text, taskId: f_taskId)
   }
   package func encode() -> String {
     var s = ""
     s += ",\"text\":" + wEscape(self.text)
     s += (self.taskId == nil ? "" : ",\"taskId\":" + wEscape(self.taskId!))
-    s += (self.hoursBlocked == nil ? "" : ",\"hoursBlocked\":" + wFormat(self.hoursBlocked!))
     return "{" + String(s.dropFirst()) + "}"
   }
 }

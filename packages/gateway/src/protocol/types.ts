@@ -3661,14 +3661,14 @@ export function decodeDecisionOption(v: unknown, p = "$"): DecisionOption {
 export function encodeDecisionOption(v: DecisionOption): string {
   return "{" + (',"id":' + JSON.stringify(v.id) + ',"label":' + JSON.stringify(v.label) + ',"consequence":' + JSON.stringify(v.consequence) + (v.detail === undefined ? "" : ',"detail":' + encodeDecisionOptionDetail(v.detail))).slice(1) + "}";
 }
-export interface DecisionBlocks { text: string; taskId?: string; hoursBlocked?: number }
+export interface DecisionBlocks { text: string; taskId?: string }
 export function decodeDecisionBlocks(v: unknown, p = "$"): DecisionBlocks {
   const o = obj(v, p);
-  only(o, p, ["text","taskId","hoursBlocked"]);
-  return { text: str(own(o, "text"), p + ".text"), ...(own(o, "taskId") === undefined ? {} : { taskId: str(own(o, "taskId"), p + ".taskId") }), ...(own(o, "hoursBlocked") === undefined ? {} : { hoursBlocked: num(own(o, "hoursBlocked"), p + ".hoursBlocked") }) };
+  only(o, p, ["text","taskId"]);
+  return { text: str(own(o, "text"), p + ".text"), ...(own(o, "taskId") === undefined ? {} : { taskId: str(own(o, "taskId"), p + ".taskId") }) };
 }
 export function encodeDecisionBlocks(v: DecisionBlocks): string {
-  return "{" + (',"text":' + JSON.stringify(v.text) + (v.taskId === undefined ? "" : ',"taskId":' + JSON.stringify(v.taskId)) + (v.hoursBlocked === undefined ? "" : ',"hoursBlocked":' + encNum(v.hoursBlocked))).slice(1) + "}";
+  return "{" + (',"text":' + JSON.stringify(v.text) + (v.taskId === undefined ? "" : ',"taskId":' + JSON.stringify(v.taskId))).slice(1) + "}";
 }
 /**
  * What the card face shows inline: an image copied into the store at post time (read through
