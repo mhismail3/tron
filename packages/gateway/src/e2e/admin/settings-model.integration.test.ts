@@ -8,7 +8,19 @@ import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager
 import { fauxProvider, fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { ModelQueueOwner } from "../../providers/model-queue.js";
 import { ProviderUsageOwner } from "../../providers/provider-usage.js";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+
+const publication = vi.hoisted(() => ({ failVisible: undefined as string | undefined }));
+vi.mock("../../foundation/durable-json.js", async importOriginal => {
+  const actual = await importOriginal<typeof import("../../foundation/durable-json.js")>();
+  return { ...actual, durableAtomicWriteText: async (...args: Parameters<typeof actual.durableAtomicWriteText>) => {
+    await actual.durableAtomicWriteText(...args);
+    if (publication.failVisible !== undefined && args[0] === publication.failVisible) {
+      publication.failVisible = undefined;
+      throw Object.assign(new Error("injected directory synchronization failure"), { publicationVisible: true });
+    }
+  } };
+});
 import { TrustService } from "../../kernel/resources/trust-service.js";
 import { McpAdminService } from "../../admin/mcp-admin-service.js";
 import { piCliBundle } from "../../kernel/pi/packages.js";
@@ -620,5 +632,11 @@ describe("workflow status version migration", () => {
     try { await expect(migrateWorkflowStatus(home)).rejects.toThrow(); }
     finally { await chmod(workflowStatusBackup(home), 0o700); }
     for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
+    await rm(workflowStatusBackup(home), { recursive: true });
+    publication.failVisible = join(home, paths[0]!);
+    await expect(migrateWorkflowStatus(home)).rejects.toThrow("injected directory synchronization failure");
+    for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
+    await expect(readFile(join(workflowStatusBackup(home), "manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await migrateWorkflowStatus(home)).toMatchObject({ files: 1 });
   });
 });
