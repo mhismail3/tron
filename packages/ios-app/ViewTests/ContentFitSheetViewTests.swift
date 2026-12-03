@@ -380,8 +380,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                     try await settle(app, "band \(band)")
                     let scroll = try XCTUnwrap(mainScroll(app))
                     let needed = scroll.contentSize.height + scroll.adjustedContentInset.top
-                    XCTAssertEqual(sheetFrame(app).height, needed, accuracy: 1,
-                        "band \(band): the sheet is as tall as its measured content, whatever its viewport (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), sheet \(sheetFrame(app).height))")
+                    XCTAssertEqual(app.top.bounds.height, needed, accuracy: 1,
+                        "band \(band): the sheet is as tall as its measured content, whatever its viewport (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), sheet \(app.top.bounds.height))")
                     measured[band] = Int(scroll.contentSize.height.rounded())
                 }
             }
