@@ -1,0 +1,490 @@
+# Decision Center
+
+Status: design, 2026-12-03. D1–D5 answered the same day (§7). Nothing is built, and no slice
+starts until Mohsin approves the polished design. Interactive mockup:
+`~/.tron/workspace/reports/2026-12-03_decision-center/index.html`.
+
+## Why
+
+Agents can now work for hours at a time, so Mohsin's attention is the scarce resource, and
+the thing that spends it is decisions. Today a decision reaches him in one of nine forms. Some
+of them block the agent's turn, some are lost on a restart, and none can be counted. The Decision
+Center replaces them with **one Gateway-owned queue of self-sufficient decisions**:
+
+- agents post what they need and keep working;
+- he answers items in any order on his iPhone, adding free text if he wants;
+- the answer wakes whoever is waiting;
+- every answer is evidence that turns repeated patterns into standing rules, so fewer
+  decisions reach him over time.
+
+It follows Feder's "ranked inbox of decisions, every yes or no teaches it" and Yegge's "the
+only constraint remaining is human attention" (hands-on, taste and accountability gates).
+
+## 1. Inventory of today's decision surfaces
+
+Paths are relative to `packages/gateway/src` unless they start with `ios-app/`.
+
+| # | Surface | Owner (file:line) | Blocks? | Answer flows back | Persistence | Fate |
+|---|---|---|---|---|---|---|
+| 1 | `ask_user` form | `extensions/tron-ask-user-extension.ts:58`; absent path `:78`; absent = Home not viewed `extensions/ask-user-module.ts:9`; broker `kernel/host/semantic-ui-broker.ts:228`; iOS `ExtensionFormSheet.swift`, `AskUserToolPresentation.swift` | Yes: it holds the tool call. Home answers "absent" when he isn't viewing | `extension.respond` → `broker.respond` → tool result | In-memory pending interaction, lost on restart (`tron.ask-user.interrupted.v1`) | **Keep, conversational only** (D2): a question about the request he is making in a chat he is viewing. Everything else becomes a decision. Re-evaluated with live evidence (S12) |
+| 2 | Home obligation ledger | `modules/home/home-obligations.ts:95` (tool), `:39` (replay); `packages/core/laws/home/Obligations.dfy`; rule `modules/home/tron-home-extension.ts:33` | No | He confirms in chat; Home writes `reported-done` | Canonical Home chapter entries `tron.home-obligation.v1` | **Fold** into decision kind `action`; one-shot migration of open items; delete tool, block and law |
+| 3 | "Collect pending decisions into one ask_user" | `modules/home/tron-home-extension.ts:34` | Yes, via #1 | via #1 | none | **Replace** with rule text (§4) |
+| 4 | Native change card (exact tap) | `kernel/host/semantic-ui-broker.ts:213` (requestChange), `:164` (digest check), `:61` (24 h TTL) | Yes: the calling tool waits for tap, decline or expiry | `extension.respond` with `NativeChangeAcceptance{deviceId,commandId}` and the digest | In-memory; outcome in the owner's log | **Keep its authority exactly**; index it into the queue as a `tap` item |
+| 4a | Settings change (install, trust, spend, irreversible) | `kernel/settings/settings-change.ts:186` | as #4 | as #4; Changes history/Undo | settings history | as #4 |
+| 4b | Profile confirmation | `modules/home/home-profile.ts:295` | as #4 | as #4 | Profile store revisions | as #4 |
+| 4c | Task grant | `modules/home/home-task-dispatcher.ts:458`; decisions in `modules/home/home-task-authorization.ts:147` | as #4 | as #4 | `state/home/tasks/authorization.json` | as #4 |
+| 4d | Replace checkpoint | `modules/home/home-owner.ts:484` | as #4 | as #4 | delivery operation | as #4 |
+| 4e | push_retry, shortcut run, project trust, lesson move | `notifications/tron-notify-extension.ts:87`, `modules/iphone/iphone-extension.ts:34`, `modules/projects/project-lifecycle.ts:57`, `kernel/settings/settings-schema.ts:561` | as #4 | as #4 | owners' logs | as #4 |
+| 5 | Worker `checkin waitFor {home}` | `kernel/delegation/task-checkin.ts:13`; `modules/home/home-task-dispatcher.ts:539` (30-min rate limit `task-checkin.ts:6`), `:735`; wake text `modules/home/home-wake-inbox.ts:227` | Parks the worker | Home `task steer` (`modules/home/home-owner.ts:369`) → `release()` `kernel/delegation/task-report.ts:99-110` | Check-in in task record; wait in memory; stop or drain settles `needs-input` (`home-task-dispatcher.ts:646`) | **Becomes** `waitFor {decision}` |
+| 6 | `needsAttention` check-in | same files as #5; `modules/home/home-task-lineage.ts:30` | No | Home inspects, then steers | task record `attention` | **Delete**: a blocker becomes a decision addressed to Home |
+| 7 | Report `needs-input` | `kernel/delegation/task-report.ts:37`; metrics `modules/home/home-task-metrics.ts:74` | Settles the task | Home reads the report, asks him, resumes | immutable report | **Narrow**: workers report `progress`/`final` only; `needs-input` stays as the Gateway's settlement of an open wait |
+| 8 | `notify` | `notifications/tron-notify-extension.ts:107` | No | none | push queue | **Keep** for non-decision pushes; decisions push themselves |
+| 9 | Prose questions, "awaiting 'merge it'" | convention only | Silently | His next chat message | transcript only | **Forbidden** by rule; post a decision, and in most cases just land (landing is the agent's call) |
+| 10 | GitHub `waiting:you` | `AGENTS.md:128` | No | He comments or says so | GitHub (0 open today) | **Retire** the label; the issue links its decision |
+| — | Out of scope: MCP elicitation (`kernel/host/mcp-elicitation.ts:35`, an external protocol, 15 min, attended only), provider permission requests (`antigravity_acp_permission`), Home stall wakes (status, not decisions) | | | | | stay as they are |
+
+## 2. Architecture
+
+### One record, one owner
+
+`DecisionStore` is a new Gateway module (`modules/decisions/`). It is the single authority for
+decision state, at `state/decisions/` (registered in `foundation/tron-home-layout.json`):
+
+- one `<id>.json` record per decision, written with `durableAtomicWriteJson` under one
+  `AsyncMutex`, with a store revision;
+- evidence files copied in at post time to `state/decisions/evidence/<id>/`, so a card stays
+  self-sufficient after worktrees and scratch are cleaned.
+
+Bounds: 200 open items, 4 images of at most 2 MB each, 64 KiB of text per item, 10,000
+retained records. Over a bound, the store refuses; it never truncates silently. Legal state
+transitions live in a proven core block, `home/decisions`, which replaces `home/obligations`.
+
+```ts
+interface Decision {
+  id: string; revision: number; key: string;
+  kind: "choice" | "action" | "tap" | "rule";
+  audience: "maintainer" | "home";
+  category: Category;
+  pattern: string;
+  title: string;
+  question: string;
+  context: string;
+  evidence: Evidence[];
+  options: { id: string; label: string; consequence: string; detail?: { effect: string; reversible: string; cost?: string } }[];
+  recommended: string; why: string;
+  blocks: { text: string; taskId?: string; hoursBlocked?: number };
+  proceeding?: true;
+  summary?: string;
+  sources: ContextRef[];
+  poster: { sessionId: string; taskId?: string; operationId?: string; toolCallId: string };
+  tap?: { sessionId: string; interactionId: string; hostEpoch: string; presentationRevision: number; review: ChangeReview };
+  state: "open" | "answered" | "withdrawn" | "superseded" | "expired";
+  expiresAt?: string; supersedes?: string; createdAt: string;
+  answer?: { optionId?: string; text?: string; by: "maintainer" | "home"; at: string; commandId: string; deviceId?: string };
+  delivery?: { state: "pending" | "delivered" | "parked-settled"; entryId?: string; at?: string };
+}
+type Category = "land" | "device-test" | "taste" | "scope" | "hands-on" | "spend" | "publish"
+  | "delete" | "delivery" | "access" | "personal" | "profile" | "rule" | "other";
+type ContextRef =
+  | { kind: "entry"; sessionId: string; entryId: string; label: string }
+  | { kind: "checkin"; taskId: string; checkinId: string; label: string }
+  | { kind: "report"; taskId: string; operationId: string; label: string }
+  | { kind: "commit"; repo: string; sha: string; label: string }
+  | { kind: "issue"; repo: string; number: number; label: string }
+  | { kind: "log"; path: string; fromLine: number; toLine: number; label: string }
+  | { kind: "decision"; id: string; label: string };
+```
+
+Field notes:
+
+- `key` is the poster's stable dedupe key, for example `land:feat/x@abc123`.
+- `kind`: `action` means hands-on work only he can do; `tap` mirrors a native change card.
+- `category` is a closed list mapped to the Approvals list plus objective classes.
+- `pattern` is a free slug used to cluster answers for learning.
+- `context` is Markdown: what, why now and what was tried.
+- `evidence` holds what the card face shows inline: at most 2 images (copied in) or one short
+  text excerpt. Everything else is a `sources` reference.
+- `consequence` on each option is its one-line effect on the face; `detail` carries effect,
+  reversibility and cost for the details sheet.
+- `summary` is the details sheet's "why this is being asked"; `context` is the face's short
+  version.
+- `sources` are typed references the producer fills (up to 12); the Gateway resolves them only
+  when the details sheet opens (below). `log` paths must sit under the poster's worktree, the
+  internal workspace `files/` or `test-results/`; others are refused at post.
+- `proceeding` means the agent already took the recommended reversible path, and the
+  answer confirms or reverts it.
+- The store binds `poster` from the calling session and tool call. A caller cannot claim it.
+- Every timestamp field is ISO 8601.
+
+### Agent tool: `decision` (replaces `obligation`)
+
+`decision` is the default for anything that waits on Mohsin. Per D2, `ask_user` stays only for
+a conversational question about the request he is making in a chat he is viewing. When he is
+absent, or the question can wait, is on the Approvals list, or comes from Home or a worker, it
+becomes a decision.
+
+The tool has five actions.
+
+| Action | Who | What it does |
+|---|---|---|
+| `post` | any session | Creates a decision with an evidence check: 2–4 options, a `recommended` option that exists, a `why`, and a `consequence` on every option. Returns `{id, state}` and does not block. The reply also lists the last 5 answers with the same `pattern` and their recommended-accept rate (§3). |
+| `list` | any | The poster's own items. Home sees all. |
+| `withdraw` | the poster's lineage only | The item became moot. `reason` is required. |
+| `supersede` | the poster's lineage only | A new post with `supersedes`. The swap is atomic. |
+| `answer` | Home only | Allowed only for `audience: "home"` items posted by another session. Never for `maintainer` or `tap` items, and never for its own posts. |
+
+**Card-face budget, enforced at `post`.** The face must be enough to decide, at chat body size,
+so the producer writes to a budget instead of the app shrinking text. The Gateway counts
+Unicode characters and refuses an over-budget post with the field and its limit:
+
+| Field | Budget |
+|---|---|
+| `title` | 70 |
+| `question` | 160 |
+| `context` (plain text, no Markdown on the face) | 280 |
+| `blocks.text` | 60 |
+| option `label` | 48 each |
+| option `consequence` | 110 each |
+| options | 2–4 |
+| face `evidence` | 2 images, or 1 text excerpt of ≤4 lines × 60 characters |
+| `summary`, option `detail` fields | 600 / 240 each (sheet only) |
+
+Anything longer goes into `summary`, option `detail` or `sources`. At accessibility text sizes
+the face keeps the options pinned and scrolls the context; it never truncates options.
+
+Dedupe: posting an open `key` again with identical content returns the existing id. The same
+key with different content is refused; use `supersede`. Tool-call ids give receipt
+idempotency through the existing canonical receipts.
+
+There is no in-turn blocking. To wait:
+
+- A worker calls `checkin waitFor {decision: id}` and ends its turn. This replaces
+  `waitFor {home}`; parking keeps its one owner, `HomeTaskReportOwner`.
+- Home and ordinary sessions end their turn, and the answer arrives as the next attributed
+  turn.
+
+### Answering, and who may answer
+
+- **Maintainer:** `decision.answer {id, revision, optionId?, text?, commandId}` is accepted
+  only from a paired device or Mac UI client (actor `ui`), never from tools, triggers or
+  automations. A stale `revision` is refused. At least one of `optionId` and `text` is
+  required.
+- **Home:** `decision answer`, under the limits in the table above.
+- **Tap items:** `decision.answer` refuses them. The iPhone opens the existing
+  `ChangeReviewSheet`, bound to `tap.{sessionId, interactionId, hostEpoch, presentationRevision}`,
+  and answers through the existing `extension.respond` with `NativeChangeAcceptance` and the
+  review digest. The queue only presents and indexes these cards. The broker stays the sole
+  authority:
+  - `requestChange` writes the tap record;
+  - the broker's `finish` settles it (approved, declined or expired);
+  - at Gateway start, open tap records whose interaction died with the process become
+    `expired`, as their card already does today.
+
+### Answer → unblock (delivery outbox)
+
+The answer and `delivery.state = "pending"` are written in one store write. A `DecisionDelivery`
+owner then routes the answer by its poster:
+
+| Poster state | Delivery (existing owner) |
+|---|---|
+| Worker parked on `waitFor {decision}` | `reports.release(text)` → next turn (`kernel/delegation/task-report.ts:101`) |
+| Worker running, not parked | `steerWorker` (`modules/home/home-task-dispatcher.ts:554`) |
+| Task settled (including a wait settled `needs-input` by stop, drain or restart) | Home wake-inbox event `decision-answered`; Home resumes the task with `task resume` (existing rule) |
+| Home | Home wake-inbox event, at most one per answer, batched per wake |
+| Ordinary session | Attributed message through the session lane's held-prompt queue (`kernel/run/held-prompt-queue.ts`), as an automation `currentSession` prompt |
+
+The delivered text is `Decision <id> answered: <option label> — "<free text>"`. Its origin is
+`maintainer-decision`, so it carries his authority **for that decision's scope only**. It never
+grants a tap item, which only its card can.
+
+Delivery is crash-safe. Each delivery appends a canonical custom entry
+`tron.decision-answer.v1 {decisionId}`. On start, a `pending` delivery scans its target session
+for that entry before delivering, so it delivers exactly once and never replays an interrupted
+prompt. `delivery.entryId` records the receipt.
+
+### Context resolution (details sheet)
+
+`decision.context` is a read on demand; nothing is copied at post except face images. A
+`DecisionContext` reader inside the store module resolves each reference through its existing
+owner, never a second index:
+
+| Ref | Owner read | Excerpt |
+|---|---|---|
+| `entry` | canonical session JSONL via the session catalog (read-only, no runtime opened) | that message's text, thinking excluded |
+| `checkin` / `report` | `HomeTaskStore` record / immutable report | step/done/next, or the report's first 600 bytes |
+| `commit` | `git show -s --format=%h%n%s` in the registered project | subject line |
+| `issue` | `gh issue view --json title,state` | title and state |
+| `log` | the file, the named line range | at most 40 lines |
+| `decision` | `DecisionStore` | title and answer |
+
+Every excerpt is capped at 600 bytes, passes `redactCredentials` (`util/credential-redaction.ts`),
+and the whole response is capped at 64 KiB. A missing or moved source shows as unavailable with
+its reason; the sheet never invents text. `openTarget` deep-links into the app
+(`tron://session/<id>?entry=<id>`, `tron://task/<id>`) or to the web for commits and issues.
+The reader runs only for paired UI clients, the same actor that may answer.
+
+### Expiry, supersede, withdraw
+
+- `expiresAt` is optional, capped at 14 days.
+- When a `proceeding` item expires, the agent keeps the path it already took. It is recorded as
+  `expired`, never as acceptance.
+- Any other item that expires is delivered to its poster as `expired`, and the poster decides
+  again.
+- Tap items keep the broker's 24 h TTL.
+- `withdraw` and `supersede` remove the item from his stack with a reason, which shows in
+  History.
+
+### Wire protocol (Dafny `packages/core/wire/Protocol.dfy` → generated TS and Swift)
+
+| Message | Contract |
+|---|---|
+| `decision.list {state: "open" \| "history", category?, cursor?, limit≤50}` | Page of `DecisionSummary` (no evidence bytes), `openCount`, `countsByCategory`, store `revision`. `notModified` when the revision is unchanged. |
+| `decision.get {id}` | Full record; evidence as references |
+| `decision.context {id}` | The details sheet: `summary`, option details, each `sources` entry resolved to `{label, excerpt, openTarget}` or `{label, unavailable: reason}`, and up to 5 earlier decisions with the same `pattern` and their answers |
+| `decision.evidence {id, name}` | One bounded evidence file in base64 (≤2 MB) |
+| `decision.answer {id, revision, optionId?, text?(≤4 KiB), commandId}` | Receipt `{state, revision}`; idempotent by `commandId` |
+| `decision.metrics {from?, to?}` | §3 projection |
+| event `decision.changed {revision, openCount, ids}` | Broadcast to ready connections, as `system.status` is |
+
+Push is owned by the store, not by agents:
+
+- one push when the open count rises from 0;
+- then at most one digest an hour ("3 decisions · 1 blocks a worker");
+- quiet hours come from the Profile routines;
+- `decisions.push` settings keys hold these policies, typed and undoable, and Home manages them.
+
+### What is deleted
+
+- The Home rule at `tron-home-extension.ts:34` that batches decisions into one `ask_user`.
+  The `ask_user` tool itself stays, scoped to conversational questions (D2).
+- The `obligation` tool, the `home/obligations` block and law, and `home-obligations.md`. Open
+  items migrate once.
+- `checkin` `waitFor.home`, `needsAttention` and its rate limit, the task `attention` field
+  and the "Home worker asks" wake text.
+- The worker `report` outcome `needs-input`.
+- The `waiting:you` label rule.
+
+Every caller of these moves to `decision`.
+
+### Migration (one shot, with backup, listed on the Replace card)
+
+`decisions-v1` runs once at Gateway start, after the state snapshot:
+
+1. Back up `state/home/` and the designated Home chapter files.
+2. Replay `tron.home-obligation.v1` entries. Each owed item (`request` or `reopened`) becomes
+   an open `action` decision: text as the question, options **Done / Not now**, its issue as
+   an `issue` source. An item over the face budget keeps its first sentence as the question
+   and its full text as `summary`.
+3. Clear the task records' `attention` field.
+
+On failure it rolls back. The canonical chapter entries stay immutable in history, but their
+reader is deleted with the migration. Open `waitFor {home}` waits do not survive a restart
+anyway: they settle `needs-input`, and Home resumes them into the new form.
+
+### Security boundary
+
+- Tap authority is unchanged: same digest, same device acceptance, same TTL. The queue cannot
+  approve, reorder into approval, or batch-approve a tap item, and swiping never answers one.
+- No session can answer its own post. Triggers, automations and wakes have no answer path.
+  The Gateway binds the poster, the answering actor and `commandId`.
+- Answers carry maintainer authority only for the scope of the decision they answer.
+- Evidence is copied, so an evidence path cannot be swapped after posting. Images are
+  re-encoded and size-bounded. Decision text is private Home data and never goes into
+  diagnostics.
+
+## 3. Learning loop
+
+**Signal.** `decision.metrics` is a read-only projection over the records, like task metrics,
+with no new telemetry store. Per category, per pattern and per day it reports:
+
+- posted, answered, expired and withdrawn counts;
+- **recommended-accept rate**: answer equals recommended, with no free text;
+- override rate and free-text rate;
+- median and p90 time-to-answer;
+- **blocked-hours**: the time a worker was parked on the item until delivery;
+- the share of items in authority or taste categories (`taste`, `spend`, `publish`, `delete`,
+  `delivery`, `access`, `personal`) against objective ones.
+
+Convergence means all of these hold together:
+
+- decisions per day falling;
+- recommended-accept rate high and stable;
+- objective categories trending to zero, so that what remains is taste and authority.
+
+**Proposals as decisions.** A maintainer-authorized Home self-check Automation runs weekly.
+It is the improvement loop's existing slice 2 (`modules/home/improvement-loop.md`). On each run
+it reads the metrics. A pattern earns a rule proposal when all of these hold:
+
+- at least 5 answers in 30 days;
+- recommended-accept rate of at least 90%;
+- no override in the last 5;
+- the category is not on the Approvals list. Those items are narrowed only by the existing
+  typed scopes, never by a learned rule.
+
+Home then drafts the smallest rule ("Land green, reviewed slices without asking"), picks the
+lowest owner and opens the existing change:
+
+- a Profile `standing-decision` (`home-profile.ts:17`), or
+- a lesson move into AGENTS.md or a skill (`settings-schema.ts:561`).
+
+Both already raise an exact native card. `requestChange` gains an optional
+`decision: {category: "rule", why, evidence}` context, so the card arrives in the queue with
+the N source answers and their rates as evidence. **One path, one tap.** A declined proposal
+records the pattern as "keep asking" for 90 days.
+
+**Consult before posting.** Before posting, the agent searches the standing decisions and rules
+for the category. The `post` reply quotes the pattern's recent answers. If the last 5 all took
+the recommendation, the reply says so and suggests proceeding with `proceeding: true` instead.
+The Gateway never auto-answers.
+
+## 4. Instruction drafts (wording for approval; nothing edited)
+
+**Global `~/.tron/agent/AGENTS.md`, Approvals.** Insert after "Also ask for credentials…":
+
+```diff
++Ask through the Decision Center, never in prose or issues (ask_user only for a
++conversational question about the request he is making in a chat he is viewing): post one
++self-sufficient decision (context, evidence, 2–4 options with consequences, your
++recommendation and why, what it blocks) and keep working on everything it does not block.
++Never make one decision depend on another. Before posting, check standing decisions and
++rules for its category; when the answer is predictable and reversible, act and post it as
++proceeding so he can revert. Approvals-list items keep their exact native card.
+```
+
+Scope and tracking, replacing "When you ask for a decision, recommend the most robust option
+and say why.":
+
+```diff
+-- When you ask for a decision, recommend the most robust option and say why.
++- Every decision names a recommended option, why, and each option's consequence.
+```
+
+**Home rules** (`modules/home/tron-home-extension.ts:33-34`), replacing both lines:
+
+```diff
+-"Maintainer obligations live only in canonical Home history through obligation, …",
+-"Collect the decisions pending in a turn and put them to the maintainer as one ask_user, …",
++"What the maintainer owes or must decide lives only in the Decision Center: decision list is
++the truth; memory lines never establish that something is owed. Post each decision once with
++decision post (audience maintainer) and keep working; never ask in prose. Answer
++audience-home decisions from workers yourself when the question is objective, or escalate
++by superseding to audience maintainer with your recommendation. An answered decision wakes
++you; resume or steer the waiting worker at once. Hands-on steps only he can do are action
++decisions. Weekly, read decision metrics and propose standing rules for patterns he answers
++the same way, through the profile or lesson-move change."
+```
+
+**Worker brief template** (`kernel/delegation/task-worker-extension.ts:33`):
+
+```diff
+-… To wait instead of settling, check in with waitFor ({home: question}, {task, until: settled|heavy-done} or {heavy: true}) … Questions only the maintainer can answer still go in report needs-input.
++… When you need a decision, post it with decision post (audience home for objective
++questions, maintainer only for Approvals-list, taste or his own things) and continue
++other work; park on checkin waitFor {decision: id} only when nothing else is left. To
++wait for another task or a heavy slot use waitFor {task, until} or {heavy: true}.
+```
+
+**Tool descriptions.**
+
+- `checkin`: drop `needsAttention` and `waitFor.home`; add "`{decision: id}` parks until that
+  decision is answered, withdrawn or expires".
+- `report`: outcomes are `progress | final`.
+- `decision`: the table in §2 as text, ending "Agents never answer the maintainer's
+  decisions; only his device can."
+
+**Skills.**
+
+- `model-craft`, Briefing rule 2, append: "Name which questions go to Home (objective) and which
+  to the Decision Center (Approvals list, taste); never leave a worker to ask in prose."
+- `repo-craft` §10, append: "Landing green, reviewed work is your call. Do not wait for
+  'merge it'; when landing truly needs him, post one `land` decision with the SHA, gate
+  output and review verdict."
+
+**Project `AGENTS.md:128`:**
+
+```diff
+-`waiting:you` waits on a Mohsin action or decision, `waiting:dep` on a date, …
++`waiting:dep` waits on a date, another issue or an external dependency; work waiting on
++Mohsin links its Decision Center item in the issue body instead of a label.
+```
+
+## 5. UI (iPhone)
+
+- **Dashboard entry.** A glass row above "In Progress" on the Home dashboard
+  (`ios-app/Sources/UI/Chat/HomeDashboardView.swift`): "Decisions", a count badge, and up to
+  three category glyphs. It is hidden when the count is 0. A tap opens the Decision Center on
+  the managed sheet (`TronSheetStage`, 38/54 pt corners, 18 pt `TronSheetLayout.inset`).
+- **Card stack.** The front card is an 18 pt card on the sheet's 18 pt inset. The next two
+  peek 10 and 18 pt above it, narrower and dimmed. The card hugs its content up to the stack
+  height.
+- **Card face** reads like a chat message: it uses the transcript's own type and spacing
+  tokens (Source Serif 4 through `TronFontLoader`, which scales with Dynamic Type), never a
+  smaller size to fit. In order:
+  - one quiet meta line (category, poster, age; 12 pt) and an `info.circle` button with a
+    44 pt hit target, outside the drag region;
+  - title (`TronTypography.headline`, 16 semibold);
+  - question (body 14), then context (body 14, secondary colour), 9 pt apart like paragraphs;
+  - what it blocks (13), face evidence, and "N sources in details";
+  - options pinned at the bottom, 8 pt apart: label 14 semibold, effect 13. The recommended
+    option is the filled burgundy row with a filled check, and its effect line starts with the
+    word "Recommended";
+  - a note field.
+- **Details sheet.** `info.circle`, a tap on the card, or "N sources" opens a child content-fit
+  Tron sheet (`tronContentFitSheet`, `tronSheetContentInsets`, 18 pt grouped cards, concentric
+  last card) over the Decisions sheet, which steps back as a deck. Sections appear only with
+  content: **Summary**, **Evidence** (images, then one row per resolved source with icon,
+  title, excerpt, source line and an open arrow), **Options in detail** (effect, reversible,
+  cost; Recommended marked by the same check), **History** (earlier answers in the pattern)
+  and **Source** (task, session, branch, decision id).
+- **Gestures.**
+  - Drag tracks the finger 1:1, with velocity-projected release and spring settle
+    (damping 1.0; 0.8 only on a flick).
+  - Swipe right answers Recommended. A swipe left sends the card to the back without answering.
+  - Tap items and `taste` items do not answer on a swipe. A right swipe opens the exact card
+    or the detail view instead.
+  - A tap on the card opens its details sheet.
+  - Reduce Motion: cross-fade, no swipe-to-answer; buttons only.
+  - Haptics: a medium impact on answer, through `TronHaptics`.
+- **History.** Answered items show the chosen option, whether it was Recommended, any free
+  text, and the delivery state (delivered, waiting to resume).
+- **Rule cards.** These are `tap`-kind items with a "Make this a rule" style: the pattern, N
+  answers, the accept rate, and the exact rule text and destination.
+- **In chat.** A decision posted by the session he is viewing renders inline in the transcript
+  as the same card. `ask_user` forms stay for conversational questions (D2).
+
+## 6. Implementation plan (~2 h slices, in order)
+
+Slices land on `feat/decision-center` and reach main as one lockstep set through the gate, with
+one Replace checkpoint after S9. D1–D5 are answered, so no slice waits on a decision. No slice
+starts until Mohsin approves the polished design.
+
+| Slice | Content | Proof need (tests only where the policy allows) | Heavy? | Waits on |
+|---|---|---|---|---|
+| S1 | Dafny `home/decisions` block (transitions, bounds) and wire messages in `Protocol.dfy`; generated TS and Swift | Gate protocol step; block proofs | No | Design approval |
+| S2 | `DecisionStore` + layout path + bounds | Persistence: crash mid-write restores the last committed record; concurrency: two answers race, one wins | No | S1 |
+| S3 | `decision` tool (post/list/withdraw/supersede/home answer, face budget) + `decision.answer`/`list`/`get`/`evidence`/`context` RPCs; context reader with redaction and bounds | Authorization: a worker or Home cannot answer a maintainer item; no session answers its own; a non-UI actor is refused; a stale revision is refused | No | S2 |
+| S4 | Delivery outbox: release, steer, Home wake, session prompt | Crash recovery e2e: answer persisted, Gateway killed before delivery, restart delivers exactly once | No (Gateway e2e) | S3 |
+| S5 | `checkin waitFor {decision}`; delete `waitFor.home`, `needsAttention`, worker `needs-input`; wake-inbox text; task metrics | Extend `home-wake-inbox.integration.test.ts` (release on answer; drained wait resumes) | No | S4 |
+| S6 | Tap index: `requestChange` writes and settles tap records; start-up expiry of orphans; optional `decision` context on reviews | Authorization: `decision.answer` refuses tap items; digest and device acceptance still required | No | S2 |
+| S7 | `decisions-v1` migration (obligations → action decisions, backup, rollback); delete the obligation tool, block, law and docs | Migration test: fixture chapter → records; failure rolls back | No | S3 (runs only on his Replace tap) |
+| S8 | Inline decision card in chat (iOS); `ask_user` stays for conversational questions | On-demand simulator proof only | **Yes** (sim) | S3 |
+| S9 | iOS Decision Center: dashboard row, stack, detail, History; push (first item, hourly digest, quiet hours) | On-demand simulator journey | **Yes** (sim, device) | S3 |
+| S10 | `decision.metrics` projection; rule-proposal path; weekly Home self-check Automation (5 answers in 30 days, ≥90% Recommended) | none (read projection); creating the Automation needs his confirmation in Home | No | S3 |
+| S11 | Land the instruction changes of §4 | none (wording approved, D5) | No | S5 |
+| S12 | Re-evaluate `ask_user` after 30 days of live runs. Home reads `ask_user` calls from canonical transcripts: count, absent-cancel rate, and how many were not conversational. It reads decision metrics alongside, then posts one `scope` decision: keep `ask_user` or fold it into decisions | none (read-only evidence) | No | S9 live for 30 days |
+
+Every slice records red-on-parent and green-on-fix where it fixes behaviour, and needs a
+non-author exact-SHA ACCEPT for its test changes. The wire, persistence and security slices
+(S1–S4, S6–S7) need a full independent review.
+
+## 7. Decisions (answered by Mohsin, 2026-12-03)
+
+| | Question | Answer | Effect on this design |
+|---|---|---|---|
+| D1 | Should a right swipe answer Recommended? | **Yes**, on choice and action cards only | As designed (§5). Tap and taste cards open their card instead |
+| D2 | Delete `ask_user` entirely? | **Changed: keep it** for conversational requests and steer everything else to decisions. In his words: "Keep ask user and things for conversational requests, but gear everything towards the decision system. We can re evaluate if we need ask user later after some live evidence and runs" | `decision` replaces only `obligation` (§2). The `ask_user` row is Keep (§1). S8 no longer retires it. S12 re-evaluates with live evidence. One §4 line changed |
+| D3 | Push policy? | **Approved**: the first decision pushes, then an hourly digest, silent in quiet hours | As designed (§2, S9) |
+| D4 | Weekly self-check that proposes rules? | **Approved**: 5 answers in 30 days, at least 90% Recommended | As designed (§3, S10) |
+| D5 | §4 wording as drafted, including retiring `waiting:you`? | **Approved** | As drafted, except the one line D2 changed (§4, global AGENTS.md) |
+
+Building waits until he approves the polished design.
