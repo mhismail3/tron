@@ -572,6 +572,13 @@ describe("layout-2 marker migration", () => {
     execFileSync("/bin/sh", ["-c", migrated!.restore]);
     expect(await readFile(join(home, "gateway"), "utf8")).toBe(marker);
     expect(await migrateLayoutMarkers(home)).toMatchObject({ files: 1 });
+    await rm(layoutMarkersBackup(home), { recursive: true });
+    await writeFile(join(home, "gateway"), marker);
+    await mkdir(join(layoutMarkersBackup(home), "files"), { recursive: true });
+    await chmod(layoutMarkersBackup(home), 0o500);
+    try { await expect(migrateLayoutMarkers(home)).rejects.toThrow(); }
+    finally { await chmod(layoutMarkersBackup(home), 0o700); }
+    expect(await readFile(join(home, "gateway"), "utf8")).toBe(marker);
   });
 });
 
@@ -606,5 +613,12 @@ describe("workflow status version migration", () => {
     execFileSync("/bin/sh", ["-c", migrated!.restore]);
     for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
     expect(await migrateWorkflowStatus(home)).toMatchObject({ files: 1 });
+    await rm(workflowStatusBackup(home), { recursive: true });
+    await writeFile(join(home, paths[0]!), before[0]!);
+    await mkdir(join(workflowStatusBackup(home), "files"), { recursive: true });
+    await chmod(workflowStatusBackup(home), 0o500);
+    try { await expect(migrateWorkflowStatus(home)).rejects.toThrow(); }
+    finally { await chmod(workflowStatusBackup(home), 0o700); }
+    for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
   });
 });

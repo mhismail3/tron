@@ -1206,6 +1206,12 @@ def migrations_journey():
                    f'pending migrations take the full path, whose swap snapshots the home first: {decided["path"]}: {decided["reason"]}')
             record(decided['iphoneBuild'] is None, 'the plan reports no iPhone build before one of this revision is published')
             built = Fixture.publish_iphone_build(SimpleNamespace(root=root, platform=platform), revision, replace.source_protocol(REPO, revision)[0])
+            try:
+                replace.require_expected(decided, {'revision': revision, 'migrations': []})
+                record(False, 'a start whose plan differs from the approved card is refused')
+            except replace.Failure as failure:
+                record('not the approved' in str(failure), f'a start whose plan differs from the approved card is refused: {failure}')
+            replace.require_expected(decided, {'revision': revision, 'migrations': listed})
             record(replace._plan(platform, REPO, revision, revision, '')['iphoneBuild']['id'] == built,
                    'the plan names the published iPhone build of its revision, which the Replace checkpoint requires')
 

@@ -589,8 +589,8 @@ describe("typed changes and exact native acceptance", () => {
   it("prepares a Replace checkpoint only when ready, then sends one notify and one Replace card whose tap starts the replace once", async () => {
     const plan = { startable: true, path: "full", reason: "Full signed build", revision: "b".repeat(40), running: "a".repeat(40), migrations: ["budget-task"],
       iphoneBuild: null as null | { id: string; page: string } };
-    const started: number[] = [];
-    const f = await fixture(false, false, undefined, false, undefined, { delivery: { plan: async () => plan, start: async () => { started.push(1); return { operationId: "replace-1" }; } } });
+    const started: unknown[] = [];
+    const f = await fixture(false, false, undefined, false, undefined, { delivery: { plan: async () => plan, start: async expected => { started.push(expected); return { operationId: "replace-1" }; } } });
     await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const home = await f.registry.acquire(f.home.sessionId);
     const result = (id: string) => home.canonicalSessionEntries().find(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolCallId === id);
@@ -614,7 +614,7 @@ describe("typed changes and exact native acceptance", () => {
       hostEpoch: card.hostEpoch, presentationRevision: card.presentationRevision, value: { digest: card.review.digest, approved: true } });
     await asking;
     await waitFor(() => !home.isBusy, "approved checkpoint settled");
-    expect(started).toEqual([1]);
+    expect(started).toEqual([{ revision: "b".repeat(40), migrations: ["budget-task"] }]);
     expect(result("ready")).toMatchObject({ message: { isError: false, details: { ready: true, started: true, text: copy } } });
   });
 
