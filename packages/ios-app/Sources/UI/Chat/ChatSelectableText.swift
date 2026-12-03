@@ -458,7 +458,14 @@ class ChatSelectableTextView: UITextView {
         !ChatTextInputFocus.keyboardIsOwned(byAnotherThan: self) && super.canBecomeFirstResponder
     }
 
+    #if HOSTED_TEST
+    static var hostedFirstResponderRequests = 0
+    #endif
+
     override func becomeFirstResponder() -> Bool {
+        #if HOSTED_TEST
+        Self.hostedFirstResponderRequests += 1
+        #endif
         guard super.becomeFirstResponder() else { return false }
         Self.activeKeyboardSelection?.endKeyboardSelection()
         return true

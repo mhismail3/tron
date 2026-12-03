@@ -80,6 +80,9 @@ struct HostedFixtureRoot: View {
                 HostedProductionScene(model: hostedModel)
             }
         }
+        .overlay(alignment: .topLeading) {
+            if HostedLaunch.arguments.contains("-selection-jump-probe") { HostedSelectionJumpProbe() }
+        }
         .modifier(TronSheetLoadingHostModifier())
         .modifier(TronPresentationStateRoot())
     }
