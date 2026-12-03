@@ -94,6 +94,7 @@ export interface FixtureOptions {
   knowledge?: () => ProfileStore | undefined;
   settingsNow?: Parameters<typeof settingsDependencies>[0]["now"];
   homeDiagnostic?: import("../src/modules/home/home-diagnostic.js").HomeDiagnostic;
+  delivery?: import("../src/modules/home/home-owner.js").HomeDelivery;
 }
 
 export async function fixture(unmanagedProvider = false, codemode = false, contextWindow?: number, managed = false, models?: Record<string, unknown>, options: FixtureOptions = {}) {
@@ -183,6 +184,7 @@ export async function fixture(unmanagedProvider = false, codemode = false, conte
     } },
     ...(options.queueSummarizer ? {} : { homeMemorySummarizer: () => async () => fauxAssistantMessage("bounded summary") }),
     ...(options.providerUsage ? { providerUsage: options.providerUsage } : {}),
+    ...(options.delivery ? { delivery: options.delivery } : {}),
   });
   const registry = await createRegistry();
   const packages = new PackageService(agentDir, trust);

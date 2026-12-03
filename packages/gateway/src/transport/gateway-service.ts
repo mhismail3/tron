@@ -293,7 +293,7 @@ export class GatewayService {
   private readonly sessionListPages = new SessionListPaginationStore();
   private readonly modelCatalogPages = new ModelCatalogPager();
   private readonly updateService: GatewayUpdateService;
-  private readonly macReplace: MacReplaceService;
+  readonly macReplace: MacReplaceService;
   private readonly iosDeviceInstallService: IosDeviceInstallService;
   private readonly workRegistry: GatewayWorkRegistry | undefined;
   private readonly mobileIdentityLanes = new Map<string, MobileIdentityLane>();

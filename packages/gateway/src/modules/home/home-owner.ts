@@ -110,7 +110,11 @@ export interface HomeOwnerOptions {
   taskDiagnostic?: (record: HomeTaskDiagnostic) => void;
   knowledge: () => ProfileStore | undefined;
   triggerSources?: () => readonly InputTriggerInbox[];
+  delivery?: HomeDelivery;
 }
+
+export interface HomeDeliveryPlan { startable?: boolean; path: string; reason: string; revision: string; running?: string; migrations?: string[]; iphoneBuild?: { id: string; page: string } | null }
+export interface HomeDelivery { plan(): Promise<HomeDeliveryPlan>; start(): Promise<unknown> }
 
 export function homeWorkspaceDirectory(tronHome: string): string {
   return tronHomePath(tronHome, "state/home/workspace");
@@ -301,6 +305,7 @@ export class HomeOwner {
     if (this.unavailable || !record?.enabled || homeSessionId(record) !== sessionId) throw refuse(new GatewayError("conflict", "Home task control is unavailable"));
     const { action } = request;
     if (action === "metrics") return readHomeTaskMetrics(this.tasks.store, record.homeId, request);
+    if (action === "checkpoint") return this.replaceCheckpoint(sessionId, confirm);
     if (action === "list" || (action === "status" && request.taskId === undefined)) {
       const catalog = await owner.controlCatalog(request.limit ?? 20).catch(error => {
         if (error instanceof HomeTaskStoreError && error.code === "not-initialized") return { tasks: [], counts: { active: 0, finished: 0 }, more: false };
@@ -444,6 +449,38 @@ export class HomeOwner {
     const migrations = change.migrations.length ? ` after migrations ${change.migrations.join(", ")}` : "";
     return owner.releaseDrained({ homeId: record.homeId, generation: record.generation, routeGeneration: record.routeGeneration },
       `Tron was updated from ${change.from} to ${change.to}${migrations}. The update ended the wait this task parked on; continue the task in place.`);
+  }
+
+  private async replaceCheckpoint(sessionId: string, confirm?: ConfirmChange): Promise<unknown> {
+    const delivery = this.options.delivery;
+    if (!delivery) throw new GatewayError("unsupported", "This Gateway cannot replace the Mac app");
+    const page = await this.tasks.list({ filter: "open", limit: 50 }).catch(error => {
+      if (error instanceof HomeTaskStoreError && error.code === "not-initialized") return { items: [] };
+      throw error;
+    });
+    const active = page.items.filter(row => row.lifecycle === "active");
+    const running = active.filter(row => !row.waitingFor).map(row => row.taskId);
+    const plan = await delivery.plan();
+    const revision = plan.revision.slice(0, 9);
+    const migrations = plan.migrations ?? [];
+    const blockers = [
+      ...(running.length ? [`workers still running: ${running.join(", ")}`] : []),
+      ...(plan.startable === false ? ["this Gateway cannot start a Replace"] : []),
+      ...(plan.path === "none" ? [plan.reason] : []),
+      ...(plan.iphoneBuild ? [] : [`no iPhone build of ${revision} is published`]),
+    ];
+    if (blockers.length) return { ready: false, blockers, plan };
+    const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+    const parked = active.length;
+    const text = `Ready to update Tron to ${revision}: ${count(parked, "worker")} parked, iPhone build ready, ${count(migrations.length, "migration")} (backup first). Replace now?`;
+    await this.options.notifications?.enqueue({ sessionId, sourceId: `replace-ready:${plan.revision}`, kind: "explicit", message: text,
+      ...(this.options.machineId ? { route: { sessionId, machineId: this.options.machineId } } : {}) });
+    if (!confirm) return { ready: true, started: false, text, card: "unavailable" };
+    const review = { digest: createHash("sha256").update(JSON.stringify(["replace-ready", plan.revision, migrations, plan.iphoneBuild?.id])).digest("hex"),
+      title: "Replace Tron", requiresTap: true, reason: text, items: [{ label: "Tron", before: (plan.running ?? "").slice(0, 9) || "Installed", after: revision,
+        detail: `${plan.reason}. Migrations, each backed up first and run at start after the state snapshot: ${migrations.join(", ") || "none"}. iPhone build ${plan.iphoneBuild!.id} (${plan.iphoneBuild!.page}) stays your install.` }] };
+    const started = await confirm(review, async () => delivery.start());
+    return { ready: true, started: started !== undefined, text, ...(started === undefined ? {} : { operation: started }) };
   }
 
   async latestWorkerTask(sessionId: string): Promise<{ taskId: string; lifecycle: string; operationId: string | null } | undefined> {
