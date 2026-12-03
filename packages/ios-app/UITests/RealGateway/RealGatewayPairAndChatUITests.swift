@@ -180,6 +180,8 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         let statusAppearedAfter = Date().timeIntervalSince(activationRequestedAt)
         XCTAssertGreaterThanOrEqual(statusAppearedAfter, 2,
                                     "recovery appeared before the reconnect outlived the recovery grace")
+        XCTAssertFalse(app.staticTexts["Gateway connection unavailable"].exists,
+                       "a slow foreground reconnect that has not failed showed the unavailable notice (#2796)")
         keepScreenshot(app, name: "878-simulator-delayed-foreground-status")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"), object: transientNotice
