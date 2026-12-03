@@ -1212,6 +1212,21 @@ def migrations_journey():
             except replace.Failure as failure:
                 record('not the approved' in str(failure), f'a start whose plan differs from the approved card is refused: {failure}')
             replace.require_expected(decided, {'revision': revision, 'migrations': listed})
+            stale = replace.Journal.create(platform.store / 'stale', 'stale', 'full', 'stale fixture', {'root': str(REPO), 'revision': 'c' * 40})
+            stale.data['migrations'] = []
+            stale.save()
+            write_json_atomic(platform.store / 'current.json', {'id': 'stale'})
+            launched, launch, retire = [], replace.launch_runner, replace.retire_runners
+            replace.launch_runner, replace.retire_runners = (lambda *arguments: launched.append(arguments)), (lambda *arguments: None)
+            try:
+                replace.start(platform, REPO, expected={'revision': revision, 'migrations': listed})
+                record(False, 'a tap never resumes an unfinished operation the card did not show')
+            except replace.Failure as failure:
+                record(not launched and stale.load().data['state'] == 'queued' and 'not the approved' in str(failure),
+                       f'a tap never resumes an unfinished operation the card did not show: {failure}')
+            finally:
+                replace.launch_runner, replace.retire_runners = launch, retire
+                (platform.store / 'current.json').unlink()
             record(replace._plan(platform, REPO, revision, revision, '')['iphoneBuild']['id'] == built,
                    'the plan names the published iPhone build of its revision, which the Replace checkpoint requires')
 
