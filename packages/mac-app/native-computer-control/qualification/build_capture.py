@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import json
-import os
 from pathlib import Path
 import plistlib
 import re
@@ -11,10 +10,13 @@ import shutil
 import signal
 import stat
 import subprocess
+import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 MAC = ROOT.parent
 REPO = MAC.parent.parent
+sys.path.insert(0, str(REPO / "scripts/process"))
+from process_group import signal_group  # noqa: E402
 PRODUCT = {"executable": "TronNativeCaptureQualification",
            "bundleIdentifier": "com.tron.qualification.native-capture",
            "displayName": "Tron Native Capture Qualification", "minimumSystem": "15.2",
@@ -104,15 +106,6 @@ def output_path(value, repository=REPO):
     return resolved
 
 
-def signal_group(process, number):
-    """Signal only this command's own group. Once every member exited, macOS answers EPERM, not
-    ESRCH, while the leader is unreaped; either way the group has nothing left to signal."""
-    try:
-        os.killpg(process.pid, number)
-    except (ProcessLookupError, PermissionError):
-        pass
-
-
 def run(arguments, log, timeout=60):
     """Own only this build command's process group, with finite execution."""
     with log.open("wb") as output:
@@ -122,11 +115,11 @@ def run(arguments, log, timeout=60):
             code = process.wait(timeout=timeout)
         finally:
             if process.poll() is None:
-                signal_group(process, signal.SIGTERM)
+                signal_group(process.pid, signal.SIGTERM)
                 try:
                     process.wait(timeout=5)
                 except subprocess.TimeoutExpired:
-                    signal_group(process, signal.SIGKILL)
+                    signal_group(process.pid, signal.SIGKILL)
                     process.wait(timeout=5)
     if code:
         raise RuntimeError("Command failed; retained log: " + str(log))
