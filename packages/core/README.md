@@ -36,7 +36,9 @@ invocation receipts fold into each invocation's lifecycle, and which histories a
 `packages/gateway/src/core/receipts/invocation-lifecycle`), `home/task-authorization` (whether a Home task runs under
 the standing scope or a one-use grant, or must wait for reconfirmation or a grant, over string tokens; shell
 `packages/gateway/src/modules/home/home-task-authorization.ts`, core in
-`packages/gateway/src/core/home/task-authorization`), `home/obligations` (whether one maintainer-obligation event is a legal
+`packages/gateway/src/core/home/task-authorization`), `home/decisions` (whether one event on a Decision Center item moves it, is refused as not open, forbidden or stale,
+and whether one more item may open under the 200-item cap; shell `packages/gateway/src/modules/decisions/decision-store.ts`,
+core in `packages/gateway/src/core/home/decisions`), `home/obligations` (whether one maintainer-obligation event is a legal
 transition, a contradiction or over the ledger's 1000-item cap, and which states are owed; shell
 `packages/gateway/src/modules/home/home-obligations.ts` (replay) and `home-owner.ts` (writes), core in
 `packages/gateway/src/core/home/obligations`), `security/public-host` (which IPv4 and IPv6 addresses a public display URL

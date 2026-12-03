@@ -17,6 +17,7 @@
 // @swift SessionProcessOverview SessionProcessDelta ProcessTranscriptChanged SessionProcessHistoryPage
 // @swift ExtensionSurfaceKind ExtensionSurfacePlacement ExtensionSurfaceLifecycle ExtensionSurfaceInputMode
 // @swift DeviceInvoke GatewayLimits
+// @swift DecisionListPage Decision DecisionContext DecisionEvidenceFile DecisionAnswerReceipt DecisionChanged DecisionMetrics
 // @swift ProcessTranscriptLease ProcessTranscriptPageResult
 // @swift SessionSnapshot SessionTranscriptDelta SessionTreeNode ExtensionPresentationMutation ExtensionFormAnswer
 // Swift decoders refuse these when absent: invariants the iOS hand decoders enforced.
@@ -2381,6 +2382,193 @@ module Protocol {
       nextCursor: Option<string>,
       /// Exact current-lineage counts, read with this page; never capped by `limit`.
       counts: HomeTaskCounts
+    )
+
+  // @wire enum
+  datatype DecisionKind = choice | action | tap | rule
+
+  // @wire enum
+  datatype DecisionAudience = maintainer | home
+
+  // @wire enum
+  datatype DecisionCategory = land | {:wire "device-test"} deviceTest | taste | scope | {:wire "hands-on"} handsOn | spend | publish
+    | delete | delivery | access | personal | profile | rule | other
+
+  // @wire enum
+  datatype DecisionState = open | answered | withdrawn | superseded | expired
+
+  // @wire
+  datatype DecisionOptionDetail = DecisionOptionDetail(effect: string, reversible: string, cost: Option<string>)
+
+  /// One answer the card offers: `consequence` is its one-line effect on the card face; `detail` is for the
+  /// details sheet.
+  // @wire
+  datatype DecisionOption = DecisionOption(id: string, label_: string, consequence: string, detail: Option<DecisionOptionDetail>)
+
+  // @wire
+  datatype DecisionBlocks = DecisionBlocks(text: string, taskId: Option<string>, hoursBlocked: Option<real>)
+
+  /// What the card face shows inline: an image copied into the store at post time (read through
+  /// `decision.evidence` by name), or one short text excerpt.
+  // @wire tag=kind
+  datatype DecisionEvidence =
+    | {:wire "image"} Image(name: string, mimeType: string, bytes: int)
+    | {:wire "text"} Text(text: string)
+
+  /// A typed reference the poster names; `decision.context` resolves it through its owner when the details
+  /// sheet opens.
+  // @wire tag=kind
+  datatype DecisionSource =
+    | {:wire "entry"} Entry(sessionId: string, entryId: string, label_: string)
+    | {:wire "checkin"} Checkin(taskId: string, checkinId: string, label_: string)
+    | {:wire "report"} Report(taskId: string, operationId: string, label_: string)
+    | {:wire "commit"} Commit(repo: string, sha: string, label_: string)
+    | {:wire "issue"} Issue(repo: string, number: int, label_: string)
+    | {:wire "log"} Log(path: string, fromLine: int, toLine: int, label_: string)
+    | {:wire "decision"} DecisionRef(id: string, label_: string)
+
+  /// The session and tool call that posted the item, bound by the Gateway.
+  // @wire
+  datatype DecisionPoster = DecisionPoster(sessionId: string, taskId: Option<string>, operationId: Option<string>, toolCallId: string)
+
+  /// The native change card a `tap` or `rule` item mirrors; the card's own `extension.respond` answers it.
+  // @wire
+  datatype DecisionTap = DecisionTap(sessionId: string, interactionId: string, hostEpoch: string, presentationRevision: int, review: ChangeReview)
+
+  // @wire enum
+  datatype DecisionAnswerer = maintainer | home
+
+  // @wire
+  datatype DecisionAnswer = DecisionAnswer(
+      optionId: Option<string>,
+      text: Option<string>,
+      by_: DecisionAnswerer,
+      at: string,
+      commandId: string,
+      deviceId: Option<string>
+    )
+
+  // @wire enum
+  datatype DecisionDeliveryState = pending | delivered | {:wire "parked-settled"} parkedSettled
+
+  // @wire
+  datatype DecisionDelivery = DecisionDelivery(state: DecisionDeliveryState, entryId: Option<string>, at: Option<string>)
+
+  /// One Decision Center item (docs/decision-center.md §2). Evidence is named, never inlined; `reason` and
+  /// `closedAt` are set when it is withdrawn, superseded or expires.
+  // @wire
+  datatype Decision = Decision(
+      id: string,
+      revision: int,
+      key: string,
+      kind: DecisionKind,
+      audience: DecisionAudience,
+      category: DecisionCategory,
+      pattern: string,
+      title: string,
+      question: string,
+      context: string,
+      evidence: seq<DecisionEvidence>,
+      options: seq<DecisionOption>,
+      recommended: string,
+      why: string,
+      blocks: DecisionBlocks,
+      proceeding: Option<bool>,
+      summary: Option<string>,
+      sources: seq<DecisionSource>,
+      poster: DecisionPoster,
+      tap: Option<DecisionTap>,
+      state: DecisionState,
+      expiresAt: Option<string>,
+      supersedes: Option<string>,
+      createdAt: string,
+      answer: Option<DecisionAnswer>,
+      delivery: Option<DecisionDelivery>,
+      reason: Option<string>,
+      closedAt: Option<string>
+    )
+
+  /// `decision.list`: a page of open items (oldest first) or history (newest first). `notModified` answers a
+  /// request whose `revision` is the store's current one, with no items.
+  // @wire
+  datatype DecisionListPage = DecisionListPage(
+      items: seq<Decision>,
+      nextCursor: Option<string>,
+      openCount: int,
+      countsByCategory: map<DecisionCategory, int>,
+      revision: int,
+      notModified: bool
+    )
+
+  /// One `sources` entry as the details sheet shows it: an excerpt (at most 600 bytes, credentials redacted)
+  /// and where it opens, or why it is unavailable.
+  // @wire
+  datatype DecisionResolvedSource = DecisionResolvedSource(
+      label_: string,
+      kind: string,
+      excerpt: Option<string>,
+      openTarget: Option<string>,
+      unavailable: Option<string>
+    )
+
+  /// An earlier answered item with the same pattern.
+  // @wire
+  datatype DecisionPatternAnswer = DecisionPatternAnswer(
+      id: string,
+      title: string,
+      optionLabel: Option<string>,
+      tookRecommended: bool,
+      text: Option<string>,
+      at: string
+    )
+
+  /// `decision.context`: the details sheet.
+  // @wire
+  datatype DecisionContext = DecisionContext(
+      id: string,
+      summary: Option<string>,
+      options: seq<DecisionOption>,
+      sources: seq<DecisionResolvedSource>,
+      history: seq<DecisionPatternAnswer>
+    )
+
+  /// `decision.evidence`: one evidence file, base64.
+  // @wire
+  datatype DecisionEvidenceFile = DecisionEvidenceFile(name: string, mimeType: string, data: string)
+
+  /// `decision.answer`: the item's state and revision after the answer.
+  // @wire
+  datatype DecisionAnswerReceipt = DecisionAnswerReceipt(state: DecisionState, revision: int)
+
+  /// `decision.changed` event: broadcast to every ready connection when the store's revision moves.
+  // @wire
+  datatype DecisionChanged = DecisionChanged(revision: int, openCount: int, ids: seq<string>)
+
+  /// One row of `decision.metrics`: counts over the items posted in the window under `key` (a category, a
+  /// pattern or a UTC day). Answer times are milliseconds; `blockedMs` sums the time workers were parked on them.
+  // @wire
+  datatype DecisionMetricsRow = DecisionMetricsRow(
+      key: string,
+      posted: int,
+      answered: int,
+      expired: int,
+      withdrawn: int,
+      tookRecommended: int,
+      overridden: int,
+      freeText: int,
+      medianAnswerMs: Nullable<int>,
+      p90AnswerMs: Nullable<int>,
+      blockedMs: int
+    )
+
+  /// `decision.metrics`: a read-only projection over the stored items posted in [from_, to).
+  // @wire
+  datatype DecisionMetrics = DecisionMetrics(
+      from_: string,
+      to: string,
+      categories: seq<DecisionMetricsRow>,
+      patterns: seq<DecisionMetricsRow>,
+      days: seq<DecisionMetricsRow>
     )
 
   /// `device.manifest` (phone to Gateway, `device.v1`): the capabilities this app build hosts. It replaces

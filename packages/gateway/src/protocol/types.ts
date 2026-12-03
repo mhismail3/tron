@@ -3623,6 +3623,360 @@ export function decodeHomeTaskPage(v: unknown, p = "$"): HomeTaskPage {
 export function encodeHomeTaskPage(v: HomeTaskPage): string {
   return "{" + (',"items":' + "[" + v.items.map((x) => encodeHomeTaskSummary(x)).join(",") + "]" + (v.nextCursor === undefined ? "" : ',"nextCursor":' + JSON.stringify(v.nextCursor)) + ',"counts":' + encodeHomeTaskCounts(v.counts)).slice(1) + "}";
 }
+export type DecisionKind = "choice" | "action" | "tap" | "rule";
+const DecisionKindValues: ReadonlyArray<unknown> = ["choice", "action", "tap", "rule"];
+export function decodeDecisionKind(v: unknown, p = "$"): DecisionKind { if (!DecisionKindValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as DecisionKind; }
+export function encodeDecisionKind(v: DecisionKind): string { return JSON.stringify(v); }
+export type DecisionAudience = "maintainer" | "home";
+const DecisionAudienceValues: ReadonlyArray<unknown> = ["maintainer", "home"];
+export function decodeDecisionAudience(v: unknown, p = "$"): DecisionAudience { if (!DecisionAudienceValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as DecisionAudience; }
+export function encodeDecisionAudience(v: DecisionAudience): string { return JSON.stringify(v); }
+export type DecisionCategory = "land" | "device-test" | "taste" | "scope" | "hands-on" | "spend" | "publish" | "delete" | "delivery" | "access" | "personal" | "profile" | "rule" | "other";
+const DecisionCategoryValues: ReadonlyArray<unknown> = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"];
+export function decodeDecisionCategory(v: unknown, p = "$"): DecisionCategory { if (!DecisionCategoryValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as DecisionCategory; }
+export function encodeDecisionCategory(v: DecisionCategory): string { return JSON.stringify(v); }
+export type DecisionState = "open" | "answered" | "withdrawn" | "superseded" | "expired";
+const DecisionStateValues: ReadonlyArray<unknown> = ["open", "answered", "withdrawn", "superseded", "expired"];
+export function decodeDecisionState(v: unknown, p = "$"): DecisionState { if (!DecisionStateValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as DecisionState; }
+export function encodeDecisionState(v: DecisionState): string { return JSON.stringify(v); }
+export interface DecisionOptionDetail { effect: string; reversible: string; cost?: string }
+export function decodeDecisionOptionDetail(v: unknown, p = "$"): DecisionOptionDetail {
+  const o = obj(v, p);
+  only(o, p, ["effect","reversible","cost"]);
+  return { effect: str(own(o, "effect"), p + ".effect"), reversible: str(own(o, "reversible"), p + ".reversible"), ...(own(o, "cost") === undefined ? {} : { cost: str(own(o, "cost"), p + ".cost") }) };
+}
+export function encodeDecisionOptionDetail(v: DecisionOptionDetail): string {
+  return "{" + (',"effect":' + JSON.stringify(v.effect) + ',"reversible":' + JSON.stringify(v.reversible) + (v.cost === undefined ? "" : ',"cost":' + JSON.stringify(v.cost))).slice(1) + "}";
+}
+/**
+ * One answer the card offers: `consequence` is its one-line effect on the card face; `detail` is for the
+ * details sheet.
+ */
+export interface DecisionOption { id: string; label: string; consequence: string; detail?: DecisionOptionDetail }
+export function decodeDecisionOption(v: unknown, p = "$"): DecisionOption {
+  const o = obj(v, p);
+  only(o, p, ["id","label","consequence","detail"]);
+  return { id: str(own(o, "id"), p + ".id"), label: str(own(o, "label"), p + ".label"), consequence: str(own(o, "consequence"), p + ".consequence"), ...(own(o, "detail") === undefined ? {} : { detail: decodeDecisionOptionDetail(own(o, "detail"), p + ".detail") }) };
+}
+export function encodeDecisionOption(v: DecisionOption): string {
+  return "{" + (',"id":' + JSON.stringify(v.id) + ',"label":' + JSON.stringify(v.label) + ',"consequence":' + JSON.stringify(v.consequence) + (v.detail === undefined ? "" : ',"detail":' + encodeDecisionOptionDetail(v.detail))).slice(1) + "}";
+}
+export interface DecisionBlocks { text: string; taskId?: string; hoursBlocked?: number }
+export function decodeDecisionBlocks(v: unknown, p = "$"): DecisionBlocks {
+  const o = obj(v, p);
+  only(o, p, ["text","taskId","hoursBlocked"]);
+  return { text: str(own(o, "text"), p + ".text"), ...(own(o, "taskId") === undefined ? {} : { taskId: str(own(o, "taskId"), p + ".taskId") }), ...(own(o, "hoursBlocked") === undefined ? {} : { hoursBlocked: num(own(o, "hoursBlocked"), p + ".hoursBlocked") }) };
+}
+export function encodeDecisionBlocks(v: DecisionBlocks): string {
+  return "{" + (',"text":' + JSON.stringify(v.text) + (v.taskId === undefined ? "" : ',"taskId":' + JSON.stringify(v.taskId)) + (v.hoursBlocked === undefined ? "" : ',"hoursBlocked":' + encNum(v.hoursBlocked))).slice(1) + "}";
+}
+/**
+ * What the card face shows inline: an image copied into the store at post time (read through
+ * `decision.evidence` by name), or one short text excerpt.
+ */
+export type DecisionEvidence =
+  | { kind: "image"; name: string; mimeType: string; bytes: number }
+  | { kind: "text"; text: string };
+export function decodeDecisionEvidence(v: unknown, p = "$"): DecisionEvidence {
+  const o = obj(v, p);
+  switch (own(o, "kind")) {
+    case "image": only(o, p, ["kind","name","mimeType","bytes"]); return { kind: "image", name: str(own(o, "name"), p + ".name"), mimeType: str(own(o, "mimeType"), p + ".mimeType"), bytes: int(own(o, "bytes"), p + ".bytes") };
+    case "text": only(o, p, ["kind","text"]); return { kind: "text", text: str(own(o, "text"), p + ".text") };
+    default: throw new WireError(p + ".kind", `unknown variant ${JSON.stringify(own(o, "kind"))}`);
+  }
+}
+export function encodeDecisionEvidence(v: DecisionEvidence): string {
+  switch (v.kind) {
+    case "image": return "{\"kind\":\"image\"" + ',"name":' + JSON.stringify(v.name) + ',"mimeType":' + JSON.stringify(v.mimeType) + ',"bytes":' + encNum(v.bytes) + "}";
+    case "text": return "{\"kind\":\"text\"" + ',"text":' + JSON.stringify(v.text) + "}";
+  }
+}
+/**
+ * A typed reference the poster names; `decision.context` resolves it through its owner when the details
+ * sheet opens.
+ */
+export type DecisionSource =
+  | { kind: "entry"; sessionId: string; entryId: string; label: string }
+  | { kind: "checkin"; taskId: string; checkinId: string; label: string }
+  | { kind: "report"; taskId: string; operationId: string; label: string }
+  | { kind: "commit"; repo: string; sha: string; label: string }
+  | { kind: "issue"; repo: string; number: number; label: string }
+  | {
+    kind: "log";
+    path: string;
+    fromLine: number;
+    toLine: number;
+    label: string;
+  }
+  | { kind: "decision"; id: string; label: string };
+export function decodeDecisionSource(v: unknown, p = "$"): DecisionSource {
+  const o = obj(v, p);
+  switch (own(o, "kind")) {
+    case "entry": only(o, p, ["kind","sessionId","entryId","label"]); return { kind: "entry", sessionId: str(own(o, "sessionId"), p + ".sessionId"), entryId: str(own(o, "entryId"), p + ".entryId"), label: str(own(o, "label"), p + ".label") };
+    case "checkin": only(o, p, ["kind","taskId","checkinId","label"]); return { kind: "checkin", taskId: str(own(o, "taskId"), p + ".taskId"), checkinId: str(own(o, "checkinId"), p + ".checkinId"), label: str(own(o, "label"), p + ".label") };
+    case "report": only(o, p, ["kind","taskId","operationId","label"]); return { kind: "report", taskId: str(own(o, "taskId"), p + ".taskId"), operationId: str(own(o, "operationId"), p + ".operationId"), label: str(own(o, "label"), p + ".label") };
+    case "commit": only(o, p, ["kind","repo","sha","label"]); return { kind: "commit", repo: str(own(o, "repo"), p + ".repo"), sha: str(own(o, "sha"), p + ".sha"), label: str(own(o, "label"), p + ".label") };
+    case "issue": only(o, p, ["kind","repo","number","label"]); return { kind: "issue", repo: str(own(o, "repo"), p + ".repo"), number: int(own(o, "number"), p + ".number"), label: str(own(o, "label"), p + ".label") };
+    case "log": only(o, p, ["kind","path","fromLine","toLine","label"]); return { kind: "log", path: str(own(o, "path"), p + ".path"), fromLine: int(own(o, "fromLine"), p + ".fromLine"), toLine: int(own(o, "toLine"), p + ".toLine"), label: str(own(o, "label"), p + ".label") };
+    case "decision": only(o, p, ["kind","id","label"]); return { kind: "decision", id: str(own(o, "id"), p + ".id"), label: str(own(o, "label"), p + ".label") };
+    default: throw new WireError(p + ".kind", `unknown variant ${JSON.stringify(own(o, "kind"))}`);
+  }
+}
+export function encodeDecisionSource(v: DecisionSource): string {
+  switch (v.kind) {
+    case "entry": return "{\"kind\":\"entry\"" + ',"sessionId":' + JSON.stringify(v.sessionId) + ',"entryId":' + JSON.stringify(v.entryId) + ',"label":' + JSON.stringify(v.label) + "}";
+    case "checkin": return "{\"kind\":\"checkin\"" + ',"taskId":' + JSON.stringify(v.taskId) + ',"checkinId":' + JSON.stringify(v.checkinId) + ',"label":' + JSON.stringify(v.label) + "}";
+    case "report": return "{\"kind\":\"report\"" + ',"taskId":' + JSON.stringify(v.taskId) + ',"operationId":' + JSON.stringify(v.operationId) + ',"label":' + JSON.stringify(v.label) + "}";
+    case "commit": return "{\"kind\":\"commit\"" + ',"repo":' + JSON.stringify(v.repo) + ',"sha":' + JSON.stringify(v.sha) + ',"label":' + JSON.stringify(v.label) + "}";
+    case "issue": return "{\"kind\":\"issue\"" + ',"repo":' + JSON.stringify(v.repo) + ',"number":' + encNum(v.number) + ',"label":' + JSON.stringify(v.label) + "}";
+    case "log": return "{\"kind\":\"log\"" + ',"path":' + JSON.stringify(v.path) + ',"fromLine":' + encNum(v.fromLine) + ',"toLine":' + encNum(v.toLine) + ',"label":' + JSON.stringify(v.label) + "}";
+    case "decision": return "{\"kind\":\"decision\"" + ',"id":' + JSON.stringify(v.id) + ',"label":' + JSON.stringify(v.label) + "}";
+  }
+}
+/** The session and tool call that posted the item, bound by the Gateway. */
+export interface DecisionPoster { sessionId: string; taskId?: string; operationId?: string; toolCallId: string }
+export function decodeDecisionPoster(v: unknown, p = "$"): DecisionPoster {
+  const o = obj(v, p);
+  only(o, p, ["sessionId","taskId","operationId","toolCallId"]);
+  return { sessionId: str(own(o, "sessionId"), p + ".sessionId"), ...(own(o, "taskId") === undefined ? {} : { taskId: str(own(o, "taskId"), p + ".taskId") }), ...(own(o, "operationId") === undefined ? {} : { operationId: str(own(o, "operationId"), p + ".operationId") }), toolCallId: str(own(o, "toolCallId"), p + ".toolCallId") };
+}
+export function encodeDecisionPoster(v: DecisionPoster): string {
+  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId) + (v.taskId === undefined ? "" : ',"taskId":' + JSON.stringify(v.taskId)) + (v.operationId === undefined ? "" : ',"operationId":' + JSON.stringify(v.operationId)) + ',"toolCallId":' + JSON.stringify(v.toolCallId)).slice(1) + "}";
+}
+/** The native change card a `tap` or `rule` item mirrors; the card's own `extension.respond` answers it. */
+export interface DecisionTap {
+  sessionId: string;
+  interactionId: string;
+  hostEpoch: string;
+  presentationRevision: number;
+  review: ChangeReview;
+}
+export function decodeDecisionTap(v: unknown, p = "$"): DecisionTap {
+  const o = obj(v, p);
+  only(o, p, ["sessionId","interactionId","hostEpoch","presentationRevision","review"]);
+  return { sessionId: str(own(o, "sessionId"), p + ".sessionId"), interactionId: str(own(o, "interactionId"), p + ".interactionId"), hostEpoch: str(own(o, "hostEpoch"), p + ".hostEpoch"), presentationRevision: int(own(o, "presentationRevision"), p + ".presentationRevision"), review: decodeChangeReview(own(o, "review"), p + ".review") };
+}
+export function encodeDecisionTap(v: DecisionTap): string {
+  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId) + ',"interactionId":' + JSON.stringify(v.interactionId) + ',"hostEpoch":' + JSON.stringify(v.hostEpoch) + ',"presentationRevision":' + encNum(v.presentationRevision) + ',"review":' + encodeChangeReview(v.review)).slice(1) + "}";
+}
+export type DecisionAnswerer = "maintainer" | "home";
+const DecisionAnswererValues: ReadonlyArray<unknown> = ["maintainer", "home"];
+export function decodeDecisionAnswerer(v: unknown, p = "$"): DecisionAnswerer { if (!DecisionAnswererValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as DecisionAnswerer; }
+export function encodeDecisionAnswerer(v: DecisionAnswerer): string { return JSON.stringify(v); }
+export interface DecisionAnswer {
+  optionId?: string;
+  text?: string;
+  by: DecisionAnswerer;
+  at: string;
+  commandId: string;
+  deviceId?: string;
+}
+export function decodeDecisionAnswer(v: unknown, p = "$"): DecisionAnswer {
+  const o = obj(v, p);
+  only(o, p, ["optionId","text","by","at","commandId","deviceId"]);
+  return { ...(own(o, "optionId") === undefined ? {} : { optionId: str(own(o, "optionId"), p + ".optionId") }), ...(own(o, "text") === undefined ? {} : { text: str(own(o, "text"), p + ".text") }), by: decodeDecisionAnswerer(own(o, "by"), p + ".by"), at: str(own(o, "at"), p + ".at"), commandId: str(own(o, "commandId"), p + ".commandId"), ...(own(o, "deviceId") === undefined ? {} : { deviceId: str(own(o, "deviceId"), p + ".deviceId") }) };
+}
+export function encodeDecisionAnswer(v: DecisionAnswer): string {
+  return "{" + ((v.optionId === undefined ? "" : ',"optionId":' + JSON.stringify(v.optionId)) + (v.text === undefined ? "" : ',"text":' + JSON.stringify(v.text)) + ',"by":' + encodeDecisionAnswerer(v.by) + ',"at":' + JSON.stringify(v.at) + ',"commandId":' + JSON.stringify(v.commandId) + (v.deviceId === undefined ? "" : ',"deviceId":' + JSON.stringify(v.deviceId))).slice(1) + "}";
+}
+export type DecisionDeliveryState = "pending" | "delivered" | "parked-settled";
+const DecisionDeliveryStateValues: ReadonlyArray<unknown> = ["pending", "delivered", "parked-settled"];
+export function decodeDecisionDeliveryState(v: unknown, p = "$"): DecisionDeliveryState { if (!DecisionDeliveryStateValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as DecisionDeliveryState; }
+export function encodeDecisionDeliveryState(v: DecisionDeliveryState): string { return JSON.stringify(v); }
+export interface DecisionDelivery { state: DecisionDeliveryState; entryId?: string; at?: string }
+export function decodeDecisionDelivery(v: unknown, p = "$"): DecisionDelivery {
+  const o = obj(v, p);
+  only(o, p, ["state","entryId","at"]);
+  return { state: decodeDecisionDeliveryState(own(o, "state"), p + ".state"), ...(own(o, "entryId") === undefined ? {} : { entryId: str(own(o, "entryId"), p + ".entryId") }), ...(own(o, "at") === undefined ? {} : { at: str(own(o, "at"), p + ".at") }) };
+}
+export function encodeDecisionDelivery(v: DecisionDelivery): string {
+  return "{" + (',"state":' + encodeDecisionDeliveryState(v.state) + (v.entryId === undefined ? "" : ',"entryId":' + JSON.stringify(v.entryId)) + (v.at === undefined ? "" : ',"at":' + JSON.stringify(v.at))).slice(1) + "}";
+}
+/**
+ * One Decision Center item (docs/decision-center.md §2). Evidence is named, never inlined; `reason` and
+ * `closedAt` are set when it is withdrawn, superseded or expires.
+ */
+export interface Decision {
+  id: string;
+  revision: number;
+  key: string;
+  kind: DecisionKind;
+  audience: DecisionAudience;
+  category: DecisionCategory;
+  pattern: string;
+  title: string;
+  question: string;
+  context: string;
+  evidence: DecisionEvidence[];
+  options: DecisionOption[];
+  recommended: string;
+  why: string;
+  blocks: DecisionBlocks;
+  proceeding?: boolean;
+  summary?: string;
+  sources: DecisionSource[];
+  poster: DecisionPoster;
+  tap?: DecisionTap;
+  state: DecisionState;
+  expiresAt?: string;
+  supersedes?: string;
+  createdAt: string;
+  answer?: DecisionAnswer;
+  delivery?: DecisionDelivery;
+  reason?: string;
+  closedAt?: string;
+}
+export function decodeDecision(v: unknown, p = "$"): Decision {
+  const o = obj(v, p);
+  only(o, p, ["id","revision","key","kind","audience","category","pattern","title","question","context","evidence","options","recommended","why","blocks","proceeding","summary","sources","poster","tap","state","expiresAt","supersedes","createdAt","answer","delivery","reason","closedAt"]);
+  return { id: str(own(o, "id"), p + ".id"), revision: int(own(o, "revision"), p + ".revision"), key: str(own(o, "key"), p + ".key"), kind: decodeDecisionKind(own(o, "kind"), p + ".kind"), audience: decodeDecisionAudience(own(o, "audience"), p + ".audience"), category: decodeDecisionCategory(own(o, "category"), p + ".category"), pattern: str(own(o, "pattern"), p + ".pattern"), title: str(own(o, "title"), p + ".title"), question: str(own(o, "question"), p + ".question"), context: str(own(o, "context"), p + ".context"), evidence: seq(own(o, "evidence"), p + ".evidence", (x, q) => decodeDecisionEvidence(x, q)), options: seq(own(o, "options"), p + ".options", (x, q) => decodeDecisionOption(x, q)), recommended: str(own(o, "recommended"), p + ".recommended"), why: str(own(o, "why"), p + ".why"), blocks: decodeDecisionBlocks(own(o, "blocks"), p + ".blocks"), ...(own(o, "proceeding") === undefined ? {} : { proceeding: bool(own(o, "proceeding"), p + ".proceeding") }), ...(own(o, "summary") === undefined ? {} : { summary: str(own(o, "summary"), p + ".summary") }), sources: seq(own(o, "sources"), p + ".sources", (x, q) => decodeDecisionSource(x, q)), poster: decodeDecisionPoster(own(o, "poster"), p + ".poster"), ...(own(o, "tap") === undefined ? {} : { tap: decodeDecisionTap(own(o, "tap"), p + ".tap") }), state: decodeDecisionState(own(o, "state"), p + ".state"), ...(own(o, "expiresAt") === undefined ? {} : { expiresAt: str(own(o, "expiresAt"), p + ".expiresAt") }), ...(own(o, "supersedes") === undefined ? {} : { supersedes: str(own(o, "supersedes"), p + ".supersedes") }), createdAt: str(own(o, "createdAt"), p + ".createdAt"), ...(own(o, "answer") === undefined ? {} : { answer: decodeDecisionAnswer(own(o, "answer"), p + ".answer") }), ...(own(o, "delivery") === undefined ? {} : { delivery: decodeDecisionDelivery(own(o, "delivery"), p + ".delivery") }), ...(own(o, "reason") === undefined ? {} : { reason: str(own(o, "reason"), p + ".reason") }), ...(own(o, "closedAt") === undefined ? {} : { closedAt: str(own(o, "closedAt"), p + ".closedAt") }) };
+}
+export function encodeDecision(v: Decision): string {
+  return "{" + (',"id":' + JSON.stringify(v.id) + ',"revision":' + encNum(v.revision) + ',"key":' + JSON.stringify(v.key) + ',"kind":' + encodeDecisionKind(v.kind) + ',"audience":' + encodeDecisionAudience(v.audience) + ',"category":' + encodeDecisionCategory(v.category) + ',"pattern":' + JSON.stringify(v.pattern) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + ',"context":' + JSON.stringify(v.context) + ',"evidence":' + "[" + v.evidence.map((x) => encodeDecisionEvidence(x)).join(",") + "]" + ',"options":' + "[" + v.options.map((x) => encodeDecisionOption(x)).join(",") + "]" + ',"recommended":' + JSON.stringify(v.recommended) + ',"why":' + JSON.stringify(v.why) + ',"blocks":' + encodeDecisionBlocks(v.blocks) + (v.proceeding === undefined ? "" : ',"proceeding":' + JSON.stringify(v.proceeding)) + (v.summary === undefined ? "" : ',"summary":' + JSON.stringify(v.summary)) + ',"sources":' + "[" + v.sources.map((x) => encodeDecisionSource(x)).join(",") + "]" + ',"poster":' + encodeDecisionPoster(v.poster) + (v.tap === undefined ? "" : ',"tap":' + encodeDecisionTap(v.tap)) + ',"state":' + encodeDecisionState(v.state) + (v.expiresAt === undefined ? "" : ',"expiresAt":' + JSON.stringify(v.expiresAt)) + (v.supersedes === undefined ? "" : ',"supersedes":' + JSON.stringify(v.supersedes)) + ',"createdAt":' + JSON.stringify(v.createdAt) + (v.answer === undefined ? "" : ',"answer":' + encodeDecisionAnswer(v.answer)) + (v.delivery === undefined ? "" : ',"delivery":' + encodeDecisionDelivery(v.delivery)) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason)) + (v.closedAt === undefined ? "" : ',"closedAt":' + JSON.stringify(v.closedAt))).slice(1) + "}";
+}
+/**
+ * `decision.list`: a page of open items (oldest first) or history (newest first). `notModified` answers a
+ * request whose `revision` is the store's current one, with no items.
+ */
+export interface DecisionListPage {
+  items: Decision[];
+  nextCursor?: string;
+  openCount: number;
+  countsByCategory: { [K in DecisionCategory]?: number };
+  revision: number;
+  notModified: boolean;
+}
+export function decodeDecisionListPage(v: unknown, p = "$"): DecisionListPage {
+  const o = obj(v, p);
+  only(o, p, ["items","nextCursor","openCount","countsByCategory","revision","notModified"]);
+  return { items: seq(own(o, "items"), p + ".items", (x, q) => decodeDecision(x, q)), ...(own(o, "nextCursor") === undefined ? {} : { nextCursor: str(own(o, "nextCursor"), p + ".nextCursor") }), openCount: int(own(o, "openCount"), p + ".openCount"), countsByCategory: dict(own(o, "countsByCategory"), p + ".countsByCategory", (x, q) => int(x, q), decodeDecisionCategory), revision: int(own(o, "revision"), p + ".revision"), notModified: bool(own(o, "notModified"), p + ".notModified") };
+}
+export function encodeDecisionListPage(v: DecisionListPage): string {
+  return "{" + (',"items":' + "[" + v.items.map((x) => encodeDecision(x)).join(",") + "]" + (v.nextCursor === undefined ? "" : ',"nextCursor":' + JSON.stringify(v.nextCursor)) + ',"openCount":' + encNum(v.openCount) + ',"countsByCategory":' + encDict(v.countsByCategory, (x) => encNum(x)) + ',"revision":' + encNum(v.revision) + ',"notModified":' + JSON.stringify(v.notModified)).slice(1) + "}";
+}
+/**
+ * One `sources` entry as the details sheet shows it: an excerpt (at most 600 bytes, credentials redacted)
+ * and where it opens, or why it is unavailable.
+ */
+export interface DecisionResolvedSource {
+  label: string;
+  kind: string;
+  excerpt?: string;
+  openTarget?: string;
+  unavailable?: string;
+}
+export function decodeDecisionResolvedSource(v: unknown, p = "$"): DecisionResolvedSource {
+  const o = obj(v, p);
+  only(o, p, ["label","kind","excerpt","openTarget","unavailable"]);
+  return { label: str(own(o, "label"), p + ".label"), kind: str(own(o, "kind"), p + ".kind"), ...(own(o, "excerpt") === undefined ? {} : { excerpt: str(own(o, "excerpt"), p + ".excerpt") }), ...(own(o, "openTarget") === undefined ? {} : { openTarget: str(own(o, "openTarget"), p + ".openTarget") }), ...(own(o, "unavailable") === undefined ? {} : { unavailable: str(own(o, "unavailable"), p + ".unavailable") }) };
+}
+export function encodeDecisionResolvedSource(v: DecisionResolvedSource): string {
+  return "{" + (',"label":' + JSON.stringify(v.label) + ',"kind":' + JSON.stringify(v.kind) + (v.excerpt === undefined ? "" : ',"excerpt":' + JSON.stringify(v.excerpt)) + (v.openTarget === undefined ? "" : ',"openTarget":' + JSON.stringify(v.openTarget)) + (v.unavailable === undefined ? "" : ',"unavailable":' + JSON.stringify(v.unavailable))).slice(1) + "}";
+}
+/** An earlier answered item with the same pattern. */
+export interface DecisionPatternAnswer {
+  id: string;
+  title: string;
+  optionLabel?: string;
+  tookRecommended: boolean;
+  text?: string;
+  at: string;
+}
+export function decodeDecisionPatternAnswer(v: unknown, p = "$"): DecisionPatternAnswer {
+  const o = obj(v, p);
+  only(o, p, ["id","title","optionLabel","tookRecommended","text","at"]);
+  return { id: str(own(o, "id"), p + ".id"), title: str(own(o, "title"), p + ".title"), ...(own(o, "optionLabel") === undefined ? {} : { optionLabel: str(own(o, "optionLabel"), p + ".optionLabel") }), tookRecommended: bool(own(o, "tookRecommended"), p + ".tookRecommended"), ...(own(o, "text") === undefined ? {} : { text: str(own(o, "text"), p + ".text") }), at: str(own(o, "at"), p + ".at") };
+}
+export function encodeDecisionPatternAnswer(v: DecisionPatternAnswer): string {
+  return "{" + (',"id":' + JSON.stringify(v.id) + ',"title":' + JSON.stringify(v.title) + (v.optionLabel === undefined ? "" : ',"optionLabel":' + JSON.stringify(v.optionLabel)) + ',"tookRecommended":' + JSON.stringify(v.tookRecommended) + (v.text === undefined ? "" : ',"text":' + JSON.stringify(v.text)) + ',"at":' + JSON.stringify(v.at)).slice(1) + "}";
+}
+/** `decision.context`: the details sheet. */
+export interface DecisionContext {
+  id: string;
+  summary?: string;
+  options: DecisionOption[];
+  sources: DecisionResolvedSource[];
+  history: DecisionPatternAnswer[];
+}
+export function decodeDecisionContext(v: unknown, p = "$"): DecisionContext {
+  const o = obj(v, p);
+  only(o, p, ["id","summary","options","sources","history"]);
+  return { id: str(own(o, "id"), p + ".id"), ...(own(o, "summary") === undefined ? {} : { summary: str(own(o, "summary"), p + ".summary") }), options: seq(own(o, "options"), p + ".options", (x, q) => decodeDecisionOption(x, q)), sources: seq(own(o, "sources"), p + ".sources", (x, q) => decodeDecisionResolvedSource(x, q)), history: seq(own(o, "history"), p + ".history", (x, q) => decodeDecisionPatternAnswer(x, q)) };
+}
+export function encodeDecisionContext(v: DecisionContext): string {
+  return "{" + (',"id":' + JSON.stringify(v.id) + (v.summary === undefined ? "" : ',"summary":' + JSON.stringify(v.summary)) + ',"options":' + "[" + v.options.map((x) => encodeDecisionOption(x)).join(",") + "]" + ',"sources":' + "[" + v.sources.map((x) => encodeDecisionResolvedSource(x)).join(",") + "]" + ',"history":' + "[" + v.history.map((x) => encodeDecisionPatternAnswer(x)).join(",") + "]").slice(1) + "}";
+}
+/** `decision.evidence`: one evidence file, base64. */
+export interface DecisionEvidenceFile { name: string; mimeType: string; data: string }
+export function decodeDecisionEvidenceFile(v: unknown, p = "$"): DecisionEvidenceFile {
+  const o = obj(v, p);
+  only(o, p, ["name","mimeType","data"]);
+  return { name: str(own(o, "name"), p + ".name"), mimeType: str(own(o, "mimeType"), p + ".mimeType"), data: str(own(o, "data"), p + ".data") };
+}
+export function encodeDecisionEvidenceFile(v: DecisionEvidenceFile): string {
+  return "{" + (',"name":' + JSON.stringify(v.name) + ',"mimeType":' + JSON.stringify(v.mimeType) + ',"data":' + JSON.stringify(v.data)).slice(1) + "}";
+}
+/** `decision.answer`: the item's state and revision after the answer. */
+export interface DecisionAnswerReceipt { state: DecisionState; revision: number }
+export function decodeDecisionAnswerReceipt(v: unknown, p = "$"): DecisionAnswerReceipt {
+  const o = obj(v, p);
+  only(o, p, ["state","revision"]);
+  return { state: decodeDecisionState(own(o, "state"), p + ".state"), revision: int(own(o, "revision"), p + ".revision") };
+}
+export function encodeDecisionAnswerReceipt(v: DecisionAnswerReceipt): string {
+  return "{" + (',"state":' + encodeDecisionState(v.state) + ',"revision":' + encNum(v.revision)).slice(1) + "}";
+}
+/** `decision.changed` event: broadcast to every ready connection when the store's revision moves. */
+export interface DecisionChanged { revision: number; openCount: number; ids: string[] }
+export function decodeDecisionChanged(v: unknown, p = "$"): DecisionChanged {
+  const o = obj(v, p);
+  only(o, p, ["revision","openCount","ids"]);
+  return { revision: int(own(o, "revision"), p + ".revision"), openCount: int(own(o, "openCount"), p + ".openCount"), ids: seq(own(o, "ids"), p + ".ids", (x, q) => str(x, q)) };
+}
+export function encodeDecisionChanged(v: DecisionChanged): string {
+  return "{" + (',"revision":' + encNum(v.revision) + ',"openCount":' + encNum(v.openCount) + ',"ids":' + "[" + v.ids.map((x) => JSON.stringify(x)).join(",") + "]").slice(1) + "}";
+}
+/**
+ * One row of `decision.metrics`: counts over the items posted in the window under `key` (a category, a
+ * pattern or a UTC day). Answer times are milliseconds; `blockedMs` sums the time workers were parked on them.
+ */
+export interface DecisionMetricsRow {
+  key: string;
+  posted: number;
+  answered: number;
+  expired: number;
+  withdrawn: number;
+  tookRecommended: number;
+  overridden: number;
+  freeText: number;
+  medianAnswerMs: number | null;
+  p90AnswerMs: number | null;
+  blockedMs: number;
+}
+export function decodeDecisionMetricsRow(v: unknown, p = "$"): DecisionMetricsRow {
+  const o = obj(v, p);
+  only(o, p, ["key","posted","answered","expired","withdrawn","tookRecommended","overridden","freeText","medianAnswerMs","p90AnswerMs","blockedMs"]);
+  return { key: str(own(o, "key"), p + ".key"), posted: int(own(o, "posted"), p + ".posted"), answered: int(own(o, "answered"), p + ".answered"), expired: int(own(o, "expired"), p + ".expired"), withdrawn: int(own(o, "withdrawn"), p + ".withdrawn"), tookRecommended: int(own(o, "tookRecommended"), p + ".tookRecommended"), overridden: int(own(o, "overridden"), p + ".overridden"), freeText: int(own(o, "freeText"), p + ".freeText"), medianAnswerMs: (own(o, "medianAnswerMs") === null ? null : int(own(o, "medianAnswerMs"), p + ".medianAnswerMs")), p90AnswerMs: (own(o, "p90AnswerMs") === null ? null : int(own(o, "p90AnswerMs"), p + ".p90AnswerMs")), blockedMs: int(own(o, "blockedMs"), p + ".blockedMs") };
+}
+export function encodeDecisionMetricsRow(v: DecisionMetricsRow): string {
+  return "{" + (',"key":' + JSON.stringify(v.key) + ',"posted":' + encNum(v.posted) + ',"answered":' + encNum(v.answered) + ',"expired":' + encNum(v.expired) + ',"withdrawn":' + encNum(v.withdrawn) + ',"tookRecommended":' + encNum(v.tookRecommended) + ',"overridden":' + encNum(v.overridden) + ',"freeText":' + encNum(v.freeText) + ',"medianAnswerMs":' + (v.medianAnswerMs === null ? "null" : encNum(v.medianAnswerMs)) + ',"p90AnswerMs":' + (v.p90AnswerMs === null ? "null" : encNum(v.p90AnswerMs)) + ',"blockedMs":' + encNum(v.blockedMs)).slice(1) + "}";
+}
+/** `decision.metrics`: a read-only projection over the stored items posted in [from_, to). */
+export interface DecisionMetrics {
+  from: string;
+  to: string;
+  categories: DecisionMetricsRow[];
+  patterns: DecisionMetricsRow[];
+  days: DecisionMetricsRow[];
+}
+export function decodeDecisionMetrics(v: unknown, p = "$"): DecisionMetrics {
+  const o = obj(v, p);
+  only(o, p, ["from","to","categories","patterns","days"]);
+  return { from: str(own(o, "from"), p + ".from"), to: str(own(o, "to"), p + ".to"), categories: seq(own(o, "categories"), p + ".categories", (x, q) => decodeDecisionMetricsRow(x, q)), patterns: seq(own(o, "patterns"), p + ".patterns", (x, q) => decodeDecisionMetricsRow(x, q)), days: seq(own(o, "days"), p + ".days", (x, q) => decodeDecisionMetricsRow(x, q)) };
+}
+export function encodeDecisionMetrics(v: DecisionMetrics): string {
+  return "{" + (',"from":' + JSON.stringify(v.from) + ',"to":' + JSON.stringify(v.to) + ',"categories":' + "[" + v.categories.map((x) => encodeDecisionMetricsRow(x)).join(",") + "]" + ',"patterns":' + "[" + v.patterns.map((x) => encodeDecisionMetricsRow(x)).join(",") + "]" + ',"days":' + "[" + v.days.map((x) => encodeDecisionMetricsRow(x)).join(",") + "]").slice(1) + "}";
+}
 /**
  * `device.manifest` (phone to Gateway, `device.v1`): the capabilities this app build hosts. It replaces
  * the connection's earlier manifest; a phone without one is never sent `device.invoke`.

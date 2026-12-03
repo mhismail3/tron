@@ -1,0 +1,51 @@
+{
+ "summary": {
+  "block": "home/decisions",
+  "tier": "high-stakes",
+  "laws": "blocks/home/decisions/Block.dfy",
+  "toolHash": "ac4ab6d9eb34842e",
+  "mutants": 96,
+  "stillborn": 5,
+  "valid": 91,
+  "killed": 91,
+  "survived": 0,
+  "accepted": 0,
+  "seconds": 34,
+  "score": 1,
+  "unknown": 0,
+  "stillbornRatio": 0.052,
+  "filter": null,
+  "generated": 96,
+  "pass": true,
+  "inputsHash": "b68ca614764f3412"
+ },
+ "perLaw": [
+  {
+   "law": "T1 transitions",
+   "killed": 79,
+   "only": 29
+  },
+  {
+   "law": "R1 refusals",
+   "killed": 53,
+   "only": 6
+  },
+  {
+   "law": "S1 answer authority",
+   "killed": 7,
+   "only": 0
+  },
+  {
+   "law": "S2 card authority",
+   "killed": 18,
+   "only": 0
+  },
+  {
+   "law": "K1 open cap",
+   "killed": 6,
+   "only": 4
+  }
+ ],
+ "statuses": "c73fee55e02b3f524efad592535d38d567668ed75a15fc259f9a2cf03429a7dc",
+ "notKilled": []
+}
