@@ -38,7 +38,7 @@ Commands:
              exit 0 reloaded, 1 compile errors (file:line on stderr), 2 timeout.
   screenshot Save a PNG of the remembered simulator's screen.
 
-`start`, `install` and `stop` hold the Development simulator's host-wide lease
+`start`, `install`, `stop` and `hot` hold the Development simulator's host-wide lease
 (<state directory>/ios-simulator.lease.lock) for the whole command. A command
 that finds it held exits 73 naming the holder's worktree, PID and start time;
 wait for that command to finish. `install` builds into this worktree's own
@@ -178,27 +178,33 @@ build_and_install() {
 }
 
 install_development() {
-    build_and_install "$1" "$(derived_data_path)"
+    local derived_data
+    derived_data="$(derived_data_path)"
+    build_and_install "$1" "$derived_data"
     launch_development "$1"
 }
 
 hot_dir() {
-    printf '%s-hot\n' "$(derived_data_path)"
+    local derived_data
+    derived_data="$(derived_data_path)"
+    printf '%s-hot\n' "$derived_data"
 }
 
 hot_development() {
-    local simulator_id="$1" hot engine
+    local simulator_id="$1" hot sdk engine
     hot="$(hot_dir)"
-    engine="$hot/Engine"
-    swift build --package-path "$IOS_DIR/HotReload" --scratch-path "$engine" \
-        --only-use-versions-from-resolved-file --triple arm64-apple-ios26.0-simulator \
-        --sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)"
+    sdk="$(xcrun --sdk iphonesimulator --show-sdk-path)"
+    local swiftpm=(--package-path "$IOS_DIR/HotReload" --scratch-path "$hot/Engine"
+        --only-use-versions-from-resolved-file --triple arm64-apple-ios26.0-simulator --sdk "$sdk")
+    swift build "${swiftpm[@]}"
+    engine="$(swift build "${swiftpm[@]}" --show-bin-path)/libTronHotReload.dylib"
+    [ -f "$engine" ] || die "hot reload engine not built: $engine"
     build_and_install "$simulator_id" "$hot" \
         OTHER_LDFLAGS='$(inherited) -Xlinker -interposable' \
         EMIT_FRONTEND_COMMAND_LINES=YES COMPILATION_CACHE_ENABLE_CACHING=NO
     rm -f "$hot/hot-reload.jsonl"
     mkdir -p "$hot/Watch"
-    SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$engine/out/Products/Debug-iphonesimulator/libTronHotReload.dylib" \
+    SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$engine" \
         SIMCTL_CHILD_TRON_HOT_RELOAD_DIR="$hot" \
         SIMCTL_CHILD_INJECTION_DIRECTORIES="$IOS_DIR,$hot/Watch" \
         xcrun simctl launch "$simulator_id" "$BUNDLE_ID" >/dev/null
@@ -211,9 +217,10 @@ hot_development() {
 }
 
 hot_wait() {
-    local source="${1:-}" timeout="${2:-20}"
+    local source="${1:-}" timeout="${2:-20}" hot
     [ -f "$source" ] || die "usage: $0 hot-wait SWIFT_FILE [TIMEOUT_SECONDS]"
-    python3 - "$(hot_dir)/hot-reload.jsonl" "$source" "$timeout" <<'PY'
+    hot="$(hot_dir)"
+    python3 - "$hot/hot-reload.jsonl" "$source" "$timeout" <<'PY'
 import json, os, sys, time
 log, source, timeout = sys.argv[1], sys.argv[2], float(sys.argv[3])
 name, written, deadline = os.path.basename(source), os.path.getmtime(source), time.monotonic() + timeout

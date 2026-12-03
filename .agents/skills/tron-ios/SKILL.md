@@ -174,7 +174,7 @@ reclaim simulators yourself.
   shape to run. `scripts/ios-test-lock.py --host-slot` admits simulator jobs on this
   Mac while kernel memory pressure is normal (the one check it shares with the Gateway's
   `hostAdmission()`) and, by its own rule, swap has not grown since the last admission; there is no job count. `tron-ios-test` (`build`, `run`, `checkpoint`, `prepare`, `diagnose`), `tron-profile ios`, `ios-gateway-e2e-test` (all but `stop`/`clean`) and
-  `tron-ios-simulator install` are admitted after their lane's lease; a job that is not admitted waits,
+  `tron-ios-simulator install|hot` are admitted after their lane's lease; a job that is not admitted waits,
   printing the reading and the holders. `scripts/tron-ios-test slots` lists the admitted holders. Each
   holder is a kernel `flock`ed file, so a killed or crashed job leaves the registry once its command tree has ended. Each lane keeps its own simulator and DerivedData. There is no CPU
   or load admission, and none should be scripted around a run. Run only one simulator job per

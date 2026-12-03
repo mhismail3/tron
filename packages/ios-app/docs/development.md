@@ -126,7 +126,7 @@ contains the engine or was linked interposable. The engine watches only this wor
 `hot-reload.jsonl`, with prose in `engine.log`, both in the hot DerivedData. It also invalidates
 every SwiftUI graph so that bodies re-run with their state kept, and shows a pill: "Reloaded X.swift
 · N ms" or "X.swift didn't compile". If a save doesn't compile, the app keeps the last good code.
-`hot-wait` matches the first reload that starts after the file's last write, so calling it late is
+`hot-wait` matches the latest reload that started after the file's last write, so calling it late is
 fine. `install` puts the ordinary build back.
 
 Decide reload or rebuild before saving. "Reloaded" does not mean the edit was safe to reload.
