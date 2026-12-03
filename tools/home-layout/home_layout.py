@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the Tron-home registry, audits ownership and retires the layout-2 refusal markers once."""
+"""Checks the Tron-home registry and audits ownership."""
 
 from __future__ import annotations
 
@@ -9,8 +9,6 @@ import hashlib
 import json
 import os
 import re
-import shlex
-import shutil
 import stat
 import subprocess
 import sys
@@ -469,40 +467,6 @@ def maintenance_index(directory: str) -> list[dict]:
         os.close(fd)
 
 
-MARKER = b"retired by layout 2; merge main\n"
-MARKERS = ("gateway", "mac-terminal", "ios-builds")
-
-
-def retire_markers(home: str, backup: str | None) -> str:
-    if not os.path.isdir(home) or os.path.islink(home):
-        raise LayoutError(f"{home} is not a Tron home directory")
-    present = []
-    for name in MARKERS:
-        path = os.path.join(home, name)
-        try:
-            info = os.lstat(path)
-        except FileNotFoundError:
-            continue
-        if not stat.S_ISREG(info.st_mode) or info.st_size != len(MARKER) or Path(path).read_bytes() != MARKER:
-            raise LayoutError(f"{path} is not a layout-2 refusal marker; nothing changed")
-        present.append(name)
-    if not present:
-        return f"no layout-2 refusal markers in {home}"
-    if backup is None:
-        return "dry run; would back up and remove: " + " ".join(os.path.join(home, name) for name in present)
-    os.makedirs(os.path.dirname(backup), exist_ok=True)
-    os.mkdir(backup, 0o700)
-    for name in present:
-        copy = os.path.join(backup, name)
-        shutil.copy2(os.path.join(home, name), copy)
-        if Path(copy).read_bytes() != Path(home, name).read_bytes():
-            raise LayoutError(f"backup of {name} does not match; nothing removed")
-    for name in present:
-        os.unlink(os.path.join(home, name))
-    restore = " && ".join(f"/bin/cp -p {shlex.quote(os.path.join(backup, name))} {shlex.quote(os.path.join(home, name))}" for name in present)
-    return f"removed {' '.join(present)} from {home}; backup {backup}\nrestore: {restore}"
-
-
 def positive(value: str) -> int:
     number = int(value)
     if number <= 0:
@@ -519,21 +483,11 @@ def main(argv: list[str]) -> int:
     audit_parser.add_argument("--json", action="store_true", required=True, help="emit metadata report to stdout")
     audit_parser.add_argument("--maintenance", help="also check this maintenance root's README index and backup-set rows")
     audit_parser.add_argument("--max-entries", type=positive, default=10000, help="scan budget; exhaustion exits 2 (default: 10000)")
-    markers_parser = commands.add_parser("retire-markers", help="one-shot: back up and remove the three layout-2 refusal markers")
-    markers_parser.add_argument("--home", required=True, help="installation root; no default or implicit other-home access")
-    markers_parser.add_argument("--apply", metavar="NEW_BACKUP_DIR", help="copy the markers here first, then remove them; dry run without it")
     args = parser.parse_args(argv)
     if args.command == "audit":
         code, report = audit(args.home, args.max_entries, maintenance=args.maintenance)
         print(json.dumps(report, indent=2))
         return code
-    if args.command == "retire-markers":
-        try:
-            print(retire_markers(os.path.abspath(args.home), os.path.abspath(args.apply) if args.apply else None))
-        except (OSError, LayoutError) as error:
-            print(f"home-layout retire-markers: {error}", file=sys.stderr)
-            return 1
-        return 0
     try:
         problems = check()
     except LayoutError as error:

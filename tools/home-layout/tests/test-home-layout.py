@@ -6,8 +6,7 @@ copy the shipped tool into a disposable Git repository with a small registry:
 `check` refuses an entry whose owner is not a module, the version 1 field shape,
 a rebuildable subtree with no prune rule, an unregistered Tron-home literal
 (Stable or Debug home, shell variable, wrapped Gateway join, Swift chain); it
-ignores tests. `audit` is read-only; `retire-markers` runs only against
-disposable homes.
+ignores tests. `audit` is read-only.
 """
 
 from __future__ import annotations
@@ -464,44 +463,6 @@ class AuditTests(unittest.TestCase):
         self.assertEqual(self.audit()[1]["findings"], [{"path": "gateway/child-start.gate", "reasons": ["expected_fifo"]}])
         os.mkfifo(self.home / "other-fifo")
         self.assertIn({"path": "other-fifo", "reasons": ["unknown", "unsafe_type"]}, self.audit()[1]["findings"])
-
-
-class RetireMarkersTests(unittest.TestCase):
-    def test_backs_up_then_removes_only_exact_markers_and_prints_a_working_restore(self) -> None:
-        base = Path(tempfile.mkdtemp(prefix="home-layout-markers-")).resolve()
-        self.addCleanup(shutil.rmtree, base, True)
-        fixture = Fixture(base)
-        home = base / ".tron"
-        (home / "state").mkdir(parents=True)
-        (home / "state/layout.json").write_text('{"version": 2}\n')
-        marker = b"retired by layout 2; merge main\n"
-        for name in ("gateway", "mac-terminal"):
-            (home / name).write_bytes(marker)
-        backup = base / "maintenance/markers"
-        dry = fixture.run("retire-markers", "--home", str(home))
-        self.assertEqual(dry.returncode, 0, dry.stderr)
-        self.assertTrue((home / "gateway").exists())
-        (home / "ios-builds").mkdir()
-        refused = fixture.run("retire-markers", "--home", str(home), "--apply", str(backup))
-        self.assertEqual(refused.returncode, 1, refused.stdout)
-        self.assertFalse(backup.exists())
-        self.assertEqual((home / "gateway").read_bytes(), marker)
-        (home / "ios-builds").rmdir()
-        (home / "ios-builds").write_bytes(marker.rstrip(b"\n"))
-        self.assertEqual(fixture.run("retire-markers", "--home", str(home), "--apply", str(backup)).returncode, 1)
-        self.assertFalse(backup.exists())
-        (home / "ios-builds").unlink()
-        self.assertEqual(fixture.run("retire-markers", "--home", str(base / "missing")).returncode, 1)
-        applied = fixture.run("retire-markers", "--home", str(home), "--apply", str(backup))
-        self.assertEqual(applied.returncode, 0, applied.stderr)
-        self.assertFalse((home / "gateway").exists() or (home / "mac-terminal").exists())
-        self.assertEqual({path.name: path.read_bytes() for path in backup.iterdir()}, {"gateway": marker, "mac-terminal": marker})
-        self.assertEqual((home / "state/layout.json").read_text(), '{"version": 2}\n')
-        self.assertEqual(fixture.run("retire-markers", "--home", str(home), "--apply", str(base / "again")).returncode, 0)
-        self.assertFalse((base / "again").exists())
-        restore = applied.stdout.split("restore: ", 1)[1].strip()
-        subprocess.run(["/bin/sh", "-c", restore], check=True)
-        self.assertEqual({name: (home / name).read_bytes() for name in ("gateway", "mac-terminal")}, {"gateway": marker, "mac-terminal": marker})
 
 
 if __name__ == "__main__":
