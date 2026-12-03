@@ -73,6 +73,13 @@ def pending_migrations(root, revision, tron_home):
     return [entry['id'] for entry in listed if not (Path(tron_home) / 'state/migrations' / entry['id'] / 'manifest.json').exists()]
 
 
+def require_expected(decided, expected):
+    """Refuse a start whose fresh plan is not the revision and migrations the maintainer's Replace card approved."""
+    if expected and (decided['revision'] != expected['revision'] or decided['migrations'] != expected['migrations']):
+        raise Failure(f'the plan ({decided["revision"][:9]}, migrations {", ".join(decided["migrations"]) or "none"}) is not the approved '
+                      f'{expected["revision"][:9]} with migrations {", ".join(expected["migrations"]) or "none"}; nothing was started')
+
+
 def migration_restore(tron_home, name):
     manifest = Path(tron_home) / 'state/migrations' / name / 'manifest.json'
     return json.loads(manifest.read_text()).get('restore') if manifest.exists() else None
@@ -778,7 +785,7 @@ def launch_runner(platform, journal, script_dir):
     journal.note(f'runner launched as launchd job {label}')
 
 
-def start(platform, root, client_protocol=None, script_dir=None):
+def start(platform, root, client_protocol=None, script_dir=None, expected=None):
     platform.store.mkdir(parents=True, exist_ok=True)
     private_mkdir(platform.store)
     with store_lock(platform):
@@ -793,6 +800,7 @@ def start(platform, root, client_protocol=None, script_dir=None):
             return journal, 'resuming interrupted'
         retire_runners(platform)
         decided = plan(platform, root)
+        require_expected(decided, expected)
         if decided['path'] == 'none':
             raise Failure(decided['reason'])
         retry = (journal is not None and journal.data['state'] in ('failed', 'rolled-back')
@@ -904,6 +912,7 @@ def main(platform_factory=MacPlatform, arguments=None):
     parser.add_argument('--follow', action='store_true', help='with --status: stream the journal until it settles')
     parser.add_argument('--json', action='store_true', help='machine-readable output')
     parser.add_argument('--client-protocol', type=int, help=argparse.SUPPRESS)
+    parser.add_argument('--expect', type=json.loads, help=argparse.SUPPRESS)
     args = parser.parse_args(arguments)
     platform = platform_factory()
     root = Path(__file__).resolve().parent.parent
@@ -918,7 +927,7 @@ def main(platform_factory=MacPlatform, arguments=None):
             print(json.dumps(decided) if args.json else f'{decided["path"]}: {decided["reason"]}')
             return 0
         if args.start:
-            journal, outcome = start(platform, root, args.client_protocol)
+            journal, outcome = start(platform, root, args.client_protocol, expected=args.expect)
             if args.json:
                 print(json.dumps({'operationId': journal.data['id'], 'outcome': outcome, 'path': journal.data['path'],
                                   'reason': journal.data['reason'], 'journal': str(journal.log_path)}))

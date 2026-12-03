@@ -114,7 +114,7 @@ export interface HomeOwnerOptions {
 }
 
 export interface HomeDeliveryPlan { startable?: boolean; path: string; reason: string; revision: string; running?: string; migrations?: string[]; iphoneBuild?: { id: string; page: string } | null }
-export interface HomeDelivery { plan(): Promise<HomeDeliveryPlan>; start(): Promise<unknown> }
+export interface HomeDelivery { plan(): Promise<HomeDeliveryPlan>; start(expected: { revision: string; migrations: string[] }): Promise<unknown> }
 
 export function homeWorkspaceDirectory(tronHome: string): string {
   return tronHomePath(tronHome, "state/home/workspace");
@@ -454,11 +454,15 @@ export class HomeOwner {
   private async replaceCheckpoint(sessionId: string, confirm?: ConfirmChange): Promise<unknown> {
     const delivery = this.options.delivery;
     if (!delivery) throw new GatewayError("unsupported", "This Gateway cannot replace the Mac app");
-    const page = await this.tasks.list({ filter: "open", limit: 50 }).catch(error => {
-      if (error instanceof HomeTaskStoreError && error.code === "not-initialized") return { items: [] };
-      throw error;
-    });
-    const active = page.items.filter(row => row.lifecycle === "active");
+    const active: Awaited<ReturnType<HomeTaskDispatcher["list"]>>["items"] = [];
+    for (let cursor: string | undefined, more = true; more;) {
+      const page = await this.tasks.list({ filter: "open", limit: 50, ...(cursor ? { cursor } : {}) }).catch(error => {
+        if (error instanceof HomeTaskStoreError && error.code === "not-initialized") return { items: [], nextCursor: undefined };
+        throw error;
+      });
+      active.push(...page.items.filter(row => row.lifecycle === "active"));
+      cursor = page.nextCursor; more = cursor !== undefined;
+    }
     const running = active.filter(row => !row.waitingFor).map(row => row.taskId);
     const plan = await delivery.plan();
     const revision = plan.revision.slice(0, 9);
@@ -479,7 +483,7 @@ export class HomeOwner {
     const review = { digest: createHash("sha256").update(JSON.stringify(["replace-ready", plan.revision, migrations, plan.iphoneBuild?.id])).digest("hex"),
       title: "Replace Tron", requiresTap: true, reason: text, items: [{ label: "Tron", before: (plan.running ?? "").slice(0, 9) || "Installed", after: revision,
         detail: `${plan.reason}. Migrations, each backed up first and run at start after the state snapshot: ${migrations.join(", ") || "none"}. iPhone build ${plan.iphoneBuild!.id} (${plan.iphoneBuild!.page}) stays your install.` }] };
-    const started = await confirm(review, async () => delivery.start());
+    const started = await confirm(review, async () => delivery.start({ revision: plan.revision, migrations }));
     return { ready: true, started: started !== undefined, text, ...(started === undefined ? {} : { operation: started }) };
   }
 

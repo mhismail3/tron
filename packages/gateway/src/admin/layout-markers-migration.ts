@@ -34,10 +34,16 @@ export async function migrateLayoutMarkers(tronHome: string): Promise<{ backup: 
   await syncPath(files);
   await syncPath(backup);
   await syncPath(dirname(backup));
-  for (const path of markers) await rm(path);
+  const removed: string[] = [];
   const saved = (await readdir(files)).sort();
   const quote = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
   const restore = `ditto ${quote(files)} ${quote(tronHome)} && rm ${quote(manifest)}`;
-  await durableAtomicWriteJson(manifest, { version: 1, files: saved, restore });
+  try {
+    for (const path of markers) { await rm(path); removed.push(path); }
+    await durableAtomicWriteJson(manifest, { version: 1, files: saved, restore });
+  } catch (error) {
+    for (const path of removed.reverse()) { await copyFile(join(files, relative(tronHome, path)), path); await syncPath(path); }
+    throw error;
+  }
   return { backup, files: saved.length, restore };
 }

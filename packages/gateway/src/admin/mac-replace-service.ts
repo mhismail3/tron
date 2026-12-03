@@ -99,9 +99,9 @@ export class MacReplaceService {
     return { startable: this.startable, ...(await this.script(["--plan", "--json"], 60_000)) } as JsonValue;
   }
 
-  async start(clientProtocol: number): Promise<JsonValue> {
+  async start(clientProtocol: number, expected?: { revision: string; migrations: string[] }): Promise<JsonValue> {
     if (!this.startable) throw new GatewayError("unsupported", "Only the supervised Stable Gateway can replace the Mac app");
-    return (await this.script(["--start", "--json", "--client-protocol", String(clientProtocol)], 120_000)) as JsonValue;
+    return (await this.script(["--start", "--json", "--client-protocol", String(clientProtocol), ...(expected ? ["--expect", JSON.stringify(expected)] : [])], 120_000)) as JsonValue;
   }
 
   async complete(operationId: string): Promise<JsonValue> {

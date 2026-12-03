@@ -264,7 +264,7 @@ const iphone = { bus: new PhoneBus((clientId, topic, payload) => transport?.emit
     message: "Open Tron on your iPhone so it can run a shortcut. Calls that already timed out never run later.", route: { sessionId, machineId: config.machineId } }) };
 const homeComposition: HomeComposition = {
   triggerSources: () => automationHomeTrigger ? [automationHomeTrigger, iphone.events] : [iphone.events],
-  delivery: { plan: async () => await service.macReplace.plan() as unknown as HomeDeliveryPlan, start: () => service.macReplace.start(PROTOCOL_VERSION) },
+  delivery: { plan: async () => await service.macReplace.plan() as unknown as HomeDeliveryPlan, start: expected => service.macReplace.start(PROTOCOL_VERSION, expected) },
   modelQueue, modelRuntime,
   settings: () => settingsChanges === undefined ? undefined : { model: settingsModel, changes: settingsChanges },
   knowledge: () => knowledge,
