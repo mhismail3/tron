@@ -69,7 +69,7 @@ measured: a real TCC prompt changes system permissions and refusal needs a locke
 ## Surfaces
 
 [`surfaces.json`](surfaces.json) records, with code citations, whether each tool is a
-first-class tool (`first-class`), first-class with a named unproven claim (`partial`, not scored), reachable
+first-class tool (`first-class`), reachable
 only through bash (`shell`) or absent (`none`)
 on Home turns, delegated workers and ordinary/automation sessions, and pi-subagents
 children. Home admits `computer` and its managed native browser on every activation. A tool
