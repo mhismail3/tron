@@ -3835,8 +3835,8 @@ export function encodeDecision(v: Decision): string {
   return "{" + (',"id":' + JSON.stringify(v.id) + ',"revision":' + encNum(v.revision) + ',"key":' + JSON.stringify(v.key) + ',"kind":' + encodeDecisionKind(v.kind) + ',"audience":' + encodeDecisionAudience(v.audience) + ',"category":' + encodeDecisionCategory(v.category) + ',"pattern":' + JSON.stringify(v.pattern) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + ',"context":' + JSON.stringify(v.context) + ',"evidence":' + "[" + v.evidence.map((x) => encodeDecisionEvidence(x)).join(",") + "]" + ',"options":' + "[" + v.options.map((x) => encodeDecisionOption(x)).join(",") + "]" + ',"recommended":' + JSON.stringify(v.recommended) + ',"why":' + JSON.stringify(v.why) + ',"blocks":' + encodeDecisionBlocks(v.blocks) + (v.proceeding === undefined ? "" : ',"proceeding":' + JSON.stringify(v.proceeding)) + (v.summary === undefined ? "" : ',"summary":' + JSON.stringify(v.summary)) + ',"sources":' + "[" + v.sources.map((x) => encodeDecisionSource(x)).join(",") + "]" + ',"poster":' + encodeDecisionPoster(v.poster) + (v.tap === undefined ? "" : ',"tap":' + encodeDecisionTap(v.tap)) + ',"state":' + encodeDecisionState(v.state) + (v.expiresAt === undefined ? "" : ',"expiresAt":' + JSON.stringify(v.expiresAt)) + (v.supersedes === undefined ? "" : ',"supersedes":' + JSON.stringify(v.supersedes)) + ',"createdAt":' + JSON.stringify(v.createdAt) + (v.answer === undefined ? "" : ',"answer":' + encodeDecisionAnswer(v.answer)) + (v.delivery === undefined ? "" : ',"delivery":' + encodeDecisionDelivery(v.delivery)) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason)) + (v.closedAt === undefined ? "" : ',"closedAt":' + JSON.stringify(v.closedAt))).slice(1) + "}";
 }
 /**
- * `decision.list`: a page of open items (oldest first) or history (newest first). `notModified` answers a
- * request whose `revision` is the store's current one, with no items.
+ * `decision.list`: a page of open items (oldest first) or history (newest first); `openCount` and
+ * `countsByCategory` count every open item, card-backed ones included; `revision` is the store's.
  */
 export interface DecisionListPage {
   items: Decision[];
@@ -3844,15 +3844,14 @@ export interface DecisionListPage {
   openCount: number;
   countsByCategory: { [K in DecisionCategory]?: number };
   revision: number;
-  notModified: boolean;
 }
 export function decodeDecisionListPage(v: unknown, p = "$"): DecisionListPage {
   const o = obj(v, p);
-  only(o, p, ["items","nextCursor","openCount","countsByCategory","revision","notModified"]);
-  return { items: seq(own(o, "items"), p + ".items", (x, q) => decodeDecision(x, q)), ...(own(o, "nextCursor") === undefined ? {} : { nextCursor: str(own(o, "nextCursor"), p + ".nextCursor") }), openCount: int(own(o, "openCount"), p + ".openCount"), countsByCategory: dict(own(o, "countsByCategory"), p + ".countsByCategory", (x, q) => int(x, q), decodeDecisionCategory), revision: int(own(o, "revision"), p + ".revision"), notModified: bool(own(o, "notModified"), p + ".notModified") };
+  only(o, p, ["items","nextCursor","openCount","countsByCategory","revision"]);
+  return { items: seq(own(o, "items"), p + ".items", (x, q) => decodeDecision(x, q)), ...(own(o, "nextCursor") === undefined ? {} : { nextCursor: str(own(o, "nextCursor"), p + ".nextCursor") }), openCount: int(own(o, "openCount"), p + ".openCount"), countsByCategory: dict(own(o, "countsByCategory"), p + ".countsByCategory", (x, q) => int(x, q), decodeDecisionCategory), revision: int(own(o, "revision"), p + ".revision") };
 }
 export function encodeDecisionListPage(v: DecisionListPage): string {
-  return "{" + (',"items":' + "[" + v.items.map((x) => encodeDecision(x)).join(",") + "]" + (v.nextCursor === undefined ? "" : ',"nextCursor":' + JSON.stringify(v.nextCursor)) + ',"openCount":' + encNum(v.openCount) + ',"countsByCategory":' + encDict(v.countsByCategory, (x) => encNum(x)) + ',"revision":' + encNum(v.revision) + ',"notModified":' + JSON.stringify(v.notModified)).slice(1) + "}";
+  return "{" + (',"items":' + "[" + v.items.map((x) => encodeDecision(x)).join(",") + "]" + (v.nextCursor === undefined ? "" : ',"nextCursor":' + JSON.stringify(v.nextCursor)) + ',"openCount":' + encNum(v.openCount) + ',"countsByCategory":' + encDict(v.countsByCategory, (x) => encNum(x)) + ',"revision":' + encNum(v.revision)).slice(1) + "}";
 }
 /**
  * One `sources` entry as the details sheet shows it: an excerpt (at most 600 bytes, credentials redacted)

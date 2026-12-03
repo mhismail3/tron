@@ -10,9 +10,9 @@ import type { DecisionPostInput } from "./decision-admission.js";
 
 const preload = fileURLToPath(new URL("../../../test-support/source-ts-resolver-preload.mjs", import.meta.url));
 const storeModule = fileURLToPath(new URL("./decision-store.ts", import.meta.url));
-const poster = { sessionId: "worker-1", taskId: "task-1", toolCallId: "call-1" };
+const poster = { sessionId: "worker-1", taskId: "task-1", toolCallId: "call-1", home: false };
 
-export function post(key: string, extra: Partial<DecisionPostInput> = {}): DecisionPostInput {
+function post(key: string, extra: Partial<DecisionPostInput> = {}): DecisionPostInput {
   return { key, kind: "choice", audience: "maintainer", category: "scope", pattern: "scope-split", title: "Split the slice?",
     question: "Land S2 alone or with S3?", context: "S2 is green; S3 is half done.", evidence: [],
     options: [{ id: "alone", label: "Land alone", consequence: "S3 follows tomorrow" }, { id: "together", label: "Wait", consequence: "One landing" }],
@@ -48,7 +48,7 @@ it("two answers racing on one revision: exactly one wins, the loser is refused a
   expect(reopened.get(decision.id)).toEqual(stored);
 });
 
-async function crashAt(root: string, cut: "answer-staged" | "supersede-half"): Promise<{ id: string }> {
+async function crashAt(root: string, cut: "answer-staged" | "supersede-half" | "supersede-fails"): Promise<{ id: string; open?: number }> {
   const program = join(root, "crash-child.mjs");
   await writeFile(program, `import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
@@ -58,6 +58,7 @@ let armed = false, renames = 0;
 const rename = fs.rename;
 fs.rename = async function (from, to) {
   if (armed && cut === 'answer-staged') park();
+  if (armed && cut === 'supersede-fails' && ++renames === 2) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
   const result = await rename.call(this, from, to);
   if (armed && cut === 'supersede-half' && ++renames === 1) park();
   return result;
@@ -67,11 +68,15 @@ const { DecisionStore } = await import(${JSON.stringify(pathToFileURL(storeModul
 const input = ${JSON.stringify(post("crash"))};
 const store = new DecisionStore(home);
 await store.initialize();
-const { decision } = await store.post({ sessionId: 'worker-1', taskId: 'task-1', toolCallId: 'call-1' }, input, []);
+const caller = { sessionId: 'worker-1', taskId: 'task-1', toolCallId: 'call-1', home: false };
+const { decision } = await store.post(caller, input, []);
 process.stdout.write(JSON.stringify({ id: decision.id }) + '\\n');
 armed = true;
 if (cut === 'answer-staged') await store.answer({ by: 'maintainer', deviceId: 'phone', commandId: 'command-a' }, decision.id, 1, 'alone', undefined);
-else await store.supersede({ sessionId: 'worker-1', taskId: 'task-1' }, decision.id, { sessionId: 'worker-1', taskId: 'task-1', toolCallId: 'call-2' }, { ...input, title: 'Split the slice now?' }, []);
+else {
+  const failed = await store.supersede({ ...caller, toolCallId: 'call-2' }, decision.id, { ...input, title: 'Split the slice now?' }, []).then(() => false, () => true);
+  if (cut === 'supersede-fails') { process.stdout.write(JSON.stringify({ failed, open: store.list({ state: 'open', limit: 50 }).items.map(item => item.id) }) + '\\nparked\\n'); park(); }
+}
 `);
   const child = spawn(process.execPath, ["--experimental-transform-types", "--import", pathToFileURL(preload).href, program, root, cut], { stdio: ["ignore", "pipe", "pipe"] });
   let output = "", errors = "";
@@ -86,7 +91,11 @@ else await store.supersede({ sessionId: 'worker-1', taskId: 'task-1' }, decision
   const exited = once(child, "exit");
   child.kill("SIGKILL");
   await exited;
-  return JSON.parse(output.split("\n")[0]!) as { id: string };
+  const lines = output.split("\n");
+  const after = cut === "supersede-fails" ? JSON.parse(lines[1]!) as { failed: boolean; open: string[] } : undefined;
+  const { id } = JSON.parse(lines[0]!) as { id: string };
+  if (after) { expect(after).toEqual({ failed: true, open: [id] }); return { id, open: after.open.length }; }
+  return { id };
 }
 
 it("a crash with an answer staged but not renamed restores the last committed record and removes the staged file", async () => {
@@ -107,8 +116,18 @@ it("a crash between a supersede's two writes leaves exactly one open item: start
   const store = new DecisionStore(root);
   await store.initialize();
   onTestFinished(() => store.dispose());
-  const open = store.list({ state: "open" }).items;
+  const open = store.list({ state: "open", limit: 50 }).items;
   expect(open).toHaveLength(1);
   expect(open[0]).toMatchObject({ supersedes: id, title: "Split the slice now?", state: "open" });
   expect(store.get(id)).toMatchObject({ state: "superseded", reason: `superseded by ${open[0]!.id}` });
+});
+
+it("a supersede whose second write fails rolls the first back: the old item stays the only open one, in memory and after restart", async () => {
+  const root = await home();
+  const { id } = await crashAt(root, "supersede-fails");
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  expect(store.list({ state: "open", limit: 50 }).items.map(item => [item.id, item.revision, item.title])).toEqual([[id, 1, "Split the slice?"]]);
+  expect(store.all()).toHaveLength(1);
 });

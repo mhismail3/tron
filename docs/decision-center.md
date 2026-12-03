@@ -55,7 +55,7 @@ decision state, at `state/decisions/` (registered in `foundation/tron-home-layou
 - evidence files copied in at post time to `state/decisions/evidence/<id>/`, so a card stays
   self-sufficient after worktrees and scratch are cleaned.
 
-Bounds: 200 open queue items (`choice` and `action`), 4 images of at most 2 MB each, 64 KiB of text per item, 10,000
+Bounds: 200 open queue items (`choice` and `action`), 2 face images of at most 2 MB each, 64 KiB of text per item, 10,000
 retained records. Over a bound, the store refuses; it never truncates silently. Legal state
 transitions live in a proven core block, `home/decisions`, which replaces `home/obligations`.
 
@@ -241,7 +241,7 @@ The reader runs only for paired UI clients, the same actor that may answer.
 
 | Message | Contract |
 |---|---|
-| `decision.list {state: "open" \| "history", category?, cursor?, limit≤50}` | Page of `DecisionSummary` (no evidence bytes), `openCount`, `countsByCategory`, store `revision`. `notModified` when the revision is unchanged. |
+| `decision.list {state: "open" \| "history", category?, cursor?, limit≤50}` | Page of decisions (evidence as names, no bytes), `openCount`, `countsByCategory`, store `revision`. Clients refetch on `decision.changed`. |
 | `decision.get {id}` | Full record; evidence as references |
 | `decision.context {id}` | The details sheet: `summary`, option details, each `sources` entry resolved to `{label, excerpt, openTarget}` or `{label, unavailable: reason}`, and up to 5 earlier decisions with the same `pattern` and their answers |
 | `decision.evidence {id, name}` | One bounded evidence file in base64 (≤2 MB) |

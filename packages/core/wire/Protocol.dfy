@@ -2488,16 +2488,15 @@ module Protocol {
       closedAt: Option<string>
     )
 
-  /// `decision.list`: a page of open items (oldest first) or history (newest first). `notModified` answers a
-  /// request whose `revision` is the store's current one, with no items.
+  /// `decision.list`: a page of open items (oldest first) or history (newest first); `openCount` and
+  /// `countsByCategory` count every open item, card-backed ones included; `revision` is the store's.
   // @wire
   datatype DecisionListPage = DecisionListPage(
       items: seq<Decision>,
       nextCursor: Option<string>,
       openCount: int,
       countsByCategory: map<DecisionCategory, int>,
-      revision: int,
-      notModified: bool
+      revision: int
     )
 
   /// One `sources` entry as the details sheet shows it: an excerpt (at most 600 bytes, credentials redacted)

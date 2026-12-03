@@ -8974,14 +8974,12 @@ package struct DecisionListPage: Hashable, Sendable {
   package var openCount: Int
   package var countsByCategory: WireMap<Int>
   package var revision: Int
-  package var notModified: Bool
-  package init(items: [Decision], nextCursor: String? = nil, openCount: Int, countsByCategory: WireMap<Int>, revision: Int, notModified: Bool) {
+  package init(items: [Decision], nextCursor: String? = nil, openCount: Int, countsByCategory: WireMap<Int>, revision: Int) {
     self.items = items
     self.nextCursor = nextCursor
     self.openCount = openCount
     self.countsByCategory = countsByCategory
     self.revision = revision
-    self.notModified = notModified
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionListPage {
     let o = try wObj(v, p)
@@ -8990,8 +8988,7 @@ package struct DecisionListPage: Hashable, Sendable {
     let f_openCount: Int = wAbsent(o.value("openCount")) ? 0 : try wInt(o.value("openCount")!, p + ".openCount", nat: false)
     let f_countsByCategory: WireMap<Int> = wAbsent(o.value("countsByCategory")) ? WireMap([]) : try wDict(o.value("countsByCategory")!, p + ".countsByCategory", key: { k, q in _ = try DecisionCategory.decode(.string(k), q) }) { x, q in try wInt(x, q, nat: false) }
     let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
-    let f_notModified: Bool = wAbsent(o.value("notModified")) ? false : try wBool(o.value("notModified")!, p + ".notModified")
-    return DecisionListPage(items: f_items, nextCursor: f_nextCursor, openCount: f_openCount, countsByCategory: f_countsByCategory, revision: f_revision, notModified: f_notModified)
+    return DecisionListPage(items: f_items, nextCursor: f_nextCursor, openCount: f_openCount, countsByCategory: f_countsByCategory, revision: f_revision)
   }
   package func encode() -> String {
     var s = ""
@@ -9000,7 +8997,6 @@ package struct DecisionListPage: Hashable, Sendable {
     s += ",\"openCount\":" + String(self.openCount)
     s += ",\"countsByCategory\":" + self.countsByCategory.encode { String($0) }
     s += ",\"revision\":" + String(self.revision)
-    s += ",\"notModified\":" + (self.notModified ? "true" : "false")
     return "{" + String(s.dropFirst()) + "}"
   }
 }
