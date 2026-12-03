@@ -35,6 +35,8 @@ dialog leaves them pending without failing, and `mac helpers` / `mac verify` rep
 LockedUse only: --locked-use-only (writes test-results/mac-replace-locked-use-e2e.json; builds the real helper
 with an Apple Development identity from separate checkout paths and runs its installer `check` against a fixture
 install: unchanged source is current, changed, re-signed, modified or extended code is stale).
+Migrations only: --migrations-only (writes test-results/mac-replace-migrations-e2e.json; the plan lists pending
+start-up migrations and takes the full path, the start journals their restore commands, a rollback restores them).
 The full command runs every journey.
 """
 import json
@@ -1151,6 +1153,106 @@ def snapshot_journey():
     return 0 if passed else 1
 
 
+def migrations_journey():
+    """#2752: the start-up migrations a Replace tap approves. The plan lists the pending ones from the Gateway's own
+    list and takes the full path, so the home snapshot precedes them; the journal records each restore command, and
+    a rollback runs the restore of each listed migration that ran before it relaunches the previous app."""
+    evidence, started, passed = [], time.time(), False
+    report = REPO / 'test-results/mac-replace-migrations-e2e.json'
+    try:
+        with tempfile.TemporaryDirectory(prefix='tron-mac-replace-migrations-') as directory:
+            root = Path(directory).resolve()
+            home = root / 'home'
+            tron = home / '.tron'
+            (tron / 'state/settings').mkdir(parents=True)
+            revision = capture(['git', '-C', REPO, 'rev-parse', 'HEAD'])[1].strip()
+
+            def record(condition, message):
+                evidence.append({'check': message, 'pass': bool(condition)})
+
+            class Platform(MacPlatform):
+                start_timeout = 10
+
+                def __init__(self):
+                    super().__init__(home)
+                    self.installed = root / 'Applications/Tron.app'
+                    self.launched = []
+
+                def app_running(self):
+                    return False
+
+                def offline_blocker(self):
+                    return None
+
+                def launch_app(self, log):
+                    self.launched.append((tron / 'state/settings/gateway.json').read_text())
+
+                def system_info(self):
+                    return {'sourceRevision': 'a' * 40}
+
+            platform = Platform()
+            make_app(platform.installed, revision, (REPO / 'packages/gateway/package-lock.json').read_bytes(), {'repo': str(REPO)})
+            payload = platform.stable_channel() / 'versions/fixture'
+            shutil.copytree(platform.bundled_gateway(platform.installed), payload)
+            manifest = json.loads((payload / 'manifest.json').read_text())
+            (payload / 'manifest.json').write_text(json.dumps({**manifest, 'sourceRevision': 'a' * 40}))
+            (platform.stable_channel() / 'current.json').write_text(json.dumps({'version': 'fixture'}))
+
+            listed = [entry['id'] for entry in json.loads(replace.source_file(REPO, revision, replace.MIGRATIONS))]
+            record('budget-task' in listed, f'the Gateway lists its start-up migrations in one owned file: {listed}')
+            record(replace.pending_migrations(REPO, revision, tron) == listed, 'a home that never ran them has every one pending')
+            decided = replace._plan(platform, REPO, revision, revision, '')
+            record(decided['path'] == 'full' and decided['migrations'] == listed and 'budget-task' in decided['reason'],
+                   f'pending migrations take the full path, whose swap snapshots the home first: {decided["path"]}: {decided["reason"]}')
+
+            def ran(name, restore):
+                backup = tron / 'state/migrations' / name
+                backup.mkdir(parents=True, exist_ok=True)
+                (backup / 'manifest.json').write_text(json.dumps({'version': 1, 'files': [], 'restore': restore}))
+
+            for name in listed:
+                ran(name, 'true')
+            record(replace.pending_migrations(REPO, revision, tron) == [], 'a migration whose manifest exists is no longer pending')
+            record(replace._plan(platform, REPO, revision, revision, '')['path'] == 'quick',
+                   'without pending migrations an unchanged lock, protocol and app take the quick path')
+
+            original = '{"taskBudget": {"inputTokens": 9}}\n'
+            backup = tron / 'state/migrations/budget-task'
+            shutil.rmtree(backup)
+            (backup / 'files/state/settings').mkdir(parents=True)
+            (backup / 'files/state/settings/gateway.json').write_text(original)
+            (tron / 'state/settings/gateway.json').write_text('{}\n')
+            restore = f"ditto '{backup / 'files'}' '{tron}' && rm '{backup / 'manifest.json'}'"
+            ran('budget-task', restore)
+            journal = replace.Journal.create(root / 'operation', 'operation', 'full', 'migrations fixture',
+                                             {'root': str(REPO), 'revision': revision, 'fromRevision': 'a' * 40})
+            journal.data['migrations'] = ['budget-task']
+            journal.save()
+            runner = replace.Runner(platform, journal)
+            runner.step_start()
+            record(journal.load().data.get('migrationRestores') == {'budget-task': restore} and restore in journal.log_path.read_text(),
+                   'the start records and prints the restore command of each listed migration that ran')
+            replace.Runner(platform, journal.load()).rollback()
+            data = journal.load().data
+            record(platform.launched[-1] == original and not (backup / 'manifest.json').exists(),
+                   f'rollback restores each migration that ran before it relaunches the previous app: {platform.launched[-1]!r}')
+            record(data['state'] == 'rolled-back' and 'budget-task' in data['rollback']['detail'],
+                   f'the rollback names the restored migration: {data["rollback"]}')
+            ran('budget-task', 'false')
+            other = replace.Journal.create(root / 'other', 'other', 'full', 'no migrations', {'root': str(REPO), 'revision': revision, 'fromRevision': 'a' * 40})
+            replace.Runner(platform, other).rollback()
+            record((backup / 'manifest.json').exists() and other.load().data['state'] == 'rolled-back',
+                   'a rollback never restores a migration its operation did not list')
+            passed = all(item['pass'] for item in evidence)
+    except Exception as error:  # noqa: BLE001 - retain RED evidence as well as GREEN.
+        evidence.append({'check': 'error', 'pass': False, 'detail': f'{type(error).__name__}: {error}'})
+    report.parent.mkdir(exist_ok=True)
+    report.write_text(json.dumps({'passed': passed, 'seconds': round(time.time() - started, 1), 'checks': evidence}, indent=1) + '\n')
+    for item in evidence:
+        print(f'{"PASS" if item["pass"] else "FAIL"}  {item["check"]}{" - " + item["detail"] if "detail" in item else ""}')
+    print(f'report: {report}')
+    return 0 if passed else 1
+
 def retire_journey():
     """Settled runners leave no launchd label (#2679): a runner boots out its own job, and a start retires every exited
     runner job whose plist is in its store while another store's runner job stays loaded."""
@@ -1466,6 +1568,8 @@ if __name__ == '__main__':
         sys.exit(snapshot_journey())
     if '--locked-use-only' in sys.argv:
         sys.exit(locked_use_journey())
+    if '--migrations-only' in sys.argv:
+        sys.exit(migrations_journey())
     helpers_result = helpers_journey()
     if helpers_result or '--helpers-only' in sys.argv:
         sys.exit(helpers_result)
@@ -1478,6 +1582,8 @@ if __name__ == '__main__':
     if retention_result or '--retention-only' in sys.argv:
         sys.exit(retention_result)
     if snapshot_journey():
+        sys.exit(1)
+    if migrations_journey():
         sys.exit(1)
     checkout_result = checkout_journey()
     if checkout_result or '--checkout-only' in sys.argv:
