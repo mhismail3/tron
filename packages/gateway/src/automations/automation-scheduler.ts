@@ -51,6 +51,8 @@ export class AutomationAdmissionError extends Error {
   }
 }
 
+interface DispatchReservation { sessionId: string; controller: AbortController; blocked?: true }
+
 interface AutomationSchedulerOptions {
   hostEpoch: string;
   hostMemory: () => Promise<HostMemory>;
@@ -98,7 +100,7 @@ export class AutomationScheduler {
   private readonly onDiagnostic: NonNullable<AutomationSchedulerOptions["onDiagnostic"]>;
   private readonly onBlocked: NonNullable<AutomationSchedulerOptions["onBlocked"]>;
   private readonly active = new Map<string, ActiveExecution>();
-  private readonly dispatchReservations = new Map<string, { sessionId: string; controller: AbortController; blocked?: true }>();
+  private readonly dispatchReservations = new Map<string, DispatchReservation>();
   private readonly pendingDispatches = new Set<Promise<void>>();
   private readonly cancellationRequests = new Map<string, "user-cancelled" | "gateway-shutdown">();
   private readonly settlementWaiters = new Map<string, { promise: Promise<void>; resolve: () => void }>();
@@ -381,13 +383,14 @@ export class AutomationScheduler {
       if (!sessionKey) throw new GatewayError("conflict", "Ordinary automation has no execution session");
       if (activeSessions.has(sessionKey)) continue;
       activeSessions.add(sessionKey);
-      this.dispatchReservations.set(runId, { sessionId: sessionKey, controller: new AbortController() });
+      const reservation: DispatchReservation = { sessionId: sessionKey, controller: new AbortController() };
+      this.dispatchReservations.set(runId, reservation);
       dispatched += 1;
       let task!: Promise<void>;
       task = this.dispatch(record).catch((error) => {
         this.onDiagnostic(error instanceof Error ? error.message : String(error), record.id, record.currentRun?.runId);
       }).finally(() => {
-        if (!this.dispatchReservations.get(runId)?.blocked) {
+        if (this.dispatchReservations.get(runId) === reservation && !reservation.blocked) {
           this.dispatchReservations.delete(runId);
           this.cancellationRequests.delete(runId);
         }
@@ -514,6 +517,10 @@ export class AutomationScheduler {
         await this.commitTerminal(claimed.id, run.runId, { state: "cancelled", reason: cancellation });
       } else {
         await this.handleAdmissionFailure(claimed.id, claimed.currentRun, error);
+        this.dispatchReservations.delete(run.runId);
+        const pending = this.cancellationRequests.get(run.runId);
+        this.cancellationRequests.delete(run.runId);
+        if (pending) await this.commitTerminal(claimed.id, run.runId, { state: "cancelled", reason: pending });
       }
       this.wake();
       return;
