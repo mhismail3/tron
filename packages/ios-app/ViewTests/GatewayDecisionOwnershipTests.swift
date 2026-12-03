@@ -216,6 +216,30 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
     }
 
     @MainActor
+    func testReplaceMacAppConfirmSendsTheDisplayedPlanAsExpected() async throws {
+        let gateway = SnapshotCacheFixtureGateway(offline: false, capabilities: ["sessions.v1", "mac-replace.v1"])
+        let root = FileManager.default.temporaryDirectory.appending(path: "mac-replace-\(UUID().uuidString)", directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = AutomationFixtureProfileStore()
+        let profiles = GatewayProfileStore(metadata: store, tokens: store)
+        let profile = GatewayProfile(id: "replace-fixture", label: "Replace", host: "replace.example.test", port: 9847,
+                                     machineId: "cache-fixture-machine", deviceId: "fixture-device")
+        try profiles.save(profile, token: "fixture-only-token")
+        let model = AppModel(client: GatewayClient(socketFactory: GatewaySocketFactory { _ in SnapshotCacheFixtureSocket(gateway: gateway) }),
+                             profiles: profiles, cache: SnapshotCache(root: root.appending(path: "snapshots")),
+                             composerDraftStore: ComposerDraftStore(root: root.appending(path: "drafts")))
+        await model.start()
+        try await until("the Gateway connects") { model.connectionState == .connected && model.gatewayInfo != nil }
+        guard case .success(let plan)? = await model.loadMacReplacementPlan(for: profile) else { return XCTFail("The displayed plan loads") }
+        XCTAssertEqual(MacReplacementRowState.resolve(supported: true, plan: .success(plan), operation: nil, requested: false), .ready("Full signed build"))
+        let acknowledgement = await model.startMacReplacement(for: profile, plan: plan)
+        XCTAssertEqual(acknowledgement?.outcome, "started")
+        let sent = await gateway.params["mac.replace.start"]?.objectValue
+        XCTAssertEqual(sent?["expected"], .object(["revision": .string(String(repeating: "a", count: 40)), "migrations": .array([.string("budget-task")])]),
+                       "Confirm binds the start to the revision and migrations the row displayed")
+    }
+
+    @MainActor
     private func until(_ what: String, _ condition: @MainActor () -> Bool) async throws {
         for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertTrue(condition(), what)

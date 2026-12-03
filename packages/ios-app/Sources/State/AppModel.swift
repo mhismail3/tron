@@ -2262,18 +2262,20 @@ extension AppModel {
         }
     }
 
-    func startMacReplacement(for profile: GatewayProfile) async -> MacReplacementStartAcknowledgement? {
+    func startMacReplacement(for profile: GatewayProfile, plan: MacReplacementPlan) async -> MacReplacementStartAcknowledgement? {
         guard profiles.selected?.id == profile.id,
               let admission = lifecycle.generationAdmission else { return nil }
         do {
             try requireLifecycle(admission)
-            struct Params: Codable { let commandId: String }
+            struct Expected: Codable { let revision: String; let migrations: [String] }
+            struct Params: Codable { let commandId: String; let expected: Expected }
             let commandID = uuidSource.next().uuidString
+            let params = Params(commandId: commandID, expected: Expected(revision: plan.revision, migrations: plan.migrations))
             let acknowledgement: MacReplacementStartAcknowledgement = try await mutationExecutor.perform(
                 method: "mac.replace.start",
                 commandID: commandID
             ) {
-                try await self.client.request("mac.replace.start", Params(commandId: commandID), as: MacReplacementStartAcknowledgement.self)
+                try await self.client.request("mac.replace.start", params, as: MacReplacementStartAcknowledgement.self)
             }
             try requireLifecycle(admission)
             return acknowledgement
