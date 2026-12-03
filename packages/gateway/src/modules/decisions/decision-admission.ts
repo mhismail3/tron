@@ -92,12 +92,16 @@ export async function admitSources(sources: readonly DecisionSource[], roots: re
   for (const [index, source] of sources.entries()) {
     if (!source.label.trim() || chars(source.label) > 120) refuse(`sources[${index}].label must be 1–120 characters`);
     if (source.kind === "log") {
-      if (!Number.isSafeInteger(source.fromLine) || source.fromLine < 1 || source.toLine < source.fromLine) refuse(`sources[${index}] has an invalid line range`);
+      if (!Number.isSafeInteger(source.fromLine) || source.fromLine < 1 || !Number.isSafeInteger(source.toLine) || source.toLine < source.fromLine
+        || source.toLine - source.fromLine >= 40) refuse(`sources[${index}] has an invalid line range (at most 40 lines)`);
       admitted.push({ ...source, path: await admitPath(source.path, roots, `sources[${index}].path`) });
     } else if (source.kind === "commit") {
       if (!/^[0-9a-f]{7,40}$/u.test(source.sha)) refuse(`sources[${index}].sha must be a hex commit id`);
       admitted.push({ ...source, repo: await admitPath(source.repo, roots, `sources[${index}].repo`) });
     } else {
+      const ids = source.kind === "entry" ? [source.sessionId, source.entryId] : source.kind === "checkin" ? [source.taskId, source.checkinId]
+        : source.kind === "report" ? [source.taskId, source.operationId] : source.kind === "decision" ? [source.id] : [];
+      if (ids.some(id => !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u.test(id))) refuse(`sources[${index}] names an invalid id`);
       if (source.kind === "issue" && (!/^[\w.-]+\/[\w.-]+$/u.test(source.repo) || !Number.isSafeInteger(source.number) || source.number < 1)) refuse(`sources[${index}] must name owner/repo and an issue number`);
       admitted.push(source);
     }

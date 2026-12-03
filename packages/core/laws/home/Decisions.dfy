@@ -22,7 +22,7 @@ abstract module HomeDecisionsLaws {
   datatype State = open | answered | withdrawn | superseded | expired
   // Item: the stored item the event names: its kind, audience, state and current revision.
   datatype Item = Item(kind: Kind, audience: Audience, state: State, revision: Rev)
-  // Answerer: who answers: a paired device or Mac UI client (device); Home answering an item another session posted
+  // Answerer: who answers: a paired device (device); Home answering an item another session posted
   // (homeAgent); the session that posted the item, Home included (poster); any other session, tool, trigger, wake or
   // automation (other).
   datatype Answerer = device | homeAgent | poster | other

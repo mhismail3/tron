@@ -5,13 +5,12 @@ import type { JsonValue } from "../../protocol/types.js";
 import { integer, oneOf, optionalString, rejectUnknownFields, string } from "../../util/validation.js";
 import { decisionContext, type DecisionReaders } from "./decision-context.js";
 import { DecisionStore } from "./decision-store.js";
-import { decisionTool } from "./decision-tool.js";
+import { CATEGORIES, decisionTool } from "./decision-tool.js";
 
 export interface DecisionOwners extends DecisionReaders {
   changed?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
 }
 
-const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
 const json = (value: unknown) => value as JsonValue;
 
 export function createDecisionsModule(owners: () => DecisionOwners): ModuleDescriptor<DecisionStore> {

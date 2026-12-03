@@ -17,7 +17,7 @@ export interface DecisionReaders {
   task(taskId: string): Promise<{ sessionId: string | null; checkins: readonly HomeTaskCheckin[] }>;
 }
 
-export function excerpt(text: string): string {
+function excerpt(text: string): string {
   const clean = redactCredentials(text).trim();
   const bytes = Buffer.from(clean);
   return bytes.length <= EXCERPT_BYTES ? clean : `${bytes.subarray(0, EXCERPT_BYTES - 3).toString("utf8").replace(/\uFFFD+$/u, "")}…`;
@@ -32,14 +32,15 @@ function messageText(entry: FileEntry | undefined): string | undefined {
 }
 
 async function logLines(path: string, from: number, to: number): Promise<string> {
-  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
+  const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  if (!(await handle.stat()).isFile()) { await handle.close(); throw new Error("the log path is not a regular file"); }
   const lines: string[] = [];
   const reader = createInterface({ input: createReadStream("", { fd: handle.fd, autoClose: false }), crlfDelay: Infinity });
   try {
     let number = 0;
     for await (const line of reader) {
       number += 1;
-      if (number >= from) lines.push(line);
+      if (number >= from) lines.push(line.slice(0, EXCERPT_BYTES));
       if (number >= Math.min(to, from + LOG_LINES - 1)) break;
     }
   } finally { reader.close(); await handle.close(); }
@@ -60,19 +61,19 @@ async function resolve(source: DecisionSource, readers: DecisionReaders, decisio
       case "entry": {
         const text = messageText((await readers.entries(source.sessionId)).find(entry => entry.id === source.entryId));
         if (text === undefined) throw new Error("the entry is not a message on this session");
-        return { ...base, excerpt: excerpt(text), openTarget: `tron://session/${source.sessionId}?entry=${source.entryId}` };
+        return { ...base, excerpt: excerpt(text), openTarget: `tron://session/${encodeURIComponent(source.sessionId)}?entry=${encodeURIComponent(source.entryId)}` };
       }
       case "checkin": {
         const checkin = (await readers.task(source.taskId)).checkins.find(item => item.id === source.checkinId);
         if (!checkin) throw new Error("the check-in is no longer kept on its task");
-        return { ...base, excerpt: excerpt(`${checkin.step}\nDone: ${checkin.done}\nNext: ${checkin.next}${checkin.blocker ? `\nBlocker: ${checkin.blocker}` : ""}`), openTarget: `tron://task/${source.taskId}` };
+        return { ...base, excerpt: excerpt(`${checkin.step}\nDone: ${checkin.done}\nNext: ${checkin.next}${checkin.blocker ? `\nBlocker: ${checkin.blocker}` : ""}`), openTarget: `tron://task/${encodeURIComponent(source.taskId)}` };
       }
       case "report": {
         const task = await readers.task(source.taskId);
         const report = task.sessionId ? (await readers.entries(task.sessionId)).find(entry => entry.type === "custom" && entry.customType === HOME_TASK_REPORT
           && (entry.data as { operationId?: unknown } | undefined)?.operationId === source.operationId) : undefined;
         if (report?.type !== "custom") throw new Error("the task has no report for this operation");
-        return { ...base, excerpt: excerpt(String((report.data as { text?: unknown }).text ?? "")), openTarget: `tron://task/${source.taskId}` };
+        return { ...base, excerpt: excerpt(String((report.data as { text?: unknown }).text ?? "")), openTarget: `tron://task/${encodeURIComponent(source.taskId)}` };
       }
       case "commit": {
         const { stdout } = await run("git", ["-C", source.repo, "show", "-s", "--format=%h%n%s", source.sha], { timeout: 5_000 });

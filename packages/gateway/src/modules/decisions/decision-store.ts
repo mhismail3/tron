@@ -30,6 +30,16 @@ const closedOrder = (a: Decision, b: Decision) => (b.closedAt ?? b.createdAt).lo
 const poster = (caller: DecisionCaller): DecisionPoster => ({ sessionId: caller.sessionId, ...(caller.taskId ? { taskId: caller.taskId } : {}),
   ...(caller.operationId ? { operationId: caller.operationId } : {}), toolCallId: caller.toolCallId });
 
+function redactInput(raw: DecisionPostInput): DecisionPostInput {
+  const r = redactCredentials;
+  return { ...raw, title: r(raw.title), question: r(raw.question), context: r(raw.context), why: r(raw.why),
+    blocks: { ...raw.blocks, text: r(raw.blocks.text) }, ...(raw.summary === undefined ? {} : { summary: r(raw.summary) }),
+    options: raw.options.map(option => ({ ...option, label: r(option.label), consequence: r(option.consequence),
+      ...(option.detail ? { detail: { effect: r(option.detail.effect), reversible: r(option.detail.reversible), ...(option.detail.cost === undefined ? {} : { cost: r(option.detail.cost) }) } } : {}) })),
+    sources: raw.sources.map(source => ({ ...source, label: r(source.label) })),
+    evidence: raw.evidence.map(item => item.kind === "text" ? { kind: "text" as const, text: r(item.text) } : item) };
+}
+
 async function reencode(source: string, target: string): Promise<number> {
   const info = await stat(source);
   if (!info.isFile() || info.size > RAW_IMAGE_BYTES) refuse("invalid_request", "an evidence image must be a file of at most 32 MB");
@@ -56,17 +66,13 @@ export class DecisionStore {
     this.directory = tronHomePath(tronHome, "state/decisions");
   }
 
-  get revision(): number { return this.storeRevision; }
   private locked<T>(operation: () => Promise<T>): Promise<T> {
     return this.mutex.run(async () => {
       if (this.uncertain) refuse("conflict", "an earlier write's outcome is uncertain; the store accepts changes again after the Gateway restarts");
       return operation();
     });
   }
-  onChange(listener: (change: { revision: number; openCount: number; ids: string[] }) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
+  onChange(listener: (change: { revision: number; openCount: number; ids: string[] }) => void): void { this.listeners.add(listener); }
 
   async initialize(): Promise<void> {
     await this.mutex.run(async () => {
@@ -185,7 +191,7 @@ export class DecisionStore {
   }
 
   private async prepare(caller: DecisionCaller, raw: DecisionPostInput, roots: readonly string[]): Promise<Prepared> {
-    const input = { ...raw, evidence: raw.evidence.map(item => item.kind === "text" ? { kind: "text" as const, text: redactCredentials(item.text) } : item) };
+    const input = redactInput(raw);
     admitPost(input, Date.now());
     input.sources = await admitSources(input.sources, roots);
     const id = `dc-${randomUUID()}`;

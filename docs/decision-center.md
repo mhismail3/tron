@@ -112,7 +112,7 @@ Field notes:
   version.
 - `sources` are typed references the producer fills (up to 12); the Gateway resolves them only
   when the details sheet opens (below). `log` paths must sit under the poster's worktree, the
-  internal workspace `files/` or `test-results/`; others are refused at post.
+  internal workspace `files/`; others are refused at post.
 - `proceeding` means the agent already took the recommended reversible path, and the
   answer confirms or reverts it.
 - The store binds `poster` from the calling session and tool call. A caller cannot claim it.
@@ -168,7 +168,8 @@ There is no in-turn blocking. To wait:
 ### Answering, and who may answer
 
 - **Maintainer:** `decision.answer {id, revision, optionId?, text?, commandId}` is accepted
-  only from a paired device or Mac UI client (actor `ui`), never from tools, triggers or
+  only from a paired device (the local credential is readable by any same-user process,
+  agents included, so the Mac client cannot answer), never from tools, triggers or
   automations. A stale `revision` is refused. At least one of `optionId` and `text` is
   required.
 - **Home:** `decision answer`, under the limits in the table above.

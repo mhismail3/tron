@@ -6,7 +6,7 @@ import type { DecisionPostInput } from "./decision-admission.js";
 import { patternAnswers } from "./decision-context.js";
 import type { DecisionCaller, DecisionStore } from "./decision-store.js";
 
-const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
+export const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
 const text = (maxLength: number) => Type.String({ minLength: 1, maxLength });
 const PARAMETERS = Type.Object({
   action: StringEnum(["post", "list", "withdraw", "supersede", "answer"] as const),
@@ -63,8 +63,9 @@ function row(decision: Decision) {
     ...(decision.reason ? { reason: decision.reason } : {}), ...(decision.delivery ? { delivery: decision.delivery.state } : {}) };
 }
 
-function postReply(store: DecisionStore, decision: Decision, existing: boolean) {
-  const recent = patternAnswers(store.all(), decision.pattern, decision.id);
+function postReply(store: DecisionStore, decision: Decision, existing: boolean, home: boolean) {
+  const recent = patternAnswers(store.all(), decision.pattern, decision.id).map(answer => home ? answer
+    : { id: answer.id, ...(answer.optionLabel ? { optionLabel: answer.optionLabel } : {}), tookRecommended: answer.tookRecommended, at: answer.at });
   const took = recent.filter(answer => answer.tookRecommended).length;
   return { id: decision.id, revision: decision.revision, state: decision.state, existing, recentAnswers: recent,
     ...(recent.length ? { recommendedAcceptRate: `${took}/${recent.length}` } : {}),
@@ -85,12 +86,12 @@ export function decisionTool(store: () => DecisionStore, caller: (toolCallId: st
       switch (request.action) {
         case "post": {
           const { decision, existing } = await owner.post(who, postInput(request), roots());
-          result = postReply(owner, decision, existing);
+          result = postReply(owner, decision, existing, who.home);
           break;
         }
         case "supersede": {
           const decision = await owner.supersede(who, required(request, "id"), postInput(request), roots());
-          result = postReply(owner, decision, false);
+          result = postReply(owner, decision, false, who.home);
           break;
         }
         case "withdraw":
