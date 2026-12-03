@@ -444,6 +444,7 @@ class ChatSelectableTextView: UITextView {
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
+        addInteraction(selectionDisplay)
         addInteraction(editMenu)
         for recognizer in [selectionPress, handleDrag, clearingTap] as [UIGestureRecognizer] {
             recognizer.delegate = delegateProxy
@@ -495,7 +496,6 @@ class ChatSelectableTextView: UITextView {
         loupe = nil
         selectedRange = NSRange(location: 0, length: 0)
         selectionDisplay.isActivated = false
-        removeInteraction(selectionDisplay)
         editMenu.dismissMenu()
     }
 
@@ -579,7 +579,6 @@ class ChatSelectableTextView: UITextView {
             Self.activeKeyboardSelection?.endKeyboardSelection()
             Self.activeKeyboardSelection = self
             pressAnchor = word
-            addInteraction(selectionDisplay)
             selectionDisplay.isActivated = true
             setKeyboardSelection(word)
             loupe = UITextLoupeSession.begin(at: point, fromSelectionWidgetView: nil, in: self)

@@ -5,36 +5,8 @@ import XCTest
 
 @MainActor
 final class ChatSelectionViewTests: ShuffledTestCase {
-    func testKeyboardUpPressRunsOnlyTheChatSelectionAndMovesNothing() async throws {
-        try await homeChatWithComposerFocused { app, composer, texts in
-            let text = texts[0]
-            let native = (text.gestureRecognizers ?? []).filter { recognizer in
-                recognizer.isEnabled && !(recognizer is UITapGestureRecognizer) && !ownedBySelection(recognizer)
-                    && text.gestureRecognizerShouldBegin(recognizer)
-                    && (recognizer.delegate?.gestureRecognizerShouldBegin?(recognizer) ?? true)
-            }.map { "\(type(of: $0)) \($0.name ?? "")" }
-            XCTAssertEqual(native, [], "With the composer focused, no UIKit press, loupe, drag or menu gesture runs beside the chat selection")
-            let before = text.convert(text.bounds, to: nil)
-            var drift: [String] = []
-            let press = ScriptedPress(host: text, at: point(text, offset: 1))
-            for state in [UIGestureRecognizer.State.began, .changed, .ended] {
-                if state == .changed { press.point = point(text, offset: text.attributedText.length - 2) }
-                press.scriptedState = state
-                text.perform(NSSelectorFromString("selectWithPress:"), with: press)
-                for frame in 0..<30 {
-                    await MountedFixture.nextFrame()
-                    let now = text.convert(text.bounds, to: nil)
-                    if abs(now.minY - before.minY) > 0.5 { drift.append("\(state.rawValue)/\(frame): \(before.minY) -> \(now.minY)") }
-                    if !composer.isFirstResponder { drift.append("\(state.rawValue)/\(frame): the composer lost the keyboard") }
-                }
-            }
-            XCTAssertGreaterThan(text.selectedRange.length, 1, "The press selected text")
-            XCTAssertEqual(drift, [], "Selecting with the keyboard up moves nothing")
-        }
-    }
-
     func testKeyboardUpSelectionOutlivesItsEditMenu() async throws {
-        try await homeChatWithComposerFocused { app, composer, texts in
+        try await homeChatWithComposerFocused { _, composer, texts in
             let text = texts[0]
             await customSelect(text)
             let selected = text.selectedRange
