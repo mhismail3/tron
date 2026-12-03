@@ -129,7 +129,8 @@ def _plan(platform, root, head, revision, warning):
     if warning:
         reason = f'{reason}. Warning: {warning}'
     return {'path': path, 'reason': reason, 'revision': revision, 'head': head, 'root': str(root),
-            'running': running, 'appRevision': app_revision, 'protocol': protocol, 'warning': warning, 'migrations': migrations}
+            'running': running, 'appRevision': app_revision, 'protocol': protocol, 'warning': warning, 'migrations': migrations,
+            'iphoneBuild': published_iphone_build(platform, revision, protocol, minimum)}
 
 
 class Runner:
