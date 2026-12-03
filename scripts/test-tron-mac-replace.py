@@ -1204,6 +1204,10 @@ def migrations_journey():
             decided = replace._plan(platform, REPO, revision, revision, '')
             record(decided['path'] == 'full' and decided['migrations'] == listed and 'budget-task' in decided['reason'],
                    f'pending migrations take the full path, whose swap snapshots the home first: {decided["path"]}: {decided["reason"]}')
+            record(decided['iphoneBuild'] is None, 'the plan reports no iPhone build before one of this revision is published')
+            built = Fixture.publish_iphone_build(SimpleNamespace(root=root, platform=platform), revision, replace.source_protocol(REPO, revision)[0])
+            record(replace._plan(platform, REPO, revision, revision, '')['iphoneBuild']['id'] == built,
+                   'the plan names the published iPhone build of its revision, which the Replace checkpoint requires')
 
             def ran(name, restore):
                 backup = tron / 'state/migrations' / name
