@@ -32,12 +32,12 @@ def fixture_gh() -> None:
         if "addSubIssue" in query:
             state["sub_issue"] = request["variables"]
             write = "sub-issue"
-            response = {"data": {"addSubIssue": {"issue": {"id": request["variables"]["epic"]}}}}
+            response = {"data": {"addSubIssue": {"issue": {"id": request["variables"]["parent"]}}}}
         elif "removeSubIssue" in query:
             edge = state.pop("sub_issue")
-            assert edge["epic"] == request["variables"]["epic"] and edge["child"] == request["variables"]["child"]
+            assert edge["parent"] == request["variables"]["parent"] and edge["child"] == request["variables"]["child"]
             write = "remove-sub-issue"
-            response = {"data": {"removeSubIssue": {"issue": {"id": edge["epic"]}}}}
+            response = {"data": {"removeSubIssue": {"issue": {"id": edge["parent"]}}}}
         elif "subIssues(first" in query or "blockedBy(first" in query:
             index = int(request["variables"].get("cursor") or 0)
             node = {}
@@ -84,18 +84,13 @@ def fixture_gh() -> None:
         response = {"number": 41}
     elif args[:3] == ["api", "-X", "GET"]:
         number = int(args[3].rsplit("/", 1)[-1])
-        labels = state.get("issue_labels", {}).get(str(number), [state.get("label", "epic")])
+        labels = state.get("issue_labels", {}).get(str(number), [state.get("label", "kind:bug")])
         response = {"number": number, "node_id": "issue" if number == 41 else f"node-{number}",
                     "state": state.get("issue_states", {}).get(str(number), state["state"]),
                     "title": state.get("issue_titles", {}).get(str(number), "Fixture issue"),
                     "labels": [{"name": label} for label in labels]}
     elif args[:3] == ["api", "--paginate", "--slurp"]:
-        if "/sub_issues" in args[3]:
-            if state.get("fail_children"):
-                print("fixture children unavailable", file=sys.stderr)
-                sys.exit(1)
-            response = state["child_pages"]
-        elif args[3].endswith("/comments"):
+        if args[3].endswith("/comments"):
             response = [[{"body": body} for body in state["comments"]]]
     elif args[:2] == ["issue", "comment"]:
         if state.pop("reject_comment_once", False):
@@ -166,8 +161,7 @@ def run() -> None:
             state_path = Path(env["WORK_CLOSE_FIXTURE"])
 
             def reset(**updates):
-                state = {"state": "open", "comments": [], "writes": [], "status": "Ready",
-                         "child_pages": [[{"number": 42, "state": "closed"}]]}
+                state = {"state": "open", "comments": [], "writes": [], "status": "Ready"}
                 state.update(updates)
                 state_path.write_text(json.dumps(state))
 
@@ -185,7 +179,7 @@ def run() -> None:
                 return next(row["status"] for row in reversed(records) if row["event"] == "result" and row["id"] == attempt["id"])
 
             reset()
-            state, _ = close("completed epic", True)
+            state, _ = close("completed task", True)
             assert audit_outcome("graphql.mutation") == "succeeded"
             assert state["state"] == "closed" and state["status"] == "Done"
             assert state["writes"] == ["comment", "close", "status"]
@@ -202,7 +196,7 @@ def run() -> None:
             git("commit", "-am", "Preserve follow-up")
             local = git("rev-parse", "HEAD")
             (repo / "result.txt").write_text("Uncommitted continuation.\n")
-            reset(label="kind:bug")
+            reset()
             state, _ = close("ordinary checkpoint without claim marker closes", True)
             assert state["state"] == "closed" and state["status"] == "Done"
             assert state["writes"] == ["comment", "close", "status"]
@@ -221,16 +215,6 @@ def run() -> None:
             assert state["state"] == "closed"
             git("push", "origin", "--delete", "feat/41-landed")
             git("checkout", "main")
-
-            reset(child_pages=[[{"number": 42, "state": "closed"}], [{"number": 143, "state": "open"}]])
-            state, error = close("open child on later page", False)
-            assert "#143" in error and not state["writes"]
-            state, _ = close("not-planned cannot bypass open children", False, "not_planned")
-            assert not state["writes"]
-
-            reset(fail_children=True)
-            state, _ = close("child read fails closed", False)
-            assert not state["writes"]
 
             reset(reject_comment_once=True)
             state, _ = close("known single-write REST rejection", False)
@@ -256,10 +240,6 @@ def run() -> None:
             assert state["state"] == "closed" and state["status"] == "Ready"
             state, _ = close("retry finishes partial close", True)
             assert state["status"] == "Done" and len(state["comments"]) == 1
-
-            reset(label="kind:bug", child_pages=[[{"number": 42, "state": "open"}]])
-            state, _ = close("ordinary task unchanged", True)
-            assert state["state"] == "closed"
 
             reset()
             git("checkout", "-b", "feat/41-foreign")
@@ -393,7 +373,7 @@ def run() -> None:
                 refused_history = healthy * ((16 * 1024 * 1024) // len(healthy) + 1) if failure == "full" else healthy[:-2]
                 audit_path.write_bytes(refused_history)
                 for operation, arguments in commands:
-                    reset(label="kind:bug")
+                    reset()
                     result = subprocess.run([sys.executable, str(ROOT / "tools/work/cli.py"), *arguments],
                                             cwd=repo, env=env, capture_output=True, text=True, timeout=30)
                     state = json.loads(state_path.read_text())
@@ -407,7 +387,7 @@ def run() -> None:
                     assert preserved, evidence[-1]
                     assert cause in result.stderr, evidence[-1]
                 audit_path.write_bytes(healthy)
-                reset(label="kind:bug")
+                reset()
                 state, _ = close(f"explicit recovery with readable audit after {failure}", True)
                 assert state["state"] == "closed" and state["status"] == "Done" and len(state["comments"]) == 1
 
@@ -443,9 +423,6 @@ def run() -> None:
             assert "Exit by: 2099-01-31." in filed["body"] and state["status"] == "Ready"
             assert state["writes"] == ["create", "project-add", "status"], state["writes"]
             reset()
-            state, _ = create("epic filed with the epic label only", True, "--type", "epic")
-            assert state["created"][-1]["labels"] == ["epic"] and state["writes"] == ["create", "project-add", "status"]
-            reset()
             body.write_text("## Remaining\nOnly the iOS half is left.\n")
             edited = subprocess.run([sys.executable, str(ROOT / "tools/work/cli.py"), "issue", "edit", "41",
                                      "--body-file", str(body)], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
@@ -454,28 +431,29 @@ def run() -> None:
             assert edited.returncode == 0 and state["edited"] == {"body": "## Remaining\nOnly the iOS half is left.\n"}
             assert state["writes"] == ["edit"]
 
-            def parent(name, success, child, epic, *options):
+            def parent(name, success, child, parent_number, *options):
                 result = subprocess.run([sys.executable, str(ROOT / "tools/work/cli.py"), "issue", "parent", str(child),
-                                         "--epic", str(epic), *options], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+                                         "--parent", str(parent_number), *options], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
                 evidence.append({"case": name, "exit": result.returncode, "stdout": result.stdout, "stderr": result.stderr})
                 assert (result.returncode == 0) == success, evidence[-1]
                 return json.loads(state_path.read_text()), result.stderr
 
-            reset(issue_labels={"50": ["epic"], "51": ["epic"], "52": ["kind:bug"]})
-            state, _ = parent("epic nested under an epic", True, 51, 50)
-            assert state["writes"] == ["sub-issue"] and state["sub_issue"]["epic"] == "node-50"
-            assert state["sub_issue"]["child"] == "node-51" and state["sub_issue"]["replace"] is False
-            state, _ = parent("task linked under an epic", True, 52, 50)
-            assert state["sub_issue"]["child"] == "node-52"
-            reset(issue_labels={"50": ["epic"], "52": ["kind:bug"]})
-            state, error = parent("epic under a task refused", False, 50, 52)
-            assert "epic parent" in error and not state["writes"]
-            state, error = parent("epic under itself refused", False, 50, 50)
-            assert "epic parent" in error and not state["writes"]
+            manifest = repo / "work.module.json"
+            manifest.write_text('{"layer":"L5","owns":["**"]}\n')
+            git("add", "work.module.json")
+            module = {"issue_labels": {"53": ["kind:maintenance"], "52": ["kind:bug"]},
+                      "issue_titles": {"53": "Module: repo/work"}}
+            reset(**module)
+            state, _ = parent("task linked under an open tracked maintenance module", True, 52, 53)
+            assert state["writes"] == ["sub-issue"] and state["sub_issue"]["parent"] == "node-53"
+            assert state["sub_issue"]["child"] == "node-52" and state["sub_issue"]["replace"] is False
+            reset(**module)
+            state, _ = parent("explicit module parent replacement forwarded", True, 52, 53, "--replace-parent")
+            assert state["writes"] == ["sub-issue"] and state["sub_issue"]["replace"] is True
 
             filler = [f"node-filler-{index}" for index in range(100)]
-            reset(issue_labels={"50": ["epic"], "52": ["kind:bug"]}, relations={"subIssues": [filler, ["node-52"]]})
-            state, _ = parent("existing sub-issue past the first 100 is found", True, 52, 50)
+            reset(**module, relations={"subIssues": [filler, ["node-52"]]})
+            state, _ = parent("existing sub-issue past the first 100 is found", True, 52, 53)
             assert not state["writes"], state["writes"]
             reset(relations={"blockedBy": [filler, ["node-50"]]})
             blocked = subprocess.run([sys.executable, str(ROOT / "tools/work/cli.py"), "issue", "block", "52",
@@ -485,25 +463,13 @@ def run() -> None:
             assert blocked.returncode == 0 and "already blocked" in blocked.stdout, evidence[-1]
             assert not json.loads(state_path.read_text())["writes"]
 
-            reset(sub_issue={"epic": "node-50", "child": "node-52"},
-                  issue_states={"50": "open", "52": "open"}, issue_bodies={"52": "Unfinished backlog work"})
-            state, _ = parent("explicit detach preserves unfinished issue and content", True, 52, 50, "--remove")
+            reset(sub_issue={"parent": "node-53", "child": "node-52"},
+                  issue_states={"53": "open", "52": "open"}, issue_bodies={"52": "Unfinished backlog work"})
+            state, _ = parent("explicit detach preserves unfinished issue and content", True, 52, 53, "--remove")
             assert "sub_issue" not in state and state["writes"] == ["remove-sub-issue"]
-            assert state["issue_states"] == {"50": "open", "52": "open"}
+            assert state["issue_states"] == {"53": "open", "52": "open"}
             assert state["issue_bodies"] == {"52": "Unfinished backlog work"}
 
-            manifest = repo / "work.module.json"
-            manifest.write_text('{"layer":"L5","owns":["**"]}\n')
-            git("add", "work.module.json")
-            module = {"issue_labels": {"53": ["kind:maintenance"], "52": ["kind:bug"]},
-                      "issue_titles": {"53": "Module: repo/work"}}
-            reset(**module)
-            state, _ = parent("task linked under an open tracked maintenance module", True, 52, 53)
-            assert state["writes"] == ["sub-issue"] and state["sub_issue"]["epic"] == "node-53"
-            assert state["sub_issue"]["replace"] is False
-            reset(**module)
-            state, _ = parent("explicit module parent replacement forwarded", True, 52, 53, "--replace-parent")
-            assert state["writes"] == ["sub-issue"] and state["sub_issue"]["replace"] is True
             reset(**module, issue_states={"53": "closed"})
             state, _ = parent("closed maintenance module refused", False, 52, 53)
             assert not state["writes"]
@@ -553,7 +519,7 @@ def run() -> None:
                 assert (result.returncode == 0) == success, evidence[-1]
                 return json.loads(state_path.read_text()), result.stderr
 
-            reset(state="closed", status="Done", label="kind:bug")
+            reset(state="closed", status="Done")
             reason.write_text("  \n")
             state, error = reopen("reopen without a reason refused", False)
             assert "must not be empty" in error and not state["writes"]
@@ -565,11 +531,11 @@ def run() -> None:
             state, _ = reopen("same reopen is idempotent", True)
             assert len(state["comments"]) == 1 and state["writes"].count("reopen") == 1
 
-            reset(label="kind:bug")
+            reset()
             state, error = reopen("open issue it did not reopen refused", False)
             assert "is open" in error and not state["writes"]
 
-            reset(state="closed", status="Done", label="kind:bug", fail_status_once=True)
+            reset(state="closed", status="Done", fail_status_once=True)
             state, _ = reopen("partial status failure", False)
             assert state["state"] == "open" and state["status"] == "Done"
             state, _ = reopen("retry finishes reopen", True)

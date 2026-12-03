@@ -47,10 +47,10 @@ Useful writes (`--help` owns exact arguments):
   file classified work in the Project; choose the fitting declared labels.
 - `work issue edit|labels|close|reopen|parent|block`: tracking only. Close uses
   `--reason completed|not_planned --comment-file F`; partial slices stay open.
-  Closing requires no claim ownership, is idempotent and sets Done. Epic closure
-  still requires closed sub-issues. Reopen posts its reason and restores status.
-- `work issue parent N --epic P [--replace-parent|--remove]`: link to an epic or
-  an open tracked `Module: <id>` maintenance issue; no self-parent or implicit
+  Closing requires no claim ownership, is idempotent and sets Done. Reopen posts
+  its reason and restores status.
+- `work issue parent N --parent P [--replace-parent|--remove]`: link to an open
+  tracked `Module: <id>` maintenance issue; no self-parent or implicit
   replacement. Removal detaches only the relation. `block --blocked-by` is advisory.
 - `work project add|set`: Project membership/status/priority, never approval.
 
