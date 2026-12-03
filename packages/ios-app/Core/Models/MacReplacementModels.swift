@@ -110,12 +110,14 @@ package struct MacReplacementPlan: Codable, Hashable, Sendable {
     package let path: String
     package let reason: String
     package let revision: String
+    package let migrations: [String]
     package let startable: Bool
 
-    package init(path: String, reason: String, revision: String, startable: Bool) {
+    package init(path: String, reason: String, revision: String, migrations: [String], startable: Bool) {
         self.path = path
         self.reason = reason
         self.revision = revision
+        self.migrations = migrations
         self.startable = startable
     }
 }
