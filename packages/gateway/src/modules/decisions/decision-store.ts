@@ -4,7 +4,7 @@ import { lstat, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { GatewayError } from "../../errors.js";
-import { durableAtomicWriteJson, isDurablePublicationUncertain } from "../../foundation/durable-json.js";
+import { durableAtomicWriteJson, durableRemove, isDurablePublicationUncertain } from "../../foundation/durable-json.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { core, type Answerer, type Event } from "../../core/home/decisions/facade.js";
 import type { Decision, DecisionAnswerReceipt, DecisionCategory, DecisionEvidence, DecisionListPage, DecisionPoster } from "../../protocol/types.js";
@@ -212,7 +212,7 @@ export class DecisionStore {
       if (!this.records.has(prepared.id)) await rm(join(this.directory, "evidence", prepared.id), { recursive: true, force: true });
       return result;
     } catch (error) {
-      if (!this.records.has(prepared.id)) await rm(join(this.directory, "evidence", prepared.id), { recursive: true, force: true });
+      if (!this.records.has(prepared.id) && !isDurablePublicationUncertain(error)) await rm(join(this.directory, "evidence", prepared.id), { recursive: true, force: true });
       throw error;
     }
   }
@@ -233,7 +233,7 @@ export class DecisionStore {
   private openKey(key: string): Decision | undefined { return this.values().find(decision => decision.state === "open" && decision.key === key); }
 
   private byPoster(caller: DecisionCaller, item: Decision): boolean {
-    return !caller.home && (caller.sessionId === item.poster.sessionId || (!!caller.taskId && caller.taskId === item.poster.taskId));
+    return caller.sessionId === item.poster.sessionId || (!caller.home && !!caller.taskId && caller.taskId === item.poster.taskId);
   }
 
   private decide(item: Decision, event: Event): Decision["state"] {
@@ -267,7 +267,10 @@ export class DecisionStore {
       for (const envelope of done.reverse()) {
         const prior = this.records.get(envelope.decision.id);
         const path = join(this.directory, `${envelope.decision.id}.json`);
-        await (prior ? durableAtomicWriteJson(path, prior) : rm(path, { force: true })).catch(() => { this.uncertain = true; });
+        await (prior ? durableAtomicWriteJson(path, prior) : durableRemove(path)).catch(() => {
+          this.uncertain = true;
+          this.log("Decision rollback failed; the store refuses changes until restart", { event: "decision.publication-uncertain" });
+        });
       }
       throw error;
     }
