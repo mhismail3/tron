@@ -399,6 +399,7 @@ final class AppModel {
     private var recoveryDisplayTask: Task<Void, Never>?
     private var recoveryDisplayNoticeEpisode: Int?
     private var recoveryDisplayNoticeText: [String]?
+    private var recoveryNoticeAwaitedFailures = 0
 #if HOSTED_TEST
     var hostedDisplayArtifactFile: (@Sendable (String, String, String, Int, Int64) async throws -> URL)?
 #endif
@@ -1217,10 +1218,11 @@ extension AppModel {
         }
     }
 
-    private func beginRecoveryDisplayEpisodeIfNeeded() {
+    private func beginRecoveryDisplayEpisodeIfNeeded(awaitingFailures: Int = 0) {
         guard recoveryDisplayTask == nil,
               recoveryDisplayNoticeEpisode == nil,
               let profileID = profiles.selected?.id else { return }
+        recoveryNoticeAwaitedFailures = awaitingFailures
         recoveryDisplayEpisode &+= 1
         let episode = recoveryDisplayEpisode
         recoveryDisplayProfileID = profileID
@@ -1245,6 +1247,7 @@ extension AppModel {
     }
 
     private func postRecoveryNotice() {
+        guard recoveryNoticeAwaitedFailures == 0 else { return }
         let title = lifecycle.noPathPresentation?.label ?? "Gateway connection unavailable"
         let message = "Retry Connection and Logs are available in Settings."
         guard recoveryDisplayNoticeText != [title, message] else { return }
@@ -1270,6 +1273,7 @@ extension AppModel {
         recoveryDisplayProfileID = nil
         recoveryDisplayNoticeEpisode = nil
         recoveryDisplayNoticeText = nil
+        recoveryNoticeAwaitedFailures = 0
         removeNotice(.gatewayRecovery, scope: .app)
     }
 
@@ -4654,9 +4658,17 @@ extension AppModel: GatewayLifecycleProjectionDelegate {
     }
 
     func lifecycleRecordDiagnostic(event: String, message: String) {
-        if event == "reconnect.scheduled" || event == "reconnect.failure"
-            || event == "reconnect.exhausted" || event == "reconnect.stopped" {
+        switch event {
+        case "reconnect.scheduled":
+            beginRecoveryDisplayEpisodeIfNeeded(awaitingFailures: 2)
+        case "reconnect.failure", "reconnect.exhausted", "reconnect.stopped":
             beginRecoveryDisplayEpisodeIfNeeded()
+            let retrying = event == "reconnect.failure"
+                && (connectionState == .reconnecting || connectionState == .restarting)
+            recoveryNoticeAwaitedFailures = retrying ? max(0, recoveryNoticeAwaitedFailures - 1) : 0
+            if recoveryDisplayNoticeEpisode != nil { postRecoveryNotice() }
+        default:
+            break
         }
         diagnostics.recordLifecycle(event: event, message: message)
     }

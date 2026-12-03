@@ -68,7 +68,10 @@ state, reconnect, foreground reconciliation, serial retire/close transitions and
   (`reconnect.parked`) and probes again at 30 s; every refusing guard logs `reconnect.skipped`.
 - **Stops.** Only unauthenticated, forbidden, protocol-mismatch and identity-mismatch failures stop
   automatic recovery until explicit Retry. Two consecutive failed opens that never opened a socket
-  read **Mac unreachable** (with the interface when known). Within one recovery episode the
+  read **Mac unreachable** (with the interface when known). A scheduled reconnect (each foreground
+  makes one) shows the chat title's status after the 2 s grace but posts the app's **Gateway
+  connection unavailable** notice only after two consecutive failed attempts or a stop; a lost
+  live socket posts it after the grace. Within one recovery episode the
   transient notice is posted again only when its text changes; the chat title's status keeps the
   lasting reason. Retry Connection is a client transport action, never a Gateway restart or
   command replay.
