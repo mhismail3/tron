@@ -79,8 +79,8 @@ only writer of `<tronHome>/../.tron-maintenance/replace/<operation>/`.
 `mac.replace.status` projects the journal (≤ 512 KiB) and each stopped worker
 (`resumable`, `resumed`, `stopping`, `unavailable`); `mac.replace.plan` returns
 `quick`, `full` or `none` with the reason; `mac.replace.start` (receipt-backed) requires
-`expected: {revision, migrations}` from the plan the phone displayed, refuses any other plan or
-unfinished operation and starts nothing, and runs only on the supervised Stable Gateway of this `~/.tron`; `mac.replace.complete`
+`expected: {revision, migrations}` from the plan the phone displayed, refuses a plan or unfinished
+operation that differs from it and starts nothing, and runs only on the supervised Stable Gateway of this `~/.tron`; `mac.replace.complete`
 pushes one notification per attempt; `mac.replace.resumeWorker` resumes a stopped
 worker as a `.resume-N` successor once. If its one-use grant was consumed and no
 standing scope covers the continuation, it waits for a fresh exact grant card in
