@@ -70,8 +70,7 @@ move the Stable channel into the operation, or restore it by redeploying.
 rebuildable; its owner's release policy is independent of backup selection.
 
 The registry classifies canonical names only; unknown paths are copied conservatively,
-including credentials. Recovery
-copies stay local under the private maintenance operation, never in a synced or uploaded
+including credentials. Recovery copies stay local under the private maintenance operation, never in a synced or uploaded
 location. Data recovery files are restricted to `0600` and directories to `0700`,
 without following symlinks or changing source modes. Reinstall retains original source
 metadata in its frozen inventory; the separate app-bundle copy preserves executable
@@ -80,7 +79,7 @@ is not ACL removal. These are evidence-grade byte copies, not launchable executa
 trees, except the separate app bundle. Existing Time Machine or other system backups
 may include the maintenance store and must be reviewed in the migration packet.
 Never sync or upload a recovery copy. The migration approval packet must explicitly disclose the
-old-path credential copies rather than silently excluding or redacting them.
+unregistered-path credential copies rather than silently excluding or redacting them.
 
 - Replace builds `partial-state-snapshot-<n>` before publishing `state-snapshot-<n>`;
   interrupted partial snapshots are rebuilt. Symlinks are copied as links and partly
@@ -123,22 +122,19 @@ Entries are root-relative; duplicate, missing or blank rows are findings. Audit 
 edits that index. It has no apply, quarantine, repair, prune or migration mode. Reports
 are not cleanup authority; CLI-only audit changes require no app install.
 
-## Retiring the layout-2 markers
+## Layout-2 markers
 
-Layout 2 is the only layout; the Gateway and launcher no longer check `state/layout.json`
-or the refusal markers. A home migrated to layout 2 still holds three marker files
-(`gateway`, `mac-terminal`, `ios-builds`, each `retired by layout 2; merge main`). Remove
-them once, with Tron stopped, after the Replace that ships this change:
+Layout 2 is the only layout; nothing reads `state/layout.json` or the refusal markers. The
+`layout-markers` start-up migration (`admin/startup-migrations.json`) removes the three
+files `gateway`, `mac-terminal` and `ios-builds` when each is exactly
+`retired by layout 2; merge main`, after backing them up under
+`state/migrations/layout-markers/`; any other content stays. Its manifest stops reruns
+and records the restore command. `state/layout.json` stays as an inert, registered stamp.
 
-```sh
-scripts/tron home-layout retire-markers --home /absolute/installation
-scripts/tron home-layout retire-markers --home /absolute/installation --apply /new/backup/dir
-```
-
-The dry run lists the markers present. `--apply` refuses unless every present marker is
-exactly that file, creates the new backup directory, copies and verifies each marker, then
-removes them and prints a `restore:` command. `state/layout.json` stays as an inert,
-registered stamp that nothing reads.
+The `workflow-status-version` start-up migration, shipped with pi-subagents tron.30, stamps
+`lifecycleArtifactVersion: 3` on workflow `state/subagents/async-subagent-runs/*/status.json`
+files written before that release, after backing them up under
+`state/migrations/workflow-status-version/`; the Gateway admits only version 3 artifacts.
 
 ## Rules
 

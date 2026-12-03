@@ -1,3 +1,5 @@
 [
-  {"id": "budget-task"}
+  {"id": "budget-task"},
+  {"id": "layout-markers"},
+  {"id": "workflow-status-version"}
 ]

@@ -1,7 +1,7 @@
 import { TEST_SETTINGS_SCHEMA } from "../../../test-support/settings-schema.js";
 import { displayOwnerOf, createTestRegistry } from "../../../test-support/gateway-registry.js";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile, chmod } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
@@ -27,6 +27,8 @@ import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
 import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-migration.js";
+import { layoutMarkersBackup, migrateLayoutMarkers } from "../../admin/layout-markers-migration.js";
+import { migrateWorkflowStatus, workflowStatusBackup } from "../../admin/workflow-status-migration.js";
 
 const ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-resolve.json");
 const RENDERER_ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-renderer.integration.json");
@@ -547,5 +549,62 @@ describe("retired task budget migration", () => {
     try { await expect(migrateBudgetTask(home)).rejects.toThrow(); }
     finally { await chmod(join(home, "state/settings"), 0o700); }
     for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
+  });
+});
+
+describe("layout-2 marker migration", () => {
+  it("backs up and removes only exact marker files once, leaves anything else and restores byte-exact", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-layout-markers-"));
+    roots.push(home);
+    const marker = "retired by layout 2; merge main\n";
+    await writeFile(join(home, "gateway"), marker);
+    await writeFile(join(home, "mac-terminal"), marker.trimEnd());
+    await mkdir(join(home, "ios-builds"));
+    await mkdir(join(home, "state"));
+    await writeFile(join(home, "state/layout.json"), '{"version":2}\n');
+    const migrated = await migrateLayoutMarkers(home);
+    expect(migrated).toMatchObject({ backup: layoutMarkersBackup(home), files: 1 });
+    await expect(readFile(join(home, "gateway"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(home, "mac-terminal"), "utf8")).toBe(marker.trimEnd());
+    expect(await readFile(join(home, "state/layout.json"), "utf8")).toBe('{"version":2}\n');
+    expect(await readFile(join(layoutMarkersBackup(home), "files", "gateway"), "utf8")).toBe(marker);
+    expect(await migrateLayoutMarkers(home)).toBeUndefined();
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    expect(await readFile(join(home, "gateway"), "utf8")).toBe(marker);
+    expect(await migrateLayoutMarkers(home)).toMatchObject({ files: 1 });
+  });
+});
+
+describe("workflow status version migration", () => {
+  it("stamps only unversioned regular workflow status once after a backup, keeps the lifecycle header first and restores byte-exact", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-workflow-status-"));
+    roots.push(home);
+    const runs = "state/subagents/async-subagent-runs";
+    const put = async (path: string, text: string) => {
+      await mkdir(dirname(join(home, path)), { recursive: true, mode: 0o700 });
+      await writeFile(join(home, path), text);
+    };
+    await put(`${runs}/wf/status.json`, `${JSON.stringify({ lifecycleProjection: { version: 1, runId: "wf" }, runId: "wf", mode: "workflow", state: "complete" }, null, 2)}\n`);
+    await put(`${runs}/stamped/status.json`, JSON.stringify({ lifecycleArtifactVersion: 3, runId: "stamped", mode: "workflow" }));
+    await put(`${runs}/single/status.json`, JSON.stringify({ runId: "single", mode: "single" }));
+    await put(`${runs}/broken/status.json`, "{not json");
+    await put("outside/status.json", JSON.stringify({ runId: "outside", mode: "workflow", state: "complete" }));
+    await mkdir(join(home, runs, "linked"));
+    await symlink(join(home, "outside/status.json"), join(home, runs, "linked/status.json"));
+    const paths = [`${runs}/wf/status.json`, `${runs}/stamped/status.json`, `${runs}/single/status.json`, `${runs}/broken/status.json`, "outside/status.json"];
+    const before = await Promise.all(paths.map(path => readFile(join(home, path))));
+    const migrated = await migrateWorkflowStatus(home);
+    expect(migrated).toMatchObject({ backup: workflowStatusBackup(home), files: 1 });
+    const workflow = JSON.parse(await readFile(join(home, paths[0]!), "utf8"));
+    expect(Object.keys(workflow)).toEqual(["lifecycleProjection", "lifecycleArtifactVersion", "runId", "mode", "state"]);
+    expect(workflow.lifecycleArtifactVersion).toBe(3);
+    for (const index of [1, 2, 3, 4]) expect(await readFile(join(home, paths[index]!))).toEqual(before[index]);
+    expect((await lstat(join(home, runs, "linked/status.json"))).isSymbolicLink()).toBe(true);
+    await expect(lstat(join(workflowStatusBackup(home), "files", runs, "linked"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(workflowStatusBackup(home), "files", paths[0]!))).toEqual(before[0]);
+    expect(await migrateWorkflowStatus(home)).toBeUndefined();
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
+    expect(await migrateWorkflowStatus(home)).toMatchObject({ files: 1 });
   });
 });

@@ -1,6 +1,6 @@
 {
   "layer": "L5",
-  "purpose": "Owns the Tron-home registry's meaning: checks source against it, audits a home, selects what a backup holds and retires the layout-2 refusal markers once.",
+  "purpose": "Owns the Tron-home registry's meaning: checks source against it, audits a home, selects what a backup holds.",
   "owns": [
     "**"
   ]
