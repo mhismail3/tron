@@ -469,7 +469,11 @@ class ChatSelectableTextView: UITextView {
 
     override func becomeFirstResponder() -> Bool {
         ChatSelectionTrace.shared.mark("become-asked")
-        guard super.becomeFirstResponder() else { return false }
+        ChatSelectionTrace.shared.stack("become")
+        guard super.becomeFirstResponder() else {
+            ChatSelectionTrace.shared.mark("become-refused")
+            return false
+        }
         ChatSelectionTrace.shared.mark("became")
         Self.activeKeyboardSelection?.endKeyboardSelection()
         return true

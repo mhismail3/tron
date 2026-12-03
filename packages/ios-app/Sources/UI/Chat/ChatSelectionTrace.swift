@@ -13,6 +13,7 @@ final class ChatSelectionTrace: NSObject {
     private var last = ""
     private var lines = 0
     private var traceID = 0
+    private var sequence = 0
 
     func begin(_ view: UIView, _ reason: String) {
         text = view
@@ -35,6 +36,7 @@ final class ChatSelectionTrace: NSObject {
                     let short = name.rawValue.replacingOccurrences(of: "UIKeyboard", with: "").replacingOccurrences(of: "Notification", with: "")
                     MainActor.assumeIsolated {
                         ChatSelectionTrace.shared.emit("note \(short) \(Self.rect(begin))->\(Self.rect(end)) dur=\(duration) local=\(String(describing: local))")
+                        if name == UIResponder.keyboardWillHideNotification { ChatSelectionTrace.shared.stack("will-hide") }
                     }
                 }
             }
@@ -49,6 +51,20 @@ final class ChatSelectionTrace: NSObject {
     func mark(_ event: String) {
         guard link != nil else { return }
         emit("mark \(event)")
+    }
+
+    func stack(_ label: String) {
+        guard link != nil else { return }
+        let frames = Thread.callStackSymbols.dropFirst(2).prefix(36).map { frame in
+            frame.split(separator: " ", omittingEmptySubsequences: true).dropFirst(3).joined(separator: " ")
+        }
+        var chunk = ""
+        var part = 0
+        for frame in frames {
+            if chunk.count + frame.count > 380 { emit("stack \(label) #\(part) \(chunk)"); part += 1; chunk = "" }
+            chunk += (chunk.isEmpty ? "" : " | ") + frame
+        }
+        if !chunk.isEmpty { emit("stack \(label) #\(part) \(chunk)") }
     }
 
     @objc private func tick() {
@@ -83,7 +99,8 @@ final class ChatSelectionTrace: NSObject {
         guard lines < 240 else { return }
         lines += 1
         let ms = Int((CACurrentMediaTime() - started) * 1000)
-        let details = "trace=\(traceID) t=\(ms) \(line)"
+        sequence += 1
+        let details = "trace=\(traceID) seq=\(sequence) t=\(ms) \(line)"
         Task { await AppLog.shared.recordCausal(name: "chat.selection.trace", level: "info", details: details) }
     }
 
