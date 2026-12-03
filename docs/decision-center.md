@@ -70,11 +70,12 @@ interface Decision {
   question: string;
   context: string;
   evidence: Evidence[];
-  options: { id: string; label: string; consequence: string }[];
+  options: { id: string; label: string; consequence: string; detail?: { effect: string; reversible: string; cost?: string } }[];
   recommended: string; why: string;
   blocks: { text: string; taskId?: string; hoursBlocked?: number };
   proceeding?: true;
-  refs?: { issue?: string; branch?: string; commit?: string };
+  summary?: string;
+  sources: ContextRef[];
   poster: { sessionId: string; taskId?: string; operationId?: string; toolCallId: string };
   tap?: { sessionId: string; interactionId: string; hostEpoch: string; presentationRevision: number; review: ChangeReview };
   state: "open" | "answered" | "withdrawn" | "superseded" | "expired";
@@ -84,6 +85,14 @@ interface Decision {
 }
 type Category = "land" | "device-test" | "taste" | "scope" | "hands-on" | "spend" | "publish"
   | "delete" | "delivery" | "access" | "personal" | "profile" | "rule" | "other";
+type ContextRef =
+  | { kind: "entry"; sessionId: string; entryId: string; label: string }
+  | { kind: "checkin"; taskId: string; checkinId: string; label: string }
+  | { kind: "report"; taskId: string; operationId: string; label: string }
+  | { kind: "commit"; repo: string; sha: string; label: string }
+  | { kind: "issue"; repo: string; number: number; label: string }
+  | { kind: "log"; path: string; fromLine: number; toLine: number; label: string }
+  | { kind: "decision"; id: string; label: string };
 ```
 
 Field notes:
@@ -93,8 +102,15 @@ Field notes:
 - `category` is a closed list mapped to the Approvals list plus objective classes.
 - `pattern` is a free slug used to cluster answers for learning.
 - `context` is Markdown: what, why now and what was tried.
-- `evidence` holds images, links, diffs, file excerpts and the exact SHA or PR.
-- `consequence` on each option says what happens and what is reversible.
+- `evidence` holds what the card face shows inline: at most 2 images (copied in) or one short
+  text excerpt. Everything else is a `sources` reference.
+- `consequence` on each option is its one-line effect on the face; `detail` carries effect,
+  reversibility and cost for the details sheet.
+- `summary` is the details sheet's "why this is being asked"; `context` is the face's short
+  version.
+- `sources` are typed references the producer fills (up to 12); the Gateway resolves them only
+  when the details sheet opens (below). `log` paths must sit under the poster's worktree, the
+  internal workspace `files/` or `test-results/`; others are refused at post.
 - `proceeding` means the agent already took the recommended reversible path, and the
   answer confirms or reverts it.
 - The store binds `poster` from the calling session and tool call. A caller cannot claim it.
@@ -116,6 +132,25 @@ The tool has five actions.
 | `withdraw` | the poster's lineage only | The item became moot. `reason` is required. |
 | `supersede` | the poster's lineage only | A new post with `supersedes`. The swap is atomic. |
 | `answer` | Home only | Allowed only for `audience: "home"` items posted by another session. Never for `maintainer` or `tap` items, and never for its own posts. |
+
+**Card-face budget, enforced at `post`.** The face must be enough to decide, at chat body size,
+so the producer writes to a budget instead of the app shrinking text. The Gateway counts
+Unicode characters and refuses an over-budget post with the field and its limit:
+
+| Field | Budget |
+|---|---|
+| `title` | 70 |
+| `question` | 160 |
+| `context` (plain text, no Markdown on the face) | 280 |
+| `blocks.text` | 60 |
+| option `label` | 48 each |
+| option `consequence` | 110 each |
+| options | 2–4 |
+| face `evidence` | 2 images, or 1 text excerpt of ≤4 lines × 60 characters |
+| `summary`, option `detail` fields | 600 / 240 each (sheet only) |
+
+Anything longer goes into `summary`, option `detail` or `sources`. At accessibility text sizes
+the face keeps the options pinned and scrolls the context; it never truncates options.
 
 Dedupe: posting an open `key` again with identical content returns the existing id. The same
 key with different content is refused; use `supersede`. Tool-call ids give receipt
@@ -167,6 +202,27 @@ Delivery is crash-safe. Each delivery appends a canonical custom entry
 for that entry before delivering, so it delivers exactly once and never replays an interrupted
 prompt. `delivery.entryId` records the receipt.
 
+### Context resolution (details sheet)
+
+`decision.context` is a read on demand; nothing is copied at post except face images. A
+`DecisionContext` reader inside the store module resolves each reference through its existing
+owner, never a second index:
+
+| Ref | Owner read | Excerpt |
+|---|---|---|
+| `entry` | canonical session JSONL via the session catalog (read-only, no runtime opened) | that message's text, thinking excluded |
+| `checkin` / `report` | `HomeTaskStore` record / immutable report | step/done/next, or the report's first 600 bytes |
+| `commit` | `git show -s --format=%h%n%s` in the registered project | subject line |
+| `issue` | `gh issue view --json title,state` | title and state |
+| `log` | the file, the named line range | at most 40 lines |
+| `decision` | `DecisionStore` | title and answer |
+
+Every excerpt is capped at 600 bytes, passes `redactCredentials` (`util/credential-redaction.ts`),
+and the whole response is capped at 64 KiB. A missing or moved source shows as unavailable with
+its reason; the sheet never invents text. `openTarget` deep-links into the app
+(`tron://session/<id>?entry=<id>`, `tron://task/<id>`) or to the web for commits and issues.
+The reader runs only for paired UI clients, the same actor that may answer.
+
 ### Expiry, supersede, withdraw
 
 - `expiresAt` is optional, capped at 14 days.
@@ -184,6 +240,7 @@ prompt. `delivery.entryId` records the receipt.
 |---|---|
 | `decision.list {state: "open" \| "history", category?, cursor?, limit≤50}` | Page of `DecisionSummary` (no evidence bytes), `openCount`, `countsByCategory`, store `revision`. `notModified` when the revision is unchanged. |
 | `decision.get {id}` | Full record; evidence as references |
+| `decision.context {id}` | The details sheet: `summary`, option details, each `sources` entry resolved to `{label, excerpt, openTarget}` or `{label, unavailable: reason}`, and up to 5 earlier decisions with the same `pattern` and their answers |
 | `decision.evidence {id, name}` | One bounded evidence file in base64 (≤2 MB) |
 | `decision.answer {id, revision, optionId?, text?(≤4 KiB), commandId}` | Receipt `{state, revision}`; idempotent by `commandId` |
 | `decision.metrics {from?, to?}` | §3 projection |
@@ -215,8 +272,9 @@ Every caller of these moves to `decision`.
 
 1. Back up `state/home/` and the designated Home chapter files.
 2. Replay `tron.home-obligation.v1` entries. Each owed item (`request` or `reopened`) becomes
-   an open `action` decision: text as the question, options **Done / Not now**, its issue in
-   `refs`.
+   an open `action` decision: text as the question, options **Done / Not now**, its issue as
+   an `issue` source. An item over the face budget keeps its first sentence as the question
+   and its full text as `summary`.
 3. Clear the task records' `attention` field.
 
 On failure it rolls back. The canonical chapter entries stay immutable in history, but their
@@ -356,21 +414,35 @@ and say why.":
   (`ios-app/Sources/UI/Chat/HomeDashboardView.swift`): "Decisions", a count badge, and up to
   three category glyphs. It is hidden when the count is 0. A tap opens the Decision Center on
   the managed sheet (`TronSheetStage`, 38/54 pt corners, 18 pt `TronSheetLayout.inset`).
-- **Card stack.** The front card is a `tronGlassSurface` with an 18 pt radius. The next two
-  peek 12 pt above it and 10 pt narrower per side, as covered sheets already do. Each card
-  shows, in order:
-  - category chip and title, then the question;
-  - what it blocks, then the evidence strip;
-  - options as full-width buttons, with **Recommended** first and labelled, and each option's
-    consequence beneath it;
-  - a "Note" field for free text.
+- **Card stack.** The front card is an 18 pt card on the sheet's 18 pt inset. The next two
+  peek 10 and 18 pt above it, narrower and dimmed. The card hugs its content up to the stack
+  height.
+- **Card face** reads like a chat message: it uses the transcript's own type and spacing
+  tokens (Source Serif 4 through `TronFontLoader`, which scales with Dynamic Type), never a
+  smaller size to fit. In order:
+  - one quiet meta line (category, poster, age; 12 pt) and an `info.circle` button with a
+    44 pt hit target, outside the drag region;
+  - title (`TronTypography.headline`, 16 semibold);
+  - question (body 14), then context (body 14, secondary colour), 9 pt apart like paragraphs;
+  - what it blocks (13), face evidence, and "N sources in details";
+  - options pinned at the bottom, 8 pt apart: label 14 semibold, effect 13. The recommended
+    option is the filled burgundy row with a filled check, and its effect line starts with the
+    word "Recommended";
+  - a note field.
+- **Details sheet.** `info.circle`, a tap on the card, or "N sources" opens a child content-fit
+  Tron sheet (`tronContentFitSheet`, `tronSheetContentInsets`, 18 pt grouped cards, concentric
+  last card) over the Decisions sheet, which steps back as a deck. Sections appear only with
+  content: **Summary**, **Evidence** (images, then one row per resolved source with icon,
+  title, excerpt, source line and an open arrow), **Options in detail** (effect, reversible,
+  cost; Recommended marked by the same check), **History** (earlier answers in the pattern)
+  and **Source** (task, session, branch, decision id).
 - **Gestures.**
   - Drag tracks the finger 1:1, with velocity-projected release and spring settle
     (damping 1.0; 0.8 only on a flick).
   - Swipe right answers Recommended. A swipe left sends the card to the back without answering.
   - Tap items and `taste` items do not answer on a swipe. A right swipe opens the exact card
     or the detail view instead.
-  - A tap on the card expands its detail: context, full evidence and options.
+  - A tap on the card opens its details sheet.
   - Reduce Motion: cross-fade, no swipe-to-answer; buttons only.
   - Haptics: a medium impact on answer, through `TronHaptics`.
 - **History.** Answered items show the chosen option, whether it was Recommended, any free
@@ -390,7 +462,7 @@ starts until Mohsin approves the polished design.
 |---|---|---|---|---|
 | S1 | Dafny `home/decisions` block (transitions, bounds) and wire messages in `Protocol.dfy`; generated TS and Swift | Gate protocol step; block proofs | No | Design approval |
 | S2 | `DecisionStore` + layout path + bounds | Persistence: crash mid-write restores the last committed record; concurrency: two answers race, one wins | No | S1 |
-| S3 | `decision` tool (post/list/withdraw/supersede/home answer) + `decision.answer`/`list`/`get`/`evidence` RPCs | Authorization: a worker or Home cannot answer a maintainer item; no session answers its own; a non-UI actor is refused; a stale revision is refused | No | S2 |
+| S3 | `decision` tool (post/list/withdraw/supersede/home answer, face budget) + `decision.answer`/`list`/`get`/`evidence`/`context` RPCs; context reader with redaction and bounds | Authorization: a worker or Home cannot answer a maintainer item; no session answers its own; a non-UI actor is refused; a stale revision is refused | No | S2 |
 | S4 | Delivery outbox: release, steer, Home wake, session prompt | Crash recovery e2e: answer persisted, Gateway killed before delivery, restart delivers exactly once | No (Gateway e2e) | S3 |
 | S5 | `checkin waitFor {decision}`; delete `waitFor.home`, `needsAttention`, worker `needs-input`; wake-inbox text; task metrics | Extend `home-wake-inbox.integration.test.ts` (release on answer; drained wait resumes) | No | S4 |
 | S6 | Tap index: `requestChange` writes and settles tap records; start-up expiry of orphans; optional `decision` context on reviews | Authorization: `decision.answer` refuses tap items; digest and device acceptance still required | No | S2 |
