@@ -97,11 +97,10 @@ else {
   child.stdout.on("data", chunk => { output += String(chunk); });
   child.stderr.on("data", chunk => { errors += String(chunk); });
   onTestFinished(() => { if (child.exitCode === null) child.kill("SIGKILL"); });
-  const deadline = Date.now() + 12_000;
-  while (!output.includes("parked")) {
-    if (child.exitCode !== null || Date.now() > deadline) throw new Error(`crash child did not reach ${cut}: ${output}${errors}`);
-    await new Promise(resolve => setTimeout(resolve, 20));
-  }
+  await waitFor(() => {
+    if (child.exitCode !== null) throw new Error(`crash child exited before ${cut}: ${output}${errors}`);
+    return output.includes("parked");
+  }, `the crash child to reach ${cut}`);
   const exited = once(child, "exit");
   child.kill("SIGKILL");
   await exited;
