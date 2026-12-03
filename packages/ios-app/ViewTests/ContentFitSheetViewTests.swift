@@ -378,8 +378,11 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                     try await app.activate("Artifacts")
                     try await app.until("the listing") { MountedFixture.elements(in: app.top).contains { (MountedFixture.identifier($0) ?? "").hasSuffix("_report-0-container") } }
                     try await settle(app, "band \(band)")
-                    try assertSizedToContent(app, "band \(band)")
-                    measured[band] = Int(try XCTUnwrap(mainScroll(app)).contentSize.height.rounded())
+                    let scroll = try XCTUnwrap(mainScroll(app))
+                    let needed = scroll.contentSize.height + scroll.adjustedContentInset.top
+                    XCTAssertEqual(sheetFrame(app).height, needed, accuracy: 1,
+                        "band \(band): the sheet is as tall as its measured content, whatever its viewport (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), sheet \(sheetFrame(app).height))")
+                    measured[band] = Int(scroll.contentSize.height.rounded())
                 }
             }
             XCTAssertEqual(Set(measured.values).count, 1, "\(tools) tools, reports on days \(days): a fitted feed's content height must not depend on how much of it is in view, or the sheet's height chases it: \(measured)")
