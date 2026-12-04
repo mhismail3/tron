@@ -14,6 +14,7 @@ struct DecisionCenterSheet: View {
     @State private var drag: CGFloat = 0 // view-local: front card offset while it is dragged
     @State private var leaving: [String: CGFloat] = [:] // view-local: exit offsets of cards thrown off the stack
     @State private var departed: [Decision] = [] // view-local: cards thrown off the stack until their fling ends
+    @State private var frontHeight: CGFloat? // view-local: the front card's height, where back cards are clipped
     @State private var presented = DecisionPresentedOffset() // view-local: front card offset as drawn, for a grab mid-settle
 
     var body: some View {
@@ -69,6 +70,8 @@ struct DecisionCenterSheet: View {
                         onAnswered: { throwOff(decision, .recommend, velocity: 0, answering: false) },
                         onOpenSession: { onDone(); onOpenSession($0) })
                         .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if index == 0 && exit == nil { frontHeight = $0 } }
+                        .clipShape(DecisionStackClip(bottom: index == 0 || exit != nil ? nil : frontHeight))
                         .frame(height: index == 0 ? nil : 0, alignment: .top)
                         .scaleEffect(1 - 0.05 * depth, anchor: .top)
                         .offset(y: -12 * depth)
@@ -79,7 +82,6 @@ struct DecisionCenterSheet: View {
                         .accessibilityHidden(index != 0 || exit != nil)
                 }
             }
-            .clipShape(DecisionStackClip())
             .padding(.top, 24)
         } else if loaded {
             TronPlaceholderState(title: "Nothing to decide", detail: "Agents post here when something waits on you.", icon: "checkmark.seal", accent: .tronPrimary)
@@ -339,7 +341,11 @@ struct DecisionStackIcon: View {
 }
 
 struct DecisionStackClip: Shape {
+    let bottom: CGFloat?
+
     func path(in rect: CGRect) -> Path {
-        Path(CGRect(x: rect.minX - 2000, y: rect.minY - 2000, width: rect.width + 4000, height: rect.height + 2000))
+        let reach: CGFloat = 4000
+        return Path(CGRect(x: rect.minX - reach, y: rect.minY - reach, width: rect.width + 2 * reach,
+                           height: reach + (bottom ?? reach)))
     }
 }
