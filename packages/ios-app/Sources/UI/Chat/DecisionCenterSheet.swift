@@ -79,7 +79,12 @@ struct DecisionCenterSheet: View {
                         onAnswered: { throwOff(decision, .recommend, velocity: 0, answering: false) },
                         onOpenSession: { onDone(); onOpenSession($0) })
                         .fixedSize(horizontal: false, vertical: true)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[decision.id] = $0 }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                            heights[decision.id] = $0
+                            #if HOSTED_TEST
+                            HostedPresentationProbe.decisionCardHeight?(decision.id, $0)
+                            #endif
+                        }
                         .clipShape(DecisionStackClip(bottom: index == 0 || exit != nil ? nil : shown.first.flatMap { heights[$0.id] }))
                         .frame(height: index == 0 ? nil : 0, alignment: .top)
                         .scaleEffect(1 - 0.05 * depth, anchor: .top)

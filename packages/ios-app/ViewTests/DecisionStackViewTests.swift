@@ -50,11 +50,26 @@ final class DecisionStackViewTests: ShuffledTestCase {
         }
     }
 
-    func testBackCardsKeepRoundedCornersWhereTheStackClipsThem() {
-        let clip = DecisionStackClip(bottom: 100).path(in: CGRect(x: 0, y: 0, width: 300, height: 400))
-        XCTAssertTrue(clip.contains(CGPoint(x: 150, y: 99)), "The clipped card shows down to the front card's bottom")
-        XCTAssertFalse(clip.contains(CGPoint(x: 150, y: 101)), "Nothing shows below the front card's bottom")
-        XCTAssertFalse(clip.contains(CGPoint(x: 0.5, y: 99.5)), "The cut keeps the card's rounded bottom-left corner")
-        XCTAssertFalse(clip.contains(CGPoint(x: 299.5, y: 99.5)), "The cut keeps the card's rounded bottom-right corner")
+    private final class Heights { var latest: [String: CGFloat] = [:] }
+
+    func testBackCardsTakeTheFrontCardsShapeSoNoneShowsBelowIt() async throws {
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
+            let heights = Heights()
+            HostedPresentationProbe.decisionCardHeight = { id, height in heights.latest[id] = height }
+            defer { HostedPresentationProbe.decisionCardHeight = nil }
+            try await app.activate("decision-dashboard-row")
+            try await app.until("the front card") { app.element("decision-card-\(front)") != nil }
+            let throwCard = try XCTUnwrap(HostedPresentationProbe.decisionThrow)
+            throwCard(-200, -900)
+            let next = "dc-aaaaaaaa-0000-0000-0000-000000000002"
+            try await app.until("the next card is front") { app.element("decision-card-\(next)") != nil }
+            for _ in 0..<120 { await MountedFixture.nextFrame() }
+            let frontHeight = try XCTUnwrap(heights.latest[next], "the front card reports its height")
+            for back in [front, "dc-11111111-2222-3333-4444-555555555555"] {
+                let height = try XCTUnwrap(heights.latest[back], "\(back) reports its height")
+                XCTAssertEqual(height, frontHeight, accuracy: 0.5,
+                               "A back card is laid out in the front card's rounded shape, so all four corners stay rounded and nothing shows below the front: \(back) \(height) vs \(frontHeight)")
+            }
+        }
     }
 }
