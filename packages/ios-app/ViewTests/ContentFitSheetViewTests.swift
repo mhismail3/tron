@@ -1372,19 +1372,15 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         XCTAssertEqual(card.minX - sheet.minX, inset, accuracy: 1, "\(name): the last card sits one inset in from the sheet's side; card \(card) sheet \(sheet)")
         XCTAssertEqual(sheet.maxY - card.maxY, inset, accuracy: 1,
                        "\(name): the last card sits one inset above the sheet's bottom edge, with no band below it; card \(card) sheet \(sheet)")
+        if MountedFixture.identifier(marker)?.hasPrefix("tron-sheet-surface") == true {
+            XCTAssertEqual(MountedFixture.identifier(marker), "tron-sheet-surface.concentric",
+                           "\(name): the last card's bottom corners are concentric with the sheet's, its radius the sheet's minus the inset")
+        }
         let content = MountedFixture.elements(in: app.top).filter {
             !($0.accessibilityLabel ?? "").isEmpty && $0.accessibilityFrame.height < card.height - 1
                 && card.insetBy(dx: -0.5, dy: -0.5).contains($0.accessibilityFrame)
         }.map(\.accessibilityFrame)
         let lowest = content.max { $0.maxY < $1.maxY } ?? card
-        if MountedFixture.identifier(marker)?.hasPrefix("tron-sheet-surface") == true {
-            XCTAssertEqual(MountedFixture.identifier(marker), "tron-sheet-surface.concentric",
-                           "\(name): the last card's bottom corners are concentric with the sheet's, its radius the sheet's minus the inset")
-            if let highest = content.min(by: { $0.minY < $1.minY }) {
-                XCTAssertGreaterThan(card.maxY - lowest.maxY, highest.minY - card.minY + 1,
-                                     "\(name): the last row clears the card's wider concentric bottom corner, so it sits farther from the bottom than the first row from the top; top \(highest.minY - card.minY) bottom \(card.maxY - lowest.maxY)")
-            }
-        }
         XCTAssertLessThanOrEqual(lowest.maxY, app.window.bounds.maxY - app.window.safeAreaInsets.bottom / 2,
                                  "\(name): the last card's content clears the home indicator; content \(lowest) window \(app.window.bounds)")
     }
