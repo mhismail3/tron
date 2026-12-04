@@ -38,3 +38,5 @@ extension AppModel {
         try await client.requestValue(method, JSONValue.object(params)).decodeWire(decode)
     }
 }
+
+extension Decision: Identifiable {}
