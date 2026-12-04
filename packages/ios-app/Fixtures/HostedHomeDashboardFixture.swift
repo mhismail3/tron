@@ -176,16 +176,10 @@ struct HostedHomeDashboardFixture: View {
         }
         .task {
             do {
-                if arguments.contains("-home-cold-open") {
-                    model.sessions = [CatalogSession(SessionSummary(id: "ordinary-session", name: "Ordinary session", cwd: "/workspace",
-                        parentSessionId: nil, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:01Z",
-                        messageCount: 0, firstMessage: "Ordinary session", phase: .idle, summaryRevision: 1),
-                        gatewayProfileID: profile.id, gatewayProfileLabel: profile.label)]
-                }
                 try await model.connectHostedGateway(profile: profile, token: "fixture-token")
                 if arguments.contains("-home-dashboard-behavior") {
                     await model.refreshSessions()
-                } else if !arguments.contains("-home-cold-open") {
+                } else {
                 model.sessions = [CatalogSession(SessionSummary(id: "ordinary-session", name: "Ordinary session", cwd: "/workspace",
                     parentSessionId: nil, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:01Z",
                     messageCount: 0, firstMessage: "Ordinary session", phase: .idle, summaryRevision: 1),
@@ -1074,7 +1068,6 @@ private actor HostedHomeShellSocket: GatewaySocketConnection {
         self.gateway = gateway
         inbound = []
         Task {
-            if HostedLaunch.arguments.contains("-home-cold-open") { try? await Task.sleep(for: .seconds(2)) }
             let caps = await gateway.capabilities()
             let data = try! JSONEncoder.gateway.encode(JSONValue.object(["type": .string("hello"), "gatewayVersion": .string("fixture"),
                 "piVersion": .string("fixture"), "protocolVersion": .number(Double(TronGatewayProtocolContract.protocolVersion)), "minProtocolVersion": .number(Double(TronGatewayProtocolContract.minimumProtocolVersion)),
