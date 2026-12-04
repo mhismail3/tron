@@ -15,7 +15,7 @@ export interface DecisionDeliveryPorts {
   homeSession(): string | undefined;
   isHome(sessionId: string): boolean;
   taskRunning(taskId: string): boolean;
-  deliverToTask(taskId: string, decisionId: string, text: string, from: From): Promise<boolean>;
+  deliverToTask(taskId: string, text: string, from: From): Promise<boolean>;
   prompt(sessionId: string, decisionId: string, text: string): Promise<"sent" | "busy" | "gone">;
   wakeHome(): void;
   log(message: string, metadata: Record<string, unknown>): void;
@@ -26,7 +26,7 @@ function speaker(decision: Decision): { from: From; authority: "task" | "none" }
   return { from: decision.answer?.by === "home" ? "tron-home" : "maintainer", authority: "task" };
 }
 
-export function decisionMessage(decision: Decision): string {
+function decisionMessage(decision: Decision): string {
   if (decision.state === "expired") return `Decision ${decision.id} expired without an answer ("${decision.title}"). Decide again: act, post it anew or drop it.`;
   const answer = decision.answer!;
   const label = decision.options.find(option => option.id === answer.optionId)?.label;
@@ -41,7 +41,7 @@ function text(entry: FileEntry): string | undefined {
   return Array.isArray(content) ? content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n") : undefined;
 }
 
-export function deliveredEntry(entries: readonly FileEntry[], decision: Decision): string | undefined {
+function deliveredEntry(entries: readonly FileEntry[], decision: Decision): string | undefined {
   const body = decisionMessage(decision);
   return entries.find(entry => text(entry)?.includes(body))?.id;
 }
@@ -86,6 +86,7 @@ export class DecisionDelivery implements InputTriggerInbox {
       return cache.get(sessionId)!;
     };
     for (const decision of this.undelivered()) {
+      if (this.stopped) return;
       const home = this.ports.homeSession();
       const targets = [...new Set([decision.poster.sessionId, this.inflight.get(decision.id)?.sessionId, home].filter((id): id is string => !!id))];
       let proof: string | undefined;
@@ -100,35 +101,45 @@ export class DecisionDelivery implements InputTriggerInbox {
           error: error instanceof Error ? error.message : String(error) });
         continue;
       }
-      if (proof) {
-        await this.store.markDelivered(decision.id, proof);
-        this.inflight.delete(decision.id);
-        this.forHome.delete(decision.id);
-        this.handedOut.delete(`decision:${decision.id}`);
-        continue;
+      try {
+        await this.deliver(decision, proof);
+      } catch (error) {
+        this.unproven = true;
+        this.ports.log("Decision delivery failed for one item; it will retry", { event: "decision.delivery-failed", decisionId: decision.id,
+          error: error instanceof Error ? error.message : String(error) });
       }
-      const sent = this.inflight.get(decision.id);
-      if (sent && Date.now() - sent.at < INFLIGHT_MS && (!sent.taskId || this.ports.taskRunning(sent.taskId))) continue;
-      this.inflight.delete(decision.id);
-      if (this.forHome.has(decision.id)) continue;
-      await this.route(decision);
     }
+  }
+
+  private async deliver(decision: Decision, proof: string | undefined): Promise<void> {
+    if (proof) {
+      await this.store.markDelivered(decision.id, proof);
+      this.inflight.delete(decision.id);
+      this.forHome.delete(decision.id);
+      this.handedOut.delete(`decision:${decision.id}`);
+      return;
+    }
+    const sent = this.inflight.get(decision.id);
+    if (sent && Date.now() - sent.at < INFLIGHT_MS && (!sent.taskId || this.ports.taskRunning(sent.taskId))) return;
+    this.inflight.delete(decision.id);
+    if (this.forHome.has(decision.id)) return;
+    await this.route(decision);
   }
 
   private async route(decision: Decision): Promise<void> {
     const body = decisionMessage(decision);
     const { from, authority } = speaker(decision);
     const poster = decision.poster;
-    if (poster.taskId && !this.ports.isHome(poster.sessionId) && await this.ports.deliverToTask(poster.taskId, decision.id, body, from)) {
+    if (poster.taskId && !this.ports.isHome(poster.sessionId) && await this.ports.deliverToTask(poster.taskId, body, from)) {
       this.inflight.set(decision.id, { sessionId: poster.sessionId, taskId: poster.taskId, at: Date.now() });
       return;
     }
     if (!poster.taskId && !this.ports.isHome(poster.sessionId)) {
       const sent = await this.ports.prompt(poster.sessionId, decision.id, injectedText(body, from, "decision", authority));
-      if (sent === "busy") return;
+      if (sent === "busy") { this.unproven = true; return; }
       if (sent === "sent") { this.inflight.set(decision.id, { sessionId: poster.sessionId, at: Date.now() }); return; }
     }
-    const note = poster.taskId && !this.ports.isHome(poster.sessionId) ? ` It was posted by task ${poster.taskId}, which is no longer running; resume it with task resume if the answer needs it.`
+    const note = poster.taskId && !this.ports.isHome(poster.sessionId) ? ` It was posted by task ${poster.taskId}, whose worker could not take it now; resume or steer the task if the answer needs it.`
       : this.ports.isHome(poster.sessionId) ? "" : ` It was posted by session ${poster.sessionId}, which no longer exists.`;
     this.forHome.set(decision.id, { customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(`${body}${note}`, from, "decision", authority),
       details: { eventId: `decision:${decision.id}`, trigger: { kind: "gateway", sourceId: "decisions", eventId: decision.id, title: decision.state === "expired" ? "Decision expired" : "Decision answered" } } });

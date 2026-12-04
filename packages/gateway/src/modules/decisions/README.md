@@ -45,9 +45,10 @@ iPhone, and whose answers wake whoever waits.
   session gets an owned prompt (`decision:<id>:…`, skipped while the session is busy), and
   everything else (Home's own posts, a settled task, a deleted session) goes to Home as an
   attributed trigger message through Home's input-admission trigger sources. The delivered text is
-  `Decision <id> answered by <the maintainer|Home> ("<title>"): <option> — "<text>"`, enveloped
-  `from: maintainer|tron-home; kind: decision; authority: task` (an expiry: `from: gateway`,
-  authority none). Proof of delivery is that exact text in the target's canonical transcript; the
+  `Decision <id> answered by <the maintainer|Home> ("<title>"): <option> — "<text>"`; to a session
+  or Home it is enveloped `from: maintainer|tron-home; kind: decision; authority: task` (an expiry:
+  `from: gateway`, authority none), to a worker it is the gateway steer's envelope. A failure on one
+  item is logged and retried without holding up the others. Proof of delivery is that exact text in the target's canonical transcript; the
   sweep (on every store change, at kernel start and on a retry timer) checks the poster, the
   in-flight target and Home before sending, records `delivery.entryId` and never sends a second
   copy, so a crash between append and receipt cannot deliver twice.

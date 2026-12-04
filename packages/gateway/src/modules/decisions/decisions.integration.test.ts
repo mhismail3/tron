@@ -262,14 +262,11 @@ describe("decision delivery across a restart", () => {
     offline.dispose();
 
     const second = await start();
-    const store = () => new DecisionStore(join(root, "tron"));
+    const stored = async () => (JSON.parse(await readFile(join(root, "tron", "state", "decisions", `${id}.json`), "utf8")) as { decision: { delivery?: { state: string; entryId?: string } } }).decision;
     await waitFor(async () => (await delivered(second, sessionId)).length === 1, "the answer delivered at start");
     await second.settled(sessionId);
-    const reader = store();
-    await waitFor(async () => { const fresh = store(); await fresh.initialize(); fresh.dispose(); return fresh.get(id).delivery?.state === "delivered"; }, "the delivery receipt");
-    await reader.initialize();
-    const receipt = reader.get(id).delivery!;
-    reader.dispose();
+    await waitFor(async () => (await stored()).delivery?.state === "delivered", "the delivery receipt");
+    const receipt = (await stored()).delivery!;
     expect(receipt.entryId).toBe((await delivered(second, sessionId))[0]!.id);
     await second.dispose({ keepRoot: true });
 
@@ -280,7 +277,7 @@ describe("decision delivery across a restart", () => {
 
     const third = await start();
     onTestFinished(() => third.dispose());
-    await waitFor(async () => { const fresh = store(); await fresh.initialize(); fresh.dispose(); return fresh.get(id).delivery?.state === "delivered"; }, "the receipt restored from canonical proof");
+    await waitFor(async () => (await stored()).delivery?.state === "delivered", "the receipt restored from canonical proof");
     expect((await delivered(third, sessionId)).map(entry => entry.id)).toEqual([receipt.entryId]);
   });
 });

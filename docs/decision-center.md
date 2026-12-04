@@ -188,17 +188,17 @@ There is no in-turn blocking. To wait:
 The answer and `delivery.state = "pending"` are written in one store write. A `DecisionDelivery`
 owner then routes the answer by its poster:
 
-| Poster state | Delivery (existing owner) |
+| Poster | Delivery (existing owner) |
 |---|---|
-| Worker parked on `waitFor {decision}` | `reports.release(text)` → next turn (`kernel/delegation/task-report.ts:101`) |
-| Worker running, not parked | `steerWorker` (`modules/home/home-task-dispatcher.ts:554`) |
-| Task settled (including a wait settled `needs-input` by stop, drain or restart) | Home wake-inbox event `decision-answered`; Home resumes the task with `task resume` (existing rule) |
-| Home | Home wake-inbox event, at most one per answer, batched per wake |
-| Ordinary session | Attributed message through the session lane's held-prompt queue (`kernel/run/held-prompt-queue.ts`), as an automation `currentSession` prompt |
+| Task worker, running (parked on `waitFor {decision}` or not) | Gateway steer into its live operation (`HomeTaskDispatcher.deliverDecision`); the steer also releases a parked wait |
+| Task settled, or its worker cannot take a steer | Home, as an attributed trigger message through Home's input-admission trigger sources; Home resumes or steers the task |
+| Home | Home, the same way |
+| Ordinary session | An owned prompt into the session when it is idle (retried while it is busy); a deleted session's answer goes to Home |
 
-The delivered text is `Decision <id> answered: <option label> — "<free text>"`. Its origin
-follows `answer.by`: `maintainer-decision` carries his authority **for that decision's scope only**;
-`home-decision` carries only Home's own scope. It never
+The delivered text is `Decision <id> answered by <the maintainer|Home> ("<title>"): <option label> —
+"<free text>". This answer covers this decision's scope only.` Its envelope follows `answer.by`:
+`from: maintainer` (authority `task`, his authority for that decision's scope only) or
+`from: tron-home` (Home's own scope); an expiry is `from: gateway`, authority `none`. It never
 grants a tap item, which only its card can.
 
 Delivery is crash-safe. The delivered message itself is the canonical proof: before sending, a
