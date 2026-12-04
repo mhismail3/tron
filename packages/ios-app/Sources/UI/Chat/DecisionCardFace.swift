@@ -4,6 +4,12 @@ import TronMobileCore
 enum DecisionPresentation {
     static let cornerRadius: CGFloat = 18
 
+    @MainActor static func cardShape(fitted: Bool) -> UnevenRoundedRectangle {
+        let bottom = fitted && TronSheetStage.isEnabled ? TronSheetLayout.fittedSurfaceBottomRadius : cornerRadius
+        return UnevenRoundedRectangle(cornerRadii: RectangleCornerRadii(topLeading: cornerRadius, bottomLeading: bottom,
+                                                                        bottomTrailing: bottom, topTrailing: cornerRadius), style: .continuous)
+    }
+
     static func color(_ category: DecisionCategory) -> Color {
         switch category {
         case .taste: .tronPurple
@@ -307,8 +313,9 @@ struct DecisionSurface<Content: View>: View {
     @Environment(\.tronSheetFitsContent) private var fits
 
     var body: some View {
-        let shape = TronSurfaceShape.resolve(cornerRadius: DecisionPresentation.cornerRadius, inFittedSheet: fits)
+        let shape = DecisionPresentation.cardShape(fitted: fits)
         content()
+            .transaction { $0.animation = nil }
             .padding(18)
             .modifier(TronSheetLastSurfaceClearance(radius: DecisionPresentation.cornerRadius, enabled: front))
             .frame(height: height, alignment: .top)
