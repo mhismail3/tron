@@ -89,7 +89,8 @@ export class HomeTaskReportOwner {
   private admission: { interrupt: () => Promise<void> } | undefined;
   constructor(identity: HomeTaskWorkerIdentity, interrupt: () => Promise<void>,
     private readonly checkin?: (sessionId: string, request: HomeTaskCheckinRequest) => Promise<{ checkin: HomeTaskCheckin; reply: string }>,
-    private readonly deliverRelease?: (text: string) => Promise<boolean>) {
+    private readonly deliverRelease?: (text: string) => Promise<boolean>,
+    private readonly decisionWaitChanged?: (decisionId: string) => void) {
     this.identity = Object.freeze({ ...identity });
     this.admission = { interrupt };
   }
@@ -97,8 +98,14 @@ export class HomeTaskReportOwner {
   private wait: { request: HomeTaskWaitFor; release?: string; parked?: true; delivered?: true } | undefined;
   get waiting(): HomeTaskWaitFor | undefined { return this.wait?.request; }
   get waitReleased(): boolean { return this.wait?.release !== undefined; }
-  openWait(request: HomeTaskWaitFor): void { this.wait = { request }; }
-  endWait(): void { this.wait = undefined; }
+  openWait(request: HomeTaskWaitFor): void { this.setWait({ request }); }
+  endWait(): void { this.setWait(undefined); }
+  private setWait(next: HomeTaskReportOwner["wait"]): void {
+    const ended = this.wait?.request.decision;
+    this.wait = next;
+    if (ended !== undefined) this.decisionWaitChanged?.(ended);
+    if (next?.request.decision !== undefined && next.request.decision !== ended) this.decisionWaitChanged?.(next.request.decision);
+  }
   release(text: string): void {
     const wait = this.wait;
     if (!wait || wait.release !== undefined) return;
@@ -114,7 +121,7 @@ export class HomeTaskReportOwner {
   }
   takeReleaseInTurn(): string | undefined {
     const text = this.wait?.release;
-    if (text !== undefined) this.wait = undefined;
+    if (text !== undefined) this.setWait(undefined);
     return text;
   }
   private deliver(wait: NonNullable<HomeTaskReportOwner["wait"]>): void {

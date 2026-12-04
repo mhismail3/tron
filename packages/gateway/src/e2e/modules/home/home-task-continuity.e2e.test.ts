@@ -540,7 +540,7 @@ describe("workers stopped by a Mac app replacement (#984)", () => {
           pattern: "branch-choice", title: "Which branch?", question: "Main or release?", context: "Both are green.", recommended: "main", why: "Default", blocks: { text: "The landing" },
           options: [{ id: "main", label: "Main", consequence: "Next train" }, { id: "release", label: "Release", consequence: "Today" }] })], { stopReason: "toolUse" });
         const id = /(dc-[0-9a-f]{8}-[0-9a-f-]{27})/u.exec(brief)?.[1];
-        return parkedTurns === 2 ? fauxAssistantMessage([fauxToolCall("checkin", { step: "Waiting", done: "Ready", next: "Continue", waitFor: { decision: id! } })], { stopReason: "toolUse" })
+        return parkedTurns === 2 || parkedTurns === 4 ? fauxAssistantMessage([fauxToolCall("checkin", { step: "Waiting", done: "Ready", next: "Continue", waitFor: { decision: id! } })], { stopReason: "toolUse" })
           : fauxAssistantMessage("Waiting for the decision.");
       }
       if (lastUser(context).includes("The Mac app was replaced")) {
@@ -595,6 +595,9 @@ print(json.dumps([task['taskId'] for task in stopped]))
     const waitedOn = (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.find(row => row.taskId === "parked-worker")!.waitingFor!.decision!;
     const announcements = () => f.events.filter(event => event.topic === "decision.changed" && (event.payload as { ids: string[] }).ids.includes(waitedOn)).length;
     expect(announcements(), "the post, then the worker parking on it, each announce the decision").toBe(2);
+    await homeOwnerOf(f.registry).maintainTask({ taskId: parked.taskId, operationId: parked.operationId, text: "Keep waiting" });
+    await waitFor(async () => parkedTurns === 5 && (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.some(row => row.taskId === "parked-worker" && row.waitingFor?.decision === waitedOn), "the steered worker parks again");
+    expect(announcements(), "a steer ending the wait and the worker parking again each announce the decision").toBe(4);
     expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });
     expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });
     expect(announced).toHaveLength(2);
@@ -617,7 +620,7 @@ print(json.dumps([task['taskId'] for task in stopped]))
     await homeOwnerOf(f.registry).stopTask({ taskId: parked.taskId, operationId: parked.operationId });
     expect((await parked.completion).terminalEvidence).toMatchObject({ outcome: "needs-input", reason: "wait-stopped" });
     expect(await waiting()).toEqual([undefined]);
-    expect(announcements(), "the parked worker settling announces the decision again").toBe(3);
+    expect(announcements(), "the parked worker settling announces the decision again").toBe(5);
     evidence.push({ case: "mac-replace-stop-and-resume", stopped: "replace-worker", resumed: resumed.taskId, sessionId });
   }, 60_000);
 });

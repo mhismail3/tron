@@ -3934,7 +3934,7 @@ export function encodeDecisionAnswerReceipt(v: DecisionAnswerReceipt): string {
 }
 /**
  * `decision.changed` event: broadcast to every ready connection when the store's revision moves, and for
- * one item (same revision) when a Home task worker parks on it or its waiting task settles.
+ * one item (same revision) when a Home task worker's wait on it opens or ends (answer, steer, stop, settle).
  */
 export interface DecisionChanged { revision: number; openCount: number; ids: string[] }
 export function decodeDecisionChanged(v: unknown, p = "$"): DecisionChanged {

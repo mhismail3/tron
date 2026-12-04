@@ -548,7 +548,7 @@ export class HomeTaskDispatcher {
         if (!live) return true;
         try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId: task.taskId, operationId }, text, "gateway"); return true; }
         catch { return false; }
-      });
+      }, decisionId => this.decisionWaitChanged(decisionId));
       admissionReport = reports;
       const resume = launch.resume;
       lease = resume
@@ -704,8 +704,7 @@ export class HomeTaskDispatcher {
     const op = this.live.get(taskId);
     if (op?.reports === reports) {
       this.live.delete(taskId); this.liveness.forget(op.operationId);
-      const decision = reports.waiting?.decision;
-      if (decision !== undefined) this.decisionWaitChanged(decision);
+      reports.endWait();
     }
     this.releaseWaits();
   }
@@ -750,7 +749,6 @@ export class HomeTaskDispatcher {
     else {
       if (op) { op.waitBaseline = wait.task ? this.live.get(wait.task)?.heavyDone ?? 0 : 0; op.waitSince = Date.now(); op.heavyClaim = false; }
       reports.openWait(wait);
-      if (wait.decision !== undefined) this.decisionWaitChanged(wait.decision);
       reply += ` Waiting for ${homeTaskWaitText(wait)} in this same task. End your turn now; your next turn starts with ${wait.decision !== undefined ? "its answer" : "the release"}.`;
     }
     this.releaseWaits();
