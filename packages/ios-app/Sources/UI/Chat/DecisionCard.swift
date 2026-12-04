@@ -13,7 +13,7 @@ final class DecisionPresentedOffset {
     var value: CGFloat = 0
 }
 
-struct DecisionStackOffset: ViewModifier, Animatable {
+struct DecisionStackOffset: ViewModifier, @MainActor Animatable {
     var x: CGFloat
     let presented: DecisionPresentedOffset?
 
