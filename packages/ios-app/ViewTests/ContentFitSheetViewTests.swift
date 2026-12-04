@@ -88,6 +88,11 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("the technical details") { app.navigationTitle("Technical details") != nil }
             try await assertEvenInset(app, "memory-technical-details")
         }
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
+            try await app.activate("decision-dashboard-row")
+            try await app.until("Decisions opens") { app.element("decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001") != nil }
+            try await assertEvenInset(app, "decisions")
+        }
         try await mounted(["-tron-ask-user-fixture", "-tron-ask-user-queued-message"]) { app in
             try await app.until("the queued message editor") { app.element("Queued message") != nil }
             try await assertEvenInset(app, "queued-message", ready: "Save queued message")
