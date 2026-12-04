@@ -322,7 +322,7 @@ describe("native change cards in the Decision Center", () => {
     expect((await reader.request("decision.get", { id: orphan.item.id })).result).toMatchObject({ state: "expired", reason: "the card expired unanswered" });
     expect((await reader.request("decision.list", { state: "open" })).result.items).toEqual([]);
     expect(applied).toHaveLength(1);
-  }, 40_000);
+  });
 });
 
 it("a tap item still open when its process dies is expired at the next start", async () => {
