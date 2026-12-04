@@ -77,7 +77,7 @@ struct DecisionCenterSheet: View {
                         onOpenSession: { onDone(); onOpenSession($0) })
                         .fixedSize(horizontal: false, vertical: true)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                            if index == 0 { heights[card.id] = height }
+                            heights[card.id] = height
                             #if HOSTED_TEST
                             HostedPresentationProbe.decisionCardHeight?(card.id, height)
                             #endif
