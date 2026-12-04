@@ -13,7 +13,8 @@ struct DecisionCenterSheet: View {
     @PresentationState private var showingHistory = false
     @State private var drag: CGFloat = 0 // view-local: front card offset while it is dragged
     @State private var leaving: [String: CGFloat] = [:] // view-local: exit offsets of cards thrown off the stack
-    @State private var departed: [Decision] = [] // view-local: answered cards still flying off the stack
+    @State private var departed: [Decision] = [] // view-local: cards thrown off the stack until their fling ends
+    @State private var presented = DecisionPresentedOffset() // view-local: front card offset as drawn, for a grab mid-settle
 
     var body: some View {
         NavigationStack {
@@ -63,12 +64,13 @@ struct DecisionCenterSheet: View {
                     let depth = exit != nil ? 0 : min(max(CGFloat(index ?? 0) - (index == 0 ? 0 : lift), 0), 2)
                     DecisionCard(decision: decision,
                         note: Binding(get: { notes[decision.id] ?? "" }, set: { notes[decision.id] = $0.isEmpty ? nil : $0 }),
-                        swipe: index == 0 && exit == nil ? DecisionSwipe(offset: $drag, commit: { commit(decision, $0, velocity: $1) }) : nil,
+                        swipe: index == 0 && exit == nil ? DecisionSwipe(offset: $drag, presented: { presented.value },
+                            commit: { throwOff(decision, $0, velocity: $1, answering: $0 == .recommend) }) : nil,
                         onAnswered: { throwOff(decision, .recommend, velocity: 0, answering: false) },
                         onOpenSession: { onDone(); onOpenSession($0) })
                         .scaleEffect(1 - 0.05 * depth, anchor: .top)
-                        .offset(x: x, y: -12 * depth)
-                        .rotationEffect(.degrees(Double(x) / 40))
+                        .offset(y: -12 * depth)
+                        .modifier(DecisionStackOffset(x: x, presented: index == 0 && exit == nil ? presented : nil))
                         .shadow(color: .black.opacity(0.12 * Double(max(1 - depth, 0))), radius: 22, y: 12)
                         .zIndex(exit != nil ? 10 : -Double(index ?? 0))
                         .allowsHitTesting(index == 0 && exit == nil)
@@ -90,12 +92,8 @@ struct DecisionCenterSheet: View {
     private static let liftDistance: CGFloat = 220
     private static let exitDistance: CGFloat = 640
 
-    private func commit(_ decision: Decision, _ direction: DecisionSwipeDirection, velocity: CGFloat) {
-        throwOff(decision, direction, velocity: velocity, answering: direction == .recommend)
-    }
-
     private func throwOff(_ decision: Decision, _ direction: DecisionSwipeDirection, velocity: CGFloat, answering: Bool) {
-        guard open.first?.id == decision.id else { return }
+        guard open.first?.id == decision.id else { withAnimation(.spring(response: 0.4, dampingFraction: 1)) { drag = 0 }; return }
         if reduceMotion {
             withAnimation(.easeInOut(duration: 0.2)) {
                 if direction == .later { open.append(open.removeFirst()) } else { open.removeFirst() }
@@ -111,8 +109,7 @@ struct DecisionCenterSheet: View {
                 if direction == .later { open.append(open.removeFirst()) } else { open.removeFirst() }
             } completion: {
                 departed.removeAll { $0.id == decision.id }
-                guard leaving[decision.id] == target else { return }
-                withAnimation(.spring(response: 0.45, dampingFraction: 1)) { leaving[decision.id] = nil }
+                if leaving[decision.id] == target { leaving[decision.id] = nil }
             }
         }
         if answering { Task { await answer(decision) } }
@@ -125,8 +122,8 @@ struct DecisionCenterSheet: View {
             notes[decision.id] = nil
         } catch {
             TronHaptics.shared.play(.actionFailed)
-            failure = error.localizedDescription
             await reload()
+            failure = error.localizedDescription
         }
     }
 

@@ -5,7 +5,26 @@ enum DecisionSwipeDirection { case later, recommend }
 
 struct DecisionSwipe {
     let offset: Binding<CGFloat>
+    let presented: () -> CGFloat
     let commit: (DecisionSwipeDirection, CGFloat) -> Void
+}
+
+final class DecisionPresentedOffset {
+    var value: CGFloat = 0
+}
+
+struct DecisionStackOffset: ViewModifier, Animatable {
+    var x: CGFloat
+    let presented: DecisionPresentedOffset?
+
+    var animatableData: CGFloat {
+        get { x }
+        set { x = newValue; presented?.value = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.offset(x: x).rotationEffect(.degrees(Double(x) / 40))
+    }
 }
 
 struct DecisionCard: View {
@@ -63,7 +82,7 @@ struct DecisionCard: View {
         .gesture(DragGesture(minimumDistance: 18, coordinateSpace: .global)
             .onChanged { value in
                 guard let swipe else { return }
-                let base = grab ?? swipe.offset.wrappedValue
+                let base = grab ?? swipe.presented()
                 grab = base
                 withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.86)) { swipe.offset.wrappedValue = base + value.translation.width }
             }
