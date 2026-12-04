@@ -58,10 +58,11 @@ struct DecisionDetailsSheet: View {
             .tronNavigationTitle("Decision details")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(action: onDone) { Image(systemName: "xmark").tronToolbarAction() }.accessibilityLabel("Close")
+                    Button(action: onDone) { Image(systemName: "xmark").tronToolbarAction() }.accessibilityLabel("Close").accessibilityIdentifier("decision-details-close")
                 }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("decision-details")
         .task(id: decision.id) {
             do { context = try await model.decisionContext(decision.id) } catch { failure = error.localizedDescription }

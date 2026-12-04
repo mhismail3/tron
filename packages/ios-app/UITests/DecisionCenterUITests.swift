@@ -30,7 +30,7 @@ final class DecisionCenterUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Worker check-in · 3 h ago"].waitForExistence(timeout: 15), app.debugDescription)
             XCTAssertTrue(app.staticTexts["Unavailable: the log was cleaned up"].exists)
             keep(app, "decision-details-\(suffix)")
-            app.buttons["Close"].firstMatch.tap()
+            app.buttons["decision-details-close"].tap()
             front.swipeLeft()
             let second = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000002"]
             XCTAssertTrue(second.waitForExistence(timeout: 10), "a left swipe sends the card to the back: \(app.debugDescription)")

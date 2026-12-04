@@ -47,6 +47,7 @@ struct DecisionCenterSheet: View {
             DecisionDetailsSheet(decision: decision, onDone: { details = nil })
         }
         .task(id: model.decisionRevision) { await reload() }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("decision-center")
     }
 
@@ -170,6 +171,7 @@ struct DecisionCenterSheet: View {
             tile(answered == 0 ? "–" : "\(took * 100 / answered)%", "took the recommended option")
             tile(medians.isEmpty ? "–" : duration(medians[medians.count / 2]), "median answer")
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("decision-metrics")
     }
 

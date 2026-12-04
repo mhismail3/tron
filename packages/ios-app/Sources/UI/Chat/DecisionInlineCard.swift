@@ -34,6 +34,7 @@ struct DecisionInlineCard: View {
         .tronManagedSheet(item: $details, identity: { "decision.inline.details.\($0.id)" }) { decision in
             DecisionDetailsSheet(decision: decision, onDone: { details = nil })
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("decision-inline-\(decisionID)")
     }
 

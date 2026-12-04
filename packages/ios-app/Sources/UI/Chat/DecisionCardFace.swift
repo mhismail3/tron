@@ -98,6 +98,7 @@ struct DecisionCardFace: View {
                 }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("decision-card-\(decision.id)")
     }
 
