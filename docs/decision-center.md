@@ -274,16 +274,21 @@ Every caller of these moves to `decision`.
 
 `decisions-v1` runs once at Gateway start, after the state snapshot:
 
-1. Back up `state/home/` and the designated Home chapter files.
-2. Replay `tron.home-obligation.v1` entries. Each owed item (`request` or `reopened`) becomes
-   an open `action` decision: text as the question, options **Done / Not now**, its issue as
-   an `issue` source. An item over the face budget keeps its first sentence as the question
-   and its full text as `summary`.
-3. Clear the task records' `attention` field.
+1. Replay `tron.home-obligation.v1` entries in the designated Home chapters. Refuse, changing
+   nothing, when the owed items plus the open queue items already stored exceed 200.
+2. Back up every task record it changes, with each copy and its directories synced, before any
+   write.
+3. Each owed item (`request` or `reopened`) becomes an open `action` decision (poster
+   `decisions-v1`, so no session can withdraw it): its first sentence as title and question,
+   options **Done / Not now**, its full text as `summary` (at most 600 characters) when longer
+   than the face, text redacted, and his request entry and its issue as sources.
+4. Strip the retired task-record fields: `attention`, `lastAttentionAt`, and check-ins'
+   `attention`, `needsAttention` and `waitFor.home`.
 
-On failure it rolls back. The canonical chapter entries stay immutable in history, but their
-reader is deleted with the migration. Open `waitFor {home}` waits do not survive a restart
-anyway: they settle `needs-input`, and Home resumes them into the new form.
+On failure before its manifest it rolls back the task records and removes the decisions it
+created; its restore command does both. The canonical chapter entries stay immutable in
+history, but their reader is deleted with the migration. Open `waitFor {home}` waits do not
+survive a restart anyway: they settle `needs-input`, and Home resumes them into the new form.
 
 ### Security boundary
 

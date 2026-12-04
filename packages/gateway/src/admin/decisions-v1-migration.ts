@@ -5,6 +5,7 @@ import { dirname, join, relative } from "node:path";
 import { createHash } from "node:crypto";
 import { durableAtomicWriteJson, isDurablePublicationUncertain, syncDurably } from "../foundation/durable-json.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
+import { redactCredentials } from "../util/credential-redaction.js";
 import { admitRecord } from "../modules/decisions/decision-admission.js";
 import type { Decision, DecisionSource } from "../protocol/types.js";
 
@@ -16,7 +17,7 @@ const OBLIGATION = "tron.home-obligation.v1";
 const OPEN_CAP = 200;
 const object = (value: unknown): value is Document => typeof value === "object" && value !== null && !Array.isArray(value);
 const missing = (error: unknown) => (error as NodeJS.ErrnoException).code === "ENOENT";
-const clip = (text: string, limit: number) => { const chars = [...text.trim()]; return chars.length <= limit ? chars.join("") : `${chars.slice(0, limit - 1).join("")}…`; };
+const clip = (text: string, limit: number) => { const chars = [...redactCredentials(text).trim()]; return chars.length <= limit ? chars.join("") : `${chars.slice(0, limit - 1).join("")}…`; };
 
 async function syncPath(path: string): Promise<void> {
   const handle = await open(path, "r");
@@ -85,13 +86,24 @@ async function owedObligations(tronHome: string): Promise<Owed[]> {
   return [...items.values()].filter(item => item.owed).map(({ owed: _owed, ...item }) => item);
 }
 
+async function openQueueItems(tronHome: string): Promise<number> {
+  const directory = tronHomePath(tronHome, "state/decisions");
+  const names = await readdir(directory).catch((error: unknown) => { if (missing(error)) return []; throw error; });
+  let open = 0;
+  for (const name of names.filter(name => name.endsWith(".json"))) {
+    const envelope = JSON.parse(await readFile(join(directory, name), "utf8")) as { decision?: Partial<Decision> };
+    if (envelope.decision?.state === "open" && (envelope.decision.kind === "choice" || envelope.decision.kind === "action")) open += 1;
+  }
+  return open;
+}
+
 function decision(item: Owed, at: string): Decision {
   const sentence = /^[^.!?\n]+[.!?]?/u.exec(item.text.trim())?.[0] ?? item.text;
   const issue = item.issue ? /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/u.exec(item.issue) : null;
   const sources: DecisionSource[] = [
     ...(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u.test(item.sessionId) && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u.test(item.entryId)
       ? [{ kind: "entry" as const, sessionId: item.sessionId, entryId: item.entryId, label: "His request in Home" }] : []),
-    ...(issue ? [{ kind: "issue" as const, repo: issue[1]!, number: Number(issue[2]), label: `Issue #${issue[2]}` }] : []),
+    ...(issue && Number.isSafeInteger(Number(issue[2])) && Number(issue[2]) >= 1 ? [{ kind: "issue" as const, repo: issue[1]!, number: Number(issue[2]), label: `Issue #${issue[2]}` }] : []),
   ];
   const id = `dc-${createHash("sha256").update(`decisions-v1\0${item.id}`).digest("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/u, "$1-$2-$3-$4-$5")}`;
   return admitRecord({
@@ -100,7 +112,7 @@ function decision(item: Owed, at: string): Decision {
     evidence: [], options: [{ id: "done", label: "Done", consequence: "Closes it; nothing more is owed" }, { id: "not-now", label: "Not now", consequence: "Closes it for now; ask again later" }],
     recommended: "done", why: "He said he would do it", blocks: { text: "Nothing waits on it" },
     ...([...item.text].length > 160 ? { summary: clip(item.text, 600) } : {}), sources,
-    poster: { sessionId: item.sessionId || "home", toolCallId: `decisions-v1:${item.id}` }, state: "open", createdAt: at,
+    poster: { sessionId: "decisions-v1", toolCallId: `decisions-v1:${item.id}` }, state: "open", createdAt: at,
   });
 }
 
@@ -111,7 +123,8 @@ export async function migrateDecisionsV1(tronHome: string): Promise<{ backup: st
   const manifest = join(backup, "manifest.json");
   try { await readFile(manifest); return undefined; } catch (error) { if (!missing(error)) throw error; }
   const owed = await owedObligations(tronHome);
-  if (owed.length > OPEN_CAP) throw new Error(`decisions-v1: ${owed.length} obligations are owed; the Decision Center holds at most ${OPEN_CAP} open items. Close some first; nothing was changed`);
+  const open = await openQueueItems(tronHome);
+  if (owed.length + open > OPEN_CAP) throw new Error(`decisions-v1: ${owed.length} owed obligations and ${open} open decisions exceed the Decision Center's ${OPEN_CAP} open items; nothing was changed`);
   const changes = await taskChanges(tronHome);
   const files = join(backup, "files");
   await mkdir(files, { recursive: true, mode: 0o700 });
@@ -121,12 +134,13 @@ export async function migrateDecisionsV1(tronHome: string): Promise<{ backup: st
     await copyFile(change.path, copy);
     if (!(await readFile(copy)).equals(change.bytes)) throw new Error(`${change.path} changed while it was backed up`);
     await syncPath(copy);
+    for (let directory = dirname(copy); directory !== dirname(dirname(backup)); directory = dirname(directory)) await syncPath(directory);
   }
   for (let directory = files; directory !== dirname(dirname(backup)); directory = dirname(directory)) await syncPath(directory);
   const saved = (await readdir(files, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile())
     .map(entry => relative(files, join(entry.parentPath, entry.name))).sort();
   const at = new Date().toISOString();
-  const created = owed.map(item => ({ path: tronHomePath(tronHome, "state/decisions", `${decision(item, at).id}.json`), decision: decision(item, at) }));
+  const created = owed.map(item => decision(item, at)).map(record => ({ path: tronHomePath(tronHome, "state/decisions", `${record.id}.json`), decision: record }));
   const quote = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
   const restore = [`ditto ${quote(files)} ${quote(tronHome)}`, ...created.map(item => `rm -f ${quote(item.path)}`), `rm ${quote(manifest)}`].join(" && ");
   const written: Change[] = [];

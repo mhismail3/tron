@@ -610,7 +610,7 @@ describe("decisions-v1 migration", () => {
     const original = await readFile(taskPath);
     const plain = await readFile(join(home, "state/home/tasks/1791619489647-plain.json"));
 
-    await expect(migrateDecisionsV1(home)).rejects.toThrow("201 obligations are owed");
+    await expect(migrateDecisionsV1(home)).rejects.toThrow("201 owed obligations and 0 open decisions exceed");
     expect(await readFile(taskPath)).toEqual(original);
     await expect(readFile(join(decisionsV1Backup(home), "manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
 
