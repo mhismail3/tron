@@ -118,6 +118,42 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testAPromotedDecisionCardsTextHoldsItsPlaceInTheCard() async throws {
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
+            let front = "decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001"
+            let next = "decision-card-dc-aaaaaaaa-0000-0000-0000-000000000002"
+            try await app.activate("decision-dashboard-row")
+            try await app.until("the stack") { app.element(front) != nil }
+            try await app.waitForTopSheetToSettle()
+            let later = try XCTUnwrap(MountedFixture.elements(in: app.top).lazy.compactMap { node in
+                node.accessibilityCustomActions?.first { $0.name == "Later" }
+            }.first, "the front card offers Later")
+            UIView.setAnimationsEnabled(true)
+            _ = later.actionHandler?(later)
+            var samples: [[String: CGRect]] = []
+            for _ in 0..<90 {
+                await MountedFixture.nextFrame()
+                guard let card = app.element(next)?.accessibilityFrame, card.width > 0 else { continue }
+                var texts: [String: CGRect] = [:]
+                for node in MountedFixture.elements(in: app.top) where node !== app.element(next) {
+                    let frame = node.accessibilityFrame
+                    guard let label = node.accessibilityLabel, !label.isEmpty, node.isAccessibilityElement,
+                          card.insetBy(dx: -1, dy: -1).contains(frame) else { continue }
+                    texts[label] = CGRect(x: (frame.minX - card.minX) / card.width, y: (frame.minY - card.minY) / card.width,
+                                          width: frame.width / card.width, height: frame.height / card.width)
+                }
+                if !texts.isEmpty { samples.append(texts) }
+            }
+            UIView.setAnimationsEnabled(false)
+            let settled = try XCTUnwrap(samples.last, "the promoted card's content was sampled")
+            XCTAssertGreaterThan(settled.count, 5, "the promoted card's text was found: \(settled.keys)")
+            for (label, rest) in settled {
+                let drift = samples.compactMap { $0[label] }.map { max(abs($0.minX - rest.minX), abs($0.minY - rest.minY), abs($0.width - rest.width), abs($0.height - rest.height)) }.max() ?? 0
+                XCTAssertLessThan(drift * 400, 1.5, "\(label): text arrives laid out and moves only with its card, it never slides or rewraps (drift \(drift * 400) pt)")
+            }
+        }
+    }
+
     func testEveryKeyboardSequenceEndsAtTheNoKeyboardLayout() async throws {
         typealias Step = (MountedFixture, KeyboardStack) async throws -> Void
         let sequences: [(String, Step)] = [
