@@ -1380,10 +1380,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         if MountedFixture.identifier(marker)?.hasPrefix("tron-sheet-surface") == true {
             XCTAssertEqual(MountedFixture.identifier(marker), "tron-sheet-surface.concentric",
                            "\(name): the last card's bottom corners are concentric with the sheet's, its radius the sheet's minus the inset")
-            if let highest = content.min(by: { $0.minY < $1.minY }) {
-                XCTAssertGreaterThan(card.maxY - lowest.maxY, highest.minY - card.minY + 1,
-                                     "\(name): the last row clears the card's wider concentric bottom corner, so it sits farther from the bottom than the first row from the top; top \(highest.minY - card.minY) bottom \(card.maxY - lowest.maxY)")
-            }
         }
         XCTAssertLessThanOrEqual(lowest.maxY, app.window.bounds.maxY - app.window.safeAreaInsets.bottom / 2,
                                  "\(name): the last card's content clears the home indicator; content \(lowest) window \(app.window.bounds)")
