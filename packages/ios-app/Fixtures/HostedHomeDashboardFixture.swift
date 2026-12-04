@@ -1068,6 +1068,7 @@ private actor HostedHomeShellSocket: GatewaySocketConnection {
         self.gateway = gateway
         inbound = []
         Task {
+            if HostedLaunch.arguments.contains("-home-hello-late") { try? await Task.sleep(for: .seconds(2)) }
             let caps = await gateway.capabilities()
             let data = try! JSONEncoder.gateway.encode(JSONValue.object(["type": .string("hello"), "gatewayVersion": .string("fixture"),
                 "piVersion": .string("fixture"), "protocolVersion": .number(Double(TronGatewayProtocolContract.protocolVersion)), "minProtocolVersion": .number(Double(TronGatewayProtocolContract.minimumProtocolVersion)),
