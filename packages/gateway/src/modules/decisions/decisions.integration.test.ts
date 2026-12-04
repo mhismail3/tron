@@ -10,6 +10,7 @@ import { startLockGateway, type LockGateway } from "../../../test-support/gatewa
 import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
 import { waitFor } from "../../../test-support/wait-for.js";
 import { DecisionStore } from "./decision-store.js";
+import { changeReview } from "../../kernel/settings/settings-types.js";
 import type { DecisionPostInput } from "./decision-admission.js";
 
 const preload = fileURLToPath(new URL("../../../test-support/source-ts-resolver-preload.mjs", import.meta.url));
@@ -280,4 +281,46 @@ describe("decision delivery across a restart", () => {
     await waitFor(async () => (await stored()).delivery?.state === "delivered", "the receipt restored from canonical proof");
     expect((await delivered(third, sessionId)).map(entry => entry.id)).toEqual([receipt.entryId]);
   });
+});
+
+describe("native change cards in the Decision Center", () => {
+  it("indexes a card as a tap item that only its exact tap settles, and expires an orphaned card at start", async () => {
+    const root = await mkdtemp("/tmp/tron-decisions-tap-");
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const first = await startLockGateway("decision-tap", { root });
+    const phone = await first.connect("phone", { clientRole: "mobile" });
+    const sessionId = (await phone.request("session.create", { commandId: first.commandId(), cwd: first.cwd })).result.sessionId as string;
+    const opened = await phone.request("session.open", { sessionId });
+    expect((await phone.request("session.sync", { sessionId, syncToken: opened.result.syncToken })).ok).toBe(true);
+    const applied: string[] = [];
+    const raise = async (gateway: LockGateway, name: string) => {
+      const review = changeReview(name, { title: `Create ${name}`, reason: "The card test", requiresTap: true, items: [{ label: "Project", before: "Absent", after: name }] });
+      const result = (await gateway.registry.acquire(sessionId)).requestChange({ review, apply: async acceptance => { applied.push(acceptance.commandId); return name; } })
+        .then(value => ({ value }), error => ({ error }));
+      const item = await waitFor(async () => (await phone.request("decision.list", { state: "open" })).result.items.find((row: { kind: string; title: string }) => row.kind === "tap" && row.title === `Create ${name}`), "the indexed card");
+      return { item, review, result };
+    };
+    const { item, review, result } = await raise(first, "first");
+    expect(item).toMatchObject({ kind: "tap", audience: "maintainer", tap: { sessionId, review: { digest: review.digest, requiresTap: true } } });
+    expect(await phone.request("decision.answer", { commandId: first.commandId(), id: item.id, revision: 1, optionId: "approve" })).toMatchObject({ ok: false, error: { code: "invalid_request" } });
+    const respond = (value: Record<string, unknown>) => phone.request("extension.respond", { commandId: first.commandId(), sessionId,
+      interactionId: item.tap.interactionId, hostEpoch: item.tap.hostEpoch, presentationRevision: item.tap.presentationRevision, value });
+    expect(await respond({ digest: "0".repeat(64), approved: true })).toMatchObject({ ok: false, error: { code: "invalid_request" } });
+    expect((await phone.request("decision.get", { id: item.id })).result.state).toBe("open");
+    expect((await respond({ digest: review.digest, approved: true })).ok).toBe(true);
+    expect(await result).toEqual({ value: "first" });
+    expect(applied).toHaveLength(1);
+    await waitFor(async () => (await phone.request("decision.get", { id: item.id })).result.state === "answered", "the approved card settles its item");
+    expect((await phone.request("decision.get", { id: item.id })).result.answer).toMatchObject({ optionId: "approve", by: "maintainer" });
+
+    const orphan = await raise(first, "orphan");
+    await first.dispose({ keepRoot: true });
+    expect(await orphan.result).toMatchObject({ error: expect.anything() });
+    const second = await startLockGateway("decision-tap", { root });
+    onTestFinished(() => second.dispose());
+    const reader = await second.connect("phone", { clientRole: "mobile" });
+    expect((await reader.request("decision.get", { id: orphan.item.id })).result).toMatchObject({ state: "expired", reason: "the card expired unanswered" });
+    expect((await reader.request("decision.list", { state: "open" })).result.items).toEqual([]);
+    expect(applied).toHaveLength(1);
+  }, 40_000);
 });

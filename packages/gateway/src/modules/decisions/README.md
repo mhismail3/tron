@@ -53,6 +53,14 @@ iPhone, and whose answers wake whoever waits.
   in-flight target and Home before sending, records `delivery.entryId` and never sends a second
   copy, so a crash between append and receipt cannot deliver twice.
 
+- Tap index: the native change broker (`kernel/host/semantic-ui-broker.ts`) reports every change
+  card it presents and settles through the `changeCards` kernel hook; this module writes a `tap`
+  item for it (bound to session, interaction id and host epoch) and settles it with the card:
+  approved or declined is `answered`, expiry, abort or retirement is `expired`. The broker stays the
+  only authority: `decision.answer` refuses tap items and the iPhone answers them through
+  `extension.respond` with the exact digest. At start every tap item still open is `expired`,
+  because its interaction died with the previous process.
+
 Bounds: 200 open queue items (block law K1); tap and rule items mirror native cards, are opened
 only by the change broker and are not counted.
 
@@ -76,3 +84,7 @@ answers a home choice another session posted but never a maintainer item.
 Across a restart: an answer written while the Gateway is down is delivered once at start and
 receipted with its canonical entry; with the receipt reset to pending (a crash after the append),
 the next start restores the receipt from the canonical proof and does not deliver again.
+
+Change cards: a card raised through a session's `requestChange` appears as a tap item; the queue
+answer is refused, a wrong digest leaves it open, the exact tap applies once and settles it; a card
+left open across a restart is expired at start and never applied.

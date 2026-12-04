@@ -31,6 +31,8 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
         prompt: (...args) => ports().prompt(...args), wakeHome: () => ports().wakeHome(),
         log: (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }) });
       started(delivery);
+      const cardFailed = (error: unknown) => host.log.log("warning", "A change card could not be indexed in the Decision Center", { source: "decisions",
+        event: "decision.card-index-failed", error: error instanceof Error ? error.message : String(error) });
       const read = (handle: RpcHandler["handle"]): RpcHandler => ({ kind: "read", handle });
       const paired = (context: { isLocal: boolean }, what: string) => {
         if (context.isLocal) throw new GatewayError("auth_required", `Only a paired device may ${what} a decision`);
@@ -38,7 +40,19 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
       return {
         contract: delivery,
         stop: async () => { delivery.dispose(); store.dispose(); },
-        hooks: { kernelLifecycle: () => ({ initialize: async () => {}, started: () => delivery.start(), closing: () => {}, dispose: async () => {} }) },
+        hooks: {
+          kernelLifecycle: () => ({ initialize: async () => {}, started: () => delivery.start(), closing: () => {}, dispose: async () => {} }),
+          changeCards: () => ({
+            opened: (sessionId, interaction) => {
+              if (interaction.method !== "change") return;
+              void store.openCard({ sessionId, interactionId: interaction.id, hostEpoch: interaction.hostEpoch, presentationRevision: interaction.presentationRevision,
+                ...(interaction.operationId ? { operationId: interaction.operationId } : {}), review: interaction.review }).catch(error => cardFailed(error));
+            },
+            settled: (sessionId, interaction, outcome) => {
+              void store.settleCard({ sessionId, interactionId: interaction.id, hostEpoch: interaction.hostEpoch }, outcome).catch(error => cardFailed(error));
+            },
+          }),
+        },
         rpc: {
           "decision.list": read(async params => {
             rejectUnknownFields(params, ["state", "category", "cursor", "limit"], "decision.list");

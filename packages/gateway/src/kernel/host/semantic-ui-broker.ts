@@ -133,6 +133,7 @@ export class SemanticUIBroker {
     readonly presentation: ExtensionPresentationStore,
     private readonly notificationSink?: (notification: ExtensionNotificationInput) => void,
     private readonly interactionSink?: (interaction: ExtensionInteraction) => void | Promise<void>,
+    private readonly changeSink?: (interaction: ExtensionInteraction, outcome?: "approved" | "declined" | "expired") => void,
   ) {}
 
   get hostEpoch(): string { return this.presentation.hostEpoch; }
@@ -173,7 +174,7 @@ export class SemanticUIBroker {
       if (wantsSecret ? typeof secret !== "string" || !secret || Buffer.byteLength(secret) > 16_384 || /[\r\n\0]/u.test(secret) : secret !== undefined) {
         throw new GatewayError("invalid_request", "Native change response does not match its exact review");
       }
-      this.finish(pending);
+      this.finish(pending, answer.approved ? "approved" : "declined");
       if (!answer.approved) { pending.resolve(undefined); return; }
       return Promise.resolve().then(() => pending.apply!(acceptance, secret as string | undefined)).then(result => { pending.resolve(result); }, error => {
         pending.reject(error instanceof Error ? error : new Error(String(error)));
@@ -281,13 +282,13 @@ export class SemanticUIBroker {
       pending.reject(new GatewayError("cancelled", reason));
     }
   }
-  private cleanup(pending: PendingInteraction): void {
-    this.pending.delete(pending.wire.id);
+  private cleanup(pending: PendingInteraction, outcome: "approved" | "declined" | "expired" = "expired"): void {
+    if (this.pending.delete(pending.wire.id) && pending.wire.method === "change") this.safeCallback("change settled", () => this.changeSink?.(pending.wire, outcome));
     if (pending.timer) clearTimeout(pending.timer);
     pending.cleanupAbort?.();
   }
-  private finish(pending: PendingInteraction): void {
-    this.cleanup(pending);
+  private finish(pending: PendingInteraction, outcome?: "approved" | "declined"): void {
+    this.cleanup(pending, outcome);
     this.presentation.transact((draft) => {
       draft.pendingInteractions = draft.pendingInteractions.filter((interaction) => interaction.id !== pending.wire.id);
     });
@@ -383,6 +384,7 @@ export class SemanticUIBroker {
       try {
         this.presentation.transact((draft) => { draft.pendingInteractions.push(wire); });
       } catch (error) { this.cleanup(pending); reject(error); return; }
+      if (wire.method === "change") this.safeCallback("change opened", () => this.changeSink?.(wire));
       if (this.pending.has(wire.id) && this.interactionSink) {
         try { void Promise.resolve(this.interactionSink(wire)).catch(() => undefined); }
         catch { }

@@ -7,7 +7,7 @@ import { GatewayError } from "../../errors.js";
 import { durableAtomicWriteJson, durableRemove, isDurablePublicationUncertain } from "../../foundation/durable-json.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { core, type Answerer, type Event } from "../../core/home/decisions/facade.js";
-import type { Decision, DecisionAnswerReceipt, DecisionCategory, DecisionEvidence, DecisionListPage, DecisionPoster } from "../../protocol/types.js";
+import type { ChangeReview, Decision, DecisionAnswerReceipt, DecisionCategory, DecisionEvidence, DecisionListPage, DecisionPoster } from "../../protocol/types.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
 import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, type DecisionPostInput } from "./decision-admission.js";
@@ -90,6 +90,7 @@ export class DecisionStore {
       for (const name of await readdir(join(this.directory, "evidence"))) {
         if (!this.records.has(name)) await rm(join(this.directory, "evidence", name), { recursive: true, force: true });
       }
+      for (const decision of this.values()) if (decision.state === "open" && decision.tap) await this.write([this.settled(decision, "expired")]);
       for (const decision of this.values()) {
         const old = decision.supersedes ? this.records.get(decision.supersedes)?.decision : undefined;
         if (old?.state === "open") await this.write([{ ...old, state: "superseded", reason: `superseded by ${decision.id}`, closedAt: decision.createdAt }]);
@@ -188,6 +189,38 @@ export class DecisionStore {
       for (const write of writes) await this.write([write]);
     });
     this.schedule();
+  }
+
+  async openCard(card: { sessionId: string; interactionId: string; hostEpoch: string; presentationRevision: number; operationId?: string; review: ChangeReview }): Promise<void> {
+    await this.locked(async () => {
+      const at = new Date().toISOString();
+      const clip = (text: string, limit: number) => [...text].slice(0, limit).join("");
+      await this.write([admitRecord({
+        id: `dc-${randomUUID()}`, revision: 1, key: `tap:${card.sessionId}:${card.interactionId}`, kind: "tap", audience: "maintainer", category: "other",
+        pattern: card.review.intent ?? "change-card", title: clip(card.review.title, DECISION_BUDGET.title),
+        question: clip(card.review.reason ?? card.review.title, DECISION_BUDGET.question), context: "", evidence: [],
+        options: [{ id: "approve", label: "Approve", consequence: "Applies exactly the change on the card" }, { id: "decline", label: "Decline", consequence: "Nothing changes" }],
+        recommended: "approve", why: "The requesting agent asked for this change", blocks: { text: "The requesting turn waits for this card" },
+        sources: [], poster: { sessionId: card.sessionId, ...(card.operationId ? { operationId: card.operationId } : {}), toolCallId: card.interactionId },
+        tap: { sessionId: card.sessionId, interactionId: card.interactionId, hostEpoch: card.hostEpoch, presentationRevision: card.presentationRevision, review: card.review },
+        state: "open", createdAt: at,
+      })]);
+    });
+  }
+
+  async settleCard(match: { sessionId: string; interactionId: string; hostEpoch: string }, outcome: "approved" | "declined" | "expired"): Promise<void> {
+    await this.locked(async () => {
+      const item = this.values().find(decision => decision.state === "open" && decision.tap?.sessionId === match.sessionId
+        && decision.tap.interactionId === match.interactionId && decision.tap.hostEpoch === match.hostEpoch);
+      if (item) await this.write([this.settled(item, outcome)]);
+    });
+  }
+
+  private settled(item: Decision, outcome: "approved" | "declined" | "expired"): Decision {
+    const at = new Date().toISOString();
+    const state = this.decide(item, { $: "CardSettle", settledAnswered: outcome !== "expired" });
+    return { ...item, state, closedAt: at, ...(outcome === "expired" ? { reason: "the card expired unanswered" }
+      : { answer: { optionId: outcome === "approved" ? "approve" : "decline", by: "maintainer" as const, at, commandId: `card:${item.tap!.interactionId}` } }) };
   }
 
   async markDelivered(id: string, entryId: string | undefined): Promise<void> {

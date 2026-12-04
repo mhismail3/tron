@@ -35,6 +35,11 @@ export interface InteractionRequiredInput {
   observed: boolean;
 }
 
+export interface ChangeCardObserver {
+  opened(sessionId: string, interaction: import("../../protocol/types.js").ExtensionInteraction): void;
+  settled(sessionId: string, interaction: import("../../protocol/types.js").ExtensionInteraction, outcome: "approved" | "declined" | "expired"): void;
+}
+
 export interface RunSettledPolicy {
   quiescent(sessionId: string): Promise<void>;
   idle(sessionId: string, by: "user" | "wake"): void;
@@ -125,6 +130,7 @@ const KERNEL_HOOKS = {
   taskLedger: "policy",
   runTerminal: "policy",
   interactionRequired: "policy",
+  changeCards: "policy",
   sessionNotifications: "policy",
   toolResultProjection: "policy",
   modelRuntimeInstalled: "policy",
@@ -137,7 +143,7 @@ const KERNEL_HOOKS = {
 export type HookName = keyof typeof KERNEL_HOOKS;
 type PolicyHook = { [K in HookName]: typeof KERNEL_HOOKS[K] extends "policy" ? K : never }[HookName];
 type ObserverHook = Exclude<HookName, PolicyHook>;
-export type KernelHooks = { [K in Exclude<HookName, "extensionAdmission" | "resourceRoot" | "operatingContext" | "commonCore" | "toolResultProjection" | "runTerminal" | "interactionRequired" | "sessionNotifications" | "runSettled" | "requestPolicy" | "appendGuard" | "inputAdmission" | "profileDecision" | "sessionLineage" | "taskLedger" | "kernelLifecycle" | "modelRuntimeInstalled" | "modelUsed" | "sessionRetired">]: (...args: never[]) => unknown } & {
+export type KernelHooks = { [K in Exclude<HookName, "extensionAdmission" | "resourceRoot" | "operatingContext" | "commonCore" | "toolResultProjection" | "runTerminal" | "interactionRequired" | "changeCards" | "sessionNotifications" | "runSettled" | "requestPolicy" | "appendGuard" | "inputAdmission" | "profileDecision" | "sessionLineage" | "taskLedger" | "kernelLifecycle" | "modelRuntimeInstalled" | "modelUsed" | "sessionRetired">]: (...args: never[]) => unknown } & {
   extensionAdmission: ExtensionAdmission;
   resourceRoot(): ResourceRoot;
   operatingContext(workspace: TronWorkspaceDescriptor, cwd: string, tools: readonly string[]): string;
@@ -156,6 +162,7 @@ export type KernelHooks = { [K in Exclude<HookName, "extensionAdmission" | "reso
   appendGuard(context: CanonicalAppendContext): CanonicalAppendPolicy;
   runTerminal(): ((input: RunTerminalInput) => Promise<void>) | undefined;
   interactionRequired(): ((input: InteractionRequiredInput) => Promise<void>) | undefined;
+  changeCards(): ChangeCardObserver | undefined;
   sessionNotifications(): SessionNotificationOperations | undefined;
 };
 
