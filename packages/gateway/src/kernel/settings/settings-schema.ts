@@ -481,6 +481,17 @@ export function createSettingsSchema(homeToolNames: readonly string[], compactio
       layers: { global: { store: "gateway", path: ["notifications", "push", "waiting"] } }, defaultValue: true, timing: "live", effect: "next-request", direction: grants,
       writers: ANY_ACTOR, label: "Waiting", help: "Send a push when work is waiting on background tasks.", order: 30, importance: "essential",
     },
+    {
+      id: "decisions.push.quietHours", sessionOverridable: false, projectSettable: false, home: { layers: [] }, group: "notifications",
+      type: { ...types.text(11), validate: (value, label) => {
+        const text = string(value, label, { min: 0, max: 11 });
+        if (text && !/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/u.test(text)) throw new GatewayError("invalid_request", `${label} is HH:MM-HH:MM or empty`);
+        return text;
+      } },
+      layers: { global: { store: "gateway", path: ["decisions", "push", "quietHours"] } }, defaultValue: "", timing: "live", effect: "next-request",
+      writers: ["ui", "home"], label: "Decision quiet hours", order: 40, importance: "advanced",
+      help: "Local hours (HH:MM-HH:MM) when new decisions do not push; Home sets them from your routines. The first push and hourly digest resume after.",
+    },
   ] satisfies readonly KeyDeclaration[]);
 
   const byId = new Map(KEYS.map(key => [key.id, key]));

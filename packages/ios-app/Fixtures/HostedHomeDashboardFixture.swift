@@ -375,7 +375,9 @@ private actor HostedHomeShellGateway {
     func configuredModelIdentity() -> String { configuredModels.isEmpty ? "none" : configuredModels.joined(separator: ",") }
     func lastPromptRoute() -> String { promptRoutes.last ?? "none" }
     func lastOpenedSession() -> String { openedSessions.last ?? "none" }
-    func capabilities() -> [String] { foreground.capabilities((sheetState == "dashboard-workers" ? [ProviderUsageCapability.name] : []) + ["sessions.v1", "context-window.v1", "skill-prompt.v1"]) }
+    func capabilities() -> [String] { foreground.capabilities((sheetState == "dashboard-workers" ? [ProviderUsageCapability.name] : []) + ["sessions.v1", "context-window.v1", "skill-prompt.v1"]
+        + (HostedDecisionFixture.enabled ? ["decisions.v1"] : [])) }
+    private var decisions = HostedDecisionFixture()
 
     private var homeReads: [String: Int] = [:]
     private var onHomeRead: (@MainActor @Sendable (String) -> Void)?
@@ -667,6 +669,10 @@ private actor HostedHomeShellGateway {
                 snapshot.transcriptStart = start
                 snapshot.transcriptTotal = transcript.count
             }
+            if sessionID == "home-session", HostedDecisionFixture.enabled {
+                snapshot.transcript = HostedDecisionFixture.inlineTranscript
+                snapshot.transcriptTotal = snapshot.transcript.count
+            }
             if sessionID == "home-session" { homeSnapshot = snapshot }
             return (.object(["session": try! JSONValue.wire(snapshot.encode()), "syncToken": .string("fixture-sync"),
                 "subscriptionToken": .string("fixture-subscription"), "completionRevision": .number(HostedLaunch.arguments.contains("-home-dashboard-behavior") ? 1 : 0)]), nil)
@@ -700,6 +706,8 @@ private actor HostedHomeShellGateway {
             dashboardReadSessions.insert(sessionID)
             dashboardRevision += 1
             return (.object(["completionRevision": .number(1), "attentionRevision": .number(2), "isUnread": .bool(false)]), nil)
+        case let method where method.hasPrefix("decision.") && HostedDecisionFixture.enabled:
+            return decisions.handle(method, params)
         default: return (nil, .object(["code": .string("not_found"), "message": .string("Not part of this fixture: \(method)"), "retryable": .bool(false)]))
         }
     }

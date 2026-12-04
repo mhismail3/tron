@@ -5,6 +5,7 @@ import type { JsonValue } from "../../protocol/types.js";
 import { integer, oneOf, optionalString, rejectUnknownFields, string } from "../../util/validation.js";
 import { decisionContext, type DecisionReaders } from "./decision-context.js";
 import { DecisionDelivery, type DecisionDeliveryPorts } from "./decision-delivery.js";
+import { DecisionPush, type DecisionPushPorts } from "./decision-push.js";
 import { DecisionStore } from "./decision-store.js";
 import { CATEGORIES, decisionTool } from "./decision-tool.js";
 import { decisionMetrics } from "./decision-metrics.js";
@@ -12,6 +13,7 @@ import { decisionMetrics } from "./decision-metrics.js";
 export interface DecisionOwners extends DecisionReaders {
   changed?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
   delivery: Omit<DecisionDeliveryPorts, "log">;
+  push: Omit<DecisionPushPorts, "log">;
 }
 
 const json = (value: unknown) => value as JsonValue;
@@ -31,6 +33,8 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
         taskRunning: taskId => ports().taskRunning(taskId), deliverToTask: (...args) => ports().deliverToTask(...args),
         prompt: (...args) => ports().prompt(...args), wakeHome: () => ports().wakeHome(),
         log: (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }) });
+      const push = new DecisionPush(store, { quietHours: () => owners().push.quietHours(), push: (sourceId, message) => owners().push.push(sourceId, message),
+        log: (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }) });
       started(delivery);
       const cardFailed = (error: unknown) => host.log.log("warning", "A change card could not be indexed in the Decision Center", { source: "decisions",
         event: "decision.card-index-failed", error: error instanceof Error ? error.message : String(error) });
@@ -40,9 +44,10 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
       };
       return {
         contract: delivery,
-        stop: async () => { delivery.dispose(); store.dispose(); },
+        capabilities: ["decisions.v1"],
+        stop: async () => { push.dispose(); delivery.dispose(); store.dispose(); },
         hooks: {
-          kernelLifecycle: () => ({ initialize: async () => {}, started: () => delivery.start(), closing: () => {}, dispose: async () => {} }),
+          kernelLifecycle: () => ({ initialize: async () => {}, started: () => { delivery.start(); push.start(); }, closing: () => {}, dispose: async () => {} }),
           changeCards: () => ({
             opened: (sessionId, interaction, decision) => {
               if (interaction.method === "change") void store.openCard({ sessionId, interactionId: interaction.id, hostEpoch: interaction.hostEpoch, presentationRevision: interaction.presentationRevision,

@@ -97,6 +97,7 @@ struct SessionShellView: View {
     @State private var homeStatusSurfaceToken: PresentationSurfaceToken?
     @State private var mountedHomeChatRouteID: String?
     @State private var homeSectionSheet: HomeDashboardSections.Section?
+    @State private var showingDecisions = false
     @State private var showingHomeUsageProviders = false
     @State private var homeRevealStart: Date?
 
@@ -171,6 +172,12 @@ struct SessionShellView: View {
             }
             .tronManagedSheet(item: $projectSettings, identity: { "dashboard.project-settings.\($0.id)" }) { route in
                 ProjectSettingsSheet(route: route)
+            }
+            .tronManagedSheet(isPresented: $showingDecisions, identity: "dashboard.decisions") {
+                DecisionCenterSheet(onOpenSession: { sessionID in
+                    guard let profileID = model.profiles.selected?.id else { return }
+                    Task { if let route = try? await model.navigationRoute(profileID: profileID, sessionID: sessionID) { present(route) } }
+                }, onDone: { showingDecisions = false })
             }
             .tronManagedSheet(item: $homeSectionSheet, identity: { "dashboard.home-section.\($0.id)" }) { section in
                 homeSectionRowsSheet(section)
@@ -552,6 +559,10 @@ struct SessionShellView: View {
                     Section {
                         HomeUsageSummaryCard(onChooseProviders: { showingHomeUsageProviders = true })
                             .tronDashboardSectionReveal(order: 0, revealStart: homeRevealStart)
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(SessionDashboardLayout.rowInsets)
+                        DecisionDashboardRow(open: { showingDecisions = true })
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(SessionDashboardLayout.rowInsets)

@@ -1,0 +1,101 @@
+#if HOSTED_TEST
+import Foundation
+import TronMobileCore
+
+struct HostedDecisionFixture {
+    static var enabled: Bool { HostedLaunch.arguments.contains("-home-decisions") }
+    private var items: [Decision] = Self.seed
+    private var revision = 1
+
+    mutating func handle(_ method: String, _ params: [String: JSONValue]) -> (JSONValue?, JSONValue?) {
+        switch method {
+        case "decision.list":
+            let open = items.filter { $0.state == .open }
+            let rows = params["state"]?.stringValue == "history" ? items.filter { $0.state != .open } : open
+            return (Self.wire(DecisionListPage(items: rows, openCount: open.count, countsByCategory: WireMap([]), revision: revision).encode()), nil)
+        case "decision.get":
+            guard let item = items.first(where: { $0.id == params["id"]?.stringValue }) else { return (nil, Self.refusal("not_found")) }
+            return (Self.wire(item.encode()), nil)
+        case "decision.context":
+            guard let item = items.first(where: { $0.id == params["id"]?.stringValue }) else { return (nil, Self.refusal("not_found")) }
+            return (Self.wire(DecisionContext(id: item.id, summary: item.summary, options: item.options, sources: [
+                DecisionResolvedSource(label: "Worker check-in · 3 h ago", kind: "checkin", excerpt: "step: Highlight style · done: both variants behind one flag · next: waitFor decision", openTarget: "tron://task/ios-annotate"),
+                DecisionResolvedSource(label: "Commit 600b0e95e5", kind: "commit", excerpt: "600b0e9 fix(ios): toggle UIKit text interaction on any hit", openTarget: "https://github.com/example/tron/commit/600b0e95e5"),
+                DecisionResolvedSource(label: "ChatSelectionViewTests", kind: "log", unavailable: "the log was cleaned up"),
+            ], history: [DecisionPatternAnswer(id: "dc-old", title: "Composer placeholder copy", optionLabel: "Message Home", tookRecommended: false, text: "shorter", at: "2026-12-02T18:00:00Z")]).encode()), nil)
+        case "decision.metrics":
+            let row = DecisionMetricsRow(key: "land", posted: 123, answered: 110, expired: 2, withdrawn: 3, tookRecommended: 83, overridden: 20, freeText: 9,
+                medianAnswerMs: .nonNull(2_820_000), p90AnswerMs: .nonNull(9_000_000), blockedMs: 24_480_000)
+            return (Self.wire(DecisionMetrics(from: "2026-11-03T00:00:00Z", to: "2026-12-03T00:00:00Z", categories: [row], patterns: [row], days: [row]).encode()), nil)
+        case "decision.answer":
+            guard let index = items.firstIndex(where: { $0.id == params["id"]?.stringValue }), items[index].state == .open,
+                  params["revision"]?.intValue == items[index].revision else { return (nil, Self.refusal("conflict")) }
+            items[index].state = .answered
+            items[index].revision += 1
+            items[index].closedAt = "2026-12-03T21:40:00Z"
+            items[index].answer = DecisionAnswer(optionId: params["optionId"]?.stringValue, text: params["text"]?.stringValue, by: .maintainer,
+                at: "2026-12-03T21:40:00Z", commandId: params["commandId"]?.stringValue ?? "", deviceId: "fixture")
+            items[index].delivery = DecisionDelivery(state: .delivered, at: "2026-12-03T21:40:01Z")
+            revision += 1
+            return (Self.wire(DecisionAnswerReceipt(state: .answered, revision: items[index].revision).encode()), nil)
+        default:
+            return (nil, Self.refusal("not_found"))
+        }
+    }
+
+    private static func wire(_ encoded: String) -> JSONValue { try! JSONValue.wire(encoded) }
+    private static func refusal(_ code: String) -> JSONValue {
+        .object(["code": .string(code), "message": .string("Decision fixture refused"), "retryable": .bool(false)])
+    }
+
+    static let inlineID = "dc-11111111-2222-3333-4444-555555555555"
+
+    private static let seed: [Decision] = [
+        Decision(id: "dc-aaaaaaaa-0000-0000-0000-000000000001", revision: 1, key: "taste:highlight", kind: .choice, audience: .maintainer, category: .taste,
+            pattern: "highlight-style", title: "Selection highlight style for annotations", question: "Which highlight marks annotated text in chat?",
+            context: "Both styles are built and pass. The fill reads as selection; the underline reads as a link at small sizes.",
+            evidence: [.text(text: "ChatSelectionViewTests · 2 flags · green")],
+            options: [DecisionOption(id: "fill", label: "A · tinted fill", consequence: "Matches the iOS selection colour; most legible.",
+                          detail: DecisionOptionDetail(effect: "Annotated text gets the selection tint.", reversible: "Yes, one flag", cost: "None")),
+                      DecisionOption(id: "underline", label: "B · underline", consequence: "Quieter; can be confused with links.")],
+            recommended: "fill", why: "Most legible at every size", blocks: DecisionBlocks(text: "Worker parked on this · 3 h blocked", taskId: "ios-annotate"),
+            summary: "The annotate worker built both highlight styles behind one flag and parked 3 h ago on this taste call. Both pass the chat selection tests; only the look differs.",
+            sources: [.checkin(taskId: "ios-annotate", checkinId: "c1", label: "Worker check-in"), .commit(repo: "/w", sha: "600b0e95e5", label: "Commit 600b0e95e5"),
+                      .log(path: "/w/t.log", fromLine: 1, toLine: 4, label: "ChatSelectionViewTests")],
+            poster: DecisionPoster(sessionId: "worker-annotate", taskId: "ios-annotate", toolCallId: "call-1"), state: .open, createdAt: "2026-12-03T18:40:00Z"),
+        Decision(id: "dc-aaaaaaaa-0000-0000-0000-000000000002", revision: 1, key: "land:decision-center", kind: .choice, audience: .maintainer, category: .land,
+            pattern: "land-reviewed", title: "Land the Decision Center slices", question: "Merge feat/decision-center as one lockstep set now?",
+            context: "All slices are reviewed and the gate is green in 33 s. The Replace tap runs decisions-v1 once.",
+            evidence: [], options: [DecisionOption(id: "land", label: "Land it", consequence: "Merges through the gate; Replace follows."),
+                                    DecisionOption(id: "wait", label: "Wait", consequence: "Keeps the branch parked.")],
+            recommended: "land", why: "Green, reviewed and reversible", blocks: DecisionBlocks(text: "The Replace checkpoint"),
+            sources: [.issue(repo: "example/tron", number: 2800, label: "Issue #2800")],
+            poster: DecisionPoster(sessionId: "worker-dc", taskId: "decision-center", toolCallId: "call-2"), state: .open, createdAt: "2026-12-03T20:10:00Z"),
+        Decision(id: inlineID, revision: 1, key: "scope:split", kind: .choice, audience: .maintainer, category: .scope,
+            pattern: "scope-split", title: "Split gate-speed work into two issues?", question: "One issue for the protocol step and one for the wire step?",
+            context: "Each half lands alone and the gate stays under 60 s either way.", evidence: [],
+            options: [DecisionOption(id: "split", label: "Split", consequence: "Two smaller reviews."), DecisionOption(id: "keep", label: "Keep one", consequence: "One landing.")],
+            recommended: "split", why: "Smaller reviews", blocks: DecisionBlocks(text: "The gate-speed task"), sources: [],
+            poster: DecisionPoster(sessionId: "home-session", toolCallId: "home-decision-call"), state: .open, createdAt: "2026-12-03T21:00:00Z"),
+        Decision(id: "dc-aaaaaaaa-0000-0000-0000-000000000004", revision: 2, key: "land:chrome", kind: .choice, audience: .maintainer, category: .land,
+            pattern: "land-reviewed", title: "Land chrome MV3 operator (#2722)", question: "Land it?", context: "Green and reviewed.", evidence: [],
+            options: [DecisionOption(id: "land", label: "Land it", consequence: "Merges."), DecisionOption(id: "wait", label: "Wait", consequence: "Parks.")],
+            recommended: "land", why: "Green", blocks: DecisionBlocks(text: "Nothing"), sources: [],
+            poster: DecisionPoster(sessionId: "w", taskId: "chrome", toolCallId: "c"), state: .answered, createdAt: "2026-12-02T10:00:00Z",
+            answer: DecisionAnswer(optionId: "land", by: .maintainer, at: "2026-12-02T10:38:00Z", commandId: "x"),
+            delivery: DecisionDelivery(state: .delivered, at: "2026-12-02T10:38:01Z"), closedAt: "2026-12-02T10:38:00Z"),
+    ]
+
+    static var inlineTranscript: [TranscriptItem] {
+        let json = #"""
+        [{"id":"decision-call","parentId":null,"presentationId":"decision-call","timestamp":"2026-12-03T21:00:00Z","kind":"message","role":"assistant",
+          "content":[{"id":"decision-intro","ordinal":0,"type":"text","text":"I put the split to you as a decision and kept working."},
+                     {"id":"decision-call-part","ordinal":1,"type":"toolCall","toolCallId":"home-decision-call","name":"decision","arguments":{"action":"post","key":"scope:split"}}]},
+         {"id":"decision-result","parentId":"decision-call","presentationId":"decision-result","timestamp":"2026-12-03T21:00:01Z","kind":"message","role":"toolResult",
+          "content":[{"id":"decision-result-text","ordinal":0,"type":"text","text":"posted"}],"toolCallId":"home-decision-call","toolName":"decision","toolLabel":"Decision","isError":false,
+          "durationMs":12,"details":{"id":"dc-11111111-2222-3333-4444-555555555555","revision":1,"state":"open","existing":false,"recentAnswers":[]}}]
+        """#
+        return try! JSONValue.wire(json).arrayValue!.map { try $0.decodeWire(TranscriptItem.decode) }
+    }
+}
+#endif

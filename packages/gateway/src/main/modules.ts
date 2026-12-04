@@ -113,6 +113,17 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
         },
         wakeHome: () => home.owner().notifyTrigger(),
       },
+      push: {
+        quietHours: async () => String((await registry().resolveGlobalSettings(["decisions.push.quietHours"]))["decisions.push.quietHours"] ?? ""),
+        push: async (sourceId, message) => {
+          const { notifications, machineId } = owners().home;
+          const route = home.owner().triggerRoute();
+          const sessionId = route?.enabled ? route.sessionId : undefined;
+          if (!notifications || !sessionId) return;
+          await notifications.enqueue({ sessionId, sourceId, kind: "ask", title: "Decisions", message,
+            ...(machineId ? { route: { sessionId, machineId } } : {}) });
+        },
+      },
       entries: sessionId => registry().readTaskEvidence(sessionId),
       task: async taskId => {
         const task = await home.owner().taskResult(taskId);
