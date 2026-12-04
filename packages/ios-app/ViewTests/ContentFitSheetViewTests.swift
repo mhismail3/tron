@@ -156,6 +156,25 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testADecisionCardKeepsTheRestingCornerUnderAHardwareKeyboard() async throws {
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
+            let window = app.window.bounds
+            let post = { (name: Notification.Name, frame: CGRect) in
+                NotificationCenter.default.post(name: name, object: nil, userInfo: [
+                    UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: frame), UIResponder.keyboardIsLocalUserInfoKey: true,
+                    UIResponder.keyboardAnimationDurationUserInfoKey: 0.25, UIResponder.keyboardAnimationCurveUserInfoKey: 7])
+            }
+            post(UIResponder.keyboardWillShowNotification, CGRect(x: 0, y: window.maxY, width: window.width, height: 336))
+            defer { post(UIResponder.keyboardWillHideNotification, CGRect(x: 0, y: window.maxY, width: window.width, height: 336)) }
+            await MountedFixture.nextFrame()
+            let card = CGRect(x: 0, y: 0, width: 300, height: 200)
+            let corner = DecisionPresentation.cardShape(fitted: true).path(in: card)
+            XCTAssertFalse(corner.contains(CGPoint(x: 8, y: card.maxY - 8)),
+                           "A hardware keyboard that overlaps nothing leaves the card's bottom corner at the resting concentric radius")
+            XCTAssertTrue(corner.contains(CGPoint(x: 8, y: 8)), "The top corner keeps the card radius")
+        }
+    }
+
     func testEveryKeyboardSequenceEndsAtTheNoKeyboardLayout() async throws {
         typealias Step = (MountedFixture, KeyboardStack) async throws -> Void
         let sequences: [(String, Step)] = [
