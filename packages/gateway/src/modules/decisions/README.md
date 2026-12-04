@@ -10,7 +10,8 @@ iPhone, and whose answers wake whoever waits.
 
 - `decision-store.ts`: the only authority for decision state, at `state/decisions/` (one
   `<id>.json` envelope per item with the store revision and a content digest, written with
-  `durableAtomicWriteJson` under one `AsyncMutex`; face images re-encoded to PNG by `sips` into
+  `durableAtomicWriteJson` under one `AsyncMutex`; face images re-encoded to PNG by `sips`, downscaled until each fits 640 KiB so a
+  `decision.evidence` read fits one mobile frame, into
   `state/decisions/evidence/<id>/`). Every transition asks the proven block `home/decisions`
   (`packages/core`); a refusal writes nothing. Start removes staged `.tmp` files and closes the
   replaced item of a supersede whose second write a crash cut off, so one item stays open.

@@ -358,3 +358,31 @@ it("a tap item still open when its process dies is expired at the next start", a
   onTestFinished(() => after.dispose());
   expect(after.get(opened!.id)).toMatchObject({ state: "expired", reason: "the card expired unanswered", revision: 2 });
 });
+
+it("a large evidence image is admitted at a size whose evidence read fits one mobile response frame", async () => {
+  const root = await home();
+  const { crc32, deflateSync } = await import("node:zlib");
+  const { randomBytes } = await import("node:crypto");
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type, "ascii"), data]);
+    const length = Buffer.alloc(4); length.writeUInt32BE(data.length);
+    const sum = Buffer.alloc(4); sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const side = 720;
+  const header = Buffer.alloc(13); header.writeUInt32BE(side, 0); header.writeUInt32BE(side, 4); header.set([8, 2, 0, 0, 0], 8);
+  const rows = Buffer.concat(Array.from({ length: side }, () => Buffer.concat([Buffer.from([0]), randomBytes(side * 3)])));
+  const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
+  expect(png.length).toBeGreaterThan(1_400_000);
+  await writeFile(join(root, "shot.png"), png);
+  const store = new DecisionStore(join(root, "home"));
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  const { decision } = await store.post(poster, post("evidence", { evidence: [{ kind: "image", path: join(root, "shot.png") }] }), [root]);
+  const image = decision.evidence[0];
+  if (image?.kind !== "image") throw new Error("the image evidence was not admitted");
+  const read = await store.evidence(decision.id, image.name);
+  const frame = JSON.stringify({ type: "response", id: "00000000-0000-0000-0000-000000000000", ok: true, result: read });
+  expect(Buffer.byteLength(frame)).toBeLessThanOrEqual(1_048_576);
+  expect(Buffer.from(read.data, "base64").length).toBe(image.bytes);
+});

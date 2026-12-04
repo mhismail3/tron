@@ -55,7 +55,7 @@ decision state, at `state/decisions/` (registered in `foundation/tron-home-layou
 - evidence files copied in at post time to `state/decisions/evidence/<id>/`, so a card stays
   self-sufficient after worktrees and scratch are cleaned.
 
-Bounds: 200 open queue items (`choice` and `action`), 2 face images of at most 2 MB each, 64 KiB of text per item, 10,000
+Bounds: 200 open queue items (`choice` and `action`), 2 face images, downscaled at admission until each PNG is at most 640 KiB (so one `decision.evidence` read fits the 1 MiB mobile response frame), 64 KiB of text per item, 10,000
 retained records. Over a bound, the store refuses; it never truncates silently. Legal state
 transitions live in a proven core block, `home/decisions`, which replaces `home/obligations`.
 
@@ -245,7 +245,7 @@ The reader runs only for paired UI clients, the same actor that may answer.
 | `decision.list {state: "open" \| "history", category?, cursor?, limit≤50}` | Page of decisions (evidence as names, no bytes), `openCount`, `countsByCategory`, store `revision`. Clients refetch on `decision.changed`. |
 | `decision.get {id}` | Full record; evidence as references |
 | `decision.context {id}` | The details sheet: `summary`, option details, each `sources` entry resolved to `{label, excerpt, openTarget}` or `{label, unavailable: reason}`, and up to 5 earlier decisions with the same `pattern` and their answers |
-| `decision.evidence {id, name}` | One bounded evidence file in base64 (≤2 MB) |
+| `decision.evidence {id, name}` | One bounded evidence file in base64 (≤640 KiB before encoding) |
 | `decision.answer {id, revision, optionId?, text?(≤4 KiB), commandId}` | Receipt `{state, revision}`; idempotent by `commandId` |
 | `decision.metrics {from?, to?}` | §3 projection |
 | event `decision.changed {revision, openCount, ids}` | Broadcast to ready connections, as `system.status` is |

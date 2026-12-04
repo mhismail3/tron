@@ -1,5 +1,6 @@
 #if HOSTED_TEST
 import Foundation
+import UIKit
 import TronMobileCore
 
 struct HostedDecisionFixture {
@@ -25,6 +26,11 @@ struct HostedDecisionFixture {
             ]
             let history = item.pattern != "highlight-style" ? [] : [DecisionPatternAnswer(id: "dc-old", title: "Composer placeholder copy", optionLabel: "Message Home", tookRecommended: false, text: "shorter", at: "2026-12-02T18:00:00Z")]
             return (Self.wire(DecisionContext(id: item.id, summary: item.summary, options: item.options, sources: resolved, history: history).encode()), nil)
+        case "decision.evidence":
+            guard let item = items.first(where: { $0.id == params["id"]?.stringValue }), item.id != Self.oversizedEvidenceID else {
+                return (nil, .object(["code": .string("response_too_large"), "message": .string("This response is too large for the mobile connection."), "retryable": .bool(false)]))
+            }
+            return (Self.wire(DecisionEvidenceFile(name: params["name"]?.stringValue ?? "", mimeType: "image/png", data: Self.evidencePNG(params["name"]?.stringValue ?? "")).encode()), nil)
         case "decision.metrics":
             let row = DecisionMetricsRow(key: "land", posted: 123, answered: 110, expired: 2, withdrawn: 3, tookRecommended: 83, overridden: 20, freeText: 9,
                 medianAnswerMs: .nonNull(2_820_000), p90AnswerMs: .nonNull(9_000_000), blockedMs: 24_480_000)
@@ -51,6 +57,20 @@ struct HostedDecisionFixture {
     }
 
     static let inlineID = "dc-11111111-2222-3333-4444-555555555555"
+    static let oversizedEvidenceID = "dc-aaaaaaaa-0000-0000-0000-000000000002"
+
+    private static func evidencePNG(_ name: String) -> String {
+        let size = CGSize(width: 480, height: 300)
+        let first = name == "1.png"
+        let image = UIGraphicsImageRenderer(size: size).image { context in
+            (first ? UIColor.systemTeal : UIColor.systemOrange).setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor.white.withAlphaComponent(0.85).setFill()
+            for row in 0..<5 { context.fill(CGRect(x: 32, y: 40 + CGFloat(row) * 44, width: CGFloat(260 + row * 24), height: 18)) }
+            (first ? "Split" : "Keep one" as NSString).draw(at: CGPoint(x: 32, y: 250), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 26), .foregroundColor: UIColor.white])
+        }
+        return image.pngData()!.base64EncodedString()
+    }
 
     private static let seed: [Decision] = [
         Decision(id: "dc-aaaaaaaa-0000-0000-0000-000000000001", revision: 1, key: "taste:highlight", kind: .choice, audience: .maintainer, category: .taste,
@@ -68,14 +88,15 @@ struct HostedDecisionFixture {
         Decision(id: "dc-aaaaaaaa-0000-0000-0000-000000000002", revision: 1, key: "land:decision-center", kind: .choice, audience: .maintainer, category: .land,
             pattern: "land-reviewed", title: "Land the Decision Center slices", question: "Merge feat/decision-center as one lockstep set now?",
             context: "All slices are reviewed and the gate is green in 33 s. The Replace tap runs decisions-v1 once.",
-            evidence: [], options: [DecisionOption(id: "land", label: "Land it", consequence: "Merges through the gate; Replace follows."),
+            evidence: [.image(name: "1.png", mimeType: "image/png", bytes: 2_077_040)], options: [DecisionOption(id: "land", label: "Land it", consequence: "Merges through the gate; Replace follows."),
                                     DecisionOption(id: "wait", label: "Wait", consequence: "Keeps the branch parked.")],
             recommended: "land", why: "Green, reviewed and reversible", blocks: DecisionBlocks(text: "The Replace checkpoint"),
             sources: [.issue(repo: "example/tron", number: 2800, label: "Issue #2800")],
             poster: DecisionPoster(sessionId: "worker-dc", taskId: "decision-center", toolCallId: "call-2"), state: .open, createdAt: "2026-12-03T20:10:00Z"),
         Decision(id: inlineID, revision: 1, key: "scope:split", kind: .choice, audience: .maintainer, category: .scope,
             pattern: "scope-split", title: "Split gate-speed work into two issues?", question: "One issue for the protocol step and one for the wire step?",
-            context: "Each half lands alone and the gate stays under 60 s either way.", evidence: [],
+            context: "Each half lands alone and the gate stays under 60 s either way.",
+            evidence: [.image(name: "1.png", mimeType: "image/png", bytes: 40_000), .image(name: "2.png", mimeType: "image/png", bytes: 40_000)],
             options: [DecisionOption(id: "split", label: "Split", consequence: "Two smaller reviews."), DecisionOption(id: "keep", label: "Keep one", consequence: "One landing.")],
             recommended: "split", why: "Smaller reviews", blocks: DecisionBlocks(text: "The gate-speed task"), sources: [],
             poster: DecisionPoster(sessionId: "home-session", toolCallId: "home-decision-call"), state: .open, createdAt: "2026-12-03T21:00:00Z"),
