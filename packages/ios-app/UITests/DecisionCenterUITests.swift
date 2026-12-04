@@ -19,7 +19,7 @@ final class DecisionCenterUITests: XCTestCase {
             let suffix = dark ? "dark" : "light"
             let row = app.buttons["decision-dashboard-row"]
             XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
-            XCTAssertTrue(row.label.hasPrefix("3, Decisions, 1 worker waiting · oldest "), row.label)
+            XCTAssertTrue(row.label.hasPrefix("3 decisions, Decisions, 2 workers waiting · oldest "), "The count reads as decisions and the waiting count follows the parked workers: \(row.label)")
             keep(app, "decision-dashboard-\(suffix)")
             row.tap()
             let front = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001"]
@@ -27,6 +27,8 @@ final class DecisionCenterUITests: XCTestCase {
             let recommended = app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000001-fill"]
             XCTAssertTrue(recommended.label.contains("recommended"))
             XCTAssertFalse(recommended.isSelected, "The recommendation is labelled, not pre-selected")
+            let badge = app.staticTexts["decision-waiting-dc-aaaaaaaa-0000-0000-0000-000000000001"]
+            XCTAssertTrue(badge.exists && badge.label.contains("Annotation highlight"), "A parked worker is named on the card: \(app.debugDescription)")
             keep(app, "decision-stack-\(suffix)")
             app.buttons["decision-info-dc-aaaaaaaa-0000-0000-0000-000000000001"].tap()
             let source = app.buttons["decision-source-0"]
@@ -79,6 +81,7 @@ final class DecisionCenterUITests: XCTestCase {
             chip.tap()
             let option = app.buttons["decision-option-dc-11111111-2222-3333-4444-555555555555-keep"]
             XCTAssertTrue(option.waitForExistence(timeout: 20), app.debugDescription)
+            XCTAssertFalse(app.staticTexts["decision-waiting-dc-11111111-2222-3333-4444-555555555555"].exists, "Nothing parked, no waiting badge")
             let images = app.images.matching(NSPredicate(format: "label == 'Evidence image'"))
             XCTAssertTrue(images.firstMatch.waitForExistence(timeout: 10), "The evidence images load: \(app.debugDescription)")
             XCTAssertEqual(images.count, 2)

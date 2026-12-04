@@ -39,6 +39,7 @@ struct HostedDecisionFixture {
             guard let index = items.firstIndex(where: { $0.id == params["id"]?.stringValue }), items[index].state == .open,
                   params["revision"]?.intValue == items[index].revision else { return (nil, Self.refusal("conflict")) }
             items[index].state = .answered
+            items[index].waitingTask = nil
             items[index].revision += 1
             items[index].closedAt = "2026-12-03T21:40:00Z"
             items[index].answer = DecisionAnswer(optionId: params["optionId"]?.stringValue, text: params["text"]?.stringValue, by: .maintainer,
@@ -84,7 +85,8 @@ struct HostedDecisionFixture {
             summary: "The annotate worker built both highlight styles behind one flag and parked 3 h ago on this taste call. Both pass the chat selection tests; only the look differs.",
             sources: [.checkin(taskId: "ios-annotate", checkinId: "c1", label: "Worker check-in"), .commit(repo: "/w", sha: "600b0e95e5", label: "Commit 600b0e95e5"),
                       .log(path: "/w/t.log", fromLine: 1, toLine: 4, label: "ChatSelectionViewTests")],
-            poster: DecisionPoster(sessionId: "worker-annotate", taskId: "ios-annotate", toolCallId: "call-1"), state: .open, createdAt: "2026-12-03T18:40:00Z"),
+            poster: DecisionPoster(sessionId: "worker-annotate", taskId: "ios-annotate", toolCallId: "call-1"), state: .open, createdAt: "2026-12-03T18:40:00Z",
+            waitingTask: DecisionWaitingTask(taskId: "ios-annotate", title: "Annotation highlight", since: "2026-12-03T18:45:00Z")),
         Decision(id: "dc-aaaaaaaa-0000-0000-0000-000000000002", revision: 1, key: "land:decision-center", kind: .choice, audience: .maintainer, category: .land,
             pattern: "land-reviewed", title: "Land the Decision Center slices", question: "Merge feat/decision-center as one lockstep set now?",
             context: "All slices are reviewed and the gate is green in 33 s. The Replace tap runs decisions-v1 once.",
@@ -92,7 +94,8 @@ struct HostedDecisionFixture {
                                     DecisionOption(id: "wait", label: "Wait", consequence: "Keeps the branch parked.")],
             recommended: "land", why: "Green, reviewed and reversible", blocks: DecisionBlocks(text: "The Replace checkpoint"),
             sources: [.issue(repo: "example/tron", number: 2800, label: "Issue #2800")],
-            poster: DecisionPoster(sessionId: "worker-dc", taskId: "decision-center", toolCallId: "call-2"), state: .open, createdAt: "2026-12-03T20:10:00Z"),
+            poster: DecisionPoster(sessionId: "worker-dc", taskId: "decision-center", toolCallId: "call-2"), state: .open, createdAt: "2026-12-03T20:10:00Z",
+            waitingTask: DecisionWaitingTask(taskId: "decision-center", title: "Decision Center S10", since: "2026-12-03T20:12:00Z")),
         Decision(id: inlineID, revision: 1, key: "scope:split", kind: .choice, audience: .maintainer, category: .scope,
             pattern: "scope-split", title: "Split gate-speed work into two issues?", question: "One issue for the protocol step and one for the wire step?",
             context: "Each half lands alone and the gate stays under 60 s either way.",
