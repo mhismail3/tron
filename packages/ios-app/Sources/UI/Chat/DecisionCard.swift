@@ -1,28 +1,33 @@
 import SwiftUI
 import TronMobileCore
 
+enum DecisionSwipeDirection { case later, recommend }
+
+struct DecisionSwipe {
+    let offset: Binding<CGFloat>
+    let commit: (DecisionSwipeDirection, CGFloat) -> Void
+}
+
 struct DecisionCard: View {
     static let threshold: CGFloat = 160
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let decision: Decision
     @Binding var note: String
-    let onLater: () -> Void
+    let swipe: DecisionSwipe?
     let onAnswered: () -> Void
     let onOpenSession: (String) -> Void
-    let onDrag: (CGFloat) -> Void
     @PresentationState private var selection: String?
-    @State private var drag: CGFloat = 0 // view-local: gesture translation while the finger is down
+    @State private var grab: CGFloat? // view-local: card offset when the finger came down
     @PresentationState private var submitting: Bool
     @PresentationState private var failure: String?
     @PresentationState private var details: Decision?
 
-    init(decision: Decision, note: Binding<String>, onLater: @escaping () -> Void, onAnswered: @escaping () -> Void = {},
-         onOpenSession: @escaping (String) -> Void, onDrag: @escaping (CGFloat) -> Void = { _ in }) {
+    init(decision: Decision, note: Binding<String>, swipe: DecisionSwipe?, onAnswered: @escaping () -> Void,
+         onOpenSession: @escaping (String) -> Void) {
         self.decision = decision
-        self.onDrag = onDrag
         _note = note
-        self.onLater = onLater
+        self.swipe = swipe
         self.onAnswered = onAnswered
         self.onOpenSession = onOpenSession
         _selection = PresentationState(wrappedValue: nil, key: decision.id)
@@ -31,14 +36,15 @@ struct DecisionCard: View {
         _details = PresentationState(wrappedValue: nil, key: decision.id)
     }
 
-    private var swipe: Double {
-        DecisionPresentation.swipeAnswers(decision) && decision.state == .open ? Double(max(drag, 0) / Self.threshold) : 0
+    private var progress: Double {
+        guard let swipe, DecisionPresentation.swipeAnswers(decision), decision.state == .open else { return 0 }
+        return Double(max(swipe.offset.wrappedValue, 0) / Self.threshold)
     }
 
     var body: some View {
         DecisionSurface {
             VStack(alignment: .leading, spacing: 9) {
-                DecisionCardFace(decision: decision, submitting: submitting, note: $note, selection: selection, swipe: swipe,
+                DecisionCardFace(decision: decision, submitting: submitting, note: $note, selection: selection, swipe: progress,
                     onInfo: { details = decision },
                     onSelect: { option in
                         selection = selection == option.id ? nil : option.id
@@ -54,28 +60,37 @@ struct DecisionCard: View {
         }
         .contentShape(Rectangle())
         .onTapGesture { details = decision }
-        .offset(x: drag)
-        .rotationEffect(.degrees(Double(drag) / 40))
-        .gesture(DragGesture(minimumDistance: 18)
-            .onChanged { drag = $0.translation.width; onDrag(drag) }
-            .onEnded { release($0.predictedEndTranslation.width) },
-            isEnabled: decision.state == .open && !reduceMotion && !submitting)
+        .gesture(DragGesture(minimumDistance: 18, coordinateSpace: .global)
+            .onChanged { value in
+                guard let swipe else { return }
+                let base = grab ?? swipe.offset.wrappedValue
+                grab = base
+                withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.86)) { swipe.offset.wrappedValue = base + value.translation.width }
+            }
+            .onEnded { value in
+                grab = nil
+                release(value)
+            },
+            isEnabled: swipe != nil && decision.state == .open && !reduceMotion && !submitting)
         .tronManagedSheet(item: $details, identity: { "decision.details.\($0.id)" }) { decision in
             DecisionDetailsSheet(decision: decision, onOpenSession: { details = nil; onOpenSession($0) })
         }
     }
 
-    private func release(_ projected: CGFloat) {
-        withAnimation(.spring(response: 0.35, dampingFraction: abs(projected) > 600 ? 0.8 : 1)) { drag = 0; onDrag(0) }
-        if projected > Self.threshold {
-            if DecisionPresentation.swipeAnswers(decision) {
-                selection = decision.recommended
-                Task { await answer(decision.recommended) }
-            } else {
-                details = decision
-            }
-        } else if projected < -Self.threshold {
-            onLater()
+    private func release(_ value: DragGesture.Value) {
+        guard let swipe else { return }
+        let offset = swipe.offset.wrappedValue
+        let projected = offset + value.predictedEndTranslation.width - value.translation.width
+        let velocity = value.velocity.width
+        if projected < -Self.threshold {
+            swipe.commit(.later, velocity)
+        } else if projected > Self.threshold && DecisionPresentation.swipeAnswers(decision) {
+            selection = decision.recommended
+            swipe.commit(.recommend, velocity)
+        } else {
+            withAnimation(.interpolatingSpring(duration: 0.4, bounce: abs(velocity) > 600 ? 0.2 : 0,
+                                               initialVelocity: abs(offset) > 1 ? Double(-velocity / offset) : 0)) { swipe.offset.wrappedValue = 0 }
+            if projected > Self.threshold { details = decision }
         }
     }
 
@@ -109,7 +124,7 @@ struct DecisionSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let decision {
-                        DecisionCard(decision: decision, note: $note, onLater: { dismiss() }, onAnswered: { dismiss() }, onOpenSession: open)
+                        DecisionCard(decision: decision, note: $note, swipe: nil, onAnswered: { dismiss() }, onOpenSession: open)
                     } else if let failure {
                         TronPlaceholderState(title: "Decision unavailable", detail: failure, icon: "exclamationmark.triangle", accent: .tronPrimary)
                     } else {
