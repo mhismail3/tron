@@ -52,7 +52,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("Decisions opens") { app.element("decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001") != nil }
             try await assertFitted(app, "decisions")
             try await app.activate("decision-info-dc-aaaaaaaa-0000-0000-0000-000000000001")
-            try await app.until("details load") { app.element("Worker check-in · 3 h ago") != nil && sheetChain(app).count == 2 }
+            try await app.until("details load") { app.element("decision-source-0") != nil && sheetChain(app).count == 2 }
             try await assertFitted(app, "decision-details")
         }
         for (row, child) in [("Subagent History", nil), ("Instructions", nil), ("Session History", "history-row-fixture-prompt")] as [(String, String?)] {

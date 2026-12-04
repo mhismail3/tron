@@ -23,6 +23,7 @@ enum ChatTranscriptSheetRoute: Equatable, Identifiable {
     case thinkingTrace(ChatThinkingTraceSheetRoute)
     case prompt(HomeTextReading)
     case notificationDetail(ChatNotificationDetailSheetRoute)
+    case decision(String)
 
     var id: String {
         switch self {
@@ -30,6 +31,7 @@ enum ChatTranscriptSheetRoute: Equatable, Identifiable {
         case .thinkingTrace(let route): "chat.thinking-trace.\(route.identity)"
         case .prompt(let reading): "chat.prompt.\(reading.id)"
         case .notificationDetail(let route): "chat.transcript-event-detail.\(route.eventID)"
+        case .decision(let id): "chat.decision.\(id)"
         }
     }
 
@@ -136,6 +138,8 @@ struct ChatTranscriptSheetHost: ViewModifier {
                 opened: value.opened,
                 resolve: resolveNotificationDetail
             )
+        case .decision(let id):
+            DecisionSheet(decisionID: id)
         }
     }
 

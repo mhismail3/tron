@@ -49,6 +49,28 @@ final class DecisionCardViewTests: ShuffledTestCase {
         }
     }
 
+    func testARightSwipeFadesTheRecommendationInAndSubmitsItPastTheThreshold() async throws {
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
+            try await app.activate("decision-dashboard-row")
+            try await app.until("the front card") { app.element("decision-card-\(front)") != nil }
+            let swipe = try XCTUnwrap(HostedPresentationProbe.decisionSwipe)
+            swipe(DecisionCard.threshold / 2, false)
+            for _ in 0..<10 { await MountedFixture.nextFrame() }
+            attach(app, "decision-mid-swipe")
+            XCTAssertFalse(selected(app, "decision-option-\(front)-fill"), "Half a swipe is not a choice")
+            swipe(DecisionCard.threshold / 2, true)
+            for _ in 0..<30 { await MountedFixture.nextFrame() }
+            XCTAssertNotNil(app.element("decision-card-\(front)"), "Releasing short springs back without answering")
+            swipe(DecisionCard.threshold * 1.5, true)
+            try await app.until("a full swipe answers the recommendation") { app.element("decision-card-\(front)") == nil }
+        }
+    }
+
+    private func attach(_ app: MountedFixture, _ name: String) {
+        let shot = XCTAttachment(image: app.render())
+        shot.name = name; shot.lifetime = .keepAlways; add(shot)
+    }
+
     private func selected(_ app: MountedFixture, _ id: String) -> Bool {
         app.element(id)?.accessibilityTraits.contains(.selected) == true
     }

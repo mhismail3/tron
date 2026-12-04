@@ -28,7 +28,20 @@ enum DecisionPresentation {
     static func swipeAnswers(_ decision: Decision) -> Bool { !cardBacked(decision) && decision.category != .taste }
 
     static func emphasis(_ optionID: String, in decision: Decision, selection: String?, swipe: Double) -> Double {
-        decision.answer?.optionId == optionID || (optionID == decision.recommended && decision.state == .open) ? 1 : 0
+        guard decision.state == .open else { return decision.answer?.optionId == optionID ? 1 : 0 }
+        let swipe = min(max(swipe, 0), 1)
+        let selected: Double = selection == optionID ? 1 : 0
+        return optionID == decision.recommended ? max(selected, swipe) : selected * (1 - swipe)
+    }
+
+    static func state(_ decision: Decision) -> String {
+        switch decision.state {
+        case .answered: decision.delivery?.state == .pending ? "Waiting to deliver" : "Delivered"
+        case .expired: "Expired"
+        case .withdrawn: "Withdrawn"
+        case .superseded: "Superseded"
+        case .open: "Open"
+        }
     }
 
     static func answerLine(_ decision: Decision) -> String? {
@@ -42,8 +55,11 @@ struct DecisionCardFace: View {
     let decision: Decision
     let submitting: Bool
     @Binding var note: String
+    let selection: String?
+    let swipe: Double
     let onInfo: () -> Void
-    let onChoose: (DecisionOption) -> Void
+    let onSelect: (DecisionOption) -> Void
+    let onSubmit: () -> Void
     let onOpenCard: () -> Void
 
     var body: some View {
@@ -99,6 +115,7 @@ struct DecisionCardFace: View {
                     }
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
+                    if selection != nil { submit }
                 }
             }
         }
@@ -154,14 +171,34 @@ struct DecisionCardFace: View {
         }
     }
 
+    private var submit: some View {
+        Button(action: onSubmit) {
+            HStack(spacing: 8) {
+                if submitting { ProgressView().tint(.white) }
+                Text("Submit")
+            }
+            .font(TronTypography.buttonSM)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(submitting)
+        .accessibilityIdentifier("decision-submit-\(decision.id)")
+    }
+
     private func optionRow(_ option: DecisionOption) -> some View {
         let recommended = option.id == decision.recommended
-        let chosen = decision.answer?.optionId == option.id
-        return Button { onChoose(option) } label: {
+        let emphasis = DecisionPresentation.emphasis(option.id, in: decision, selection: selection, swipe: swipe)
+        return Button { onSelect(option) } label: {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: chosen || (recommended && decision.state == .open) ? "checkmark.circle.fill" : "circle")
-                    .font(TronTypography.sans(size: 20))
-                    .foregroundStyle(recommended || chosen ? Color.tronPrimary : Color.tronTextMuted)
+                ZStack {
+                    Image(systemName: "circle").foregroundStyle(Color.tronTextMuted).opacity(1 - emphasis)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.tronPrimary).opacity(emphasis)
+                }
+                .font(TronTypography.sans(size: 20))
                 VStack(alignment: .leading, spacing: 3) {
                     Text(option.label)
                         .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
@@ -175,16 +212,16 @@ struct DecisionCardFace: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(recommended || chosen ? Color.tronPrimary.opacity(0.12) : Color.tronSurfaceElevated.opacity(0.55)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(recommended || chosen ? Color.tronPrimary.opacity(0.35) : Color.clear, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12 * emphasis)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronPrimary.opacity(0.35 * emphasis), lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(decision.state != .open || submitting)
         .accessibilityLabel(recommended ? "\(option.label), recommended" : option.label)
         .accessibilityValue(option.consequence)
+        .accessibilityAddTraits(emphasis >= 1 ? .isSelected : [])
         .accessibilityIdentifier("decision-option-\(decision.id)-\(option.id)")
     }
 }

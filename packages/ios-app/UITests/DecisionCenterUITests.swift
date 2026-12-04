@@ -24,26 +24,32 @@ final class DecisionCenterUITests: XCTestCase {
             row.tap()
             let front = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001"]
             XCTAssertTrue(front.waitForExistence(timeout: 15), app.debugDescription)
-            XCTAssertTrue(app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000001-fill"].label.contains("recommended"))
+            let recommended = app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000001-fill"]
+            XCTAssertTrue(recommended.label.contains("recommended"))
+            XCTAssertFalse(recommended.isSelected, "The recommendation is labelled, not pre-selected")
             keep(app, "decision-stack-\(suffix)")
             app.buttons["decision-info-dc-aaaaaaaa-0000-0000-0000-000000000001"].tap()
-            XCTAssertTrue(app.staticTexts["Worker check-in · 3 h ago"].waitForExistence(timeout: 15), app.debugDescription)
-            XCTAssertTrue(app.staticTexts["Unavailable: the log was cleaned up"].exists)
+            let source = app.buttons["decision-source-0"]
+            XCTAssertTrue(source.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(source.label.hasPrefix("Worker check-in · 3 h ago"), source.label)
+            XCTAssertTrue(app.buttons["decision-source-2"].label.contains("Unavailable: the log was cleaned up"), app.debugDescription)
             keep(app, "decision-details-\(suffix)")
-            app.buttons["decision-details-close"].tap()
+            app.buttons["decision-details-done"].tap()
             front.swipeLeft()
             let second = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000002"]
             XCTAssertTrue(second.waitForExistence(timeout: 10), "a left swipe sends the card to the back: \(app.debugDescription)")
             app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000002-land"].tap()
-            XCTAssertTrue(app.segmentedControls.buttons["Open 2"].waitForExistence(timeout: 10), "the answer leaves two open: \(app.debugDescription)")
-            app.segmentedControls.buttons["History"].tap()
+            keep(app, "decision-selected-\(suffix)")
+            app.buttons["decision-submit-dc-aaaaaaaa-0000-0000-0000-000000000002"].tap()
+            XCTAssertTrue(second.waitForNonExistence(timeout: 10), "Submit answers the card: \(app.debugDescription)")
+            app.buttons["decision-center-history"].tap()
             XCTAssertTrue(app.buttons["decision-history-dc-aaaaaaaa-0000-0000-0000-000000000002"].waitForExistence(timeout: 10), app.debugDescription)
             keep(app, "decision-history-\(suffix)")
         }
     }
 
     @MainActor
-    func testInlineDecisionCardAnswersInChat() {
+    func testDecisionChipOpensItsCardInASheet() {
         continueAfterFailure = false
         for dark in [false, true] {
             let app = launch([], dark: dark)
@@ -51,12 +57,17 @@ final class DecisionCenterUITests: XCTestCase {
             let home = app.buttons["home-pinned-row"]
             XCTAssertTrue(home.waitForExistence(timeout: 30), app.debugDescription)
             home.tap()
-            let option = app.buttons["decision-option-dc-11111111-2222-3333-4444-555555555555-split"]
+            let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Decision'")).firstMatch
+            XCTAssertTrue(chip.waitForExistence(timeout: 20), app.debugDescription)
+            XCTAssertFalse(app.otherElements["decision-card-dc-11111111-2222-3333-4444-555555555555"].exists, "Chat shows a chip, not the card")
+            keep(app, "decision-chip-\(dark ? "dark" : "light")")
+            chip.tap()
+            let option = app.buttons["decision-option-dc-11111111-2222-3333-4444-555555555555-keep"]
             XCTAssertTrue(option.waitForExistence(timeout: 20), app.debugDescription)
-            keep(app, "decision-inline-\(dark ? "dark" : "light")")
             option.tap()
-            XCTAssertTrue(app.staticTexts["Answered: Split"].waitForExistence(timeout: 10), app.debugDescription)
-            keep(app, "decision-inline-answered-\(dark ? "dark" : "light")")
+            keep(app, "decision-chip-sheet-\(dark ? "dark" : "light")")
+            app.buttons["decision-submit-dc-11111111-2222-3333-4444-555555555555"].tap()
+            XCTAssertTrue(option.waitForNonExistence(timeout: 10), "Submit answers and closes the sheet: \(app.debugDescription)")
         }
     }
 
