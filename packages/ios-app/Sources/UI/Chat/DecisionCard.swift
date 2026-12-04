@@ -19,11 +19,12 @@ struct DecisionStackOffset: ViewModifier, @MainActor Animatable {
 
     var animatableData: CGFloat {
         get { x }
-        set { x = newValue; presented?.value = newValue }
+        set { x = newValue }
     }
 
     func body(content: Content) -> some View {
-        content.offset(x: x).rotationEffect(.degrees(Double(x) / 40))
+        presented?.value = x
+        return content.offset(x: x).rotationEffect(.degrees(Double(x) / 40))
     }
 }
 
