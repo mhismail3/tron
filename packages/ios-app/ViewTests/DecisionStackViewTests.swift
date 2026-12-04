@@ -16,9 +16,11 @@ final class DecisionStackViewTests: ShuffledTestCase {
             let card = front
             HostedPresentationProbe.decisionOffset = { id, x in if id == card { trace.values.append(x) } }
             defer { HostedPresentationProbe.decisionOffset = nil }
-            let throwCard = try XCTUnwrap(HostedPresentationProbe.decisionThrow)
+            let drag = try XCTUnwrap(HostedPresentationProbe.decisionDrag)
+            let release = try XCTUnwrap(HostedPresentationProbe.decisionRelease)
+            drag(-120)
             UIView.setAnimationsEnabled(true)
-            throwCard(-120, -900)
+            release(-900)
             for _ in 0..<150 { await MountedFixture.nextFrame() }
             let values = trace.values
             let deepest = try XCTUnwrap(values.min(), "the thrown card was drawn")
@@ -38,9 +40,11 @@ final class DecisionStackViewTests: ShuffledTestCase {
             let card = front
             HostedPresentationProbe.decisionOffset = { id, x in if id == card { trace.values.append(x) } }
             defer { HostedPresentationProbe.decisionOffset = nil }
-            let release = try XCTUnwrap(HostedPresentationProbe.decisionThrow)
+            let drag = try XCTUnwrap(HostedPresentationProbe.decisionDrag)
+            let release = try XCTUnwrap(HostedPresentationProbe.decisionRelease)
+            drag(-120)
             UIView.setAnimationsEnabled(true)
-            release(-120, -900)
+            release(-900)
             for _ in 0..<150 { await MountedFixture.nextFrame() }
             let values = trace.values
             XCTAssertGreaterThan(values.min() ?? 0, -DecisionCard.threshold, "A lone card is not thrown off the stack: \(values)")
@@ -59,8 +63,10 @@ final class DecisionStackViewTests: ShuffledTestCase {
             defer { HostedPresentationProbe.decisionCardHeight = nil }
             try await app.activate("decision-dashboard-row")
             try await app.until("the front card") { app.element("decision-card-\(front)") != nil }
-            let throwCard = try XCTUnwrap(HostedPresentationProbe.decisionThrow)
-            throwCard(-200, -900)
+            let drag = try XCTUnwrap(HostedPresentationProbe.decisionDrag)
+            let release = try XCTUnwrap(HostedPresentationProbe.decisionRelease)
+            drag(-200)
+            release(-900)
             let next = "dc-aaaaaaaa-0000-0000-0000-000000000002"
             try await app.until("the next card is front") { app.element("decision-card-\(next)") != nil }
             for _ in 0..<120 { await MountedFixture.nextFrame() }

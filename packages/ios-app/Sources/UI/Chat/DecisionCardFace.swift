@@ -301,6 +301,8 @@ struct DecisionEvidenceImage: View {
 }
 
 struct DecisionSurface<Content: View>: View {
+    var height: CGFloat? = nil
+    var front = true
     @ViewBuilder let content: () -> Content
     @Environment(\.tronSheetFitsContent) private var fits
 
@@ -308,7 +310,9 @@ struct DecisionSurface<Content: View>: View {
         let shape = TronSurfaceShape.resolve(cornerRadius: DecisionPresentation.cornerRadius, inFittedSheet: fits)
         content()
             .padding(18)
-            .modifier(TronSheetLastSurfaceClearance(radius: DecisionPresentation.cornerRadius))
+            .modifier(TronSheetLastSurfaceClearance(radius: DecisionPresentation.cornerRadius, enabled: front))
+            .frame(height: height, alignment: .top)
+            .clipShape(shape)
             #if HOSTED_TEST
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif

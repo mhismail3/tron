@@ -249,6 +249,7 @@ final class AppModel {
     var pairedDevices: [PairedDevice] = []
     var deviceCatalogRevision = 0
     var decisionRevision = 0
+    let decisionQueue = DecisionQueue()
     var mcpConfigurationRevision = 0
     let notificationInbox: NotificationInboxCoordinator
     private(set) var pushNavigationRequest: PushNavigationRequest?
@@ -818,6 +819,7 @@ extension AppModel {
 
     func connectHostedGateway(profile: GatewayProfile, token: String) async throws {
         try await lifecycle.connectHosted(profile: profile, token: token)
+        refreshDecisions()
     }
 
     func installHostedProviderCatalog(_ catalog: ProviderCatalog?, for target: ProviderCatalogTarget) {
@@ -4179,6 +4181,7 @@ extension AppModel {
             deviceCatalogRevision &+= 1
         case "decision.changed":
             decisionRevision &+= 1
+            refreshDecisions()
         case "mcp.changed":
             mcpConfigurationRevision &+= 1
         case "device.invoke":
@@ -4749,6 +4752,7 @@ extension AppModel: GatewayLifecycleProjectionDelegate {
         refreshForemostSessionCatalog()
         guard admitsLifecycle(admission) else { return }
         reconcileDashboardConnections()
+        refreshDecisions()
         removeNotice(.gatewayRestart)
         if let profile = profiles.selected, profile.isEnabled {
             scheduleNotificationInboxRefresh(profile: profile)
