@@ -11,6 +11,7 @@ private struct TronSheetFitKey: PreferenceKey {
 extension EnvironmentValues {
     @Entry var tronSheetFitsContent = false
     @Entry var tronSheetMeasuresContent = false
+    @Entry var tronSheetHostsContentFit = false
 }
 
 private struct TronContentFitSheetModifier: ViewModifier {
@@ -57,6 +58,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
         content
             .environment(\.tronSheetFitsContent, !loading && fits)
             .environment(\.tronSheetMeasuresContent, true)
+            .environment(\.tronSheetHostsContentFit, TronSheetStage.isEnabled)
             .onPreferenceChange(TronSheetFitKey.self) { next in
                 guard next.map({ abs($0 - (measured ?? -1)) >= 0.5 }) ?? (measured != nil) else { return }
                 update {
@@ -263,13 +265,35 @@ enum TronSurfaceShape {
     }
 }
 
+struct TronSheetLastSurfaceClearance: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.tronSheetHostsContentFit) private var hosts
+    @State private var last = false
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.bottom, hosts && last ? TronSheetLayout.lastSurfaceClearance(radius: radius) : 0)
+            .onGeometryChange(for: Bool.self) { proxy in
+                guard let sheet = proxy.bounds(of: .named(TronSheetLayout.contentSpace)) else { return false }
+                return abs(sheet.height - proxy.frame(in: .named(TronSheetLayout.contentSpace)).maxY) <= 0.5
+            } action: { last = $0 }
+    }
+}
+
 enum TronSheetLayout {
     static let inset: CGFloat = 18
+    static let contentSpace = "tron.sheet.content"
+    static let fittedSurfaceBottomRadius: CGFloat = 54 - inset
+
+    static func lastSurfaceClearance(radius: CGFloat) -> CGFloat {
+        (max(fittedSurfaceBottomRadius - radius, 0) * (1 - 1 / 2.squareRoot())).rounded()
+    }
 }
 
 extension View {
     func tronSheetContentInsets(top: CGFloat = TronSheetLayout.inset) -> some View {
-        padding(.horizontal, TronSheetLayout.inset).padding(.top, top).padding(.bottom, TronSheetLayout.inset)
+        coordinateSpace(.named(TronSheetLayout.contentSpace))
+            .padding(.horizontal, TronSheetLayout.inset).padding(.top, top).padding(.bottom, TronSheetLayout.inset)
     }
 
     func tronContentFitSheet() -> some View {
