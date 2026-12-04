@@ -47,6 +47,14 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await openManageHome(app)
             try await assertFitted(app, "manage-home")
         }
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
+            try await app.activate("decision-dashboard-row")
+            try await app.until("Decisions opens") { app.element("decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001") != nil }
+            try await assertFitted(app, "decisions")
+            try await app.activate("decision-info-dc-aaaaaaaa-0000-0000-0000-000000000001")
+            try await app.until("details load") { app.element("Worker check-in · 3 h ago") != nil && sheetChain(app).count == 2 }
+            try await assertFitted(app, "decision-details")
+        }
         for (row, child) in [("Subagent History", nil), ("Instructions", nil), ("Session History", "history-row-fixture-prompt")] as [(String, String?)] {
             try await mounted(["-tron-session-configuration-fixture", "-manage-session-review"]) { app in
                 try await app.activate("Manage running session")

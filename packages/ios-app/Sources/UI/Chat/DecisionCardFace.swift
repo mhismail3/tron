@@ -27,6 +27,10 @@ enum DecisionPresentation {
     static func cardBacked(_ decision: Decision) -> Bool { decision.kind == .tap || decision.kind == .rule }
     static func swipeAnswers(_ decision: Decision) -> Bool { !cardBacked(decision) && decision.category != .taste }
 
+    static func emphasis(_ optionID: String, in decision: Decision, selection: String?, swipe: Double) -> Double {
+        decision.answer?.optionId == optionID || (optionID == decision.recommended && decision.state == .open) ? 1 : 0
+    }
+
     static func answerLine(_ decision: Decision) -> String? {
         guard let answer = decision.answer else { return nil }
         let label = decision.options.first { $0.id == answer.optionId }?.label
