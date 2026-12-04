@@ -2539,7 +2539,8 @@ module Protocol {
   // @wire
   datatype DecisionAnswerReceipt = DecisionAnswerReceipt(state: DecisionState, revision: int)
 
-  /// `decision.changed` event: broadcast to every ready connection when the store's revision moves.
+  /// `decision.changed` event: broadcast to every ready connection when the store's revision moves, and for
+  /// one item (same revision) when a Home task worker parks on it or its waiting task settles.
   // @wire
   datatype DecisionChanged = DecisionChanged(revision: int, openCount: int, ids: seq<string>)
 

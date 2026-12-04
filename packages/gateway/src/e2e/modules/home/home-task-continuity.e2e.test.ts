@@ -592,6 +592,9 @@ print(json.dumps([task['taskId'] for task in stopped]))
     cleanups.push(async () => app.close());
     const waiting = async () => ((await app.request("decision.list", { state: "open" })) as { items: Array<{ waitingTask?: { taskId: string; title: string; since: string } }> }).items.map(item => item.waitingTask);
     expect(await waiting()).toEqual([expect.objectContaining({ taskId: "parked-worker", title: expect.any(String), since: expect.any(String) })]);
+    const waitedOn = (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.find(row => row.taskId === "parked-worker")!.waitingFor!.decision!;
+    const announcements = () => f.events.filter(event => event.topic === "decision.changed" && (event.payload as { ids: string[] }).ids.includes(waitedOn)).length;
+    expect(announcements(), "the post, then the worker parking on it, each announce the decision").toBe(2);
     expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });
     expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });
     expect(announced).toHaveLength(2);
@@ -614,6 +617,7 @@ print(json.dumps([task['taskId'] for task in stopped]))
     await homeOwnerOf(f.registry).stopTask({ taskId: parked.taskId, operationId: parked.operationId });
     expect((await parked.completion).terminalEvidence).toMatchObject({ outcome: "needs-input", reason: "wait-stopped" });
     expect(await waiting()).toEqual([undefined]);
+    expect(announcements(), "the parked worker settling announces the decision again").toBe(3);
     evidence.push({ case: "mac-replace-stop-and-resume", stopped: "replace-worker", resumed: resumed.taskId, sessionId });
   }, 60_000);
 });

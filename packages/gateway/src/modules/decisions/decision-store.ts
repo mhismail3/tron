@@ -76,6 +76,13 @@ export class DecisionStore {
       return operation();
     });
   }
+  announce(id: string): void { if (this.records.has(id)) this.emit([id]); }
+
+  private emit(ids: string[]): void {
+    const change = { revision: this.storeRevision, openCount: this.values().filter(item => item.state === "open").length, ids };
+    for (const listener of this.listeners) listener(change);
+  }
+
   onChange(listener: (change: { revision: number; openCount: number; ids: string[] }) => void): void { this.listeners.add(listener); }
 
   async initialize(): Promise<void> {
@@ -331,8 +338,7 @@ export class DecisionStore {
     this.storeRevision = revision;
     await this.prune(new Set(envelopes.map(envelope => envelope.decision.id))).catch(error =>
       this.log("Decision prune failed", { event: "decision.prune-failed", error: error instanceof Error ? error.message : String(error) }));
-    const change = { revision, openCount: this.values().filter(item => item.state === "open").length, ids: envelopes.map(envelope => envelope.decision.id) };
-    for (const listener of this.listeners) listener(change);
+    this.emit(envelopes.map(envelope => envelope.decision.id));
     this.schedule();
     return structuredClone(envelopes.map(envelope => envelope.decision));
   }

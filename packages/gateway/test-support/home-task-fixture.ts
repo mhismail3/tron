@@ -169,6 +169,7 @@ export async function fixture(unmanagedProvider = false, codemode = false, conte
       await runtime.refresh({ allowNetwork: false });
       return runtime;
     },
+    decisionsChanged: change => { events.push({ topic: "decision.changed", payload: change }); },
     broadcast: (_sessionId: string, topic: string, payload: unknown) => { events.push({ topic, payload }); }, sessionSummaryChanged: () => {}, sessionListChanged: () => {},
     notifications: { enqueue: async (input: Parameters<NotificationService["enqueue"]>[0]) => {
       const status = await pushAdmission.enqueue(input);

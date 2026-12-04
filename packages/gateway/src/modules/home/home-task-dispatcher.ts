@@ -208,7 +208,8 @@ export class HomeTaskDispatcher {
   constructor(readonly store: HomeTaskStore, readonly authorization: HomeTaskAuthorization,
     private readonly sessions: SessionOperations, private readonly diagnostic: ((record: HomeTaskDiagnostic) => void) | undefined,
     private readonly inbox: WakeInboxOwner, private readonly policy: HomeTaskPolicy,
-    private readonly decisionWait: (decisionId: string, taskId: string) => "open" | "closed" | "foreign" = () => "foreign") {
+    private readonly decisionWait: (decisionId: string, taskId: string) => "open" | "closed" | "foreign" = () => "foreign",
+    private readonly decisionWaitChanged: (decisionId: string) => void = () => {}) {
     this.pressure = new HostPressure(record => this.diagnostic?.(record));
     this.commands = new TaskCommandSweep({ running: taskId => this.running.has(taskId),
       record: async taskId => { const task = await this.store.read(taskId); return task && { terminal: task.lifecycle === "terminal", sessionId: task.sessionId }; } },
@@ -701,7 +702,11 @@ export class HomeTaskDispatcher {
 
   private settleLive(taskId: string, reports: HomeTaskReportOwner): void {
     const op = this.live.get(taskId);
-    if (op?.reports === reports) { this.live.delete(taskId); this.liveness.forget(op.operationId); }
+    if (op?.reports === reports) {
+      this.live.delete(taskId); this.liveness.forget(op.operationId);
+      const decision = reports.waiting?.decision;
+      if (decision !== undefined) this.decisionWaitChanged(decision);
+    }
     this.releaseWaits();
   }
 
@@ -745,6 +750,7 @@ export class HomeTaskDispatcher {
     else {
       if (op) { op.waitBaseline = wait.task ? this.live.get(wait.task)?.heavyDone ?? 0 : 0; op.waitSince = Date.now(); op.heavyClaim = false; }
       reports.openWait(wait);
+      if (wait.decision !== undefined) this.decisionWaitChanged(wait.decision);
       reply += ` Waiting for ${homeTaskWaitText(wait)} in this same task. End your turn now; your next turn starts with ${wait.decision !== undefined ? "its answer" : "the release"}.`;
     }
     this.releaseWaits();

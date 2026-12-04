@@ -248,7 +248,7 @@ The reader runs only for paired UI clients, the same actor that may answer.
 | `decision.evidence {id, name}` | One bounded evidence file in base64 (≤640 KiB before encoding) |
 | `decision.answer {id, revision, optionId?, text?(≤4 KiB), commandId}` | Receipt `{state, revision}`; idempotent by `commandId` |
 | `decision.metrics {from?, to?}` | §3 projection |
-| event `decision.changed {revision, openCount, ids}` | Broadcast to ready connections, as `system.status` is |
+| event `decision.changed {revision, openCount, ids}` | Broadcast to ready connections, as `system.status` is, when the store changes and, at the same revision, when a worker parks on an item or its waiting task settles (so `waitingTask` refreshes) |
 
 Push is owned by the store, not by agents:
 
