@@ -79,6 +79,7 @@ struct DecisionCenterSheet: View {
                         .accessibilityHidden(index != 0 || exit != nil)
                 }
             }
+            .clipShape(DecisionStackClip())
             .padding(.top, 24)
         } else if loaded {
             TronPlaceholderState(title: "Nothing to decide", detail: "Agents post here when something waits on you.", icon: "checkmark.seal", accent: .tronPrimary)
@@ -334,5 +335,11 @@ struct DecisionStackIcon: View {
         .onChange(of: reduceMotion) { _, reduced in if reduced { lifted = false } }
         .accessibilityElement()
         .accessibilityLabel(Self.label(count))
+    }
+}
+
+struct DecisionStackClip: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX - 2000, y: rect.minY - 2000, width: rect.width + 4000, height: rect.height + 2000))
     }
 }
