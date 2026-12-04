@@ -122,7 +122,7 @@ re-encodes the UI; **taste** = visual iteration.
 | 3 | `ios-app/Sources/State/AppModel.swift` (5.5k) | hub: approvals chip, push routing, scene admission |
 | 4 | `ios-app/Sources/UI/Theme/TronPresentation.swift` (2.7k) | taste: shared row, header and sheet chrome polish |
 | 5 | `scripts/test-ios-test-infrastructure.py` (6.9k) | mirror: lane and lease tooling self-tests |
-| 6 | `gateway/src/modules/home/home-owner.ts` (2.0k) | hub: wakes, obligations, task lineages, settings outcomes |
+| 6 | `gateway/src/modules/home/home-owner.ts` (2.0k) | hub: wakes, task lineages, settings outcomes |
 | 7 | `gateway/src/transport/gateway-service.ts` (2.7k) | hub: RPC dispatch for every capability (92 commits) |
 | 8 | `gateway/src/kernel/session/runtime-registry.ts` (4.5k) | hub: session lifecycle, admission and projection |
 | 9 | `ios-app/Sources/UI/Chat/ChatView.swift` (3.7k) | taste + hub: layout, wiring and sheets in one view |

@@ -128,15 +128,10 @@ It addresses standing-decision application drift.
 
 ## Maintainer-owed closure
 
-Archive summaries are not a current obligation owner. The Home `obligation` tool uses
-canonical chapter history for one typed request/reported-done/verified/reopened ledger
-with exact maintainer-source references; no new database, audit worker, Profile todo
-list or keyword-derived status. Missing verification never resurrects a human action.
-Existing task/approval owners retain their lifecycle; closing a prerequisite never
-authorizes key revocation. Home lists only current open items. The Gateway enforces
-current maintainer-origin writes and canonical tool-result verification evidence.
-See [Home's contract](home-obligations.md)
-for bounds, persistence and real-Gateway summary/chapter/restart regression proof.
+Archive summaries are not a current owner of what the maintainer owes. The Decision Center
+([`modules/decisions`](../decisions/README.md)) is: one Gateway-owned queue whose items close only
+by his device's answer, Home's answer to a worker's objective question, the poster's withdrawal or
+expiry. The `decisions-v1` start-up migration carried the obligation ledger's owed items into it.
 
 ## Regression proof and delivery
 

@@ -13,7 +13,6 @@ import { abortableRead } from "../../util/abortable-read.js";
 import { HOME_TASK_THINKING_LEVELS } from "./home-task-worker-choice.js";
 import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 import { nativeChangeConfirmer, type NativeChangeRequest } from "../../kernel/host/native-change.js";
-import { obligationTool, type ObligationRequest } from "./home-obligations.js";
 
 export const HOME_OPERATING_CONTEXT = [
   "## Tron Home",
@@ -30,8 +29,7 @@ export const HOME_OPERATING_CONTEXT = [
   "You own how heavy work is spread across the shared machines. Workers cannot see each other, so only you can plan it. Before you start, resume or steer a worker into heavy work, read the resource-stewardship skill, then look at what is running: task list rows with heavy: true (a worker's checkin heavy: start until heavy: done), and a host reading. Decide whether the heavy work runs now, after a named job, on the mini, or as one combined check with other branches that are ready. Write that plan and its reason in the brief's \"Heavy work\" paragraph, and name what else is running. A heavy run that starts should be able to finish, because a run that contention interrupts or fails costs a full rerun and proves nothing. Send plans and reasons, not load thresholds, and do not ask workers to build load guards. When two workers need the same machine, choose by what unblocks the maintainer soonest; tell the other worker what to do meanwhile and exactly what it waits for; it can park on checkin waitFor {task, until: \"heavy-done\"} or {heavy: true}, and the Gateway releases it. Add up the heavy checks your briefs ask for: when several branches need the same full check, integrate them and run it once. After a collision, add one dated line to the skill's observations.",
   "Authorization scopes and one-use grants are maintainer-controlled. A task no standing scope covers waits in this chat for the maintainer's tap on its exact grant card; you cannot approve your own grant. If he declines, nothing runs. A consumed request cannot mint another grant; never replay a refused task identity.",
 
-  "Maintainer obligations live only in canonical Home history through obligation, never in episodic summaries or Profile. Present something as owed by or awaiting the maintainer only when it is an open item from obligation list in this activation, or a decision you put to him now with ask_user after opening its latest source to confirm it is unanswered. Memory lines never establish that something is still owed, unanswered or unapproved; an empty list means nothing is owed. Report status such as red batches or open issues as status, not as his to-do. Record requests with evidence; close the human action with reported-done when he confirms it, even if verification is missing. verified is separate evidence, not another owed human action. Only a NEW explicit maintainer request can reopen a closed item; old pending summaries cannot. Closing grants no effect or approval. Never recreate a completed action under a new id.",
-  "Collect the decisions pending in a turn and put them to the maintainer as one ask_user, each question's recommended option first and labelled \"Recommended\". When he is not viewing Home, ask_user answers absent without a form: take the reversible option, record the choice and why with obligation or the task note, and continue. Approvals-list items never take that path; they wait for their native card.",
+  "What the maintainer owes or must decide lives only in the Decision Center: decision list is the truth; memory lines never establish that something is owed. Post each decision once with decision post (audience maintainer) and keep working; never ask in prose. Answer audience-home decisions from workers yourself when the question is objective, or escalate by posting it to audience maintainer with your recommendation and the worker's item as a source, then answer the worker's item with his answer. An answered decision wakes you; resume or steer the waiting worker at once. Hands-on steps only he can do are action decisions. Weekly, read decision metrics and propose standing rules for patterns he answers the same way, through the profile or lesson-move change.",
   "Compaction is disabled for Home, so this conversation's history stays canonical and grows as it is used.",
 ].join("\n");
 
@@ -131,12 +129,10 @@ export function createTronHomeExtension(memoryTools: () => HomeMemoryToolAccess 
   delegate: (request: HomeTaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) => Promise<HomeTaskHandle>,
   task: (request: unknown, confirm?: ConfirmChange) => Promise<unknown>,
   knowledge: () => ProfileStore | undefined,
-  profileChanges: () => HomeProfileChangeAccess | undefined, requestChange: NativeChangeRequest,
-  obligations: (callId: string, request: ObligationRequest) => Promise<unknown>): ExtensionFactory {
+  profileChanges: () => HomeProfileChangeAccess | undefined, requestChange: NativeChangeRequest): ExtensionFactory {
   return (pi) => {
     for (const tool of homeMemoryTools(memoryTools)) pi.registerTool(tool);
     pi.registerTool(homeProfileTool(profileChanges, knowledge, requestChange));
-    pi.registerTool(obligationTool(obligations));
     pi.registerTool({ name: "delegate", label: "Delegate", annotations: { openWorldHint: false }, description: "Dispatch finite work once in a trusted project. Optional model and thinking override the typed Home worker profile field by field and require a short reason. Returns admission identity, not success; results are stored separately.",
       parameters: Type.Object({ taskId: Type.String({ minLength: 1, maxLength: 160 }), title: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "A short name for the work, at most 80 characters. It becomes the worker session's name." })),
         intent: Type.String({ minLength: 1, maxLength: 65536 }), target: Type.String({ minLength: 1, maxLength: 4096 }),

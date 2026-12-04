@@ -1,10 +1,11 @@
 import listed from "./startup-migrations.json" with { type: "json" };
 import { migrateBudgetTask } from "./budget-task-migration.js";
+import { migrateDecisionsV1 } from "./decisions-v1-migration.js";
 import { migrateLayoutMarkers } from "./layout-markers-migration.js";
 import { migrateWorkflowStatus } from "./workflow-status-migration.js";
 
 export interface StartupMigrationResult { backup: string; files: number; restore: string }
-const RUNNERS: Readonly<Record<string, (tronHome: string) => Promise<StartupMigrationResult | undefined>>> = { "budget-task": migrateBudgetTask, "layout-markers": migrateLayoutMarkers, "workflow-status-version": migrateWorkflowStatus };
+const RUNNERS: Readonly<Record<string, (tronHome: string) => Promise<StartupMigrationResult | undefined>>> = { "budget-task": migrateBudgetTask, "layout-markers": migrateLayoutMarkers, "workflow-status-version": migrateWorkflowStatus, "decisions-v1": migrateDecisionsV1 };
 
 export async function runStartupMigrations(tronHome: string, ran: (id: string, result: StartupMigrationResult) => void): Promise<void> {
   for (const { id } of listed) {

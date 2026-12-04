@@ -1,7 +1,7 @@
 import { TEST_SETTINGS_SCHEMA } from "../../../test-support/settings-schema.js";
 import { displayOwnerOf, createTestRegistry } from "../../../test-support/gateway-registry.js";
 import { execFileSync } from "node:child_process";
-import { chmod, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createAgentSession, DefaultResourceLoader, ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
@@ -46,6 +46,8 @@ import { GatewayService, type ClientContext, type GatewayServiceDependencies } f
 import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-migration.js";
 import { layoutMarkersBackup, migrateLayoutMarkers } from "../../admin/layout-markers-migration.js";
 import { migrateWorkflowStatus, workflowStatusBackup } from "../../admin/workflow-status-migration.js";
+import { decisionsV1Backup, migrateDecisionsV1 } from "../../admin/decisions-v1-migration.js";
+import { DecisionStore } from "../../modules/decisions/decision-store.js";
 
 const ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-resolve.json");
 const RENDERER_ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-renderer.integration.json");
@@ -579,6 +581,62 @@ describe("retired task budget migration", () => {
     await expect(migrateBudgetTask(home)).rejects.toThrow("injected directory synchronization failure");
     expect(await read(paths[1]!)).toEqual({ homeWorkerLimit: 2, dailySpendCents: {} });
     expect(await migrateBudgetTask(home)).toBeUndefined();
+  });
+});
+
+describe("decisions-v1 migration", () => {
+  it("opens one action decision per owed obligation and strips retired task fields once after a backup, refuses past the cap and rolls back a failed write", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-decisions-v1-"));
+    roots.push(home);
+    const write = async (path: string, text: string) => {
+      await mkdir(dirname(join(home, path)), { recursive: true, mode: 0o700 });
+      await writeFile(join(home, path), text);
+    };
+    const chapter = "01a00000-0000-7000-8000-000000000001";
+    const event = (id: string, action: string, extra: Record<string, unknown> = {}) => JSON.stringify({ type: "custom", customType: "tron.home-obligation.v1", id: `e-${id}-${action}`,
+      parentId: null, timestamp: "2026-11-01T00:00:00.000Z", data: { receiptId: `r-${id}-${action}`, id, action, source: { sessionId: chapter, entryId: "u1", quote: "q" }, ...extra } });
+    const ledger = (requests: number) => [JSON.stringify({ type: "session", version: 3, id: chapter, timestamp: "2026-11-01T00:00:00.000Z", cwd: "/home" }),
+      event("rotate", "request", { text: "Rotate the API key. Then confirm in Home.", issue: "https://github.com/acme/tron/issues/42" }),
+      event("closed", "request", { text: "Closed item" }), event("closed", "reported-done"),
+      event("reopened", "request", { text: "Reopened item" }), event("reopened", "verified"), event("reopened", "reopened"),
+      ...Array.from({ length: requests }, (_, index) => event(`bulk-${index}`, "request", { text: `Bulk ${index}` }))].join("\n") + "\n";
+    await write("state/home/home.json", JSON.stringify({ chapters: [{ sessionId: chapter }] }));
+    await write(`agent/sessions/--home--/2026-11-01T00-00-00-000Z_${chapter}.jsonl`, ledger(199));
+    const legacy = { version: 1, taskId: "t", lastAttentionAt: "x", attention: { wake: {} },
+      checkins: [{ id: "c", step: "s", attention: "requested", needsAttention: true, waitFor: { home: "q?" } }, { id: "d", step: "s", waitFor: { heavy: true } }] };
+    await write("state/home/tasks/1791619489646-t.json", `${JSON.stringify(legacy, null, 2)}\n`);
+    await write("state/home/tasks/1791619489647-plain.json", `${JSON.stringify({ version: 1, taskId: "plain" }, null, 2)}\n`);
+    const taskPath = join(home, "state/home/tasks/1791619489646-t.json");
+    const original = await readFile(taskPath);
+    const plain = await readFile(join(home, "state/home/tasks/1791619489647-plain.json"));
+
+    await expect(migrateDecisionsV1(home)).rejects.toThrow("201 obligations are owed");
+    expect(await readFile(taskPath)).toEqual(original);
+    await expect(readFile(join(decisionsV1Backup(home), "manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
+
+    await write(`agent/sessions/--home--/2026-11-01T00-00-00-000Z_${chapter}.jsonl`, ledger(1));
+    publication.failBefore = join(decisionsV1Backup(home), "manifest.json");
+    await expect(migrateDecisionsV1(home)).rejects.toThrow("injected write failure");
+    expect(await readFile(taskPath)).toEqual(original);
+    expect(await readdir(join(home, "state/decisions")).catch(() => [])).toEqual([]);
+
+    const migrated = await migrateDecisionsV1(home);
+    expect(migrated).toMatchObject({ backup: decisionsV1Backup(home), files: 4 });
+    expect(JSON.parse(await readFile(taskPath, "utf8"))).toEqual({ version: 1, taskId: "t", checkins: [{ id: "c", step: "s" }, { id: "d", step: "s", waitFor: { heavy: true } }] });
+    expect(await readFile(join(home, "state/home/tasks/1791619489647-plain.json"))).toEqual(plain);
+    expect(await readFile(join(decisionsV1Backup(home), "files/state/home/tasks/1791619489646-t.json"))).toEqual(original);
+    const store = new DecisionStore(home);
+    await store.initialize();
+    const open = store.list({ state: "open", limit: 50 }).items;
+    store.dispose();
+    expect(open.map(item => item.key).sort()).toEqual(["obligation:bulk-0", "obligation:reopened", "obligation:rotate"]);
+    expect(open.find(item => item.key === "obligation:rotate")).toMatchObject({ kind: "action", audience: "maintainer", category: "hands-on", title: "Rotate the API key.",
+      options: [{ id: "done", label: "Done" }, { id: "not-now", label: "Not now" }],
+      sources: [{ kind: "entry", sessionId: chapter, entryId: "u1" }, { kind: "issue", repo: "acme/tron", number: 42 }] });
+    expect(await migrateDecisionsV1(home)).toBeUndefined();
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    expect(await readFile(taskPath)).toEqual(original);
+    expect(await readdir(join(home, "state/decisions")).then(names => names.filter(name => name.endsWith(".json")))).toEqual([]);
   });
 });
 
