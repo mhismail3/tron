@@ -33,8 +33,6 @@ export interface HomeTaskRecord {
   routeGeneration: number;
   wake: HomeWakeEvent | null;
   checkins?: HomeTaskCheckin[];
-  lastAttentionAt?: string;
-  attention?: { checkin: HomeTaskCheckin; wake: HomeWakeEvent };
   stall?: { operationId: string; idleSince: string; runningTool: string | null; wake: HomeWakeEvent };
   intent: { text: string };
   intentDigest: string;
@@ -237,16 +235,15 @@ export class HomeTaskStore {
       const authorization = await this.inspectAuthority();
       if (!authorization) throw new HomeTaskStoreError("not-initialized");
       const current = await this.readTask(taskId, authorization);
-      const attention = eventId !== undefined && current?.attention?.wake.eventId === eventId;
       const stall = eventId !== undefined && current?.stall?.wake.eventId === eventId;
-      const before = attention ? current?.attention?.wake : stall ? current?.stall?.wake : current?.wake;
+      const before = stall ? current?.stall?.wake : current?.wake;
       if (!current || !before || (eventId !== undefined && before.eventId !== eventId)) throw new HomeTaskStoreError("missing-state");
       const wake = structuredClone(change(structuredClone(before)));
       if (JSON.stringify(wake) === JSON.stringify(before)) return current;
       if (wake.eventId !== before.eventId || wake.createdAt !== before.createdAt
         || before.state === "acknowledged" || (before.push === "decided" && wake.push !== "decided")) throw new HomeTaskStoreError("invalid-record");
       const next = { ...current, revision: current.revision + 1, updatedAt: Math.max(Date.now(), current.updatedAt),
-        ...(attention ? { attention: { ...current.attention!, wake } } : stall ? { stall: { ...current.stall!, wake } } : { wake }) };
+        ...(stall ? { stall: { ...current.stall!, wake } } : { wake }) };
       validateTask(next);
       await this.publish(this.taskPath(next), next, TASK_BYTES);
       return next;
@@ -489,7 +486,7 @@ function validateAuthorityReferences(task: HomeTaskRecord, authorization: HomeTa
 
 function validateTask(value: unknown): HomeTaskRecord {
   if (!keys(value, ["version", "taskId", "revision", "createdAt", "updatedAt", "homeId", "generation", "intent", "intentDigest", "target",
-    "grantRef", "scopeRef", "lifecycle", "sessionId", "operationId", "stopIntent", "spend", "reportRef", "terminalEvidence", "routeGeneration", "wake"], ["resumes", "queuedAt", "checkins", "attention", "lastAttentionAt", "stall"])
+    "grantRef", "scopeRef", "lifecycle", "sessionId", "operationId", "stopIntent", "spend", "reportRef", "terminalEvidence", "routeGeneration", "wake"], ["resumes", "queuedAt", "checkins", "stall"])
     || value.version !== 1 || !identifier(value.taskId) || value.taskId === "authorization" || !positive(value.revision)
     || !timestamp(value.createdAt) || (value.createdAt as number) > 9_999_999_999_999
     || !timestamp(value.updatedAt) || (value.updatedAt as number) < (value.createdAt as number)
@@ -532,20 +529,11 @@ function validateTask(value: unknown): HomeTaskRecord {
     try { value.checkins.forEach(parseHomeTaskCheckin); } catch { invalid(); }
     if (new Set(value.checkins.map(item => item.id)).size !== value.checkins.length) invalid();
   }
-  if (value.lastAttentionAt !== undefined && (!text(value.lastAttentionAt, 64) || !Number.isFinite(Date.parse(value.lastAttentionAt)))) invalid();
-  if (value.attention !== undefined) {
-    if (!keys(value.attention, ["checkin", "wake"]) || !object(value.attention.wake)) invalid();
-    let checkin: HomeTaskCheckin;
-    try { checkin = parseHomeTaskCheckin(value.attention.checkin); } catch { invalid(); }
-    if (checkin.taskId !== value.taskId || checkin.operationId !== value.operationId || checkin.sessionId !== value.sessionId
-      || checkin.attention !== "requested" || value.lastAttentionAt !== checkin.at) invalid();
-  }
   if (value.stall !== undefined && (!keys(value.stall, ["operationId", "idleSince", "runningTool", "wake"]) || !identifier(value.stall.operationId)
     || !text(value.stall.idleSince, 64) || !Number.isFinite(Date.parse(value.stall.idleSince as string))
     || (value.stall.runningTool !== null && !text(value.stall.runningTool, 512)) || !object(value.stall.wake))) invalid();
   if ((value.lifecycle === "terminal") !== (value.wake !== null)) invalid();
   const wakes = [{ wake: value.wake, id: `task-result-${createHash("sha256").update(value.taskId as string).digest("hex")}` },
-    ...(value.attention ? [{ wake: value.attention.wake, id: `task-attention-${(value.attention.checkin as unknown as HomeTaskCheckin).id}` }] : []),
     ...(value.stall ? [{ wake: value.stall.wake, id: stallEventId(value.stall.operationId as string, value.stall.idleSince as string) }] : [])];
   for (const { wake, id } of wakes) {
     if (wake === null) continue;

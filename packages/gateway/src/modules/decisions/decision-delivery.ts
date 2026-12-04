@@ -41,9 +41,19 @@ function text(entry: FileEntry): string | undefined {
   return Array.isArray(content) ? content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n") : undefined;
 }
 
-function deliveredEntry(entries: readonly FileEntry[], decision: Decision): string | undefined {
-  const body = decisionMessage(decision);
+function askMessage(decision: Decision): string {
+  const options = decision.options.map(option => `- ${option.id}: ${option.label} — ${option.consequence}${option.id === decision.recommended ? " (recommended)" : ""}`).join("\n");
+  return `Decision ${decision.id} asks Home (posted by task ${decision.poster.taskId ?? decision.poster.sessionId}, revision ${decision.revision}): ${decision.title}\n`
+    + `${decision.question}\n${decision.context}\nOptions:\n${options}\nWhy recommended: ${decision.why}\nBlocks: ${decision.blocks.text}\n`
+    + "Answer it with decision answer when the question is objective; otherwise post it to the maintainer with your recommendation and this item as a source.";
+}
+
+function holds(entries: readonly FileEntry[], body: string): string | undefined {
   return entries.find(entry => text(entry)?.includes(body))?.id;
+}
+
+function deliveredEntry(entries: readonly FileEntry[], decision: Decision): string | undefined {
+  return holds(entries, decisionMessage(decision));
 }
 
 export class DecisionDelivery implements InputTriggerInbox {
@@ -61,6 +71,12 @@ export class DecisionDelivery implements InputTriggerInbox {
   }
 
   start(): void { this.sweep(); }
+
+  waitState(decisionId: string, taskId: string): "open" | "closed" | "foreign" {
+    const decision = this.store.all().find(item => item.id === decisionId);
+    if (!decision || decision.poster.taskId !== taskId) return "foreign";
+    return decision.state === "open" ? "open" : "closed";
+  }
   dispose(): void { this.stopped = true; clearTimeout(this.timer); }
 
   sweep(): void {
@@ -85,6 +101,7 @@ export class DecisionDelivery implements InputTriggerInbox {
       if (!cache.has(sessionId)) cache.set(sessionId, this.ports.entries(sessionId));
       return cache.get(sessionId)!;
     };
+    await this.ask(entries);
     for (const decision of this.undelivered()) {
       if (this.stopped) return;
       const home = this.ports.homeSession();
@@ -111,12 +128,36 @@ export class DecisionDelivery implements InputTriggerInbox {
     }
   }
 
+  private async ask(entries: (sessionId: string) => Promise<readonly FileEntry[] | undefined>): Promise<void> {
+    const home = this.ports.homeSession();
+    const open = new Set<string>();
+    for (const decision of this.store.all()) {
+      if (decision.state !== "open" || decision.audience !== "home" || decision.kind !== "choice" || this.ports.isHome(decision.poster.sessionId)) continue;
+      const key = `ask:${decision.id}`;
+      open.add(key);
+      if (!home || this.forHome.has(key)) continue;
+      const body = askMessage(decision);
+      try {
+        const read = await entries(home);
+        if (read && holds(read, body)) continue;
+      } catch { this.unproven = true; continue; }
+      this.forHome.set(key, { customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(body, "worker", "decision", "none"),
+        details: { eventId: `decision-ask:${decision.id}:${decision.revision}`, trigger: { kind: "gateway", sourceId: "decisions", eventId: decision.id, title: "Decision for Home" } } });
+      this.ports.wakeHome();
+    }
+    for (const [key, message] of this.forHome) if (key.startsWith("ask:") && !open.has(key)) {
+      this.forHome.delete(key);
+      this.handedOut.delete(message.details.eventId);
+    }
+  }
+
   private async deliver(decision: Decision, proof: string | undefined): Promise<void> {
     if (proof) {
       await this.store.markDelivered(decision.id, proof);
       this.inflight.delete(decision.id);
+      const message = this.forHome.get(decision.id);
       this.forHome.delete(decision.id);
-      this.handedOut.delete(`decision:${decision.id}`);
+      if (message) this.handedOut.delete(message.details.eventId);
       return;
     }
     const sent = this.inflight.get(decision.id);
@@ -147,7 +188,7 @@ export class DecisionDelivery implements InputTriggerInbox {
   }
 
   pending(route: InputTriggerRoute): boolean {
-    return route.enabled && [...this.forHome.keys()].some(id => !this.handedOut.has(`decision:${id}`));
+    return route.enabled && [...this.forHome.values()].some(message => !this.handedOut.has(message.details.eventId));
   }
 
   async admit(route: InputTriggerRoute, _operationId: string, delivery: InputDelivery,

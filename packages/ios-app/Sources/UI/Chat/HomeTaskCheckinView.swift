@@ -109,14 +109,6 @@ struct HomeTaskCheckinView: View {
     }
     private var metadata: String? {
         var facts = context.map { [$0] } ?? []
-        if checkin.needsAttention == true { facts.append("Needs attention") }
-        let attention: String? = switch checkin.attention {
-        case .none: nil
-        case .requested: "Attention requested"
-        case .pending: "Attention pending"
-        case .rateLimited: "Attention rate-limited"
-        }
-        if let attention { facts.append(attention) }
         return facts.isEmpty ? nil : facts.joined(separator: " · ")
     }
     private func section(_ title: String, text: String, suffix: String) -> some View {

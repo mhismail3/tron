@@ -250,7 +250,7 @@ struct HomePagedListSheet: View {
     private func historyRow(_ item: HomeTaskHistoryItem) -> some View {
         TronFeedCard {
             if let checkin = item.checkin {
-                let flags = [checkin.needsAttention == true ? "Needs attention" : nil, checkin.blocker != nil ? "Blocked" : nil].compactMap { $0 }
+                let flags = [checkin.blocker != nil ? "Blocked" : nil].compactMap { $0 }
                 TronListButton(TronListRowContent(title: checkin.step,
                     subtext: "Done: \(checkin.done)\nNext: \(checkin.next)",
                     tags: ([item.operationLabel, item.stateLabel] + flags).map { TronListTag(text: $0) },

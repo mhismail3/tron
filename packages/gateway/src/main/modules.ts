@@ -13,6 +13,7 @@ import { initTheme } from "../kernel/pi/adapters.js";
 import { settingsModule } from "../admin/settings-module.js";
 import { askUserModule } from "../extensions/ask-user-module.js";
 import { randomUUID } from "node:crypto";
+import { lstat } from "node:fs/promises";
 import { createComputerModule } from "../display/computer-module.js";
 import { ConsoleGate } from "../machine/console-probe.js";
 import { LockedUse } from "../machine/locked-use.js";
@@ -51,7 +52,8 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
   let decisions: DecisionDelivery | undefined;
   const home = createHomeModules(() => {
     const composition = owners().home;
-    return { composition: { ...composition, triggerSources: () => [...composition.triggerSources?.() ?? [], ...decisions ? [decisions] : []] }, sessions: registry(), search: () => {
+    return { composition: { ...composition, triggerSources: () => [...composition.triggerSources?.() ?? [], ...decisions ? [decisions] : []],
+      decisionWait: (decisionId, taskId) => decisions?.waitState(decisionId, taskId) ?? "foreign" }, sessions: registry(), search: () => {
     const owner = owners().sessionSearch;
     return owner ? (request: Parameters<SessionSearchService["search"]>[0], signal?: AbortSignal) => owner.search(request, signal) : undefined;
   } };
@@ -85,7 +87,11 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     createDecisionsModule(() => ({
       changed: owners().decisionsChanged,
       delivery: {
-        entries: async sessionId => await registry().sessionFile(sessionId) ? registry().readTaskEvidence(sessionId) : undefined,
+        entries: async sessionId => {
+          const path = await registry().sessionFile(sessionId);
+          if (!path) return undefined;
+          return await lstat(path).then(() => registry().readTaskEvidence(sessionId), () => []);
+        },
         homeSession: () => { const route = home.owner().triggerRoute(); return route?.enabled ? route.sessionId : undefined; },
         isHome: sessionId => home.owner().isHomeChapter(sessionId),
         taskRunning: taskId => home.owner().taskRunning(taskId),

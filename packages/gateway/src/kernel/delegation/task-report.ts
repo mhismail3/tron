@@ -34,16 +34,16 @@ export interface HomeTaskReport extends HomeTaskWorkerIdentity, HomeTaskReportRe
 }
 const PARAMETERS = Type.Object({
   resultId: Type.String({ minLength: 1, maxLength: 160 }),
-  outcome: Type.Union([Type.Literal("progress"), Type.Literal("needs-input"), Type.Literal("final")]),
+  outcome: Type.Union([Type.Literal("progress"), Type.Literal("final")]),
   text: Type.String({ minLength: 1, maxLength: 65536 }),
   evidence: Type.Array(Type.String({ minLength: 1, maxLength: 4096 }), { maxItems: 64 }),
 }, { additionalProperties: false });
 
-function admit(value: unknown): HomeTaskReportRequest {
+function admit(value: unknown, outcomes: readonly string[] = ["progress", "final"]): HomeTaskReportRequest {
   const request = value as HomeTaskReportRequest;
   if (!request || typeof request !== "object" || Object.keys(request).sort().join(",") !== "evidence,outcome,resultId,text"
     || typeof request.resultId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u.test(request.resultId)
-    || !["progress", "needs-input", "final"].includes(request.outcome)
+    || !outcomes.includes(request.outcome)
     || typeof request.text !== "string" || request.text.length === 0 || request.text.includes("\0") || Buffer.byteLength(request.text) > 65536
     || !Array.isArray(request.evidence) || request.evidence.length > 64
     || request.evidence.some(item => typeof item !== "string" || item.length === 0 || item.includes("\0") || Buffer.byteLength(item) > 4096)
@@ -60,7 +60,7 @@ export function parseHomeTaskReport(value: unknown): HomeTaskReport {
     || !Number.isSafeInteger(report.generation) || report.generation < 1
     || [report.taskId, report.homeId, report.operationId, report.sessionId].some(id => typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u.test(id))
     || report.receiptId !== `report:${report.operationId}` || typeof report.acceptedAt !== "string" || !Number.isFinite(Date.parse(report.acceptedAt))) throw new Error("Invalid canonical task report");
-  admit({ resultId: report.resultId, outcome: report.outcome, text: report.text, evidence: report.evidence });
+  admit({ resultId: report.resultId, outcome: report.outcome, text: report.text, evidence: report.evidence }, ["progress", "needs-input", "final"]);
   return report;
 }
 
@@ -162,7 +162,7 @@ export class HomeTaskReportOwner {
 
   checkinTool(sessionId: () => string, operationId: () => string | undefined): ToolDefinition {
     return { name: "checkin", label: "Check in", annotations: { openWorldHint: false },
-      description: "Send Home a short durable progress check-in at milestones: step, done, next, optional blocker and branch/commit/issue refs. Quiet by default. needsAttention requires a blocker and requests a Home wake at most once per 30 minutes across resumes; it is not a final report. heavy: start before a heavy run and done when it ends. waitFor parks this task in place instead of settling it: {home: question} wakes Home once (same limit) and Home answers with a steer; {task, until: settled|heavy-done} or {heavy: true} is released by the Gateway when it holds. After a waitFor check-in, end your turn; your next turn starts with the answer or release. Questions only the maintainer can answer still go in report needs-input.",
+      description: "Send Home a short durable progress check-in at milestones: step, done, next, optional blocker and branch/commit/issue refs. Check-ins never wake Home; a blocker that needs an answer is a decision (decision post). heavy: start before a heavy run and done when it ends. waitFor parks this task in place instead of settling it: {decision: id} parks until that decision is answered, withdrawn or expires; {task, until: settled|heavy-done} or {heavy: true} is released by the Gateway when it holds. After a waitFor check-in, end your turn; your next turn starts with the answer or release.",
       parameters: HOME_TASK_CHECKIN_PARAMETERS, executionMode: "sequential",
       execute: async (_id, value) => {
         const request = parseHomeTaskCheckinRequest(value);

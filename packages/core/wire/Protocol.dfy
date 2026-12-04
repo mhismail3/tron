@@ -2199,9 +2199,9 @@ module Protocol {
   // @wire enum
   datatype HomeTaskWaitUntil = settled | {:wire "heavy-done"} heavyDone
 
-  /// Exactly one of `home`, `task` (with `until`) or `heavy` is set.
+  /// Exactly one of `decision` (a Decision Center item id), `task` (with `until`) or `heavy` is set.
   // @wire
-  datatype HomeTaskWaitFor = HomeTaskWaitFor(home: Option<string>, task: Option<string>, until: Option<HomeTaskWaitUntil>, heavy: Option<bool>)
+  datatype HomeTaskWaitFor = HomeTaskWaitFor(decision: Option<string>, task: Option<string>, until: Option<HomeTaskWaitUntil>, heavy: Option<bool>)
 
   // @wire
   datatype HomeTaskCheckinRequest = HomeTaskCheckinRequest(
@@ -2210,13 +2210,9 @@ module Protocol {
       next: string,
       blocker: Option<string>,
       refs: Option<HomeTaskCheckinRequestRefs>,
-      needsAttention: Option<bool>,
       heavy: Option<HomeTaskHeavyPhase>,
       waitFor: Option<HomeTaskWaitFor>
     )
-
-  // @wire enum
-  datatype HomeTaskCheckinAttention = none | requested | {:wire "rate-limited"} rateLimited | pending
 
   // @wire
   datatype HomeTaskCheckin = HomeTaskCheckin(
@@ -2225,15 +2221,13 @@ module Protocol {
       next: string,
       blocker: Option<string>,
       refs: Option<HomeTaskCheckinRequestRefs>,
-      needsAttention: Option<bool>,
       heavy: Option<HomeTaskHeavyPhase>,
       waitFor: Option<HomeTaskWaitFor>,
       id: string,
       taskId: string,
       sessionId: string,
       operationId: string,
-      at: string,
-      attention: HomeTaskCheckinAttention := HomeTaskCheckinAttention.none
+      at: string
     )
 
   // @wire enum

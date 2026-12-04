@@ -199,8 +199,8 @@ describe("Wake inbox quiet proof", () => {
       intent: { text: taskId }, intentDigest: taskIntentDigest(taskId), target: root, grantRef: null, scopeRef: null, lifecycle: "pending",
       sessionId: null, operationId: null, stopIntent: null, spend: null, reportRef: null, terminalEvidence: null, wake: null } as HomeTaskRecord);
     const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
-    const checkin = (taskId: string, id: string, attention: "none" | "requested") => ({ id, taskId, sessionId: `session-${taskId}`, operationId: `operation-${taskId}`,
-      at: at(id.length), attention, step: "Step", done: "Done", next: "Next", ...(attention === "requested" ? { needsAttention: true, blocker: "Blocked" } : {}) });
+    const checkin = (taskId: string, id: string) => ({ id, taskId, sessionId: `session-${taskId}`, operationId: `operation-${taskId}`,
+      at: at(id.length), step: "Step", done: "Done", next: "Next" });
     const pending = async (reader: InstanceType<typeof WakeInboxOwner>) => (await reader.pendingTasks("home")).map(task => task.wake!.eventId);
     const commands = {
       create: async (taskId: string) => { if (!await store.read(taskId)) await store.put(record(taskId), null); },
@@ -210,13 +210,14 @@ describe("Wake inbox quiet proof", () => {
       },
       checkin: async (taskId: string) => {
         const current = await store.read(taskId);
-        if (current?.lifecycle === "active") await store.update(taskId, task => ({ ...task, checkins: [...task.checkins ?? [], checkin(taskId, `c${task.revision}`, "none")].slice(-5) }));
+        if (current?.lifecycle === "active") await store.update(taskId, task => ({ ...task, checkins: [...task.checkins ?? [], checkin(taskId, `c${task.revision}`)].slice(-5) }));
       },
-      attention: async (taskId: string) => {
+      stall: async (taskId: string) => {
         const current = await store.read(taskId);
-        if (current?.lifecycle !== "active" || current.attention) return;
-        const accepted = checkin(taskId, `a${current.revision}`, "requested");
-        await store.update(taskId, task => ({ ...task, lastAttentionAt: accepted.at, attention: { checkin: accepted, wake: owner().attentionEvent(task, accepted as never) } }));
+        if (current?.lifecycle !== "active" || current.stall) return;
+        const idleSince = at(current.revision);
+        await store.update(taskId, task => ({ ...task, stall: { operationId: task.operationId!, idleSince, runningTool: null,
+          wake: owner().stallEvent(task, task.operationId!, idleSince, at(40)) } }));
       },
       settle: async (taskId: string) => {
         const current = await store.read(taskId);
@@ -224,9 +225,9 @@ describe("Wake inbox quiet proof", () => {
         const terminal = { ...current, revision: current.revision + 1, lifecycle: "terminal", terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "no-report" } } as HomeTaskRecord;
         await store.put({ ...terminal, wake: owner().event(terminal) }, current.revision);
       },
-      wake: async (taskId: string, state: "blocked" | "pending" | "acknowledged" | "outcome-unknown", attention: boolean) => {
+      wake: async (taskId: string, state: "blocked" | "pending" | "acknowledged" | "outcome-unknown", side: boolean) => {
         const current = await store.read(taskId);
-        const before = attention ? current?.attention?.wake : current?.wake;
+        const before = side ? current?.stall?.wake : current?.wake;
         if (!before || before.state === "acknowledged") return;
         const delivery = { sessionId: "chapter", operationId: "activation", generation: 1, routeGeneration: before.routeGeneration, messageDigest: "0".repeat(64) };
         await store.updateWake(taskId, wake => ({ ...wake, state, push: state === "outcome-unknown" ? "decided" : wake.push,
@@ -240,8 +241,8 @@ describe("Wake inbox quiet proof", () => {
     const ids = ["t0", "t1", "t2", "t3"];
     const id = fc.constantFrom(...ids);
     const command = fc.oneof(
-      fc.record({ kind: fc.constantFrom("create", "activate", "checkin", "attention", "settle"), taskId: id }),
-      fc.record({ kind: fc.constant("wake"), taskId: id, state: fc.constantFrom("blocked", "pending", "acknowledged", "outcome-unknown"), attention: fc.boolean() }),
+      fc.record({ kind: fc.constantFrom("create", "activate", "checkin", "stall", "settle"), taskId: id }),
+      fc.record({ kind: fc.constant("wake"), taskId: id, state: fc.constantFrom("blocked", "pending", "acknowledged", "outcome-unknown"), side: fc.boolean() }),
       fc.record({ kind: fc.constant("compare") }));
     let compared = 0;
     await fc.assert(fc.asyncProperty(fc.array(command, { minLength: 4, maxLength: 24 }), async trace => {
@@ -249,7 +250,7 @@ describe("Wake inbox quiet proof", () => {
       const incremental = f.owner();
       for (const step of [...trace, { kind: "compare" } as const]) {
         if (step.kind === "compare") { expect(await f.pending(incremental)).toEqual(await f.pending(f.owner())); compared++; }
-        else if (step.kind === "wake") await f.commands.wake(step.taskId, step.state, step.attention);
+        else if (step.kind === "wake") await f.commands.wake(step.taskId, step.state, step.side);
         else await f.commands[step.kind](step.taskId);
       }
     }), { numRuns: 25, seed: 1995 });

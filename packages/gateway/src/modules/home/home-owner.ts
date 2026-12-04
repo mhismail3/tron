@@ -110,6 +110,7 @@ export interface HomeOwnerOptions {
   taskDiagnostic?: (record: HomeTaskDiagnostic) => void;
   knowledge: () => ProfileStore | undefined;
   triggerSources?: () => readonly InputTriggerInbox[];
+  decisionWait?: (decisionId: string, taskId: string) => "open" | "closed" | "foreign";
   delivery?: HomeDelivery;
 }
 
@@ -164,7 +165,8 @@ export class HomeOwner {
       wake: () => this.requestWake(),
     });
     this.materializer = new HomeChapterMaterializer(this, options.runtimes, options.trust, options.diagnostic);
-    this.tasks = new HomeTaskDispatcher(store, authorization, options.runtimes, options.taskDiagnostic, this.inbox, options.taskPolicy);
+    this.tasks = new HomeTaskDispatcher(store, authorization, options.runtimes, options.taskDiagnostic, this.inbox, options.taskPolicy,
+      (decisionId, taskId) => options.decisionWait?.(decisionId, taskId) ?? "foreign");
   }
 
   async dispatchTask(sessionId: string, request: HomeTaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) {

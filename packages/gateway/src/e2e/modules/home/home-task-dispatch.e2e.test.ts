@@ -2480,7 +2480,7 @@ describe("Home task production dispatch", () => {
     evidence.push({ case: `provider-failure-${cause}-cold-${cold}`, task: result, ownerSettlement: status.ownerSettlement });
   }, 20_000);
 
-  it.each(["progress", "needs-input", "final"] as const)("recovers a normal unreported reply with one report-only reminder: %s", async outcome => {
+  it.each(["progress", "final"] as const)("recovers a normal unreported reply with one report-only reminder: %s", async outcome => {
     const f = await fixture();
     let reminderContext = "";
     f.faux.setResponses([

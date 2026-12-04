@@ -32,7 +32,7 @@ The TypeScript result type is exported as `HomeTaskMetrics`. The projection incl
 |---|---|
 | Root ID, delegation time, operation IDs/status/outcome, admitted resumes | Existing record identity and `homeTaskLineages`; refused admissions never count as operations/resumes |
 | Attention events + exact blockers | Retained accepted check-ins, deduplicated by original task/session/operation/ID; always partial, not a total wake count |
-| Parks | Explicit admitted `needs-input` outcomes only; stored reason/detail are settlement provenance, not an inferred cause; use `task report` for the actual requested decision |
+| Parks | `needs-input` settlements of open waits (stop, ceiling, drain); stored reason/detail are settlement provenance, not an inferred cause; use `task report` for the actual requested decision |
 | Prompt/output tokens | Existing operation spend; `homeTaskPromptTokens` preserves legacy inclusive-input semantics; null spend stays missing; partial totals identify their operation denominator |
 | Delegate→landed, steer count, full-suite/lock/reviewer wait, USD | Null with explicit reasons: records have no trustworthy endpoint/interval/control/billing owner; never classify prose or chat gaps as durations |
 
@@ -45,7 +45,7 @@ It is not a complete-history aggregate, nor resumes per landed slice.
 One store pass validates all records and resume links; the existing namespace epoch and
 write counter fence awaits. Any change refuses rather than merging snapshots. There is
 no cache or incremental counter. The scan refuses above 10,000 records. Rows default to
-20, max 50; `coverage.more` names omitted lineages. Per-lineage operation/attention/park
+20, max 50; `coverage.more` names omitted lineages. Per-lineage operation/park
 arrays retain at most the latest 50 with counts/truncation metadata. The full response
 refuses above 256 KiB; reduce limit or select a task. Arbitrarily large histories are
 not hidden behind a misleading complete flag. A long-term retention/index decision

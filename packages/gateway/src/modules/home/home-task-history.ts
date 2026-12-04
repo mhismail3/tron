@@ -66,7 +66,7 @@ export async function readHomeTaskHistory(store: HomeTaskStore, sessions: Sessio
     }
   }
   const key = (operationId: string, value: HomeTaskCheckin | ReturnType<typeof parseHomeTaskCheckinRequest>) =>
-    JSON.stringify([operationId, value.step, value.done, value.next, value.blocker ?? null, value.needsAttention === true,
+    JSON.stringify([operationId, value.step, value.done, value.next, value.blocker ?? null,
       value.refs?.branch ?? null, value.refs?.commit ?? null, value.refs?.issue ?? null]);
   const retained = new Map<string, number>();
   for (const checkin of checkins.values()) if (!directIds.has(checkin.id)) {

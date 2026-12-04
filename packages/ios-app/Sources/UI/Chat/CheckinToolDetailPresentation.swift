@@ -10,25 +10,9 @@ extension HomeToolDetailPresentation {
             fields[key]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         }
         let summary = text("summary") ?? text("message") ?? text("step") ?? "Check-in"
-        let attention = text("attention")
-        let attentionTitle: String? = attention.map {
-            switch $0 {
-            case "none": "None"
-            case "requested": "Requested"
-            case "rate-limited": "Rate limited"
-            case "pending": "Pending"
-            default: $0
-            }
-        }
         var sections: [Section] = []
         if let failure = call.failure { sections.append(failure) }
         var attentionRows: [Row] = []
-        if let attentionTitle {
-            attentionRows.append(Row(icon: "bell", title: "Attention", value: attentionTitle))
-        }
-        if let needsAttention = fields["needsAttention"]?.boolValue {
-            attentionRows.append(Row(icon: "hand.raised", title: "Needs attention", value: needsAttention ? "Yes" : "No"))
-        }
         if let blocker = text("blocker") {
             attentionRows.append(Row(icon: "exclamationmark.circle", title: "Blocker", value: blocker))
         }
@@ -55,14 +39,13 @@ extension HomeToolDetailPresentation {
             }
         }
         if !details.isEmpty { sections.append(.rows(title: "Details", detail: nil, rows: details)) }
-        let needsAttention = fields["needsAttention"]?.boolValue == true
         let header: Header
         if call.running {
             header = runningHeader(icon: "text.bubble", title: summary, subtitle: nil)
         } else {
             header = Header(icon: "text.bubble", title: summary, subtitle: nil,
-                            pill: call.error ? "Failed" : needsAttention ? "Needs attention" : "Saved",
-                            tone: call.error ? .failure : needsAttention ? .pending : .neutral)
+                            pill: call.error ? "Failed" : "Saved",
+                            tone: call.error ? .failure : .neutral)
         }
         return Self(header: header, sections: sections)
     }

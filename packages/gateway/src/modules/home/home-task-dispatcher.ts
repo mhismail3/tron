@@ -22,7 +22,7 @@ const HOME_TASK_GRANT_USE_MS = 60_000;
 import { HomeTaskStore, HomeTaskStoreError, taskIntentDigest, type HomeTaskRecord, type HomeTaskWrite, type HomeTaskFailureCause, type HomeTaskStoreDiagnostic, type HomeTaskStoreCode } from "./home-task-store.js";
 import { homeTaskPromptTokens, homeTaskSpend, type HomeTaskSpend } from "./home-task-spend.js";
 import type { WakeInboxOwner, HomeWakeDiagnostic } from "./home-wake-inbox.js";
-import { HOME_TASK_ATTENTION_INTERVAL_MS, HOME_TASK_CHECKIN_LIMIT, HOME_TASK_CHECKIN_VISIBLE, homeTaskWaitText } from "../../kernel/delegation/task-checkin.js";
+import { HOME_TASK_CHECKIN_LIMIT, HOME_TASK_CHECKIN_VISIBLE, homeTaskWaitText } from "../../kernel/delegation/task-checkin.js";
 import { HOME_TASK_MARKER, HOME_TASK_REPORT, HomeTaskReportOwner, homeTaskOperationSpan, parseHomeTaskReport, type HomeTaskReport } from "../../kernel/delegation/task-report.js";
 import type { HomeTaskWorkerChoice, HomeTaskPolicy } from "./home-task-worker-choice.js";
 import type { FixedSetting } from "../../kernel/settings/tool-contract.js";
@@ -58,7 +58,7 @@ export type HomeTaskDiagnostic =
   | { event: "home.task.subagents"; taskHash: string; operationHash: string; started: number; stoppedAtEnd: number | null; noticesUndelivered: number }
   | { event: "home.task.transition"; taskHash: string; revision: number; transition: HomeTaskRecord["lifecycle"]; reason: string; operationHash: string | null; errorCode?: string; failureCause?: HomeTaskFailureCause }
   | { event: "home.task.history-summary"; taskHash: string; counts: { lineages: number; operations: number; resumes: number; complete: number; rootCreatedAtMs: number } }
-  | { event: "home.task.checkin"; taskHash: string; operationHash: string; revision: number; attention: HomeTaskCheckin["attention"] }
+  | { event: "home.task.checkin"; taskHash: string; operationHash: string; revision: number }
   | { event: "home.task.stall"; taskHash: string; operationHash: string; idleMs: number }
   | { event: "home.task.spend"; taskHash: string; spendReference: string; inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number }
   | { event: "home.inbox.admission-slow"; delivery: "user" | "wake"; durationMs: number }
@@ -207,7 +207,8 @@ export class HomeTaskDispatcher {
   private recovery: Promise<HomeTaskRecoveryStatus> | undefined;
   constructor(readonly store: HomeTaskStore, readonly authorization: HomeTaskAuthorization,
     private readonly sessions: SessionOperations, private readonly diagnostic: ((record: HomeTaskDiagnostic) => void) | undefined,
-    private readonly inbox: WakeInboxOwner, private readonly policy: HomeTaskPolicy) {
+    private readonly inbox: WakeInboxOwner, private readonly policy: HomeTaskPolicy,
+    private readonly decisionWait: (decisionId: string, taskId: string) => "open" | "closed" | "foreign" = () => "foreign") {
     this.pressure = new HostPressure(record => this.diagnostic?.(record));
     this.commands = new TaskCommandSweep({ running: taskId => this.running.has(taskId),
       record: async taskId => { const task = await this.store.read(taskId); return task && { terminal: task.lifecycle === "terminal", sessionId: task.sessionId }; } },
@@ -420,7 +421,6 @@ export class HomeTaskDispatcher {
       intent: { text: brief }, intentDigest: taskIntentDigest(brief), target: previous.target,
       grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null,
       stopIntent: null, spend: null, reportRef: null, terminalEvidence: null,
-      ...(previous.lastAttentionAt ? { lastAttentionAt: previous.lastAttentionAt } : {}),
       resumes: { taskId: previous.taskId, operationId: previous.operationId!, ...(text ? { instruction: text } : {}) },
     });
     this.transition(task, "created");
@@ -535,18 +535,12 @@ export class HomeTaskDispatcher {
         let accepted!: HomeTaskCheckin;
         const saved = await this.store.update(task.taskId, current => {
           if (current.lifecycle !== "active" || current.stopIntent || current.operationId !== operationId || current.sessionId !== sessionId) throw new GatewayError("conflict", "Check-in operation is no longer active");
-          const now = Date.now();
-          const attention = !request.needsAttention && wait?.home === undefined ? "none"
-            : current.lastAttentionAt && now - Date.parse(current.lastAttentionAt) < HOME_TASK_ATTENTION_INTERVAL_MS ? "rate-limited"
-              : current.attention && !["acknowledged", "blocked", "outcome-unknown"].includes(current.attention.wake.state) ? "pending" : "requested";
-          accepted = { ...request, id: randomUUID(), taskId: current.taskId, sessionId, operationId, at: new Date(now).toISOString(), attention };
-          return { ...current, checkins: [...current.checkins ?? [], accepted].slice(-HOME_TASK_CHECKIN_LIMIT),
-            ...(attention === "requested" ? { lastAttentionAt: accepted.at, attention: { checkin: accepted, wake: this.inbox.attentionEvent(current, accepted) } } : {}) };
+          accepted = { ...request, id: randomUUID(), taskId: current.taskId, sessionId, operationId, at: new Date().toISOString() };
+          return { ...current, checkins: [...current.checkins ?? [], accepted].slice(-HOME_TASK_CHECKIN_LIMIT) };
         });
         const live = this.live.get(saved.taskId);
         if (live?.operationId === operationId) live.checkins++;
-        this.diagnostic?.({ event: "home.task.checkin", taskHash: hash(saved.taskId), operationHash: hash(operationId), revision: saved.revision, attention: accepted.attention });
-        if (accepted.attention === "requested") await this.inbox.publishAttention(saved.taskId).catch(() => {});
+        this.diagnostic?.({ event: "home.task.checkin", taskHash: hash(saved.taskId), operationHash: hash(operationId), revision: saved.revision });
         return { checkin: accepted, reply: this.checkinAccepted(task.taskId, reports, accepted, targetSettled) };
       }, async text => {
         const live = this.live.get(task.taskId);
@@ -739,17 +733,19 @@ export class HomeTaskDispatcher {
       if (checkin.heavy === "done") op.heavyDone += 1;
     }
     const wait = checkin.waitFor;
-    let reply = `Check-in saved. Attention: ${checkin.attention}.`;
+    const decision = wait?.decision === undefined ? undefined : this.decisionWait(wait.decision, taskId);
+    let reply = "Check-in saved.";
     if (!wait) reply += " Continue working.";
-    else if (op?.heavy && wait.home === undefined) reply += " Wait refused: this task is in a heavy phase; check in heavy done first. Continue working.";
-    else if (wait.home !== undefined && checkin.attention !== "requested") reply += ` Wait refused: Home's wake is ${checkin.attention}. Continue, or report needs-input.`;
+    else if (op?.heavy && wait.decision === undefined) reply += " Wait refused: this task is in a heavy phase; check in heavy done first. Continue working.";
+    else if (decision === "foreign") reply += ` Wait refused: decision ${wait.decision} is not an item this task posted. Continue working.`;
+    else if (decision === "closed") reply += ` Decision ${wait.decision} is already closed; its answer is in this task. Continue now.`;
     else if (wait.task !== undefined && (targetSettled || this.settled.has(wait.task))) reply += ` Task ${wait.task} has already settled; continue now.`;
-    else if (wait.task !== undefined && this.waitCycle(taskId, wait.task)) reply += ` Wait refused: task ${wait.task} already waits for this task, which would make a cycle. Continue, or report needs-input.`;
+    else if (wait.task !== undefined && this.waitCycle(taskId, wait.task)) reply += ` Wait refused: task ${wait.task} already waits for this task, which would make a cycle. Continue working.`;
     else if (wait.heavy && op && this.heavyFree(taskId)) { op.heavyClaim = true; reply += " A heavy slot is free: check in heavy start and continue now."; }
     else {
       if (op) { op.waitBaseline = wait.task ? this.live.get(wait.task)?.heavyDone ?? 0 : 0; op.waitSince = Date.now(); op.heavyClaim = false; }
       reports.openWait(wait);
-      reply += ` Waiting for ${homeTaskWaitText(wait)} in this same task. End your turn now; your next turn starts with ${wait.home !== undefined ? "Home's steer" : "the release"}.`;
+      reply += ` Waiting for ${homeTaskWaitText(wait)} in this same task. End your turn now; your next turn starts with ${wait.decision !== undefined ? "its answer" : "the release"}.`;
     }
     this.releaseWaits();
     return reply;
@@ -807,7 +803,7 @@ export class HomeTaskDispatcher {
       if (saved.stall?.idleSince === idleSince && saved.stall.operationId === op.operationId) {
         op.stalledSince = idleSince;
         this.diagnostic?.({ event: "home.task.stall", taskHash: hash(op.taskId), operationHash: hash(op.operationId), idleMs: now - Date.parse(idleSince) });
-        await this.inbox.publishAttention(op.taskId).catch(() => {});
+        await this.inbox.publishStall(op.taskId).catch(() => {});
       }
     }
   }

@@ -7705,54 +7705,31 @@ package enum HomeTaskWaitUntil: String, CaseIterable, Hashable, Sendable {
   }
 }
 package struct HomeTaskWaitFor: Hashable, Sendable {
-  package var home: String?
+  package var decision: String?
   package var task: String?
   package var until: HomeTaskWaitUntil?
   package var heavy: Bool?
-  package init(home: String? = nil, task: String? = nil, until: HomeTaskWaitUntil? = nil, heavy: Bool? = nil) {
-    self.home = home
+  package init(decision: String? = nil, task: String? = nil, until: HomeTaskWaitUntil? = nil, heavy: Bool? = nil) {
+    self.decision = decision
     self.task = task
     self.until = until
     self.heavy = heavy
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeTaskWaitFor {
     let o = try wObj(v, p)
-    let f_home: String? = wAbsent(o.value("home")) ? nil : try wStr(o.value("home")!, p + ".home")
+    let f_decision: String? = wAbsent(o.value("decision")) ? nil : try wStr(o.value("decision")!, p + ".decision")
     let f_task: String? = wAbsent(o.value("task")) ? nil : try wStr(o.value("task")!, p + ".task")
     let f_until: HomeTaskWaitUntil? = wAbsent(o.value("until")) ? nil : try HomeTaskWaitUntil.decode(o.value("until")!, p + ".until")
     let f_heavy: Bool? = wAbsent(o.value("heavy")) ? nil : try wBool(o.value("heavy")!, p + ".heavy")
-    return HomeTaskWaitFor(home: f_home, task: f_task, until: f_until, heavy: f_heavy)
+    return HomeTaskWaitFor(decision: f_decision, task: f_task, until: f_until, heavy: f_heavy)
   }
   package func encode() -> String {
     var s = ""
-    s += (self.home == nil ? "" : ",\"home\":" + wEscape(self.home!))
+    s += (self.decision == nil ? "" : ",\"decision\":" + wEscape(self.decision!))
     s += (self.task == nil ? "" : ",\"task\":" + wEscape(self.task!))
     s += (self.until == nil ? "" : ",\"until\":" + self.until!.encode())
     s += (self.heavy == nil ? "" : ",\"heavy\":" + (self.heavy! ? "true" : "false"))
     return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package enum HomeTaskCheckinAttention: String, CaseIterable, Hashable, Sendable {
-  case none = "none"
-  case requested = "requested"
-  case rateLimited = "rate-limited"
-  case pending = "pending"
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeTaskCheckinAttention {
-    switch v {
-    case .string("none"): return .none
-    case .string("requested"): return .requested
-    case .string("rate-limited"): return .rateLimited
-    case .string("pending"): return .pending
-    default: throw WireError(path: p, message: "unknown value")
-    }
-  }
-  package func encode() -> String {
-    switch self {
-    case .none: return "\"none\""
-    case .requested: return "\"requested\""
-    case .rateLimited: return "\"rate-limited\""
-    case .pending: return "\"pending\""
-    }
   }
 }
 package struct HomeTaskCheckin: Hashable, Sendable {
@@ -7761,7 +7738,6 @@ package struct HomeTaskCheckin: Hashable, Sendable {
   package var next: String
   package var blocker: String?
   package var refs: HomeTaskCheckinRequestRefs?
-  package var needsAttention: Bool?
   package var heavy: HomeTaskHeavyPhase?
   package var waitFor: HomeTaskWaitFor?
   package var id: String
@@ -7769,14 +7745,12 @@ package struct HomeTaskCheckin: Hashable, Sendable {
   package var sessionId: String
   package var operationId: String
   package var at: String
-  package var attention: HomeTaskCheckinAttention
-  package init(step: String, done: String, next: String, blocker: String? = nil, refs: HomeTaskCheckinRequestRefs? = nil, needsAttention: Bool? = nil, heavy: HomeTaskHeavyPhase? = nil, waitFor: HomeTaskWaitFor? = nil, id: String, taskId: String, sessionId: String, operationId: String, at: String, attention: HomeTaskCheckinAttention = .none) {
+  package init(step: String, done: String, next: String, blocker: String? = nil, refs: HomeTaskCheckinRequestRefs? = nil, heavy: HomeTaskHeavyPhase? = nil, waitFor: HomeTaskWaitFor? = nil, id: String, taskId: String, sessionId: String, operationId: String, at: String) {
     self.step = step
     self.done = done
     self.next = next
     self.blocker = blocker
     self.refs = refs
-    self.needsAttention = needsAttention
     self.heavy = heavy
     self.waitFor = waitFor
     self.id = id
@@ -7784,7 +7758,6 @@ package struct HomeTaskCheckin: Hashable, Sendable {
     self.sessionId = sessionId
     self.operationId = operationId
     self.at = at
-    self.attention = attention
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeTaskCheckin {
     let o = try wObj(v, p)
@@ -7793,7 +7766,6 @@ package struct HomeTaskCheckin: Hashable, Sendable {
     let f_next: String = wAbsent(o.value("next")) ? "" : try wStr(o.value("next")!, p + ".next")
     let f_blocker: String? = wAbsent(o.value("blocker")) ? nil : try wStr(o.value("blocker")!, p + ".blocker")
     let f_refs: HomeTaskCheckinRequestRefs? = wAbsent(o.value("refs")) ? nil : try HomeTaskCheckinRequestRefs.decode(o.value("refs")!, p + ".refs")
-    let f_needsAttention: Bool? = wAbsent(o.value("needsAttention")) ? nil : try wBool(o.value("needsAttention")!, p + ".needsAttention")
     let f_heavy: HomeTaskHeavyPhase? = wAbsent(o.value("heavy")) ? nil : try HomeTaskHeavyPhase.decode(o.value("heavy")!, p + ".heavy")
     let f_waitFor: HomeTaskWaitFor? = wAbsent(o.value("waitFor")) ? nil : try HomeTaskWaitFor.decode(o.value("waitFor")!, p + ".waitFor")
     let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
@@ -7801,8 +7773,7 @@ package struct HomeTaskCheckin: Hashable, Sendable {
     let f_sessionId: String = wAbsent(o.value("sessionId")) ? "" : try wStr(o.value("sessionId")!, p + ".sessionId")
     let f_operationId: String = wAbsent(o.value("operationId")) ? "" : try wStr(o.value("operationId")!, p + ".operationId")
     let f_at: String = wAbsent(o.value("at")) ? "" : try wStr(o.value("at")!, p + ".at")
-    let f_attention: HomeTaskCheckinAttention = wAbsent(o.value("attention")) ? .none : try HomeTaskCheckinAttention.decode(o.value("attention")!, p + ".attention")
-    return HomeTaskCheckin(step: f_step, done: f_done, next: f_next, blocker: f_blocker, refs: f_refs, needsAttention: f_needsAttention, heavy: f_heavy, waitFor: f_waitFor, id: f_id, taskId: f_taskId, sessionId: f_sessionId, operationId: f_operationId, at: f_at, attention: f_attention)
+    return HomeTaskCheckin(step: f_step, done: f_done, next: f_next, blocker: f_blocker, refs: f_refs, heavy: f_heavy, waitFor: f_waitFor, id: f_id, taskId: f_taskId, sessionId: f_sessionId, operationId: f_operationId, at: f_at)
   }
   package func encode() -> String {
     var s = ""
@@ -7811,7 +7782,6 @@ package struct HomeTaskCheckin: Hashable, Sendable {
     s += ",\"next\":" + wEscape(self.next)
     s += (self.blocker == nil ? "" : ",\"blocker\":" + wEscape(self.blocker!))
     s += (self.refs == nil ? "" : ",\"refs\":" + self.refs!.encode())
-    s += (self.needsAttention == nil ? "" : ",\"needsAttention\":" + (self.needsAttention! ? "true" : "false"))
     s += (self.heavy == nil ? "" : ",\"heavy\":" + self.heavy!.encode())
     s += (self.waitFor == nil ? "" : ",\"waitFor\":" + self.waitFor!.encode())
     s += ",\"id\":" + wEscape(self.id)
@@ -7819,7 +7789,6 @@ package struct HomeTaskCheckin: Hashable, Sendable {
     s += ",\"sessionId\":" + wEscape(self.sessionId)
     s += ",\"operationId\":" + wEscape(self.operationId)
     s += ",\"at\":" + wEscape(self.at)
-    s += ",\"attention\":" + self.attention.encode()
     return "{" + String(s.dropFirst()) + "}"
   }
 }

@@ -55,7 +55,6 @@ export async function readHomeTaskMetrics(store: HomeTaskStore, homeId: string, 
         throw new GatewayError("conflict", "Contradictory task metrics check-in");
       checkins.set(checkin.id, checkin);
     }
-    const recent = [...checkins.values()].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
     const recordedSpend = operations.filter(task => task.spend !== null);
     return {
       taskId: group[0]!.taskId,
@@ -68,9 +67,6 @@ export async function readHomeTaskMetrics(store: HomeTaskStore, homeId: string, 
       delegateToLandedMs: null,
       steerCount: null,
       waitingMs: { fullSuite: null, lock: null, reviewer: null },
-      needsAttention: { status: "partial" as const, retainedCount: recent.filter(checkin => checkin.needsAttention === true).length,
-        retained: recent.filter(checkin => checkin.needsAttention === true).slice(-50)
-          .map(checkin => ({ id: checkin.id, taskId: checkin.taskId, at: checkin.at, blocker: checkin.blocker ?? null, attention: checkin.attention })) },
       parks: { status: "partial" as const, recordedCount: operations.filter(task => task.terminalEvidence?.outcome === "needs-input").length,
         recorded: operations.filter(task => task.terminalEvidence?.outcome === "needs-input").slice(-50)
           .map(task => ({ taskId: task.taskId, reason: task.terminalEvidence!.reason, detail: task.terminalEvidence!.detail ?? null })) },

@@ -113,102 +113,6 @@ describe("Home wakes on its own task results (#749)", () => {
     await waitFor(() => home.snapshot().configurationBlocker === null, "next user turn settled");
     expect(await readFile(path, "utf8")).toBe("next maintainer");
   }, 30_000);
-  it("wakes for a worker blocker without ending it, rate limits across resume, and preserves the separate final result", async () => {
-    const f = await fixture();
-    await configure(f);
-    const owner = homeOwnerOf(f.registry);
-    const home = await f.registry.acquire(f.home.sessionId);
-    let workerTurns = 0;
-    let homeTurns = 0;
-    const alert = { step: "Validation", done: "Reproduced failure", next: "Continue independent checks", blocker: "Need Home to coordinate the shared test lane", needsAttention: true };
-    const respond: FauxResponseFactory = (context, options) => {
-      if (context.messages.some(message => message.role === "system" && JSON.stringify(message).includes("This is a finite Home task."))) {
-        workerTurns++;
-        if (workerTurns <= 2) return fauxAssistantMessage([fauxToolCall("checkin", alert)], { stopReason: "toolUse" });
-        return untilStopped("worker stopped")(context, options);
-      }
-      homeTurns++;
-      return fauxAssistantMessage("I will coordinate the lane; continue independent checks.");
-    };
-    f.faux.setResponses(Array.from({ length: 20 }, () => respond));
-    const run = await dispatch(f, "attention-worker");
-    await waitFor(async () => (await settledTask(f, run.taskId)).attention?.wake.state === "acknowledged" && workerTurns >= 3, "blocker wake acknowledged while worker continues").catch(async error => { throw new Error(`${error.message}; worker=${workerTurns}; home=${homeTurns}; task=${JSON.stringify(await settledTask(f, run.taskId))}; signals=${JSON.stringify(f.signals.slice(-20))}`); });
-    const active = await owner.taskStatus(run.taskId);
-    expect(active.lifecycle).toBe("active");
-    expect(active.reportRef).toBeNull();
-    expect(active.checkins?.map(row => row.attention)).toEqual(["requested", "rate-limited"]);
-    expect(homeTurns).toBe(1);
-    expect(results(home.canonicalSessionEntries() as Entry[])).toHaveLength(1);
-    expect(JSON.stringify(results(home.canonicalSessionEntries() as Entry[]))).toContain("not a final report");
-    await owner.stopTask({ taskId: run.taskId, operationId: run.operationId });
-    await run.completion;
-    await waitAcknowledged(f, run.taskId);
-    expect((await settledTask(f, run.taskId)).attention?.wake.state).toBe("acknowledged");
-    const beforeResume = homeTurns;
-    let resumedTurns = 0;
-    const resumedResponse: FauxResponseFactory = (context, options) => {
-      if (context.messages.some(message => message.role === "system" && JSON.stringify(message).includes("This is a finite Home task."))) {
-        if (++resumedTurns === 1) return fauxAssistantMessage([fauxToolCall("checkin", alert)], { stopReason: "toolUse" });
-        return untilStopped("resumed stopped")(context, options);
-      }
-      homeTurns++;
-      return fauxAssistantMessage("Stopped result acknowledged.");
-    };
-    f.faux.setResponses(Array.from({ length: 20 }, () => resumedResponse));
-    const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: run.taskId }) as { taskId: string; operationId: string };
-    await waitFor(() => resumedTurns === 2, "resumed worker continues after limited checkin");
-    const resumedStatus = await owner.taskStatus(resumed.taskId);
-    expect(resumedStatus.checkins?.at(-1)).toMatchObject({ attention: "rate-limited", operationId: resumed.operationId });
-    expect(resumedStatus.lastAttentionAt).toBe(active.lastAttentionAt);
-    expect(homeTurns).toBe(beforeResume);
-    await owner.stopTask(resumed);
-    await waitAcknowledged(f, resumed.taskId);
-    const realNow = Date.now.bind(Date);
-    vi.spyOn(Date, "now").mockImplementation(() => realNow() + 31 * 60 * 1000);
-    resumedTurns = 0;
-    const afterCooldown = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: resumed.taskId }) as { taskId: string; operationId: string };
-    await waitFor(async () => (await settledTask(f, afterCooldown.taskId)).attention?.wake.state === "acknowledged" && resumedTurns === 2, "attention allowed again after durable cooldown");
-    const later = await owner.taskStatus(afterCooldown.taskId);
-    expect(later.checkins?.at(-1)).toMatchObject({ attention: "requested", operationId: afterCooldown.operationId });
-    expect(later.lifecycle).toBe("active");
-    await owner.stopTask(afterCooldown);
-    await waitAcknowledged(f, afterCooldown.taskId);
-    checkinEvidence.push({ case: "attention-wake-rate-limit-resume", active, resumed: resumedStatus, afterCooldown: later, delivered: results(home.canonicalSessionEntries() as Entry[]) });
-  }, 30_000);
-
-  it("keeps an admitted blocker wake intact when the worker reports before Home replies", async () => {
-    const f = await fixture();
-    await configure(f);
-    const hold = gate();
-    let workerTurns = 0;
-    let homeTurns = 0;
-    let releaseWorker!: () => void;
-    const homeEntered = new Promise<void>(resolve => { releaseWorker = resolve; });
-    const response: FauxResponseFactory = async context => {
-      if (context.messages.some(message => message.role === "system" && JSON.stringify(message).includes("This is a finite Home task."))) {
-        if (++workerTurns === 1) return fauxAssistantMessage([fauxToolCall("checkin", { step: "Testing", done: "Investigated", next: "Report findings", blocker: "Home coordination needed", needsAttention: true })], { stopReason: "toolUse" });
-        await homeEntered;
-        return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
-      }
-      if (++homeTurns === 1) { releaseWorker(); await hold.wait; }
-      return fauxAssistantMessage("Acknowledged task update");
-    };
-    f.faux.setResponses(Array.from({ length: 8 }, () => response));
-    const run = await dispatch(f, "attention-report-race");
-    try {
-      const final = await run.completion;
-      expect(final.attention?.wake.state).toBe("admitted");
-      expect(final.wake?.state).toBe("pending");
-      expect(final.terminalEvidence?.outcome).toBe("final");
-      expect(final.attention?.wake.eventId).not.toBe(final.wake?.eventId);
-    } finally { hold.open(); }
-    await waitAcknowledged(f, run.taskId);
-    const final = await settledTask(f, run.taskId);
-    expect(final.attention?.wake.state).toBe("acknowledged");
-    expect(homeTurns).toBe(2);
-    checkinEvidence.push({ case: "attention-report-race", task: final });
-  }, 30_000);
-
   it("delivers a known provider usage limit without inventing a report or exposing provider text", async () => {
     const f = await fixture();
     await configure(f);
@@ -608,43 +512,56 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const waiting = (await f.registry.acquire(sessionId)).ownedTurns.waitingTask;
     return waiting !== undefined && waiting.wakeOperationId === undefined;
   };
+  const ask = (audience: "home" | "maintainer") => ({ action: "post", key: `branch-${audience}`, kind: "choice", audience, category: "scope", pattern: "branch-choice",
+    title: "Which branch?", question: "Land on main or on the release branch?", context: "Both are green.", recommended: "release", why: "It is due today",
+    options: [{ id: "main", label: "Main", consequence: "Ships with the next train" }, { id: "release", label: "Release", consequence: "Ships today" }],
+    blocks: { text: "The landing" } });
+  const postedId = (context: Parameters<FauxResponseFactory>[0]) => /(dc-[0-9a-f]{8}-[0-9a-f-]{27})/u.exec(JSON.stringify(context.messages.filter(message => message.role === "toolResult" && message.toolName === "decision")))?.[1];
 
-  it("parks on a Home question with no authority, continues under the same task on Home's steer, and is no stall", async () => {
+  it("parks on a decision for Home, wakes Home with it, and Home's answer releases the worker under the same task; a parked wait is no stall", async () => {
     const f = await fixture();
     await configure(f);
     const owner = homeOwnerOf(f.registry);
+    const hold = gate();
     let workerTurns = 0;
     let homeTurns = 0;
-    const respond: FauxResponseFactory = context => {
+    const respond: FauxResponseFactory = async context => {
       if (isWorker(context)) {
         workerTurns++;
-        if (workerTurns === 1) return fauxAssistantMessage([fauxToolCall("checkin", { step: "Choosing branch", done: "Mapped both", next: "Implement", waitFor: { home: "Land on main or on the release branch?" } })], { stopReason: "toolUse" });
-        if (workerTurns === 2) return fauxAssistantMessage("Waiting for Home.");
+        if (workerTurns === 1) return fauxAssistantMessage([fauxToolCall("decision", ask("home"))], { stopReason: "toolUse" });
+        if (workerTurns === 2) return fauxAssistantMessage([fauxToolCall("checkin", { step: "Choosing branch", done: "Mapped both", next: "Implement", waitFor: { decision: postedId(context)! } })], { stopReason: "toolUse" });
+        if (workerTurns === 3) return fauxAssistantMessage("Waiting for the decision.");
         return fauxAssistantMessage([reportCall("answered", "Used the release branch")], { stopReason: "toolUse" });
       }
       homeTurns++;
-      return fauxAssistantMessage("Noted the question.");
+      await hold.wait;
+      const asked = /Decision (dc-[0-9a-f-]{36}) asks Home/u.exec(JSON.stringify(context.messages))?.[1];
+      const answered = context.messages.some(message => message.role === "toolResult" && message.toolName === "decision");
+      return asked && !answered ? fauxAssistantMessage([fauxToolCall("decision", { action: "answer", id: asked, revision: 1, optionId: "release" })], { stopReason: "toolUse" })
+        : fauxAssistantMessage("Answered.");
     };
-    f.faux.setResponses(Array.from({ length: 12 }, () => respond));
+    f.faux.setResponses(Array.from({ length: 16 }, () => respond));
     const run = await start(f, "asks-home", "Finite work with a question");
-    await waitFor(async () => (await settledTask(f, run.taskId)).attention?.wake.state === "acknowledged" && await parked(f, run.sessionId), "question wakes Home while the worker is parked");
-    const home = await f.registry.acquire(f.home.sessionId);
-    const delivered = results(home.canonicalSessionEntries() as Entry[]) as Array<Entry & { content: string }>;
-    expect(delivered).toHaveLength(1);
-    expect(delivered[0]!.content.startsWith("[from: worker; kind: checkin; authority: none]\n")).toBe(true);
-    expect(delivered[0]!.content).toContain("Question: Land on main or on the release branch?");
-    expect(homeTurns).toBe(1);
+    await waitFor(async () => workerTurns >= 3 && await parked(f, run.sessionId), "the worker parks on its decision");
     const row = (await owner.taskTool(f.home.sessionId, { action: "status", taskId: run.taskId }) as { control: Record<string, unknown> }).control;
-    expect(row).toMatchObject({ state: "running", waitingFor: { home: "Land on main or on the release branch?" }, lastEntryAt: expect.any(String) });
+    expect(row).toMatchObject({ state: "running", waitingFor: { decision: expect.stringMatching(/^dc-/u) } });
     await dispatcher(f).sweepStalls(Date.now() + 46 * 60 * 1000);
     expect((await settledTask(f, run.taskId)).stall).toBeUndefined();
-    expect(workerTurns).toBe(2);
-    await owner.taskTool(f.home.sessionId, { action: "steer", taskId: run.taskId, text: "Use the release branch." });
+    hold.open();
     const final = await run.completion;
     expect(final).toMatchObject({ taskId: run.taskId, operationId: run.operationId, terminalEvidence: { outcome: "final", reason: "explicit-report" } });
-    expect(workerTurns).toBe(3);
-    checkinEvidence.push({ case: "wait-home-steer", delivered: delivered[0], row, final });
-  });
+    expect(workerTurns).toBe(4);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const asked = (home.canonicalSessionEntries() as Array<Entry & { content?: unknown }>).filter(entry => entry.type === "custom_message" && JSON.stringify(entry.content).includes("asks Home"));
+    expect(asked).toHaveLength(1);
+    expect(JSON.stringify(asked[0]!.content)).toContain("[from: worker; kind: decision; authority: none]");
+    const worker = await f.registry.acquire(run.sessionId);
+    const answers = (worker.canonicalSessionEntries() as Array<{ type: string; message?: { role: string; content?: unknown } }>)
+      .filter(entry => entry.type === "message" && entry.message?.role === "user" && JSON.stringify(entry.message.content).includes("answered by Home"));
+    expect(answers).toHaveLength(1);
+    expect(JSON.stringify(answers[0]!.message!.content)).toContain("Release");
+    checkinEvidence.push({ case: "wait-decision-home-answer", row, final, homeTurns });
+  }, 40_000);
 
   it("releases a task wait when the named task settles, under the same task and operation", async () => {
     const f = await fixture();
@@ -735,7 +652,9 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const respond: FauxResponseFactory = context => {
       if (isWorker(context) && briefed(context, "Tron was updated from aaa1111 to bbb2222")) return fauxAssistantMessage([reportCall("released", "Continued after the update")], { stopReason: "toolUse" });
       if (isWorker(context)) {
-        if (++turns % 2 === 1) return fauxAssistantMessage([fauxToolCall("checkin", { step: "Need a heavy slot", done: "Built", next: "Run suite", waitFor: { home: "May I take the mini?" } })], { stopReason: "toolUse" });
+        const phase = ++turns % 3;
+        if (phase === 1) return fauxAssistantMessage([fauxToolCall("decision", { ...ask("maintainer"), key: `mini-${turns}` })], { stopReason: "toolUse" });
+        if (phase === 2) return fauxAssistantMessage([fauxToolCall("checkin", { step: "Need the mini", done: "Built", next: "Run suite", waitFor: { decision: postedId(context)! } })], { stopReason: "toolUse" });
         return fauxAssistantMessage("Waiting.");
       }
       return fauxAssistantMessage("Noted.");
@@ -744,7 +663,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const stopped = await start(f, "wait-stop", "Finite stop work");
     await waitFor(() => parked(f, stopped.sessionId), "parked before Stop");
     await homeOwnerOf(f.registry).stopTask({ taskId: stopped.taskId, operationId: stopped.operationId });
-    expect((await stopped.completion).terminalEvidence).toMatchObject({ outcome: "needs-input", reason: "wait-stopped", detail: "Waiting for Home's answer: May I take the mini?" });
+    expect((await stopped.completion).terminalEvidence).toMatchObject({ outcome: "needs-input", reason: "wait-stopped", detail: expect.stringMatching(/^Waiting for decision dc-/u) });
     const drained = await start(f, "wait-drain", "Finite drain work");
     await waitFor(() => parked(f, drained.sessionId), "parked before drain");
     f.registry.beginAdministrativeDrain();
