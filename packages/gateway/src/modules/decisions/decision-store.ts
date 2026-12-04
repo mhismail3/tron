@@ -190,6 +190,14 @@ export class DecisionStore {
     this.schedule();
   }
 
+  async markDelivered(id: string, entryId: string | undefined): Promise<void> {
+    await this.locked(async () => {
+      const item = this.record(id);
+      if (item.delivery?.state !== "pending") return;
+      await this.write([{ ...item, delivery: { state: "delivered", ...(entryId ? { entryId } : {}), at: new Date().toISOString() } }]);
+    });
+  }
+
   private async prepare(caller: DecisionCaller, raw: DecisionPostInput, roots: readonly string[]): Promise<Prepared> {
     const input = redactInput(raw);
     admitPost(input, Date.now());

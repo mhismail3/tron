@@ -2449,7 +2449,7 @@ module Protocol {
     )
 
   // @wire enum
-  datatype DecisionDeliveryState = pending | delivered | {:wire "parked-settled"} parkedSettled
+  datatype DecisionDeliveryState = pending | delivered
 
   // @wire
   datatype DecisionDelivery = DecisionDelivery(state: DecisionDeliveryState, entryId: Option<string>, at: Option<string>)

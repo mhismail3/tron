@@ -561,6 +561,10 @@ export class HomeOwner {
   }
 
   triggerRoute() { return this.wakeRoute(); }
+  taskRunning(taskId: string): boolean { return this.tasks.taskRunning(taskId); }
+  async deliverDecision(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway"): Promise<boolean> {
+    return !this.unavailable && this.tasks.deliverDecision(taskId, text, from);
+  }
   notifyTrigger(): void { this.requestWake(); }
   async commitTriggerSources(sessionId: string, operationId: string): Promise<void> {
     for (const source of this.options.triggerSources?.() ?? []) await source.committed(sessionId, operationId);

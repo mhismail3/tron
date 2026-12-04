@@ -876,6 +876,15 @@ export class HomeTaskDispatcher {
     });
   }
 
+  taskRunning(taskId: string): boolean { return this.running.has(taskId); }
+
+  async deliverDecision(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway"): Promise<boolean> {
+    const live = this.live.get(taskId);
+    if (!live || !this.running.has(taskId)) return false;
+    try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId, operationId: live.operationId }, text, from); return true; }
+    catch { return false; }
+  }
+
   async steer(control: TaskWorkerControl & { text: string }, from: "tron-home" | "maintainer"): Promise<void> {
     await this.refusingControl("steer", control, async () => {
       const task = await this.activeControl(control);

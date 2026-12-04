@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { fauxAssistantMessage, fauxToolCall, type TranscriptContext } from "@earendil-works/pi-ai";
 import { describe, expect, it, onTestFinished } from "vitest";
-import { startLockGateway } from "../../../test-support/gateway-lock-harness.js";
+import { startLockGateway, type LockGateway } from "../../../test-support/gateway-lock-harness.js";
 import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
 import { waitFor } from "../../../test-support/wait-for.js";
 import { DecisionStore } from "./decision-store.js";
@@ -225,5 +225,62 @@ describe("decision authority at the real tool and RPC boundaries", () => {
     expect((await results(home)).map(result => [result.id, result.error])).toEqual([["home-maintainer", true], ["home-home", false]]);
     expect((await phone.request("decision.get", { id: ids["for-home"] })).result).toMatchObject({ state: "answered", answer: { optionId: "together", by: "home" } });
     expect((await phone.request("decision.get", { id: ids["for-him-2"] })).result.state).toBe("open");
+  });
+});
+
+describe("decision delivery across a restart", () => {
+  it("an answer persisted while the Gateway is down is delivered once at start, and a crash after the append is not delivered again", async () => {
+    const root = await mkdtemp("/tmp/tron-decisions-delivery-");
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const start = async () => {
+      const gateway = await startLockGateway("decision-delivery", { root });
+      gateway.script(Array.from({ length: 8 }, () => (context: TranscriptContext) => {
+        const last = droppingAnyTurnFrame(context.messages as Array<{ role: string; content?: unknown }>).at(-1)!;
+        const said = last.role === "user" ? typeof last.content === "string" ? last.content : (last.content as Array<{ text?: string }>).map(part => part.text ?? "").join("") : "";
+        return said === "post" ? fauxAssistantMessage([fauxToolCall("decision", { action: "post", ...post("deliver") }, { id: "post" })], { stopReason: "toolUse" })
+          : fauxAssistantMessage("Noted.");
+      }));
+      return gateway;
+    };
+    const delivered = async (gateway: LockGateway, sessionId: string) => (await gateway.registry.acquire(sessionId)).canonicalSessionEntries()
+      .filter(entry => entry.type === "message" && entry.message.role === "user" && JSON.stringify(entry.message.content).includes("answered by the maintainer"));
+
+    const first = await start();
+    const phone = await first.connect("phone");
+    const sessionId = (await phone.request("session.create", { commandId: first.commandId(), cwd: first.cwd })).result.sessionId as string;
+    const opened = await phone.request("session.open", { sessionId });
+    expect((await phone.request("session.sync", { sessionId, syncToken: opened.result.syncToken })).ok).toBe(true);
+    expect((await phone.request("session.prompt", { commandId: first.commandId(), sessionId, text: "post" })).ok).toBe(true);
+    await waitFor(async () => (await phone.request("decision.list", { state: "open" })).result.items.length === 1, "the posted decision");
+    await first.settled(sessionId);
+    const id = (await phone.request("decision.list", { state: "open" })).result.items[0].id as string;
+    await first.dispose({ keepRoot: true });
+
+    const offline = new DecisionStore(join(root, "tron"));
+    await offline.initialize();
+    await offline.answer({ by: "maintainer", deviceId: "phone", commandId: "answer-while-down" }, id, 1, "alone", "Ship it.");
+    offline.dispose();
+
+    const second = await start();
+    const store = () => new DecisionStore(join(root, "tron"));
+    await waitFor(async () => (await delivered(second, sessionId)).length === 1, "the answer delivered at start");
+    await second.settled(sessionId);
+    const reader = store();
+    await waitFor(async () => { const fresh = store(); await fresh.initialize(); fresh.dispose(); return fresh.get(id).delivery?.state === "delivered"; }, "the delivery receipt");
+    await reader.initialize();
+    const receipt = reader.get(id).delivery!;
+    reader.dispose();
+    expect(receipt.entryId).toBe((await delivered(second, sessionId))[0]!.id);
+    await second.dispose({ keepRoot: true });
+
+    const path = join(root, "tron", "state", "decisions", `${id}.json`);
+    const envelope = JSON.parse(await readFile(path, "utf8"));
+    envelope.decision.delivery = { state: "pending" };
+    await writeFile(path, JSON.stringify(envelope));
+
+    const third = await start();
+    onTestFinished(() => third.dispose());
+    await waitFor(async () => { const fresh = store(); await fresh.initialize(); fresh.dispose(); return fresh.get(id).delivery?.state === "delivered"; }, "the receipt restored from canonical proof");
+    expect((await delivered(third, sessionId)).map(entry => entry.id)).toEqual([receipt.entryId]);
   });
 });

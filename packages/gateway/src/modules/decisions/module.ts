@@ -4,16 +4,18 @@ import type { ModuleDescriptor, RpcHandler } from "../../kernel/host/module-host
 import type { JsonValue } from "../../protocol/types.js";
 import { integer, oneOf, optionalString, rejectUnknownFields, string } from "../../util/validation.js";
 import { decisionContext, type DecisionReaders } from "./decision-context.js";
+import { DecisionDelivery, type DecisionDeliveryPorts } from "./decision-delivery.js";
 import { DecisionStore } from "./decision-store.js";
 import { CATEGORIES, decisionTool } from "./decision-tool.js";
 
 export interface DecisionOwners extends DecisionReaders {
   changed?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
+  delivery: Omit<DecisionDeliveryPorts, "log">;
 }
 
 const json = (value: unknown) => value as JsonValue;
 
-export function createDecisionsModule(owners: () => DecisionOwners): ModuleDescriptor<DecisionStore> {
+export function createDecisionsModule(owners: () => DecisionOwners, started: (delivery: DecisionDelivery) => void): ModuleDescriptor<DecisionDelivery> {
   return {
     name: "tron-decisions",
     purpose: "The Decision Center: agents post self-sufficient decisions and keep working; his paired device answers them.",
@@ -22,13 +24,21 @@ export function createDecisionsModule(owners: () => DecisionOwners): ModuleDescr
       const store = new DecisionStore(host.tronHome, (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }));
       await store.initialize();
       store.onChange(change => owners().changed?.(change));
+      const ports = () => owners().delivery;
+      const delivery = new DecisionDelivery(store, {
+        entries: sessionId => ports().entries(sessionId), homeSession: () => ports().homeSession(), isHome: sessionId => ports().isHome(sessionId),
+        taskRunning: taskId => ports().taskRunning(taskId), deliverToTask: (...args) => ports().deliverToTask(...args),
+        prompt: (...args) => ports().prompt(...args), wakeHome: () => ports().wakeHome(),
+        log: (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }) });
+      started(delivery);
       const read = (handle: RpcHandler["handle"]): RpcHandler => ({ kind: "read", handle });
       const paired = (context: { isLocal: boolean }, what: string) => {
         if (context.isLocal) throw new GatewayError("auth_required", `Only a paired device may ${what} a decision`);
       };
       return {
-        contract: store,
-        stop: async () => store.dispose(),
+        contract: delivery,
+        stop: async () => { delivery.dispose(); store.dispose(); },
+        hooks: { kernelLifecycle: () => ({ initialize: async () => {}, started: () => delivery.start(), closing: () => {}, dispose: async () => {} }) },
         rpc: {
           "decision.list": read(async params => {
             rejectUnknownFields(params, ["state", "category", "cursor", "limit"], "decision.list");

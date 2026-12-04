@@ -81,7 +81,7 @@ interface Decision {
   state: "open" | "answered" | "withdrawn" | "superseded" | "expired";
   expiresAt?: string; supersedes?: string; createdAt: string;
   answer?: { optionId?: string; text?: string; by: "maintainer" | "home"; at: string; commandId: string; deviceId?: string };
-  delivery?: { state: "pending" | "delivered" | "parked-settled"; entryId?: string; at?: string };
+  delivery?: { state: "pending" | "delivered"; entryId?: string; at?: string };
 }
 type Category = "land" | "device-test" | "taste" | "scope" | "hands-on" | "spend" | "publish"
   | "delete" | "delivery" | "access" | "personal" | "profile" | "rule" | "other";
@@ -201,10 +201,10 @@ follows `answer.by`: `maintainer-decision` carries his authority **for that deci
 `home-decision` carries only Home's own scope. It never
 grants a tap item, which only its card can.
 
-Delivery is crash-safe. Each delivery appends a canonical custom entry
-`tron.decision-answer.v1 {decisionId}`. On start, a `pending` delivery scans its target session
-for that entry before delivering, so it delivers exactly once and never replays an interrupted
-prompt. `delivery.entryId` records the receipt.
+Delivery is crash-safe. The delivered message itself is the canonical proof: before sending, a
+`pending` delivery scans the poster, its in-flight target and Home for that exact text, so it
+delivers exactly once and never replays an interrupted prompt. `delivery.entryId` records the
+receipt.
 
 ### Context resolution (details sheet)
 

@@ -8803,12 +8803,10 @@ package struct DecisionAnswer: Hashable, Sendable {
 package enum DecisionDeliveryState: String, CaseIterable, Hashable, Sendable {
   case pending = "pending"
   case delivered = "delivered"
-  case parkedSettled = "parked-settled"
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionDeliveryState {
     switch v {
     case .string("pending"): return .pending
     case .string("delivered"): return .delivered
-    case .string("parked-settled"): return .parkedSettled
     default: throw WireError(path: p, message: "unknown value")
     }
   }
@@ -8816,7 +8814,6 @@ package enum DecisionDeliveryState: String, CaseIterable, Hashable, Sendable {
     switch self {
     case .pending: return "\"pending\""
     case .delivered: return "\"delivered\""
-    case .parkedSettled: return "\"parked-settled\""
     }
   }
 }

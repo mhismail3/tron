@@ -39,6 +39,19 @@ iPhone, and whose answers wake whoever waits.
   idempotent by `commandId`, stale revision refused). Every store change broadcasts
   `decision.changed {revision, openCount, ids}`.
 
+- `decision-delivery.ts`: the delivery outbox. An answer (or a non-proceeding expiry) is written with
+  `delivery.state = "pending"` in the same store write; this owner then routes it by its poster: a
+  running task worker gets it as a gateway steer (which also releases a parked wait), an ordinary
+  session gets an owned prompt (`decision:<id>:…`, skipped while the session is busy), and
+  everything else (Home's own posts, a settled task, a deleted session) goes to Home as an
+  attributed trigger message through Home's input-admission trigger sources. The delivered text is
+  `Decision <id> answered by <the maintainer|Home> ("<title>"): <option> — "<text>"`, enveloped
+  `from: maintainer|tron-home; kind: decision; authority: task` (an expiry: `from: gateway`,
+  authority none). Proof of delivery is that exact text in the target's canonical transcript; the
+  sweep (on every store change, at kernel start and on a retry timer) checks the poster, the
+  in-flight target and Home before sending, records `delivery.entryId` and never sends a second
+  copy, so a crash between append and receipt cannot deliver twice.
+
 Bounds: 200 open queue items (block law K1); tap and rule items mirror native cards, are opened
 only by the change broker and are not counted.
 
@@ -58,3 +71,7 @@ At the tool and RPC boundary (lock Gateway, real sessions and sockets): no sessi
 post; another session cannot answer a home or maintainer item; a local Mac client can neither answer
 nor read details; a stale revision is refused; a retried command id replays its receipt; Home
 answers a home choice another session posted but never a maintainer item.
+
+Across a restart: an answer written while the Gateway is down is delivered once at start and
+receipted with its canonical entry; with the receipt reset to pending (a crash after the append),
+the next start restores the receipt from the canonical proof and does not deliver again.

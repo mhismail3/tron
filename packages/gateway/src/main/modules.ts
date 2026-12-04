@@ -30,6 +30,8 @@ import type { SessionSearchService } from "../sessions/session-search-service.js
 import { createIphoneModule, type IphoneOwners } from "../modules/iphone/module.js";
 import { sessionImportModule } from "../modules/session-import/session-import-module.js";
 import { createDecisionsModule } from "../modules/decisions/module.js";
+import type { DecisionDelivery } from "../modules/decisions/decision-delivery.js";
+import { GatewayError } from "../errors.js";
 
 export interface ModuleOwners extends RecentModelSignals {
   registry: RuntimeRegistry;
@@ -46,10 +48,14 @@ export interface ModuleOwners extends RecentModelSignals {
 
 export function gatewayModules(owners: () => ModuleOwners, projectOptions?: ConstructorParameters<typeof ProjectLifecycle>[2]) {
   const registry = () => owners().registry;
-  const home = createHomeModules(() => ({ composition: owners().home, sessions: registry(), search: () => {
+  let decisions: DecisionDelivery | undefined;
+  const home = createHomeModules(() => {
+    const composition = owners().home;
+    return { composition: { ...composition, triggerSources: () => [...composition.triggerSources?.() ?? [], ...decisions ? [decisions] : []] }, sessions: registry(), search: () => {
     const owner = owners().sessionSearch;
     return owner ? (request: Parameters<SessionSearchService["search"]>[0], signal?: AbortSignal) => owner.search(request, signal) : undefined;
-  } }));
+  } };
+  });
   const projects = projectsModule(new ProjectLifecycle(() => owners().home.trust, projectRuntimePort(registry, () => home.owner().activeTaskTargets()), projectOptions));
   const gate = new ConsoleGate(async (sessionId, cause) => {
     const { notifications, machineId } = owners().home;
@@ -78,12 +84,35 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     createIphoneModule(() => owners().iphone),
     createDecisionsModule(() => ({
       changed: owners().decisionsChanged,
+      delivery: {
+        entries: async sessionId => await registry().sessionFile(sessionId) ? registry().readTaskEvidence(sessionId) : undefined,
+        homeSession: () => { const route = home.owner().triggerRoute(); return route?.enabled ? route.sessionId : undefined; },
+        isHome: sessionId => home.owner().isHomeChapter(sessionId),
+        taskRunning: taskId => home.owner().taskRunning(taskId),
+        deliverToTask: (taskId, _decisionId, text, from) => home.owner().deliverDecision(taskId, text, from),
+        prompt: async (sessionId, decisionId, text) => {
+          const gone = (error: unknown) => { if (error instanceof GatewayError && error.code === "not_found") return undefined; throw error; };
+          const slot = await registry().acquire(sessionId).catch(gone);
+          if (!slot) return "gone";
+          if (slot.isBusy) return "busy";
+          const lease = await registry().acquireOwnedSessionLease(sessionId).catch(gone);
+          if (!lease) return "gone";
+          let released = false;
+          const release = () => { if (!released) { released = true; lease.release(); } };
+          try {
+            await lease.slot.prompt(text, [], undefined, undefined, undefined, { operationId: `decision:${decisionId}:${randomUUID()}`,
+              origin: { kind: "gateway", ownerId: decisionId, title: "Decision", confidence: "boundary" }, onTerminal: release });
+            return "sent";
+          } catch { release(); return "busy"; }
+        },
+        wakeHome: () => home.owner().notifyTrigger(),
+      },
       entries: sessionId => registry().readTaskEvidence(sessionId),
       task: async taskId => {
         const task = await home.owner().taskResult(taskId);
         return { sessionId: task.sessionId, checkins: task.checkins ?? [] };
       },
-    })),
+    }), delivery => { decisions = delivery; }),
     home.home,
     home.research,
   ] };

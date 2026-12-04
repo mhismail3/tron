@@ -3779,8 +3779,8 @@ export function decodeDecisionAnswer(v: unknown, p = "$"): DecisionAnswer {
 export function encodeDecisionAnswer(v: DecisionAnswer): string {
   return "{" + ((v.optionId === undefined ? "" : ',"optionId":' + JSON.stringify(v.optionId)) + (v.text === undefined ? "" : ',"text":' + JSON.stringify(v.text)) + ',"by":' + encodeDecisionAnswerer(v.by) + ',"at":' + JSON.stringify(v.at) + ',"commandId":' + JSON.stringify(v.commandId) + (v.deviceId === undefined ? "" : ',"deviceId":' + JSON.stringify(v.deviceId))).slice(1) + "}";
 }
-export type DecisionDeliveryState = "pending" | "delivered" | "parked-settled";
-const DecisionDeliveryStateValues: ReadonlyArray<unknown> = ["pending", "delivered", "parked-settled"];
+export type DecisionDeliveryState = "pending" | "delivered";
+const DecisionDeliveryStateValues: ReadonlyArray<unknown> = ["pending", "delivered"];
 export function decodeDecisionDeliveryState(v: unknown, p = "$"): DecisionDeliveryState { if (!DecisionDeliveryStateValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as DecisionDeliveryState; }
 export function encodeDecisionDeliveryState(v: DecisionDeliveryState): string { return JSON.stringify(v); }
 export interface DecisionDelivery { state: DecisionDeliveryState; entryId?: string; at?: string }
