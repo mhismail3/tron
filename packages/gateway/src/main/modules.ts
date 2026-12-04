@@ -125,6 +125,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
         },
       },
       entries: sessionId => registry().readTaskEvidence(sessionId),
+      waiters: () => home.owner().decisionWaiters(),
       task: async taskId => {
         const task = await home.owner().taskResult(taskId);
         return { sessionId: task.sessionId, checkins: task.checkins ?? [] };

@@ -874,6 +874,18 @@ export class HomeTaskDispatcher {
 
   taskRunning(taskId: string): boolean { return this.running.has(taskId); }
 
+  async decisionWaiters(): Promise<Map<string, { taskId: string; title: string; since: string }>> {
+    const waiters = new Map<string, { taskId: string; title: string; since: string }>();
+    for (const op of [...this.live.values()]) {
+      const decision = op.reports.waiting?.decision;
+      if (decision === undefined || op.reports.waitReleased) continue;
+      const task = await this.store.read(op.taskId);
+      if (task?.lifecycle !== "active") continue;
+      waiters.set(decision, { taskId: op.taskId, title: (await this.display(task)).title, since: new Date(op.waitSince).toISOString() });
+    }
+    return waiters;
+  }
+
   async deliverDecision(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway"): Promise<boolean> {
     const live = this.live.get(taskId);
     if (!live || !this.running.has(taskId)) return false;

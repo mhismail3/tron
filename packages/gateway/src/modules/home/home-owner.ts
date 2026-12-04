@@ -502,6 +502,7 @@ export class HomeOwner {
 
   triggerRoute() { return this.wakeRoute(); }
   taskRunning(taskId: string): boolean { return this.tasks.taskRunning(taskId); }
+  async decisionWaiters() { return this.unavailable ? new Map<string, { taskId: string; title: string; since: string }>() : this.tasks.decisionWaiters(); }
   async deliverDecision(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway"): Promise<boolean> {
     return !this.unavailable && this.tasks.deliverDecision(taskId, text, from);
   }

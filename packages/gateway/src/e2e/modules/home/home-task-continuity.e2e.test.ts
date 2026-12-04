@@ -590,6 +590,8 @@ print(json.dumps([task['taskId'] for task in stopped]))
     const app = new GatewayProtocolClient(`ws://127.0.0.1:${port}/v1/socket`, await readLocalCredential(f.tronHome));
     await app.connect(5_000);
     cleanups.push(async () => app.close());
+    const waiting = async () => ((await app.request("decision.list", { state: "open" })) as { items: Array<{ waitingTask?: { taskId: string; title: string; since: string } }> }).items.map(item => item.waitingTask);
+    expect(await waiting()).toEqual([expect.objectContaining({ taskId: "parked-worker", title: expect.any(String), since: expect.any(String) })]);
     expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });
     expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });
     expect(announced).toHaveLength(2);
@@ -611,6 +613,7 @@ print(json.dumps([task['taskId'] for task in stopped]))
       .rejects.toThrow(/already resumed/u);
     await homeOwnerOf(f.registry).stopTask({ taskId: parked.taskId, operationId: parked.operationId });
     expect((await parked.completion).terminalEvidence).toMatchObject({ outcome: "needs-input", reason: "wait-stopped" });
+    expect(await waiting()).toEqual([undefined]);
     evidence.push({ case: "mac-replace-stop-and-resume", stopped: "replace-worker", resumed: resumed.taskId, sessionId });
   }, 60_000);
 });
