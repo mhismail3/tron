@@ -11,7 +11,7 @@ package enum GatewayDiagnosticTopicAdmission {
         "system.stopping", "system.status", "notification.inbox.changed", "auth.prompt", "auth.event",
         "auth.completed", "automation.changed", "settings.changed", "trust.changed",
         "providers.changed",
-        "models.recentChanged", "models.catalogChanged", "mcp.changed", "devices.changed", "device.invoke"
+        "models.recentChanged", "models.catalogChanged", "mcp.changed", "devices.changed", "device.invoke", "decision.changed"
     ]
 
     package static func admit(_ topic: String) -> String {

@@ -263,6 +263,7 @@ struct ToolRunView: View {
                 ForEach(segments) { segment in
                     switch segment {
                     case .tools(let subrun):
+                        ForEach(decisionIDs(subrun), id: \.self) { DecisionInlineCard(decisionID: $0) }
                         ToolActivityChip(
                             run: subrun,
                             action: { activate(subrun) }
@@ -277,6 +278,15 @@ struct ToolRunView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func decisionIDs(_ run: ChatToolRunPresentation) -> [String] {
+        let tools = run.tools.filter { $0.toolName == "decision" && !$0.isRunning && !$0.error }
+        guard !tools.isEmpty, let details = resolveDetails(tools.map(\.id), installationTag) else { return [] }
+        return details.compactMap { tool in
+            guard let id = (tool.details ?? tool.response)?.objectValue?["id"]?.stringValue, id.hasPrefix("dc-") else { return nil }
+            return id
         }
     }
 

@@ -1,0 +1,40 @@
+import Foundation
+import TronMobileCore
+
+extension AppModel {
+    var supportsDecisions: Bool { gatewayInfo?.capabilities.contains("decisions.v1") == true }
+
+    func decisionList(_ state: String) async throws -> DecisionListPage {
+        try await decisionCall("decision.list", ["state": .string(state), "limit": .number(50)], DecisionListPage.decode)
+    }
+
+    func decision(_ id: String) async throws -> Decision {
+        try await decisionCall("decision.get", ["id": .string(id)], Decision.decode)
+    }
+
+    func decisionContext(_ id: String) async throws -> DecisionContext {
+        try await decisionCall("decision.context", ["id": .string(id)], DecisionContext.decode)
+    }
+
+    func decisionEvidence(_ id: String, name: String) async throws -> DecisionEvidenceFile {
+        try await decisionCall("decision.evidence", ["id": .string(id), "name": .string(name)], DecisionEvidenceFile.decode)
+    }
+
+    func decisionMetrics() async throws -> DecisionMetrics {
+        try await decisionCall("decision.metrics", [:], DecisionMetrics.decode)
+    }
+
+    func answerDecision(_ decision: Decision, optionID: String?, text: String?) async throws -> DecisionAnswerReceipt {
+        var params: [String: JSONValue] = ["commandId": .string(UUID().uuidString), "id": .string(decision.id),
+                                           "revision": .number(Double(decision.revision))]
+        if let optionID { params["optionId"] = .string(optionID) }
+        if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { params["text"] = .string(text) }
+        let receipt = try await decisionCall("decision.answer", params, DecisionAnswerReceipt.decode)
+        decisionRevision &+= 1
+        return receipt
+    }
+
+    private func decisionCall<T>(_ method: String, _ params: [String: JSONValue], _ decode: (WireJSON, String) throws -> T) async throws -> T {
+        try await client.requestValue(method, JSONValue.object(params)).decodeWire(decode)
+    }
+}

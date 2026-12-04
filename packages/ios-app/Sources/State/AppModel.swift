@@ -248,6 +248,7 @@ final class AppModel {
     var trustRevision: Int { settingsTrust.trustRevision }
     var pairedDevices: [PairedDevice] = []
     var deviceCatalogRevision = 0
+    var decisionRevision = 0
     var mcpConfigurationRevision = 0
     let notificationInbox: NotificationInboxCoordinator
     private(set) var pushNavigationRequest: PushNavigationRequest?
@@ -4176,6 +4177,8 @@ extension AppModel {
             }
         case "devices.changed":
             deviceCatalogRevision &+= 1
+        case "decision.changed":
+            decisionRevision &+= 1
         case "mcp.changed":
             mcpConfigurationRevision &+= 1
         case "device.invoke":
