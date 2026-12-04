@@ -717,6 +717,7 @@ struct ToolDetailPresentation: Hashable, Sendable {
         "report": ("Report result", "doc.text.fill"),
         "checkin": ("Check in", "text.bubble"),
         "ask_user": ("Ask user", "questionmark.bubble"),
+        "decision": ("Decision", "checkmark.seal"),
         "notify": ("Send notification", "bell"),
         "zoom": ("Expand memory", "arrow.up.left.and.arrow.down.right"),
         "date": ("Memory date", "calendar"),

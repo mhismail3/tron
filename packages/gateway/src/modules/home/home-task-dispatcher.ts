@@ -208,7 +208,8 @@ export class HomeTaskDispatcher {
   constructor(readonly store: HomeTaskStore, readonly authorization: HomeTaskAuthorization,
     private readonly sessions: SessionOperations, private readonly diagnostic: ((record: HomeTaskDiagnostic) => void) | undefined,
     private readonly inbox: WakeInboxOwner, private readonly policy: HomeTaskPolicy,
-    private readonly decisionWait: (decisionId: string, taskId: string) => "open" | "closed" | "foreign" = () => "foreign") {
+    private readonly decisionWait: (decisionId: string, taskId: string) => "open" | "closed" | "foreign" = () => "foreign",
+    private readonly decisionWaitChanged: (decisionId: string) => void = () => {}) {
     this.pressure = new HostPressure(record => this.diagnostic?.(record));
     this.commands = new TaskCommandSweep({ running: taskId => this.running.has(taskId),
       record: async taskId => { const task = await this.store.read(taskId); return task && { terminal: task.lifecycle === "terminal", sessionId: task.sessionId }; } },
@@ -547,7 +548,7 @@ export class HomeTaskDispatcher {
         if (!live) return true;
         try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId: task.taskId, operationId }, text, "gateway"); return true; }
         catch { return false; }
-      });
+      }, decisionId => this.decisionWaitChanged(decisionId));
       admissionReport = reports;
       const resume = launch.resume;
       lease = resume
@@ -701,7 +702,10 @@ export class HomeTaskDispatcher {
 
   private settleLive(taskId: string, reports: HomeTaskReportOwner): void {
     const op = this.live.get(taskId);
-    if (op?.reports === reports) { this.live.delete(taskId); this.liveness.forget(op.operationId); }
+    if (op?.reports === reports) {
+      this.live.delete(taskId); this.liveness.forget(op.operationId);
+      reports.endWait();
+    }
     this.releaseWaits();
   }
 
@@ -873,6 +877,18 @@ export class HomeTaskDispatcher {
   }
 
   taskRunning(taskId: string): boolean { return this.running.has(taskId); }
+
+  async decisionWaiters(): Promise<Map<string, { taskId: string; title: string; since: string }>> {
+    const waiters = new Map<string, { taskId: string; title: string; since: string }>();
+    for (const op of [...this.live.values()]) {
+      const decision = op.reports.waiting?.decision;
+      if (decision === undefined || op.reports.waitReleased) continue;
+      const task = await this.store.read(op.taskId);
+      if (task?.lifecycle !== "active") continue;
+      waiters.set(decision, { taskId: op.taskId, title: (await this.display(task)).title, since: new Date(op.waitSince).toISOString() });
+    }
+    return waiters;
+  }
 
   async deliverDecision(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway"): Promise<boolean> {
     const live = this.live.get(taskId);

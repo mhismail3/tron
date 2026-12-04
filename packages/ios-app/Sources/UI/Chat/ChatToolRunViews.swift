@@ -263,7 +263,6 @@ struct ToolRunView: View {
                 ForEach(segments) { segment in
                     switch segment {
                     case .tools(let subrun):
-                        ForEach(decisionIDs(subrun), id: \.self) { DecisionInlineCard(decisionID: $0) }
                         ToolActivityChip(
                             run: subrun,
                             action: { activate(subrun) }
@@ -324,7 +323,9 @@ struct ToolRunView: View {
     }
 
     private func activate(_ run: ChatToolRunPresentation) {
-        if run.tools.count == 1, let tool = run.tools.first,
+        if let decisionID = decisionIDs(run).first, run.tools.count == 1, let sheetRoutes {
+            sheetRoutes.present(.decision(decisionID))
+        } else if run.tools.count == 1, let tool = run.tools.first,
            let presentDisplay, let command = ToolDisplayActivation.command(for: tool, sessionID: sessionID) {
             presentDisplay(command)
         } else { openDetails(run) }

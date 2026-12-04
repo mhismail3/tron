@@ -19,31 +19,53 @@ final class DecisionCenterUITests: XCTestCase {
             let suffix = dark ? "dark" : "light"
             let row = app.buttons["decision-dashboard-row"]
             XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
-            XCTAssertTrue(row.label.hasPrefix("3, Decisions, 1 worker waiting · oldest "), row.label)
+            XCTAssertTrue(row.label.hasPrefix("3 decisions, Decisions, 2 workers waiting · oldest "), "The count reads as decisions and the waiting count follows the parked workers: \(row.label)")
             keep(app, "decision-dashboard-\(suffix)")
             row.tap()
             let front = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001"]
             XCTAssertTrue(front.waitForExistence(timeout: 15), app.debugDescription)
-            XCTAssertTrue(app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000001-fill"].label.contains("recommended"))
+            let recommended = app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000001-fill"]
+            XCTAssertTrue(recommended.label.contains("recommended"))
+            XCTAssertFalse(recommended.isSelected, "The recommendation is labelled, not pre-selected")
+            let badge = app.staticTexts["decision-waiting-dc-aaaaaaaa-0000-0000-0000-000000000001"]
+            XCTAssertTrue(badge.exists && badge.label.contains("Annotation highlight"), "A parked worker is named on the card: \(app.debugDescription)")
             keep(app, "decision-stack-\(suffix)")
             app.buttons["decision-info-dc-aaaaaaaa-0000-0000-0000-000000000001"].tap()
-            XCTAssertTrue(app.staticTexts["Worker check-in · 3 h ago"].waitForExistence(timeout: 15), app.debugDescription)
-            XCTAssertTrue(app.staticTexts["Unavailable: the log was cleaned up"].exists)
+            let source = app.buttons["decision-source-0"]
+            XCTAssertTrue(source.waitForExistence(timeout: 15), app.debugDescription)
+            XCTAssertTrue(source.label.hasPrefix("Worker check-in · 3 h ago"), source.label)
+            XCTAssertTrue(app.buttons["decision-source-2"].label.contains("Unavailable: the log was cleaned up"), app.debugDescription)
             keep(app, "decision-details-\(suffix)")
-            app.buttons["decision-details-close"].tap()
+            app.buttons["decision-details-done"].tap()
             front.swipeLeft()
             let second = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000002"]
             XCTAssertTrue(second.waitForExistence(timeout: 10), "a left swipe sends the card to the back: \(app.debugDescription)")
-            app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000002-land"].tap()
-            XCTAssertTrue(app.segmentedControls.buttons["Open 2"].waitForExistence(timeout: 10), "the answer leaves two open: \(app.debugDescription)")
-            app.segmentedControls.buttons["History"].tap()
-            XCTAssertTrue(app.buttons["decision-history-dc-aaaaaaaa-0000-0000-0000-000000000002"].waitForExistence(timeout: 10), app.debugDescription)
+            let failedBox = second.descendants(matching: .any).matching(NSPredicate(format: "label == 'Evidence image'")).firstMatch
+            XCTAssertTrue(failedBox.waitForNonExistence(timeout: 10), "Evidence that cannot load leaves no empty box: \(app.debugDescription)")
+            let wait = app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000002-wait"]
+            let submit = app.buttons["decision-submit-dc-aaaaaaaa-0000-0000-0000-000000000002"]
+            wait.tap()
+            XCTAssertTrue(submit.waitForExistence(timeout: 5), "Selecting an option shows Submit: \(app.debugDescription)")
+            XCTAssertTrue(wait.isSelected && second.exists, "A tap selects without sending")
+            keep(app, "decision-selected-\(suffix)")
+            wait.tap()
+            XCTAssertTrue(submit.waitForNonExistence(timeout: 5), "A second tap clears the selection")
+            let grip = second.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.12))
+            grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 60, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            XCTAssertTrue(second.waitForExistence(timeout: 5), "A short right drag springs back without answering")
+            second.swipeRight()
+            XCTAssertTrue(second.waitForNonExistence(timeout: 10), "A full right swipe answers: \(app.debugDescription)")
+            XCTAssertFalse(app.otherElements["decision-details"].exists, "A right swipe on a land card answers, it does not open details")
+            app.buttons["decision-center-history"].tap()
+            let answered = app.buttons["decision-history-dc-aaaaaaaa-0000-0000-0000-000000000002"]
+            XCTAssertTrue(answered.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(answered.label.contains("Land it") && answered.label.contains("Recommended"), "The swipe sent the recommended option: \(answered.label)")
             keep(app, "decision-history-\(suffix)")
         }
     }
 
     @MainActor
-    func testInlineDecisionCardAnswersInChat() {
+    func testDecisionChipOpensItsCardInASheet() {
         continueAfterFailure = false
         for dark in [false, true] {
             let app = launch([], dark: dark)
@@ -51,12 +73,21 @@ final class DecisionCenterUITests: XCTestCase {
             let home = app.buttons["home-pinned-row"]
             XCTAssertTrue(home.waitForExistence(timeout: 30), app.debugDescription)
             home.tap()
-            let option = app.buttons["decision-option-dc-11111111-2222-3333-4444-555555555555-split"]
+            let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Decision'")).firstMatch
+            XCTAssertTrue(chip.waitForExistence(timeout: 20), app.debugDescription)
+            XCTAssertFalse(app.otherElements["decision-card-dc-11111111-2222-3333-4444-555555555555"].exists, "Chat shows a chip, not the card")
+            keep(app, "decision-chip-\(dark ? "dark" : "light")")
+            chip.tap()
+            let option = app.buttons["decision-option-dc-11111111-2222-3333-4444-555555555555-keep"]
             XCTAssertTrue(option.waitForExistence(timeout: 20), app.debugDescription)
-            keep(app, "decision-inline-\(dark ? "dark" : "light")")
+            XCTAssertFalse(app.staticTexts["decision-waiting-dc-11111111-2222-3333-4444-555555555555"].exists, "Nothing parked, no waiting badge")
+            let loaded = app.descendants(matching: .any).matching(identifier: "decision-evidence-loaded")
+            XCTAssertTrue(loaded.firstMatch.waitForExistence(timeout: 10), "The evidence images load: \(app.debugDescription)")
+            XCTAssertEqual(loaded.count, 2, "Both evidence images load")
             option.tap()
-            XCTAssertTrue(app.staticTexts["Answered: Split"].waitForExistence(timeout: 10), app.debugDescription)
-            keep(app, "decision-inline-answered-\(dark ? "dark" : "light")")
+            keep(app, "decision-chip-sheet-\(dark ? "dark" : "light")")
+            app.buttons["decision-submit-dc-11111111-2222-3333-4444-555555555555"].tap()
+            XCTAssertTrue(option.waitForNonExistence(timeout: 10), "Submit answers and closes the sheet: \(app.debugDescription)")
         }
     }
 

@@ -77,6 +77,7 @@ export class DecisionDelivery implements InputTriggerInbox {
     if (!decision || decision.poster.taskId !== taskId) return "foreign";
     return decision.state === "open" ? "open" : "closed";
   }
+  announce(decisionId: string): void { this.store.announce(decisionId); }
   dispose(): void { this.stopped = true; clearTimeout(this.timer); }
 
   sweep(): void {

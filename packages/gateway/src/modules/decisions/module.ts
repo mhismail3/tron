@@ -1,7 +1,7 @@
 import { GatewayError } from "../../errors.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import type { ModuleDescriptor, RpcHandler } from "../../kernel/host/module-host.js";
-import type { JsonValue } from "../../protocol/types.js";
+import type { Decision, DecisionWaitingTask, JsonValue } from "../../protocol/types.js";
 import { integer, oneOf, optionalString, rejectUnknownFields, string } from "../../util/validation.js";
 import { decisionContext, type DecisionReaders } from "./decision-context.js";
 import { DecisionDelivery, type DecisionDeliveryPorts } from "./decision-delivery.js";
@@ -11,12 +11,17 @@ import { CATEGORIES, decisionTool } from "./decision-tool.js";
 import { decisionMetrics } from "./decision-metrics.js";
 
 export interface DecisionOwners extends DecisionReaders {
+  waiters(): Promise<ReadonlyMap<string, DecisionWaitingTask>>;
   changed?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
   delivery: Omit<DecisionDeliveryPorts, "log">;
   push: Omit<DecisionPushPorts, "log">;
 }
 
 const json = (value: unknown) => value as JsonValue;
+const waiting = (decision: Decision, waiters: ReadonlyMap<string, DecisionWaitingTask>): Decision => {
+  const task = decision.state === "open" ? waiters.get(decision.id) : undefined;
+  return task ? { ...decision, waitingTask: task } : decision;
+};
 
 export function createDecisionsModule(owners: () => DecisionOwners, started: (delivery: DecisionDelivery) => void): ModuleDescriptor<DecisionDelivery> {
   return {
@@ -61,10 +66,12 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
         rpc: {
           "decision.list": read(async params => {
             rejectUnknownFields(params, ["state", "category", "cursor", "limit"], "decision.list");
-            return json(store.list({ state: oneOf(params.state, "state", ["open", "history"] as const),
+            const page = store.list({ state: oneOf(params.state, "state", ["open", "history"] as const),
               ...(params.category === undefined ? {} : { category: oneOf(params.category, "category", CATEGORIES) }),
               ...(params.cursor === undefined ? {} : { cursor: string(params.cursor, "cursor", { max: 64 }) }),
-              limit: params.limit === undefined ? 50 : integer(params.limit, "limit", 1, 50) }));
+              limit: params.limit === undefined ? 50 : integer(params.limit, "limit", 1, 50) });
+            const waiters = await owners().waiters();
+            return json({ ...page, items: page.items.map(item => waiting(item, waiters)) });
           }),
           "decision.metrics": read(async params => {
             rejectUnknownFields(params, ["from", "to"], "decision.metrics");
@@ -75,7 +82,7 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
           }),
           "decision.get": read(async params => {
             rejectUnknownFields(params, ["id"], "decision.get");
-            return json(store.get(string(params.id, "id", { max: 64 })));
+            return json(waiting(store.get(string(params.id, "id", { max: 64 })), await owners().waiters()));
           }),
           "decision.evidence": read(async params => {
             rejectUnknownFields(params, ["id", "name"], "decision.evidence");

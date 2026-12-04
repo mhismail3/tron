@@ -2448,6 +2448,11 @@ module Protocol {
   // @wire
   datatype DecisionDelivery = DecisionDelivery(state: DecisionDeliveryState, entryId: Option<string>, at: Option<string>)
 
+  /// A Home task worker parked on this item right now (`checkin waitFor {decision}`); derived on each read,
+  /// never stored.
+  // @wire
+  datatype DecisionWaitingTask = DecisionWaitingTask(taskId: string, title: string, since: string)
+
   /// One Decision Center item (docs/decision-center.md §2). Evidence is named, never inlined; `reason` and
   /// `closedAt` are set when it is withdrawn, superseded or expires.
   // @wire
@@ -2479,7 +2484,8 @@ module Protocol {
       answer: Option<DecisionAnswer>,
       delivery: Option<DecisionDelivery>,
       reason: Option<string>,
-      closedAt: Option<string>
+      closedAt: Option<string>,
+      waitingTask: Option<DecisionWaitingTask>
     )
 
   /// `decision.list`: a page of open items (oldest first) or history (newest first); `openCount` and
@@ -2533,7 +2539,8 @@ module Protocol {
   // @wire
   datatype DecisionAnswerReceipt = DecisionAnswerReceipt(state: DecisionState, revision: int)
 
-  /// `decision.changed` event: broadcast to every ready connection when the store's revision moves.
+  /// `decision.changed` event: broadcast to every ready connection when the store's revision moves, and for
+  /// one item (same revision) when a Home task worker's wait on it opens or ends (answer, steer, stop, settle).
   // @wire
   datatype DecisionChanged = DecisionChanged(revision: int, openCount: int, ids: seq<string>)
 

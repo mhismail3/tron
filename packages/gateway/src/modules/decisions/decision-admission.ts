@@ -6,7 +6,7 @@ import { decodeDecision, type Decision, type DecisionAudience, type DecisionBloc
 export const DECISION_BUDGET = {
   title: 70, question: 160, context: 280, why: 280, blocks: 60, label: 48, consequence: 110,
   summary: 600, detail: 240, excerptLines: 4, excerptLineChars: 60, images: 2, sources: 12,
-  imageBytes: 2 * 1024 * 1024, recordBytes: 64 * 1024, answerTextBytes: 4096, expiryMs: 14 * 24 * 60 * 60 * 1000,
+  imageBytes: 640 * 1024, recordBytes: 64 * 1024, answerTextBytes: 4096, expiryMs: 14 * 24 * 60 * 60 * 1000,
 } as const;
 
 export type DecisionEvidenceInput = { kind: "image"; path: string } | { kind: "text"; text: string };

@@ -55,7 +55,7 @@ decision state, at `state/decisions/` (registered in `foundation/tron-home-layou
 - evidence files copied in at post time to `state/decisions/evidence/<id>/`, so a card stays
   self-sufficient after worktrees and scratch are cleaned.
 
-Bounds: 200 open queue items (`choice` and `action`), 2 face images of at most 2 MB each, 64 KiB of text per item, 10,000
+Bounds: 200 open queue items (`choice` and `action`), 2 face images, downscaled at admission until each PNG is at most 640 KiB (so one `decision.evidence` read fits the 1 MiB mobile response frame), 64 KiB of text per item, 10,000
 retained records. Over a bound, the store refuses; it never truncates silently. Legal state
 transitions live in a proven core block, `home/decisions`, which replaces `home/obligations`.
 
@@ -242,13 +242,13 @@ The reader runs only for paired UI clients, the same actor that may answer.
 
 | Message | Contract |
 |---|---|
-| `decision.list {state: "open" \| "history", category?, cursor?, limit≤50}` | Page of decisions (evidence as names, no bytes), `openCount`, `countsByCategory`, store `revision`. Clients refetch on `decision.changed`. |
+| `decision.list {state: "open" \| "history", category?, cursor?, limit≤50}` | Page of decisions (evidence as names, no bytes), `openCount`, `countsByCategory`, store `revision`. An open item a Home task worker is parked on carries a derived `waitingTask {taskId, title, since}`, never stored (also on `decision.get`). Clients refetch on `decision.changed`. |
 | `decision.get {id}` | Full record; evidence as references |
 | `decision.context {id}` | The details sheet: `summary`, option details, each `sources` entry resolved to `{label, excerpt, openTarget}` or `{label, unavailable: reason}`, and up to 5 earlier decisions with the same `pattern` and their answers |
-| `decision.evidence {id, name}` | One bounded evidence file in base64 (≤2 MB) |
+| `decision.evidence {id, name}` | One bounded evidence file in base64 (≤640 KiB before encoding) |
 | `decision.answer {id, revision, optionId?, text?(≤4 KiB), commandId}` | Receipt `{state, revision}`; idempotent by `commandId` |
 | `decision.metrics {from?, to?}` | §3 projection |
-| event `decision.changed {revision, openCount, ids}` | Broadcast to ready connections, as `system.status` is |
+| event `decision.changed {revision, openCount, ids}` | Broadcast to ready connections, as `system.status` is, when the store changes and, at the same revision, when a Home task worker's wait on an item opens or ends by any path (answer, steer, stop, deadline, drain), so `waitingTask` refreshes |
 
 Push is owned by the store, not by agents:
 
@@ -422,12 +422,18 @@ and say why.":
 ## 5. UI (iPhone)
 
 - **Dashboard entry.** A glass row above "In Progress" on the Home dashboard
-  (`ios-app/Sources/UI/Chat/HomeDashboardView.swift`): "Decisions", a count badge, and up to
-  three category glyphs. It is hidden when the count is 0. A tap opens the Decision Center on
+  (`ios-app/Sources/UI/Chat/HomeDashboardView.swift`): "Decisions" with a small stack of three
+  cards showing the count (a slow, slight fan; still under Reduce Motion; read as "N decisions"),
+  "N workers waiting" counted from `waitingTask`, and the age of the oldest item. It shares the usage
+  card's corner radius, has no chevron, and is hidden when the count is 0. A tap opens the Decision Center on
   the managed sheet (`TronSheetStage`, 38/54 pt corners, 18 pt `TronSheetLayout.inset`).
-- **Card stack.** The front card is an 18 pt card on the sheet's 18 pt inset. The next two
-  peek 10 and 18 pt above it, narrower and dimmed. The card hugs its content up to the stack
-  height.
+- **Card stack.** The front card is an 18 pt card on the sheet's 18 pt inset. The next two are
+  real cards behind it, each step 12 pt higher, 5% smaller and dimmer; as the front card is dragged
+  away they move forward in proportion, so the next card's content shows. The card hugs its content
+  up to the stack height.
+- **Worker waiting.** When a Home task worker is parked on the item (`checkin waitFor {decision}`),
+  the card and details show an amber "Worker waiting · <task title> · <age>" badge above the title and
+  the blocks line keeps its amber pause styling; otherwise the blocks line is plain "Blocks: …".
 - **Card face** reads like a chat message: it uses the transcript's own type and spacing
   tokens (Source Serif 4 through `TronFontLoader`, which scales with Dynamic Type), never a
   smaller size to fit. In order:
@@ -436,21 +442,26 @@ and say why.":
   - title (`TronTypography.headline`, 16 semibold);
   - question (body 14), then context (body 14, secondary colour), 9 pt apart like paragraphs;
   - what it blocks (13), face evidence, and "N sources in details";
-  - options pinned at the bottom, 8 pt apart: label 14 semibold, effect 13. The recommended
-    option is the filled burgundy row with a filled check, and its effect line starts with the
-    word "Recommended";
-  - a note field.
-- **Details sheet.** `info.circle`, a tap on the card, or "N sources" opens a child content-fit
-  Tron sheet (`tronContentFitSheet`, `tronSheetContentInsets`, 18 pt grouped cards, concentric
-  last card) over the Decisions sheet, which steps back as a deck. Sections appear only with
-  content: **Summary**, **Evidence** (images, then one row per resolved source with icon,
-  title, excerpt, source line and an open arrow), **Options in detail** (effect, reversible,
-  cost; Recommended marked by the same check), **History** (earlier answers in the pattern)
-  and **Source** (task, session, branch, decision id).
+  - options pinned at the bottom, 8 pt apart: label 14 semibold, effect 13. Nothing is selected
+    when the card opens; the recommended option's effect line starts with the word "Recommended".
+    A tap selects an option (check and tinted row; a second tap clears it) and never sends;
+  - a note field, then a Submit button once an option is selected; Submit sends the option and note.
+- **Details sheet.** `info.circle` or a tap on the card opens a child content-fit Tron sheet
+  (check dismiss at top right) over the Decisions sheet. It shows the category and state, title,
+  question, context and what it blocks, then grouped cards that appear only with content: **Why
+  this is asked** (summary), **Options** (consequence, effect, reversible, cost; a "Recommended"
+  label, never a selected check), **Evidence** images, **Sources** (one tappable row per resolved
+  source: icon, label, excerpt, open arrow), **Earlier answers** in the pattern, and **Posted**
+  (by, time, decision id).
+- **Decisions sheet** fits its content, with no tabs: a check dismisses it and a top-left
+  `clock.arrow.circlepath` button opens **History** in its own content-fit sheet, whose three
+  equal stat tiles head the answered list.
 - **Gestures.**
   - Drag tracks the finger 1:1, with velocity-projected release and spring settle
     (damping 1.0; 0.8 only on a flick).
-  - Swipe right answers Recommended. A swipe left sends the card to the back without answering.
+  - While dragging right, the recommended option's check and tint fade in in proportion to the
+    distance; releasing past the threshold answers Recommended, releasing short springs back and
+    fades it out. A swipe left sends the card to the back without answering.
   - Tap items and `taste` items do not answer on a swipe. A right swipe opens the exact card
     or the detail view instead.
   - A tap on the card opens its details sheet.
@@ -460,8 +471,9 @@ and say why.":
   text, and the delivery state (delivered, waiting to resume).
 - **Rule cards.** These are `rule`-kind items with a "Make this a rule" style: the pattern, N
   answers, the accept rate, and the exact rule text and destination.
-- **In chat.** A decision posted by the session he is viewing renders inline in the transcript
-  as the same card. `ask_user` forms stay for conversational questions (D2).
+- **In chat.** A decision posted by the session he is viewing shows as a Decision tool chip;
+  tapping it opens that decision's card in a content-fit sheet that behaves as in the stack,
+  except that a left swipe closes the sheet without answering. `ask_user` forms stay for conversational questions (D2).
 
 ## 6. Implementation plan (~2 h slices, in order)
 

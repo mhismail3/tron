@@ -8810,6 +8810,30 @@ package struct DecisionDelivery: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package struct DecisionWaitingTask: Hashable, Sendable {
+  package var taskId: String
+  package var title: String
+  package var since: String
+  package init(taskId: String, title: String, since: String) {
+    self.taskId = taskId
+    self.title = title
+    self.since = since
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionWaitingTask {
+    let o = try wObj(v, p)
+    let f_taskId: String = wAbsent(o.value("taskId")) ? "" : try wStr(o.value("taskId")!, p + ".taskId")
+    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_since: String = wAbsent(o.value("since")) ? "" : try wStr(o.value("since")!, p + ".since")
+    return DecisionWaitingTask(taskId: f_taskId, title: f_title, since: f_since)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"taskId\":" + wEscape(self.taskId)
+    s += ",\"title\":" + wEscape(self.title)
+    s += ",\"since\":" + wEscape(self.since)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package struct Decision: Hashable, Sendable {
   package var id: String
   package var revision: Int
@@ -8839,7 +8863,8 @@ package struct Decision: Hashable, Sendable {
   package var delivery: DecisionDelivery?
   package var reason: String?
   package var closedAt: String?
-  package init(id: String, revision: Int, key: String, kind: DecisionKind, audience: DecisionAudience, category: DecisionCategory, pattern: String, title: String, question: String, context: String, evidence: [DecisionEvidence], options: [DecisionOption], recommended: String, why: String, blocks: DecisionBlocks, proceeding: Bool? = nil, summary: String? = nil, sources: [DecisionSource], poster: DecisionPoster, tap: DecisionTap? = nil, state: DecisionState, expiresAt: String? = nil, supersedes: String? = nil, createdAt: String, answer: DecisionAnswer? = nil, delivery: DecisionDelivery? = nil, reason: String? = nil, closedAt: String? = nil) {
+  package var waitingTask: DecisionWaitingTask?
+  package init(id: String, revision: Int, key: String, kind: DecisionKind, audience: DecisionAudience, category: DecisionCategory, pattern: String, title: String, question: String, context: String, evidence: [DecisionEvidence], options: [DecisionOption], recommended: String, why: String, blocks: DecisionBlocks, proceeding: Bool? = nil, summary: String? = nil, sources: [DecisionSource], poster: DecisionPoster, tap: DecisionTap? = nil, state: DecisionState, expiresAt: String? = nil, supersedes: String? = nil, createdAt: String, answer: DecisionAnswer? = nil, delivery: DecisionDelivery? = nil, reason: String? = nil, closedAt: String? = nil, waitingTask: DecisionWaitingTask? = nil) {
     self.id = id
     self.revision = revision
     self.key = key
@@ -8868,6 +8893,7 @@ package struct Decision: Hashable, Sendable {
     self.delivery = delivery
     self.reason = reason
     self.closedAt = closedAt
+    self.waitingTask = waitingTask
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> Decision {
     let o = try wObj(v, p)
@@ -8899,7 +8925,8 @@ package struct Decision: Hashable, Sendable {
     let f_delivery: DecisionDelivery? = wAbsent(o.value("delivery")) ? nil : try DecisionDelivery.decode(o.value("delivery")!, p + ".delivery")
     let f_reason: String? = wAbsent(o.value("reason")) ? nil : try wStr(o.value("reason")!, p + ".reason")
     let f_closedAt: String? = wAbsent(o.value("closedAt")) ? nil : try wStr(o.value("closedAt")!, p + ".closedAt")
-    return Decision(id: f_id, revision: f_revision, key: f_key, kind: f_kind, audience: f_audience, category: f_category, pattern: f_pattern, title: f_title, question: f_question, context: f_context, evidence: f_evidence, options: f_options, recommended: f_recommended, why: f_why, blocks: f_blocks, proceeding: f_proceeding, summary: f_summary, sources: f_sources, poster: f_poster, tap: f_tap, state: f_state, expiresAt: f_expiresAt, supersedes: f_supersedes, createdAt: f_createdAt, answer: f_answer, delivery: f_delivery, reason: f_reason, closedAt: f_closedAt)
+    let f_waitingTask: DecisionWaitingTask? = wAbsent(o.value("waitingTask")) ? nil : try DecisionWaitingTask.decode(o.value("waitingTask")!, p + ".waitingTask")
+    return Decision(id: f_id, revision: f_revision, key: f_key, kind: f_kind, audience: f_audience, category: f_category, pattern: f_pattern, title: f_title, question: f_question, context: f_context, evidence: f_evidence, options: f_options, recommended: f_recommended, why: f_why, blocks: f_blocks, proceeding: f_proceeding, summary: f_summary, sources: f_sources, poster: f_poster, tap: f_tap, state: f_state, expiresAt: f_expiresAt, supersedes: f_supersedes, createdAt: f_createdAt, answer: f_answer, delivery: f_delivery, reason: f_reason, closedAt: f_closedAt, waitingTask: f_waitingTask)
   }
   package func encode() -> String {
     var s = ""
@@ -8931,6 +8958,7 @@ package struct Decision: Hashable, Sendable {
     s += (self.delivery == nil ? "" : ",\"delivery\":" + self.delivery!.encode())
     s += (self.reason == nil ? "" : ",\"reason\":" + wEscape(self.reason!))
     s += (self.closedAt == nil ? "" : ",\"closedAt\":" + wEscape(self.closedAt!))
+    s += (self.waitingTask == nil ? "" : ",\"waitingTask\":" + self.waitingTask!.encode())
     return "{" + String(s.dropFirst()) + "}"
   }
 }

@@ -110,6 +110,7 @@ export interface HomeOwnerOptions {
   knowledge: () => ProfileStore | undefined;
   triggerSources?: () => readonly InputTriggerInbox[];
   decisionWait?: (decisionId: string, taskId: string) => "open" | "closed" | "foreign";
+  decisionWaitChanged?: (decisionId: string) => void;
   delivery?: HomeDelivery;
 }
 
@@ -165,7 +166,7 @@ export class HomeOwner {
     });
     this.materializer = new HomeChapterMaterializer(this, options.runtimes, options.trust, options.diagnostic);
     this.tasks = new HomeTaskDispatcher(store, authorization, options.runtimes, options.taskDiagnostic, this.inbox, options.taskPolicy,
-      (decisionId, taskId) => options.decisionWait?.(decisionId, taskId) ?? "foreign");
+      (decisionId, taskId) => options.decisionWait?.(decisionId, taskId) ?? "foreign", decisionId => options.decisionWaitChanged?.(decisionId));
   }
 
   async dispatchTask(sessionId: string, request: HomeTaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) {
@@ -502,6 +503,7 @@ export class HomeOwner {
 
   triggerRoute() { return this.wakeRoute(); }
   taskRunning(taskId: string): boolean { return this.tasks.taskRunning(taskId); }
+  async decisionWaiters() { return this.unavailable ? new Map<string, { taskId: string; title: string; since: string }>() : this.tasks.decisionWaiters(); }
   async deliverDecision(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway"): Promise<boolean> {
     return !this.unavailable && this.tasks.deliverDecision(taskId, text, from);
   }

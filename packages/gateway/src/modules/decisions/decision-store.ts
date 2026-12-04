@@ -40,14 +40,18 @@ function redactInput(raw: DecisionPostInput): DecisionPostInput {
     evidence: raw.evidence.map(item => item.kind === "text" ? { kind: "text" as const, text: r(item.text) } : item) };
 }
 
+const IMAGE_SIDES = [1600, 1200, 900, 640, 480, 320] as const;
+
 async function reencode(source: string, target: string): Promise<number> {
   const info = await stat(source);
   if (!info.isFile() || info.size > RAW_IMAGE_BYTES) refuse("invalid_request", "an evidence image must be a file of at most 32 MB");
-  await run("/usr/bin/sips", ["-s", "format", "png", source, "--out", target], { timeout: 20_000 })
-    .catch(() => refuse("invalid_request", "an evidence image could not be read as an image"));
-  const bytes = (await stat(target)).size;
-  if (bytes > DECISION_BUDGET.imageBytes) refuse("invalid_request", `an evidence image is ${bytes} bytes as PNG; at most ${DECISION_BUDGET.imageBytes}`);
-  return bytes;
+  for (const side of IMAGE_SIDES) {
+    await run("/usr/bin/sips", ["-s", "format", "png", "-Z", String(side), source, "--out", target], { timeout: 20_000 })
+      .catch(() => refuse("invalid_request", "an evidence image could not be read as an image"));
+    const bytes = (await stat(target)).size;
+    if (bytes <= DECISION_BUDGET.imageBytes) return bytes;
+  }
+  return refuse("invalid_request", `an evidence image does not fit ${DECISION_BUDGET.imageBytes} bytes as PNG at ${IMAGE_SIDES.at(-1)} px`);
 }
 
 interface Prepared { id: string; input: DecisionPostInput; evidence: DecisionEvidence[]; digest: string }
@@ -72,6 +76,13 @@ export class DecisionStore {
       return operation();
     });
   }
+  announce(id: string): void { if (this.records.has(id)) this.emit([id]); }
+
+  private emit(ids: string[]): void {
+    const change = { revision: this.storeRevision, openCount: this.values().filter(item => item.state === "open").length, ids };
+    for (const listener of this.listeners) listener(change);
+  }
+
   onChange(listener: (change: { revision: number; openCount: number; ids: string[] }) => void): void { this.listeners.add(listener); }
 
   async initialize(): Promise<void> {
@@ -327,8 +338,7 @@ export class DecisionStore {
     this.storeRevision = revision;
     await this.prune(new Set(envelopes.map(envelope => envelope.decision.id))).catch(error =>
       this.log("Decision prune failed", { event: "decision.prune-failed", error: error instanceof Error ? error.message : String(error) }));
-    const change = { revision, openCount: this.values().filter(item => item.state === "open").length, ids: envelopes.map(envelope => envelope.decision.id) };
-    for (const listener of this.listeners) listener(change);
+    this.emit(envelopes.map(envelope => envelope.decision.id));
     this.schedule();
     return structuredClone(envelopes.map(envelope => envelope.decision));
   }

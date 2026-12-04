@@ -1127,6 +1127,7 @@ struct DashboardSectionHeaderAction {
 }
 
 enum SessionDashboardLayout {
+    static let cardCornerRadius: CGFloat = 12
     static let rowContainerHorizontalInset: CGFloat = 16
     static let rowContentHorizontalPadding: CGFloat = 12
     static let iconColumnWidth: CGFloat = 18

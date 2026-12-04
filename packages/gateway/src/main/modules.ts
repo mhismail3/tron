@@ -53,7 +53,8 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
   const home = createHomeModules(() => {
     const composition = owners().home;
     return { composition: { ...composition, triggerSources: () => [...composition.triggerSources?.() ?? [], ...decisions ? [decisions] : []],
-      decisionWait: (decisionId, taskId) => decisions?.waitState(decisionId, taskId) ?? "foreign" }, sessions: registry(), search: () => {
+      decisionWait: (decisionId, taskId) => decisions?.waitState(decisionId, taskId) ?? "foreign",
+      decisionWaitChanged: decisionId => decisions?.announce(decisionId) }, sessions: registry(), search: () => {
     const owner = owners().sessionSearch;
     return owner ? (request: Parameters<SessionSearchService["search"]>[0], signal?: AbortSignal) => owner.search(request, signal) : undefined;
   } };
@@ -125,6 +126,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
         },
       },
       entries: sessionId => registry().readTaskEvidence(sessionId),
+      waiters: () => home.owner().decisionWaiters(),
       task: async taskId => {
         const task = await home.owner().taskResult(taskId);
         return { sessionId: task.sessionId, checkins: task.checkins ?? [] };

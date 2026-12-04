@@ -111,7 +111,7 @@ and foreground activity. User-intent closures, not value observers, own control 
 | --- | --- | --- | --- |
 | `sheetPresented` | Shared live sheet presentation, when its content appears; system picker on request | Medium impact / full | A perceptible lift, without a sharp rigid snap; a refused or deferred request is silent until shown |
 | `toggleChanged` | Shared toggle rows and schema renderer switches | Selection | One mechanical flip; no ticks on server/restored values |
-| `selectionChanged` | Choice picker change; checklist add/remove | Selection | A detent, not a completion; choosing the current value is silent |
+| `selectionChanged` | Choice picker change; checklist add/remove; Decision option select/clear | Selection | A detent, not a completion; choosing the current value is silent |
 | `copied` | Message Copy (menu/AX); code-block Copy | Light impact / full | A small confirmation after the clipboard write |
 | `answerSubmitted` | Accepted Ask form answer | Success notification | Confirms the Gateway accepted the atomic response; cancel stays silent |
 | `actionFailed` | Rejected composer transport in the active chat | Error notification | Distinguishes refusal from an accepted send; cancellation stays silent |
