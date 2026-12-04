@@ -11,7 +11,6 @@ private struct TronSheetFitKey: PreferenceKey {
 extension EnvironmentValues {
     @Entry var tronSheetFitsContent = false
     @Entry var tronSheetMeasuresContent = false
-    @Entry var tronSheetHostsContentFit = false
 }
 
 private struct TronContentFitSheetModifier: ViewModifier {
@@ -58,7 +57,6 @@ private struct TronContentFitSheetModifier: ViewModifier {
         content
             .environment(\.tronSheetFitsContent, !loading && fits)
             .environment(\.tronSheetMeasuresContent, true)
-            .environment(\.tronSheetHostsContentFit, TronSheetStage.isEnabled)
             .onPreferenceChange(TronSheetFitKey.self) { next in
                 guard next.map({ abs($0 - (measured ?? -1)) >= 0.5 }) ?? (measured != nil) else { return }
                 update {
@@ -257,7 +255,6 @@ struct TronSheetFitScrollModifier: ViewModifier {
 }
 
 enum TronSurfaceShape {
-
     static func resolve(cornerRadius: CGFloat, inFittedSheet: Bool) -> AnyShape {
         guard inFittedSheet else { return AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }
         return AnyShape(ConcentricRectangle(uniformTopCorners: .fixed(cornerRadius),
@@ -267,12 +264,12 @@ enum TronSurfaceShape {
 
 struct TronSheetLastSurfaceClearance: ViewModifier {
     let radius: CGFloat
-    @Environment(\.tronSheetHostsContentFit) private var hosts
+    @Environment(\.tronSheetFitsContent) private var fits
     @State private var last = false
 
     func body(content: Content) -> some View {
         content
-            .padding(.bottom, hosts && last ? TronSheetLayout.lastSurfaceClearance(radius: radius) : 0)
+            .padding(.bottom, TronSheetStage.isEnabled && fits && last ? TronSheetLayout.lastSurfaceClearance(radius: radius) : 0)
             .onGeometryChange(for: Bool.self) { proxy in
                 guard let sheet = proxy.bounds(of: .named(TronSheetLayout.contentSpace)) else { return false }
                 return abs(sheet.height - proxy.frame(in: .named(TronSheetLayout.contentSpace)).maxY) <= 0.5
@@ -283,9 +280,9 @@ struct TronSheetLastSurfaceClearance: ViewModifier {
 enum TronSheetLayout {
     static let inset: CGFloat = 18
     static let contentSpace = "tron.sheet.content"
-    static let fittedSurfaceBottomRadius: CGFloat = 54 - inset
+    @MainActor static let fittedSurfaceBottomRadius: CGFloat = TronSheetStage.restingBottomRadius - inset
 
-    static func lastSurfaceClearance(radius: CGFloat) -> CGFloat {
+    @MainActor static func lastSurfaceClearance(radius: CGFloat) -> CGFloat {
         (max(fittedSurfaceBottomRadius - radius, 0) * (1 - 1 / 2.squareRoot())).rounded()
     }
 }

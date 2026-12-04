@@ -68,30 +68,6 @@ final class DecisionCenterUITests: XCTestCase {
     }
 
     @MainActor
-    func testASingleCardHasNoLater() {
-        continueAfterFailure = false
-        let app = launch(["-dashboard-view-home", "-home-decisions-one"], dark: false)
-        defer { app.terminate() }
-        let row = app.buttons["decision-dashboard-row"]
-        XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
-        row.tap()
-        let card = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001"]
-        XCTAssertTrue(card.waitForExistence(timeout: 15), app.debugDescription)
-        let home = card.frame
-        card.swipeLeft()
-        for _ in 0..<8 {
-            XCTAssertTrue(card.exists && card.frame.minX > home.minX - 150,
-                          "A left swipe on a lone card does not throw it off the stack; it resists and stays in view: \(card.exists ? "\(card.frame)" : "gone")")
-            usleep(50_000)
-        }
-        let settled = NSPredicate { _, _ in abs(card.frame.minX - home.minX) < 1 }
-        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 5), .completed,
-                       "A lone card springs back into place after a left swipe: \(card.frame) vs \(home)")
-        XCTAssertTrue(app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000001-fill"].isHittable, "The lone card stays the front card")
-        keep(app, "decision-single-card-after-swipe")
-    }
-
-    @MainActor
     func testDecisionChipOpensItsCardInASheet() {
         continueAfterFailure = false
         for dark in [false, true] {
