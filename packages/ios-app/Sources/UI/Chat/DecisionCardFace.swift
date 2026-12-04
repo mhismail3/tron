@@ -302,14 +302,18 @@ struct DecisionEvidenceImage: View {
 
 struct DecisionSurface<Content: View>: View {
     @ViewBuilder let content: () -> Content
+    @Environment(\.tronSheetFitsContent) private var fits
+
     var body: some View {
+        let shape = TronSurfaceShape.resolve(cornerRadius: DecisionPresentation.cornerRadius, inFittedSheet: fits)
         content()
             .padding(18)
+            .modifier(TronSheetLastSurfaceClearance(radius: DecisionPresentation.cornerRadius))
             #if HOSTED_TEST
-            .background { Color.clear.accessibilityElement().accessibilityIdentifier("tron-sheet-surface") }
+            .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
-            .background(RoundedRectangle(cornerRadius: DecisionPresentation.cornerRadius, style: .continuous).fill(Color.tronSurface))
-            .overlay(RoundedRectangle(cornerRadius: DecisionPresentation.cornerRadius, style: .continuous).stroke(Color.tronTextMuted.opacity(0.15), lineWidth: 0.5))
+            .background(shape.fill(Color.tronSurface))
+            .overlay(shape.stroke(Color.tronTextMuted.opacity(0.15), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.10), radius: 14, y: 6)
     }
 }
