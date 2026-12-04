@@ -14,7 +14,6 @@ final class DecisionPresentedOffset {
 
 struct DecisionStackOffset: ViewModifier, @MainActor Animatable {
     var x: CGFloat
-    let id: String
     let presented: DecisionPresentedOffset?
 
     var animatableData: CGFloat {
@@ -24,9 +23,6 @@ struct DecisionStackOffset: ViewModifier, @MainActor Animatable {
 
     func body(content: Content) -> some View {
         presented?.value = x
-        #if HOSTED_TEST
-        HostedPresentationProbe.decisionOffset?(id, x)
-        #endif
         return content.offset(x: x).rotationEffect(.degrees(Double(x) / 40))
     }
 }

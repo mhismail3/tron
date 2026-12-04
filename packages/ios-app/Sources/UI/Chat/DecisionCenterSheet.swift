@@ -40,15 +40,7 @@ struct DecisionCenterSheet: View {
             }
         }
         .tronTopBlur(.sheet)
-        #if HOSTED_TEST
-        .onAppear {
-            HostedPresentationProbe.decisionDrag = { drag = $0 }
-            HostedPresentationProbe.decisionRelease = { velocity in
-                guard let front = model.decisionQueue.stacked.first else { return }
-                _ = release(front, projected: drag + velocity * 0.25, velocity: velocity)
-            }
-        }
-        #endif
+        .onChange(of: model.decisionRevision) { failure = nil }
         .tronManagedSheet(isPresented: $showingHistory, identity: "decision.history") {
             DecisionHistorySheet(onOpenSession: { showingHistory = false; onDone(); onOpenSession($0) })
         }
@@ -76,16 +68,11 @@ struct DecisionCenterSheet: View {
                         onAnswered: { leave(card, velocity: 0, answering: false) },
                         onOpenSession: { onDone(); onOpenSession($0) })
                         .fixedSize(horizontal: false, vertical: true)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                            heights[card.id] = height
-                            #if HOSTED_TEST
-                            HostedPresentationProbe.decisionCardHeight?(card.id, height)
-                            #endif
-                        }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[card.id] = $0 }
                         .frame(height: index == 0 ? nil : 0, alignment: .top)
                         .scaleEffect(place.scale, anchor: .top)
                         .offset(y: place.y)
-                        .modifier(DecisionStackOffset(x: card.leavingEdge ?? (index == 0 ? drag : 0), id: card.id, presented: index == 0 ? presented : nil))
+                        .modifier(DecisionStackOffset(x: card.leavingEdge ?? (index == 0 ? drag : 0), presented: index == 0 ? presented : nil))
                         .shadow(color: .black.opacity(place.shadow), radius: 22, y: 12)
                         .zIndex(card.leavingEdge != nil ? 10 : -Double(index ?? 0))
                         .allowsHitTesting(index == 0)
