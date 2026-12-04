@@ -255,9 +255,6 @@ struct TronSheetFitScrollModifier: ViewModifier {
 }
 
 enum TronSurfaceShape {
-    static func clearance(corner: CGFloat, radius: CGFloat) -> CGFloat {
-        (max(corner - radius, 0) * (1 - 1 / 2.squareRoot())).rounded()
-    }
 
     static func resolve(cornerRadius: CGFloat, inFittedSheet: Bool) -> AnyShape {
         guard inFittedSheet else { return AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)) }

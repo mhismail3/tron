@@ -197,14 +197,11 @@ private struct TronGlassSurfaceModifier: ViewModifier {
     let respectsSettingsTheme: Bool
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
     @Environment(\.tronSheetFitsContent) private var fits
-    @State private var bottomCorner: CGFloat = 0
 
     func body(content: Content) -> some View {
         let shape = TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fits)
         let resolvedAccent = respectsSettingsTheme ? settingsTheme?.surfaceAccent ?? accent : accent
         content
-            .padding(.bottom, fits ? TronSurfaceShape.clearance(corner: bottomCorner, radius: cornerRadius) : 0)
-            .onGeometryChange(for: CGFloat.self) { $0.containerCornerInsets.bottomLeading.height } action: { bottomCorner = $0 }
             #if HOSTED_TEST
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
@@ -222,14 +219,11 @@ private struct TronScrollSurfaceModifier: ViewModifier {
     let tintOpacity: Double
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
     @Environment(\.tronSheetFitsContent) private var fits
-    @State private var bottomCorner: CGFloat = 0
 
     func body(content: Content) -> some View {
         let shape = TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fits)
         let resolvedAccent = settingsTheme?.surfaceAccent ?? accent
         content
-            .padding(.bottom, fits ? TronSurfaceShape.clearance(corner: bottomCorner, radius: cornerRadius) : 0)
-            .onGeometryChange(for: CGFloat.self) { $0.containerCornerInsets.bottomLeading.height } action: { bottomCorner = $0 }
             #if HOSTED_TEST
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif

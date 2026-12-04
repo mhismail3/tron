@@ -292,8 +292,8 @@ struct DecisionDashboardRow: View {
                 .accessibilityIdentifier("decision-dashboard-row")
             }
         }
-        .task(id: model.decisionRevision) {
-            guard model.supportsDecisions else { return }
+        .task(id: "\(model.decisionRevision) \(model.supportsDecisions) \(model.connectionState)") {
+            guard model.supportsDecisions, model.connectionState == .connected else { return }
             page = try? await model.decisionList("open")
         }
     }
