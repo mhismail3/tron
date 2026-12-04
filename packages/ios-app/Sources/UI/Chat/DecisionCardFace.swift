@@ -34,6 +34,11 @@ enum DecisionPresentation {
         return optionID == decision.recommended ? max(selected, swipe) : selected * (1 - swipe)
     }
 
+    static func waiting(_ decision: Decision) -> String? {
+        guard let task = decision.waitingTask else { return nil }
+        return ["Worker waiting", task.title, TronListTime.short(iso: task.since)].compactMap { $0 }.joined(separator: " · ")
+    }
+
     static func state(_ decision: Decision) -> String {
         switch decision.state {
         case .answered: decision.delivery?.state == .pending ? "Waiting to deliver" : "Delivered"
@@ -65,6 +70,7 @@ struct DecisionCardFace: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             meta
+            DecisionWaitingBadge(decision: decision)
             Text(decision.title)
                 .font(TronTypography.headline)
                 .foregroundStyle(Color.tronTextPrimary)
@@ -77,9 +83,7 @@ struct DecisionCardFace: View {
                     .font(TronTypography.sans(size: TronTypography.sizeBody))
                     .foregroundStyle(Color.tronTextSecondary)
             }
-            Label(decision.blocks.text, systemImage: "pause.circle")
-                .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                .foregroundStyle(Color.tronAmber)
+            DecisionBlocksLine(decision: decision)
             evidence
             if !decision.sources.isEmpty {
                 Button(action: onInfo) {
@@ -223,6 +227,38 @@ struct DecisionCardFace: View {
         .accessibilityValue(option.consequence)
         .accessibilityAddTraits(emphasis >= 1 ? .isSelected : [])
         .accessibilityIdentifier("decision-option-\(decision.id)-\(option.id)")
+    }
+}
+
+struct DecisionWaitingBadge: View {
+    let decision: Decision
+
+    var body: some View {
+        if let text = DecisionPresentation.waiting(decision) {
+            Label(text, systemImage: "hourglass")
+                .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+                .foregroundStyle(Color.tronAmber)
+                .lineLimit(2)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Capsule().fill(Color.tronAmber.opacity(0.14)))
+                .accessibilityIdentifier("decision-waiting-\(decision.id)")
+        }
+    }
+}
+
+struct DecisionBlocksLine: View {
+    let decision: Decision
+
+    var body: some View {
+        if decision.waitingTask != nil {
+            Label(decision.blocks.text, systemImage: "pause.circle")
+                .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
+                .foregroundStyle(Color.tronAmber)
+        } else {
+            Text("Blocks: \(decision.blocks.text)")
+                .font(TronTypography.sans(size: TronTypography.sizeBody3))
+                .foregroundStyle(Color.tronTextSecondary)
+        }
     }
 }
 

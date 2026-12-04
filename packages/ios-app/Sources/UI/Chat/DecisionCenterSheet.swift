@@ -229,23 +229,20 @@ struct DecisionDashboardRow: View {
             if let page, page.openCount > 0 {
                 Button(action: open) {
                     HStack(spacing: 12) {
-                        Text("\(page.openCount)")
-                            .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 34, height: 34)
-                            .background(Circle().fill(Color.tronPrimary))
+                        DecisionStackIcon(count: page.openCount)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Decisions").font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
                             Text(subtitle(page)).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextSecondary)
                         }
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").foregroundStyle(Color.tronTextMuted)
                     }
-                    .padding(14)
+                    .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
+                    .padding(.vertical, TronSpacing.lg)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronGlassSurface(accent: .tronPrimary, cornerRadius: 18, tintOpacity: 0.16, interactive: true)
+                    .tronGlassSurface(accent: .tronPrimary, cornerRadius: HomeUsageCardLayout.cornerRadius, tintOpacity: 0.16, interactive: true)
                 }
                 .buttonStyle(.plain)
+                .padding(.top, TronSpacing.md)
                 .accessibilityIdentifier("decision-dashboard-row")
             }
         }
@@ -256,8 +253,45 @@ struct DecisionDashboardRow: View {
     }
 
     private func subtitle(_ page: DecisionListPage) -> String {
-        let parked = Set(page.items.compactMap(\.blocks.taskId)).count
+        let waiting = Set(page.items.compactMap(\.waitingTask?.taskId)).count
         let oldest = page.items.compactMap { GatewayTimestamp.parse($0.createdAt) }.min().flatMap { TronListTime.short($0) }
-        return [parked > 0 ? "\(parked) worker\(parked == 1 ? "" : "s") waiting" : nil, oldest.map { "oldest \($0)" }].compactMap { $0 }.joined(separator: " · ")
+        return [waiting > 0 ? "\(waiting) worker\(waiting == 1 ? "" : "s") waiting" : nil, oldest.map { "oldest \($0)" }].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+struct DecisionStackIcon: View {
+    let count: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 34
+    @State private var lifted = false
+
+    var body: some View {
+        ZStack {
+            ForEach([2, 1], id: \.self) { depth in
+                RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
+                    .fill(Color.tronPrimary.opacity(depth == 2 ? 0.28 : 0.5))
+                    .frame(width: side * 0.78, height: side * 0.86)
+                    .rotationEffect(.degrees(Double(depth) * (lifted ? 7 : 4) * (depth == 2 ? -1 : 1)))
+                    .offset(y: -CGFloat(depth) * (lifted ? 2.5 : 1.5))
+            }
+            RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
+                .fill(Color.tronPrimary)
+                .frame(width: side * 0.78, height: side * 0.86)
+            Text("\(count)")
+                .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .bold))
+                .foregroundStyle(.white)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
+                .padding(.horizontal, 2)
+                .frame(width: side * 0.78, height: side * 0.86)
+        }
+        .frame(width: side, height: side)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true)) { lifted = true }
+        }
+        .onChange(of: reduceMotion) { _, reduced in if reduced { lifted = false } }
+        .accessibilityElement()
+        .accessibilityLabel("\(count) decision\(count == 1 ? "" : "s")")
     }
 }

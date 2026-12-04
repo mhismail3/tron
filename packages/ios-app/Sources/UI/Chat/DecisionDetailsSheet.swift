@@ -89,15 +89,14 @@ struct DecisionDetailsSheet: View {
                 Text("· \(DecisionPresentation.state(decision))").foregroundStyle(Color.tronTextMuted)
             }
             .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+            DecisionWaitingBadge(decision: decision)
             Text(decision.title).font(TronTypography.largeTitle).foregroundStyle(Color.tronTextPrimary).accessibilityAddTraits(.isHeader)
             paragraph(decision.question)
             if !decision.context.isEmpty {
                 Text(decision.context).font(TronTypography.sans(size: TronTypography.sizeBody)).foregroundStyle(Color.tronTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Label(decision.blocks.text, systemImage: "pause.circle")
-                .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                .foregroundStyle(Color.tronAmber)
+            DecisionBlocksLine(decision: decision)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
