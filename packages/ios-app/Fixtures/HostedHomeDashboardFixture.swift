@@ -176,6 +176,7 @@ struct HostedHomeDashboardFixture: View {
         }
         .task {
             do {
+                if arguments.contains("-home-mount-before-connect") { ready = true }
                 try await model.connectHostedGateway(profile: profile, token: "fixture-token")
                 if arguments.contains("-home-dashboard-behavior") {
                     await model.refreshSessions()

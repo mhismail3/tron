@@ -68,6 +68,15 @@ final class DecisionCenterUITests: XCTestCase {
     }
 
     @MainActor
+    func testTheRowAppearsWhenTheDashboardMountsBeforeTheGatewayConnects() {
+        let app = launch(["-dashboard-view-home", "-home-mount-before-connect"], dark: false)
+        defer { app.terminate() }
+        XCTAssertTrue(app.buttons["decision-dashboard-row"].waitForExistence(timeout: 20),
+                      "The Decisions row loads once the Gateway connects, without opening Home: \(app.debugDescription)")
+        keep(app, "decision-dashboard-cold-open")
+    }
+
+    @MainActor
     func testDecisionChipOpensItsCardInASheet() {
         continueAfterFailure = false
         for dark in [false, true] {
