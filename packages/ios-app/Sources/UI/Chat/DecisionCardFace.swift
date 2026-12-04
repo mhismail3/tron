@@ -1,0 +1,223 @@
+import SwiftUI
+import TronMobileCore
+
+enum DecisionPresentation {
+    static func color(_ category: DecisionCategory) -> Color {
+        switch category {
+        case .taste: .tronPurple
+        case .land: .tronSuccess
+        case .spend, .publish, .delete, .delivery, .access, .personal: .tronAmber
+        case .deviceTest, .handsOn: .tronBlue
+        default: .tronTextMuted
+        }
+    }
+
+    static func label(_ category: DecisionCategory) -> String {
+        switch category {
+        case .deviceTest: "Device test"
+        case .handsOn: "Hands-on"
+        default: category.rawValue.prefix(1).uppercased() + category.rawValue.dropFirst()
+        }
+    }
+
+    static func poster(_ decision: Decision) -> String {
+        decision.poster.taskId ?? (decision.kind == .tap || decision.kind == .rule ? "Change card" : "A chat")
+    }
+
+    static func cardBacked(_ decision: Decision) -> Bool { decision.kind == .tap || decision.kind == .rule }
+    static func swipeAnswers(_ decision: Decision) -> Bool { !cardBacked(decision) && decision.category != .taste }
+
+    static func answerLine(_ decision: Decision) -> String? {
+        guard let answer = decision.answer else { return nil }
+        let label = decision.options.first { $0.id == answer.optionId }?.label
+        return [label, answer.text.map { "“\($0)”" }].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+struct DecisionCardFace: View {
+    let decision: Decision
+    let submitting: Bool
+    @Binding var note: String
+    let onInfo: () -> Void
+    let onChoose: (DecisionOption) -> Void
+    let onOpenCard: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            meta
+            Text(decision.title)
+                .font(TronTypography.headline)
+                .foregroundStyle(Color.tronTextPrimary)
+                .accessibilityAddTraits(.isHeader)
+            Text(decision.question)
+                .font(TronTypography.sans(size: TronTypography.sizeBody))
+                .foregroundStyle(Color.tronTextPrimary)
+            if !decision.context.isEmpty {
+                Text(decision.context)
+                    .font(TronTypography.sans(size: TronTypography.sizeBody))
+                    .foregroundStyle(Color.tronTextSecondary)
+            }
+            Label(decision.blocks.text, systemImage: "pause.circle")
+                .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
+                .foregroundStyle(Color.tronAmber)
+            evidence
+            if !decision.sources.isEmpty {
+                Button(action: onInfo) {
+                    Text("\(decision.sources.count) source\(decision.sources.count == 1 ? "" : "s") in details")
+                        .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
+                        .foregroundStyle(Color.tronPrimary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("decision-sources-\(decision.id)")
+            }
+            if DecisionPresentation.cardBacked(decision) {
+                Button(action: onOpenCard) {
+                    Label("Review the exact card", systemImage: "checkmark.shield")
+                        .font(TronTypography.buttonSM)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.tronPrimary)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12)))
+                .disabled(decision.state != .open)
+                .accessibilityIdentifier("decision-open-card-\(decision.id)")
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(decision.options, id: \.id) { option in optionRow(option) }
+                }
+                if decision.state == .open {
+                    HStack(spacing: 8) {
+                        Image(systemName: "pencil").foregroundStyle(Color.tronTextMuted)
+                        TextField("Add a note", text: $note, axis: .vertical)
+                            .font(TronTypography.sans(size: TronTypography.sizeBody))
+                            .accessibilityIdentifier("decision-note-\(decision.id)")
+                    }
+                    .padding(12)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("decision-card-\(decision.id)")
+    }
+
+    private var meta: some View {
+        HStack(spacing: 6) {
+            Circle().fill(DecisionPresentation.color(decision.category)).frame(width: 6, height: 6)
+            Text(DecisionPresentation.label(decision.category))
+                .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+                .foregroundStyle(DecisionPresentation.color(decision.category))
+            Text("· \(DecisionPresentation.poster(decision))")
+                .font(TronTypography.sans(size: TronTypography.sizeBodySM))
+                .foregroundStyle(Color.tronTextMuted)
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            if let age = TronListTime.short(iso: decision.createdAt) {
+                Text(age).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextMuted)
+            }
+            Button(action: onInfo) {
+                Image(systemName: "info.circle")
+                    .font(TronTypography.sans(size: 18))
+                    .foregroundStyle(Color.tronPrimary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, -12)
+            .padding(.trailing, -10)
+            .accessibilityLabel("Details")
+            .accessibilityIdentifier("decision-info-\(decision.id)")
+        }
+    }
+
+    @ViewBuilder private var evidence: some View {
+        let images = decision.evidence.compactMap { item -> String? in if case .image(let name, _, _) = item { return name }; return nil }
+        if !images.isEmpty {
+            HStack(spacing: 8) {
+                ForEach(images, id: \.self) { DecisionEvidenceImage(decisionID: decision.id, name: $0) }
+            }
+        }
+        ForEach(decision.evidence.indices, id: \.self) { index in
+            if case .text(let text) = decision.evidence[index] {
+                Text(text)
+                    .font(TronFont.mono(13))
+                    .lineSpacing(3)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.7)))
+            }
+        }
+    }
+
+    private func optionRow(_ option: DecisionOption) -> some View {
+        let recommended = option.id == decision.recommended
+        let chosen = decision.answer?.optionId == option.id
+        return Button { onChoose(option) } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: chosen || (recommended && decision.state == .open) ? "checkmark.circle.fill" : "circle")
+                    .font(TronTypography.sans(size: 20))
+                    .foregroundStyle(recommended || chosen ? Color.tronPrimary : Color.tronTextMuted)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(option.label)
+                        .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
+                        .foregroundStyle(Color.tronTextPrimary)
+                    (recommended
+                        ? Text("Recommended").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundColor(.tronPrimary)
+                            + Text(" · \(option.consequence)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary)
+                        : Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(recommended || chosen ? Color.tronPrimary.opacity(0.12) : Color.tronSurfaceElevated.opacity(0.55)))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(recommended || chosen ? Color.tronPrimary.opacity(0.35) : Color.clear, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(decision.state != .open || submitting)
+        .accessibilityLabel(recommended ? "\(option.label), recommended" : option.label)
+        .accessibilityValue(option.consequence)
+        .accessibilityIdentifier("decision-option-\(decision.id)-\(option.id)")
+    }
+}
+
+struct DecisionEvidenceImage: View {
+    @Environment(AppModel.self) private var model
+    let decisionID: String
+    let name: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Color.tronSurfaceElevated
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 84)
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .task(id: "\(decisionID)/\(name)") {
+            guard image == nil, let file = try? await model.decisionEvidence(decisionID, name: name),
+                  let data = Data(base64Encoded: file.data) else { return }
+            image = UIImage(data: data)
+        }
+        .accessibilityLabel("Evidence image")
+    }
+}
+
+struct DecisionSurface<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        content()
+            .padding(18)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.tronSurface))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.tronTextMuted.opacity(0.15), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.10), radius: 14, y: 6)
+    }
+}

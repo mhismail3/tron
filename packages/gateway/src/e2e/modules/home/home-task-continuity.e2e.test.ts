@@ -188,7 +188,7 @@ describe("resuming a stopped Home worker in place", () => {
     const { service } = await listen(f);
     const client = { clientId: "lineage-reader" } as import("../../../transport/gateway-service.js").ClientContext;
     const owner = homeOwnerOf(f.registry);
-    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("report", { resultId: "first-result", outcome: "needs-input", text: "Awaiting approval", evidence: ["Retained work"] })], { stopReason: "toolUse" })]);
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("report", { resultId: "first-result", outcome: "progress", text: "Awaiting approval", evidence: ["Retained work"] })], { stopReason: "toolUse" })]);
     const first = await owner.dispatchTask(f.home.sessionId, { taskId: "lineage", intent: "Same title", target: f.cwd });
     await first.completion;
     const entered = { count: 0 };
@@ -208,7 +208,7 @@ describe("resuming a stopped Home worker in place", () => {
     const all = await service.invoke(client, "home.taskList", {}) as any;
     expect(all.items.map((row: any) => row.taskId)).toEqual(["separate", resumed.taskId]);
     expect((await service.invoke(client, "home.taskList", { filter: "open" }) as any).items).toEqual([]);
-    expect((await owner.taskStatus(first.taskId)).terminalEvidence?.outcome).toBe("needs-input");
+    expect((await owner.taskStatus(first.taskId)).terminalEvidence?.outcome).toBe("progress");
     evidence.push({ case: "one-row-per-lineage", page, all });
   }, 60_000);
 
@@ -259,8 +259,8 @@ describe("resuming a stopped Home worker in place", () => {
     const client = { clientId: "current-operation-reader" } as import("../../../transport/gateway-service.js").ClientContext;
     const owner = homeOwnerOf(f.registry);
     f.faux.setResponses([
-      fauxAssistantMessage([fauxToolCall("checkin", { step: "Earlier review", done: "Work retained", next: "Approve", blocker: "Old approval", needsAttention: true })], { stopReason: "toolUse" }),
-      fauxAssistantMessage([fauxToolCall("report", { resultId: "old-blocker-result", outcome: "needs-input", text: "Needs approval", evidence: ["Work retained"] })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("checkin", { step: "Earlier review", done: "Work retained", next: "Approve", blocker: "Old approval" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("report", { resultId: "old-blocker-result", outcome: "progress", text: "Needs approval", evidence: ["Work retained"] })], { stopReason: "toolUse" }),
     ]);
     const first = await owner.dispatchTask(f.home.sessionId, { taskId: "old-blocker", intent: "Finite work", target: f.cwd });
     await first.completion;
@@ -274,8 +274,7 @@ describe("resuming a stopped Home worker in place", () => {
     const retro = await owner.taskTool(f.home.sessionId, { action: "metrics", taskId: resumed.taskId }) as
       import("../../../modules/home/home-task-metrics.js").HomeTaskMetrics;
     expect(retro.tasks[0]).toMatchObject({ taskId: first.taskId, resumes: 1,
-      needsAttention: { status: "partial", retainedCount: 1, retained: [{ taskId: first.taskId, blocker: "Old approval", attention: "requested" }] },
-      parks: { status: "partial", recordedCount: 1, recorded: [{ taskId: first.taskId, reason: "explicit-report" }] },
+      parks: { status: "partial", recordedCount: 0, recorded: [] },
       tokens: { status: "partial", recordedOperations: 1, admittedOperations: 2 } });
     expect(retro.scorecard.resumesPerTask).toMatchObject({ value: null, denominator: 0 });
     for (const taskId of ["", " ", 42, "x".repeat(161)])
@@ -423,7 +422,7 @@ describe("resuming a stopped Home worker in place", () => {
     const request = { step: "Validating", done: "Previous milestone", next: "Next milestone" };
     f.faux.setResponses([
       fauxAssistantMessage([fauxToolCall("checkin", { ...request, step: "x".repeat(257) }),
-        fauxToolCall("checkin", { ...request, needsAttention: true }),
+        fauxToolCall("checkin", { ...request, unknownField: true }),
         fauxToolCall("checkin", { ...request, done: "界".repeat(200) }),
         ...Array.from({ length: 14 }, (_, index) => fauxToolCall("checkin", { ...request, step: `Milestone ${index}` })),
       ], { stopReason: "toolUse" }),
@@ -440,7 +439,6 @@ describe("resuming a stopped Home worker in place", () => {
     const results = entries.filter(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === "checkin");
     expect(results.filter(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.isError)).toHaveLength(3);
     expect(f.signals.filter(row => row.event === "home.task.checkin")).toHaveLength(14);
-    expect(f.signals.filter(row => row.event === "home.task.checkin").every(row => row.attention === "none")).toBe(true);
     evidence.push({ case: "bounded-checkins", retained: final.checkins?.length, status: status.checkins, refused: 3 });
   }, 30_000);
 
@@ -536,9 +534,15 @@ describe("workers stopped by a Mac app replacement (#984)", () => {
     const respond = (context: Context, options?: { signal?: AbortSignal }) => {
       const brief = JSON.stringify(context.messages);
       if (!brief.includes("This is a finite Home task.")) return fauxAssistantMessage("Noted.");
-      if (brief.includes("Parked work")) return ++parkedTurns === 1
-        ? fauxAssistantMessage([fauxToolCall("checkin", { step: "Waiting", done: "Ready", next: "Continue", waitFor: { home: "Which branch?" } })], { stopReason: "toolUse" })
-        : fauxAssistantMessage("Waiting for Home.");
+      if (brief.includes("Parked work")) {
+        parkedTurns++;
+        if (parkedTurns === 1) return fauxAssistantMessage([fauxToolCall("decision", { action: "post", key: "which-branch", kind: "choice", audience: "maintainer", category: "scope",
+          pattern: "branch-choice", title: "Which branch?", question: "Main or release?", context: "Both are green.", recommended: "main", why: "Default", blocks: { text: "The landing" },
+          options: [{ id: "main", label: "Main", consequence: "Next train" }, { id: "release", label: "Release", consequence: "Today" }] })], { stopReason: "toolUse" });
+        const id = /(dc-[0-9a-f]{8}-[0-9a-f-]{27})/u.exec(brief)?.[1];
+        return parkedTurns === 2 ? fauxAssistantMessage([fauxToolCall("checkin", { step: "Waiting", done: "Ready", next: "Continue", waitFor: { decision: id! } })], { stopReason: "toolUse" })
+          : fauxAssistantMessage("Waiting for the decision.");
+      }
       if (lastUser(context).includes("The Mac app was replaced")) {
         seen.push(lastUser(context));
         return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
@@ -547,7 +551,7 @@ describe("workers stopped by a Mac app replacement (#984)", () => {
     };
     f.faux.setResponses(Array.from({ length: 20 }, () => respond));
     const parked = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "parked-worker", intent: "Parked work", target: f.cwd });
-    await waitFor(async () => parkedTurns === 2 && (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.some(row => row.taskId === "parked-worker" && row.waitingFor?.home === "Which branch?"), "parked worker lists its open wait");
+    await waitFor(async () => parkedTurns === 3 && (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.some(row => row.taskId === "parked-worker" && row.waitingFor?.decision?.startsWith("dc-")), "parked worker lists its open wait");
     const running = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "replace-worker", intent: "Long work", target: f.cwd });
     await waitFor(() => entered.count === 1, "worker turn");
     const operation = randomUUID();

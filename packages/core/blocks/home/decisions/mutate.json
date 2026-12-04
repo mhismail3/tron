@@ -1,0 +1,57 @@
+{
+  "block": "home/decisions",
+  "tier": "high-stakes",
+  "tierReason": "authority: decides who may answer, withdraw, supersede or expire a Decision Center item, and that a native change card's item moves only when its card settles (an answer carries maintainer authority for its decision)",
+  "impl": "blocks/home/decisions/Block.dfy",
+  "symbols": [
+    "Card",
+    "Allowed",
+    "Step",
+    "Admit"
+  ],
+  "verify": [
+    "blocks/home/decisions/Block.dfy"
+  ],
+  "laws": {
+    "T1 transitions": [
+      "HomeDecisions.T1Transitions"
+    ],
+    "R1 refusals": [
+      "HomeDecisions.R1Refusals"
+    ],
+    "S1 answer authority": [
+      "HomeDecisions.S1AnswerAuthority",
+      "HomeDecisions.S1ExpiryDue"
+    ],
+    "S2 card authority": [
+      "HomeDecisions.S2CardAuthority"
+    ],
+    "K1 open cap": [
+      "HomeDecisions.K1OpenCap"
+    ]
+  },
+  "translate": "blocks/home/decisions/Block.dfy",
+  "accepted": {},
+  "report": "blocks/home/decisions/MUTATION.json",
+  "kinds": {
+    "safety": [
+      "S1 answer authority",
+      "S2 card authority",
+      "K1 open cap",
+      "R1 refusals"
+    ],
+    "progress": [
+      "T1 transitions"
+    ],
+    "recovery": "n/a: no process state; each call decides from the stored record, which the store writes atomically under its mutex; card items orphaned by a restart settle through CardSettle at start (Assumption A1)",
+    "stale-inputs": [
+      "R1 refusals"
+    ],
+    "exact-results": [
+      "T1 transitions",
+      "R1 refusals",
+      "K1 open cap"
+    ],
+    "uncertain-outcomes": "n/a: no effects; the shell replays a command id's stored receipt before asking (Assumption A1) and writes the returned state with its revision plus one under the store mutex"
+  }
+}

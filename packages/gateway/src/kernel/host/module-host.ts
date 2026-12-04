@@ -5,7 +5,7 @@ import type { KernelLifecycleObserver, TaskLedgerPolicy } from "./kernel-lifecyc
 import type { Model } from "../pi/ai.js";
 import type { AgentSession, ExtensionFactory, ModelRuntime, SessionEntry, SettingsManager, SessionBeforeCompactEvent } from "../pi/coding-agent.js";
 import type { FixedSetting, SettingsToolAccess } from "../settings/tool-contract.js";
-import type { ContextWindowPolicy, ModelRef, JsonValue, TronModuleSummary } from "../../protocol/types.js";
+import type { ContextWindowPolicy, ExtensionInteraction, ModelRef, JsonValue, TronModuleSummary } from "../../protocol/types.js";
 import type { ToolResultProjection } from "../projection/tool-result.js";
 import type { RequestPolicyHook } from "./request-policy.js";
 import type { InputAdmissionPolicy } from "./input-admission.js";
@@ -33,6 +33,11 @@ export interface InteractionRequiredInput {
   sessionId: string;
   interactionId: string;
   observed: boolean;
+}
+
+export interface ChangeCardObserver {
+  opened(sessionId: string, interaction: ExtensionInteraction, decision?: import("./native-change.js").ChangeDecision): void;
+  settled(sessionId: string, interaction: ExtensionInteraction, outcome: "approved" | "declined" | "expired"): void;
 }
 
 export interface RunSettledPolicy {
@@ -79,7 +84,7 @@ export interface SessionContext {
   cwd(): string;
   modelRuntime: ModelRuntime;
   fixedSettings(): Readonly<Record<string, FixedSetting>>;
-  delegatedWorker(): boolean;
+  workerTaskId(): string | undefined;
   taskStopSignal(): AbortSignal | undefined;
   readonly defersRareTools: boolean;
   turnFacts(provider: () => Promise<string | undefined>): void;
@@ -125,6 +130,7 @@ const KERNEL_HOOKS = {
   taskLedger: "policy",
   runTerminal: "policy",
   interactionRequired: "policy",
+  changeCards: "policy",
   sessionNotifications: "policy",
   toolResultProjection: "policy",
   modelRuntimeInstalled: "policy",
@@ -137,7 +143,7 @@ const KERNEL_HOOKS = {
 export type HookName = keyof typeof KERNEL_HOOKS;
 type PolicyHook = { [K in HookName]: typeof KERNEL_HOOKS[K] extends "policy" ? K : never }[HookName];
 type ObserverHook = Exclude<HookName, PolicyHook>;
-export type KernelHooks = { [K in Exclude<HookName, "extensionAdmission" | "resourceRoot" | "operatingContext" | "commonCore" | "toolResultProjection" | "runTerminal" | "interactionRequired" | "sessionNotifications" | "runSettled" | "requestPolicy" | "appendGuard" | "inputAdmission" | "profileDecision" | "sessionLineage" | "taskLedger" | "kernelLifecycle" | "modelRuntimeInstalled" | "modelUsed" | "sessionRetired">]: (...args: never[]) => unknown } & {
+export type KernelHooks = { [K in Exclude<HookName, "extensionAdmission" | "resourceRoot" | "operatingContext" | "commonCore" | "toolResultProjection" | "runTerminal" | "interactionRequired" | "changeCards" | "sessionNotifications" | "runSettled" | "requestPolicy" | "appendGuard" | "inputAdmission" | "profileDecision" | "sessionLineage" | "taskLedger" | "kernelLifecycle" | "modelRuntimeInstalled" | "modelUsed" | "sessionRetired">]: (...args: never[]) => unknown } & {
   extensionAdmission: ExtensionAdmission;
   resourceRoot(): ResourceRoot;
   operatingContext(workspace: TronWorkspaceDescriptor, cwd: string, tools: readonly string[]): string;
@@ -156,6 +162,7 @@ export type KernelHooks = { [K in Exclude<HookName, "extensionAdmission" | "reso
   appendGuard(context: CanonicalAppendContext): CanonicalAppendPolicy;
   runTerminal(): ((input: RunTerminalInput) => Promise<void>) | undefined;
   interactionRequired(): ((input: InteractionRequiredInput) => Promise<void>) | undefined;
+  changeCards(): ChangeCardObserver | undefined;
   sessionNotifications(): SessionNotificationOperations | undefined;
 };
 

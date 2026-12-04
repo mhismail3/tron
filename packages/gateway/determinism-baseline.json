@@ -99,7 +99,7 @@
     },
     "src/e2e/modules/home/home-wake.e2e.test.ts": {
       "sleep": 2,
-      "timeout-literal": 16
+      "timeout-literal": 15
     },
     "src/e2e/modules/home/home.lock.integration.test.ts": {
       "timeout-literal": 1

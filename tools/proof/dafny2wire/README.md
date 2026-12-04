@@ -71,7 +71,7 @@ ignored; an absent field, or a null one whose type cannot hold null (not `Nullab
 constructor), takes its type's default (`""`, `0`, `false`, empty, `null`, the `unknown` value of an enum that
 has one, an enum's only value, a record of defaults); an unknown value of an enum with an `unknown` value is
 `unknown`. An enum field may declare its own default with Dafny's default-value syntax
-(`attention: HomeTaskCheckinAttention := HomeTaskCheckinAttention.none`), a scalar field a literal
+(`kind: SessionKind := SessionKind.user`), a scalar field a literal
 (`summaryRevision: int := 0`), and an optional field `Some(<default>)` (`isUnread: Option<bool> := Some(false)`),
 which makes it a non-optional Swift field that reads absent as the default and is always written; only the Swift
 codec reads a default, so TypeScript stays as declared. A

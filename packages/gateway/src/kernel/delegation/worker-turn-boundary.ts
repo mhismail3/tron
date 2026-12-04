@@ -30,7 +30,7 @@ export function workerFinishTurn(worker: WorkerTurnRuntime, created: { readonly 
         && !created.session.agent.hasQueuedMessages() && !worker.hasDetachedDashboardWork()
         && taskWorker.takeReportReminder()) {
         await created.session.sendCustomMessage({ customType: "tron.home-task-report-reminder.v1",
-          content: injectedText("Call report now with the current outcome and partial evidence. Do not continue implementation or validation. Use progress for unfinished work or needs-input for a blocker; do not claim final success without acceptance evidence. If you cannot report, the task will settle with no report.", "gateway", "reminder", "task"),
+          content: injectedText("Call report now with the current outcome and partial evidence. Do not continue implementation or validation. Use progress for unfinished work, naming any decision you posted for a blocker; do not claim final success without acceptance evidence. If you cannot report, the task will settle with no report.", "gateway", "reminder", "task"),
           display: false }, { triggerTurn: true });
         worker.dependencies.homeTaskDiagnostic?.({ event: "home.task.report-reminder",
           taskHash: createHash("sha256").update(taskWorker.identity.taskId).digest("hex").slice(0, 16),

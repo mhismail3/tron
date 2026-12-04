@@ -143,7 +143,7 @@ startupCheckpoint("modules", moduleGraphLoadedAt);
 startupCheckpoint("config-and-locks");
 let transport: GatewayServer;
 {
-  await runStartupMigrations(config.tronHome, (id, migrated) => logger.log("warning", `Start-up migration ${id} changed ${migrated.files} file(s); backup ${migrated.backup}; to restore, stop Tron and run (it also discards later edits to those files): ${migrated.restore}`, {
+  await runStartupMigrations(config.tronHome, (id, migrated) => logger.log("warning", `Start-up migration ${id} changed ${migrated.files} file(s); backup ${migrated.backup}; to restore, stop Tron and run (it also discards later edits to those files and any records the migration created): ${migrated.restore}`, {
     event: "startup.migration-ran", source: "settings", code: id, counts: { files: migrated.files } }));
 }
 const devices = new DeviceStore(config.tronHome, config.machineId);
@@ -329,7 +329,7 @@ const homeComposition: HomeComposition = {
 };
 const { modules, home, projects } = await startGatewayModules({ tronHome: config.tronHome, log: logger },
   () => ({ registry: sessions, home: homeComposition, openAIModelEligibility, connections, scheduleToolOperations, sessionSearch, maxUploadBytes: config.maxUploadBytes,
-    display, iphone,
+    display, iphone, decisionsChanged: change => transport?.broadcast("decision.changed", change),
     recentModelsChanged: () => transport?.broadcast("models.recentChanged", {}), persistenceDiagnostic }));
 const globalProviderResources = await GlobalProviderResources.create({
   cwd: homedir(),

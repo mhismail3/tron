@@ -13,6 +13,7 @@
     "gateway/providers",
     "gateway/resources",
     "gateway/run",
-    "gateway/security"
+    "gateway/security",
+    "gateway/decisions"
   ]
 }

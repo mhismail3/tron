@@ -37,7 +37,7 @@ function task(taskId: string, extra: Partial<HomeTaskWrite> = {}): HomeTaskWrite
 }
 
 function checkin(id: string, extra: Partial<HomeTaskCheckin> = {}): HomeTaskCheckin {
-  return { id, taskId: "task-1", sessionId: "sess-1", operationId: "op-1", at: "2026-01-01T00:10:00.000Z", attention: "none",
+  return { id, taskId: "task-1", sessionId: "sess-1", operationId: "op-1", at: "2026-01-01T00:10:00.000Z",
     step: "Step", done: "Done", next: "Next", ...extra };
 }
 
@@ -144,10 +144,6 @@ async function drive(home: string, store: HomeTaskStore): Promise<void> {
     ["a final outcome without its report", task("task-x", { lifecycle: "terminal", wake: wake(`task-result-${hex("task-x")}`),
       terminalEvidence: { outcome: "final", sessionId: "sess-1", entryIds: [], reason: "reported" } })],
     ["thirteen check-ins", task("task-x", { checkins: Array.from({ length: 13 }, (_v, index) => checkin(`c-${index}`, { taskId: "task-x" })) })],
-    ["an attention check-in naming another session", task("task-x", { sessionId: "sess-1", operationId: "op-1",
-      lastAttentionAt: "2026-01-01T00:10:00.000Z", attention: { checkin: checkin("c-a", { taskId: "task-x", sessionId: "sess-2", attention: "requested", needsAttention: true, blocker: "B" }), wake: wake("task-attention-c-a") } })],
-    ["an attention check-in that requested none", task("task-x", { sessionId: "sess-1", operationId: "op-1",
-      lastAttentionAt: "2026-01-01T00:10:00.000Z", attention: { checkin: checkin("c-a", { taskId: "task-x" }), wake: wake("task-attention-c-a") } })],
     ["the authorization name", task("authorization")],
     ["a scope the authority does not hold", task("task-x", { scopeRef: "scope-9" })],
   ];
@@ -189,21 +185,18 @@ async function drive(home: string, store: HomeTaskStore): Promise<void> {
   await refusedUpdate("dropping the cache split", "task-1", (current) => ({ ...current, spend: { sourceDigest: hex("spend"), inputTokens: 40, outputTokens: 5 } }), "invalid-record");
   const checkins = [checkin("c-1"), checkin("c-2", { refs: { issue: "#1" } })];
   await published("record two check-ins", (current) => ({ ...current, checkins }), (current) => ({ ...current, checkins }), 9);
-  const attention = { checkin: checkin("c-3", { attention: "requested", needsAttention: true, blocker: "Blocked" }), wake: wake("task-attention-c-3") };
-  await published("request attention", (current) => ({ ...current, lastAttentionAt: "2026-01-01T00:10:00.000Z", attention }),
-    (current) => ({ ...current, lastAttentionAt: "2026-01-01T00:10:00.000Z", attention }), 10);
   await refusedUpdate("changing the operation", "task-1", (current) => ({ ...current, operationId: "op-2" }), "invalid-record");
   await refusedUpdate("an invalid task id", "bad id!", (current) => current, "invalid-record");
   await refusedUpdate("the authorization name", "authorization", (current) => current, "invalid-record");
   await refusedUpdate("a missing task", "task-9", (current) => current, "missing-state");
   const stopIntent = { operationId: "op-1", requestedAt: "2026-01-01T00:30:00.000Z" };
-  await published("request stop", (current) => ({ ...current, stopIntent }), (current) => ({ ...current, stopIntent }), 11);
+  await published("request stop", (current) => ({ ...current, stopIntent }), (current) => ({ ...current, stopIntent }), 10);
   await refusedUpdate("changing the stop intent", "task-1", (current) => ({ ...current, stopIntent: { operationId: "op-1", requestedAt: "2026-01-01T00:31:00.000Z" } }), "invalid-record");
   advance(1_000);
   const settled = { lifecycle: "terminal" as const, wake: wake(`task-result-${hex("task-1")}`),
     reportRef: { resultId: "result-1", sessionId: "sess-1", entryId: "entry-1", digest: hex("report") },
     terminalEvidence: { outcome: "final" as const, sessionId: "sess-1", entryIds: ["entry-1"], reason: "reported" as const } };
-  await published("settle task-1 final", (current) => ({ ...current, ...settled }), (current) => ({ ...current, ...settled }), 12);
+  await published("settle task-1 final", (current) => ({ ...current, ...settled }), (current) => ({ ...current, ...settled }), 11);
   expect(one.updatedAt, "settled at the advanced clock").toBe(EPOCH + 4_000);
   await refusedUpdate("a terminal task is final", "task-1", (current) => ({ ...current, queuedAt: "2026-01-01T00:00:00.000Z" }), "invalid-record");
 
@@ -225,12 +218,10 @@ async function drive(home: string, store: HomeTaskStore): Promise<void> {
   await wakeRefused("renaming the event", "task-1", (current) => ({ ...current, eventId: "task-result-other" }), "invalid-record");
   await wakePublished("admit the result", (current) => ({ ...current, state: "admitted", delivery }),
     (current) => ({ ...current, wake: { ...current.wake!, state: "admitted", delivery } }));
-  await wakePublished("claim the attention wake", (current) => ({ ...current, state: "claimed", delivery }),
-    (current) => ({ ...current, attention: { ...current.attention!, wake: { ...current.attention!.wake, state: "claimed", delivery } } }), "task-attention-c-3");
-  await wakeRefused("another event id", "task-1", (current) => current, "missing-state", "task-attention-other");
+  await wakeRefused("another event id", "task-1", (current) => current, "missing-state", "task-stall-other");
   await wakePublished("acknowledge the result", (current) => ({ ...current, state: "acknowledged", acknowledgedAt: "2026-01-01T00:40:00.000Z" }),
     (current) => ({ ...current, wake: { ...current.wake!, state: "acknowledged", acknowledgedAt: "2026-01-01T00:40:00.000Z" } }));
-  expect(one.revision, "twelve publications of task-1").toBe(12);
+  expect(one.revision, "ten publications of task-1").toBe(10);
   await wakeRefused("an acknowledged wake is final", "task-1", (current) => ({ ...current, redeliveries: [{ from: 1, to: 2 }] }), "invalid-record");
   await wakeRefused("a task with no wake", "task-2", (current) => ({ ...current, push: "decided" }), "missing-state");
 

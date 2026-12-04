@@ -27,6 +27,5 @@ export function currentHomeTask(lineage: HomeTaskRecord[]): HomeTaskRecord {
 }
 
 export function homeTaskNeedsAttention(task: HomeTaskRecord): boolean {
-  return task.terminalEvidence?.outcome === "needs-input" || task.terminalEvidence?.outcome === "unknown"
-    || (task.lifecycle === "active" && task.checkins?.at(-1)?.operationId === task.operationId && task.checkins.at(-1)?.needsAttention === true);
+  return task.terminalEvidence?.outcome === "needs-input" || task.terminalEvidence?.outcome === "unknown";
 }

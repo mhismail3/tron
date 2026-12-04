@@ -448,6 +448,10 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         const observed = this.dependencies.isSessionPresented(this.id);
         return interactionRequired({ sessionId: this.id, interactionId: interaction.id, observed });
       },
+      (interaction, outcome, decision) => {
+        const cards = this.dependencies.modules.policy("changeCards")?.();
+        if (outcome) cards?.settled(this.id, interaction, outcome); else cards?.opened(this.id, interaction, decision);
+      },
     );
   }
 
@@ -1212,7 +1216,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         cwd: () => this.cwd,
         modelRuntime, profile: () => this.liveProfile(),
         fixedSettings: () => readSessionFixedSettings(this.sessionManager.getBranch()),
-        delegatedWorker: () => Boolean(this.ownedTurns.worker),
+        workerTaskId: () => this.ownedTurns.worker?.identity.taskId,
         taskStopSignal: () => this.ownedTurns.worker && AbortSignal.any([this.ownedTurns.worker.signal, this.lifecycle.drainSignal]),
         defersRareTools: profile.chapter || Boolean(this.ownedTurns.worker),
         turnFacts: provider => { turnFacts.push(provider); },

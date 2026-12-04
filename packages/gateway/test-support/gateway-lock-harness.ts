@@ -63,6 +63,7 @@ export type LockLifecycleRequest = { readonly kind: "restart"; readonly restartN
 
 export interface LockConnectOptions {
   readonly clientRole?: "mobile";
+  readonly local?: true;
 }
 
 export interface ProviderRequestRecord {
@@ -298,7 +299,8 @@ export async function startLockGateway(name: string, options: LockGatewayOptions
       ]);
     },
     async connect(label, connectOptions = {}) {
-      const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/socket`, { headers: { authorization: `Bearer ${paired.token}` } });
+      const token = connectOptions.local ? (JSON.parse(await readFile(join(tronHome, "state", "local-auth.json"), "utf8")) as { bearerToken: string }).bearerToken : paired.token;
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/v1/socket`, { headers: { authorization: `Bearer ${token}` } });
       sockets.push(socket);
       const frames: any[] = [];
       const received: Array<{ topic: string; sessionId?: string; payload: unknown }> = [];
@@ -311,7 +313,7 @@ export async function startLockGateway(name: string, options: LockGatewayOptions
         }
       });
       await waitFor(() => socket.readyState === WebSocket.OPEN, `the ${label} socket to open`);
-      socket.send(JSON.stringify({ type: "hello", protocolVersion: PROTOCOL_VERSION, ...connectOptions }));
+      socket.send(JSON.stringify({ type: "hello", protocolVersion: PROTOCOL_VERSION, ...(connectOptions.clientRole ? { clientRole: connectOptions.clientRole } : {}) }));
       await waitFor(() => frames.some((frame) => frame.type === "hello"), `the ${label} hello`);
       const send = (method: string, params: Record<string, unknown>) => {
         const id = `${label}-${String(++frameCounter).padStart(3, "0")}`;

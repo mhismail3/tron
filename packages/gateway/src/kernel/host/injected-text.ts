@@ -4,9 +4,9 @@ import type { ImageContent, TextContent } from "../pi/ai.js";
 export const INJECTED_TEXT_BODY_BYTES = 8192;
 type Content = string | Array<TextContent | ImageContent>;
 type Author = "tron-home" | "maintainer" | "gateway" | "automation" | "pi-subagents" | "worker";
-type Kind = "brief" | "checkin" | "task-result" | "trigger" | "steer" | "reminder" | "settings" | "subagent-notice" | "automation" | "pending";
+type Kind = "brief" | "checkin" | "task-result" | "trigger" | "steer" | "reminder" | "settings" | "subagent-notice" | "automation" | "pending" | "decision";
 type Authority = "none" | "task";
-const ENVELOPE = /^\[from: (tron-home|maintainer|gateway|automation|pi-subagents|worker); kind: (brief|checkin|task-result|trigger|steer|reminder|settings|subagent-notice|automation|pending); authority: (none|task)\]\n/;
+const ENVELOPE = /^\[from: (tron-home|maintainer|gateway|automation|pi-subagents|worker); kind: (brief|checkin|task-result|trigger|steer|reminder|settings|subagent-notice|automation|pending|decision); authority: (none|task)\]\n/;
 
 export function injectedText<T extends Content>(body: T, from: Author, kind: Kind, authority: Authority, fullTextReference?: string): T {
   const envelope = `[from: ${from}; kind: ${kind}; authority: ${authority}]\n`;

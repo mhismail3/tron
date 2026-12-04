@@ -15,7 +15,6 @@ extension HomeTaskCheckin {
             && GatewayTimestamp.parse(at) != nil && homeText(step, bytes: 256)
             && homeText(done, bytes: 512) && homeText(next, bytes: 512)
             && (blocker.map { homeText($0, bytes: 512) } ?? true)
-            && (needsAttention != true || blocker != nil)
             && [refs?.branch, refs?.commit, refs?.issue].compactMap { $0 }.allSatisfy { homeText($0, bytes: 256) }
     }
     static func valid(_ values: [Self]) -> Bool {

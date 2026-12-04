@@ -80,28 +80,28 @@ present, must agree with that layout. Root chats, unrelated children and ambiguo
 ## Worker progress check-ins
 
 `checkin` (current worker operation only; never seals): `step` (256 bytes), `done`,
-`next`, optional `blocker` (512 each), `refs` (`branch`, `commit`, `issue`), `needsAttention`,
+`next`, optional `blocker` (512 each), `refs` (`branch`, `commit`, `issue`),
 `heavy` (`start` | `done`) and `waitFor`; ≤ 4 KiB. Each operation keeps twelve and shows three of
-its own; a resume starts empty. Routine check-ins never wake or push. `needsAttention` needs a
-blocker and requests at most one wake per 30 minutes per lineage through a task outbox
-(`requested`, `rate-limited`, `pending`, `none`), kept for a paused Home. Progress is never
-success evidence.
+its own; a resume starts empty. Check-ins never wake or push; a worker that needs an answer posts a
+Decision Center item (`modules/decisions`). Progress is never success evidence.
 
 ### In-session waits
 
-`waitFor` is exactly one of `{home}` (a question, 512 bytes), `{task, until: settled|heavy-done}`
-or `{heavy: true}`. The `HomeTaskReportOwner` holds the open wait; `workerFinishTurn` sends no
+`waitFor` is exactly one of `{decision}` (an open Decision Center item this task posted),
+`{task, until: settled|heavy-done}` or `{heavy: true}`. The `HomeTaskReportOwner` holds the open wait; `workerFinishTurn` sends no
 report reminder and `OwnedTurnOwner` parks the operation in its `waitingTask` slot, keeping the
 task ID, operation and worker slot.
-- `home` takes the needsAttention outbox and limit (a refused wake refuses the wait); Home's
-  message is worker-authored with `authority: none`, and Home answers with `task steer`.
+- `decision` is refused for an item another task posted, and continues at once for a closed one.
+  The decision's delivery (`decision-delivery.ts`) is the release: its answer arrives as a gateway
+  steer into the parked operation. A worker's `audience: home` choice wakes Home as an attributed
+  `kind: decision` trigger, and Home answers it with `decision answer`.
 - `task` and `heavy` waits are released by the dispatcher, which keeps the live operations in
   memory: a target that settles or checks in `heavy: done`, or a free heavy slot (no other live
   operation in a heavy phase or holding a released claim; oldest waiter first). The release is
   one gateway steer with `authority: none`; a steer that is refused (for example while Home's
   steer is starting a turn) is kept: taken when the current turn ends with `stop`, or redelivered by
   the 60 s sweep while parked; an accepted steer ends the wait and drops it.
-  A `task` or `heavy` wait is refused while the worker is in a heavy phase. Waiting on itself or an unknown task is refused, a cycle is refused by reply (checked synchronously as the wait opens), and a target already terminal (not merely pending) continues at once.
+  Any wait is refused while the worker is in a heavy phase. Waiting on itself or an unknown task is refused, a cycle is refused by reply (checked synchronously as the wait opens), and a target already terminal (not merely pending) continues at once.
 - Any accepted steer ends the wait. Stop, the 24-hour ceiling or a drain settle
   an open wait as `needs-input` (`wait-stopped`, `wait-deadline`, `wait-drained`, else `wait-ended`)
   with the wait as `detail`; resume continues it as usual. `home.taskList` rows carry a running
@@ -119,8 +119,8 @@ Every 60 s the dispatcher asks `kernel/delegation/progress-liveness.ts`, the one
 whether each running, unparked operation made progress: a canonical entry, running-tool output, a
 check-in or CPU time of the task's commands (summed from the command sweep's `ps time=` sample).
 One silent on all four for 10 minutes stores a `stall` outbox (`task-stall-<digest>`: operation,
-silent since, running tool) beside `attention` and wakes Home once per silent span (`home.task.stall`).
-It is not counted against the needsAttention limit; a new entry re-arms it.
+silent since, running tool) and wakes Home once per silent span (`home.task.stall`); a new entry
+re-arms it.
 
 ## Dispatch and workers
 
@@ -190,7 +190,8 @@ its workflows name); nothing extra is persisted.
 
 ## Reports and outcomes
 
-- `report`: `resultId`, `outcome` (`progress`, `needs-input`, `final`), `text` (≤ 64 KiB),
+- `report`: `resultId`, `outcome` (`progress`, `final`; `needs-input` is only the Gateway's settlement
+  of an open wait, and stays readable on records and reports written before), `text` (≤ 64 KiB),
   `evidence` (≤ 64 strings of 4,096 bytes; ≤ 128 KiB). It appends one immutable
   `tron-home-task-report` and requests the exact Stop; duplicates reuse it.
 - A plain stop with no report, live child or queued input gets one hidden
@@ -251,7 +252,7 @@ next startup; it is not treated as a successful cleanup.
   its full lineage regardless of creation time. Rows default to 20, max 50, with
   `coverage.more`; per-lineage arrays keep the latest 50 with counts/truncation metadata.
   Admitted resumes exclude refused admissions; copied check-ins deduplicate by original
-  identity. Retained attention/parks and terminal-record resumes/task remain partial,
+  identity. Retained parks and terminal-record resumes/task remain partial,
   never complete canonical history or landed-slice metrics. Missing spend is null;
   prompt tokens reuse the existing legacy-inclusive/fresh-plus-cache helper. Landing,
   steering, typed waits, billing and non-task health joins are unavailable with reasons.

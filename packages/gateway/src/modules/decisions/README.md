@@ -1,0 +1,110 @@
+# gateway/decisions
+
+## Purpose
+
+The Decision Center ([design](../../../../../docs/decision-center.md)): one Gateway-owned queue of
+self-sufficient decisions that agents post and keep working, that the maintainer answers on his
+iPhone, and whose answers wake whoever waits.
+
+## Owns
+
+- `decision-store.ts`: the only authority for decision state, at `state/decisions/` (one
+  `<id>.json` envelope per item with the store revision and a content digest, written with
+  `durableAtomicWriteJson` under one `AsyncMutex`; face images re-encoded to PNG by `sips` into
+  `state/decisions/evidence/<id>/`). Every transition asks the proven block `home/decisions`
+  (`packages/core`); a refusal writes nothing. Start removes staged `.tmp` files and closes the
+  replaced item of a supersede whose second write a crash cut off, so one item stays open.
+  Expiry runs on a timer to the next `expiresAt`. Closed, delivered items beyond the newest
+  10,000 records are pruned with their evidence, never a record the same write produced (so the
+  store revision survives a restart). A multi-record write (supersede) is all or nothing: a failed
+  later write restores the earlier files before anything is published in memory. Orphan evidence
+  folders are removed at start.
+- `decision-admission.ts`: post admission: kinds `choice` and `action` only, the card-face
+  budget (characters, refused with the field and its limit), 2–4 options with a recommended one,
+  face evidence (2 images or 1 excerpt of 4 × 60), up to 12 sources, `log` and image paths under
+  the poster's working directory or the internal workspace `files/`, expiry within 14 days and
+  64 KiB per record.
+
+- `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer) in ordinary,
+  worker and Home sessions. The Gateway binds the caller (session, Home task id, tool call, whether it
+  is a Home chapter); a post's reply quotes the pattern's last 5 answers and their
+  recommended-accept rate and suggests `proceeding` when all 5 took the recommendation.
+- `decision-context.ts`: the details sheet. Each typed source resolves through its owner (canonical
+  entry, task check-in or report, `git show`, `gh issue view`, a log line range of at most 40
+  lines, another decision); every excerpt is capped at 600 bytes and passes `redactCredentials`;
+  a missing source is `unavailable` with its reason.
+- `module.ts`: the `tron-decisions` module (ordinary and Home sessions) and its RPCs:
+  `decision.list` (open or history, ≤50 a page), `decision.get`, `decision.evidence`,
+  `decision.context` (paired devices only, ≤64 KiB) and `decision.answer` (paired devices only,
+  idempotent by `commandId`, stale revision refused). Every store change broadcasts
+  `decision.changed {revision, openCount, ids}`.
+
+- `decision-delivery.ts`: the delivery outbox. An answer (or a non-proceeding expiry) is written with
+  `delivery.state = "pending"` in the same store write; this owner then routes it by its poster: a
+  running task worker gets it as a gateway steer (which also releases a parked wait), an ordinary
+  session gets an owned prompt (`decision:<id>:…`, skipped while the session is busy), and
+  everything else (Home's own posts, a settled task, a deleted session) goes to Home as an
+  attributed trigger message through Home's input-admission trigger sources. The delivered text is
+  `Decision <id> answered by <the maintainer|Home> ("<title>"): <option> — "<text>"`; to a session
+  or Home it is enveloped `from: maintainer|tron-home; kind: decision; authority: task` (an expiry:
+  `from: gateway`, authority none), to a worker it is the gateway steer's envelope. A failure on one
+  item is logged and retried without holding up the others. Proof of delivery is that exact text in the target's canonical transcript; the
+  sweep (on every store change, at kernel start and on a retry timer) checks the poster, the
+  in-flight target and Home before sending, records `delivery.entryId` and never sends a second
+  copy, so a crash between append and receipt cannot deliver twice.
+
+- Tap index: the native change broker (`kernel/host/semantic-ui-broker.ts`) reports every change
+  card it presents and settles through the `changeCards` kernel hook; this module writes a `tap`
+  item for it (bound to session, interaction id and host epoch) and settles it with the card:
+  approved or declined is `answered`, expiry, abort or retirement is `expired`. The broker stays the
+  only authority: `decision.answer` refuses tap items and the iPhone answers them through
+  `extension.respond` with the exact digest. At start every tap item still open is `expired`,
+  because its interaction died with the previous process.
+
+- `decision-metrics.ts`: the read-only learning projection (the `decision.metrics` RPC, and the
+  tool's metrics action for Home): per category, pattern and UTC day over queue items posted in the window, the
+  posted/answered/expired/withdrawn counts, recommended-accept (the recommended option, no free
+  text), overrides, free text, median and p90 time to answer and blocked time (task posters, until
+  delivery). `ruleCandidates` names the patterns that earn a rule proposal: at least 5 answers in
+  30 days, at least 90% took the recommendation, the last 5 all did, not an Approvals-list category
+  (taste, spend, publish, delete, delivery, access, personal) and no rule card declined for it in 90
+  days. Home proposes one with `profile learn` kind `standing-decision` and a
+  `proposal` (pattern, why): the profile's existing exact native card carries that context (`requestChange` `decision`),
+  so it is indexed as a `rule` item. One path, one tap; the Gateway never answers for him.
+- `decision-push.ts`: the push owner. One push names the first item when the open count rises
+  from 0; after that at most one digest an hour ("3 decisions · 1 blocks a worker"). Nothing is
+  sent inside the `decisions.push.quietHours` setting (`HH:MM-HH:MM`, Gateway local time, Global,
+  Home and UI writers). Pushes go through Home notifications as kind `ask`, so the device's
+  input-needed policy applies; a failed push logs `decision.push-failed`.
+- Weekly self-check: a maintainer-confirmed Home Automation (not created by code) whose prompt is
+  "Read decision metrics. For each rule candidate, draft the smallest standing rule and propose it
+  with profile learn kind standing-decision and proposal; post nothing else." It is created only
+  after he confirms it in Home.
+
+Bounds: 200 open queue items (block law K1); tap and rule items mirror native cards, are opened
+only by the change broker and are not counted.
+
+## Verify
+
+```bash
+scripts/tron test gateway src/modules/decisions/decisions.integration.test.ts
+```
+
+Two answers racing on one revision: one wins and the other is refused; a retried command id
+replays its receipt. A crash with an answer staged restores the committed record; a crash between
+a supersede's two writes leaves exactly one open item; a supersede whose second write fails leaves the
+old item the only open one; a write whose publication is uncertain (directory sync fails after the rename)
+stops the store until restart, so a retry cannot post the item twice.
+
+At the tool and RPC boundary (lock Gateway, real sessions and sockets): no session answers its own
+post; another session cannot answer a home or maintainer item; a local Mac client can neither answer
+nor read details; a stale revision is refused; a retried command id replays its receipt; Home
+answers a home choice another session posted but never a maintainer item.
+
+Across a restart: an answer written while the Gateway is down is delivered once at start and
+receipted with its canonical entry; with the receipt reset to pending (a crash after the append),
+the next start restores the receipt from the canonical proof and does not deliver again.
+
+Change cards: a card raised through a session's `requestChange` appears as a tap item; the queue
+answer is refused, a wrong digest leaves it open, the exact tap applies once and settles it; a card
+left open across a restart is expired at start and never applied.

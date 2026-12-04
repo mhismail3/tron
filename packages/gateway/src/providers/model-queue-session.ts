@@ -18,7 +18,7 @@ export function modelQueueSessionExtensions(queue: ModelQueueOwner | undefined, 
     return value;
   };
   const source = queue.source(selection);
-  const worker = session.delegatedWorker();
+  const worker = session.workerTaskId() !== undefined;
   if (worker) session.turnFacts(async () => {
     const fixed = session.fixedSettings();
     const model = fixed["model.ref[role=chat]"], thinking = fixed["model.thinking[role=chat]"];

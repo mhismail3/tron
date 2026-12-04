@@ -1,3 +1,4 @@
+import type { ChangeDecision } from "./native-change.js";
 import {
   Theme,
   type ExtensionUIContext,
@@ -49,9 +50,11 @@ interface PendingInteraction {
   timer?: NodeJS.Timeout;
   cleanupAbort?: () => void;
   apply?: (acceptance: NativeChangeAcceptance, secret?: string) => Promise<unknown>;
+  decision?: ChangeDecision;
 }
 
 interface InteractionRequestOptions {
+  decision?: ChangeDecision;
   apply?: (acceptance: NativeChangeAcceptance, secret?: string) => Promise<unknown>;
   signal?: AbortSignal;
   timeout?: number;
@@ -133,6 +136,7 @@ export class SemanticUIBroker {
     readonly presentation: ExtensionPresentationStore,
     private readonly notificationSink?: (notification: ExtensionNotificationInput) => void,
     private readonly interactionSink?: (interaction: ExtensionInteraction) => void | Promise<void>,
+    private readonly changeSink?: (interaction: ExtensionInteraction, outcome?: "approved" | "declined" | "expired", decision?: ChangeDecision) => void,
   ) {}
 
   get hostEpoch(): string { return this.presentation.hostEpoch; }
@@ -173,7 +177,7 @@ export class SemanticUIBroker {
       if (wantsSecret ? typeof secret !== "string" || !secret || Buffer.byteLength(secret) > 16_384 || /[\r\n\0]/u.test(secret) : secret !== undefined) {
         throw new GatewayError("invalid_request", "Native change response does not match its exact review");
       }
-      this.finish(pending);
+      this.finish(pending, answer.approved ? "approved" : "declined");
       if (!answer.approved) { pending.resolve(undefined); return; }
       return Promise.resolve().then(() => pending.apply!(acceptance, secret as string | undefined)).then(result => { pending.resolve(result); }, error => {
         pending.reject(error instanceof Error ? error : new Error(String(error)));
@@ -184,7 +188,7 @@ export class SemanticUIBroker {
       if (pending.wire.method === "form" && !pending.wire.form.allowCancel) {
         throw new GatewayError("invalid_request", "Extension form does not allow user cancellation");
       }
-      this.finish(pending);
+      this.finish(pending, pending.wire.method === "change" ? "declined" : undefined);
       pending.resolve(undefined);
       return;
     }
@@ -210,7 +214,7 @@ export class SemanticUIBroker {
     pending.resolve(resolved);
   }
 
-  requestChange<T>(input: { review: ChangeReview; apply: (acceptance: NativeChangeAcceptance, secret?: string) => Promise<T>; signal?: AbortSignal }): Promise<T | undefined> {
+  requestChange<T>(input: { review: ChangeReview; apply: (acceptance: NativeChangeAcceptance, secret?: string) => Promise<T>; signal?: AbortSignal; decision?: ChangeDecision }): Promise<T | undefined> {
     const review = structuredClone(input.review);
     if (!review.requiresTap || !/^[a-f0-9]{64}$/.test(review.digest) || !review.title || review.items.length < 1 || review.items.length > 50
       || encodedBytes(review) > MAX_MESSAGE_BYTES) return Promise.reject(new GatewayError("invalid_request", "Native change review is invalid"));
@@ -218,7 +222,7 @@ export class SemanticUIBroker {
     Object.freeze(review.items);
     Object.freeze(review);
     let expired = false;
-    return (this.request({ method: "change", title: review.title, review }, { ...(input.signal ? { signal: input.signal } : {}), apply: input.apply,
+    return (this.request({ method: "change", title: review.title, review }, { ...(input.signal ? { signal: input.signal } : {}), ...(input.decision ? { decision: input.decision } : {}), apply: input.apply,
       timeout: CHANGE_REVIEW_TTL_MS, expired: () => { expired = true; } }) as Promise<T | undefined>).then(value => {
       if (expired) throw new GatewayError("conflict", "The exact change card expired unanswered; nothing was applied");
       return value;
@@ -281,13 +285,13 @@ export class SemanticUIBroker {
       pending.reject(new GatewayError("cancelled", reason));
     }
   }
-  private cleanup(pending: PendingInteraction): void {
-    this.pending.delete(pending.wire.id);
+  private cleanup(pending: PendingInteraction, outcome: "approved" | "declined" | "expired" = "expired"): void {
+    if (this.pending.delete(pending.wire.id) && pending.wire.method === "change") this.safeCallback("change settled", () => this.changeSink?.(pending.wire, outcome));
     if (pending.timer) clearTimeout(pending.timer);
     pending.cleanupAbort?.();
   }
-  private finish(pending: PendingInteraction): void {
-    this.cleanup(pending);
+  private finish(pending: PendingInteraction, outcome?: "approved" | "declined"): void {
+    this.cleanup(pending, outcome);
     this.presentation.transact((draft) => {
       draft.pendingInteractions = draft.pendingInteractions.filter((interaction) => interaction.id !== pending.wire.id);
     });
@@ -371,7 +375,7 @@ export class SemanticUIBroker {
       };
       const interactions = [...this.interactions(), wire];
       if (encodedBytes(interactions) > MAX_INTERACTION_BYTES) return reject(new GatewayError("busy", "Extension UI interactions reached their bounded capacity", true));
-      const pending: PendingInteraction = { wire, resolve, reject, ...(options?.apply ? { apply: options.apply } : {}) };
+      const pending: PendingInteraction = { wire, resolve, reject, ...(options?.apply ? { apply: options.apply } : {}), ...(options?.decision ? { decision: options.decision } : {}) };
       this.pending.set(wire.id, pending);
       if (timeout) pending.timer = setTimeout(() => { if (this.pending.has(wire.id)) { this.finish(pending); options?.expired?.(); resolve(undefined); } }, timeout);
       if (options?.signal) {
@@ -383,6 +387,7 @@ export class SemanticUIBroker {
       try {
         this.presentation.transact((draft) => { draft.pendingInteractions.push(wire); });
       } catch (error) { this.cleanup(pending); reject(error); return; }
+      if (wire.method === "change") this.safeCallback("change opened", () => this.changeSink?.(wire, undefined, pending.decision));
       if (this.pending.has(wire.id) && this.interactionSink) {
         try { void Promise.resolve(this.interactionSink(wire)).catch(() => undefined); }
         catch { }

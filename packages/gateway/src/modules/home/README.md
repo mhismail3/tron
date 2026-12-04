@@ -174,10 +174,10 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   still do not fit, only the end-of-view mark is placed. Marks up to and including the end-of-view mark keep `long` (one-hour) retention;
   the last-message mark, whose prefix is never read after its activation, is rewritten to the five-minute default (`shortenLastMessageMark`).
 
-### Maintainer obligations
+### Maintainer decisions
 
-The Home-only `obligation` tool uses canonical history, not summaries, for current
-owed items. See [its source/effect contract and proof](home-obligations.md).
+What the maintainer owes or must decide lives only in the Decision Center
+([`modules/decisions`](../decisions/README.md)); Home reads it with `decision list`.
 
 ### Typed trigger inputs
 

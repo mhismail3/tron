@@ -56,11 +56,6 @@
       "description": "Documentation only"
     },
     {
-      "name": "waiting:you",
-      "color": "d93f0b",
-      "description": "Waits on a Mohsin action or decision"
-    },
-    {
       "name": "waiting:dep",
       "color": "fbca04",
       "description": "Waits on a date, another issue or an external dependency"

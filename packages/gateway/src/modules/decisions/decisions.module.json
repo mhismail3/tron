@@ -1,0 +1,24 @@
+{
+  "layer": "L3",
+  "purpose": "The Decision Center: one Gateway-owned queue of self-sufficient decisions, its store, tool, RPCs, delivery and metrics (docs/decision-center.md)",
+  "owns": [
+    "**"
+  ],
+  "riskClass": [
+    "persistence",
+    "security"
+  ],
+  "dependsOn": [
+    "gateway/core",
+    "gateway/delegation",
+    "gateway/foundation",
+    "gateway/host",
+    "gateway/machine",
+    "gateway/pi",
+    "gateway/protocol",
+    "gateway/util"
+  ],
+  "verify": [
+    "scripts/tron test gateway src/modules/decisions/decisions.integration.test.ts"
+  ]
+}

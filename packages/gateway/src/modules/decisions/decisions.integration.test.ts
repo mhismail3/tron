@@ -1,0 +1,360 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { fauxAssistantMessage, fauxToolCall, type TranscriptContext } from "@earendil-works/pi-ai";
+import { describe, expect, it, onTestFinished } from "vitest";
+import { startLockGateway, type LockGateway } from "../../../test-support/gateway-lock-harness.js";
+import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
+import { waitFor } from "../../../test-support/wait-for.js";
+import { DecisionStore } from "./decision-store.js";
+import { DecisionPush } from "./decision-push.js";
+import { changeReview } from "../../kernel/settings/settings-types.js";
+import type { DecisionPostInput } from "./decision-admission.js";
+
+const preload = fileURLToPath(new URL("../../../test-support/source-ts-resolver-preload.mjs", import.meta.url));
+const storeModule = fileURLToPath(new URL("./decision-store.ts", import.meta.url));
+const poster = { sessionId: "worker-1", taskId: "task-1", toolCallId: "call-1", home: false };
+
+function post(key: string, extra: Partial<DecisionPostInput> = {}): DecisionPostInput {
+  return { key, kind: "choice", audience: "maintainer", category: "scope", pattern: "scope-split", title: "Split the slice?",
+    question: "Land S2 alone or with S3?", context: "S2 is green; S3 is half done.", evidence: [],
+    options: [{ id: "alone", label: "Land alone", consequence: "S3 follows tomorrow" }, { id: "together", label: "Wait", consequence: "One landing" }],
+    recommended: "alone", why: "Smaller reviews", blocks: { text: "The S2 landing" }, sources: [], ...extra };
+}
+
+async function home(): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), "tron-decisions-"));
+  onTestFinished(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+it("two answers racing on one revision: exactly one wins, the loser is refused and a retried command id replays its receipt", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  const { decision } = await store.post(poster, post("race"), []);
+  const answers = await Promise.allSettled([
+    store.answer({ by: "maintainer", deviceId: "phone", commandId: "command-a" }, decision.id, 1, "alone", undefined),
+    store.answer({ by: "maintainer", deviceId: "mac", commandId: "command-b" }, decision.id, 1, "together", undefined),
+  ]);
+  expect(answers.map(result => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+  const won = answers.findIndex(result => result.status === "fulfilled");
+  expect((answers[1 - won] as PromiseRejectedResult).reason.message).toMatch(/is answered|changed/u);
+  const stored = store.get(decision.id);
+  expect(stored).toMatchObject({ state: "answered", revision: 2, delivery: { state: "pending" }, answer: { commandId: won === 0 ? "command-a" : "command-b" } });
+  await expect(store.answer({ by: "maintainer", deviceId: "phone", commandId: stored.answer!.commandId }, decision.id, 1, "alone", undefined))
+    .resolves.toEqual({ state: "answered", revision: 2 });
+  const reopened = new DecisionStore(root);
+  await reopened.initialize();
+  onTestFinished(() => reopened.dispose());
+  expect(reopened.get(decision.id)).toEqual(stored);
+});
+
+it("two posts racing the first push send exactly one push, naming the first item", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  let release!: () => void;
+  const settings = new Promise<string>(resolve => { release = () => resolve(""); });
+  const pushes: string[] = [];
+  const push = new DecisionPush(store, { quietHours: () => settings, push: async sourceId => { pushes.push(sourceId); }, log: () => {} });
+  onTestFinished(() => push.dispose());
+  const { decision } = await store.post(poster, post("first"), []);
+  await store.post(poster, post("second"), []);
+  release();
+  await settings;
+  await new Promise(resolve => setImmediate(resolve));
+  expect(pushes).toEqual([`decision:${decision.id}`]);
+});
+
+async function crashAt(root: string, cut: "answer-staged" | "supersede-half" | "supersede-fails" | "uncertain"): Promise<{ id: string }> {
+  const program = join(root, "crash-child.mjs");
+  await writeFile(program, `import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+const [home, cut] = process.argv.slice(2);
+const park = () => { process.stdout.write('parked\\n'); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); };
+let armed = false, renames = 0;
+const rename = fs.rename, open = fs.open;
+fs.open = async function (path, flags, ...rest) {
+  if (armed && cut === 'uncertain' && flags === 'r') throw Object.assign(new Error('directory sync failed'), { code: 'EIO' });
+  return open.call(this, path, flags, ...rest);
+};
+fs.rename = async function (from, to) {
+  if (armed && cut === 'answer-staged') park();
+  if (armed && cut === 'supersede-fails' && ++renames === 2) throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+  const result = await rename.call(this, from, to);
+  if (armed && cut === 'supersede-half' && ++renames === 1) park();
+  return result;
+};
+syncBuiltinESMExports();
+const { DecisionStore } = await import(${JSON.stringify(pathToFileURL(storeModule).href)});
+const input = ${JSON.stringify(post("crash"))};
+const store = new DecisionStore(home);
+await store.initialize();
+const caller = { sessionId: 'worker-1', taskId: 'task-1', toolCallId: 'call-1', home: false };
+const { decision } = await store.post(caller, input, []);
+process.stdout.write(JSON.stringify({ id: decision.id }) + '\\n');
+armed = true;
+if (cut === 'uncertain') {
+  const first = await store.post(caller, { ...input, key: 'second' }, []).then(() => 'posted', error => error.message);
+  armed = false;
+  const retry = await store.post(caller, { ...input, key: 'second' }, []).then(() => 'posted', error => error.message);
+  process.stdout.write(JSON.stringify({ first, retry }) + '\\nparked\\n'); park();
+}
+else if (cut === 'answer-staged') await store.answer({ by: 'maintainer', deviceId: 'phone', commandId: 'command-a' }, decision.id, 1, 'alone', undefined);
+else {
+  const failed = await store.supersede({ ...caller, toolCallId: 'call-2' }, decision.id, { ...input, title: 'Split the slice now?' }, []).then(() => false, () => true);
+  if (cut === 'supersede-fails') { process.stdout.write(JSON.stringify({ failed, open: store.list({ state: 'open', limit: 50 }).items.map(item => item.id) }) + '\\nparked\\n'); park(); }
+}
+`);
+  const child = spawn(process.execPath, ["--experimental-transform-types", "--import", pathToFileURL(preload).href, program, root, cut], { stdio: ["ignore", "pipe", "pipe"] });
+  let output = "", errors = "";
+  child.stdout.on("data", chunk => { output += String(chunk); });
+  child.stderr.on("data", chunk => { errors += String(chunk); });
+  onTestFinished(() => { if (child.exitCode === null) child.kill("SIGKILL"); });
+  await waitFor(() => {
+    if (child.exitCode !== null) throw new Error(`crash child exited before ${cut}: ${output}${errors}`);
+    return output.includes("parked");
+  }, `the crash child to reach ${cut}`);
+  const exited = once(child, "exit");
+  child.kill("SIGKILL");
+  await exited;
+  const lines = output.split("\n");
+  const { id } = JSON.parse(lines[0]!) as { id: string };
+  if (cut === "supersede-fails") expect(JSON.parse(lines[1]!)).toEqual({ failed: true, open: [id] });
+  if (cut === "uncertain") expect(JSON.parse(lines[1]!)).toEqual({ first: "directory sync failed", retry: expect.stringMatching(/outcome is uncertain/u) });
+  return { id };
+}
+
+it("a crash with an answer staged but not renamed restores the last committed record and removes the staged file", async () => {
+  const root = await home();
+  const { id } = await crashAt(root, "answer-staged");
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  expect(store.get(id)).toMatchObject({ state: "open", revision: 1 });
+  expect(store.get(id).answer).toBeUndefined();
+  expect((await readdir(join(root, "state", "decisions"))).filter(name => name.endsWith(".tmp"))).toEqual([]);
+  await expect(store.answer({ by: "maintainer", deviceId: "phone", commandId: "command-a" }, id, 1, "alone", undefined)).resolves.toEqual({ state: "answered", revision: 2 });
+});
+
+it("a crash between a supersede's two writes leaves exactly one open item: start closes the replaced one", async () => {
+  const root = await home();
+  const { id } = await crashAt(root, "supersede-half");
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  const open = store.list({ state: "open", limit: 50 }).items;
+  expect(open).toHaveLength(1);
+  expect(open[0]).toMatchObject({ supersedes: id, title: "Split the slice now?", state: "open" });
+  expect(store.get(id)).toMatchObject({ state: "superseded", reason: `superseded by ${open[0]!.id}` });
+});
+
+it("a supersede whose second write fails rolls the first back: the old item stays the only open one, in memory and after restart", async () => {
+  const root = await home();
+  const { id } = await crashAt(root, "supersede-fails");
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  expect(store.list({ state: "open", limit: 50 }).items.map(item => [item.id, item.revision, item.title])).toEqual([[id, 1, "Split the slice?"]]);
+  expect(store.all()).toHaveLength(1);
+});
+
+it("a write whose publication is uncertain stops the store: the retry is refused, and the restart finds the item once", async () => {
+  const root = await home();
+  await crashAt(root, "uncertain");
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  expect(store.list({ state: "open", limit: 50 }).items.map(item => item.key).sort()).toEqual(["crash", "second"]);
+});
+
+describe("decision authority at the real tool and RPC boundaries", () => {
+  it("only a paired device answers a maintainer item, at its current revision; no session answers its own post; Home answers only a home choice another session posted", async () => {
+    const gateway = await startLockGateway("decisions", { root: await mkdtemp("/tmp/tron-decisions-lock-"), home: { memorySummarizer: () => async () => fauxAssistantMessage("Summary.") } });
+    onTestFinished(() => gateway.dispose());
+    const ids: Record<string, string> = {};
+    const call = (id: string, args: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall("decision", args, { id })], { stopReason: "toolUse" });
+    const answer = (key: string, id: string) => call(id, { action: "answer", id: ids[key], revision: 1, optionId: "alone" });
+    const posted = (key: string, audience: string) => ({ action: "post", ...post(key, { audience: audience as "home" }) });
+    gateway.script(Array.from({ length: 24 }, () => (context: TranscriptContext) => {
+      const last = droppingAnyTurnFrame(context.messages as Array<{ role: string; content?: unknown }>).at(-1)!;
+      if (last.role !== "user") return fauxAssistantMessage("Done.");
+      const said = typeof last.content === "string" ? last.content : (last.content as Array<{ text?: string }>).map(part => part.text ?? "").join("");
+      if (said === "post") return fauxAssistantMessage([
+        fauxToolCall("decision", posted("for-him", "maintainer"), { id: "post-maintainer" }),
+        fauxToolCall("decision", posted("for-home", "home"), { id: "post-home" }),
+        fauxToolCall("decision", posted("for-him-2", "maintainer"), { id: "post-maintainer-2" }),
+      ], { stopReason: "toolUse" });
+      if (said === "answer own") return answer("for-home", "own");
+      if (said === "answer other") return fauxAssistantMessage([fauxToolCall("decision", { action: "answer", id: ids["for-home"], revision: 1, optionId: "alone" }, { id: "other-home" }),
+        fauxToolCall("decision", { action: "answer", id: ids["for-him-2"], revision: 1, optionId: "alone" }, { id: "other-maintainer" })], { stopReason: "toolUse" });
+      return fauxAssistantMessage([fauxToolCall("decision", { action: "answer", id: ids["for-him-2"], revision: 1, optionId: "alone" }, { id: "home-maintainer" }),
+        fauxToolCall("decision", { action: "answer", id: ids["for-home"], revision: 1, optionId: "together", text: "Objective: keep one landing." }, { id: "home-home" })], { stopReason: "toolUse" });
+    }));
+    const phone = await gateway.connect("phone", { clientRole: "mobile" });
+    const mac = await gateway.connect("mac", { local: true });
+    const results = async (sessionId: string) => (await gateway.registry.acquire(sessionId)).canonicalSessionEntries().flatMap(entry =>
+      entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === "decision"
+        ? [{ id: entry.message.toolCallId, error: entry.message.isError, text: (entry.message.content as Array<{ text?: string }>).map(part => part.text).join("") }] : []);
+    const turn = async (sessionId: string, text: string) => {
+      const opened = await phone.request("session.open", { sessionId });
+      expect((await phone.request("session.sync", { sessionId, syncToken: opened.result.syncToken })).ok).toBe(true);
+      const prompted = await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId, text });
+      expect(prompted.ok, JSON.stringify(prompted)).toBe(true);
+      await waitFor(async () => (await results(sessionId)).length > 0 && !(await gateway.registry.acquire(sessionId)).isBusy, `${text} settled`);
+      await gateway.settled(sessionId);
+    };
+    const session = async () => (await phone.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd })).result.sessionId as string;
+    const poster = await session(), other = await session();
+
+    await turn(poster, "post");
+    for (const result of await results(poster)) ids[{ "post-maintainer": "for-him", "post-home": "for-home", "post-maintainer-2": "for-him-2" }[result.id]!] = JSON.parse(result.text).id;
+    expect(Object.keys(ids).sort()).toEqual(["for-him", "for-him-2", "for-home"]);
+    expect((await phone.request("decision.list", { state: "open" })).result.items.map((item: { poster: { sessionId: string } }) => item.poster.sessionId)).toEqual([poster, poster, poster]);
+
+    await turn(poster, "answer own");
+    await turn(other, "answer other");
+    const refused = [...await results(poster), ...await results(other)].filter(result => result.error).map(result => [result.id, result.text]);
+    expect(refused).toEqual([["own", expect.stringMatching(/may not answer/u)], ["other-home", expect.stringMatching(/may not answer/u)], ["other-maintainer", expect.stringMatching(/may not answer/u)]]);
+
+    expect(await mac.request("decision.answer", { commandId: gateway.commandId(), id: ids["for-him"], revision: 1, optionId: "alone" })).toMatchObject({ ok: false, error: { code: "auth_required" } });
+    expect(await mac.request("decision.context", { id: ids["for-him"] })).toMatchObject({ ok: false, error: { code: "auth_required" } });
+    expect(await phone.request("decision.answer", { commandId: gateway.commandId(), id: ids["for-him"], revision: 2, optionId: "alone" })).toMatchObject({ ok: false, error: { code: "conflict" } });
+    const commandId = gateway.commandId();
+    expect((await phone.request("decision.answer", { commandId, id: ids["for-him"], revision: 1, optionId: "alone", text: "Ship it." })).result).toEqual({ state: "answered", revision: 2 });
+    expect((await phone.request("decision.answer", { commandId, id: ids["for-him"], revision: 1, optionId: "alone", text: "Ship it." })).result).toEqual({ state: "answered", revision: 2 });
+    expect((await phone.request("decision.get", { id: ids["for-him"] })).result.answer).toMatchObject({ optionId: "alone", text: "Ship it.", by: "maintainer" });
+
+    const settings = JSON.parse(await readFile(join(gateway.agentDir, "settings.json"), "utf8")) as { defaultProvider: string; defaultModel: string };
+    expect((await phone.request("home.designate", { commandId: gateway.commandId(), model: { provider: settings.defaultProvider, id: settings.defaultModel } })).ok).toBe(true);
+    const model = `${settings.defaultProvider}/${settings.defaultModel}`;
+    expect((await phone.request("settings.change", { commandId: gateway.commandId(), target: { kind: "home" },
+      changes: [{ key: "model.queue[role=background]", layer: "session", op: "set", value: [model] }] })).ok).toBe(true);
+    const home = (await phone.request("home.open", {})).result.sessionId as string;
+    const opened = await phone.request("session.open", { sessionId: home });
+    expect((await phone.request("session.sync", { sessionId: home, syncToken: opened.result.syncToken })).ok).toBe(true);
+    const prompted = await phone.request("home.prompt", { commandId: gateway.commandId(), text: "home answers" });
+    expect(prompted.ok, JSON.stringify(prompted)).toBe(true);
+    await waitFor(async () => (await results(home)).length === 2, "Home's two answers");
+    expect((await results(home)).map(result => [result.id, result.error])).toEqual([["home-maintainer", true], ["home-home", false]]);
+    expect((await phone.request("decision.get", { id: ids["for-home"] })).result).toMatchObject({ state: "answered", answer: { optionId: "together", by: "home" } });
+    expect((await phone.request("decision.get", { id: ids["for-him-2"] })).result.state).toBe("open");
+  });
+});
+
+describe("decision delivery across a restart", () => {
+  it("an answer persisted while the Gateway is down is delivered once at start, and a crash after the append is not delivered again", async () => {
+    const root = await mkdtemp("/tmp/tron-decisions-delivery-");
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const start = async () => {
+      const gateway = await startLockGateway("decision-delivery", { root });
+      gateway.script(Array.from({ length: 8 }, () => (context: TranscriptContext) => {
+        const last = droppingAnyTurnFrame(context.messages as Array<{ role: string; content?: unknown }>).at(-1)!;
+        const said = last.role === "user" ? typeof last.content === "string" ? last.content : (last.content as Array<{ text?: string }>).map(part => part.text ?? "").join("") : "";
+        return said === "post" ? fauxAssistantMessage([fauxToolCall("decision", { action: "post", ...post("deliver") }, { id: "post" })], { stopReason: "toolUse" })
+          : fauxAssistantMessage("Noted.");
+      }));
+      return gateway;
+    };
+    const delivered = async (gateway: LockGateway, sessionId: string) => (await gateway.registry.acquire(sessionId)).canonicalSessionEntries()
+      .filter(entry => entry.type === "message" && entry.message.role === "user" && JSON.stringify(entry.message.content).includes("answered by the maintainer"));
+
+    const first = await start();
+    const phone = await first.connect("phone");
+    const sessionId = (await phone.request("session.create", { commandId: first.commandId(), cwd: first.cwd })).result.sessionId as string;
+    const opened = await phone.request("session.open", { sessionId });
+    expect((await phone.request("session.sync", { sessionId, syncToken: opened.result.syncToken })).ok).toBe(true);
+    expect((await phone.request("session.prompt", { commandId: first.commandId(), sessionId, text: "post" })).ok).toBe(true);
+    await waitFor(async () => (await phone.request("decision.list", { state: "open" })).result.items.length === 1, "the posted decision");
+    await first.settled(sessionId);
+    const id = (await phone.request("decision.list", { state: "open" })).result.items[0].id as string;
+    await first.dispose({ keepRoot: true });
+
+    const offline = new DecisionStore(join(root, "tron"));
+    await offline.initialize();
+    await offline.answer({ by: "maintainer", deviceId: "phone", commandId: "answer-while-down" }, id, 1, "alone", "Ship it.");
+    offline.dispose();
+
+    const second = await start();
+    const stored = async () => (JSON.parse(await readFile(join(root, "tron", "state", "decisions", `${id}.json`), "utf8")) as { decision: { delivery?: { state: string; entryId?: string } } }).decision;
+    await waitFor(async () => (await delivered(second, sessionId)).length === 1, "the answer delivered at start");
+    await second.settled(sessionId);
+    await waitFor(async () => (await stored()).delivery?.state === "delivered", "the delivery receipt");
+    const receipt = (await stored()).delivery!;
+    expect(receipt.entryId).toBe((await delivered(second, sessionId))[0]!.id);
+    await second.dispose({ keepRoot: true });
+
+    const path = join(root, "tron", "state", "decisions", `${id}.json`);
+    const envelope = JSON.parse(await readFile(path, "utf8"));
+    envelope.decision.delivery = { state: "pending" };
+    await writeFile(path, JSON.stringify(envelope));
+
+    const third = await start();
+    onTestFinished(() => third.dispose());
+    await waitFor(async () => (await stored()).delivery?.state === "delivered", "the receipt restored from canonical proof");
+    expect((await delivered(third, sessionId)).map(entry => entry.id)).toEqual([receipt.entryId]);
+  });
+});
+
+describe("native change cards in the Decision Center", () => {
+  it("indexes a card as a tap item that only its exact tap settles, and expires an orphaned card at start", async () => {
+    const root = await mkdtemp("/tmp/tron-decisions-tap-");
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const first = await startLockGateway("decision-tap", { root });
+    const phone = await first.connect("phone", { clientRole: "mobile" });
+    const sessionId = (await phone.request("session.create", { commandId: first.commandId(), cwd: first.cwd })).result.sessionId as string;
+    const opened = await phone.request("session.open", { sessionId });
+    expect((await phone.request("session.sync", { sessionId, syncToken: opened.result.syncToken })).ok).toBe(true);
+    const applied: string[] = [];
+    const raise = async (gateway: LockGateway, name: string) => {
+      const review = changeReview(name, { title: `Create ${name}`, reason: "The card test", requiresTap: true, items: [{ label: "Project", before: "Absent", after: name }] });
+      const result = (await gateway.registry.acquire(sessionId)).requestChange({ review, apply: async acceptance => { applied.push(acceptance.commandId); return name; } })
+        .then(value => ({ value }), error => ({ error }));
+      const item = await waitFor(async () => (await phone.request("decision.list", { state: "open" })).result.items.find((row: { kind: string; title: string }) => row.kind === "tap" && row.title === `Create ${name}`), "the indexed card");
+      return { item, review, result };
+    };
+    const { item, review, result } = await raise(first, "first");
+    expect(item).toMatchObject({ kind: "tap", audience: "maintainer", tap: { sessionId, review: { digest: review.digest, requiresTap: true } } });
+    expect(await phone.request("decision.answer", { commandId: first.commandId(), id: item.id, revision: 1, optionId: "approve" })).toMatchObject({ ok: false, error: { code: "invalid_request" } });
+    const respond = (value: Record<string, unknown>) => phone.request("extension.respond", { commandId: first.commandId(), sessionId,
+      interactionId: item.tap.interactionId, hostEpoch: item.tap.hostEpoch, presentationRevision: item.tap.presentationRevision, value });
+    expect(await respond({ digest: "0".repeat(64), approved: true })).toMatchObject({ ok: false, error: { code: "invalid_request" } });
+    expect((await phone.request("decision.get", { id: item.id })).result.state).toBe("open");
+    expect((await respond({ digest: review.digest, approved: true })).ok).toBe(true);
+    expect(await result).toEqual({ value: "first" });
+    expect(applied).toHaveLength(1);
+    await waitFor(async () => (await phone.request("decision.get", { id: item.id })).result.state === "answered", "the approved card settles its item");
+    expect((await phone.request("decision.get", { id: item.id })).result.answer).toMatchObject({ optionId: "approve", by: "maintainer" });
+
+    const orphan = await raise(first, "orphan");
+    await first.dispose({ keepRoot: true });
+    expect(await orphan.result).toMatchObject({ error: expect.anything() });
+    const second = await startLockGateway("decision-tap", { root });
+    onTestFinished(() => second.dispose());
+    const reader = await second.connect("phone", { clientRole: "mobile" });
+    expect((await reader.request("decision.get", { id: orphan.item.id })).result).toMatchObject({ state: "expired", reason: "the card expired unanswered" });
+    expect((await reader.request("decision.list", { state: "open" })).result.items).toEqual([]);
+    expect(applied).toHaveLength(1);
+  });
+});
+
+it("a tap item still open when its process dies is expired at the next start", async () => {
+  const root = await home();
+  const before = new DecisionStore(root);
+  await before.initialize();
+  const review = changeReview("orphan", { title: "Create orphan", requiresTap: true, items: [{ label: "Project", before: "Absent", after: "orphan" }] });
+  await before.openCard({ sessionId: "session-1", interactionId: "interaction-1", hostEpoch: "epoch-1", presentationRevision: 1, review });
+  const [opened] = before.all();
+  before.dispose();
+  expect(opened).toMatchObject({ kind: "tap", state: "open" });
+  const after = new DecisionStore(root);
+  await after.initialize();
+  onTestFinished(() => after.dispose());
+  expect(after.get(opened!.id)).toMatchObject({ state: "expired", reason: "the card expired unanswered", revision: 2 });
+});

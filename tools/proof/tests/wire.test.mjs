@@ -81,7 +81,7 @@ test("protocol: types.ts and the iOS decoders are generated, and the TypeScript 
     'JsonValue\t{"a":[1,{"b":1e400}]}',
     'ChatSemanticKind\t"brandNew"',
     'ModelRef\t{"provider":null,"id":"x"}',
-    'HomeTaskCheckin\t{"step":"s","done":"d","next":"n","id":"c","taskId":"t","sessionId":"w","operationId":"o","at":"a"}',
+    'SessionSummary\t{"id":"s","cwd":"/c","createdAt":"a","updatedAt":"b","messageCount":0,"firstMessage":"","phase":"idle","summaryRevision":0}',
   ];
   const corpus = [...lines, ...bad];
   const tsOut = (line) => {
@@ -144,12 +144,12 @@ test("protocol: types.ts and the iOS decoders are generated, and the TypeScript 
   assert.ok(expected.some((line, i) => line !== ts[i]), "some seeded values omit a field the Swift codec defaults");
   assert.deepEqual(differ.slice(0, 3), [], `${differ.length} of ${lines.length} values differ between TypeScript and Swift`);
   assert.deepEqual(ts.slice(lines.length), [
-    'ERR $.blockerCounts["nope"]', "ERR $.available", "ERR $", "ERR $", "ERR $.id", "ERR $[\"a\"][1][\"b\"]", "ERR $", "ERR $.provider", "ERR $.attention",
+    'ERR $.blockerCounts["nope"]', "ERR $.available", "ERR $", "ERR $", "ERR $.id", "ERR $[\"a\"][1][\"b\"]", "ERR $", "ERR $.provider", "ERR $.kind",
   ]);
   assert.deepEqual(swift.slice(lines.length), [
     'ERR $.blockerCounts["nope"]', "ERR $.available", '{"available":true}', '{"kind":"automation","automationId":"a"}',
     '{"provider":"p","id":""}', "ERR $[\"a\"][1][\"b\"]", '"unknown"', '{"provider":"","id":"x"}',
-    '{"step":"s","done":"d","next":"n","id":"c","taskId":"t","sessionId":"w","operationId":"o","at":"a","attention":"none"}',
+    '{"id":"s","cwd":"/c","kind":"user","createdAt":"a","updatedAt":"b","messageCount":0,"firstMessage":"","phase":"idle","hasActiveSubagents":false,"waitingForUser":false,"summaryRevision":0,"completionRevision":0,"attentionRevision":0,"isUnread":false}',
   ]);
   assert.equal(lines.length, types.length * 12);
 });

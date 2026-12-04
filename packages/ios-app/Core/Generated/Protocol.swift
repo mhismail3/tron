@@ -7705,54 +7705,31 @@ package enum HomeTaskWaitUntil: String, CaseIterable, Hashable, Sendable {
   }
 }
 package struct HomeTaskWaitFor: Hashable, Sendable {
-  package var home: String?
+  package var decision: String?
   package var task: String?
   package var until: HomeTaskWaitUntil?
   package var heavy: Bool?
-  package init(home: String? = nil, task: String? = nil, until: HomeTaskWaitUntil? = nil, heavy: Bool? = nil) {
-    self.home = home
+  package init(decision: String? = nil, task: String? = nil, until: HomeTaskWaitUntil? = nil, heavy: Bool? = nil) {
+    self.decision = decision
     self.task = task
     self.until = until
     self.heavy = heavy
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeTaskWaitFor {
     let o = try wObj(v, p)
-    let f_home: String? = wAbsent(o.value("home")) ? nil : try wStr(o.value("home")!, p + ".home")
+    let f_decision: String? = wAbsent(o.value("decision")) ? nil : try wStr(o.value("decision")!, p + ".decision")
     let f_task: String? = wAbsent(o.value("task")) ? nil : try wStr(o.value("task")!, p + ".task")
     let f_until: HomeTaskWaitUntil? = wAbsent(o.value("until")) ? nil : try HomeTaskWaitUntil.decode(o.value("until")!, p + ".until")
     let f_heavy: Bool? = wAbsent(o.value("heavy")) ? nil : try wBool(o.value("heavy")!, p + ".heavy")
-    return HomeTaskWaitFor(home: f_home, task: f_task, until: f_until, heavy: f_heavy)
+    return HomeTaskWaitFor(decision: f_decision, task: f_task, until: f_until, heavy: f_heavy)
   }
   package func encode() -> String {
     var s = ""
-    s += (self.home == nil ? "" : ",\"home\":" + wEscape(self.home!))
+    s += (self.decision == nil ? "" : ",\"decision\":" + wEscape(self.decision!))
     s += (self.task == nil ? "" : ",\"task\":" + wEscape(self.task!))
     s += (self.until == nil ? "" : ",\"until\":" + self.until!.encode())
     s += (self.heavy == nil ? "" : ",\"heavy\":" + (self.heavy! ? "true" : "false"))
     return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package enum HomeTaskCheckinAttention: String, CaseIterable, Hashable, Sendable {
-  case none = "none"
-  case requested = "requested"
-  case rateLimited = "rate-limited"
-  case pending = "pending"
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeTaskCheckinAttention {
-    switch v {
-    case .string("none"): return .none
-    case .string("requested"): return .requested
-    case .string("rate-limited"): return .rateLimited
-    case .string("pending"): return .pending
-    default: throw WireError(path: p, message: "unknown value")
-    }
-  }
-  package func encode() -> String {
-    switch self {
-    case .none: return "\"none\""
-    case .requested: return "\"requested\""
-    case .rateLimited: return "\"rate-limited\""
-    case .pending: return "\"pending\""
-    }
   }
 }
 package struct HomeTaskCheckin: Hashable, Sendable {
@@ -7761,7 +7738,6 @@ package struct HomeTaskCheckin: Hashable, Sendable {
   package var next: String
   package var blocker: String?
   package var refs: HomeTaskCheckinRequestRefs?
-  package var needsAttention: Bool?
   package var heavy: HomeTaskHeavyPhase?
   package var waitFor: HomeTaskWaitFor?
   package var id: String
@@ -7769,14 +7745,12 @@ package struct HomeTaskCheckin: Hashable, Sendable {
   package var sessionId: String
   package var operationId: String
   package var at: String
-  package var attention: HomeTaskCheckinAttention
-  package init(step: String, done: String, next: String, blocker: String? = nil, refs: HomeTaskCheckinRequestRefs? = nil, needsAttention: Bool? = nil, heavy: HomeTaskHeavyPhase? = nil, waitFor: HomeTaskWaitFor? = nil, id: String, taskId: String, sessionId: String, operationId: String, at: String, attention: HomeTaskCheckinAttention = .none) {
+  package init(step: String, done: String, next: String, blocker: String? = nil, refs: HomeTaskCheckinRequestRefs? = nil, heavy: HomeTaskHeavyPhase? = nil, waitFor: HomeTaskWaitFor? = nil, id: String, taskId: String, sessionId: String, operationId: String, at: String) {
     self.step = step
     self.done = done
     self.next = next
     self.blocker = blocker
     self.refs = refs
-    self.needsAttention = needsAttention
     self.heavy = heavy
     self.waitFor = waitFor
     self.id = id
@@ -7784,7 +7758,6 @@ package struct HomeTaskCheckin: Hashable, Sendable {
     self.sessionId = sessionId
     self.operationId = operationId
     self.at = at
-    self.attention = attention
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeTaskCheckin {
     let o = try wObj(v, p)
@@ -7793,7 +7766,6 @@ package struct HomeTaskCheckin: Hashable, Sendable {
     let f_next: String = wAbsent(o.value("next")) ? "" : try wStr(o.value("next")!, p + ".next")
     let f_blocker: String? = wAbsent(o.value("blocker")) ? nil : try wStr(o.value("blocker")!, p + ".blocker")
     let f_refs: HomeTaskCheckinRequestRefs? = wAbsent(o.value("refs")) ? nil : try HomeTaskCheckinRequestRefs.decode(o.value("refs")!, p + ".refs")
-    let f_needsAttention: Bool? = wAbsent(o.value("needsAttention")) ? nil : try wBool(o.value("needsAttention")!, p + ".needsAttention")
     let f_heavy: HomeTaskHeavyPhase? = wAbsent(o.value("heavy")) ? nil : try HomeTaskHeavyPhase.decode(o.value("heavy")!, p + ".heavy")
     let f_waitFor: HomeTaskWaitFor? = wAbsent(o.value("waitFor")) ? nil : try HomeTaskWaitFor.decode(o.value("waitFor")!, p + ".waitFor")
     let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
@@ -7801,8 +7773,7 @@ package struct HomeTaskCheckin: Hashable, Sendable {
     let f_sessionId: String = wAbsent(o.value("sessionId")) ? "" : try wStr(o.value("sessionId")!, p + ".sessionId")
     let f_operationId: String = wAbsent(o.value("operationId")) ? "" : try wStr(o.value("operationId")!, p + ".operationId")
     let f_at: String = wAbsent(o.value("at")) ? "" : try wStr(o.value("at")!, p + ".at")
-    let f_attention: HomeTaskCheckinAttention = wAbsent(o.value("attention")) ? .none : try HomeTaskCheckinAttention.decode(o.value("attention")!, p + ".attention")
-    return HomeTaskCheckin(step: f_step, done: f_done, next: f_next, blocker: f_blocker, refs: f_refs, needsAttention: f_needsAttention, heavy: f_heavy, waitFor: f_waitFor, id: f_id, taskId: f_taskId, sessionId: f_sessionId, operationId: f_operationId, at: f_at, attention: f_attention)
+    return HomeTaskCheckin(step: f_step, done: f_done, next: f_next, blocker: f_blocker, refs: f_refs, heavy: f_heavy, waitFor: f_waitFor, id: f_id, taskId: f_taskId, sessionId: f_sessionId, operationId: f_operationId, at: f_at)
   }
   package func encode() -> String {
     var s = ""
@@ -7811,7 +7782,6 @@ package struct HomeTaskCheckin: Hashable, Sendable {
     s += ",\"next\":" + wEscape(self.next)
     s += (self.blocker == nil ? "" : ",\"blocker\":" + wEscape(self.blocker!))
     s += (self.refs == nil ? "" : ",\"refs\":" + self.refs!.encode())
-    s += (self.needsAttention == nil ? "" : ",\"needsAttention\":" + (self.needsAttention! ? "true" : "false"))
     s += (self.heavy == nil ? "" : ",\"heavy\":" + self.heavy!.encode())
     s += (self.waitFor == nil ? "" : ",\"waitFor\":" + self.waitFor!.encode())
     s += ",\"id\":" + wEscape(self.id)
@@ -7819,7 +7789,6 @@ package struct HomeTaskCheckin: Hashable, Sendable {
     s += ",\"sessionId\":" + wEscape(self.sessionId)
     s += ",\"operationId\":" + wEscape(self.operationId)
     s += ",\"at\":" + wEscape(self.at)
-    s += ",\"attention\":" + self.attention.encode()
     return "{" + String(s.dropFirst()) + "}"
   }
 }
@@ -8365,6 +8334,891 @@ package struct HomeTaskPage: Hashable, Sendable {
     s += ",\"items\":" + "[" + self.items.map { $0.encode() }.joined(separator: ",") + "]"
     s += (self.nextCursor == nil ? "" : ",\"nextCursor\":" + wEscape(self.nextCursor!))
     s += ",\"counts\":" + self.counts.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum DecisionKind: String, CaseIterable, Hashable, Sendable {
+  case choice = "choice"
+  case action = "action"
+  case tap = "tap"
+  case rule = "rule"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionKind {
+    switch v {
+    case .string("choice"): return .choice
+    case .string("action"): return .action
+    case .string("tap"): return .tap
+    case .string("rule"): return .rule
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .choice: return "\"choice\""
+    case .action: return "\"action\""
+    case .tap: return "\"tap\""
+    case .rule: return "\"rule\""
+    }
+  }
+}
+package enum DecisionAudience: String, CaseIterable, Hashable, Sendable {
+  case maintainer = "maintainer"
+  case home = "home"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionAudience {
+    switch v {
+    case .string("maintainer"): return .maintainer
+    case .string("home"): return .home
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .maintainer: return "\"maintainer\""
+    case .home: return "\"home\""
+    }
+  }
+}
+package enum DecisionCategory: String, CaseIterable, Hashable, Sendable {
+  case land = "land"
+  case deviceTest = "device-test"
+  case taste = "taste"
+  case scope = "scope"
+  case handsOn = "hands-on"
+  case spend = "spend"
+  case publish = "publish"
+  case delete = "delete"
+  case delivery = "delivery"
+  case access = "access"
+  case personal = "personal"
+  case profile = "profile"
+  case rule = "rule"
+  case other = "other"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionCategory {
+    switch v {
+    case .string("land"): return .land
+    case .string("device-test"): return .deviceTest
+    case .string("taste"): return .taste
+    case .string("scope"): return .scope
+    case .string("hands-on"): return .handsOn
+    case .string("spend"): return .spend
+    case .string("publish"): return .publish
+    case .string("delete"): return .delete
+    case .string("delivery"): return .delivery
+    case .string("access"): return .access
+    case .string("personal"): return .personal
+    case .string("profile"): return .profile
+    case .string("rule"): return .rule
+    case .string("other"): return .other
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .land: return "\"land\""
+    case .deviceTest: return "\"device-test\""
+    case .taste: return "\"taste\""
+    case .scope: return "\"scope\""
+    case .handsOn: return "\"hands-on\""
+    case .spend: return "\"spend\""
+    case .publish: return "\"publish\""
+    case .delete: return "\"delete\""
+    case .delivery: return "\"delivery\""
+    case .access: return "\"access\""
+    case .personal: return "\"personal\""
+    case .profile: return "\"profile\""
+    case .rule: return "\"rule\""
+    case .other: return "\"other\""
+    }
+  }
+}
+package enum DecisionState: String, CaseIterable, Hashable, Sendable {
+  case `open` = "open"
+  case answered = "answered"
+  case withdrawn = "withdrawn"
+  case superseded = "superseded"
+  case expired = "expired"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionState {
+    switch v {
+    case .string("open"): return .`open`
+    case .string("answered"): return .answered
+    case .string("withdrawn"): return .withdrawn
+    case .string("superseded"): return .superseded
+    case .string("expired"): return .expired
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .`open`: return "\"open\""
+    case .answered: return "\"answered\""
+    case .withdrawn: return "\"withdrawn\""
+    case .superseded: return "\"superseded\""
+    case .expired: return "\"expired\""
+    }
+  }
+}
+package struct DecisionOptionDetail: Hashable, Sendable {
+  package var effect: String
+  package var reversible: String
+  package var cost: String?
+  package init(effect: String, reversible: String, cost: String? = nil) {
+    self.effect = effect
+    self.reversible = reversible
+    self.cost = cost
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionOptionDetail {
+    let o = try wObj(v, p)
+    let f_effect: String = wAbsent(o.value("effect")) ? "" : try wStr(o.value("effect")!, p + ".effect")
+    let f_reversible: String = wAbsent(o.value("reversible")) ? "" : try wStr(o.value("reversible")!, p + ".reversible")
+    let f_cost: String? = wAbsent(o.value("cost")) ? nil : try wStr(o.value("cost")!, p + ".cost")
+    return DecisionOptionDetail(effect: f_effect, reversible: f_reversible, cost: f_cost)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"effect\":" + wEscape(self.effect)
+    s += ",\"reversible\":" + wEscape(self.reversible)
+    s += (self.cost == nil ? "" : ",\"cost\":" + wEscape(self.cost!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionOption: Hashable, Sendable {
+  package var id: String
+  package var label: String
+  package var consequence: String
+  package var detail: DecisionOptionDetail?
+  package init(id: String, label: String, consequence: String, detail: DecisionOptionDetail? = nil) {
+    self.id = id
+    self.label = label
+    self.consequence = consequence
+    self.detail = detail
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionOption {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+    let f_consequence: String = wAbsent(o.value("consequence")) ? "" : try wStr(o.value("consequence")!, p + ".consequence")
+    let f_detail: DecisionOptionDetail? = wAbsent(o.value("detail")) ? nil : try DecisionOptionDetail.decode(o.value("detail")!, p + ".detail")
+    return DecisionOption(id: f_id, label: f_label, consequence: f_consequence, detail: f_detail)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"label\":" + wEscape(self.label)
+    s += ",\"consequence\":" + wEscape(self.consequence)
+    s += (self.detail == nil ? "" : ",\"detail\":" + self.detail!.encode())
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionBlocks: Hashable, Sendable {
+  package var text: String
+  package var taskId: String?
+  package init(text: String, taskId: String? = nil) {
+    self.text = text
+    self.taskId = taskId
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionBlocks {
+    let o = try wObj(v, p)
+    let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+    let f_taskId: String? = wAbsent(o.value("taskId")) ? nil : try wStr(o.value("taskId")!, p + ".taskId")
+    return DecisionBlocks(text: f_text, taskId: f_taskId)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"text\":" + wEscape(self.text)
+    s += (self.taskId == nil ? "" : ",\"taskId\":" + wEscape(self.taskId!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package indirect enum DecisionEvidence: Hashable, Sendable {
+  case image(name: String, mimeType: String, bytes: Int)
+  case text(text: String)
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionEvidence {
+    let o = try wObj(v, p)
+    switch o.value("kind") {
+    case .string("image")?:
+      let f_name: String = wAbsent(o.value("name")) ? "" : try wStr(o.value("name")!, p + ".name")
+      let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
+      let f_bytes: Int = wAbsent(o.value("bytes")) ? 0 : try wInt(o.value("bytes")!, p + ".bytes", nat: false)
+      return .image(name: f_name, mimeType: f_mimeType, bytes: f_bytes)
+    case .string("text")?:
+      let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+      return .text(text: f_text)
+    default: throw WireError(path: p + ".kind", message: "unknown variant")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .image(let name, let mimeType, let bytes):
+      var s = "{\"kind\":" + wEscape("image")
+      s += ",\"name\":" + wEscape(name)
+      s += ",\"mimeType\":" + wEscape(mimeType)
+      s += ",\"bytes\":" + String(bytes)
+      return s + "}"
+    case .text(let text):
+      var s = "{\"kind\":" + wEscape("text")
+      s += ",\"text\":" + wEscape(text)
+      return s + "}"
+    }
+  }
+}
+package indirect enum DecisionSource: Hashable, Sendable {
+  case entry(sessionId: String, entryId: String, label: String)
+  case checkin(taskId: String, checkinId: String, label: String)
+  case report(taskId: String, operationId: String, label: String)
+  case commit(repo: String, sha: String, label: String)
+  case issue(repo: String, number: Int, label: String)
+  case log(path: String, fromLine: Int, toLine: Int, label: String)
+  case decisionRef(id: String, label: String)
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionSource {
+    let o = try wObj(v, p)
+    switch o.value("kind") {
+    case .string("entry")?:
+      let f_sessionId: String = wAbsent(o.value("sessionId")) ? "" : try wStr(o.value("sessionId")!, p + ".sessionId")
+      let f_entryId: String = wAbsent(o.value("entryId")) ? "" : try wStr(o.value("entryId")!, p + ".entryId")
+      let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+      return .entry(sessionId: f_sessionId, entryId: f_entryId, label: f_label)
+    case .string("checkin")?:
+      let f_taskId: String = wAbsent(o.value("taskId")) ? "" : try wStr(o.value("taskId")!, p + ".taskId")
+      let f_checkinId: String = wAbsent(o.value("checkinId")) ? "" : try wStr(o.value("checkinId")!, p + ".checkinId")
+      let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+      return .checkin(taskId: f_taskId, checkinId: f_checkinId, label: f_label)
+    case .string("report")?:
+      let f_taskId: String = wAbsent(o.value("taskId")) ? "" : try wStr(o.value("taskId")!, p + ".taskId")
+      let f_operationId: String = wAbsent(o.value("operationId")) ? "" : try wStr(o.value("operationId")!, p + ".operationId")
+      let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+      return .report(taskId: f_taskId, operationId: f_operationId, label: f_label)
+    case .string("commit")?:
+      let f_repo: String = wAbsent(o.value("repo")) ? "" : try wStr(o.value("repo")!, p + ".repo")
+      let f_sha: String = wAbsent(o.value("sha")) ? "" : try wStr(o.value("sha")!, p + ".sha")
+      let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+      return .commit(repo: f_repo, sha: f_sha, label: f_label)
+    case .string("issue")?:
+      let f_repo: String = wAbsent(o.value("repo")) ? "" : try wStr(o.value("repo")!, p + ".repo")
+      let f_number: Int = wAbsent(o.value("number")) ? 0 : try wInt(o.value("number")!, p + ".number", nat: false)
+      let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+      return .issue(repo: f_repo, number: f_number, label: f_label)
+    case .string("log")?:
+      let f_path: String = wAbsent(o.value("path")) ? "" : try wStr(o.value("path")!, p + ".path")
+      let f_fromLine: Int = wAbsent(o.value("fromLine")) ? 0 : try wInt(o.value("fromLine")!, p + ".fromLine", nat: false)
+      let f_toLine: Int = wAbsent(o.value("toLine")) ? 0 : try wInt(o.value("toLine")!, p + ".toLine", nat: false)
+      let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+      return .log(path: f_path, fromLine: f_fromLine, toLine: f_toLine, label: f_label)
+    case .string("decision")?:
+      let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+      let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+      return .decisionRef(id: f_id, label: f_label)
+    default: throw WireError(path: p + ".kind", message: "unknown variant")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .entry(let sessionId, let entryId, let label):
+      var s = "{\"kind\":" + wEscape("entry")
+      s += ",\"sessionId\":" + wEscape(sessionId)
+      s += ",\"entryId\":" + wEscape(entryId)
+      s += ",\"label\":" + wEscape(label)
+      return s + "}"
+    case .checkin(let taskId, let checkinId, let label):
+      var s = "{\"kind\":" + wEscape("checkin")
+      s += ",\"taskId\":" + wEscape(taskId)
+      s += ",\"checkinId\":" + wEscape(checkinId)
+      s += ",\"label\":" + wEscape(label)
+      return s + "}"
+    case .report(let taskId, let operationId, let label):
+      var s = "{\"kind\":" + wEscape("report")
+      s += ",\"taskId\":" + wEscape(taskId)
+      s += ",\"operationId\":" + wEscape(operationId)
+      s += ",\"label\":" + wEscape(label)
+      return s + "}"
+    case .commit(let repo, let sha, let label):
+      var s = "{\"kind\":" + wEscape("commit")
+      s += ",\"repo\":" + wEscape(repo)
+      s += ",\"sha\":" + wEscape(sha)
+      s += ",\"label\":" + wEscape(label)
+      return s + "}"
+    case .issue(let repo, let number, let label):
+      var s = "{\"kind\":" + wEscape("issue")
+      s += ",\"repo\":" + wEscape(repo)
+      s += ",\"number\":" + String(number)
+      s += ",\"label\":" + wEscape(label)
+      return s + "}"
+    case .log(let path, let fromLine, let toLine, let label):
+      var s = "{\"kind\":" + wEscape("log")
+      s += ",\"path\":" + wEscape(path)
+      s += ",\"fromLine\":" + String(fromLine)
+      s += ",\"toLine\":" + String(toLine)
+      s += ",\"label\":" + wEscape(label)
+      return s + "}"
+    case .decisionRef(let id, let label):
+      var s = "{\"kind\":" + wEscape("decision")
+      s += ",\"id\":" + wEscape(id)
+      s += ",\"label\":" + wEscape(label)
+      return s + "}"
+    }
+  }
+}
+package struct DecisionPoster: Hashable, Sendable {
+  package var sessionId: String
+  package var taskId: String?
+  package var operationId: String?
+  package var toolCallId: String
+  package init(sessionId: String, taskId: String? = nil, operationId: String? = nil, toolCallId: String) {
+    self.sessionId = sessionId
+    self.taskId = taskId
+    self.operationId = operationId
+    self.toolCallId = toolCallId
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionPoster {
+    let o = try wObj(v, p)
+    let f_sessionId: String = wAbsent(o.value("sessionId")) ? "" : try wStr(o.value("sessionId")!, p + ".sessionId")
+    let f_taskId: String? = wAbsent(o.value("taskId")) ? nil : try wStr(o.value("taskId")!, p + ".taskId")
+    let f_operationId: String? = wAbsent(o.value("operationId")) ? nil : try wStr(o.value("operationId")!, p + ".operationId")
+    let f_toolCallId: String = wAbsent(o.value("toolCallId")) ? "" : try wStr(o.value("toolCallId")!, p + ".toolCallId")
+    return DecisionPoster(sessionId: f_sessionId, taskId: f_taskId, operationId: f_operationId, toolCallId: f_toolCallId)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"sessionId\":" + wEscape(self.sessionId)
+    s += (self.taskId == nil ? "" : ",\"taskId\":" + wEscape(self.taskId!))
+    s += (self.operationId == nil ? "" : ",\"operationId\":" + wEscape(self.operationId!))
+    s += ",\"toolCallId\":" + wEscape(self.toolCallId)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionTap: Hashable, Sendable {
+  package var sessionId: String
+  package var interactionId: String
+  package var hostEpoch: String
+  package var presentationRevision: Int
+  package var review: ChangeReview
+  package init(sessionId: String, interactionId: String, hostEpoch: String, presentationRevision: Int, review: ChangeReview) {
+    self.sessionId = sessionId
+    self.interactionId = interactionId
+    self.hostEpoch = hostEpoch
+    self.presentationRevision = presentationRevision
+    self.review = review
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionTap {
+    let o = try wObj(v, p)
+    let f_sessionId: String = wAbsent(o.value("sessionId")) ? "" : try wStr(o.value("sessionId")!, p + ".sessionId")
+    let f_interactionId: String = wAbsent(o.value("interactionId")) ? "" : try wStr(o.value("interactionId")!, p + ".interactionId")
+    let f_hostEpoch: String = wAbsent(o.value("hostEpoch")) ? "" : try wStr(o.value("hostEpoch")!, p + ".hostEpoch")
+    let f_presentationRevision: Int = wAbsent(o.value("presentationRevision")) ? 0 : try wInt(o.value("presentationRevision")!, p + ".presentationRevision", nat: false)
+    let f_review: ChangeReview = wAbsent(o.value("review")) ? try ChangeReview.decode(.object(WireObject([])), p + ".review") : try ChangeReview.decode(o.value("review")!, p + ".review")
+    return DecisionTap(sessionId: f_sessionId, interactionId: f_interactionId, hostEpoch: f_hostEpoch, presentationRevision: f_presentationRevision, review: f_review)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"sessionId\":" + wEscape(self.sessionId)
+    s += ",\"interactionId\":" + wEscape(self.interactionId)
+    s += ",\"hostEpoch\":" + wEscape(self.hostEpoch)
+    s += ",\"presentationRevision\":" + String(self.presentationRevision)
+    s += ",\"review\":" + self.review.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum DecisionAnswerer: String, CaseIterable, Hashable, Sendable {
+  case maintainer = "maintainer"
+  case home = "home"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionAnswerer {
+    switch v {
+    case .string("maintainer"): return .maintainer
+    case .string("home"): return .home
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .maintainer: return "\"maintainer\""
+    case .home: return "\"home\""
+    }
+  }
+}
+package struct DecisionAnswer: Hashable, Sendable {
+  package var optionId: String?
+  package var text: String?
+  package var by: DecisionAnswerer
+  package var at: String
+  package var commandId: String
+  package var deviceId: String?
+  package init(optionId: String? = nil, text: String? = nil, by: DecisionAnswerer, at: String, commandId: String, deviceId: String? = nil) {
+    self.optionId = optionId
+    self.text = text
+    self.by = by
+    self.at = at
+    self.commandId = commandId
+    self.deviceId = deviceId
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionAnswer {
+    let o = try wObj(v, p)
+    let f_optionId: String? = wAbsent(o.value("optionId")) ? nil : try wStr(o.value("optionId")!, p + ".optionId")
+    let f_text: String? = wAbsent(o.value("text")) ? nil : try wStr(o.value("text")!, p + ".text")
+    let f_by: DecisionAnswerer = wAbsent(o.value("by")) ? try wMissing(p + ".by") : try DecisionAnswerer.decode(o.value("by")!, p + ".by")
+    let f_at: String = wAbsent(o.value("at")) ? "" : try wStr(o.value("at")!, p + ".at")
+    let f_commandId: String = wAbsent(o.value("commandId")) ? "" : try wStr(o.value("commandId")!, p + ".commandId")
+    let f_deviceId: String? = wAbsent(o.value("deviceId")) ? nil : try wStr(o.value("deviceId")!, p + ".deviceId")
+    return DecisionAnswer(optionId: f_optionId, text: f_text, by: f_by, at: f_at, commandId: f_commandId, deviceId: f_deviceId)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += (self.optionId == nil ? "" : ",\"optionId\":" + wEscape(self.optionId!))
+    s += (self.text == nil ? "" : ",\"text\":" + wEscape(self.text!))
+    s += ",\"by\":" + self.by.encode()
+    s += ",\"at\":" + wEscape(self.at)
+    s += ",\"commandId\":" + wEscape(self.commandId)
+    s += (self.deviceId == nil ? "" : ",\"deviceId\":" + wEscape(self.deviceId!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum DecisionDeliveryState: String, CaseIterable, Hashable, Sendable {
+  case pending = "pending"
+  case delivered = "delivered"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionDeliveryState {
+    switch v {
+    case .string("pending"): return .pending
+    case .string("delivered"): return .delivered
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .pending: return "\"pending\""
+    case .delivered: return "\"delivered\""
+    }
+  }
+}
+package struct DecisionDelivery: Hashable, Sendable {
+  package var state: DecisionDeliveryState
+  package var entryId: String?
+  package var at: String?
+  package init(state: DecisionDeliveryState, entryId: String? = nil, at: String? = nil) {
+    self.state = state
+    self.entryId = entryId
+    self.at = at
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionDelivery {
+    let o = try wObj(v, p)
+    let f_state: DecisionDeliveryState = wAbsent(o.value("state")) ? try wMissing(p + ".state") : try DecisionDeliveryState.decode(o.value("state")!, p + ".state")
+    let f_entryId: String? = wAbsent(o.value("entryId")) ? nil : try wStr(o.value("entryId")!, p + ".entryId")
+    let f_at: String? = wAbsent(o.value("at")) ? nil : try wStr(o.value("at")!, p + ".at")
+    return DecisionDelivery(state: f_state, entryId: f_entryId, at: f_at)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"state\":" + self.state.encode()
+    s += (self.entryId == nil ? "" : ",\"entryId\":" + wEscape(self.entryId!))
+    s += (self.at == nil ? "" : ",\"at\":" + wEscape(self.at!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct Decision: Hashable, Sendable {
+  package var id: String
+  package var revision: Int
+  package var key: String
+  package var kind: DecisionKind
+  package var audience: DecisionAudience
+  package var category: DecisionCategory
+  package var pattern: String
+  package var title: String
+  package var question: String
+  package var context: String
+  package var evidence: [DecisionEvidence]
+  package var options: [DecisionOption]
+  package var recommended: String
+  package var why: String
+  package var blocks: DecisionBlocks
+  package var proceeding: Bool?
+  package var summary: String?
+  package var sources: [DecisionSource]
+  package var poster: DecisionPoster
+  package var tap: DecisionTap?
+  package var state: DecisionState
+  package var expiresAt: String?
+  package var supersedes: String?
+  package var createdAt: String
+  package var answer: DecisionAnswer?
+  package var delivery: DecisionDelivery?
+  package var reason: String?
+  package var closedAt: String?
+  package init(id: String, revision: Int, key: String, kind: DecisionKind, audience: DecisionAudience, category: DecisionCategory, pattern: String, title: String, question: String, context: String, evidence: [DecisionEvidence], options: [DecisionOption], recommended: String, why: String, blocks: DecisionBlocks, proceeding: Bool? = nil, summary: String? = nil, sources: [DecisionSource], poster: DecisionPoster, tap: DecisionTap? = nil, state: DecisionState, expiresAt: String? = nil, supersedes: String? = nil, createdAt: String, answer: DecisionAnswer? = nil, delivery: DecisionDelivery? = nil, reason: String? = nil, closedAt: String? = nil) {
+    self.id = id
+    self.revision = revision
+    self.key = key
+    self.kind = kind
+    self.audience = audience
+    self.category = category
+    self.pattern = pattern
+    self.title = title
+    self.question = question
+    self.context = context
+    self.evidence = evidence
+    self.options = options
+    self.recommended = recommended
+    self.why = why
+    self.blocks = blocks
+    self.proceeding = proceeding
+    self.summary = summary
+    self.sources = sources
+    self.poster = poster
+    self.tap = tap
+    self.state = state
+    self.expiresAt = expiresAt
+    self.supersedes = supersedes
+    self.createdAt = createdAt
+    self.answer = answer
+    self.delivery = delivery
+    self.reason = reason
+    self.closedAt = closedAt
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> Decision {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
+    let f_key: String = wAbsent(o.value("key")) ? "" : try wStr(o.value("key")!, p + ".key")
+    let f_kind: DecisionKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try DecisionKind.decode(o.value("kind")!, p + ".kind")
+    let f_audience: DecisionAudience = wAbsent(o.value("audience")) ? try wMissing(p + ".audience") : try DecisionAudience.decode(o.value("audience")!, p + ".audience")
+    let f_category: DecisionCategory = wAbsent(o.value("category")) ? try wMissing(p + ".category") : try DecisionCategory.decode(o.value("category")!, p + ".category")
+    let f_pattern: String = wAbsent(o.value("pattern")) ? "" : try wStr(o.value("pattern")!, p + ".pattern")
+    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_question: String = wAbsent(o.value("question")) ? "" : try wStr(o.value("question")!, p + ".question")
+    let f_context: String = wAbsent(o.value("context")) ? "" : try wStr(o.value("context")!, p + ".context")
+    let f_evidence: [DecisionEvidence] = wAbsent(o.value("evidence")) ? [] : try wSeq(o.value("evidence")!, p + ".evidence") { x, q in try DecisionEvidence.decode(x, q) }
+    let f_options: [DecisionOption] = wAbsent(o.value("options")) ? [] : try wSeq(o.value("options")!, p + ".options") { x, q in try DecisionOption.decode(x, q) }
+    let f_recommended: String = wAbsent(o.value("recommended")) ? "" : try wStr(o.value("recommended")!, p + ".recommended")
+    let f_why: String = wAbsent(o.value("why")) ? "" : try wStr(o.value("why")!, p + ".why")
+    let f_blocks: DecisionBlocks = wAbsent(o.value("blocks")) ? try DecisionBlocks.decode(.object(WireObject([])), p + ".blocks") : try DecisionBlocks.decode(o.value("blocks")!, p + ".blocks")
+    let f_proceeding: Bool? = wAbsent(o.value("proceeding")) ? nil : try wBool(o.value("proceeding")!, p + ".proceeding")
+    let f_summary: String? = wAbsent(o.value("summary")) ? nil : try wStr(o.value("summary")!, p + ".summary")
+    let f_sources: [DecisionSource] = wAbsent(o.value("sources")) ? [] : try wSeq(o.value("sources")!, p + ".sources") { x, q in try DecisionSource.decode(x, q) }
+    let f_poster: DecisionPoster = wAbsent(o.value("poster")) ? try DecisionPoster.decode(.object(WireObject([])), p + ".poster") : try DecisionPoster.decode(o.value("poster")!, p + ".poster")
+    let f_tap: DecisionTap? = wAbsent(o.value("tap")) ? nil : try DecisionTap.decode(o.value("tap")!, p + ".tap")
+    let f_state: DecisionState = wAbsent(o.value("state")) ? try wMissing(p + ".state") : try DecisionState.decode(o.value("state")!, p + ".state")
+    let f_expiresAt: String? = wAbsent(o.value("expiresAt")) ? nil : try wStr(o.value("expiresAt")!, p + ".expiresAt")
+    let f_supersedes: String? = wAbsent(o.value("supersedes")) ? nil : try wStr(o.value("supersedes")!, p + ".supersedes")
+    let f_createdAt: String = wAbsent(o.value("createdAt")) ? "" : try wStr(o.value("createdAt")!, p + ".createdAt")
+    let f_answer: DecisionAnswer? = wAbsent(o.value("answer")) ? nil : try DecisionAnswer.decode(o.value("answer")!, p + ".answer")
+    let f_delivery: DecisionDelivery? = wAbsent(o.value("delivery")) ? nil : try DecisionDelivery.decode(o.value("delivery")!, p + ".delivery")
+    let f_reason: String? = wAbsent(o.value("reason")) ? nil : try wStr(o.value("reason")!, p + ".reason")
+    let f_closedAt: String? = wAbsent(o.value("closedAt")) ? nil : try wStr(o.value("closedAt")!, p + ".closedAt")
+    return Decision(id: f_id, revision: f_revision, key: f_key, kind: f_kind, audience: f_audience, category: f_category, pattern: f_pattern, title: f_title, question: f_question, context: f_context, evidence: f_evidence, options: f_options, recommended: f_recommended, why: f_why, blocks: f_blocks, proceeding: f_proceeding, summary: f_summary, sources: f_sources, poster: f_poster, tap: f_tap, state: f_state, expiresAt: f_expiresAt, supersedes: f_supersedes, createdAt: f_createdAt, answer: f_answer, delivery: f_delivery, reason: f_reason, closedAt: f_closedAt)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"revision\":" + String(self.revision)
+    s += ",\"key\":" + wEscape(self.key)
+    s += ",\"kind\":" + self.kind.encode()
+    s += ",\"audience\":" + self.audience.encode()
+    s += ",\"category\":" + self.category.encode()
+    s += ",\"pattern\":" + wEscape(self.pattern)
+    s += ",\"title\":" + wEscape(self.title)
+    s += ",\"question\":" + wEscape(self.question)
+    s += ",\"context\":" + wEscape(self.context)
+    s += ",\"evidence\":" + "[" + self.evidence.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"options\":" + "[" + self.options.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"recommended\":" + wEscape(self.recommended)
+    s += ",\"why\":" + wEscape(self.why)
+    s += ",\"blocks\":" + self.blocks.encode()
+    s += (self.proceeding == nil ? "" : ",\"proceeding\":" + (self.proceeding! ? "true" : "false"))
+    s += (self.summary == nil ? "" : ",\"summary\":" + wEscape(self.summary!))
+    s += ",\"sources\":" + "[" + self.sources.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"poster\":" + self.poster.encode()
+    s += (self.tap == nil ? "" : ",\"tap\":" + self.tap!.encode())
+    s += ",\"state\":" + self.state.encode()
+    s += (self.expiresAt == nil ? "" : ",\"expiresAt\":" + wEscape(self.expiresAt!))
+    s += (self.supersedes == nil ? "" : ",\"supersedes\":" + wEscape(self.supersedes!))
+    s += ",\"createdAt\":" + wEscape(self.createdAt)
+    s += (self.answer == nil ? "" : ",\"answer\":" + self.answer!.encode())
+    s += (self.delivery == nil ? "" : ",\"delivery\":" + self.delivery!.encode())
+    s += (self.reason == nil ? "" : ",\"reason\":" + wEscape(self.reason!))
+    s += (self.closedAt == nil ? "" : ",\"closedAt\":" + wEscape(self.closedAt!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionListPage: Hashable, Sendable {
+  package var items: [Decision]
+  package var nextCursor: String?
+  package var openCount: Int
+  package var countsByCategory: WireMap<Int>
+  package var revision: Int
+  package init(items: [Decision], nextCursor: String? = nil, openCount: Int, countsByCategory: WireMap<Int>, revision: Int) {
+    self.items = items
+    self.nextCursor = nextCursor
+    self.openCount = openCount
+    self.countsByCategory = countsByCategory
+    self.revision = revision
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionListPage {
+    let o = try wObj(v, p)
+    let f_items: [Decision] = wAbsent(o.value("items")) ? [] : try wSeq(o.value("items")!, p + ".items") { x, q in try Decision.decode(x, q) }
+    let f_nextCursor: String? = wAbsent(o.value("nextCursor")) ? nil : try wStr(o.value("nextCursor")!, p + ".nextCursor")
+    let f_openCount: Int = wAbsent(o.value("openCount")) ? 0 : try wInt(o.value("openCount")!, p + ".openCount", nat: false)
+    let f_countsByCategory: WireMap<Int> = wAbsent(o.value("countsByCategory")) ? WireMap([]) : try wDict(o.value("countsByCategory")!, p + ".countsByCategory", key: { k, q in _ = try DecisionCategory.decode(.string(k), q) }) { x, q in try wInt(x, q, nat: false) }
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
+    return DecisionListPage(items: f_items, nextCursor: f_nextCursor, openCount: f_openCount, countsByCategory: f_countsByCategory, revision: f_revision)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"items\":" + "[" + self.items.map { $0.encode() }.joined(separator: ",") + "]"
+    s += (self.nextCursor == nil ? "" : ",\"nextCursor\":" + wEscape(self.nextCursor!))
+    s += ",\"openCount\":" + String(self.openCount)
+    s += ",\"countsByCategory\":" + self.countsByCategory.encode { String($0) }
+    s += ",\"revision\":" + String(self.revision)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionResolvedSource: Hashable, Sendable {
+  package var label: String
+  package var kind: String
+  package var excerpt: String?
+  package var openTarget: String?
+  package var unavailable: String?
+  package init(label: String, kind: String, excerpt: String? = nil, openTarget: String? = nil, unavailable: String? = nil) {
+    self.label = label
+    self.kind = kind
+    self.excerpt = excerpt
+    self.openTarget = openTarget
+    self.unavailable = unavailable
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionResolvedSource {
+    let o = try wObj(v, p)
+    let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+    let f_kind: String = wAbsent(o.value("kind")) ? "" : try wStr(o.value("kind")!, p + ".kind")
+    let f_excerpt: String? = wAbsent(o.value("excerpt")) ? nil : try wStr(o.value("excerpt")!, p + ".excerpt")
+    let f_openTarget: String? = wAbsent(o.value("openTarget")) ? nil : try wStr(o.value("openTarget")!, p + ".openTarget")
+    let f_unavailable: String? = wAbsent(o.value("unavailable")) ? nil : try wStr(o.value("unavailable")!, p + ".unavailable")
+    return DecisionResolvedSource(label: f_label, kind: f_kind, excerpt: f_excerpt, openTarget: f_openTarget, unavailable: f_unavailable)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"label\":" + wEscape(self.label)
+    s += ",\"kind\":" + wEscape(self.kind)
+    s += (self.excerpt == nil ? "" : ",\"excerpt\":" + wEscape(self.excerpt!))
+    s += (self.openTarget == nil ? "" : ",\"openTarget\":" + wEscape(self.openTarget!))
+    s += (self.unavailable == nil ? "" : ",\"unavailable\":" + wEscape(self.unavailable!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionPatternAnswer: Hashable, Sendable {
+  package var id: String
+  package var title: String
+  package var optionLabel: String?
+  package var tookRecommended: Bool
+  package var text: String?
+  package var at: String
+  package init(id: String, title: String, optionLabel: String? = nil, tookRecommended: Bool, text: String? = nil, at: String) {
+    self.id = id
+    self.title = title
+    self.optionLabel = optionLabel
+    self.tookRecommended = tookRecommended
+    self.text = text
+    self.at = at
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionPatternAnswer {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_optionLabel: String? = wAbsent(o.value("optionLabel")) ? nil : try wStr(o.value("optionLabel")!, p + ".optionLabel")
+    let f_tookRecommended: Bool = wAbsent(o.value("tookRecommended")) ? false : try wBool(o.value("tookRecommended")!, p + ".tookRecommended")
+    let f_text: String? = wAbsent(o.value("text")) ? nil : try wStr(o.value("text")!, p + ".text")
+    let f_at: String = wAbsent(o.value("at")) ? "" : try wStr(o.value("at")!, p + ".at")
+    return DecisionPatternAnswer(id: f_id, title: f_title, optionLabel: f_optionLabel, tookRecommended: f_tookRecommended, text: f_text, at: f_at)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"title\":" + wEscape(self.title)
+    s += (self.optionLabel == nil ? "" : ",\"optionLabel\":" + wEscape(self.optionLabel!))
+    s += ",\"tookRecommended\":" + (self.tookRecommended ? "true" : "false")
+    s += (self.text == nil ? "" : ",\"text\":" + wEscape(self.text!))
+    s += ",\"at\":" + wEscape(self.at)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionContext: Hashable, Sendable {
+  package var id: String
+  package var summary: String?
+  package var options: [DecisionOption]
+  package var sources: [DecisionResolvedSource]
+  package var history: [DecisionPatternAnswer]
+  package init(id: String, summary: String? = nil, options: [DecisionOption], sources: [DecisionResolvedSource], history: [DecisionPatternAnswer]) {
+    self.id = id
+    self.summary = summary
+    self.options = options
+    self.sources = sources
+    self.history = history
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionContext {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_summary: String? = wAbsent(o.value("summary")) ? nil : try wStr(o.value("summary")!, p + ".summary")
+    let f_options: [DecisionOption] = wAbsent(o.value("options")) ? [] : try wSeq(o.value("options")!, p + ".options") { x, q in try DecisionOption.decode(x, q) }
+    let f_sources: [DecisionResolvedSource] = wAbsent(o.value("sources")) ? [] : try wSeq(o.value("sources")!, p + ".sources") { x, q in try DecisionResolvedSource.decode(x, q) }
+    let f_history: [DecisionPatternAnswer] = wAbsent(o.value("history")) ? [] : try wSeq(o.value("history")!, p + ".history") { x, q in try DecisionPatternAnswer.decode(x, q) }
+    return DecisionContext(id: f_id, summary: f_summary, options: f_options, sources: f_sources, history: f_history)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += (self.summary == nil ? "" : ",\"summary\":" + wEscape(self.summary!))
+    s += ",\"options\":" + "[" + self.options.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"sources\":" + "[" + self.sources.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"history\":" + "[" + self.history.map { $0.encode() }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionEvidenceFile: Hashable, Sendable {
+  package var name: String
+  package var mimeType: String
+  package var data: String
+  package init(name: String, mimeType: String, data: String) {
+    self.name = name
+    self.mimeType = mimeType
+    self.data = data
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionEvidenceFile {
+    let o = try wObj(v, p)
+    let f_name: String = wAbsent(o.value("name")) ? "" : try wStr(o.value("name")!, p + ".name")
+    let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
+    let f_data: String = wAbsent(o.value("data")) ? "" : try wStr(o.value("data")!, p + ".data")
+    return DecisionEvidenceFile(name: f_name, mimeType: f_mimeType, data: f_data)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"name\":" + wEscape(self.name)
+    s += ",\"mimeType\":" + wEscape(self.mimeType)
+    s += ",\"data\":" + wEscape(self.data)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionAnswerReceipt: Hashable, Sendable {
+  package var state: DecisionState
+  package var revision: Int
+  package init(state: DecisionState, revision: Int) {
+    self.state = state
+    self.revision = revision
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionAnswerReceipt {
+    let o = try wObj(v, p)
+    let f_state: DecisionState = wAbsent(o.value("state")) ? try wMissing(p + ".state") : try DecisionState.decode(o.value("state")!, p + ".state")
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
+    return DecisionAnswerReceipt(state: f_state, revision: f_revision)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"state\":" + self.state.encode()
+    s += ",\"revision\":" + String(self.revision)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionChanged: Hashable, Sendable {
+  package var revision: Int
+  package var openCount: Int
+  package var ids: [String]
+  package init(revision: Int, openCount: Int, ids: [String]) {
+    self.revision = revision
+    self.openCount = openCount
+    self.ids = ids
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionChanged {
+    let o = try wObj(v, p)
+    let f_revision: Int = wAbsent(o.value("revision")) ? 0 : try wInt(o.value("revision")!, p + ".revision", nat: false)
+    let f_openCount: Int = wAbsent(o.value("openCount")) ? 0 : try wInt(o.value("openCount")!, p + ".openCount", nat: false)
+    let f_ids: [String] = wAbsent(o.value("ids")) ? [] : try wSeq(o.value("ids")!, p + ".ids") { x, q in try wStr(x, q) }
+    return DecisionChanged(revision: f_revision, openCount: f_openCount, ids: f_ids)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"revision\":" + String(self.revision)
+    s += ",\"openCount\":" + String(self.openCount)
+    s += ",\"ids\":" + "[" + self.ids.map { wEscape($0) }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionMetricsRow: Hashable, Sendable {
+  package var key: String
+  package var posted: Int
+  package var answered: Int
+  package var expired: Int
+  package var withdrawn: Int
+  package var tookRecommended: Int
+  package var overridden: Int
+  package var freeText: Int
+  package var medianAnswerMs: Nullable<Int>
+  package var p90AnswerMs: Nullable<Int>
+  package var blockedMs: Int
+  package init(key: String, posted: Int, answered: Int, expired: Int, withdrawn: Int, tookRecommended: Int, overridden: Int, freeText: Int, medianAnswerMs: Nullable<Int>, p90AnswerMs: Nullable<Int>, blockedMs: Int) {
+    self.key = key
+    self.posted = posted
+    self.answered = answered
+    self.expired = expired
+    self.withdrawn = withdrawn
+    self.tookRecommended = tookRecommended
+    self.overridden = overridden
+    self.freeText = freeText
+    self.medianAnswerMs = medianAnswerMs
+    self.p90AnswerMs = p90AnswerMs
+    self.blockedMs = blockedMs
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionMetricsRow {
+    let o = try wObj(v, p)
+    let f_key: String = wAbsent(o.value("key")) ? "" : try wStr(o.value("key")!, p + ".key")
+    let f_posted: Int = wAbsent(o.value("posted")) ? 0 : try wInt(o.value("posted")!, p + ".posted", nat: false)
+    let f_answered: Int = wAbsent(o.value("answered")) ? 0 : try wInt(o.value("answered")!, p + ".answered", nat: false)
+    let f_expired: Int = wAbsent(o.value("expired")) ? 0 : try wInt(o.value("expired")!, p + ".expired", nat: false)
+    let f_withdrawn: Int = wAbsent(o.value("withdrawn")) ? 0 : try wInt(o.value("withdrawn")!, p + ".withdrawn", nat: false)
+    let f_tookRecommended: Int = wAbsent(o.value("tookRecommended")) ? 0 : try wInt(o.value("tookRecommended")!, p + ".tookRecommended", nat: false)
+    let f_overridden: Int = wAbsent(o.value("overridden")) ? 0 : try wInt(o.value("overridden")!, p + ".overridden", nat: false)
+    let f_freeText: Int = wAbsent(o.value("freeText")) ? 0 : try wInt(o.value("freeText")!, p + ".freeText", nat: false)
+    let f_medianAnswerMs: Nullable<Int> = o.value("medianAnswerMs") == nil ? .null : try wNullable(o.value("medianAnswerMs")!) { x in try wInt(x, p + ".medianAnswerMs", nat: false) }
+    let f_p90AnswerMs: Nullable<Int> = o.value("p90AnswerMs") == nil ? .null : try wNullable(o.value("p90AnswerMs")!) { x in try wInt(x, p + ".p90AnswerMs", nat: false) }
+    let f_blockedMs: Int = wAbsent(o.value("blockedMs")) ? 0 : try wInt(o.value("blockedMs")!, p + ".blockedMs", nat: false)
+    return DecisionMetricsRow(key: f_key, posted: f_posted, answered: f_answered, expired: f_expired, withdrawn: f_withdrawn, tookRecommended: f_tookRecommended, overridden: f_overridden, freeText: f_freeText, medianAnswerMs: f_medianAnswerMs, p90AnswerMs: f_p90AnswerMs, blockedMs: f_blockedMs)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"key\":" + wEscape(self.key)
+    s += ",\"posted\":" + String(self.posted)
+    s += ",\"answered\":" + String(self.answered)
+    s += ",\"expired\":" + String(self.expired)
+    s += ",\"withdrawn\":" + String(self.withdrawn)
+    s += ",\"tookRecommended\":" + String(self.tookRecommended)
+    s += ",\"overridden\":" + String(self.overridden)
+    s += ",\"freeText\":" + String(self.freeText)
+    s += ",\"medianAnswerMs\":" + self.medianAnswerMs.encode { String($0) }
+    s += ",\"p90AnswerMs\":" + self.p90AnswerMs.encode { String($0) }
+    s += ",\"blockedMs\":" + String(self.blockedMs)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct DecisionMetrics: Hashable, Sendable {
+  package var from: String
+  package var to: String
+  package var categories: [DecisionMetricsRow]
+  package var patterns: [DecisionMetricsRow]
+  package var days: [DecisionMetricsRow]
+  package init(from: String, to: String, categories: [DecisionMetricsRow], patterns: [DecisionMetricsRow], days: [DecisionMetricsRow]) {
+    self.from = from
+    self.to = to
+    self.categories = categories
+    self.patterns = patterns
+    self.days = days
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionMetrics {
+    let o = try wObj(v, p)
+    let f_from: String = wAbsent(o.value("from")) ? "" : try wStr(o.value("from")!, p + ".from")
+    let f_to: String = wAbsent(o.value("to")) ? "" : try wStr(o.value("to")!, p + ".to")
+    let f_categories: [DecisionMetricsRow] = wAbsent(o.value("categories")) ? [] : try wSeq(o.value("categories")!, p + ".categories") { x, q in try DecisionMetricsRow.decode(x, q) }
+    let f_patterns: [DecisionMetricsRow] = wAbsent(o.value("patterns")) ? [] : try wSeq(o.value("patterns")!, p + ".patterns") { x, q in try DecisionMetricsRow.decode(x, q) }
+    let f_days: [DecisionMetricsRow] = wAbsent(o.value("days")) ? [] : try wSeq(o.value("days")!, p + ".days") { x, q in try DecisionMetricsRow.decode(x, q) }
+    return DecisionMetrics(from: f_from, to: f_to, categories: f_categories, patterns: f_patterns, days: f_days)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"from\":" + wEscape(self.from)
+    s += ",\"to\":" + wEscape(self.to)
+    s += ",\"categories\":" + "[" + self.categories.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"patterns\":" + "[" + self.patterns.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"days\":" + "[" + self.days.map { $0.encode() }.joined(separator: ",") + "]"
     return "{" + String(s.dropFirst()) + "}"
   }
 }

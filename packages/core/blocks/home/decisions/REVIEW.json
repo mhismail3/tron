@@ -1,0 +1,38 @@
+{
+ "packetHash": "389943ccb0367a9c",
+ "tier": "high-stakes",
+ "date": "2026-12-03",
+ "writer": {
+  "agent": "parent (Home task, feat/decision-center S1)",
+  "model": "anthropic/claude-opus-5-5"
+ },
+ "reviewer": {
+  "agent": "reviewer (runs 943216d9, 302db773, 00a58a8f, c017f4c8)",
+  "model": "anthropic/claude-haiku-5-5",
+  "session": "2026-12-03T21-10-14-878Z_01a23dbe-5a5e-7203-a6c8-1108a4da336a/23a8dde6-8211-4d82-a35f-47bc97a7529e/run-0/session.jsonl"
+ },
+ "laws": {
+  "T1 transitions": {
+   "verdict": "ACCEPT",
+   "notes": "Step returns Next only when state is open, Allowed holds and, for an answer, seen equals revision (Block.dfy Step). Allowed matches Authorized term by term (Decisions.dfy Authorized). Target matches each branch, including CardSettle(a) to answered iff a. Checked by case analysis; Dafny not re-run."
+  },
+  "R1 refusals": {
+   "verdict": "ACCEPT",
+   "notes": "NotOpen is returned exactly when state is not open. Forbidden is returned exactly when open and not Allowed. Stale is returned exactly when open, Allowed, an answer, and seen differs from revision. Fresh is vacuous for non-answers, so the stale branch is answer-only. Matches the English."
+  },
+  "S1 answer authority": {
+   "verdict": "ACCEPT",
+   "notes": "Next on an answer requires not card-backed and (device, or homeAgent on a choice addressed to home); expiry Next requires now >= due. The shell maps by:maintainer to device only through module.ts decision.answer, which refuses context.isLocal (module.ts:26-27, 60; decision-store.ts:171). Non-local identities are device identities (server.ts:1157, 1418). Poster is checked before homeAgent (decision-store.ts:171), so Home on its own item is poster, and a same-task worker is other. The comment change ('a paired device (device)') matches A1 and the shell; no law statement changed."
+  },
+  "S2 card authority": {
+   "verdict": "ACCEPT",
+   "notes": "Answer, Withdraw, Supersede and Expire all require not card-backed, so card items move only on CardSettle, and CardSettle moves only card items (Block.dfy Allowed else-branch). Residual: CardSettle exists in the generated facade (core/home/decisions/facade.ts:13) but has no shell caller in this worktree; the store posts only choice and action (decision-admission.ts:43)."
+  },
+  "K1 open cap": {
+   "verdict": "ACCEPT",
+   "notes": "OpenCap is 200 and Admit(open) is Posted iff open < 200 (Block.dfy Admit). post() counts open queue items under the mutex and asks core.Admit before writing (decision-store.ts:136-137). Supersede nets zero, since card items are refused and the successor is an admitted queue kind. Not checked: the decisions-v1 migration refusal path (A2)."
+  }
+ },
+ "acceptedMutants": {},
+ "general": "ACCEPT for packet 389943ccb0367a9c. All five laws hold against Block.dfy and match their English, and the one-line comment change is consistent with A1, module.ts and the store. Not re-run: Dafny and the mutation harness, which the packet claims as 17 verified and 93/93 killed. Not verified: the committed diff (watchdog_diff sees only uncommitted changes) and the migration path. P2 wording only: the Authorized comment says 'only the poster' where A1 includes same-task workers. Parent must confirm the reviewer model differs from anthropic/claude-opus-5-5. Round 4 re-reviewed the Answerer comment change (paired device only) at 389943ccb0367a9c; earlier rounds: b68ca614764f3412 (K1 rejected), 500c753fdf4a091d (K1 wording), aa69d10e7f27a247 (all ACCEPT)."
+}
