@@ -18,11 +18,13 @@ struct HostedDecisionFixture {
             return (Self.wire(item.encode()), nil)
         case "decision.context":
             guard let item = items.first(where: { $0.id == params["id"]?.stringValue }) else { return (nil, Self.refusal("not_found")) }
-            return (Self.wire(DecisionContext(id: item.id, summary: item.summary, options: item.options, sources: [
+            let resolved = item.sources.isEmpty ? [] : [
                 DecisionResolvedSource(label: "Worker check-in · 3 h ago", kind: "checkin", excerpt: "step: Highlight style · done: both variants behind one flag · next: waitFor decision", openTarget: "tron://task/ios-annotate"),
                 DecisionResolvedSource(label: "Commit 600b0e95e5", kind: "commit", excerpt: "600b0e9 fix(ios): toggle UIKit text interaction on any hit", openTarget: "https://github.com/example/tron/commit/600b0e95e5"),
                 DecisionResolvedSource(label: "ChatSelectionViewTests", kind: "log", unavailable: "the log was cleaned up"),
-            ], history: [DecisionPatternAnswer(id: "dc-old", title: "Composer placeholder copy", optionLabel: "Message Home", tookRecommended: false, text: "shorter", at: "2026-12-02T18:00:00Z")]).encode()), nil)
+            ]
+            let history = item.pattern != "highlight-style" ? [] : [DecisionPatternAnswer(id: "dc-old", title: "Composer placeholder copy", optionLabel: "Message Home", tookRecommended: false, text: "shorter", at: "2026-12-02T18:00:00Z")]
+            return (Self.wire(DecisionContext(id: item.id, summary: item.summary, options: item.options, sources: resolved, history: history).encode()), nil)
         case "decision.metrics":
             let row = DecisionMetricsRow(key: "land", posted: 123, answered: 110, expired: 2, withdrawn: 3, tookRecommended: 83, overridden: 20, freeText: 9,
                 medianAnswerMs: .nonNull(2_820_000), p90AnswerMs: .nonNull(9_000_000), blockedMs: 24_480_000)

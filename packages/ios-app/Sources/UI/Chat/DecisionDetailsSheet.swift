@@ -182,7 +182,6 @@ struct DecisionDetailsSheet: View {
     private var posted: [TronMetadataTableRow] {
         [TronMetadataTableRow(id: "by", title: "Posted by", value: DecisionPresentation.poster(decision)),
          TronMetadataTableRow(id: "at", title: "Posted", value: GatewayTimestamp.parse(decision.createdAt).map { $0.formatted(date: .abbreviated, time: .shortened) } ?? decision.createdAt),
-         TronMetadataTableRow(id: "session", title: "Session", value: decision.poster.sessionId),
          TronMetadataTableRow(id: "id", title: "Decision", value: decision.id)]
     }
 
