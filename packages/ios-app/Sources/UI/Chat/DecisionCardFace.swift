@@ -274,6 +274,7 @@ struct DecisionEvidenceImage: View {
             VStack(spacing: 0) {
                 if let image {
                     Image(uiImage: image).resizable().scaledToFill()
+                        .accessibilityIdentifier("decision-evidence-loaded")
                 } else {
                     TronLoadingPlaceholder(label: "Loading evidence image") { Color.tronSurfaceElevated }
                 }

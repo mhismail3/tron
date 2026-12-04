@@ -239,7 +239,7 @@ struct DecisionDashboardRow: View {
                     .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
                     .padding(.vertical, TronSpacing.lg)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronGlassSurface(accent: .tronPrimary, cornerRadius: HomeUsageCardLayout.cornerRadius, tintOpacity: 0.16, interactive: true)
+                    .tronGlassSurface(accent: .tronPrimary, cornerRadius: SessionDashboardLayout.cardCornerRadius, tintOpacity: 0.16, interactive: true)
                 }
                 .buttonStyle(.plain)
                 .padding(.top, TronSpacing.md)

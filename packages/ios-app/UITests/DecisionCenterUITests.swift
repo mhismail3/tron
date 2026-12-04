@@ -40,9 +40,8 @@ final class DecisionCenterUITests: XCTestCase {
             front.swipeLeft()
             let second = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000002"]
             XCTAssertTrue(second.waitForExistence(timeout: 10), "a left swipe sends the card to the back: \(app.debugDescription)")
-            sleep(2)
-            XCTAssertEqual(second.descendants(matching: .any).matching(NSPredicate(format: "label == 'Evidence image'")).count, 0,
-                           "Evidence that cannot load leaves no empty box: \(app.debugDescription)")
+            let failedBox = second.descendants(matching: .any).matching(NSPredicate(format: "label == 'Evidence image'")).firstMatch
+            XCTAssertTrue(failedBox.waitForNonExistence(timeout: 10), "Evidence that cannot load leaves no empty box: \(app.debugDescription)")
             let wait = app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000002-wait"]
             let submit = app.buttons["decision-submit-dc-aaaaaaaa-0000-0000-0000-000000000002"]
             wait.tap()
@@ -82,9 +81,9 @@ final class DecisionCenterUITests: XCTestCase {
             let option = app.buttons["decision-option-dc-11111111-2222-3333-4444-555555555555-keep"]
             XCTAssertTrue(option.waitForExistence(timeout: 20), app.debugDescription)
             XCTAssertFalse(app.staticTexts["decision-waiting-dc-11111111-2222-3333-4444-555555555555"].exists, "Nothing parked, no waiting badge")
-            let images = app.images.matching(NSPredicate(format: "label == 'Evidence image'"))
-            XCTAssertTrue(images.firstMatch.waitForExistence(timeout: 10), "The evidence images load: \(app.debugDescription)")
-            XCTAssertEqual(images.count, 2)
+            let loaded = app.descendants(matching: .any).matching(identifier: "decision-evidence-loaded")
+            XCTAssertTrue(loaded.firstMatch.waitForExistence(timeout: 10), "The evidence images load: \(app.debugDescription)")
+            XCTAssertEqual(loaded.count, 2, "Both evidence images load")
             option.tap()
             keep(app, "decision-chip-sheet-\(dark ? "dark" : "light")")
             app.buttons["decision-submit-dc-11111111-2222-3333-4444-555555555555"].tap()

@@ -11,7 +11,6 @@ enum HomeUsageCardLayout {
     static let barHeight: CGFloat = ProviderUsageProgress.height
     static let barGap: CGFloat = 4
     static let statusMaximumWidth: CGFloat = 200
-    static let cornerRadius: CGFloat = 12
     static let coordinateSpace = "home-usage-card"
 }
 
@@ -107,12 +106,12 @@ struct HomeUsageSummaryCard: View {
                     .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .contentShape(RoundedRectangle(cornerRadius: HomeUsageCardLayout.cornerRadius, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: SessionDashboardLayout.cardCornerRadius, style: .continuous))
                     .homeUsageLayoutProbe("card")
                     .coordinateSpace(.named(HomeUsageCardLayout.coordinateSpace))
                 }
                 .buttonStyle(.plain)
-                .tronGlassSurface(accent: .tronPrimarySurface, cornerRadius: HomeUsageCardLayout.cornerRadius, tintOpacity: 0.14, interactive: true)
+                .tronGlassSurface(accent: .tronPrimarySurface, cornerRadius: SessionDashboardLayout.cardCornerRadius, tintOpacity: 0.14, interactive: true)
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(accessibilitySummary)

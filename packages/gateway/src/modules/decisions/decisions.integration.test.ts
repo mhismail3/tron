@@ -359,8 +359,7 @@ it("a tap item still open when its process dies is expired at the next start", a
   expect(after.get(opened!.id)).toMatchObject({ state: "expired", reason: "the card expired unanswered", revision: 2 });
 });
 
-it("a large evidence image is admitted at a size whose evidence read fits one mobile response frame", async () => {
-  const root = await home();
+it("a phone reads a large posted evidence image through the real socket", async () => {
   const { crc32, deflateSync } = await import("node:zlib");
   const { randomBytes } = await import("node:crypto");
   const chunk = (type: string, data: Buffer) => {
@@ -374,15 +373,24 @@ it("a large evidence image is admitted at a size whose evidence read fits one mo
   const rows = Buffer.concat(Array.from({ length: side }, () => Buffer.concat([Buffer.from([0]), randomBytes(side * 3)])));
   const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", deflateSync(rows)), chunk("IEND", Buffer.alloc(0))]);
   expect(png.length).toBeGreaterThan(1_400_000);
-  await writeFile(join(root, "shot.png"), png);
-  const store = new DecisionStore(join(root, "home"));
-  await store.initialize();
-  onTestFinished(() => store.dispose());
-  const { decision } = await store.post(poster, post("evidence", { evidence: [{ kind: "image", path: join(root, "shot.png") }] }), [root]);
-  const image = decision.evidence[0];
-  if (image?.kind !== "image") throw new Error("the image evidence was not admitted");
-  const read = await store.evidence(decision.id, image.name);
-  const frame = JSON.stringify({ type: "response", id: "00000000-0000-0000-0000-000000000000", ok: true, result: read });
-  expect(Buffer.byteLength(frame)).toBeLessThanOrEqual(1_048_576);
-  expect(Buffer.from(read.data, "base64").length).toBe(image.bytes);
+  const gateway = await startLockGateway("decision-evidence", { root: await mkdtemp("/tmp/tron-decisions-evidence-") });
+  onTestFinished(() => gateway.dispose());
+  await writeFile(join(gateway.cwd, "shot.png"), png);
+  gateway.script(Array.from({ length: 4 }, () => (context: TranscriptContext) => {
+    const last = droppingAnyTurnFrame(context.messages as Array<{ role: string; content?: unknown }>).at(-1)!;
+    return last.role === "user"
+      ? fauxAssistantMessage([fauxToolCall("decision", { action: "post", ...post("evidence", { evidence: [{ kind: "image", path: join(gateway.cwd, "shot.png") }] }) }, { id: "post" })], { stopReason: "toolUse" })
+      : fauxAssistantMessage("Posted.");
+  }));
+  const phone = await gateway.connect("phone", { clientRole: "mobile" });
+  const sessionId = (await phone.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd })).result.sessionId as string;
+  const opened = await phone.request("session.open", { sessionId });
+  expect((await phone.request("session.sync", { sessionId, syncToken: opened.result.syncToken })).ok).toBe(true);
+  expect((await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId, text: "post" })).ok).toBe(true);
+  const item = await waitFor(async () => (await phone.request("decision.list", { state: "open" })).result.items[0], "the posted decision");
+  await gateway.settled(sessionId);
+  const image = item.evidence[0] as { name: string; bytes: number };
+  const read = await phone.request("decision.evidence", { id: item.id, name: image.name });
+  expect(read.ok, JSON.stringify(read.error)).toBe(true);
+  expect(Buffer.from(read.result.data, "base64").length).toBe(image.bytes);
 });

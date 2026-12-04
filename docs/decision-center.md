@@ -242,7 +242,7 @@ The reader runs only for paired UI clients, the same actor that may answer.
 
 | Message | Contract |
 |---|---|
-| `decision.list {state: "open" \| "history", category?, cursor?, limit≤50}` | Page of decisions (evidence as names, no bytes), `openCount`, `countsByCategory`, store `revision`. Clients refetch on `decision.changed`. |
+| `decision.list {state: "open" \| "history", category?, cursor?, limit≤50}` | Page of decisions (evidence as names, no bytes), `openCount`, `countsByCategory`, store `revision`. An open item a Home task worker is parked on carries a derived `waitingTask {taskId, title, since}`, never stored (also on `decision.get`). Clients refetch on `decision.changed`. |
 | `decision.get {id}` | Full record; evidence as references |
 | `decision.context {id}` | The details sheet: `summary`, option details, each `sources` entry resolved to `{label, excerpt, openTarget}` or `{label, unavailable: reason}`, and up to 5 earlier decisions with the same `pattern` and their answers |
 | `decision.evidence {id, name}` | One bounded evidence file in base64 (≤640 KiB before encoding) |
@@ -422,12 +422,18 @@ and say why.":
 ## 5. UI (iPhone)
 
 - **Dashboard entry.** A glass row above "In Progress" on the Home dashboard
-  (`ios-app/Sources/UI/Chat/HomeDashboardView.swift`): "Decisions", a count badge, and up to
-  three category glyphs. It is hidden when the count is 0. A tap opens the Decision Center on
+  (`ios-app/Sources/UI/Chat/HomeDashboardView.swift`): "Decisions" with a small stack of three
+  cards showing the count (a slow, slight fan; still under Reduce Motion; read as "N decisions"),
+  "N workers waiting" counted from `waitingTask`, and the age of the oldest item. It shares the usage
+  card's corner radius, has no chevron, and is hidden when the count is 0. A tap opens the Decision Center on
   the managed sheet (`TronSheetStage`, 38/54 pt corners, 18 pt `TronSheetLayout.inset`).
-- **Card stack.** The front card is an 18 pt card on the sheet's 18 pt inset. The next two
-  peek 10 and 18 pt above it, narrower and dimmed. The card hugs its content up to the stack
-  height.
+- **Card stack.** The front card is an 18 pt card on the sheet's 18 pt inset. The next two are
+  real cards behind it, each step 12 pt higher, 5% smaller and dimmer; as the front card is dragged
+  away they move forward in proportion, so the next card's content shows. The card hugs its content
+  up to the stack height.
+- **Worker waiting.** When a Home task worker is parked on the item (`checkin waitFor {decision}`),
+  the card and details show an amber "Worker waiting · <task title> · <age>" badge above the title and
+  the blocks line keeps its amber pause styling; otherwise the blocks line is plain "Blocks: …".
 - **Card face** reads like a chat message: it uses the transcript's own type and spacing
   tokens (Source Serif 4 through `TronFontLoader`, which scales with Dynamic Type), never a
   smaller size to fit. In order:
