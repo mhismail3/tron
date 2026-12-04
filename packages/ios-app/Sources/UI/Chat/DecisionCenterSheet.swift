@@ -6,11 +6,11 @@ struct DecisionCenterSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onOpenSession: (String) -> Void
     let onDone: () -> Void
-    @State private var open: [Decision] = []
-    @State private var loaded = false
-    @State private var failure: String?
-    @State private var notes: [String: String] = [:]
-    @State private var showingHistory = false
+    @PresentationState private var open: [Decision] = []
+    @PresentationState private var loaded = false
+    @PresentationState private var failure: String?
+    @PresentationState private var notes: [String: String] = [:]
+    @PresentationState private var showingHistory = false
 
     var body: some View {
         NavigationStack {
@@ -95,11 +95,11 @@ struct DecisionHistorySheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let onOpenSession: (String) -> Void
-    @State private var history: [Decision] = []
-    @State private var metrics: DecisionMetrics?
-    @State private var loaded = false
-    @State private var failure: String?
-    @State private var details: Decision?
+    @PresentationState private var history: [Decision] = []
+    @PresentationState private var metrics: DecisionMetrics?
+    @PresentationState private var loaded = false
+    @PresentationState private var failure: String?
+    @PresentationState private var details: Decision?
 
     var body: some View {
         NavigationStack {

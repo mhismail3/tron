@@ -436,21 +436,26 @@ and say why.":
   - title (`TronTypography.headline`, 16 semibold);
   - question (body 14), then context (body 14, secondary colour), 9 pt apart like paragraphs;
   - what it blocks (13), face evidence, and "N sources in details";
-  - options pinned at the bottom, 8 pt apart: label 14 semibold, effect 13. The recommended
-    option is the filled burgundy row with a filled check, and its effect line starts with the
-    word "Recommended";
-  - a note field.
-- **Details sheet.** `info.circle`, a tap on the card, or "N sources" opens a child content-fit
-  Tron sheet (`tronContentFitSheet`, `tronSheetContentInsets`, 18 pt grouped cards, concentric
-  last card) over the Decisions sheet, which steps back as a deck. Sections appear only with
-  content: **Summary**, **Evidence** (images, then one row per resolved source with icon,
-  title, excerpt, source line and an open arrow), **Options in detail** (effect, reversible,
-  cost; Recommended marked by the same check), **History** (earlier answers in the pattern)
-  and **Source** (task, session, branch, decision id).
+  - options pinned at the bottom, 8 pt apart: label 14 semibold, effect 13. Nothing is selected
+    when the card opens; the recommended option's effect line starts with the word "Recommended".
+    A tap selects an option (check and tinted row; a second tap clears it) and never sends;
+  - a note field, then a Submit button once an option is selected; Submit sends the option and note.
+- **Details sheet.** `info.circle` or a tap on the card opens a child content-fit Tron sheet
+  (check dismiss at top right) over the Decisions sheet. It shows the category and state, title,
+  question, context and what it blocks, then grouped cards that appear only with content: **Why
+  this is asked** (summary), **Options** (consequence, effect, reversible, cost; a "Recommended"
+  label, never a selected check), **Evidence** images, **Sources** (one tappable row per resolved
+  source: icon, label, excerpt, open arrow), **Earlier answers** in the pattern, and **Posted**
+  (by, time, decision id).
+- **Decisions sheet** fits its content, with no tabs: a check dismisses it and a top-left
+  `clock.arrow.circlepath` button opens **History** in its own content-fit sheet, whose three
+  equal stat tiles head the answered list.
 - **Gestures.**
   - Drag tracks the finger 1:1, with velocity-projected release and spring settle
     (damping 1.0; 0.8 only on a flick).
-  - Swipe right answers Recommended. A swipe left sends the card to the back without answering.
+  - While dragging right, the recommended option's check and tint fade in in proportion to the
+    distance; releasing past the threshold answers Recommended, releasing short springs back and
+    fades it out. A swipe left sends the card to the back without answering.
   - Tap items and `taste` items do not answer on a swipe. A right swipe opens the exact card
     or the detail view instead.
   - A tap on the card opens its details sheet.
@@ -460,8 +465,8 @@ and say why.":
   text, and the delivery state (delivered, waiting to resume).
 - **Rule cards.** These are `rule`-kind items with a "Make this a rule" style: the pattern, N
   answers, the accept rate, and the exact rule text and destination.
-- **In chat.** A decision posted by the session he is viewing renders inline in the transcript
-  as the same card. `ask_user` forms stay for conversational questions (D2).
+- **In chat.** A decision posted by the session he is viewing shows as a Decision tool chip;
+  tapping it opens that decision's card in a content-fit sheet that behaves as in the stack. `ask_user` forms stay for conversational questions (D2).
 
 ## 6. Implementation plan (~2 h slices, in order)
 

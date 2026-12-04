@@ -7,8 +7,8 @@ struct DecisionDetailsSheet: View {
     @Environment(\.openURL) private var openURL
     let decision: Decision
     let onOpenSession: (String) -> Void
-    @State private var context: DecisionContext?
-    @State private var failure: String?
+    @PresentationState private var context: DecisionContext?
+    @PresentationState private var failure: String?
 
     var body: some View {
         NavigationStack {
@@ -167,7 +167,7 @@ struct DecisionDetailsSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(action == nil)
+        .allowsHitTesting(action != nil)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("decision-source-\(index)")
     }

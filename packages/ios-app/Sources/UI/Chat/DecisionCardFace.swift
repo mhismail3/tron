@@ -174,7 +174,7 @@ struct DecisionCardFace: View {
     private var submit: some View {
         Button(action: onSubmit) {
             HStack(spacing: 8) {
-                if submitting { ProgressView().tint(.white) }
+                if submitting { TronPulseLoadingIndicator(accent: .white, size: 14) }
                 Text("Submit")
             }
             .font(TronTypography.buttonSM)
