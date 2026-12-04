@@ -2,6 +2,8 @@ import SwiftUI
 import TronMobileCore
 
 enum DecisionPresentation {
+    static let cornerRadius: CGFloat = 18
+
     static func color(_ category: DecisionCategory) -> Color {
         switch category {
         case .taste: .tronPurple
@@ -303,8 +305,8 @@ struct DecisionSurface<Content: View>: View {
     var body: some View {
         content()
             .padding(18)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.tronSurface))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.tronTextMuted.opacity(0.15), lineWidth: 0.5))
+            .background(RoundedRectangle(cornerRadius: DecisionPresentation.cornerRadius, style: .continuous).fill(Color.tronSurface))
+            .overlay(RoundedRectangle(cornerRadius: DecisionPresentation.cornerRadius, style: .continuous).stroke(Color.tronTextMuted.opacity(0.15), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.10), radius: 14, y: 6)
     }
 }

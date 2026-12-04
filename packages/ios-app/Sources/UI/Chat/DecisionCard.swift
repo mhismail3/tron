@@ -5,6 +5,7 @@ enum DecisionSwipeDirection { case later, recommend }
 
 struct DecisionSwipe {
     let offset: Binding<CGFloat>
+    let allowsLater: Bool
     let presented: () -> CGFloat
     let commit: (DecisionSwipeDirection, CGFloat) -> Void
 }
@@ -85,16 +86,28 @@ struct DecisionCard: View {
                 guard let swipe else { return }
                 let base = grab ?? swipe.presented()
                 grab = base
-                withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.86)) { swipe.offset.wrappedValue = base + value.translation.width }
+                let raw = base + value.translation.width
+                let tracked = raw < 0 && !swipe.allowsLater ? -Self.rubberBand(-raw) : raw
+                withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.86)) { swipe.offset.wrappedValue = tracked }
             }
             .onEnded { value in
                 grab = nil
                 release(value)
             },
             isEnabled: swipe != nil && decision.state == .open && !reduceMotion && !submitting)
+        .accessibilityActions {
+            if let swipe, swipe.allowsLater, decision.state == .open {
+                Button("Later") { swipe.commit(.later, 0) }
+            }
+        }
         .tronManagedSheet(item: $details, instance: decision.id, identity: { "decision.details.\($0.id)" }) { decision in
             DecisionDetailsSheet(decision: decision, onOpenSession: { details = nil; onOpenSession($0) })
         }
+    }
+
+    private static func rubberBand(_ distance: CGFloat) -> CGFloat {
+        let dimension: CGFloat = 320, constant: CGFloat = 0.55
+        return distance * dimension * constant / (dimension + constant * distance)
     }
 
     private func release(_ value: DragGesture.Value) {
@@ -102,11 +115,13 @@ struct DecisionCard: View {
         let offset = swipe.offset.wrappedValue
         let projected = offset + value.predictedEndTranslation.width - value.translation.width
         let velocity = value.velocity.width
-        if projected < -Self.threshold {
+        if projected < -Self.threshold && swipe.allowsLater {
             swipe.commit(.later, velocity)
         } else if projected > Self.threshold && DecisionPresentation.swipeAnswers(decision) {
             selection = decision.recommended
             swipe.commit(.recommend, velocity)
+        } else if offset < 0 && !swipe.allowsLater {
+            withAnimation(.interpolatingSpring(duration: 0.55, bounce: 0)) { swipe.offset.wrappedValue = 0 }
         } else {
             withAnimation(.interpolatingSpring(duration: 0.4, bounce: abs(velocity) > 600 ? 0.2 : 0,
                                                initialVelocity: abs(offset) > 1 ? Double(-velocity / offset) : 0)) { swipe.offset.wrappedValue = 0 }

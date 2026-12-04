@@ -14,6 +14,7 @@ struct DecisionCenterSheet: View {
     @State private var drag: CGFloat = 0 // view-local: front card offset while it is dragged
     @State private var leaving: [String: CGFloat] = [:] // view-local: exit offsets of cards thrown off the stack
     @State private var departed: [Decision] = [] // view-local: cards thrown off the stack until their fling ends
+    @State private var heights: [String: CGFloat] = [:] // view-local: each stacked card's laid-out height
     @State private var presented = DecisionPresentedOffset() // view-local: front card offset as drawn, for a grab mid-settle
 
     var body: some View {
@@ -64,11 +65,16 @@ struct DecisionCenterSheet: View {
                     let depth = exit != nil ? 0 : min(max(CGFloat(index ?? 0) - (index == 0 ? 0 : lift), 0), 2)
                     DecisionCard(decision: decision,
                         note: Binding(get: { notes[decision.id] ?? "" }, set: { notes[decision.id] = $0.isEmpty ? nil : $0 }),
-                        swipe: index == 0 && exit == nil ? DecisionSwipe(offset: $drag, presented: { presented.value },
+                        swipe: index == 0 && exit == nil ? DecisionSwipe(offset: $drag, allowsLater: open.count > 1, presented: { presented.value },
                             commit: { throwOff(decision, $0, velocity: $1, answering: $0 == .recommend) }) : nil,
                         onAnswered: { throwOff(decision, .recommend, velocity: 0, answering: false) },
                         onOpenSession: { onDone(); onOpenSession($0) })
                         .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[decision.id] = $0 }
+                        .mask(alignment: .top) {
+                            RoundedRectangle(cornerRadius: DecisionPresentation.cornerRadius, style: .continuous)
+                                .frame(height: index == 0 || exit != nil ? heights[decision.id] : heights[open[0].id])
+                        }
                         .frame(height: index == 0 ? nil : 0, alignment: .top)
                         .scaleEffect(1 - 0.05 * depth, anchor: .top)
                         .offset(y: -12 * depth)
