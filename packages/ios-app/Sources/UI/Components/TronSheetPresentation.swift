@@ -340,7 +340,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         guard let front = sheets.last else { return }
         let lifted = front.keyboardTop < (front.containerView?.bounds.maxY ?? 0)
         let bounds = front.containerView?.bounds ?? .zero
-        let bottom = lifted ? keyboardCornerRadius / scale(bounds) : restingBottomRadius
+        let bottom = bottomRadius(keyboardLifted: lifted, bounds: bounds)
         for sheet in sheets { sheet.roundCorners(bottom: bottom) }
         if let scrub = front.scrubbing, !lifted { return layoutScrub(sheets, scrub, in: bounds) }
         let frontRect = front.restRect
@@ -391,6 +391,12 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
 
     static var bottomSafeArea: CGFloat {
         UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 0
+    }
+
+    static func bottomRadius(keyboardLifted: Bool, bounds: CGRect? = nil) -> CGFloat {
+        guard keyboardLifted else { return restingBottomRadius }
+        let width = bounds?.width ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.bounds.width }.first ?? 0
+        return keyboardCornerRadius / scale(CGRect(x: 0, y: 0, width: width, height: 0))
     }
 
     private static func scale(_ bounds: CGRect) -> CGFloat { (bounds.width - 2 * inset) / max(bounds.width, 1) }

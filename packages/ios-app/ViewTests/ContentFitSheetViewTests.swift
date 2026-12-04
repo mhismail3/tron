@@ -131,9 +131,11 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             UIView.setAnimationsEnabled(true)
             _ = later.actionHandler?(later)
             var samples: [[String: CGRect]] = []
+            var width: CGFloat = 0
             for _ in 0..<90 {
                 await MountedFixture.nextFrame()
                 guard let card = app.element(next)?.accessibilityFrame, card.width > 0 else { continue }
+                width = card.width
                 var texts: [String: CGRect] = [:]
                 for node in MountedFixture.elements(in: app.top) where node !== app.element(next) {
                     let frame = node.accessibilityFrame
@@ -149,7 +151,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             XCTAssertGreaterThan(settled.count, 5, "the promoted card's text was found: \(settled.keys)")
             for (label, rest) in settled {
                 let drift = samples.compactMap { $0[label] }.map { max(abs($0.minX - rest.minX), abs($0.minY - rest.minY), abs($0.width - rest.width), abs($0.height - rest.height)) }.max() ?? 0
-                XCTAssertLessThan(drift * 400, 1.5, "\(label): text arrives laid out and moves only with its card, it never slides or rewraps (drift \(drift * 400) pt)")
+                XCTAssertLessThan(drift * width, 1.5, "\(label): text arrives laid out and moves only with its card, it never slides or rewraps (drift \(drift * width) pt)")
             }
         }
     }

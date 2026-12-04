@@ -4,10 +4,11 @@ import TronMobileCore
 enum DecisionPresentation {
     static let cornerRadius: CGFloat = 18
 
-    @MainActor static func cardShape(fitted: Bool) -> UnevenRoundedRectangle {
-        let bottom = fitted && TronSheetStage.isEnabled ? TronSheetLayout.fittedSurfaceBottomRadius : cornerRadius
-        return UnevenRoundedRectangle(cornerRadii: RectangleCornerRadii(topLeading: cornerRadius, bottomLeading: bottom,
-                                                                        bottomTrailing: bottom, topTrailing: cornerRadius), style: .continuous)
+    @MainActor static func cardShape(fitted: Bool) -> AnyShape {
+        guard fitted, TronSheetStage.isEnabled else { return TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fitted) }
+        let bottom = max(TronSheetStage.bottomRadius(keyboardLifted: TronSheetKeyboard.shared.screenFrame != nil) - TronSheetLayout.inset, cornerRadius)
+        return AnyShape(UnevenRoundedRectangle(cornerRadii: RectangleCornerRadii(topLeading: cornerRadius, bottomLeading: bottom,
+                                                                                 bottomTrailing: bottom, topTrailing: cornerRadius), style: .continuous))
     }
 
     static func color(_ category: DecisionCategory) -> Color {
@@ -227,6 +228,7 @@ struct DecisionCardFace: View {
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12 * emphasis)))
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronPrimary.opacity(0.35 * emphasis), lineWidth: 1))
+            .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.86), value: emphasis)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
