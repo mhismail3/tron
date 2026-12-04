@@ -231,24 +231,33 @@ struct DecisionEvidenceImage: View {
     let decisionID: String
     let name: String
     @State private var image: UIImage?
+    @State private var failed = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Color.tronSurfaceElevated
+        if !failed {
+            VStack(spacing: 0) {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                } else {
+                    TronLoadingPlaceholder(label: "Loading evidence image") { Color.tronSurfaceElevated }
+                }
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: 84)
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .task(id: "\(decisionID)/\(name)") {
+                guard image == nil else { return }
+                if let file = try? await model.decisionEvidence(decisionID, name: name),
+                   let data = Data(base64Encoded: file.data), let loaded = UIImage(data: data) {
+                    image = loaded
+                } else {
+                    failed = true
+                }
+            }
+            .accessibilityElement()
+            .accessibilityAddTraits(.isImage)
+            .accessibilityLabel("Evidence image")
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 84)
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .task(id: "\(decisionID)/\(name)") {
-            guard image == nil, let file = try? await model.decisionEvidence(decisionID, name: name),
-                  let data = Data(base64Encoded: file.data) else { return }
-            image = UIImage(data: data)
-        }
-        .accessibilityLabel("Evidence image")
     }
 }
 

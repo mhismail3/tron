@@ -11,6 +11,7 @@ struct DecisionCenterSheet: View {
     @PresentationState private var failure: String?
     @PresentationState private var notes: [String: String] = [:]
     @PresentationState private var showingHistory = false
+    @State private var frontDrag: CGFloat = 0 // view-local: front card translation while the finger is down
 
     var body: some View {
         NavigationStack {
@@ -55,19 +56,24 @@ struct DecisionCenterSheet: View {
                         DecisionCard(decision: decision,
                             note: Binding(get: { notes[decision.id] ?? "" }, set: { notes[decision.id] = $0.isEmpty ? nil : $0 }),
                             onLater: { open.append(open.removeFirst()) },
-                            onOpenSession: { onDone(); onOpenSession($0) })
+                            onOpenSession: { onDone(); onOpenSession($0) },
+                            onDrag: { frontDrag = $0 })
                             .id(decision.id)
                     } else {
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
-                            .fill(Color.tronSurface.opacity(index == 1 ? 0.75 : 0.5))
-                            .frame(height: 40)
-                            .padding(.horizontal, CGFloat(index) * 10)
-                            .offset(y: CGFloat(-index) * 9)
-                            .accessibilityHidden(true)
+                        let depth = CGFloat(index) - min(abs(frontDrag) / DecisionCard.threshold, 1)
+                        DecisionSurface {
+                            DecisionCardFace(decision: decision, submitting: false, note: .constant(notes[decision.id] ?? ""), selection: nil, swipe: 0,
+                                onInfo: {}, onSelect: { _ in }, onSubmit: {}, onOpenCard: {})
+                        }
+                        .scaleEffect(1 - 0.05 * depth, anchor: .top)
+                        .offset(y: -12 * depth)
+                        .opacity(1 - 0.25 * depth)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                     }
                 }
             }
-            .padding(.top, 18)
+            .padding(.top, 24)
             .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 1), value: open.map(\.id))
             Text(DecisionPresentation.swipeAnswers(front) && !reduceMotion ? "Swipe right: Recommended · left: Later" : "Swipe left: Later")
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM))

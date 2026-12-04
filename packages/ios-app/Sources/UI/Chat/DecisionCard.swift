@@ -10,6 +10,7 @@ struct DecisionCard: View {
     let onLater: () -> Void
     let onAnswered: () -> Void
     let onOpenSession: (String) -> Void
+    let onDrag: (CGFloat) -> Void
     @PresentationState private var selection: String?
     @State private var drag: CGFloat = 0 // view-local: gesture translation while the finger is down
     @PresentationState private var submitting: Bool
@@ -17,8 +18,9 @@ struct DecisionCard: View {
     @PresentationState private var details: Decision?
 
     init(decision: Decision, note: Binding<String>, onLater: @escaping () -> Void, onAnswered: @escaping () -> Void = {},
-         onOpenSession: @escaping (String) -> Void) {
+         onOpenSession: @escaping (String) -> Void, onDrag: @escaping (CGFloat) -> Void = { _ in }) {
         self.decision = decision
+        self.onDrag = onDrag
         _note = note
         self.onLater = onLater
         self.onAnswered = onAnswered
@@ -55,7 +57,7 @@ struct DecisionCard: View {
         .offset(x: drag)
         .rotationEffect(.degrees(Double(drag) / 40))
         .gesture(DragGesture(minimumDistance: 18)
-            .onChanged { drag = $0.translation.width }
+            .onChanged { drag = $0.translation.width; onDrag(drag) }
             .onEnded { release($0.predictedEndTranslation.width) },
             isEnabled: decision.state == .open && !reduceMotion && !submitting)
         .tronManagedSheet(item: $details, identity: { "decision.details.\($0.id)" }) { decision in
@@ -64,7 +66,7 @@ struct DecisionCard: View {
     }
 
     private func release(_ projected: CGFloat) {
-        withAnimation(.spring(response: 0.35, dampingFraction: abs(projected) > 600 ? 0.8 : 1)) { drag = 0 }
+        withAnimation(.spring(response: 0.35, dampingFraction: abs(projected) > 600 ? 0.8 : 1)) { drag = 0; onDrag(0) }
         if projected > Self.threshold {
             if DecisionPresentation.swipeAnswers(decision) {
                 selection = decision.recommended
