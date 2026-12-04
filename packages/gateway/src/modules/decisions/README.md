@@ -71,6 +71,11 @@ iPhone, and whose answers wake whoever waits.
   days. Home proposes one with `profile learn` kind `standing-decision` and a
   `proposal` (pattern, why): the profile's existing exact native card carries that context (`requestChange` `decision`),
   so it is indexed as a `rule` item. One path, one tap; the Gateway never answers for him.
+- `decision-push.ts`: the push owner. One push names the first item when the open count rises
+  from 0; after that at most one digest an hour ("3 decisions · 1 blocks a worker"). Nothing is
+  sent inside the `decisions.push.quietHours` setting (`HH:MM-HH:MM`, Gateway local time, Global,
+  Home and UI writers). Pushes go through Home notifications as kind `ask`, so the device's
+  input-needed policy applies; a failed push logs `decision.push-failed`.
 - Weekly self-check: a maintainer-confirmed Home Automation (not created by code) whose prompt is
   "Read decision metrics. For each rule candidate, draft the smallest standing rule and propose it
   with profile learn kind standing-decision and proposal; post nothing else." It is created only

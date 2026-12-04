@@ -254,7 +254,7 @@ Push is owned by the store, not by agents:
 
 - one push when the open count rises from 0;
 - then at most one digest an hour ("3 decisions · 1 blocks a worker");
-- quiet hours come from the Profile routines;
+- nothing is sent inside the `decisions.push.quietHours` window;
 - `decisions.push` settings keys hold these policies, typed and undoable, and Home manages them.
 
 ### What is deleted
