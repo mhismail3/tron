@@ -2,6 +2,8 @@ import SwiftUI
 import TronMobileCore
 
 enum DecisionPresentation {
+    static let cornerRadius: CGFloat = 18
+
     static func color(_ category: DecisionCategory) -> Color {
         switch category {
         case .taste: .tronPurple
@@ -299,12 +301,23 @@ struct DecisionEvidenceImage: View {
 }
 
 struct DecisionSurface<Content: View>: View {
+    var height: CGFloat? = nil
+    var front = true
     @ViewBuilder let content: () -> Content
+    @Environment(\.tronSheetFitsContent) private var fits
+
     var body: some View {
+        let shape = TronSurfaceShape.resolve(cornerRadius: DecisionPresentation.cornerRadius, inFittedSheet: fits)
         content()
             .padding(18)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.tronSurface))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.tronTextMuted.opacity(0.15), lineWidth: 0.5))
+            .modifier(TronSheetLastSurfaceClearance(radius: DecisionPresentation.cornerRadius, enabled: front))
+            .frame(height: height, alignment: .top)
+            .clipShape(shape)
+            #if HOSTED_TEST
+            .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
+            #endif
+            .background(shape.fill(Color.tronSurface))
+            .overlay(shape.stroke(Color.tronTextMuted.opacity(0.15), lineWidth: 0.5))
             .shadow(color: .black.opacity(0.10), radius: 14, y: 6)
     }
 }

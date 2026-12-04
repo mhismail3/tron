@@ -179,11 +179,15 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   between its pages never resizes it. While a sheet fits,
   every `tronGlassSurface`/`tronScrollSurface` uses `ConcentricRectangle` bottom corners
   (fixed card radius as the minimum), so only the card nearest the sheet's bottom edge grows to
-  share the sheet corners' centres; no surface marks itself as last. Every fitted sheet's content takes
+  share the sheet corners' centres. Every fitted sheet's content takes
   one inset, `TronSheetLayout.inset` (18 pt), on its sides and bottom through `tronSheetContentInsets`,
   so the last card ends one inset above the sheet's edge with bottom corners of the sheet radius minus
-  that inset; the floating card's own 8 pt margin plus the inset clears the home indicator, so no
-  component adds padding below or inside its last row for it.
+  that inset; the floating card's own 8 pt margin plus the inset clears the home indicator. Because that
+  concentric corner is wider than the card's own radius, the shared surfaces apply
+  `TronSheetLastSurfaceClearance`: on the iPhone stage, in a fitted sheet, the surface whose bottom is the
+  content's bottom adds `(stage radius − inset − card radius)·(1 − 1/√2)` below its last row, so the row
+  clears the corner. A surface stacked behind another (the Decision Center's back cards) opts out, so only
+  the front surface can be last.
   Feeds and their loading, empty and error states take the same `tronSheetContentInsets`, so a
   failure card keeps the same bottom inset as the rows it replaces.
   An empty feed (`TronFeedEmptyState`) is measured like any feed, so it fits its caption and

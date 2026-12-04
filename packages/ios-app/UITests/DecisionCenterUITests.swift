@@ -40,6 +40,9 @@ final class DecisionCenterUITests: XCTestCase {
             front.swipeLeft()
             let second = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000002"]
             XCTAssertTrue(second.waitForExistence(timeout: 10), "a left swipe sends the card to the back: \(app.debugDescription)")
+            let sheet = app.otherElements["decision-center"]
+            let below = sheet.frame.maxY - second.frame.maxY
+            XCTAssertLessThan(below, 60, "The Decisions sheet ends one inset below its front card, whatever the cards behind it: \(below) pt below")
             let failedBox = second.descendants(matching: .any).matching(NSPredicate(format: "label == 'Evidence image'")).firstMatch
             XCTAssertTrue(failedBox.waitForNonExistence(timeout: 10), "Evidence that cannot load leaves no empty box: \(app.debugDescription)")
             let wait = app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000002-wait"]
@@ -65,6 +68,15 @@ final class DecisionCenterUITests: XCTestCase {
     }
 
     @MainActor
+    func testTheRowAppearsWhenTheDashboardMountsBeforeTheGatewayConnects() {
+        let app = launch(["-dashboard-view-home", "-home-mount-before-connect"], dark: false)
+        defer { app.terminate() }
+        XCTAssertTrue(app.buttons["decision-dashboard-row"].waitForExistence(timeout: 20),
+                      "The Decisions row loads once the Gateway connects, without opening Home: \(app.debugDescription)")
+        keep(app, "decision-dashboard-cold-open")
+    }
+
+    @MainActor
     func testDecisionChipOpensItsCardInASheet() {
         continueAfterFailure = false
         for dark in [false, true] {
@@ -84,6 +96,11 @@ final class DecisionCenterUITests: XCTestCase {
             let loaded = app.descendants(matching: .any).matching(identifier: "decision-evidence-loaded")
             XCTAssertTrue(loaded.firstMatch.waitForExistence(timeout: 10), "The evidence images load: \(app.debugDescription)")
             XCTAssertEqual(loaded.count, 2, "Both evidence images load")
+            let card = app.otherElements["decision-card-dc-11111111-2222-3333-4444-555555555555"]
+            card.swipeLeft()
+            card.swipeRight()
+            XCTAssertTrue(option.waitForExistence(timeout: 5), "A card opened from chat ignores swipes; only Submit answers: \(app.debugDescription)")
+            XCTAssertFalse(app.buttons["decision-submit-dc-11111111-2222-3333-4444-555555555555"].exists, "A swipe does not choose an option")
             option.tap()
             keep(app, "decision-chip-sheet-\(dark ? "dark" : "light")")
             app.buttons["decision-submit-dc-11111111-2222-3333-4444-555555555555"].tap()

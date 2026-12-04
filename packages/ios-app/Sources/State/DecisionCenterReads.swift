@@ -4,6 +4,16 @@ import TronMobileCore
 extension AppModel {
     var supportsDecisions: Bool { gatewayInfo?.capabilities.contains("decisions.v1") == true }
 
+    func refreshDecisions() {
+        guard supportsDecisions, connectionState == .connected else { return }
+        let generation = decisionQueue.begin()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do { decisionQueue.install(try await decisionList("open"), generation: generation) }
+            catch { decisionQueue.fail(error.localizedDescription, generation: generation) }
+        }
+    }
+
     func decisionList(_ state: String) async throws -> DecisionListPage {
         try await decisionCall("decision.list", ["state": .string(state), "limit": .number(50)], DecisionListPage.decode)
     }
@@ -31,6 +41,7 @@ extension AppModel {
         if let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { params["text"] = .string(text) }
         let receipt = try await decisionCall("decision.answer", params, DecisionAnswerReceipt.decode)
         decisionRevision &+= 1
+        refreshDecisions()
         return receipt
     }
 

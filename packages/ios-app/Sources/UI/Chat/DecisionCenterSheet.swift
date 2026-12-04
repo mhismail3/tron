@@ -6,18 +6,18 @@ struct DecisionCenterSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onOpenSession: (String) -> Void
     let onDone: () -> Void
-    @PresentationState private var open: [Decision] = []
-    @PresentationState private var loaded = false
-    @PresentationState private var failure: String?
     @PresentationState private var notes: [String: String] = [:]
+    @PresentationState private var failure: String?
     @PresentationState private var showingHistory = false
-    @State private var frontDrag: CGFloat = 0 // view-local: front card translation while the finger is down
+    @PresentationState private var heights: [String: CGFloat] = [:]
+    @State private var drag: CGFloat = 0 // view-local: front card offset while it is dragged
+    @State private var presented = DecisionPresentedOffset() // view-local: front card offset as drawn, for a grab mid-settle
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if let failure {
+                    if let failure = failure ?? model.decisionQueue.failure {
                         Text(failure).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronError)
                     }
                     stack
@@ -40,60 +40,117 @@ struct DecisionCenterSheet: View {
             }
         }
         .tronTopBlur(.sheet)
+        .onChange(of: model.decisionRevision) { failure = nil }
         .tronManagedSheet(isPresented: $showingHistory, identity: "decision.history") {
             DecisionHistorySheet(onOpenSession: { showingHistory = false; onDone(); onOpenSession($0) })
         }
-        .task(id: model.decisionRevision) { await reload() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("decision-center")
     }
 
     @ViewBuilder private var stack: some View {
-        if let front = open.first {
+        let queue = model.decisionQueue
+        let stacked = queue.stacked
+        if let front = stacked.first {
+            let visible = Array(stacked.prefix(3))
+            let lift = min(abs(drag) / Self.liftDistance, 1)
             ZStack(alignment: .top) {
-                ForEach(Array(open.prefix(3).enumerated().reversed()), id: \.element.id) { index, decision in
-                    if index == 0 {
-                        DecisionCard(decision: decision,
-                            note: Binding(get: { notes[decision.id] ?? "" }, set: { notes[decision.id] = $0.isEmpty ? nil : $0 }),
-                            onLater: { open.append(open.removeFirst()) },
-                            onOpenSession: { onDone(); onOpenSession($0) },
-                            onDrag: { frontDrag = $0 })
-                            .id(decision.id)
-                    } else {
-                        let depth = CGFloat(index) - min(abs(frontDrag) / DecisionCard.threshold, 1)
-                        DecisionSurface {
-                            DecisionCardFace(decision: decision, submitting: false, note: .constant(notes[decision.id] ?? ""), selection: nil, swipe: 0,
-                                onInfo: {}, onSelect: { _ in }, onSubmit: {}, onOpenCard: {})
-                        }
-                        .scaleEffect(1 - 0.05 * depth, anchor: .top)
-                        .offset(y: -12 * depth)
-                        .opacity(1 - 0.25 * depth)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                    }
+                ForEach(visible + queue.leaving) { card in
+                    let index = visible.firstIndex { $0.id == card.id }
+                    let place = DecisionStackGeometry.place(index: index, lift: lift)
+                    DecisionCard(decision: card.decision,
+                        note: Binding(get: { notes[card.id] ?? "" }, set: { notes[card.id] = $0.isEmpty ? nil : $0 }),
+                        swipe: index == 0 ? DecisionSwipe(offset: $drag, presented: { presented.value },
+                            later: stacked.count > 1 ? { tuck(card.id, velocity: 0) } : nil,
+                            release: { release(card, projected: $0, velocity: $1) }) : nil,
+                        stackHeight: index == 0 ? nil : heights[card.leavingEdge == nil ? front.id : card.id],
+                        front: index == 0,
+                        onAnswered: { leave(card, velocity: 0, answering: false) },
+                        onOpenSession: { onDone(); onOpenSession($0) })
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[card.id] = $0 }
+                        .frame(height: index == 0 ? nil : 0, alignment: .top)
+                        .scaleEffect(place.scale, anchor: .top)
+                        .offset(y: place.y)
+                        .modifier(DecisionStackOffset(x: card.leavingEdge ?? (index == 0 ? drag : 0), presented: index == 0 ? presented : nil))
+                        .shadow(color: .black.opacity(place.shadow), radius: 22, y: 12)
+                        .zIndex(card.leavingEdge != nil ? 10 : -Double(index ?? 0))
+                        .allowsHitTesting(index == 0)
+                        .accessibilityHidden(index != 0)
                 }
             }
             .padding(.top, 24)
-            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.35, dampingFraction: 1), value: open.map(\.id))
-            Text(DecisionPresentation.swipeAnswers(front) && !reduceMotion ? "Swipe right: Recommended · left: Later" : "Swipe left: Later")
-                .font(TronTypography.sans(size: TronTypography.sizeBodySM))
-                .foregroundStyle(Color.tronTextMuted)
-                .frame(maxWidth: .infinity)
-        } else if loaded {
+        } else if queue.loaded {
             TronPlaceholderState(title: "Nothing to decide", detail: "Agents post here when something waits on you.", icon: "checkmark.seal", accent: .tronPrimary)
         } else {
             TronSheetLoadingState(label: "Loading decisions…")
         }
     }
 
-    private func reload() async {
+    private static let liftDistance: CGFloat = 220
+    private static let exitDistance: CGFloat = 640
+
+    private func release(_ card: DecisionStackCard, projected: CGFloat, velocity: CGFloat) -> Bool {
+        let queue = model.decisionQueue
+        if projected < -DecisionCard.threshold && queue.stacked.count > 1 {
+            tuck(card.id, velocity: velocity)
+            return true
+        }
+        if projected > DecisionCard.threshold && DecisionPresentation.swipeAnswers(card.decision) {
+            leave(card, velocity: velocity, answering: true)
+            return true
+        }
+        let lone = drag < 0 && queue.stacked.count <= 1
+        withAnimation(lone ? .interpolatingSpring(duration: 0.55, bounce: 0)
+                      : .interpolatingSpring(duration: 0.4, bounce: abs(velocity) > 600 ? 0.2 : 0, initialVelocity: Self.relative(velocity, toward: 0, from: drag))) {
+            drag = 0
+        }
+        return false
+    }
+
+    private func tuck(_ id: String, velocity: CGFloat) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2)
+                      : .interpolatingSpring(duration: 0.5, bounce: 0, initialVelocity: Self.relative(velocity, toward: 0, from: drag))) {
+            model.decisionQueue.sendToBack(id)
+            drag = 0
+        }
+    }
+
+    private func leave(_ card: DecisionStackCard, velocity: CGFloat, answering: Bool) {
+        let queue = model.decisionQueue
+        if reduceMotion {
+            withAnimation(.easeInOut(duration: 0.2)) { queue.leave(card.id, edge: Self.exitDistance); queue.settle(card.id); drag = 0 }
+        } else {
+            withAnimation(.interpolatingSpring(duration: 0.45, bounce: 0, initialVelocity: Self.relative(velocity, toward: Self.exitDistance, from: drag))) {
+                queue.leave(card.id, edge: Self.exitDistance)
+                drag = 0
+            } completion: { queue.settle(card.id) }
+        }
+        if answering { Task { await answer(card.decision) } }
+    }
+
+    private static func relative(_ velocity: CGFloat, toward target: CGFloat, from start: CGFloat) -> Double {
+        abs(target - start) > 1 ? Double(velocity / (target - start)) : 0
+    }
+
+    private func answer(_ decision: Decision) async {
         do {
-            let page = try await model.decisionList("open")
-            let order = open.map(\.id)
-            open = page.items.sorted { (order.firstIndex(of: $0.id) ?? .max) < (order.firstIndex(of: $1.id) ?? .max) }
+            _ = try await model.answerDecision(decision, optionID: decision.recommended, text: notes[decision.id])
+            TronHaptics.shared.play(.answerSubmitted)
+            notes[decision.id] = nil
             failure = nil
-        } catch { failure = error.localizedDescription }
-        loaded = true
+        } catch {
+            TronHaptics.shared.play(.actionFailed)
+            failure = error.localizedDescription
+            model.refreshDecisions()
+        }
+    }
+}
+
+enum DecisionStackGeometry {
+    static func place(index: Int?, lift: CGFloat) -> (scale: CGFloat, y: CGFloat, shadow: Double) {
+        let depth = index.map { min(max(CGFloat($0) - ($0 == 0 ? 0 : lift), 0), 2) } ?? 0
+        return (1 - 0.05 * depth, -12 * depth, 0.12 * Double(max(1 - depth, 0)))
     }
 }
 
@@ -222,19 +279,18 @@ struct DecisionHistorySheet: View {
 struct DecisionDashboardRow: View {
     @Environment(AppModel.self) private var model
     let open: () -> Void
-    @State private var page: DecisionListPage?
 
     var body: some View {
         VStack(spacing: 0) {
-            if let page, page.openCount > 0 {
+            if model.supportsDecisions, let page = model.decisionQueue.page, page.openCount > 0 {
                 Button(action: open) {
                     HStack(spacing: 12) {
-                        DecisionStackIcon(count: page.openCount)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Decisions").font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
                             Text(subtitle(page)).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextSecondary)
                         }
                         Spacer(minLength: 0)
+                        DecisionStackIcon(count: page.openCount)
                     }
                     .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
                     .padding(.vertical, TronSpacing.lg)
@@ -243,12 +299,9 @@ struct DecisionDashboardRow: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.top, TronSpacing.md)
+                .accessibilityLabel([DecisionStackIcon.label(page.openCount), "Decisions", subtitle(page)].filter { !$0.isEmpty }.joined(separator: ", "))
                 .accessibilityIdentifier("decision-dashboard-row")
             }
-        }
-        .task(id: model.decisionRevision) {
-            guard model.supportsDecisions else { return }
-            page = try? await model.decisionList("open")
         }
     }
 
@@ -260,6 +313,7 @@ struct DecisionDashboardRow: View {
 }
 
 struct DecisionStackIcon: View {
+    static func label(_ count: Int) -> String { "\(count) decision\(count == 1 ? "" : "s")" }
     let count: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 34
@@ -292,6 +346,6 @@ struct DecisionStackIcon: View {
         }
         .onChange(of: reduceMotion) { _, reduced in if reduced { lifted = false } }
         .accessibilityElement()
-        .accessibilityLabel("\(count) decision\(count == 1 ? "" : "s")")
+        .accessibilityLabel(Self.label(count))
     }
 }

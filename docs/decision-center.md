@@ -422,15 +422,18 @@ and say why.":
 ## 5. UI (iPhone)
 
 - **Dashboard entry.** A glass row above "In Progress" on the Home dashboard
-  (`ios-app/Sources/UI/Chat/HomeDashboardView.swift`): "Decisions" with a small stack of three
+  (`ios-app/Sources/UI/Chat/HomeDashboardView.swift`): "Decisions" and its subtitle on the leading side and, trailing, a small stack of three
   cards showing the count (a slow, slight fan; still under Reduce Motion; read as "N decisions"),
   "N workers waiting" counted from `waitingTask`, and the age of the oldest item. It shares the usage
   card's corner radius, has no chevron, and is hidden when the count is 0. A tap opens the Decision Center on
   the managed sheet (`TronSheetStage`, 38/54 pt corners, 18 pt `TronSheetLayout.inset`).
 - **Card stack.** The front card is an 18 pt card on the sheet's 18 pt inset. The next two are
-  real cards behind it, each step 12 pt higher, 5% smaller and dimmer; as the front card is dragged
-  away they move forward in proportion, so the next card's content shows. The card hugs its content
-  up to the stack height.
+  real cards behind it, each step 12 pt higher, 5% smaller and with less shadow; there is no opacity
+  cross-fade. While the front card is dragged the next card rises continuously with the drag distance
+  (scale, offset and shadow); a release past the threshold flings the front card off with the finger's
+  velocity on one spring while the next settles as the front on the same spring. A grab during the
+  settle continues from the current position. Under Reduce Motion the stack changes with a short
+  cross-fade and no flip. The card hugs its content up to the stack height.
 - **Worker waiting.** When a Home task worker is parked on the item (`checkin waitFor {decision}`),
   the card and details show an amber "Worker waiting · <task title> · <age>" badge above the title and
   the blocks line keeps its amber pause styling; otherwise the blocks line is plain "Blocks: …".
@@ -472,8 +475,8 @@ and say why.":
 - **Rule cards.** These are `rule`-kind items with a "Make this a rule" style: the pattern, N
   answers, the accept rate, and the exact rule text and destination.
 - **In chat.** A decision posted by the session he is viewing shows as a Decision tool chip;
-  tapping it opens that decision's card in a content-fit sheet that behaves as in the stack,
-  except that a left swipe closes the sheet without answering. `ask_user` forms stay for conversational questions (D2).
+  tapping it opens that decision's card in a content-fit sheet. There it has no swipe: he answers
+  by selecting an option and Submit. `ask_user` forms stay for conversational questions (D2).
 
 ## 6. Implementation plan (~2 h slices, in order)
 
