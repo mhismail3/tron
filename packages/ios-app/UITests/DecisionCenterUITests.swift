@@ -38,12 +38,24 @@ final class DecisionCenterUITests: XCTestCase {
             front.swipeLeft()
             let second = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000002"]
             XCTAssertTrue(second.waitForExistence(timeout: 10), "a left swipe sends the card to the back: \(app.debugDescription)")
-            app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000002-land"].tap()
+            let wait = app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000002-wait"]
+            let submit = app.buttons["decision-submit-dc-aaaaaaaa-0000-0000-0000-000000000002"]
+            wait.tap()
+            XCTAssertTrue(submit.waitForExistence(timeout: 5), "Selecting an option shows Submit: \(app.debugDescription)")
+            XCTAssertTrue(wait.isSelected && second.exists, "A tap selects without sending")
             keep(app, "decision-selected-\(suffix)")
-            app.buttons["decision-submit-dc-aaaaaaaa-0000-0000-0000-000000000002"].tap()
-            XCTAssertTrue(second.waitForNonExistence(timeout: 10), "Submit answers the card: \(app.debugDescription)")
+            wait.tap()
+            XCTAssertTrue(submit.waitForNonExistence(timeout: 5), "A second tap clears the selection")
+            let grip = second.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.12))
+            grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 60, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            XCTAssertTrue(second.waitForExistence(timeout: 5), "A short right drag springs back without answering")
+            second.swipeRight()
+            XCTAssertTrue(second.waitForNonExistence(timeout: 10), "A full right swipe answers: \(app.debugDescription)")
+            XCTAssertFalse(app.otherElements["decision-details"].exists, "A right swipe on a land card answers, it does not open details")
             app.buttons["decision-center-history"].tap()
-            XCTAssertTrue(app.buttons["decision-history-dc-aaaaaaaa-0000-0000-0000-000000000002"].waitForExistence(timeout: 10), app.debugDescription)
+            let answered = app.buttons["decision-history-dc-aaaaaaaa-0000-0000-0000-000000000002"]
+            XCTAssertTrue(answered.waitForExistence(timeout: 10), app.debugDescription)
+            XCTAssertTrue(answered.label.contains("Land it") && answered.label.contains("Recommended"), "The swipe sent the recommended option: \(answered.label)")
             keep(app, "decision-history-\(suffix)")
         }
     }

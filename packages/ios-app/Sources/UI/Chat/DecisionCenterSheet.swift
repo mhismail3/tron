@@ -53,7 +53,7 @@ struct DecisionCenterSheet: View {
                 ForEach(Array(open.prefix(3).enumerated().reversed()), id: \.element.id) { index, decision in
                     if index == 0 {
                         DecisionCard(decision: decision,
-                            note: Binding(get: { notes[decision.id] ?? "" }, set: { notes[decision.id] = $0 }),
+                            note: Binding(get: { notes[decision.id] ?? "" }, set: { notes[decision.id] = $0.isEmpty ? nil : $0 }),
                             onLater: { open.append(open.removeFirst()) },
                             onOpenSession: { onDone(); onOpenSession($0) })
                             .id(decision.id)
@@ -206,7 +206,6 @@ struct DecisionHistorySheet: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .tronScrollSurface(accent: .tronPrimary, cornerRadius: 14, tintOpacity: 0.07)
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("decision-metric-\(label)")
     }
 
     private func duration(_ ms: Int) -> String {

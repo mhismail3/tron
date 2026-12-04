@@ -8,13 +8,26 @@ struct DecisionCard: View {
     let decision: Decision
     @Binding var note: String
     let onLater: () -> Void
-    var onAnswered: () -> Void = {}
+    let onAnswered: () -> Void
     let onOpenSession: (String) -> Void
-    @State private var selection: String?
-    @State private var drag: CGFloat = 0
-    @State private var submitting = false
-    @State private var failure: String?
-    @State private var details: Decision?
+    @PresentationState private var selection: String?
+    @State private var drag: CGFloat = 0 // view-local: gesture translation while the finger is down
+    @PresentationState private var submitting: Bool
+    @PresentationState private var failure: String?
+    @PresentationState private var details: Decision?
+
+    init(decision: Decision, note: Binding<String>, onLater: @escaping () -> Void, onAnswered: @escaping () -> Void = {},
+         onOpenSession: @escaping (String) -> Void) {
+        self.decision = decision
+        _note = note
+        self.onLater = onLater
+        self.onAnswered = onAnswered
+        self.onOpenSession = onOpenSession
+        _selection = PresentationState(wrappedValue: nil, key: decision.id)
+        _submitting = PresentationState(wrappedValue: false, key: decision.id)
+        _failure = PresentationState(wrappedValue: nil, key: decision.id)
+        _details = PresentationState(wrappedValue: nil, key: decision.id)
+    }
 
     private var swipe: Double {
         DecisionPresentation.swipeAnswers(decision) && decision.state == .open ? Double(max(drag, 0) / Self.threshold) : 0
@@ -48,13 +61,6 @@ struct DecisionCard: View {
         .tronManagedSheet(item: $details, identity: { "decision.details.\($0.id)" }) { decision in
             DecisionDetailsSheet(decision: decision, onOpenSession: { details = nil; onOpenSession($0) })
         }
-        #if HOSTED_TEST
-        .onAppear {
-            HostedPresentationProbe.decisionSwipe = { translation, ended in
-                if ended { release(translation) } else { drag = translation }
-            }
-        }
-        #endif
     }
 
     private func release(_ projected: CGFloat) {
@@ -63,8 +69,6 @@ struct DecisionCard: View {
             if DecisionPresentation.swipeAnswers(decision) {
                 selection = decision.recommended
                 Task { await answer(decision.recommended) }
-            } else if DecisionPresentation.cardBacked(decision), let session = decision.tap?.sessionId {
-                onOpenSession(session)
             } else {
                 details = decision
             }
@@ -94,9 +98,9 @@ struct DecisionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let decisionID: String
-    @State private var decision: Decision?
-    @State private var note = ""
-    @State private var failure: String?
+    @PresentationState private var decision: Decision?
+    @PresentationState private var note = ""
+    @PresentationState private var failure: String?
 
     var body: some View {
         NavigationStack {
