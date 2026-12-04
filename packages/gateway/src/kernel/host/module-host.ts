@@ -5,7 +5,7 @@ import type { KernelLifecycleObserver, TaskLedgerPolicy } from "./kernel-lifecyc
 import type { Model } from "../pi/ai.js";
 import type { AgentSession, ExtensionFactory, ModelRuntime, SessionEntry, SettingsManager, SessionBeforeCompactEvent } from "../pi/coding-agent.js";
 import type { FixedSetting, SettingsToolAccess } from "../settings/tool-contract.js";
-import type { ContextWindowPolicy, ModelRef, JsonValue, TronModuleSummary } from "../../protocol/types.js";
+import type { ContextWindowPolicy, ExtensionInteraction, ModelRef, JsonValue, TronModuleSummary } from "../../protocol/types.js";
 import type { ToolResultProjection } from "../projection/tool-result.js";
 import type { RequestPolicyHook } from "./request-policy.js";
 import type { InputAdmissionPolicy } from "./input-admission.js";
@@ -36,8 +36,8 @@ export interface InteractionRequiredInput {
 }
 
 export interface ChangeCardObserver {
-  opened(sessionId: string, interaction: import("../../protocol/types.js").ExtensionInteraction): void;
-  settled(sessionId: string, interaction: import("../../protocol/types.js").ExtensionInteraction, outcome: "approved" | "declined" | "expired"): void;
+  opened(sessionId: string, interaction: ExtensionInteraction): void;
+  settled(sessionId: string, interaction: ExtensionInteraction, outcome: "approved" | "declined" | "expired"): void;
 }
 
 export interface RunSettledPolicy {

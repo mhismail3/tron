@@ -324,3 +324,18 @@ describe("native change cards in the Decision Center", () => {
     expect(applied).toHaveLength(1);
   }, 40_000);
 });
+
+it("a tap item still open when its process dies is expired at the next start", async () => {
+  const root = await home();
+  const before = new DecisionStore(root);
+  await before.initialize();
+  const review = changeReview("orphan", { title: "Create orphan", requiresTap: true, items: [{ label: "Project", before: "Absent", after: "orphan" }] });
+  await before.openCard({ sessionId: "session-1", interactionId: "interaction-1", hostEpoch: "epoch-1", presentationRevision: 1, review });
+  const [opened] = before.all();
+  before.dispose();
+  expect(opened).toMatchObject({ kind: "tap", state: "open" });
+  const after = new DecisionStore(root);
+  await after.initialize();
+  onTestFinished(() => after.dispose());
+  expect(after.get(opened!.id)).toMatchObject({ state: "expired", reason: "the card expired unanswered", revision: 2 });
+});

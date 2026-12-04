@@ -185,7 +185,7 @@ export class SemanticUIBroker {
       if (pending.wire.method === "form" && !pending.wire.form.allowCancel) {
         throw new GatewayError("invalid_request", "Extension form does not allow user cancellation");
       }
-      this.finish(pending);
+      this.finish(pending, pending.wire.method === "change" ? "declined" : undefined);
       pending.resolve(undefined);
       return;
     }

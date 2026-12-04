@@ -44,8 +44,7 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
           kernelLifecycle: () => ({ initialize: async () => {}, started: () => delivery.start(), closing: () => {}, dispose: async () => {} }),
           changeCards: () => ({
             opened: (sessionId, interaction) => {
-              if (interaction.method !== "change") return;
-              void store.openCard({ sessionId, interactionId: interaction.id, hostEpoch: interaction.hostEpoch, presentationRevision: interaction.presentationRevision,
+              if (interaction.method === "change") void store.openCard({ sessionId, interactionId: interaction.id, hostEpoch: interaction.hostEpoch, presentationRevision: interaction.presentationRevision,
                 ...(interaction.operationId ? { operationId: interaction.operationId } : {}), review: interaction.review }).catch(error => cardFailed(error));
             },
             settled: (sessionId, interaction, outcome) => {
