@@ -185,7 +185,7 @@ struct HostedHomeDashboardFixture: View {
                 try await model.connectHostedGateway(profile: profile, token: "fixture-token")
                 if arguments.contains("-home-dashboard-behavior") {
                     await model.refreshSessions()
-                } else {
+                } else if !arguments.contains("-home-cold-open") {
                 model.sessions = [CatalogSession(SessionSummary(id: "ordinary-session", name: "Ordinary session", cwd: "/workspace",
                     parentSessionId: nil, createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:01Z",
                     messageCount: 0, firstMessage: "Ordinary session", phase: .idle, summaryRevision: 1),
