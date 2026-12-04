@@ -61,6 +61,21 @@ iPhone, and whose answers wake whoever waits.
   `extension.respond` with the exact digest. At start every tap item still open is `expired`,
   because its interaction died with the previous process.
 
+- `decision-metrics.ts`: the read-only learning projection (the `decision.metrics` RPC, and the
+  tool's metrics action for Home): per category, pattern and UTC day over queue items posted in the window, the
+  posted/answered/expired/withdrawn counts, recommended-accept (the recommended option, no free
+  text), overrides, free text, median and p90 time to answer and blocked time (task posters, until
+  delivery). `ruleCandidates` names the patterns that earn a rule proposal: at least 5 answers in
+  30 days, at least 90% took the recommendation, the last 5 all did, not an Approvals-list category
+  (taste, spend, publish, delete, delivery, access, personal) and no rule card declined for it in 90
+  days. Home proposes one with `profile learn` kind `standing-decision` and a
+  `proposal` (pattern, why): the profile's existing exact native card carries that context (`requestChange` `decision`),
+  so it is indexed as a `rule` item. One path, one tap; the Gateway never answers for him.
+- Weekly self-check: a maintainer-confirmed Home Automation (not created by code) whose prompt is
+  "Read decision metrics. For each rule candidate, draft the smallest standing rule and propose it
+  with profile learn kind standing-decision and proposal; post nothing else." It is created only
+  after he confirms it in Home.
+
 Bounds: 200 open queue items (block law K1); tap and rule items mirror native cards, are opened
 only by the change broker and are not counted.
 

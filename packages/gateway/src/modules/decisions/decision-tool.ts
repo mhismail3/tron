@@ -4,12 +4,13 @@ import { GatewayError } from "../../errors.js";
 import { decodeDecisionBlocks, decodeDecisionOption, decodeDecisionSource, WireError, type Decision } from "../../protocol/types.js";
 import type { DecisionPostInput } from "./decision-admission.js";
 import { patternAnswers } from "./decision-context.js";
+import { decisionMetrics, ruleCandidates } from "./decision-metrics.js";
 import type { DecisionCaller, DecisionStore } from "./decision-store.js";
 
 export const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
 const text = (maxLength: number) => Type.String({ minLength: 1, maxLength });
 const PARAMETERS = Type.Object({
-  action: StringEnum(["post", "list", "withdraw", "supersede", "answer"] as const),
+  action: StringEnum(["post", "list", "withdraw", "supersede", "answer", "metrics"] as const),
   id: Type.Optional(text(64)), revision: Type.Optional(Type.Integer({ minimum: 1 })), reason: Type.Optional(text(280)),
   optionId: Type.Optional(text(32)), text: Type.Optional(text(4096)),
   key: Type.Optional(text(200)), kind: Type.Optional(StringEnum(["choice", "action"] as const)),
@@ -27,9 +28,9 @@ const PARAMETERS = Type.Object({
     { additionalProperties: true }), { maxItems: 12 })),
   expiresAt: Type.Optional(text(64)),
 }, { additionalProperties: false });
-type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" };
+type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" };
 
-const DESCRIPTION = "Decision Center: one queue of self-sufficient decisions for what waits on the maintainer (or, for objective questions from a worker, on Home). post creates one and does not block: give context (what, why now, what was tried), 2–4 options each with a one-line consequence, the recommended option and why, and what it blocks; the card face has a character budget and over-budget posts are refused with the field and its limit (title 70, question 160, context 280, blocks.text 60, option label 48, consequence 110), so put detail in summary, option detail or typed sources. Face evidence is at most 2 images (paths under your working directory or the internal workspace files/) or one excerpt of 4 lines × 60 characters. Posting an open key again with identical content returns the same id; different content needs supersede. The reply lists the pattern's last answers; when they all took the recommendation, act and post with proceeding: true so he can revert. list shows your items (Home sees all). withdraw (reason required) and supersede belong to the poster only. answer is for Home only, on a choice with audience home that another session posted. To wait, a task worker checks in with waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn. Agents never answer the maintainer's decisions; only his device can.";
+const DESCRIPTION = "Decision Center: one queue of self-sufficient decisions for what waits on the maintainer (or, for objective questions from a worker, on Home). post creates one and does not block: give context (what, why now, what was tried), 2–4 options each with a one-line consequence, the recommended option and why, and what it blocks; the card face has a character budget and over-budget posts are refused with the field and its limit (title 70, question 160, context 280, blocks.text 60, option label 48, consequence 110), so put detail in summary, option detail or typed sources. Face evidence is at most 2 images (paths under your working directory or the internal workspace files/) or one excerpt of 4 lines × 60 characters. Posting an open key again with identical content returns the same id; different content needs supersede. The reply lists the pattern's last answers; when they all took the recommendation, act and post with proceeding: true so he can revert. list shows your items (Home sees all). withdraw (reason required) and supersede belong to the poster only. answer is for Home only, on a choice with audience home that another session posted. metrics (Home only) returns the last 30 days by category, pattern and day, and the patterns that earn a rule proposal (at least 5 answers in 30 days, at least 90% took the recommendation with no free text, the last 5 all did, not an Approvals-list category, not declined as a rule in 90 days); propose each through profile learn kind standing-decision with proposal {pattern, why}, which raises one rule card. To wait, a task worker checks in with waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn. Agents never answer the maintainer's decisions; only his device can.";
 
 function required<T>(request: Request, field: string): T {
   if (request[field] === undefined) throw new GatewayError("invalid_request", `decision ${request.action} needs ${field}`);
@@ -101,6 +102,12 @@ export function decisionTool(store: () => DecisionStore, caller: (toolCallId: st
           result = await owner.answer({ by: "agent", caller: who, commandId: `tool:${who.sessionId}:${toolCallId}` }, required(request, "id"), required(request, "revision"),
             request.optionId as string | undefined, request.text as string | undefined);
           break;
+        case "metrics": {
+          if (!who.home) throw new GatewayError("invalid_request", "decision metrics is for Home");
+          const now = Date.now();
+          result = { ...decisionMetrics(owner.all(), now - 30 * 24 * 60 * 60 * 1000, now), ruleCandidates: ruleCandidates(owner.all(), now) };
+          break;
+        }
         case "list": {
           const mine = (decision: Decision) => who.home || decision.poster.sessionId === who.sessionId || (!!who.taskId && decision.poster.taskId === who.taskId);
           const visible = owner.all().filter(mine);

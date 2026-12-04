@@ -191,16 +191,18 @@ export class DecisionStore {
     this.schedule();
   }
 
-  async openCard(card: { sessionId: string; interactionId: string; hostEpoch: string; presentationRevision: number; operationId?: string; review: ChangeReview }): Promise<void> {
+  async openCard(card: { sessionId: string; interactionId: string; hostEpoch: string; presentationRevision: number; operationId?: string; review: ChangeReview;
+    decision?: { pattern: string; why: string; summary?: string } }): Promise<void> {
     await this.locked(async () => {
       const at = new Date().toISOString();
       const clip = (text: string, limit: number) => [...text].slice(0, limit).join("");
       await this.write([admitRecord({
-        id: `dc-${randomUUID()}`, revision: 1, key: `tap:${card.sessionId}:${card.interactionId}`, kind: "tap", audience: "maintainer", category: "other",
-        pattern: card.review.intent ?? "change-card", title: clip(card.review.title, DECISION_BUDGET.title),
+        id: `dc-${randomUUID()}`, revision: 1, key: `tap:${card.sessionId}:${card.interactionId}`, kind: card.decision ? "rule" : "tap", audience: "maintainer",
+        category: card.decision ? "rule" : "other", pattern: card.decision?.pattern ?? card.review.intent ?? "change-card", title: clip(card.review.title, DECISION_BUDGET.title),
         question: clip(card.review.reason ?? card.review.title, DECISION_BUDGET.question), context: "", evidence: [],
         options: [{ id: "approve", label: "Approve", consequence: "Applies exactly the change on the card" }, { id: "decline", label: "Decline", consequence: "Nothing changes" }],
-        recommended: "approve", why: "The requesting agent asked for this change", blocks: { text: "The requesting turn waits for this card" },
+        recommended: "approve", why: clip(card.decision?.why ?? "The requesting agent asked for this change", DECISION_BUDGET.why), blocks: { text: "The requesting turn waits for this card" },
+        ...(card.decision?.summary ? { summary: clip(card.decision.summary, DECISION_BUDGET.summary) } : {}),
         sources: [], poster: { sessionId: card.sessionId, ...(card.operationId ? { operationId: card.operationId } : {}), toolCallId: card.interactionId },
         tap: { sessionId: card.sessionId, interactionId: card.interactionId, hostEpoch: card.hostEpoch, presentationRevision: card.presentationRevision, review: card.review },
         state: "open", createdAt: at,

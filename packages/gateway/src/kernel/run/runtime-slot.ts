@@ -448,9 +448,9 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         const observed = this.dependencies.isSessionPresented(this.id);
         return interactionRequired({ sessionId: this.id, interactionId: interaction.id, observed });
       },
-      (interaction, outcome) => {
+      (interaction, outcome, decision) => {
         const cards = this.dependencies.modules.policy("changeCards")?.();
-        if (outcome) cards?.settled(this.id, interaction, outcome); else cards?.opened(this.id, interaction);
+        if (outcome) cards?.settled(this.id, interaction, outcome); else cards?.opened(this.id, interaction, decision);
       },
     );
   }

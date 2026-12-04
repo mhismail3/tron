@@ -26,6 +26,7 @@ const PROFILE_PARAMETERS = Type.Object({
   contentOffset: Type.Optional(Type.Integer({ minimum: 0, maximum: 2_097_152, description: "read with id/revisionId: UTF-16 character offset into canonical record JSON, continued only with nextOffset." })),
   assignments: Type.Optional(Type.Array(Type.Object({ id: Type.String({ minLength: 1, maxLength: 200 }), expectedRevision: Type.String({ minLength: 16, maxLength: 80 }), path: Type.String({ minLength: 1, maxLength: 131 }) }, { additionalProperties: false }), { minItems: 1, maxItems: 500, description: "Explicit exact-revision destinations. reorganize names only the selected notes. Placement only: text, authority and correction claims stay unchanged." })),
   commandId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "retry: the ORIGINAL operation command returned with retry_required; never a new operation identity." })),
+  proposal: Type.Optional(Type.Object({ pattern: Type.String({ minLength: 1, maxLength: 64 }), why: Type.String({ minLength: 1, maxLength: 280 }) }, { additionalProperties: false, description: "learn standing-decision only: the Decision Center pattern this rule answers and why, from decision metrics ruleCandidates. Its card arrives in the Decision Center as a rule item." })),
   reason: Type.Optional(Type.String({ minLength: 1, maxLength: PROFILE_REASON_MAX, description: "Why the change is made. Required for retire; recorded in the ledger." })),
 }, { additionalProperties: false });
 
@@ -43,6 +44,7 @@ type HomeProfileToolDetails =
 type ProfileToolAction = HomeProfileAction | "read" | "reorganize" | "retry" | "defer";
 type ProfileRequest = {
   action: ProfileToolAction;
+  proposal?: { pattern: string; why: string };
   version?: string;
   sensitive?: boolean;
   path?: string;
@@ -65,7 +67,7 @@ const ACTION_FIELDS: Record<ProfileToolAction, { required: Array<keyof ProfileRe
   defer: { required: ["version"], allowed: ["version"] },
   reorganize: { required: ["assignments", "reason"], allowed: ["assignments", "reason"] },
   retry: { required: ["commandId"], allowed: ["commandId"] },
-  learn: { required: ["kind", "text"], allowed: ["kind", "text", "path", "corrects", "sensitive"] },
+  learn: { required: ["kind", "text"], allowed: ["kind", "text", "path", "corrects", "sensitive", "proposal"] },
   refine: { required: ["id"], allowed: ["id", "text", "kind", "reason"] },
   supersede: { required: ["id", "kind", "text"], allowed: ["id", "kind", "text", "reason"] },
   retire: { required: ["id", "reason"], allowed: ["id", "reason"] },
@@ -133,7 +135,8 @@ export function homeProfileTool(access: () => HomeProfileChangeAccess | undefine
       if (!changes) return answer({ status: "unavailable", action: request.action }, "Profile is unavailable on this Gateway, so the profile cannot change.");
       const citation = triggeringMessage(context);
       if (!citation) return refused(request.action, "no maintainer message in this chat to cite as evidence");
-      const confirm = nativeChangeConfirmer(context, requestChange, signal);
+      const confirm = nativeChangeConfirmer(context, requestChange, signal, request.proposal ? { pattern: request.proposal.pattern, why: request.proposal.why,
+        summary: `Proposed standing rule: ${request.text}` } : undefined);
       const declined = () => answer({ status: "declined", action: request.action }, "The maintainer declined the exact profile card; the original notes are unchanged.");
       if (request.action === "defer") {
         try {
@@ -211,6 +214,7 @@ function validateRequest(request: ProfileRequest): string | undefined {
   for (const field of Object.keys(request) as Array<keyof ProfileRequest>) {
     if (field !== "action" && request[field] !== undefined && !fields.allowed.includes(field)) return `${request.action} does not take ${field}`;
   }
+  if (request.proposal !== undefined && request.kind !== "standing-decision") return "a rule proposal is a standing-decision";
   if (request.action === "read") {
     if (request.id !== undefined) {
       if (!request.revisionId || request.path !== undefined || request.offset !== undefined || request.cursor !== undefined || request.includeInactive !== undefined) return "exact record reads require id/revisionId and no index or path selectors";

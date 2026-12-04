@@ -36,7 +36,7 @@ export interface InteractionRequiredInput {
 }
 
 export interface ChangeCardObserver {
-  opened(sessionId: string, interaction: ExtensionInteraction): void;
+  opened(sessionId: string, interaction: ExtensionInteraction, decision?: import("./native-change.js").ChangeDecision): void;
   settled(sessionId: string, interaction: ExtensionInteraction, outcome: "approved" | "declined" | "expired"): void;
 }
 
