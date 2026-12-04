@@ -5,7 +5,7 @@ import TronMobileCore
 
 struct HostedDecisionFixture {
     static var enabled: Bool { HostedLaunch.arguments.contains("-home-decisions") }
-    private var items: [Decision] = Self.seed
+    private var items: [Decision] = HostedLaunch.arguments.contains("-home-decisions-one") ? Array(Self.seed.prefix(1)) : Self.seed
     private var revision = 1
 
     mutating func handle(_ method: String, _ params: [String: JSONValue]) -> (JSONValue?, JSONValue?) {
