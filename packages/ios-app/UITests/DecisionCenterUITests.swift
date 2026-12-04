@@ -84,6 +84,11 @@ final class DecisionCenterUITests: XCTestCase {
             let loaded = app.descendants(matching: .any).matching(identifier: "decision-evidence-loaded")
             XCTAssertTrue(loaded.firstMatch.waitForExistence(timeout: 10), "The evidence images load: \(app.debugDescription)")
             XCTAssertEqual(loaded.count, 2, "Both evidence images load")
+            let card = app.otherElements["decision-card-dc-11111111-2222-3333-4444-555555555555"]
+            card.swipeLeft()
+            card.swipeRight()
+            XCTAssertTrue(option.waitForExistence(timeout: 5), "A card opened from chat ignores swipes; only Submit answers: \(app.debugDescription)")
+            XCTAssertFalse(app.buttons["decision-submit-dc-11111111-2222-3333-4444-555555555555"].exists, "A swipe does not choose an option")
             option.tap()
             keep(app, "decision-chip-sheet-\(dark ? "dark" : "light")")
             app.buttons["decision-submit-dc-11111111-2222-3333-4444-555555555555"].tap()
