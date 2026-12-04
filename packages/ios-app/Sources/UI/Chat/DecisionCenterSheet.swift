@@ -13,7 +13,7 @@ struct DecisionCenterSheet: View {
     @State private var loaded = false
     @State private var failure: String?
     @State private var details: Decision?
-    @State private var note = ""
+    @State private var notes: [String: String] = [:]
     @State private var submitting = false
     @State private var drag: CGFloat = 0
 
@@ -44,7 +44,7 @@ struct DecisionCenterSheet: View {
             }
         }
         .tronManagedSheet(item: $details, identity: { "decision.details.\($0.id)" }) { decision in
-            DecisionDetailsSheet(decision: decision, onDone: { details = nil })
+            DecisionDetailsSheet(decision: decision, onOpenSession: { details = nil; onDone(); onOpenSession($0) }, onDone: { details = nil })
         }
         .task(id: model.decisionRevision) { await reload() }
         .accessibilityElement(children: .contain)
@@ -83,7 +83,8 @@ struct DecisionCenterSheet: View {
 
     private func card(_ decision: Decision) -> some View {
         DecisionSurface {
-            DecisionCardFace(decision: decision, submitting: submitting, note: $note,
+            DecisionCardFace(decision: decision, submitting: submitting,
+                note: Binding(get: { notes[decision.id] ?? "" }, set: { notes[decision.id] = $0 }),
                 onInfo: { details = decision },
                 onChoose: { option in Task { await answer(decision, option.id) } },
                 onOpenCard: { if let session = decision.tap?.sessionId { onDone(); onOpenSession(session) } })
@@ -206,9 +207,9 @@ struct DecisionCenterSheet: View {
         submitting = true
         defer { submitting = false }
         do {
-            _ = try await model.answerDecision(decision, optionID: optionID, text: note)
+            _ = try await model.answerDecision(decision, optionID: optionID, text: notes[decision.id])
             TronHaptics.shared.play(.answerSubmitted)
-            note = ""
+            notes[decision.id] = nil
         } catch {
             TronHaptics.shared.play(.actionFailed)
             failure = error.localizedDescription
@@ -253,7 +254,7 @@ struct DecisionDashboardRow: View {
     }
 
     private func subtitle(_ page: DecisionListPage) -> String {
-        let parked = Set(page.items.compactMap(\.poster.taskId)).count
+        let parked = Set(page.items.compactMap(\.blocks.taskId)).count
         let oldest = page.items.compactMap { GatewayTimestamp.parse($0.createdAt) }.min().flatMap { TronListTime.short($0) }
         return [parked > 0 ? "\(parked) worker\(parked == 1 ? "" : "s") waiting" : nil, oldest.map { "oldest \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }

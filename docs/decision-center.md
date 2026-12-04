@@ -224,7 +224,7 @@ owner, never a second index:
 Every excerpt is capped at 600 bytes, passes `redactCredentials` (`util/credential-redaction.ts`),
 and the whole response is capped at 64 KiB. A missing or moved source shows as unavailable with
 its reason; the sheet never invents text. `openTarget` deep-links into the app
-(`tron://session/<id>?entry=<id>`, `tron://task/<id>`) or to the web for commits and issues.
+(`tron://session/<id>`, with `?entry=<id>` for an entry; check-ins and reports open their task's session) or to the web for commits and issues.
 The reader runs only for paired UI clients, the same actor that may answer.
 
 ### Expiry, supersede, withdraw

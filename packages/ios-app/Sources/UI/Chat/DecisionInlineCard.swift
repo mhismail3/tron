@@ -18,7 +18,7 @@ struct DecisionInlineCard: View {
                         DecisionCardFace(decision: decision, submitting: submitting, note: $note,
                             onInfo: { details = decision },
                             onChoose: { option in Task { await answer(decision, option.id) } },
-                            onOpenCard: {})
+                            onOpenCard: { if let session = decision.tap?.sessionId { open(session) } })
                         if let line = DecisionPresentation.answerLine(decision), decision.state != .open {
                             Text("Answered: \(line)").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundStyle(Color.tronPrimary)
                         }
@@ -29,13 +29,17 @@ struct DecisionInlineCard: View {
         }
         .task(id: "\(decisionID)/\(model.decisionRevision)") {
             guard model.supportsDecisions else { return }
-            decision = try? await model.decision(decisionID)
+            if let loaded = try? await model.decision(decisionID) { decision = loaded }
         }
         .tronManagedSheet(item: $details, identity: { "decision.inline.details.\($0.id)" }) { decision in
-            DecisionDetailsSheet(decision: decision, onDone: { details = nil })
+            DecisionDetailsSheet(decision: decision, onOpenSession: { details = nil; open($0) }, onDone: { details = nil })
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("decision-inline-\(decisionID)")
+    }
+
+    private func open(_ sessionID: String) {
+        model.requestPushNavigation(PushNotificationTap(sessionID: sessionID, machineID: model.gatewayInfo?.machineId))
     }
 
     private func answer(_ decision: Decision, _ optionID: String) async {

@@ -271,7 +271,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
 
 ## Verify
 
-`TronMobileUITests/TronIntegrationSheetsUITests` is the hosted UI journey kept on demand. Real
+`TronMobileUITests/TronIntegrationSheetsUITests` and `TronMobileUITests/DecisionCenterUITests` (Decision Center stack, details, History and the inline card, light and dark) are the hosted UI journeys kept on demand. Real
 boundaries: `scripts/ios-gateway-e2e-test run-ui` and `scripts/tron test gateway
 src/e2e/sessions/home-activation.e2e.test.ts`. Motion,
 gestures, the private top blur and the keyboard need a `Tron Device` check.

@@ -18,7 +18,7 @@ export function inQuietHours(window: string, at: Date): boolean {
 }
 
 export function digestText(open: readonly Decision[]): string {
-  const blocking = open.filter(item => item.poster.taskId).length;
+  const blocking = open.filter(item => item.blocks.taskId).length;
   return `${open.length} decision${open.length === 1 ? "" : "s"}${blocking ? ` · ${blocking} block${blocking === 1 ? "s" : ""} a worker` : ""}`;
 }
 
@@ -30,7 +30,7 @@ export class DecisionPush {
 
   constructor(private readonly store: DecisionStore, private readonly ports: DecisionPushPorts) {
     this.lastOpen = this.open().length;
-    store.onChange(() => void this.evaluate());
+    store.onChange(() => void this.evaluate(false));
   }
 
   start(): void { this.schedule(); }
@@ -38,21 +38,20 @@ export class DecisionPush {
 
   private open(): Decision[] { return this.store.all().filter(item => item.state === "open"); }
 
-  private async evaluate(): Promise<void> {
+  private async evaluate(hourly: boolean): Promise<void> {
     const open = this.open();
     const rose = this.lastOpen === 0 && open.length > 0;
     this.lastOpen = open.length;
-    if (!open.length || this.stopped) return;
+    const now = Date.now();
+    if (this.stopped || !(rose || (hourly && open.length && now - this.lastPushAt >= HOUR_MS))) return;
+    this.lastPushAt = now;
     try {
-      if (inQuietHours(await this.ports.quietHours(), new Date())) return;
-      const now = Date.now();
+      if (inQuietHours(await this.ports.quietHours(), new Date(now))) return;
       if (rose) {
         const first = open.sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0]!;
         await this.ports.push(`decision:${first.id}`, `Decision: ${first.title}`);
-        this.lastPushAt = now;
-      } else if (now - this.lastPushAt >= HOUR_MS) {
+      } else {
         await this.ports.push(`decisions-digest:${Math.floor(now / HOUR_MS)}`, digestText(open));
-        this.lastPushAt = now;
       }
     } catch (error) {
       this.ports.log("Decision push failed", { event: "decision.push-failed", error: error instanceof Error ? error.message : String(error) });
@@ -61,7 +60,7 @@ export class DecisionPush {
 
   private schedule(): void {
     if (this.stopped) return;
-    this.timer = setTimeout(() => { void this.evaluate().finally(() => this.schedule()); }, HOUR_MS);
+    this.timer = setTimeout(() => { void this.evaluate(true).finally(() => this.schedule()); }, HOUR_MS);
     this.timer.unref();
   }
 }

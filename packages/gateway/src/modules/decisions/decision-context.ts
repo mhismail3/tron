@@ -60,6 +60,10 @@ async function githubUrl(repo: string): Promise<string | undefined> {
   return match ? `https://github.com/${match[1]}` : undefined;
 }
 
+function sessionTarget(sessionId: string | null): { openTarget?: string } {
+  return sessionId ? { openTarget: `tron://session/${encodeURIComponent(sessionId)}` } : {};
+}
+
 async function resolve(source: DecisionSource, readers: DecisionReaders, decisions: (id: string) => Decision): Promise<DecisionResolvedSource> {
   const base = { label: source.label, kind: source.kind };
   try {
@@ -70,16 +74,17 @@ async function resolve(source: DecisionSource, readers: DecisionReaders, decisio
         return { ...base, excerpt: excerpt(text), openTarget: `tron://session/${encodeURIComponent(source.sessionId)}?entry=${encodeURIComponent(source.entryId)}` };
       }
       case "checkin": {
-        const checkin = (await readers.task(source.taskId)).checkins.find(item => item.id === source.checkinId);
+        const task = await readers.task(source.taskId);
+        const checkin = task.checkins.find(item => item.id === source.checkinId);
         if (!checkin) throw new Error("the check-in is no longer kept on its task");
-        return { ...base, excerpt: excerpt(`${checkin.step}\nDone: ${checkin.done}\nNext: ${checkin.next}${checkin.blocker ? `\nBlocker: ${checkin.blocker}` : ""}`), openTarget: `tron://task/${encodeURIComponent(source.taskId)}` };
+        return { ...base, excerpt: excerpt(`${checkin.step}\nDone: ${checkin.done}\nNext: ${checkin.next}${checkin.blocker ? `\nBlocker: ${checkin.blocker}` : ""}`), ...sessionTarget(task.sessionId) };
       }
       case "report": {
         const task = await readers.task(source.taskId);
         const report = task.sessionId ? (await readers.entries(task.sessionId)).find(entry => entry.type === "custom" && entry.customType === HOME_TASK_REPORT
           && (entry.data as { operationId?: unknown } | undefined)?.operationId === source.operationId) : undefined;
         if (report?.type !== "custom") throw new Error("the task has no report for this operation");
-        return { ...base, excerpt: excerpt(String((report.data as { text?: unknown }).text ?? "")), openTarget: `tron://task/${encodeURIComponent(source.taskId)}` };
+        return { ...base, excerpt: excerpt(String((report.data as { text?: unknown }).text ?? "")), ...sessionTarget(task.sessionId) };
       }
       case "commit": {
         const { stdout } = await run("git", ["-C", source.repo, "show", "-s", "--format=%h%n%s", source.sha], { timeout: 5_000 });
@@ -96,7 +101,7 @@ async function resolve(source: DecisionSource, readers: DecisionReaders, decisio
       case "decision": {
         const decision = decisions(source.id);
         const chosen = decision.options.find(option => option.id === decision.answer?.optionId)?.label;
-        return { ...base, excerpt: excerpt(`${decision.title} (${decision.state}${chosen ? `: ${chosen}` : ""})`), openTarget: `tron://decision/${decision.id}` };
+        return { ...base, excerpt: excerpt(`${decision.title} (${decision.state}${chosen ? `: ${chosen}` : ""})`) };
       }
     }
   } catch (error) {

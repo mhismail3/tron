@@ -19,7 +19,7 @@ final class DecisionCenterUITests: XCTestCase {
             let suffix = dark ? "dark" : "light"
             let row = app.buttons["decision-dashboard-row"]
             XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
-            XCTAssertTrue(row.label.contains("3"), row.label)
+            XCTAssertTrue(row.label.hasPrefix("3, Decisions, 1 worker waiting · oldest "), row.label)
             keep(app, "decision-dashboard-\(suffix)")
             row.tap()
             let front = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001"]

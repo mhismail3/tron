@@ -4,6 +4,7 @@ import TronMobileCore
 struct DecisionDetailsSheet: View {
     @Environment(AppModel.self) private var model
     let decision: Decision
+    let onOpenSession: (String) -> Void
     let onDone: () -> Void
     @State private var context: DecisionContext?
     @State private var failure: String?
@@ -13,10 +14,12 @@ struct DecisionDetailsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let summary = context?.summary ?? decision.summary { section("Summary") { Text(summary).font(TronTypography.sans(size: TronTypography.sizeBody)) } }
-                    if let context, !context.sources.isEmpty || !decision.evidence.isEmpty {
+                    if !(context?.sources ?? []).isEmpty || !images.isEmpty {
                         section("Evidence") {
                             VStack(alignment: .leading, spacing: 12) {
-                                ForEach(context.sources.indices, id: \.self) { index in source(context.sources[index]) }
+                                ForEach(images, id: \.self) { DecisionEvidenceImage(decisionID: decision.id, name: $0) }
+                                let sources = context?.sources ?? []
+                                ForEach(sources.indices, id: \.self) { index in source(sources[index]) }
                             }
                         }
                     }
@@ -88,10 +91,20 @@ struct DecisionDetailsSheet: View {
                 if let unavailable = source.unavailable { Text("Unavailable: \(unavailable)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextMuted) }
             }
             Spacer(minLength: 0)
-            if let target = source.openTarget, let url = URL(string: target), target.hasPrefix("https://") {
-                Link(destination: url) { Image(systemName: "arrow.up.right") }.accessibilityLabel("Open \(source.label)")
+            if let target = source.openTarget, let url = URL(string: target) {
+                if url.scheme == "https" {
+                    Link(destination: url) { Image(systemName: "arrow.up.right") }.accessibilityLabel("Open \(source.label)")
+                } else if url.scheme == "tron", url.host == "session", let sessionID = url.pathComponents.dropFirst().first {
+                    Button { onOpenSession(sessionID) } label: { Image(systemName: "arrow.up.right") }
+                        .foregroundStyle(Color.tronPrimary)
+                        .accessibilityLabel("Open \(source.label)")
+                }
             }
         }
+    }
+
+    private var images: [String] {
+        decision.evidence.compactMap { item -> String? in if case .image(let name, _, _) = item { return name }; return nil }
     }
 
     private func icon(_ kind: String) -> String {

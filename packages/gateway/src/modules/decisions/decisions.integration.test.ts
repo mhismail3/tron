@@ -10,6 +10,7 @@ import { startLockGateway, type LockGateway } from "../../../test-support/gatewa
 import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
 import { waitFor } from "../../../test-support/wait-for.js";
 import { DecisionStore } from "./decision-store.js";
+import { DecisionPush } from "./decision-push.js";
 import { changeReview } from "../../kernel/settings/settings-types.js";
 import type { DecisionPostInput } from "./decision-admission.js";
 
@@ -51,6 +52,24 @@ it("two answers racing on one revision: exactly one wins, the loser is refused a
   await reopened.initialize();
   onTestFinished(() => reopened.dispose());
   expect(reopened.get(decision.id)).toEqual(stored);
+});
+
+it("two posts racing the first push send exactly one push, naming the first item", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  let release!: () => void;
+  const settings = new Promise<string>(resolve => { release = () => resolve(""); });
+  const pushes: string[] = [];
+  const push = new DecisionPush(store, { quietHours: () => settings, push: async sourceId => { pushes.push(sourceId); }, log: () => {} });
+  onTestFinished(() => push.dispose());
+  const { decision } = await store.post(poster, post("first"), []);
+  await store.post(poster, post("second"), []);
+  release();
+  await settings;
+  await new Promise(resolve => setImmediate(resolve));
+  expect(pushes).toEqual([`decision:${decision.id}`]);
 });
 
 async function crashAt(root: string, cut: "answer-staged" | "supersede-half" | "supersede-fails" | "uncertain"): Promise<{ id: string }> {

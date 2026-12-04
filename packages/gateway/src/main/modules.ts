@@ -119,7 +119,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
           const { notifications, machineId } = owners().home;
           const route = home.owner().triggerRoute();
           const sessionId = route?.enabled ? route.sessionId : undefined;
-          if (!notifications || !sessionId) return;
+          if (!notifications || !sessionId) throw new Error("Home has no enabled push route");
           await notifications.enqueue({ sessionId, sourceId, kind: "ask", title: "Decisions", message,
             ...(machineId ? { route: { sessionId, machineId } } : {}) });
         },
