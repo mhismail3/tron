@@ -72,7 +72,7 @@ struct DecisionCard: View {
                 release(value)
             },
             isEnabled: swipe != nil && decision.state == .open && !reduceMotion && !submitting)
-        .tronManagedSheet(item: $details, identity: { "decision.details.\($0.id)" }) { decision in
+        .tronManagedSheet(item: $details, instance: decision.id, identity: { "decision.details.\($0.id)" }) { decision in
             DecisionDetailsSheet(decision: decision, onOpenSession: { details = nil; onOpenSession($0) })
         }
     }

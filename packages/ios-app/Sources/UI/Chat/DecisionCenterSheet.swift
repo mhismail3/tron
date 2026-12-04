@@ -287,9 +287,7 @@ struct DecisionDashboardRow: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.top, TronSpacing.md)
-                .accessibilityElement(children: .ignore)
                 .accessibilityLabel([DecisionStackIcon.label(page.openCount), "Decisions", subtitle(page)].filter { !$0.isEmpty }.joined(separator: ", "))
-                .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("decision-dashboard-row")
             }
         }
