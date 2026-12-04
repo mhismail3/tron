@@ -22,11 +22,12 @@ interface HomeTaskWorkerIdentity {
 }
 interface HomeTaskReportRequest {
   resultId: string;
-  outcome: "progress" | "needs-input" | "final";
+  outcome: "progress" | "final";
   text: string;
   evidence: string[];
 }
-export interface HomeTaskReport extends HomeTaskWorkerIdentity, HomeTaskReportRequest {
+export interface HomeTaskReport extends HomeTaskWorkerIdentity, Omit<HomeTaskReportRequest, "outcome"> {
+  outcome: HomeTaskReportRequest["outcome"] | "needs-input";
   version: 1;
   receiptId: string;
   sessionId: string;
@@ -60,7 +61,7 @@ export function parseHomeTaskReport(value: unknown): HomeTaskReport {
     || !Number.isSafeInteger(report.generation) || report.generation < 1
     || [report.taskId, report.homeId, report.operationId, report.sessionId].some(id => typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u.test(id))
     || report.receiptId !== `report:${report.operationId}` || typeof report.acceptedAt !== "string" || !Number.isFinite(Date.parse(report.acceptedAt))) throw new Error("Invalid canonical task report");
-  admit({ resultId: report.resultId, outcome: report.outcome, text: report.text, evidence: report.evidence }, ["progress", "needs-input", "final"]);
+  admit({ resultId: report.resultId, outcome: report.outcome as HomeTaskReportRequest["outcome"], text: report.text, evidence: report.evidence }, ["progress", "needs-input", "final"]);
   return report;
 }
 

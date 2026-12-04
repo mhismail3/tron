@@ -736,9 +736,9 @@ export class HomeTaskDispatcher {
     const decision = wait?.decision === undefined ? undefined : this.decisionWait(wait.decision, taskId);
     let reply = "Check-in saved.";
     if (!wait) reply += " Continue working.";
-    else if (op?.heavy && wait.decision === undefined) reply += " Wait refused: this task is in a heavy phase; check in heavy done first. Continue working.";
+    else if (op?.heavy) reply += " Wait refused: this task is in a heavy phase; check in heavy done first. Continue working.";
     else if (decision === "foreign") reply += ` Wait refused: decision ${wait.decision} is not an item this task posted. Continue working.`;
-    else if (decision === "closed") reply += ` Decision ${wait.decision} is already closed; its answer is in this task. Continue now.`;
+    else if (decision === "closed") reply += ` Decision ${wait.decision} is already closed; read it with decision list, act on its answer or decide again. Continue now.`;
     else if (wait.task !== undefined && (targetSettled || this.settled.has(wait.task))) reply += ` Task ${wait.task} has already settled; continue now.`;
     else if (wait.task !== undefined && this.waitCycle(taskId, wait.task)) reply += ` Wait refused: task ${wait.task} already waits for this task, which would make a cycle. Continue working.`;
     else if (wait.heavy && op && this.heavyFree(taskId)) { op.heavyClaim = true; reply += " A heavy slot is free: check in heavy start and continue now."; }

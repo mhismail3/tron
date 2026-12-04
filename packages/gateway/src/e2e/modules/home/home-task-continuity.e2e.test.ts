@@ -422,7 +422,7 @@ describe("resuming a stopped Home worker in place", () => {
     const request = { step: "Validating", done: "Previous milestone", next: "Next milestone" };
     f.faux.setResponses([
       fauxAssistantMessage([fauxToolCall("checkin", { ...request, step: "x".repeat(257) }),
-        fauxToolCall("checkin", { ...request, needsAttention: true }),
+        fauxToolCall("checkin", { ...request, unknownField: true }),
         fauxToolCall("checkin", { ...request, done: "界".repeat(200) }),
         ...Array.from({ length: 14 }, (_, index) => fauxToolCall("checkin", { ...request, step: `Milestone ${index}` })),
       ], { stopReason: "toolUse" }),
