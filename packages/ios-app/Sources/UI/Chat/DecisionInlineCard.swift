@@ -11,7 +11,7 @@ struct DecisionInlineCard: View {
     @State private var details: Decision?
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if let decision {
                 DecisionSurface {
                     VStack(alignment: .leading, spacing: 9) {

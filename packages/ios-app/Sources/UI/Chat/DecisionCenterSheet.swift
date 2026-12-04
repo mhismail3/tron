@@ -220,7 +220,7 @@ struct DecisionDashboardRow: View {
     @State private var page: DecisionListPage?
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if let page, page.openCount > 0 {
                 Button(action: open) {
                     HStack(spacing: 12) {

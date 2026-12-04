@@ -191,7 +191,7 @@ struct DecisionEvidenceImage: View {
     @State private var image: UIImage?
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
