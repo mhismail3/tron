@@ -181,7 +181,7 @@ export class DecisionDelivery implements InputTriggerInbox {
       if (sent === "sent") { this.inflight.set(decision.id, { sessionId: poster.sessionId, at: Date.now() }); return; }
     }
     const note = poster.taskId && !this.ports.isHome(poster.sessionId) ? ` It was posted by task ${poster.taskId}, whose worker could not take it now; resume or steer the task if the answer needs it.`
-      : this.ports.isHome(poster.sessionId) ? "" : ` It was posted by session ${poster.sessionId}, which no longer exists.`;
+      : this.ports.isHome(poster.sessionId) || poster.sessionId === "decisions-v1" ? "" : ` It was posted by session ${poster.sessionId}, which no longer exists.`;
     this.forHome.set(decision.id, { customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(`${body}${note}`, from, "decision", authority),
       details: { eventId: `decision:${decision.id}`, trigger: { kind: "gateway", sourceId: "decisions", eventId: decision.id, title: decision.state === "expired" ? "Decision expired" : "Decision answered" } } });
     this.ports.wakeHome();

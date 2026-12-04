@@ -92,13 +92,15 @@ async function openQueueItems(tronHome: string): Promise<number> {
   let open = 0;
   for (const name of names.filter(name => name.endsWith(".json"))) {
     const envelope = JSON.parse(await readFile(join(directory, name), "utf8")) as { decision?: Partial<Decision> };
-    if (envelope.decision?.state === "open" && (envelope.decision.kind === "choice" || envelope.decision.kind === "action")) open += 1;
+    if (envelope.decision?.state === "open" && envelope.decision.poster?.sessionId !== "decisions-v1"
+      && (envelope.decision.kind === "choice" || envelope.decision.kind === "action")) open += 1;
   }
   return open;
 }
 
 function decision(item: Owed, at: string): Decision {
-  const sentence = /^[^.!?\n]+[.!?]?/u.exec(item.text.trim())?.[0] ?? item.text;
+  const text = redactCredentials(item.text).trim();
+  const sentence = /^[^.!?\n]+[.!?]?/u.exec(text)?.[0] ?? text;
   const issue = item.issue ? /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)$/u.exec(item.issue) : null;
   const sources: DecisionSource[] = [
     ...(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u.test(item.sessionId) && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/u.test(item.entryId)
