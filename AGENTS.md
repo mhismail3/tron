@@ -125,8 +125,9 @@ rules bind every change; `[check]` names today's enforcement. Skills add procedu
   Pi upstream: #198. One issue per real work item; prefer small issues over long-lived epics,
   and keep rules in docs, never in an issue. Close fast: question the requirement, delete,
   simplify, then fix.
-- Labels: one `kind:*`, any `area:*`; `waiting:you` waits on a Mohsin action or decision,
-  `waiting:dep` on a date, another issue or an external dependency; no `waiting:` label means ready.
+- Labels: one `kind:*`, any `area:*`; `waiting:dep` waits on a date, another issue or an external
+  dependency; work waiting on Mohsin links its Decision Center item in the issue body instead of a
+  label; no `waiting:` label means ready.
   Write every real blocker on its issue, never only in chat; comment only when something changed.
 
 ## Working decisions
