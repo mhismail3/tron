@@ -5,6 +5,8 @@ import UIKit
 @MainActor enum HostedPresentationProbe {
     static var record: (@MainActor (String, String) -> Void)?
     static var nativeView: (@MainActor (String) -> AnyView)?
+    static var decisionThrow: (@MainActor (CGFloat, CGFloat) -> Void)?
+    static var decisionOffset: (@MainActor (String, CGFloat) -> Void)?
     static var questionPageDrag: (@MainActor (UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
     static var sheetDrag: (@MainActor (UIViewController, UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?
     static var sheetPan: (@MainActor (UIViewController, CGPoint, UIGestureRecognizer.State, CGFloat, CGFloat) -> Void)?

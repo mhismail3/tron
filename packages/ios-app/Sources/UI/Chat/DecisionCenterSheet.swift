@@ -44,6 +44,15 @@ struct DecisionCenterSheet: View {
             }
         }
         .tronTopBlur(.sheet)
+        #if HOSTED_TEST
+        .onAppear {
+            HostedPresentationProbe.decisionThrow = { offset, velocity in
+                guard let front = open.first else { return }
+                drag = offset
+                throwOff(front, offset < 0 ? .later : .recommend, velocity: velocity, answering: offset > 0)
+            }
+        }
+        #endif
         .tronManagedSheet(isPresented: $showingHistory, identity: "decision.history") {
             DecisionHistorySheet(onOpenSession: { showingHistory = false; onDone(); onOpenSession($0) })
         }
@@ -75,7 +84,7 @@ struct DecisionCenterSheet: View {
                         .frame(height: index == 0 ? nil : 0, alignment: .top)
                         .scaleEffect(1 - 0.05 * depth, anchor: .top)
                         .offset(y: -12 * depth)
-                        .modifier(DecisionStackOffset(x: x, presented: index == 0 && exit == nil ? presented : nil))
+                        .modifier(DecisionStackOffset(x: x, id: decision.id, presented: index == 0 && exit == nil ? presented : nil))
                         .shadow(color: .black.opacity(0.12 * Double(max(1 - depth, 0))), radius: 22, y: 12)
                         .zIndex(exit != nil ? 10 : -Double(index ?? 0))
                         .allowsHitTesting(index == 0 && exit == nil)
