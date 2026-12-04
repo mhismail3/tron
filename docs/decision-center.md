@@ -466,7 +466,8 @@ and say why.":
 - **Rule cards.** These are `rule`-kind items with a "Make this a rule" style: the pattern, N
   answers, the accept rate, and the exact rule text and destination.
 - **In chat.** A decision posted by the session he is viewing shows as a Decision tool chip;
-  tapping it opens that decision's card in a content-fit sheet that behaves as in the stack. `ask_user` forms stay for conversational questions (D2).
+  tapping it opens that decision's card in a content-fit sheet that behaves as in the stack,
+  except that a left swipe closes the sheet without answering. `ask_user` forms stay for conversational questions (D2).
 
 ## 6. Implementation plan (~2 h slices, in order)
 

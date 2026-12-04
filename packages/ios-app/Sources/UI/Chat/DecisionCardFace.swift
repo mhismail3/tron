@@ -212,8 +212,8 @@ struct DecisionCardFace: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12 * emphasis)))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronPrimary.opacity(0.35 * emphasis), lineWidth: 1))
             .contentShape(Rectangle())
         }
