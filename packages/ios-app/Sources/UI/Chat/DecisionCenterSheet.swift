@@ -69,7 +69,7 @@ struct DecisionCenterSheet: View {
                         onAnswered: { throwOff(decision, .recommend, velocity: 0, answering: false) },
                         onOpenSession: { onDone(); onOpenSession($0) })
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(height: index == 0 && exit == nil ? nil : 0, alignment: .top)
+                        .frame(height: index == 0 ? nil : 0, alignment: .top)
                         .scaleEffect(1 - 0.05 * depth, anchor: .top)
                         .offset(y: -12 * depth)
                         .modifier(DecisionStackOffset(x: x, presented: index == 0 && exit == nil ? presented : nil))
