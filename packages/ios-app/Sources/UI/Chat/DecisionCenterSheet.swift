@@ -52,7 +52,7 @@ struct DecisionCenterSheet: View {
     }
 
     @ViewBuilder private var stack: some View {
-        if let front = open.first {
+        if !open.isEmpty {
             let shown = Array(open.prefix(4))
             let flying = departed.filter { item in !shown.contains { $0.id == item.id } }
             let lift = min(abs(drag) / DecisionCenterSheet.liftDistance, 1)
@@ -68,6 +68,8 @@ struct DecisionCenterSheet: View {
                             commit: { throwOff(decision, $0, velocity: $1, answering: $0 == .recommend) }) : nil,
                         onAnswered: { throwOff(decision, .recommend, velocity: 0, answering: false) },
                         onOpenSession: { onDone(); onOpenSession($0) })
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(height: index == 0 && exit == nil ? nil : 0, alignment: .top)
                         .scaleEffect(1 - 0.05 * depth, anchor: .top)
                         .offset(y: -12 * depth)
                         .modifier(DecisionStackOffset(x: x, presented: index == 0 && exit == nil ? presented : nil))
@@ -78,10 +80,6 @@ struct DecisionCenterSheet: View {
                 }
             }
             .padding(.top, 24)
-            Text(DecisionPresentation.swipeAnswers(front) && !reduceMotion ? "Swipe right: Recommended · left: Later" : "Swipe left: Later")
-                .font(TronTypography.sans(size: TronTypography.sizeBodySM))
-                .foregroundStyle(Color.tronTextMuted)
-                .frame(maxWidth: .infinity)
         } else if loaded {
             TronPlaceholderState(title: "Nothing to decide", detail: "Agents post here when something waits on you.", icon: "checkmark.seal", accent: .tronPrimary)
         } else {
