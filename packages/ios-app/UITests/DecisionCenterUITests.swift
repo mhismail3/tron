@@ -40,6 +40,9 @@ final class DecisionCenterUITests: XCTestCase {
             front.swipeLeft()
             let second = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000002"]
             XCTAssertTrue(second.waitForExistence(timeout: 10), "a left swipe sends the card to the back: \(app.debugDescription)")
+            let sheet = app.otherElements["decision-center"]
+            let below = sheet.frame.maxY - second.frame.maxY
+            XCTAssertLessThan(below, 60, "The Decisions sheet ends one inset below its front card, whatever the cards behind it: \(below) pt below")
             let failedBox = second.descendants(matching: .any).matching(NSPredicate(format: "label == 'Evidence image'")).firstMatch
             XCTAssertTrue(failedBox.waitForNonExistence(timeout: 10), "Evidence that cannot load leaves no empty box: \(app.debugDescription)")
             let wait = app.buttons["decision-option-dc-aaaaaaaa-0000-0000-0000-000000000002-wait"]
