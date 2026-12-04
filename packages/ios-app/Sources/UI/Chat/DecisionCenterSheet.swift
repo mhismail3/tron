@@ -289,8 +289,8 @@ struct DecisionDashboardRow: View {
                 .accessibilityIdentifier("decision-dashboard-row")
             }
         }
-        .task(id: model.decisionRevision) {
-            guard model.supportsDecisions else { return }
+        .task(id: DecisionRowLoad(revision: model.decisionRevision, ready: model.supportsDecisions && model.connectionState == .connected)) {
+            guard model.supportsDecisions, model.connectionState == .connected else { return }
             page = try? await model.decisionList("open")
         }
     }
@@ -300,6 +300,11 @@ struct DecisionDashboardRow: View {
         let oldest = page.items.compactMap { GatewayTimestamp.parse($0.createdAt) }.min().flatMap { TronListTime.short($0) }
         return [waiting > 0 ? "\(waiting) worker\(waiting == 1 ? "" : "s") waiting" : nil, oldest.map { "oldest \($0)" }].compactMap { $0 }.joined(separator: " · ")
     }
+}
+
+private struct DecisionRowLoad: Hashable {
+    let revision: Int
+    let ready: Bool
 }
 
 struct DecisionStackIcon: View {
