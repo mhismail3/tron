@@ -43,7 +43,7 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
     else if (chars(value) > limit) problems.push(`${field} is ${chars(value)} characters; its limit is ${limit}`);
   };
   if (input.kind !== "choice" && input.kind !== "action") problems.push("kind is choice or action");
-  if (!(CATEGORIES as readonly string[]).includes(input.category)) problems.push("category is required");
+  if (!(CATEGORIES as readonly string[]).includes(input.category)) problems.push(input.category ? `category ${input.category} is not one of ${CATEGORIES.join(", ")}` : "category is required");
   if (!input.key || chars(input.key) > 200 || input.key.includes("\0")) problems.push("key is required (1–200 characters)");
   if (!PATTERN.test(input.pattern)) problems.push("pattern must be a lowercase slug of up to 64 characters");
   budget(input.title, "title", DECISION_BUDGET.title);
@@ -83,7 +83,7 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
 }
 
 export async function admitPath(path: string, roots: readonly string[], label: string, problems: string[]): Promise<string | undefined> {
-  const absolute = resolve(roots[0] ?? "/", path);
+  const absolute = resolve(roots[0]!, path);
   const resolved = await realpath(absolute).catch(() => undefined);
   if (!resolved) { problems.push(`${label} ${absolute} does not exist (relative paths resolve against ${roots[0]})`); return undefined; }
   for (const root of roots) {

@@ -30,11 +30,12 @@ iPhone, and whose answers wake whoever waits.
 
 - `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics) in ordinary,
   worker and Home sessions. Its schema states every limit, per-kind source and evidence shapes and
-  which fields post requires; a post is admitted in `prepareArguments`, so an invalid one is refused
-  once with every problem before schema validation. Defaults: `kind` choice, `audience` maintainer,
+  which fields post requires; a post's field checks run in `prepareArguments`, before schema
+  validation, and its path and source checks at execution, each refusing once with every problem. Defaults: `kind` choice, `audience` maintainer,
   `pattern` the category plus the key's words without digits or hex, a source `label` from its kind
   and ids, `blocks.taskId` the caller's task unless `proceeding`. `supersede` takes the replaced
-  item's fields (stored evidence copied) and only the changed ones. `id` accepts a unique prefix.
+  item's fields (stored evidence copied) and only the changed ones. `id` accepts a prefix unique among the caller's own items (Home: all); an ambiguous one is refused
+  with a count, never other ids.
   The Gateway binds the caller (session, Home task id, tool call, whether it is a Home chapter); a
   post's reply returns its pattern and quotes the pattern's last 5 answers and their
   recommended-accept rate and suggests `proceeding` when all 5 took the recommendation.

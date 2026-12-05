@@ -152,7 +152,8 @@ export class DecisionStore {
   }
 
   async supersede(caller: DecisionCaller, id: string, input: DecisionPostInput, roots: readonly string[], problems: readonly string[] = []): Promise<Decision> {
-    const prepared = await this.prepare(caller, input, roots, problems);
+    this.decide(this.record(id), { $: "Supersede", byPoster: this.byPoster(caller, this.record(id)) });
+    const prepared = await this.prepare(caller, input, roots, problems, id);
     return this.settle(prepared, () => this.locked(async () => {
       const old = this.record(id);
       this.decide(old, { $: "Supersede", byPoster: this.byPoster(caller, old) });
@@ -244,14 +245,17 @@ export class DecisionStore {
     });
   }
 
-  private async prepare(caller: DecisionCaller, raw: DecisionPostInput, roots: readonly string[], problems: readonly string[]): Promise<Prepared> {
+  private async prepare(caller: DecisionCaller, raw: DecisionPostInput, roots: readonly string[], problems: readonly string[], replaces?: string): Promise<Prepared> {
     const input = redactInput(raw);
     const found = [...problems, ...admitPost(input, Date.now())];
     input.sources = await admitSources(input.sources, roots, found);
     const images: string[] = [];
     for (const item of input.evidence) {
       if (item.kind === "image") images.push(await admitPath(item.path, roots, "an evidence image", found) ?? "");
-      if (item.kind === "stored") images.push(join(this.directory, "evidence", item.from, item.name));
+      if (item.kind === "stored") {
+        if (item.from !== replaces || !/^\d+\.png$/u.test(item.name)) refuse("invalid_request", "stored evidence comes only from the replaced decision");
+        images.push(join(this.directory, "evidence", item.from, item.name));
+      }
     }
     refuseProblems(found);
     const id = `dc-${randomUUID()}`;
@@ -295,10 +299,11 @@ export class DecisionStore {
     });
   }
 
-  resolveId(prefix: string): string {
+  resolveId(caller: DecisionCaller, prefix: string): string {
     if (this.records.has(prefix)) return prefix;
-    const matches = [...this.records.keys()].filter(id => id.startsWith(prefix) || id.startsWith(`dc-${prefix}`));
-    if (matches.length > 1) refuse("invalid_request", `id ${prefix} matches ${matches.length} decisions (${matches.slice(0, 5).join(", ")}); give more of the id`);
+    const matches = this.values().filter(item => caller.home || item.poster.sessionId === caller.sessionId || (!!caller.taskId && item.poster.taskId === caller.taskId))
+      .map(item => item.id).filter(id => id.startsWith(prefix) || id.startsWith(`dc-${prefix}`));
+    if (matches.length > 1) refuse("invalid_request", `id ${prefix} matches ${matches.length} of your decisions; give more of the id`);
     return matches[0] ?? refuse("not_found", `no decision ${prefix}`);
   }
 

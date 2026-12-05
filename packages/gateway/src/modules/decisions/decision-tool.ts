@@ -18,12 +18,12 @@ const SOURCES = [
   Type.Object({ kind: Type.Literal("commit"), repo: text(4096, "Repository path, absolute or relative to your working directory"), sha: text(40, "Hex commit id, 7–40 characters"), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("issue"), repo: text(200, "GitHub owner/repo"), number: Type.Integer({ minimum: 1 }), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("log"), path: text(4096, "Log file, absolute or relative to your working directory; under it or the internal workspace files/"),
-    fromLine: Type.Integer({ minimum: 1 }), toLine: Type.Integer({ minimum: 1, description: "At most 40 lines after fromLine" }), label }, { additionalProperties: false }),
+    fromLine: Type.Integer({ minimum: 1 }), toLine: Type.Integer({ minimum: 1, description: "Inclusive; at most 40 lines in all" }), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("decision"), id: id("Another decision's id"), label }, { additionalProperties: false }),
 ];
 const PARAMETERS = Type.Object({
   action: StringEnum(["post", "list", "withdraw", "supersede", "answer", "metrics"] as const),
-  id: Type.Optional(text(64, "withdraw, supersede, answer: the decision id or a unique prefix of it.")),
+  id: Type.Optional(text(64, "withdraw, supersede, answer: the decision id, or a prefix unique among your decisions.")),
   revision: Type.Optional(Type.Integer({ minimum: 1, description: "answer: the revision you read." })),
   reason: Type.Optional(text(280, "withdraw: why it became moot.")),
   optionId: Type.Optional(text(32, "answer: the chosen option id.")), text: Type.Optional(text(4096, "answer: free text.")),
@@ -137,7 +137,7 @@ export function decisionTool(store: () => DecisionStore, caller: (toolCallId: st
       const request = raw as Request;
       const who = caller(toolCallId);
       const owner = store();
-      const target = () => owner.resolveId(required(request, "id"));
+      const target = () => owner.resolveId(who, required(request, "id"));
       let result: unknown;
       switch (request.action) {
         case "post": {
