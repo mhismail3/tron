@@ -218,9 +218,21 @@ describe("iPhone shortcuts through device.v1 on a real Gateway process", () => {
     expect(JSON.stringify(delivered[0].content)).toContain("Ali: dinner at 7?");
     expect(JSON.stringify(delivered[0].content)).toContain("authority: none");
     expect(delivered[0].details.trigger).toMatchObject({ kind: "device", title: "Messages notification" });
+    expect(delivered[0].details.inbound, "the typed device event the app draws").toEqual({ kind: "device", event: "Messages notification", payload: "Ali: dinner at 7?" });
     const requests = gateway.provider.requests.filter((request) => request.model === SCRIPTED_MODEL && JSON.stringify(request.messages).includes("Ali: dinner at 7?"));
     expect(requests).toHaveLength(1);
     expect(gateway.provider.errors).toEqual([]);
+  });
+
+  it("delivers a Tron update to Home as a typed event naming both revisions, its migrations and the released workers", async () => {
+    const route = { homeId: "home", routeGeneration: 1, sessionId: "home-session", enabled: true };
+    const inbox = new DeviceEventInbox(() => route, () => {}, async () => undefined);
+    inbox.versionChanged({ from: "1111111", to: "2222222", migrations: ["m-42"], rolledBack: false, released: ["task-a"] });
+    const delivered: InputMessage[] = [];
+    await inbox.admit(route, "operation", "user", async (message) => { delivered.push(message); },
+      async () => ({ signal: new AbortController().signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 }));
+    expect(delivered.map(message => message.details.inbound)).toEqual([{ kind: "tron-updated", from: "1111111", to: "2222222", rolledBack: false,
+      migrations: ["m-42"], released: ["task-a"] }]);
   });
 
   it("keeps a Tell Tron event whose delivery was interrupted and delivers each event once afterwards", async () => {

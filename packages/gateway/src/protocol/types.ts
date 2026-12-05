@@ -4052,6 +4052,124 @@ export function decodeDeviceEvent(v: unknown, p = "$"): DeviceEvent {
 export function encodeDeviceEvent(v: DeviceEvent): string {
   return "{" + (',"event":' + JSON.stringify(v.event) + (v.payload === undefined ? "" : ',"payload":' + JSON.stringify(v.payload))).slice(1) + "}";
 }
+/** One answer option as an inbound decision event names it. */
+export interface InboundDecisionChoice { id: string; label: string }
+export function decodeInboundDecisionChoice(v: unknown, p = "$"): InboundDecisionChoice {
+  const o = obj(v, p);
+  only(o, p, ["id","label"]);
+  return { id: str(own(o, "id"), p + ".id"), label: str(own(o, "label"), p + ".label") };
+}
+export function encodeInboundDecisionChoice(v: InboundDecisionChoice): string {
+  return "{" + (',"id":' + JSON.stringify(v.id) + ',"label":' + JSON.stringify(v.label)).slice(1) + "}";
+}
+/** A model the queue could not use, and why. */
+export interface InboundUnavailableModel { model: string; reason?: string }
+export function decodeInboundUnavailableModel(v: unknown, p = "$"): InboundUnavailableModel {
+  const o = obj(v, p);
+  only(o, p, ["model","reason"]);
+  return { model: str(own(o, "model"), p + ".model"), ...(own(o, "reason") === undefined ? {} : { reason: str(own(o, "reason"), p + ".reason") }) };
+}
+export function encodeInboundUnavailableModel(v: InboundUnavailableModel): string {
+  return "{" + (',"model":' + JSON.stringify(v.model) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason))).slice(1) + "}";
+}
+/** What a pi-subagents notice reports, classified by the Gateway's managed producer from its message type. */
+export type InboundSubagentNotice = "result" | "wait-fired" | "child-update" | "progress" | "needs-attention" | "still-working" | "steering" | "watchdog" | "other";
+const InboundSubagentNoticeValues: ReadonlyArray<unknown> = ["result", "wait-fired", "child-update", "progress", "needs-attention", "still-working", "steering", "watchdog", "other"];
+export function decodeInboundSubagentNotice(v: unknown, p = "$"): InboundSubagentNotice { if (!InboundSubagentNoticeValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as InboundSubagentNotice; }
+export function encodeInboundSubagentNotice(v: InboundSubagentNotice): string { return JSON.stringify(v); }
+/**
+ * `details.inbound` of a visible inbound custom message: the typed facts the app draws that row's pill
+ * and sheet from. The message text stays the model's copy; the app shows it without its attribution
+ * line and never parses it. A row without this field is shown generically. `excerpt` holds at most
+ * 1,200 characters of the report.
+ */
+export type InboundEvent =
+  | {
+    kind: "decision-answered";
+    decisionId: string;
+    title: string;
+    question: string;
+    by: DecisionAnswerer;
+    choice?: InboundDecisionChoice;
+    recommended: boolean;
+    text?: string;
+  }
+  | { kind: "decision-expired"; decisionId: string; title: string; question: string }
+  | {
+    kind: "decision-ask";
+    decisionId: string;
+    title: string;
+    question: string;
+    postedBy: string;
+    options: InboundDecisionChoice[];
+    recommended: string;
+  }
+  | {
+    kind: "task-result";
+    taskId: string;
+    title: string;
+    outcome: HomeTaskOutcome;
+    reported: boolean;
+    reason?: string;
+    durationMs: number;
+    subagentsStarted: number;
+    excerpt?: string;
+  }
+  | {
+    kind: "task-silent";
+    taskId: string;
+    title: string;
+    idleSince: string;
+    runningTool?: string;
+  }
+  | { kind: "pending-results"; count: number }
+  | {
+    kind: "tron-updated";
+    from: string;
+    to: string;
+    rolledBack: boolean;
+    migrations: string[];
+    released: string[];
+  }
+  | { kind: "device"; event: string; payload?: string }
+  | { kind: "automation"; automationId: string; name: string }
+  | { kind: "subagent"; notice: InboundSubagentNotice; runId?: string; agent?: string }
+  | { kind: "wait-released" }
+  | { kind: "models-exhausted"; role: string; models: InboundUnavailableModel[] };
+export function decodeInboundEvent(v: unknown, p = "$"): InboundEvent {
+  const o = obj(v, p);
+  switch (own(o, "kind")) {
+    case "decision-answered": only(o, p, ["kind","decisionId","title","question","by","choice","recommended","text"]); return { kind: "decision-answered", decisionId: str(own(o, "decisionId"), p + ".decisionId"), title: str(own(o, "title"), p + ".title"), question: str(own(o, "question"), p + ".question"), by: decodeDecisionAnswerer(own(o, "by"), p + ".by"), ...(own(o, "choice") === undefined ? {} : { choice: decodeInboundDecisionChoice(own(o, "choice"), p + ".choice") }), recommended: bool(own(o, "recommended"), p + ".recommended"), ...(own(o, "text") === undefined ? {} : { text: str(own(o, "text"), p + ".text") }) };
+    case "decision-expired": only(o, p, ["kind","decisionId","title","question"]); return { kind: "decision-expired", decisionId: str(own(o, "decisionId"), p + ".decisionId"), title: str(own(o, "title"), p + ".title"), question: str(own(o, "question"), p + ".question") };
+    case "decision-ask": only(o, p, ["kind","decisionId","title","question","postedBy","options","recommended"]); return { kind: "decision-ask", decisionId: str(own(o, "decisionId"), p + ".decisionId"), title: str(own(o, "title"), p + ".title"), question: str(own(o, "question"), p + ".question"), postedBy: str(own(o, "postedBy"), p + ".postedBy"), options: seq(own(o, "options"), p + ".options", (x, q) => decodeInboundDecisionChoice(x, q)), recommended: str(own(o, "recommended"), p + ".recommended") };
+    case "task-result": only(o, p, ["kind","taskId","title","outcome","reported","reason","durationMs","subagentsStarted","excerpt"]); return { kind: "task-result", taskId: str(own(o, "taskId"), p + ".taskId"), title: str(own(o, "title"), p + ".title"), outcome: decodeHomeTaskOutcome(own(o, "outcome"), p + ".outcome"), reported: bool(own(o, "reported"), p + ".reported"), ...(own(o, "reason") === undefined ? {} : { reason: str(own(o, "reason"), p + ".reason") }), durationMs: int(own(o, "durationMs"), p + ".durationMs"), subagentsStarted: int(own(o, "subagentsStarted"), p + ".subagentsStarted"), ...(own(o, "excerpt") === undefined ? {} : { excerpt: str(own(o, "excerpt"), p + ".excerpt") }) };
+    case "task-silent": only(o, p, ["kind","taskId","title","idleSince","runningTool"]); return { kind: "task-silent", taskId: str(own(o, "taskId"), p + ".taskId"), title: str(own(o, "title"), p + ".title"), idleSince: str(own(o, "idleSince"), p + ".idleSince"), ...(own(o, "runningTool") === undefined ? {} : { runningTool: str(own(o, "runningTool"), p + ".runningTool") }) };
+    case "pending-results": only(o, p, ["kind","count"]); return { kind: "pending-results", count: int(own(o, "count"), p + ".count") };
+    case "tron-updated": only(o, p, ["kind","from","to","rolledBack","migrations","released"]); return { kind: "tron-updated", from: str(own(o, "from"), p + ".from"), to: str(own(o, "to"), p + ".to"), rolledBack: bool(own(o, "rolledBack"), p + ".rolledBack"), migrations: seq(own(o, "migrations"), p + ".migrations", (x, q) => str(x, q)), released: seq(own(o, "released"), p + ".released", (x, q) => str(x, q)) };
+    case "device": only(o, p, ["kind","event","payload"]); return { kind: "device", event: str(own(o, "event"), p + ".event"), ...(own(o, "payload") === undefined ? {} : { payload: str(own(o, "payload"), p + ".payload") }) };
+    case "automation": only(o, p, ["kind","automationId","name"]); return { kind: "automation", automationId: str(own(o, "automationId"), p + ".automationId"), name: str(own(o, "name"), p + ".name") };
+    case "subagent": only(o, p, ["kind","notice","runId","agent"]); return { kind: "subagent", notice: decodeInboundSubagentNotice(own(o, "notice"), p + ".notice"), ...(own(o, "runId") === undefined ? {} : { runId: str(own(o, "runId"), p + ".runId") }), ...(own(o, "agent") === undefined ? {} : { agent: str(own(o, "agent"), p + ".agent") }) };
+    case "wait-released": only(o, p, ["kind"]); return { kind: "wait-released" };
+    case "models-exhausted": only(o, p, ["kind","role","models"]); return { kind: "models-exhausted", role: str(own(o, "role"), p + ".role"), models: seq(own(o, "models"), p + ".models", (x, q) => decodeInboundUnavailableModel(x, q)) };
+    default: throw new WireError(p + ".kind", `unknown variant ${JSON.stringify(own(o, "kind"))}`);
+  }
+}
+export function encodeInboundEvent(v: InboundEvent): string {
+  switch (v.kind) {
+    case "decision-answered": return "{\"kind\":\"decision-answered\"" + ',"decisionId":' + JSON.stringify(v.decisionId) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + ',"by":' + encodeDecisionAnswerer(v.by) + (v.choice === undefined ? "" : ',"choice":' + encodeInboundDecisionChoice(v.choice)) + ',"recommended":' + JSON.stringify(v.recommended) + (v.text === undefined ? "" : ',"text":' + JSON.stringify(v.text)) + "}";
+    case "decision-expired": return "{\"kind\":\"decision-expired\"" + ',"decisionId":' + JSON.stringify(v.decisionId) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + "}";
+    case "decision-ask": return "{\"kind\":\"decision-ask\"" + ',"decisionId":' + JSON.stringify(v.decisionId) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + ',"postedBy":' + JSON.stringify(v.postedBy) + ',"options":' + "[" + v.options.map((x) => encodeInboundDecisionChoice(x)).join(",") + "]" + ',"recommended":' + JSON.stringify(v.recommended) + "}";
+    case "task-result": return "{\"kind\":\"task-result\"" + ',"taskId":' + JSON.stringify(v.taskId) + ',"title":' + JSON.stringify(v.title) + ',"outcome":' + encodeHomeTaskOutcome(v.outcome) + ',"reported":' + JSON.stringify(v.reported) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason)) + ',"durationMs":' + encNum(v.durationMs) + ',"subagentsStarted":' + encNum(v.subagentsStarted) + (v.excerpt === undefined ? "" : ',"excerpt":' + JSON.stringify(v.excerpt)) + "}";
+    case "task-silent": return "{\"kind\":\"task-silent\"" + ',"taskId":' + JSON.stringify(v.taskId) + ',"title":' + JSON.stringify(v.title) + ',"idleSince":' + JSON.stringify(v.idleSince) + (v.runningTool === undefined ? "" : ',"runningTool":' + JSON.stringify(v.runningTool)) + "}";
+    case "pending-results": return "{\"kind\":\"pending-results\"" + ',"count":' + encNum(v.count) + "}";
+    case "tron-updated": return "{\"kind\":\"tron-updated\"" + ',"from":' + JSON.stringify(v.from) + ',"to":' + JSON.stringify(v.to) + ',"rolledBack":' + JSON.stringify(v.rolledBack) + ',"migrations":' + "[" + v.migrations.map((x) => JSON.stringify(x)).join(",") + "]" + ',"released":' + "[" + v.released.map((x) => JSON.stringify(x)).join(",") + "]" + "}";
+    case "device": return "{\"kind\":\"device\"" + ',"event":' + JSON.stringify(v.event) + (v.payload === undefined ? "" : ',"payload":' + JSON.stringify(v.payload)) + "}";
+    case "automation": return "{\"kind\":\"automation\"" + ',"automationId":' + JSON.stringify(v.automationId) + ',"name":' + JSON.stringify(v.name) + "}";
+    case "subagent": return "{\"kind\":\"subagent\"" + ',"notice":' + encodeInboundSubagentNotice(v.notice) + (v.runId === undefined ? "" : ',"runId":' + JSON.stringify(v.runId)) + (v.agent === undefined ? "" : ',"agent":' + JSON.stringify(v.agent)) + "}";
+    case "wait-released": return "{\"kind\":\"wait-released\"" + "}";
+    case "models-exhausted": return "{\"kind\":\"models-exhausted\"" + ',"role":' + JSON.stringify(v.role) + ',"models":' + "[" + v.models.map((x) => encodeInboundUnavailableModel(x)).join(",") + "]" + "}";
+  }
+}
 /**
  * Automation bounds the Gateway admits (automation-contract.ts): interval seconds, the 24 h floor for
  * a new session per run, execution deadline seconds and its default, action content bytes, the
