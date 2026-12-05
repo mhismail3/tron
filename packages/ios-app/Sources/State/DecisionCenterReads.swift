@@ -4,6 +4,11 @@ import TronMobileCore
 extension AppModel {
     var supportsDecisions: Bool { gatewayInfo?.capabilities.contains("decisions.v1") == true }
 
+    var openDecisionPage: DecisionListPage? {
+        guard supportsDecisions, let page = decisionQueue.page, page.openCount > 0 else { return nil }
+        return page
+    }
+
     func refreshDecisions() {
         guard supportsDecisions, connectionState == .connected else { return }
         let generation = decisionQueue.begin()

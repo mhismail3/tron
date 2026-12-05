@@ -562,10 +562,12 @@ struct SessionShellView: View {
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(SessionDashboardLayout.rowInsets)
-                        DecisionDashboardRow(open: { showingDecisions = true })
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(SessionDashboardLayout.rowInsets)
+                        if let page = model.openDecisionPage {
+                            DecisionDashboardRow(page: page, open: { showingDecisions = true })
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
+                                .listRowInsets(SessionDashboardLayout.rowInsets)
+                        }
                     }
                 } else if model.homeStatus.isAvailable {
                     Section {
