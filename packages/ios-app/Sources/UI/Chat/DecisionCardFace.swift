@@ -287,17 +287,22 @@ struct DecisionEvidenceImages: View {
     @State private var loaded: [String: UIImage] = [:]
     @State private var preview: Preview?
 
-    private struct Preview: Identifiable { let id: String }
+    private struct Preview: Identifiable {
+        let id: String
+        let images: [(name: String, image: UIImage)]
+    }
 
     var body: some View {
         let names = DecisionPresentation.images(decision)
         (vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
             ForEach(names, id: \.self) { name in
-                DecisionEvidenceImage(decisionID: decision.id, name: name, image: $loaded[name]) { preview = Preview(id: name) }
+                DecisionEvidenceImage(decisionID: decision.id, name: name, image: $loaded[name]) {
+                    preview = Preview(id: name, images: names.compactMap { name in loaded[name].map { (name, $0) } })
+                }
             }
         }
         .tronManagedSheet(item: $preview, identity: { "decision.evidence.\(decision.id).\($0.id)" }) { request in
-            DecisionEvidenceViewer(images: names.compactMap { name in loaded[name].map { (name, $0) } }, selection: request.id)
+            DecisionEvidenceViewer(images: request.images, selection: request.id)
         }
     }
 }
