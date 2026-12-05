@@ -4,42 +4,15 @@ import TronMobileCore
 struct ToolTechnicalDetailsSheet: View {
     let tool: ChatToolPresentation
     let presentation: ToolDetailPresentation
-    @Environment(\.dismiss) private var dismiss
 
     private var accent: Color { tool.error ? .tronError : ChatSemanticPillRole.tool.accent }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
-                    protocolMetadata
-                    payload("Request", value: tool.request ?? .null)
-                    payload("Result", value: ToolTechnicalResultResolver.resolve(tool))
-                }
-                .tronSheetContentInsets()
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            .defaultScrollAnchor(.top, for: .initialOffset)
-            .defaultScrollAnchor(.top, for: .alignment)
-            .defaultScrollAnchor(.top, for: .sizeChanges)
-            .tronScrollEdgeChrome()
-            .tronToolDetailNavigationChrome()
-            .toolbar {
-                ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: "Technical details", accent: accent)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: accent)
-                    }
-                    .accessibilityLabel("Done")
-                }
-            }
+        TronTechnicalDetailsSheet(accent: accent) {
+            protocolMetadata
+            payload("Request", value: tool.request ?? .null)
+            payload("Result", value: ToolTechnicalResultResolver.resolve(tool))
         }
-        .tronTopBlur(.toolDetail)
-        .tronPresentation()
     }
 
     private var protocolMetadata: some View {
@@ -109,6 +82,44 @@ struct ToolTechnicalDetailsSheet: View {
 
     private func sectionLabel(_ title: String) -> some View {
         TronTechnicalSectionLabel(title).containerValue(\.tronSettingsSection, false)
+    }
+}
+
+struct TronTechnicalDetailsSheet<Content: View>: View {
+    let accent: Color
+    @ViewBuilder let content: () -> Content
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
+                    content()
+                }
+                .tronSheetContentInsets()
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .defaultScrollAnchor(.top, for: .initialOffset)
+            .defaultScrollAnchor(.top, for: .alignment)
+            .defaultScrollAnchor(.top, for: .sizeChanges)
+            .tronScrollEdgeChrome()
+            .tronToolDetailNavigationChrome()
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    TronSheetTitle(title: "Technical details", accent: accent)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "checkmark")
+                            .font(TronTypography.buttonSM)
+                            .tronToolbarAction(accent: accent)
+                    }
+                    .accessibilityLabel("Done")
+                }
+            }
+        }
+        .tronTopBlur(.toolDetail)
+        .tronPresentation()
     }
 }
 
