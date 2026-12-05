@@ -523,4 +523,3 @@ non-author exact-SHA ACCEPT for its test changes. The wire, persistence and secu
 | D3 | Push policy? | **Approved**: the first decision pushes, then an hourly digest, silent in quiet hours | As designed (§2, S9) |
 | D4 | Weekly self-check that proposes rules? | **Approved**: 5 answers in 30 days, at least 90% Recommended | As designed (§3, S10) |
 | D5 | §4 wording as drafted, including retiring `waiting:you`? | **Approved** | As drafted, except the one line D2 changed (§4, global AGENTS.md) |
-
