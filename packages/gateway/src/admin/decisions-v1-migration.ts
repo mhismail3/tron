@@ -109,7 +109,7 @@ function decision(item: Owed, at: string): Decision {
   ];
   const id = `dc-${createHash("sha256").update(`decisions-v1\0${item.id}`).digest("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/u, "$1-$2-$3-$4-$5")}`;
   return admitRecord({
-    id, revision: 1, key: `obligation:${item.id}`, kind: "action", audience: "maintainer", category: "hands-on", pattern: "obligation",
+    id, revision: 1, key: `obligation:${item.id}`, kind: "action", audience: "maintainer", category: "hands-on", pattern: "one-off",
     title: clip(sentence, 70), question: clip(sentence, 160), context: "Carried over from the Home obligation ledger when the Decision Center replaced it.",
     evidence: [], options: [{ id: "done", label: "Done", consequence: "Closes it; nothing more is owed" }, { id: "not-now", label: "Not now", consequence: "Closes it for now; ask again later" }],
     recommended: "done", why: "He said he would do it", blocks: { text: "Nothing waits on it" },

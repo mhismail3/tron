@@ -564,7 +564,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const waiting = (await f.registry.acquire(sessionId)).ownedTurns.waitingTask;
     return waiting !== undefined && waiting.wakeOperationId === undefined;
   };
-  const ask = (audience: "home" | "maintainer") => ({ action: "post", key: `branch-${audience}`, kind: "choice", audience, category: "scope", pattern: "branch-choice",
+  const ask = (audience: "home" | "maintainer") => ({ action: "post", key: `branch-${audience}`, kind: "choice", audience, category: "scope", pattern: "one-off",
     title: "Which branch?", question: "Land on main or on the release branch?", context: "Both are green.", recommended: "release", why: "It is due today",
     options: [{ id: "main", label: "Main", consequence: "Ships with the next train" }, { id: "release", label: "Release", consequence: "Ships today" }],
     blocks: { text: "The landing" } });

@@ -22,7 +22,8 @@ iPhone, and whose answers wake whoever waits.
   folders are removed at start.
 - `decision-admission.ts`: post admission and the card-face budget (`DECISION_BUDGET`, the one
   source of the tool schema's limits): kinds `choice` and `action` only, characters per field,
-  2–4 options with a recommended one, face evidence (2 images or 1 excerpt of 4 × 60), up to 12
+  2–4 options with a recommended one, a `pattern` from the closed vocabulary `PATTERNS` (each named
+  pattern bound to one category; `one-off` fits any category and never earns a rule or quotes earlier answers), face evidence (2 images or 1 excerpt of 4 × 60), up to 12
   sources, `log`, `commit` and image paths resolved against the poster's working directory and
   admitted only under it or the internal workspace `files/`, expiry within 14 days and 64 KiB per
   record. It collects every problem and refuses once, naming each field, its length and limit, and
@@ -32,7 +33,7 @@ iPhone, and whose answers wake whoever waits.
   worker and Home sessions. Its schema states every limit, per-kind source and evidence shapes and
   which fields post requires; a post's field checks run in `prepareArguments`, before schema
   validation, and its path and source checks at execution, each refusing once with every problem. Defaults: `kind` choice, `audience` maintainer,
-  `pattern` the category plus the key's words without digits or hex, a source `label` from its kind
+  a source `label` from its kind
   and ids, `blocks.taskId` the caller's task unless `proceeding`. `supersede` takes the replaced
   item's fields (stored evidence copied) and only the changed ones. `id` accepts a prefix unique among the caller's own items (Home: all); an ambiguous one is refused
   with a count, never other ids.

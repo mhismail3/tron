@@ -21,7 +21,7 @@ const storeModule = fileURLToPath(new URL("./decision-store.ts", import.meta.url
 const poster = { sessionId: "worker-1", taskId: "task-1", toolCallId: "call-1", home: false };
 
 function post(key: string, extra: Partial<DecisionPostInput> = {}): DecisionPostInput {
-  return { key, kind: "choice", audience: "maintainer", category: "scope", pattern: "scope-split", title: "Split the slice?",
+  return { key, kind: "choice", audience: "maintainer", category: "scope", pattern: "one-off", title: "Split the slice?",
     question: "Land S2 alone or with S3?", context: "S2 is green; S3 is half done.", evidence: [],
     options: [{ id: "alone", label: "Land alone", consequence: "S3 follows tomorrow" }, { id: "together", label: "Wait", consequence: "One landing" }],
     recommended: "alone", why: "Smaller reviews", blocks: { text: "The S2 landing" }, sources: [], ...extra };
