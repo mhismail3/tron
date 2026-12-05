@@ -33,7 +33,9 @@ iPhone, and whose answers wake whoever waits.
   which fields post requires; a post's field checks run in `prepareArguments`, before schema
   validation, and its path and source checks at execution, each refusing once with every problem. Defaults: `kind` choice, `audience` maintainer,
   `pattern` the category plus the key's words without digits or hex, a source `label` from its kind
-  and ids, `blocks.taskId` the caller's task unless `proceeding`. `supersede` takes the replaced
+  and ids, `blocks.taskId` the caller's task unless `proceeding`. A post whose key is the caller's own open item with new content
+  replaces it in place (an atomic supersede; the reply names `replaced`); another poster's open key is
+  refused. `supersede` takes the replaced
   item's fields (stored evidence copied) and only the changed ones. `id` accepts a prefix unique among the caller's own items (Home: all); an ambiguous one is refused
   with a count, never other ids.
   The Gateway binds the caller (session, Home task id, tool call, whether it is a Home chapter); a
