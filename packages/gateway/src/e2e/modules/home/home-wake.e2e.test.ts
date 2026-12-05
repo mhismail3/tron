@@ -660,7 +660,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     expect(JSON.stringify(notes[0]!.content)).toContain("[from: worker; kind: message; authority: none]");
     const late = await homeOwnerOf(f.registry).deliverToTask("msg-receiver", "too late", "worker");
     expect(late).toBe(false);
-  }, 40_000);
+  });
 
   it("releases a task wait when the named task settles, under the same task and operation", async () => {
     const f = await fixture();
