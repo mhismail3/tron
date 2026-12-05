@@ -3486,6 +3486,10 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     }
   }
 
+  public async steeredHomeInputsWritten(): Promise<void> {
+    await Promise.allSettled(this.steeredHomeBindings);
+  }
+
   private async steerHomeInputs(session: AgentSession, signal: AbortSignal | undefined): Promise<boolean> {
     const operationId = this.activeOperationId;
     const policy = this.dependencies.modules.policy("inputAdmission")?.();

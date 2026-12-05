@@ -269,11 +269,13 @@ next startup; it is not treated as a successful cleanup.
 The terminal task and its wake event share one fsynced record. Events move `pending → claimed → admitted → terminal → acknowledged`, or `blocked`, `outcome-unknown`.
 
 - A user activation admits pending results as context; a Gateway-started wake admits them as
-  its trigger. While Home runs, each turn end is a steer point: results, answered or expired
-  decisions and automation messages that arrived meanwhile join the running activation before
-  its next request as result or `tron.home-trigger.v1` messages (Pi's post-tool-result append, the same seam as a user steer), and that
-  activation's terminal settles them; an idle Home is woken as before. Each is a `tron.home-task-result.v1` message with a `tron.context-delivery.v4`
-  receipt; ordinary chats never drain the inbox. After the first full pass, an inbox pass reads
+  its trigger. Each is a `tron.home-task-result.v1` message with a `tron.context-delivery.v4`
+  receipt; ordinary chats never drain the inbox. While Home runs, each turn end is a steer
+  point: results, answered or expired decisions and automation messages (`tron.home-trigger.v1`)
+  that arrived meanwhile join the running activation through Pi's post-tool-result append, the
+  same seam as a user steer. The activation's terminal settles them only after their receipts
+  are written, so a result in the transcript is acknowledged even when the turn ends before
+  another request; an idle Home is woken as before. After the first full pass, an inbox pass reads
   only the tasks the last pass found actionable and those the store's bounded write journal
   names since, so a worker check-in costs one record, not the history; a journal that no
   longer reaches back takes a full pass (`home.inbox.admission-slow` names slow ones).

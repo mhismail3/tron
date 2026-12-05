@@ -9,6 +9,9 @@ import { disposeFixtures, dispatch, fixture, reportCall } from "../../../../test
 import { waitFor } from "../../../../test-support/wait-for.js";
 import type { GatewayError } from "../../../errors.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
+import type { AgentSession } from "@earendil-works/pi-coding-agent";
+import { CONTEXT_DELIVERY_RECEIPT_TYPE } from "../../../kernel/receipts/delivery-tags.js";
+import { INVOCATION_RECEIPT_TYPE } from "../../../kernel/receipts/invocation-receipts.js";
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -215,11 +218,12 @@ describe("Home wakes on its own task results (#749)", () => {
     const f = await fixture();
     await configure(f);
     const hold = gate();
+    let continuation = "";
     f.faux.setResponses([
       async () => { await hold.wait; return fauxAssistantMessage("user reply"); },
       fauxAssistantMessage([reportCall("ra", "Result A")], { stopReason: "toolUse" }),
       fauxAssistantMessage([reportCall("rb", "Result B")], { stopReason: "toolUse" }),
-      fauxAssistantMessage("Wake reply for both"),
+      context => { continuation = JSON.stringify(context.messages); return fauxAssistantMessage("Reply for both results"); },
     ]);
     const home = await f.registry.acquire(f.home.sessionId);
     const turn = home.prompt("hello");
@@ -236,9 +240,54 @@ describe("Home wakes on its own task results (#749)", () => {
     const entries = home.canonicalSessionEntries() as Entry[];
     expect(results(entries)).toHaveLength(2);
     expect(operationsWithResults(entries)).toEqual([operationId]);
+    expect(continuation).toContain("Result A");
+    expect(continuation).toContain("Result B");
     await waitFor(() => homePushes(f).length === 1, "user turn push");
     expect(f.notifications.filter(isWakePush)).toHaveLength(0);
   }, 30_000);
+
+  it("settles a result steered into a turn that fails before its next request only once the result's receipt is written", async () => {
+    const f = await fixture();
+    await configure(f);
+    const hold = gate();
+    f.faux.setResponses([
+      async () => { await hold.wait; return fauxAssistantMessage("user reply"); },
+      fauxAssistantMessage([reportCall("rs", "Result S")], { stopReason: "toolUse" }),
+    ]);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const session = (home as unknown as { runtime: { session: AgentSession } }).runtime.session;
+    const manager = session.sessionManager;
+    const append = manager.appendCustomEntry.bind(manager);
+    let receiptHeld = true;
+    let refusedReceipts = 0;
+    vi.spyOn(manager, "appendCustomEntry").mockImplementation((customType, data) => {
+      const target = (data as { targetEntryId?: string } | undefined)?.targetEntryId;
+      if (customType === CONTEXT_DELIVERY_RECEIPT_TYPE && receiptHeld && results(manager.getBranch() as Entry[]).some(entry => entry.id === target)) {
+        refusedReceipts++;
+        throw new Error("controlled receipt write failure");
+      }
+      if (customType === INVOCATION_RECEIPT_TYPE && (data as { receiptKind?: string }).receiptKind === "terminal") receiptHeld = false;
+      return append(customType, data);
+    });
+    const prepare = session.agent.prepareNextTurnWithContext!;
+    let preparations = 0;
+    session.agent.prepareNextTurnWithContext = async (context, signal) => {
+      if (preparations++ === 0) throw new Error("controlled next-turn preparation failure");
+      return prepare(context, signal);
+    };
+    const turn = home.prompt("hello");
+    await waitFor(() => f.faux.state.callCount >= 1, "user turn request");
+    await (await dispatch(f, "task-s")).completion;
+    await waitFor(async () => (await settledTask(f, "task-s")).lifecycle === "terminal", "result settled");
+    hold.open();
+    const { operationId } = await turn;
+    await waitFor(async () => ["acknowledged", "outcome-unknown"].includes((await settledTask(f, "task-s")).wake?.state ?? ""), "steered result settled");
+    expect(refusedReceipts).toBeGreaterThan(0);
+    expect(preparations).toBe(1);
+    const entries = home.canonicalSessionEntries() as Entry[];
+    expect(operationsWithResults(entries)).toEqual([operationId]);
+    expect((await settledTask(f, "task-s")).wake?.state).toBe("acknowledged");
+  });
 
   it("does not wake a paused Home, and the task-finished push stays as it is today", async () => {
     const f = await fixture();

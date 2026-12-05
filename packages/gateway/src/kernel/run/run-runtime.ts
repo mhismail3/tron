@@ -44,6 +44,7 @@ export abstract class RunRuntime<FixedAt> {
   abstract readonly canonicalEntryCount: number;
   abstract toolResultReferences(): ToolReferences;
   abstract readonly inboxAttributedMessages: Set<string>;
+  abstract steeredHomeInputsWritten(): Promise<void>;
   abstract assertHomePromptAdmission(): void;
   abstract assertHomeWakeAdmissible(session: AgentSession): Promise<void>;
   abstract persistTaskMarker(id: string): Promise<void>;
