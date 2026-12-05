@@ -2,7 +2,7 @@ import { StringEnum, Type } from "../../kernel/pi/ai.js";
 import type { ToolDefinition } from "../../kernel/pi/coding-agent.js";
 import { GatewayError } from "../../errors.js";
 import type { Decision, DecisionOption, DecisionSource } from "../../protocol/types.js";
-import { admitPost, CATEGORIES, DECISION_BUDGET as B, refuseProblems, type DecisionEvidenceInput, type DecisionPostInput } from "./decision-admission.js";
+import { admitPost, CATEGORIES, DECISION_BUDGET as B, PATTERNS, refuseProblems, type DecisionEvidenceInput, type DecisionPostInput } from "./decision-admission.js";
 import { patternAnswers } from "./decision-context.js";
 import { decisionMetrics, ruleCandidates } from "./decision-metrics.js";
 import type { DecisionCaller, DecisionStore } from "./decision-store.js";
@@ -31,7 +31,7 @@ const PARAMETERS = Type.Object({
   kind: Type.Optional(StringEnum(["choice", "action"] as const, { description: "choice (default): he picks an option; action: he must do something himself." })),
   audience: Type.Optional(StringEnum(["maintainer", "home"] as const, { description: "maintainer (default), or home for an objective question from a worker." })),
   category: Type.Optional(StringEnum(CATEGORIES, { description: POST })),
-  pattern: Type.Optional(text(64, "Lowercase slug clustering similar decisions for learning; defaults to the category plus the key without its numeric or hex parts.")),
+  pattern: Type.Optional(StringEnum(Object.keys(PATTERNS) as [string, ...string[]], { description: `The repeat question this is, which clusters his answers for rule learning; a named pattern needs its category. ${Object.entries(PATTERNS).map(([name, { category, meaning }]) => `${name}${category ? ` (${category})` : ""}: ${meaning}`).join("; ")}. ${POST}` })),
   title: Type.Optional(text(B.title, POST)), question: Type.Optional(text(B.question, POST)),
   context: Type.Optional(text(B.context, `Plain text: what, why now, what was tried. ${POST}`)),
   evidence: Type.Optional(Type.Array(Type.Union([
@@ -62,9 +62,6 @@ function required<T>(request: Request, field: string): T {
   if (request[field] === undefined) throw new GatewayError("invalid_request", `decision ${request.action} needs ${field}`);
   return request[field] as T;
 }
-
-const derivedPattern = (category: string, key: string) => [category || "decision", ...key.toLowerCase().split(/[^a-z0-9]+/u)
-  .filter(part => part && !/\d/u.test(part) && !/^[0-9a-f]{7,}$/u.test(part))].join("-").slice(0, 64).replace(/-+$/u, "");
 
 function sourceLabel(source: DecisionSource): string {
   switch (source.kind) {
@@ -98,7 +95,7 @@ function postInput(request: Request, caller: DecisionCaller, base?: Decision): {
   const expiresAt = (request.expiresAt ?? base?.expiresAt) as string | undefined;
   return { problems, input: {
     key, kind: field("kind", "choice"), audience: field("audience", "maintainer"), category: category as DecisionPostInput["category"],
-    pattern: (request.pattern ?? base?.pattern ?? derivedPattern(category, key)) as string,
+    pattern: field("pattern") ?? "",
     title: field("title") ?? "", question: field("question") ?? "", context: field("context") ?? "", evidence,
     options: field<DecisionOption[]>("options") ?? [], recommended: field("recommended") ?? "", why: field("why") ?? "",
     blocks: { ...blocks, ...(!blocks.taskId && !proceeding && caller.taskId ? { taskId: caller.taskId } : {}) },

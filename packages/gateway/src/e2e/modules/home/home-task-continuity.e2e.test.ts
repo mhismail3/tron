@@ -537,7 +537,7 @@ describe("workers stopped by a Mac app replacement (#984)", () => {
       if (brief.includes("Parked work")) {
         parkedTurns++;
         if (parkedTurns === 1) return fauxAssistantMessage([fauxToolCall("decision", { action: "post", key: "which-branch", kind: "choice", audience: "maintainer", category: "scope",
-          pattern: "branch-choice", title: "Which branch?", question: "Main or release?", context: "Both are green.", recommended: "main", why: "Default", blocks: { text: "The landing" },
+          pattern: "one-off", title: "Which branch?", question: "Main or release?", context: "Both are green.", recommended: "main", why: "Default", blocks: { text: "The landing" },
           options: [{ id: "main", label: "Main", consequence: "Next train" }, { id: "release", label: "Release", consequence: "Today" }] })], { stopReason: "toolUse" });
         const id = /(dc-[0-9a-f]{8}-[0-9a-f-]{27})/u.exec(brief)?.[1];
         return parkedTurns === 2 || parkedTurns === 4 ? fauxAssistantMessage([fauxToolCall("checkin", { step: "Waiting", done: "Ready", next: "Continue", waitFor: { decision: id! } })], { stopReason: "toolUse" })

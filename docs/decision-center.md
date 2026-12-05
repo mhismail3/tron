@@ -103,7 +103,11 @@ Field notes:
   the native card of a rule proposal (§3). Posts create only `choice` and `action`; the change broker creates
   `tap` and `rule` items, which do not count toward the 200-item open cap.
 - `category` is a closed list mapped to the Approvals list plus objective classes.
-- `pattern` is a free slug used to cluster answers for learning.
+- `pattern` names the repeat question, from a closed vocabulary enforced at post (`PATTERNS` in
+  `decision-admission.ts`): `land`, `phone-test-and-merge`, `device-install`, `mac-rebuild`,
+  `improvement-landed`, `review-after-rejections`, `extend-timebox`, `automation`, `instruction-change`,
+  each bound to one category, and `one-off` for a question that will not recur (any category; never
+  learned). Free slugs split one question across many patterns, so no rule ever qualified.
 - `context` is Markdown: what, why now and what was tried.
 - `evidence` holds what the card face shows inline: at most 2 images (copied in) or one short
   text excerpt. Everything else is a `sources` reference.
