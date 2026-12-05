@@ -131,7 +131,8 @@ import { ChildSessionAdmission } from "../delegation/child-session-admission.js"
 import { extensionActivityReceipts, extensionReceiptActivity } from "../receipts/extension-activity-history.js";
 import { makeContextDeliveryReceipt } from "../receipts/context-delivery-receipts.js";
 import { INVOCATION_RECEIPT_TYPE, makeInvocationReceipt, receiptJSON } from "../receipts/invocation-receipts.js";
-import { inputMessageOrigin, type InputTrigger } from "../host/input-admission.js";
+import { inputMessageOrigin, type InputMessage, type InputTrigger } from "../host/input-admission.js";
+import { attributePromptInput, canonicalTriggerInput } from "./context-delivery.js";
 import { EXTENSION_NOTIFICATION_RECEIPT_TYPE, extensionNotificationJSON, makeExtensionNotificationReceipt } from "../receipts/extension-notification-receipts.js";
 import { userFacingPromptPreview } from "../resources/resource-invocation.js";
 import { type ResourceExpansionCatalog } from "../resources/resource-expansion.js";
@@ -372,6 +373,8 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   private explicitProfile: { sessionId: string; profile: SessionProfile } | undefined;
   public readonly canonicalAppendContext: CanonicalAppendContext;
   private homeWakeTrigger: { input: InputTrigger; operationId: string; appended?: () => void; binding?: Promise<void> } | undefined;
+  private readonly steeredHomeInputs = new Map<string, { message: InputMessage; operationId: string }>();
+  private readonly steeredHomeBindings = new Set<Promise<void>>();
   private readonly runtimeProfiles = new WeakMap<AgentSession, SessionProfile>();
 
   private constructor(
@@ -1379,9 +1382,15 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
               const prepare = homeRequestPolicy.wrapPrepareRequest(created.session, prepareRequest);
               return async (request, signal) => {
                 await this.homeWakeTrigger?.binding;
+                await Promise.all(this.steeredHomeBindings);
                 return (await prepare(request, signal)) ?? undefined;
               };
             },
+          },
+          finishTurn: finishTurn => async (turn, signal) => {
+            const decision = await finishTurn?.(turn, signal) ?? undefined;
+            if (decision?.action === "end" || signal?.aborted || turn.message.stopReason === "aborted" || turn.message.stopReason === "error") return decision;
+            return await this.steerHomeInputs(created.session, signal) ? { action: "continue" } : decision;
           },
         } : {}),
         ...(taskWorker ? {
@@ -2854,6 +2863,18 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           this.finalizeToolInvocationGroups(event.message);
           this.bindCanonicalPresentation(event.message);
         } else if (event.message.role === "custom" && this.isInboxAttributed(event.message)) {
+          const eventId = (event.message.details as { eventId: string }).eventId;
+          const steered = this.steeredHomeInputs.get(eventId);
+          if (steered) {
+            this.steeredHomeInputs.delete(eventId);
+            this.inboxAttributedMessages.delete(eventId);
+            const binding = attributePromptInput(this, this.sessionManager.getLeafEntry(), steered.message,
+              async () => { await this.dependencies.modules.policy("inputAdmission")?.().committed?.(this.id, steered.operationId); });
+            this.steeredHomeBindings.add(binding);
+            void binding.catch(error => this.emit("session.diagnostic", safeJson({ code: "home-input-steer-failed", message: error instanceof Error ? error.message : String(error) })))
+              .finally(() => this.steeredHomeBindings.delete(binding));
+            break;
+          }
           const trigger = this.homeWakeTrigger;
           if (trigger && (event.message.details as { eventId?: unknown } | undefined)?.eventId === trigger.input.message.details.eventId) {
             trigger.appended?.();
@@ -3463,6 +3484,31 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       this.inboxAttributedMessages.delete(eventId);
       this.homeWakeTrigger = undefined;
     }
+  }
+
+  private async steerHomeInputs(session: AgentSession, signal: AbortSignal | undefined): Promise<boolean> {
+    const operationId = this.activeOperationId;
+    const policy = this.dependencies.modules.policy("inputAdmission")?.();
+    if (!operationId || !policy || !this.homeRequestPolicy || this.runAbort.abortedOperations.has(operationId)) return false;
+    const committed = async () => { await policy.committed?.(this.id, operationId); };
+    let queued = false;
+    const started = performance.now();
+    try {
+      await policy.steer(this.id, operationId, async message => {
+        const existing = canonicalTriggerInput(session, message);
+        if (existing) { await attributePromptInput(this, existing, message, committed); return; }
+        this.inboxAttributedMessages.add(message.details.eventId);
+        this.steeredHomeInputs.set(message.details.eventId, { message, operationId });
+        await session.sendCustomMessage(message, { triggerTurn: false });
+        queued = true;
+      }, () => policy.envelope({ session, policy: this.homeRequestPolicy!, text: "", images: undefined, signal,
+        sessionFile: () => this.sessionFile, entries: () => this.canonicalEntryCount }));
+    } catch (error) {
+      this.emit("session.diagnostic", safeJson({ code: "home-input-steer-failed", message: error instanceof Error ? error.message : String(error) }));
+    } finally {
+      policy.finished(started, "steer");
+    }
+    return queued;
   }
 
   private hasCanonicalCustomMessage(eventId: string): boolean {

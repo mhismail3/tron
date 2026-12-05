@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { fauxAssistantMessage, fauxToolCall, type TranscriptContext } from "@earendil-works/pi-ai";
-import { describe, expect, it, onTestFinished } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { homeOwnerOf } from "../../../test-support/gateway-registry.js";
 import { startLockGateway, type LockGateway } from "../../../test-support/gateway-lock-harness.js";
 import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
 import { waitFor } from "../../../test-support/wait-for.js";
@@ -343,6 +344,58 @@ describe("decision delivery across a restart", () => {
     onTestFinished(() => third.dispose());
     await waitFor(async () => (await stored()).delivery?.state === "delivered", "the receipt restored from canonical proof");
     expect((await delivered(third, sessionId)).map(entry => entry.id)).toEqual([receipt.entryId]);
+  });
+});
+
+describe("decision delivery into a running Home turn", () => {
+  it("two answers that arrive while Home is mid-turn reach it at that turn's next steer point, each exactly once", async () => {
+    const gateway = await startLockGateway("decision-steer", { root: await mkdtemp("/tmp/tron-decisions-steer-"), home: { memorySummarizer: () => async () => fauxAssistantMessage("Summary.") } });
+    onTestFinished(() => gateway.dispose());
+    const phone = await gateway.connect("phone", { clientRole: "mobile" });
+    const textOf = (message: { content?: unknown }) => typeof message.content === "string" ? message.content
+      : (message.content as Array<{ text?: string }>).map(part => part.text ?? "").join("");
+    const ids: string[] = [];
+    const answersSeen: number[] = [];
+    const notified = vi.spyOn(homeOwnerOf(gateway.registry), "notifyTrigger");
+    gateway.script(Array.from({ length: 12 }, () => async (context: TranscriptContext) => {
+      const messages = droppingAnyTurnFrame(context.messages as Array<{ role: string; content?: unknown }>);
+      const prompt = messages.findLast(message => message.role === "user" && ["post", "work"].includes(textOf(message)));
+      const opening = messages.at(-1) === prompt;
+      if (prompt && textOf(prompt) === "post") return opening ? fauxAssistantMessage([
+        fauxToolCall("decision", { action: "post", ...post("steer-a") }, { id: "post-a" }),
+        fauxToolCall("decision", { action: "post", ...post("steer-b") }, { id: "post-b" }),
+      ], { stopReason: "toolUse" }) : fauxAssistantMessage("Posted.");
+      if (!prompt) return fauxAssistantMessage("Noted.");
+      const after = messages.slice(messages.indexOf(prompt)).map(textOf).join("\n");
+      answersSeen.push(ids.filter(id => after.includes(`Decision ${id} answered by the maintainer`)).length);
+      if (!opening) return fauxAssistantMessage("Done.");
+      notified.mockClear();
+      for (const id of ids) expect((await phone.request("decision.answer", { commandId: gateway.commandId(), id, revision: 1, optionId: "alone" })).ok).toBe(true);
+      await waitFor(() => notified.mock.calls.length >= 2, "both answers routed to Home while it runs");
+      return fauxAssistantMessage([fauxToolCall("decision", { action: "list" }, { id: "list" })], { stopReason: "toolUse" });
+    }));
+    const settings = JSON.parse(await readFile(join(gateway.agentDir, "settings.json"), "utf8")) as { defaultProvider: string; defaultModel: string };
+    expect((await phone.request("home.designate", { commandId: gateway.commandId(), model: { provider: settings.defaultProvider, id: settings.defaultModel } })).ok).toBe(true);
+    expect((await phone.request("settings.change", { commandId: gateway.commandId(), target: { kind: "home" },
+      changes: [{ key: "model.queue[role=background]", layer: "session", op: "set", value: [`${settings.defaultProvider}/${settings.defaultModel}`] }] })).ok).toBe(true);
+    const home = (await phone.request("home.open", {})).result.sessionId as string;
+    const opened = await phone.request("session.open", { sessionId: home });
+    expect((await phone.request("session.sync", { sessionId: home, syncToken: opened.result.syncToken })).ok).toBe(true);
+
+    expect((await phone.request("home.prompt", { commandId: gateway.commandId(), text: "post" })).ok).toBe(true);
+    await waitFor(async () => (await phone.request("decision.list", { state: "open" })).result.items.length === 2, "Home's two posts");
+    await gateway.settled(home);
+    ids.push(...(await phone.request("decision.list", { state: "open" })).result.items.map((item: { id: string }) => item.id));
+
+    expect((await phone.request("home.prompt", { commandId: gateway.commandId(), text: "work" })).ok).toBe(true);
+    const decisions = async () => Promise.all(ids.map(async id => (await phone.request("decision.get", { id })).result as { delivery?: { state: string; entryId?: string } }));
+    await waitFor(async () => (await decisions()).every(decision => decision.delivery?.state === "delivered"), "both answers delivered");
+    await gateway.settled(home);
+    expect(answersSeen).toEqual([0, 2]);
+    const entries = (await gateway.registry.acquire(home)).canonicalSessionEntries();
+    const delivered = ids.map(id => entries.filter(entry => entry.type === "custom_message" && JSON.stringify(entry.content).includes(`Decision ${id} answered by the maintainer`)).map(entry => entry.id));
+    expect(delivered.map(found => found.length)).toEqual([1, 1]);
+    expect((await decisions()).map(decision => decision.delivery?.entryId)).toEqual(delivered.map(found => found[0]));
   });
 });
 
