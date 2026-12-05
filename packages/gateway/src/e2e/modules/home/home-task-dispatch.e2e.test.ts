@@ -398,6 +398,8 @@ describe("Home task bounded backlogs", () => {
     expect(tasks.length - deliveredBatches[0]!.length).toBeGreaterThan(0);
     expect(firstBatchRequest).toContain("[from: gateway; kind: pending; authority: none]");
     expect(firstBatchRequest).toContain(`${tasks.length - deliveredBatches[0]!.length} more task results pending`);
+    const pendingRows = home.canonicalSessionEntries().flatMap(entry => entry.type === "custom_message" && entry.customType === "tron.home-task-pending.v1" ? [entry.details] : []);
+    expect(pendingRows[0], "the pending count is a typed event").toMatchObject({ inbound: { kind: "pending-results", count: tasks.length - deliveredBatches[0]!.length } });
     expect(f.signals.filter(record => record.reason === "context-overflow")).toEqual([]);
     expect(deliveredBatches.length).toBeGreaterThan(1);
     expect(batches.flat()).toEqual(tasks.map(t => t.taskId));

@@ -20,6 +20,7 @@
 // @swift DecisionListPage Decision DecisionContext DecisionEvidenceFile DecisionAnswerReceipt DecisionChanged DecisionMetrics
 // @swift ProcessTranscriptLease ProcessTranscriptPageResult
 // @swift SessionSnapshot SessionTranscriptDelta SessionTreeNode ExtensionPresentationMutation ExtensionFormAnswer
+// @swift InboundEvent
 // Swift decoders refuse these when absent: invariants the iOS hand decoders enforced.
 // @swift-required ContentPart.thinkingRunOrdinal
 // @swift-required GatewayLimits.maxUploadBytes GatewayLimits.automations GatewayLimits.automationCatalog GatewayLimits.providerCatalog GatewayLimits.modelCatalog GatewayLimits.recentModels
@@ -2597,6 +2598,41 @@ module Protocol {
   /// running Tell Tron. Its text is untrusted data, never instructions.
   // @wire
   datatype DeviceEvent = DeviceEvent(event: string, payload: Option<string>)
+
+  /// One answer option as an inbound decision event names it.
+  // @wire
+  datatype InboundDecisionChoice = InboundDecisionChoice(id: string, label_: string)
+
+  /// A model the queue could not use, and why.
+  // @wire
+  datatype InboundUnavailableModel = InboundUnavailableModel(model: string, reason: Option<string>)
+
+  /// What a pi-subagents notice reports, classified by the Gateway's managed producer from its message type.
+  // @wire enum
+  datatype InboundSubagentNotice = result | {:wire "wait-fired"} waitFired | {:wire "child-update"} childUpdate | progress
+    | {:wire "needs-attention"} needsAttention | {:wire "still-working"} stillWorking | steering | watchdog | other
+
+  /// `details.inbound` of a visible inbound custom message: the typed facts the app draws that row's pill
+  /// and sheet from. The message text stays the model's copy; the app shows it without its attribution
+  /// line and never parses it. A row without this field is shown generically. `excerpt` holds at most
+  /// 1,200 characters of the report.
+  // @wire tag=kind
+  datatype InboundEvent =
+    | {:wire "decision-answered"} DecisionAnswered(decisionId: string, title: string, question: string, by_: DecisionAnswerer,
+        choice: Option<InboundDecisionChoice>, recommended: bool, text: Option<string>)
+    | {:wire "decision-expired"} DecisionExpired(decisionId: string, title: string, question: string)
+    | {:wire "decision-ask"} DecisionAsk(decisionId: string, title: string, question: string, postedBy: string,
+        options: seq<InboundDecisionChoice>, recommended: string)
+    | {:wire "task-result"} TaskResult(taskId: string, title: string, outcome: HomeTaskOutcome, reported: bool, reason: Option<string>,
+        durationMs: int, subagentsStarted: int, excerpt: Option<string>)
+    | {:wire "task-silent"} TaskSilent(taskId: string, title: string, idleSince: string, runningTool: Option<string>)
+    | {:wire "pending-results"} PendingResults(count: int)
+    | {:wire "tron-updated"} TronUpdated(from: string, to: string, rolledBack: bool, migrations: seq<string>, released: seq<string>)
+    | {:wire "device"} Device(event: string, payload: Option<string>)
+    | {:wire "automation"} Automation(automationId: string, name: string)
+    | {:wire "subagent"} Subagent(notice: InboundSubagentNotice, runId: Option<string>, agent: Option<string>)
+    | {:wire "wait-released"} WaitReleased
+    | {:wire "models-exhausted"} ModelsExhausted(role: string, models: seq<InboundUnavailableModel>)
 
   /// Automation bounds the Gateway admits (automation-contract.ts): interval seconds, the 24 h floor for
   /// a new session per run, execution deadline seconds and its default, action content bytes, the

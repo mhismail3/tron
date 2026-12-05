@@ -133,6 +133,7 @@ it("real Gateway: retains each Home automation firing while paused, batches on r
     for (const message of messages as any[]) {
       expect(message.content).toBe(`[from: automation; kind: trigger; authority: task]\nAutomation · Morning review\n\n${prompt}`);
       expect(message.details.fullTextReference).toContain(message.details.trigger.eventId);
+      expect(message.details.inbound, "the typed automation event the app draws").toEqual({ kind: "automation", automationId, name: "Morning review" });
     }
     expect(messages).toHaveLength(3);
     expect(new Set(messages.map(entry => entry.details!.trigger!.eventId)).size).toBe(3);
@@ -546,7 +547,8 @@ it("real Gateway: paused crash claims and a partial canonical batch recover exac
     manager.appendCustomMessageEntry("tron.home-trigger.v1",
       `[from: automation; kind: trigger; authority: task]\nAutomation · ${partial.homeName}\n\n${partial.actionSnapshot.text}`, true,
       { eventId: `automation:${partial.runId}`, fullTextReference: `schedule ${JSON.stringify({ action: "show", automationId: automation.id, runId: partial.runId, offset: 0, limit: 4096 })}`,
-        trigger: { kind: "automation", sourceId: automation.id, eventId: partial.runId, title: partial.homeName } });
+        trigger: { kind: "automation", sourceId: automation.id, eventId: partial.runId, title: partial.homeName },
+        inbound: { kind: "automation", automationId: automation.id, name: partial.homeName } });
     const handle = await open(sessionFile, "r+"); try { await handle.sync(); } finally { await handle.close(); }
     gateway = live = await startLockGateway("automation-home-gates", { ...pushOptions, root }); owned.push(gateway);
     phone = await gateway.connect("push-restarted-phone");

@@ -111,4 +111,4 @@ Research sources are ordinary files; no Knowledge projection or native RPC clien
 ### Home task sheets
 
 [Chat › Home](../Sources/UI/Chat/README.md#contract); task contract in the Gateway's
-[Home](../../gateway/docs/home.md).
+[Home tasks](../../gateway/src/modules/home/tasks.md).

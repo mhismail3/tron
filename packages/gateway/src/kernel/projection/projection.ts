@@ -22,6 +22,7 @@ import { GatewayError } from "../../errors.js";
 import { jsonNodeCount } from "../../protocol/json-budget.js";
 import type { ToolDisplayProjection } from "./tool-result.js";
 import { trustedExtensionOriginKind } from "./extension-origin.js";
+import { inboundCustomDetails } from "./inbound-subagent.js";
 import { isGatewayTimestamp } from "../../util/timestamp.js";
 import { boundedUtf8Prefix, boundedUtf8Suffix, TRUNCATION_MARKER } from "../../util/bounded-text.js";
 import type { BlobStore } from "../../sessions/blob-store.js";
@@ -540,6 +541,11 @@ function boundedProjectionEnvelope(preview: string, maximumBytes: number): JsonV
   if (maximumBytes >= 4) return null;
   if (maximumBytes >= 2) return "";
   return 0;
+}
+
+function customDetails(customType: string, details: unknown): { details?: JsonValue } {
+  const projected = inboundCustomDetails(customType, details, value => projectJson(value));
+  return projected === undefined ? {} : { details: projected };
 }
 
 export function projectJson(value: unknown, maximumBytes = MAX_PROJECTED_JSON_BYTES): JsonValue {
@@ -1287,7 +1293,7 @@ export function projectMessage(displayProjection: ToolDisplayProjection,
         kind: "customMessage",
         customType: message.customType,
         content: projectContent(message.content, blobs, id),
-        ...(message.details === undefined ? {} : { details: projectJson(message.details) }),
+        ...customDetails(message.customType, message.details),
         semantic: semanticForCustom(message.display === true, contextDelivery),
       };
     case "branchSummary":
@@ -1353,7 +1359,7 @@ function projectEntry(displayProjection: ToolDisplayProjection,
         kind: "customMessage",
         customType: entry.customType,
         content: projectContent(entry.content, blobs, entry.id),
-        ...(entry.details === undefined ? {} : { details: projectJson(entry.details) }),
+        ...customDetails(entry.customType, entry.details),
         semantic: semanticForCustom(entry.display === true, contextDelivery),
       };
     case "custom": {
@@ -2147,7 +2153,8 @@ function compactTranscriptPageItem(item: TranscriptItem, byteBudget: number, nod
   } else if (item.kind === "bash") {
     compacted = { ...item, command: boundedUtf8Prefix(item.command, 256), output: boundedUtf8Suffix(item.output, Math.max(64, byteBudget - 1_024)), truncated: true };
   } else if (item.kind === "customMessage") {
-    compacted = { ...item, content: [], details: { truncated: true, preview: "Oversized custom message omitted from mobile page." } };
+    const inbound = item.details !== null && typeof item.details === "object" && !Array.isArray(item.details) ? item.details.inbound : undefined;
+    compacted = { ...item, content: [], details: { truncated: true, preview: "Oversized custom message omitted from mobile page.", ...(inbound === undefined ? {} : { inbound }) } };
   } else if (item.kind === "customEntry") {
     const notification = item.semantic?.kind === "status" ? item.data as Record<string, JsonValue> | undefined : undefined;
     compacted = notification && typeof notification.message === "string"

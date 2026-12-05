@@ -5,7 +5,7 @@ import { inputMessageOrigin, type InputDelivery, type InputEnvelope, type InputM
 import { estimateTokens } from "../../kernel/pi/coding-agent.js";
 import { INPUT_TRIGGER_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
 import { visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
-import { decodeDeviceEvent } from "../../protocol/types.js";
+import { decodeDeviceEvent, type InboundEvent } from "../../protocol/types.js";
 
 
 const MAXIMUM_PENDING = 50;
@@ -30,7 +30,8 @@ export class DeviceEventInbox implements InputTriggerInbox {
     if (!title || Buffer.byteLength(title) > MAXIMUM_EVENT_BYTES || Buffer.byteLength(event.payload ?? "") > MAXIMUM_PAYLOAD_BYTES) {
       throw new GatewayError("invalid_request", "Device event is out of bounds");
     }
-    return { accepted: true, eventId: this.hold("device", "iphone", title, event.payload ? `iPhone · ${title}\n\n${event.payload}` : `iPhone · ${title}`) };
+    return { accepted: true, eventId: this.hold("device", "iphone", title, event.payload ? `iPhone · ${title}\n\n${event.payload}` : `iPhone · ${title}`,
+      { kind: "device", event: title, ...(event.payload ? { payload: event.payload } : {}) }) };
   }
 
   versionChanged(change: { from: string; to: string; migrations: readonly string[]; rolledBack: boolean; released: readonly string[] }): string {
@@ -38,15 +39,16 @@ export class DeviceEventInbox implements InputTriggerInbox {
     const body = change.rolledBack
       ? `Tron's update from ${change.from} to ${change.to} failed and was rolled back to ${change.from}. Parked workers stay parked.`
       : `Tron was updated from ${change.from} to ${change.to}. Migrations: ${change.migrations.join(", ") || "none"}. Released parked workers: ${change.released.join(", ") || "none"}.`;
-    return this.hold("gateway", "gateway", title, `${title}\n\n${body}`);
+    return this.hold("gateway", "gateway", title, `${title}\n\n${body}`, { kind: "tron-updated", from: change.from, to: change.to, rolledBack: change.rolledBack,
+      migrations: [...change.migrations], released: [...change.released] });
   }
 
-  private hold(kind: "device" | "gateway", sourceId: string, title: string, text: string): string {
+  private hold(kind: "device" | "gateway", sourceId: string, title: string, text: string, inbound: InboundEvent): string {
     if (!this.route()?.enabled) throw new GatewayError("conflict", "Tron Home is not enabled; nothing received this event");
     if (this.held.length >= MAXIMUM_PENDING) throw new GatewayError("busy", `Home has too many undelivered ${kind === "device" ? "iPhone " : ""}events`, true);
     const id = randomUUID();
     this.held.push({ customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(text, "gateway", "trigger", "none"),
-      details: { eventId: `${kind}:${id}`, trigger: { kind, sourceId, eventId: id, title } } });
+      details: { eventId: `${kind}:${id}`, trigger: { kind, sourceId, eventId: id, title }, inbound } });
     this.changed();
     this.wake();
     return id;

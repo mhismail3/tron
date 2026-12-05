@@ -2,7 +2,7 @@ import { injectedText, projectInjectedMessages } from "../../kernel/host/injecte
 import { inputMessageOrigin, type InputDelivery, type InputEnvelope, type InputMessage, type InputTrigger, type InputTriggerInbox, type InputTriggerRoute } from "../../kernel/host/input-admission.js";
 import { estimateTokens, type FileEntry } from "../../kernel/pi/coding-agent.js";
 import { INPUT_TRIGGER_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
-import type { Decision } from "../../protocol/types.js";
+import type { Decision, InboundEvent } from "../../protocol/types.js";
 import type { DecisionStore } from "./decision-store.js";
 
 const RETRY_MS = 30_000;
@@ -32,6 +32,21 @@ function decisionMessage(decision: Decision): string {
   const label = decision.options.find(option => option.id === answer.optionId)?.label;
   return `Decision ${decision.id} answered by ${answer.by === "home" ? "Home" : "the maintainer"} ("${decision.title}"): ${label ?? "no option chosen"}`
     + `${answer.text ? ` — "${answer.text}"` : ""}. This answer covers this decision's scope only.`;
+}
+
+function decisionEvent(decision: Decision): InboundEvent {
+  if (decision.state === "expired") return { kind: "decision-expired", decisionId: decision.id, title: decision.title, question: decision.question };
+  const answer = decision.answer!;
+  const option = decision.options.find(candidate => candidate.id === answer.optionId);
+  return { kind: "decision-answered", decisionId: decision.id, title: decision.title, question: decision.question, by: answer.by,
+    ...(option ? { choice: { id: option.id, label: option.label } } : {}), recommended: option?.id === decision.recommended,
+    ...(answer.text ? { text: answer.text } : {}) };
+}
+
+function askEvent(decision: Decision): InboundEvent {
+  return { kind: "decision-ask", decisionId: decision.id, title: decision.title, question: decision.question,
+    postedBy: decision.poster.taskId ?? decision.poster.sessionId, options: decision.options.map(option => ({ id: option.id, label: option.label })),
+    recommended: decision.recommended };
 }
 
 function text(entry: FileEntry): string | undefined {
@@ -143,7 +158,7 @@ export class DecisionDelivery implements InputTriggerInbox {
         if (read && holds(read, body)) continue;
       } catch { this.unproven = true; continue; }
       this.forHome.set(key, { customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(body, "worker", "decision", "none"),
-        details: { eventId: `decision-ask:${decision.id}:${decision.revision}`, trigger: { kind: "gateway", sourceId: "decisions", eventId: decision.id, title: "Decision for Home" } } });
+        details: { eventId: `decision-ask:${decision.id}:${decision.revision}`, trigger: { kind: "gateway", sourceId: "decisions", eventId: decision.id, title: "Decision for Home" }, inbound: askEvent(decision) } });
       this.ports.wakeHome();
     }
     for (const [key, message] of this.forHome) if (key.startsWith("ask:") && !open.has(key)) {
@@ -184,7 +199,7 @@ export class DecisionDelivery implements InputTriggerInbox {
     const note = poster.taskId && !this.ports.isHome(poster.sessionId) ? ` It was posted by task ${poster.taskId}, whose worker could not take it now; resume or steer the task if the answer needs it.`
       : this.ports.isHome(poster.sessionId) || poster.sessionId === "decisions-v1" ? "" : ` It was posted by session ${poster.sessionId}, which no longer exists.`;
     this.forHome.set(decision.id, { customType: INPUT_TRIGGER_MESSAGE, display: true, content: injectedText(`${body}${note}`, from, "decision", authority),
-      details: { eventId: `decision:${decision.id}`, trigger: { kind: "gateway", sourceId: "decisions", eventId: decision.id, title: decision.state === "expired" ? "Decision expired" : "Decision answered" } } });
+      details: { eventId: `decision:${decision.id}`, trigger: { kind: "gateway", sourceId: "decisions", eventId: decision.id, title: decision.state === "expired" ? "Decision expired" : "Decision answered" }, inbound: decisionEvent(decision) } });
     this.ports.wakeHome();
   }
 

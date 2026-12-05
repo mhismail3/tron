@@ -11,6 +11,7 @@ import { EpisodicMemoryError } from "../../errors.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { stallEventId, type HomeTaskRecord, type HomeTaskStore } from "./home-task-store.js";
 import type { HomeTaskSubagents } from "../../kernel/delegation/task-subagents.js";
+import type { InboundEvent } from "../../protocol/types.js";
 
 export { HOME_TASK_RESULT_MESSAGE };
 const HOME_TASK_PENDING_MESSAGE = "tron.home-task-pending.v1";
@@ -29,7 +30,7 @@ export interface HomeWakeMessage {
   customType: typeof HOME_TASK_RESULT_MESSAGE | typeof HOME_TASK_PENDING_MESSAGE;
   content: string;
   display: true;
-  details: { eventId: string; taskId: string; taskTitle?: string; resultRef: HomeTaskRecord["reportRef"]; terminalEvidence: HomeTaskRecord["terminalEvidence"]; operationId: string; routeGeneration: number };
+  details: { eventId: string; taskId: string; taskTitle?: string; resultRef: HomeTaskRecord["reportRef"]; terminalEvidence: HomeTaskRecord["terminalEvidence"]; operationId: string; routeGeneration: number; inbound: InboundEvent };
 }
 export interface HomeWakeTrigger { taskId: string; message: HomeWakeMessage }
 export interface HomeWakeEvidence {
@@ -188,7 +189,7 @@ export class WakeInboxOwner {
       const envelope = await prepareEnvelope();
       const pendingMessage = (count: number): HomeWakeMessage => ({ customType: HOME_TASK_PENDING_MESSAGE, display: true,
         content: injectedText(`${count} more task results pending.`, "gateway", "pending", "none"), details: { eventId: `pending:${operationId}`, taskId: "inbox",
-          resultRef: null, terminalEvidence: null, operationId, routeGeneration: route.routeGeneration } });
+          resultRef: null, terminalEvidence: null, operationId, routeGeneration: route.routeGeneration, inbound: { kind: "pending-results", count } } });
       const cost = (message: HomeWakeMessage) => estimateTokens({ role: "custom", ...message, timestamp: Date.now() });
       const count = pendingMessage(pending);
       let tokens = envelope.tokens - cost(count);
@@ -209,18 +210,20 @@ export class WakeInboxOwner {
         const title = [...task.intent.text.split(/\r?\n/u, 1)[0]!.trim()].slice(0, 160).join("");
         const durationMs = Math.max(0, Date.parse(wake.createdAt) - task.createdAt);
         const header = `Home task: ${title || "Untitled"} | outcome: ${task.terminalEvidence?.outcome ?? "running"} | subagents: ${result.subagents.started} started, ${result.subagents.stoppedAtEnd ?? "unknown"} stopped at end | duration: ${durationMs}ms`;
-        const reportText = task.reportRef
-          ? (() => {
-            const canonical = parseHomeTaskReport(JSON.parse(result.text) as unknown);
-            return `${canonical.text}\n\nEvidence:\n${canonical.evidence.map(item => `- ${item}`).join("\n")}`;
-          })()
+        const canonical = task.reportRef && !side ? parseHomeTaskReport(JSON.parse(result.text) as unknown) : undefined;
+        const reportText = canonical
+          ? `${canonical.text}\n\nEvidence:\n${canonical.evidence.map(item => `- ${item}`).join("\n")}`
           : `No accepted report. Outcome: ${task.terminalEvidence?.outcome ?? "unknown"} (${task.terminalEvidence?.reason ?? "unknown"}${task.terminalEvidence?.failureCause ? `; ${task.terminalEvidence.failureCause}` : ""}${task.terminalEvidence?.detail ? `: ${task.terminalEvidence.detail}` : ""}).`;
         let content = stall ? `Home worker has written nothing since ${stall.idleSince} (not a final report). Task: ${task.taskId}; worker operation: ${stall.operationId}; running tool: ${stall.runningTool ?? "none"}.\nA long command may be legitimate. Inspect task status or transcript; steer, interrupt or stop only if it is stuck.`
           : `${header}\n\n${reportText}`;
         const message = (): HomeWakeMessage => ({ customType: HOME_TASK_RESULT_MESSAGE, display: true, content: injectedText(content, "worker", side ? "checkin" : "task-result", "none",
           `task ${JSON.stringify(side ? { action: "status", taskId: task.taskId } : { action: "report", taskId: task.taskId, offset: 0, limit: 4096 })}`),
           details: { eventId: wake.eventId, taskId: task.taskId, taskTitle: result.title ?? title, resultRef: task.reportRef, terminalEvidence: task.terminalEvidence,
-            operationId, routeGeneration: route.routeGeneration } });
+            operationId, routeGeneration: route.routeGeneration, inbound: stall
+              ? { kind: "task-silent", taskId: task.taskId, title: result.title ?? title, idleSince: stall.idleSince, ...(stall.runningTool ? { runningTool: stall.runningTool } : {}) }
+              : { kind: "task-result", taskId: task.taskId, title: result.title ?? title, outcome: task.terminalEvidence?.outcome ?? "unknown", reported: task.reportRef !== null,
+                ...(task.terminalEvidence?.reason ? { reason: task.terminalEvidence.reason } : {}), durationMs, subagentsStarted: result.subagents.started,
+                ...(canonical ? { excerpt: [...canonical.text].slice(0, 1200).join("") } : {}) } } });
         if (Buffer.byteLength(content) > INJECTED_TEXT_BODY_BYTES || cost(message()) > envelope.freshTokens - cost(count)) content = side
           ? `Home worker is silent: ${task.taskId}, worker operation ${side.operationId}.\n[Full text: task ${JSON.stringify({ action: "status", taskId: task.taskId })}.]`
           : `${header}: immutable report, ${Buffer.byteLength(result.text)} bytes.\n[Full text: task ${JSON.stringify({ action: "report", taskId: task.taskId, offset: 0, limit: 4096 })}.]`;

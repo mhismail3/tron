@@ -11,8 +11,23 @@ import { waitFor } from "../../../../test-support/wait-for.js";
 import { closeSubagentFixtures, bound, childModel, captureTimer, captureDeadline, launchResults, asyncState, holdingWorkflowLaunch, workflowChildRunId, holdingAsyncLaunch, waitBetweenTurns, toolResultText, launchedAsyncDir, type FauxContext } from "../../../../test-support/home-task-subagents-support.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { droppingAnyTurnFrame } from "../../../../test-support/turn-frame.js";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { admitToolDisplayProjection } from "../../../display/display-contract.js";
+import { projectTranscriptPage } from "../../../kernel/projection/projection.js";
+import { BlobStore } from "../../../sessions/blob-store.js";
 
 afterEach(closeSubagentFixtures);
+
+describe("subagent notices on the phone", () => {
+  it("keeps a notice's typed event when its details exceed the projection's JSON budget", () => {
+    const manager = SessionManager.inMemory("/workspace");
+    manager.appendCustomMessageEntry("subagent_control_notice", "scout needs attention", true,
+      { event: { type: "needs_attention", runId: "run-1", agent: "scout" }, noticeText: "x".repeat(100_000) });
+    const notice = projectTranscriptPage(admitToolDisplayProjection, manager, new BlobStore()).items.find(item => item.kind === "customMessage");
+    expect((notice as { details?: { inbound?: unknown } } | undefined)?.details?.inbound, "the typed event survives a truncated details projection")
+      .toEqual({ kind: "subagent", notice: "needs-attention", runId: "run-1", agent: "scout" });
+  });
+});
 
 describe("Home task subagents: waiting, wakes and run controls", () => {
   it("settles without a completion notice the bound never records, counts it, and keeps the outcome", async () => {

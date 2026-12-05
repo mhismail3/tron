@@ -42,11 +42,13 @@ extend its owner? Subjective design goes to the maintainer with inline visuals.
 ## Reds
 
 Deterministic reds need root fixes or causal reverts. Flaky or unrootable reds follow
-the [flake policy](../../docs/PRINCIPLES.md#p6-tests-are-deterministic-and-own-their-resources):
+the [flake policy](../../AGENTS.md#testing-policy):
 one timeboxed attempt, then shipped logging plus deletion of the case, issue left open.
 Preserve the first failure, exact SHA, command and raw logs/counts. A passing retry is
 nondeterminism evidence, not resolution. Diagnose an unattributed red before choosing
 any revert target; never guess.
 
 The gate is the only admission check ([README](README.md#gate)). Report counts, skips,
-failures and untested boundaries honestly. See [test-confidence procedures](../../.agents/skills/tron-test-confidence/SKILL.md).
+failures and untested boundaries honestly. After two failed fixes of one red, stop: record both
+attempts' SHA, order/seed, lane and host load, and name an observation that would falsify the
+premise they shared before a third.
