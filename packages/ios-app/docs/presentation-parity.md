@@ -133,7 +133,10 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Sizing and stacking.** The presenter applies `tronContentFitSheet` once; no surface sizes
   itself. Each `tronScrollEdgeChrome` scroll that carries a sheet inset reports its top inset plus
   content height (never its bottom inset), and the card takes that height, or the full height below
-  the status bar and its deck when it overflows or at accessibility text sizes. Every height change
+  the status bar and its deck when it overflows or at accessibility text sizes. A sheet fits only under its
+  stage's own cap (`TronSheetStage.fitCap`: below the status bar, its deck and any raised keyboard), so a
+  sheet the keyboard shortens below its content stops fitting: it clips and scrolls, with no home-indicator
+  margin while the keyboard covers the home indicator. Every height change
   after the open (content, push/pop, loading to loaded, Dynamic Type) runs on the stage's one spring;
   Reduce Motion applies it instantly. While a `TronSheetLoadingState` is shown the sheet holds its last
   settled height; a sheet that is loading before it has ever settled opens full height, then springs
@@ -161,14 +164,20 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   release each remaining sheet springs to its own size. One sheet, a modal sheet in the stack or a raised
   keyboard turns the scrub off. While the keyboard is up neither the drag nor the scrub begins. The keyboard
   lifts the front sheet above it at its own height on the keyboard's curve, capping it below the status
-  bar, and every card's bottom corners take the keyboard's 27 pt corner radius until it goes down.
+  bar, and every sheet card's bottom corners take the keyboard's 27 pt corner radius until it goes down
+  (`TronSheetStage.bottomRadius`); a fitted surface inside keeps its bottom corners concentric with that radius
+  minus the inset, never below its own radius. The lift counts only a keyboard that overlaps the sheet, so a
+  hardware keyboard's zero-height frame leaves the resting layout. When the lifted sheet is shorter than its
+  content and the focused field sits in its last screenful, the sheet scrolls to its end in the same animation,
+  so the last card keeps its bottom inset; a field higher up is left to UIKit's scroll-to-visible.
   One app-wide owner, `TronSheetKeyboard`, holds the current local keyboard frame (another app's keyboard
   is ignored); every sheet derives its lift, height and safe-area insets from it at each layout, so no
   sheet caches keyboard state and any sequence that ends with the keyboard down settles at the
   no-keyboard layout. While the keyboard lifts the front sheet, the backdrop turns opaque (the dimmed
   background colour) so the presenter's composer and toolbar never show around the sheet.
   The measured scroll extends under the bottom safe area; a fitted sheet adds no bottom content
-  margin, so content never exceeds its frame and the sheet cannot scroll or bounce; it also does not clip, so
+  margin, so content never exceeds its frame and the sheet cannot scroll or bounce (except under the keyboard,
+  above); it also does not clip, so
   while a fitted sheet rises or resizes its content and bottom card are clipped once, by the sheet's own
   rounded shape. A paged sheet (the ask_user form) keeps every page mounted and measured, offsets them by
   one page position that follows the finger, and reports only the current page's height through

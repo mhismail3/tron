@@ -319,17 +319,21 @@ struct DecisionStackIcon: View {
     @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 34
     @State private var lifted = false
 
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var fill: Color { colorScheme == .dark ? .tronPrimary : Color.tronPrimary.mix(with: .white, by: 0.2) }
+
     var body: some View {
         ZStack {
             ForEach([2, 1], id: \.self) { depth in
                 RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                    .fill(Color.tronPrimary.opacity(depth == 2 ? 0.28 : 0.5))
+                    .fill(fill.opacity(depth == 2 ? 0.28 : 0.5))
                     .frame(width: side * 0.78, height: side * 0.86)
                     .rotationEffect(.degrees(Double(depth) * (lifted ? 7 : 4) * (depth == 2 ? -1 : 1)))
                     .offset(y: -CGFloat(depth) * (lifted ? 2.5 : 1.5))
             }
             RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                .fill(Color.tronPrimary)
+                .fill(fill)
                 .frame(width: side * 0.78, height: side * 0.86)
             Text("\(count)")
                 .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .bold))

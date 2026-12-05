@@ -23,6 +23,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var appeared = false
+    @State private var stage = TronSheetStageReference()
 
     private var settledContent: CGFloat? {
         guard padScene?.mode == nil, !dynamicTypeSize.isAccessibilitySize else { return nil }
@@ -32,10 +33,10 @@ private struct TronContentFitSheetModifier: ViewModifier {
     private var fitHeight: CGFloat? {
         guard TronSheetStage.isEnabled, let content = settledContent else { return nil }
         let height = content.rounded(.up)
-        return height < TronSheetStage.maximumHeight ? height : nil
+        return height < (stage.value?.fitCap ?? TronSheetStage.maximumHeight) ? height : nil
     }
 
-    private var nativeTarget: TronSheetDetentDriver.Target {
+    private var nativeTarget: TronSheetTarget {
         let window = TronSheetWindowMetrics.current
         guard !TronSheetStage.isEnabled, let content = settledContent else { return .large }
         let keyboard = TronSheetKeyboard.shared.screenFrame.map(TronSheetWindowMetrics.keyboardLift) ?? 0
@@ -70,7 +71,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
                 guard next != loading else { return }
                 update { loading = next }
             }
-            .background { TronSheetTargetReporter(target: fitHeight.map { .fit($0) } ?? .large, dismiss: dismiss,
+            .background { TronSheetTargetReporter(target: fitHeight.map { .fit($0) } ?? .large, attach: { stage.value = $0 }, dismiss: dismiss,
                                                    style: colorScheme == .dark ? .dark : .light) }
             .onAppear { appeared = true }
             .modifier(TronSheetCover(nativeTarget: nativeTarget, animated: appeared && !reduceMotion))
@@ -78,7 +79,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
 }
 
 private struct TronSheetCover: ViewModifier {
-    let nativeTarget: TronSheetDetentDriver.Target
+    let nativeTarget: TronSheetTarget
     let animated: Bool
 
     func body(content: Content) -> some View {
@@ -92,13 +93,20 @@ private struct TronSheetCover: ViewModifier {
     }
 }
 
+private struct TronSheetStageReference {
+    weak var value: TronSheetStage?
+}
+
 private struct TronSheetTargetReporter: UIViewControllerRepresentable {
     let target: TronSheetTarget
+    let attach: @MainActor (TronSheetStage) -> Void
     let dismiss: DismissAction
     let style: UIUserInterfaceStyle
 
     final class Controller: UIViewController {
         var target = TronSheetTarget.large
+        var attach: (@MainActor (TronSheetStage) -> Void)?
+        private weak var attached: TronSheetStage?
         var dismiss: DismissAction?
         var style = UIUserInterfaceStyle.unspecified
 
@@ -117,6 +125,10 @@ private struct TronSheetTargetReporter: UIViewControllerRepresentable {
             while let parent = root.parent { root = parent }
             guard root.presentingViewController != nil, let sheet = TronSheetStage.stage(of: root) else { return }
             sheet.dismissAction = dismiss
+            if attached !== sheet, let attach {
+                attached = sheet
+                Task { @MainActor in attach(sheet) }
+            }
             sheet.appearance(style)
             sheet.presentationDidEnd()
             sheet.contentTarget(target)
@@ -132,6 +144,7 @@ private struct TronSheetTargetReporter: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: Controller, context: Context) {
         controller.target = target
+        controller.attach = attach
         controller.dismiss = dismiss
         controller.style = style
         controller.report()
@@ -139,16 +152,15 @@ private struct TronSheetTargetReporter: UIViewControllerRepresentable {
 }
 
 private struct TronSheetDetentDriver: UIViewControllerRepresentable {
-    enum Target: Equatable { case fit(CGFloat), large }
-    let target: Target
+    let target: TronSheetTarget
     let animated: Bool
 
     final class Controller: UIViewController {
-        var target = Target.large
+        var target = TronSheetTarget.large
         var animated = false
-        private var applied: Target?
+        private var applied: TronSheetTarget?
         private static let appliedByRoot = NSMapTable<UIViewController, Box>.weakToStrongObjects()
-        private final class Box { let target: Target; init(_ target: Target) { self.target = target } }
+        private final class Box { let target: TronSheetTarget; init(_ target: TronSheetTarget) { self.target = target } }
 
         override func viewDidLayoutSubviews() {
             super.viewDidLayoutSubviews()
@@ -160,7 +172,7 @@ private struct TronSheetDetentDriver: UIViewControllerRepresentable {
             apply()
         }
 
-        private func floored(_ target: Target, under presenter: Target?) -> Target {
+        private func floored(_ target: TronSheetTarget, under presenter: TronSheetTarget?) -> TronSheetTarget {
             switch (target, presenter) {
             case (.fit(let height), .fit(let floor)): .fit(max(height, floor))
             case (.fit, .large): .large
@@ -209,8 +221,7 @@ private struct TronSheetWindowMetrics {
     let maximumDetent: CGFloat
 
     @MainActor static var current: TronSheetWindowMetrics {
-        guard let window = UIApplication.shared.connectedScenes
-            .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else {
+        guard let window = UIApplication.shared.tronKeyWindow else {
             return TronSheetWindowMetrics(bottomInset: 0, maximumDetent: .infinity)
         }
         let insets = window.safeAreaInsets
@@ -219,8 +230,7 @@ private struct TronSheetWindowMetrics {
     }
 
     @MainActor static func keyboardLift(_ screenFrame: CGRect) -> CGFloat {
-        guard let window = UIApplication.shared.connectedScenes
-            .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return 0 }
+        guard let window = UIApplication.shared.tronKeyWindow else { return 0 }
         let frame = window.convert(screenFrame, from: window.screen.coordinateSpace)
         let bottom = window.bounds.maxY
         guard frame.maxY >= bottom - 0.5 else { return 0 }
@@ -238,7 +248,7 @@ struct TronSheetFitScrollModifier: ViewModifier {
             content
                 .environment(\.tronSheetMeasuresContent, false)
                 .ignoresSafeArea(.container, edges: .bottom)
-                .contentMargins(.bottom, fits ? 0 : TronSheetWindowMetrics.current.bottomInset)
+                .contentMargins(.bottom, fits || TronSheetStage.isEnabled && TronSheetKeyboard.shared.overlapsKeyWindow ? 0 : TronSheetWindowMetrics.current.bottomInset)
                 .scrollBounceBehavior(.basedOnSize, axes: .vertical)
                 .scrollClipDisabled(fits)
                 .onScrollGeometryChange(for: [CGFloat]?.self) { geometry in
@@ -281,10 +291,8 @@ struct TronSheetLastSurfaceClearance: ViewModifier {
 enum TronSheetLayout {
     static let inset: CGFloat = 18
     static let contentSpace = "tron.sheet.content"
-    @MainActor static let fittedSurfaceBottomRadius: CGFloat = TronSheetStage.restingBottomRadius - inset
-
     @MainActor static func lastSurfaceClearance(radius: CGFloat) -> CGFloat {
-        (max(fittedSurfaceBottomRadius - radius, 0) * (1 - 1 / 2.squareRoot())).rounded()
+        (max(TronSheetStage.restingBottomRadius - inset - radius, 0) * (1 - 1 / 2.squareRoot())).rounded()
     }
 }
 

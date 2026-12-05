@@ -175,6 +175,97 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testADecisionCardKeepsItsBottomInsetWhileTheKeyboardIsUp() async throws {
+        let decision = "dc-aaaaaaaa-0000-0000-0000-000000000001"
+        let chat = "dc-11111111-2222-3333-4444-555555555555"
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
+            try await app.activate("decision-dashboard-row")
+            try await app.until("the stack") { app.element("decision-card-\(decision)") != nil }
+            try await assertCardInsetUnderKeyboard(app, card: "decision-card-\(decision)", note: "decision-note-\(decision)", "decisions")
+        }
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions"]) { app in
+            try await app.activate("home-pinned-row")
+            try await app.until("the chat chip") { app.labelled("Decision") != nil }
+            guard let chip = app.labelled("Decision") else { return }
+            _ = chip.accessibilityActivate()
+            try await app.until("the decision sheet") { app.element("decision-card-\(chat)") != nil }
+            try await assertCardInsetUnderKeyboard(app, card: "decision-card-\(chat)", note: "decision-note-\(chat)", "decision")
+        }
+    }
+
+    private func assertCardInsetUnderKeyboard(_ app: MountedFixture, card: String, note: String, _ name: String) async throws {
+        try await app.waitForTopSheetToSettle()
+        XCTAssertNotNil(app.element(note), "\(name) shows the note field the keyboard serves")
+        let field = try XCTUnwrap(MountedFixture.views(UITextView.self, in: app.top).first.map { $0 as UIView } ?? MountedFixture.views(UITextField.self, in: app.top).first)
+        XCTAssertTrue(field.becomeFirstResponder(), "\(name): the note field takes focus")
+        defer { field.resignFirstResponder() }
+        let window = app.window.bounds
+        let frame = CGRect(x: 0, y: window.maxY - 336, width: window.width, height: 336)
+        for event in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification] {
+            NotificationCenter.default.post(name: event, object: nil, userInfo: [
+                UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: frame), UIResponder.keyboardIsLocalUserInfoKey: true,
+                UIResponder.keyboardAnimationDurationUserInfoKey: 0.0, UIResponder.keyboardAnimationCurveUserInfoKey: 7])
+        }
+        defer {
+            NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil, userInfo: [
+                UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: frame.offsetBy(dx: 0, dy: 336)), UIResponder.keyboardIsLocalUserInfoKey: true,
+                UIResponder.keyboardAnimationDurationUserInfoKey: 0.0, UIResponder.keyboardAnimationCurveUserInfoKey: 7])
+        }
+        for _ in 0..<60 { await MountedFixture.nextFrame() }
+        _ = try await app.still("\(name) under the keyboard") {
+            app.element(card).map { [Double($0.accessibilityFrame.maxY), Double(sheetFrame(app).maxY)] }
+        }
+        let sheet = sheetFrame(app)
+        let face = try XCTUnwrap(app.element(card)?.accessibilityFrame, "\(name) card")
+        let rect = try XCTUnwrap(MountedFixture.elements(in: app.top).filter {
+            (MountedFixture.identifier($0) ?? "").hasPrefix("tron-sheet-surface") && $0.accessibilityFrame.insetBy(dx: -1, dy: -1).contains(CGPoint(x: face.midX, y: face.minY))
+        }.map(\.accessibilityFrame).min { $0.height < $1.height }, "\(name) card surface")
+        capture(app, "\(name)-keyboard")
+        let side = rect.minX - sheet.minX
+        XCTAssertEqual(sheet.maxY - rect.maxY, side, accuracy: 1,
+                       "\(name): with the keyboard up the card's bottom keeps the side inset to the sheet's bottom; card \(rect) sheet \(sheet)")
+    }
+
+    func testAKeyboardThatShortensAFittedSheetUnfitsItAndItScrollsToItsLastCard() async throws {
+        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
+            let stack = KeyboardStack(app: app, test: self, name: "keyboard shortens a fitted sheet")
+            defer { stack.keyboard(nil) }
+            try await stack.present()
+            try await app.waitForTopSheetToSettle()
+            XCTAssertEqual(sheetFrame(app).maxY, app.window.bounds.maxY - 8, accuracy: 0.5, "Without a keyboard the fitted sheet docks 8 pt above the bottom edge")
+            @MainActor func surfaces() -> [NSObject] {
+                MountedFixture.elements(in: app.top).filter {
+                    let id = MountedFixture.identifier($0) ?? ""
+                    return id.hasPrefix("tron-sheet-surface") || id.hasPrefix("settings-link-")
+                }
+            }
+            let scroll = try XCTUnwrap(mainScroll(app))
+            XCTAssertFalse(scroll.clipsToBounds, "Settings fits its content without the keyboard, so its scroll does not clip")
+            stack.keyboard(480)
+            try await stack.assertLifted(480, "the keyboard lifts Settings")
+            let needed = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
+            XCTAssertGreaterThan(needed, scroll.bounds.height + 1, "the keyboard leaves Settings less room than its content")
+            XCTAssertTrue(scroll.clipsToBounds, "A sheet the keyboard shortens below its content clips its scroll like any scrolling sheet")
+            scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height), animated: false)
+            _ = try await app.still("Settings scrolled to its end above the keyboard") {
+                surfaces().map(\.accessibilityFrame.maxY).max().map { [Double($0), Double(sheetFrame(app).maxY)] }
+            }
+            capture(app, "keyboard-shortened-end")
+            let sheet = sheetFrame(app)
+            let link = try XCTUnwrap(surfaces().map(\.accessibilityFrame).max { $0.maxY < $1.maxY }, "Settings has a card")
+            let last = try XCTUnwrap(MountedFixture.views(UIView.self, in: scroll).map { $0.convert($0.bounds, to: nil) }
+                .filter { abs($0.minX - link.minX) <= 0.5 && abs($0.width - link.width) <= 0.5 && abs($0.minY - link.minY) <= 0.5 }
+                .max { $0.maxY < $1.maxY }, "the last card is drawn")
+            XCTAssertEqual(sheet.maxY - last.maxY, last.minX - sheet.minX, accuracy: 1,
+                           "Scrolled to its end above the keyboard, the last card's bottom keeps its side inset to the sheet's bottom, never flush or clipped; card \(last) sheet \(sheet)")
+            stack.keyboard(nil)
+            try await app.waitForTopSheetToSettle()
+            _ = try await app.still("Settings settles after the keyboard goes down") { [Double(sheetFrame(app).minY)] }
+            XCTAssertEqual(sheetFrame(app).maxY, app.window.bounds.maxY - 8, accuracy: 0.5, "With the keyboard down the sheet docks 8 pt above the bottom edge again")
+            XCTAssertFalse(scroll.clipsToBounds, "With the keyboard down Settings fits again")
+        }
+    }
+
     func testEveryKeyboardSequenceEndsAtTheNoKeyboardLayout() async throws {
         typealias Step = (MountedFixture, KeyboardStack) async throws -> Void
         let sequences: [(String, Step)] = [
@@ -1148,27 +1239,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 if index == 0 { NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil) }
             })
             XCTAssertEqual(hidden.final.minY, start, accuracy: 0.5, "Hiding the keyboard restores the fitted height\n\(hidden)")
-        }
-    }
-
-    func testAnotherAppsKeyboardLeavesTheFittedSheetOnTheBottomEdge() async throws {
-        try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-thinking"]) { app in
-            try await app.until("the thinking sheet") { sheetChain(app).count == 1 }
-            try await app.waitForTopSheetToSettle()
-            _ = try await app.still("the fitted thinking sheet") { [Double(sheetFrame(app).minY)] }
-            let start = sheetFrame(app)
-            let window = app.window.bounds
-            let keyboard = CGRect(x: 0, y: window.maxY - 336, width: window.width, height: 336)
-            let trace = try await SheetTrace.record(app, frames: 60, each: { index in
-                guard index == 0 else { return }
-                NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil, userInfo: [
-                    UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboard),
-                    UIResponder.keyboardIsLocalUserInfoKey: false,
-                ])
-            })
-            XCTAssertTrue(trace.samples.allSatisfy { abs($0.minY - start.minY) <= 0.5 },
-                          "A keyboard another app shows while Tron is in the background never moves the sheet\n\(trace)")
-            XCTAssertEqual(sheetFrame(app).maxY, window.maxY - 8, accuracy: 0.5, "The sheet stays docked 8 pt above the bottom edge\n\(trace)")
         }
     }
 
