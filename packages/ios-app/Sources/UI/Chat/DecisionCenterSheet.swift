@@ -80,6 +80,12 @@ struct DecisionCenterSheet: View {
                 }
             }
             .padding(.top, 24)
+            #if HOSTED_TEST
+            .task(id: front.id) {
+                let raw = UserDefaults.standard.double(forKey: "tasteDragRaw")
+                if raw != 0 { drag = DecisionCard.tracked(raw, decision: front.decision, lone: stacked.count <= 1) }
+            }
+            #endif
         } else if queue.loaded {
             TronPlaceholderState(title: "Nothing to decide", detail: "Agents post here when something waits on you.", icon: "checkmark.seal", accent: .tronPrimary)
         } else {

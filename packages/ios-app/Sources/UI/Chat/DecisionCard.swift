@@ -81,6 +81,19 @@ struct DecisionCard: View {
                 if let failure { Text(failure).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronError) }
             }
         }
+        .overlay {
+            if DecisionPresentation.holdsRightSwipe(decision), let swipe, swipe.offset.wrappedValue > 0 {
+                Label("Pick an option", systemImage: "hand.point.up.left.fill")
+                    .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Capsule().fill(Color.tronPurple))
+                    .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
+                    .opacity(Double(min(swipe.offset.wrappedValue / 40, 1)))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture { details = decision }
         .gesture(DragGesture(minimumDistance: 18, coordinateSpace: .global)
@@ -89,8 +102,9 @@ struct DecisionCard: View {
                 let base = grab ?? swipe.presented()
                 grab = base
                 let raw = base + value.translation.width
-                let tracked = raw < 0 && swipe.later == nil ? -Self.rubberBand(-raw) : raw
-                withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.86)) { swipe.offset.wrappedValue = tracked }
+                withAnimation(.interactiveSpring(response: 0.18, dampingFraction: 0.86)) {
+                    swipe.offset.wrappedValue = Self.tracked(raw, decision: decision, lone: swipe.later == nil)
+                }
             }
             .onEnded { value in
                 grab = nil
@@ -107,6 +121,12 @@ struct DecisionCard: View {
         }
     }
 
+    static func tracked(_ raw: CGFloat, decision: Decision, lone: Bool) -> CGFloat {
+        if raw < 0 && lone { return -rubberBand(-raw) }
+        if raw > 0 && DecisionPresentation.holdsRightSwipe(decision) { return rubberBand(raw) }
+        return raw
+    }
+
     private static func rubberBand(_ distance: CGFloat) -> CGFloat {
         let dimension: CGFloat = 320, constant: CGFloat = 0.55
         return distance * dimension * constant / (dimension + constant * distance)
@@ -117,7 +137,7 @@ struct DecisionCard: View {
         let projected = swipe.offset.wrappedValue + value.predictedEndTranslation.width - value.translation.width
         if swipe.release(projected, value.velocity.width) {
             if projected > 0 { selection = decision.recommended }
-        } else if projected > Self.threshold {
+        } else if projected > Self.threshold && !DecisionPresentation.holdsRightSwipe(decision) {
             details = decision
         }
     }
