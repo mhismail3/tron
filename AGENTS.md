@@ -111,7 +111,12 @@ land fast without regressions while the codebase stays small and clean.
 2. Land with `scripts/tron gate` ([gate](tools/verify/README.md#gate)), the one path to main. A refusal
    is information, never a reason to retry-to-green. Never push main by hand, with `--no-verify` or by
    force. A gate over 60 s is fixed by deleting or speeding checks, never by raising the budget.
-3. Close the issue with the change, what it deleted, actual commands and results, and residual risk.
+3. Landing is your call: reviewed, green work lands without asking. The one exception is a change to
+   an iOS screen: share one signed build (`scripts/tron-ios-device share`), post one `device-test`
+   decision with pattern `phone-test-and-merge`, key `phone-test-and-merge:<branch>` and before/after
+   screenshots, park on it, and merge on his answer. Anything else that waits on him is a decision
+   (`decision post`), never prose, an issue label or a chat question.
+4. Close the issue with the change, what it deleted, actual commands and results, and residual risk.
    Each landed slice posts a 3-line #2173 retro: biggest time cost; one proposed fix; SHA/evidence.
 
 ## Work tracking
