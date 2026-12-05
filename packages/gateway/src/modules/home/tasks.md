@@ -269,7 +269,10 @@ next startup; it is not treated as a successful cleanup.
 The terminal task and its wake event share one fsynced record. Events move `pending → claimed → admitted → terminal → acknowledged`, or `blocked`, `outcome-unknown`.
 
 - A user activation admits pending results as context; a Gateway-started wake admits them as
-  its trigger. Each is a `tron.home-task-result.v1` message with a `tron.context-delivery.v4`
+  its trigger. While Home runs, each turn end is a steer point: results, answered or expired
+  decisions and automation messages that arrived meanwhile join the running activation before
+  its next request (Pi's post-tool-result append, the same seam as a user steer), and that
+  activation's terminal settles them; an idle Home is woken as before. Each is a `tron.home-task-result.v1` message with a `tron.context-delivery.v4`
   receipt; ordinary chats never drain the inbox. After the first full pass, an inbox pass reads
   only the tasks the last pass found actionable and those the store's bounded write journal
   names since, so a worker check-in costs one record, not the history; a journal that no
