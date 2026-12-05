@@ -6,7 +6,7 @@ enum DecisionPresentation {
 
     @MainActor static func cardShape(fitted: Bool) -> AnyShape {
         guard fitted, TronSheetStage.isEnabled else { return TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fitted) }
-        let bottom = max(TronSheetStage.bottomRadius(keyboardLifted: TronSheetKeyboard.shared.screenFrame != nil) - TronSheetLayout.inset, cornerRadius)
+        let bottom = max(TronSheetStage.bottomRadius(keyboardLifted: TronSheetKeyboard.shared.overlapsKeyWindow) - TronSheetLayout.inset, cornerRadius)
         return AnyShape(UnevenRoundedRectangle(cornerRadii: RectangleCornerRadii(topLeading: cornerRadius, bottomLeading: bottom,
                                                                                  bottomTrailing: bottom, topTrailing: cornerRadius), style: .continuous))
     }

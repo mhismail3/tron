@@ -60,6 +60,11 @@ final class TronSheetKeyboard {
         }
     }
 
+    var overlapsKeyWindow: Bool {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return false }
+        return top(in: window) < window.bounds.maxY
+    }
+
     func top(in view: UIView) -> CGFloat {
         guard let screenFrame, let window = view.window else { return .infinity }
         let local = view.convert(screenFrame, from: window.screen.coordinateSpace)
