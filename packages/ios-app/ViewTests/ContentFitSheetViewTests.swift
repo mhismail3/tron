@@ -118,6 +118,27 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testOnlyTheLastCardOfAFittedSheetTakesTheCornerClearance() async throws {
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-inbound-events"]) { app in
+            try await app.activate("home-pinned-row")
+            _ = try await revealed(app, "inbound-event-inbound-updated")
+            try await app.activate("inbound-event-inbound-updated")
+            try await app.until("Tron updated opens") { app.element("inbound-update-revisions") != nil }
+            try await assertEvenInset(app, "tron-updated")
+            let nodes = MountedFixture.elements(in: app.top)
+            let cards = nodes.filter { (MountedFixture.identifier($0) ?? "").hasPrefix("tron-sheet-surface") }.map(\.accessibilityFrame).sorted { $0.maxY < $1.maxY }
+            let scale = sheetFrame(app).width / app.window.bounds.width
+            let below = cards.map { card in
+                (card.maxY - (nodes.filter { !($0.accessibilityLabel ?? "").isEmpty && card.insetBy(dx: -0.5, dy: -0.5).contains($0.accessibilityFrame) }
+                    .map(\.accessibilityFrame.maxY).max() ?? card.minY)) / scale - TronSpacing.md
+            }
+            XCTAssertEqual(cards.count, 2, "Migrations and Released workers are the sheet's cards: \(cards)")
+            XCTAssertEqual(below.first ?? -1, 0, accuracy: 0.5, "Migrations is not the last card, so it ends at its row's padding: \(cards) \(below)")
+            XCTAssertEqual(below.last ?? -1, TronSheetLayout.lastSurfaceClearance(radius: 12), accuracy: 0.5,
+                           "Released workers is the last card, so only it clears the sheet's concentric corner: \(cards) \(below)")
+        }
+    }
+
     func testAPromotedDecisionCardsTextHoldsItsPlaceInTheCard() async throws {
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
             let front = "decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001"
