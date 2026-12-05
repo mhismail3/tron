@@ -96,6 +96,13 @@ final class DecisionCenterUITests: XCTestCase {
             let loaded = app.descendants(matching: .any).matching(identifier: "decision-evidence-loaded")
             XCTAssertTrue(loaded.firstMatch.waitForExistence(timeout: 10), "The evidence images load: \(app.debugDescription)")
             XCTAssertEqual(loaded.count, 2, "Both evidence images load")
+            loaded.element(boundBy: 0).tap()
+            let close = app.buttons["Close"]
+            XCTAssertTrue(close.waitForExistence(timeout: 10), "Tapping evidence opens it full size: \(app.debugDescription)")
+            XCTAssertTrue(app.staticTexts["Evidence 1 of 2"].exists, "The viewer pages through the card's images: \(app.debugDescription)")
+            keep(app, "decision-evidence-viewer-\(dark ? "dark" : "light")")
+            close.tap()
+            XCTAssertTrue(close.waitForNonExistence(timeout: 10), "Close returns to the card: \(app.debugDescription)")
             let card = app.otherElements["decision-card-dc-11111111-2222-3333-4444-555555555555"]
             card.swipeLeft()
             card.swipeRight()
