@@ -283,7 +283,7 @@ struct TronSheetLastSurfaceClearance: ViewModifier {
             .padding(.bottom, enabled && TronSheetStage.isEnabled && fits && last ? TronSheetLayout.lastSurfaceClearance(radius: radius) : 0)
             .onGeometryChange(for: Bool.self) { proxy in
                 guard let sheet = proxy.bounds(of: .named(TronSheetLayout.contentSpace)) else { return false }
-                return abs(sheet.height - proxy.frame(in: .named(TronSheetLayout.contentSpace)).maxY) <= 0.5
+                return abs(sheet.height - proxy.frame(in: .named(TronSheetLayout.contentSpace)).maxY) < 1
             } action: { last = $0 }
     }
 }

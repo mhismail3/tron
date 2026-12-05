@@ -87,7 +87,7 @@ struct TronMetadataTable: View {
                     .fixedSize(horizontal: true, vertical: false)
             }
             if !stacks { Spacer(minLength: TronSpacing.sm) }
-            value(row, stacks: stacks)
+            if !row.value.isEmpty { value(row, stacks: stacks) }
         }
         .padding(.horizontal, TronSpacing.lg)
         .padding(.vertical, TronSpacing.md)
