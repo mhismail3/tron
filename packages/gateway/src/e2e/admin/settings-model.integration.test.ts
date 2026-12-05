@@ -47,6 +47,7 @@ import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-mig
 import { layoutMarkersBackup, migrateLayoutMarkers } from "../../admin/layout-markers-migration.js";
 import { migrateWorkflowStatus, workflowStatusBackup } from "../../admin/workflow-status-migration.js";
 import { decisionsV1Backup, migrateDecisionsV1 } from "../../admin/decisions-v1-migration.js";
+import { decisionPatternsBackup, migrateDecisionPatterns } from "../../admin/decision-patterns-migration.js";
 import { DecisionStore } from "../../modules/decisions/decision-store.js";
 
 const ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-resolve.json");
@@ -637,6 +638,54 @@ describe("decisions-v1 migration", () => {
     execFileSync("/bin/sh", ["-c", migrated!.restore]);
     expect(await readFile(taskPath)).toEqual(original);
     expect(await readdir(join(home, "state/decisions")).then(names => names.filter(name => name.endsWith(".json")))).toEqual([]);
+  });
+});
+
+describe("decision-patterns migration", () => {
+  it("moves every queue item's free pattern onto the closed vocabulary once after a backup, so the store starts, and restores or rolls back byte-exact", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-decision-patterns-"));
+    roots.push(home);
+    await mkdir(join(home, "state/decisions/evidence"), { recursive: true, mode: 0o700 });
+    const option = (id: string) => ({ id, label: id, consequence: `Chooses ${id}` });
+    const record = (id: string, kind: string, category: string, pattern: string, title: string, options: string[]) => ({ version: 1, storeRevision: 1, decision: {
+      id: `dc-0000000${id}-0000-4000-8000-000000000000`, revision: 1, key: `key-${id}`, kind, audience: "maintainer", category, pattern, title, question: "Go?", context: "",
+      evidence: [], options: options.map(option), recommended: options[0], why: "Because", blocks: { text: "Work" }, sources: [],
+      poster: { sessionId: "s", toolCallId: `c-${id}` }, state: "open", createdAt: "2026-12-01T00:00:00.000Z" } });
+    const records = [record("1", "choice", "device-test", "ios-branch-phone-test-then-merge", "Test the stack", ["merge", "changes"]),
+      record("2", "choice", "device-test", "ios-device-test", "Phone check: corners", ["works", "broken"]),
+      record("3", "action", "device-test", "device-install-check", "Install build", ["works", "broken"]),
+      record("4", "choice", "land", "ios-phone-test-then-merge", "Test, then merge?", ["merge", "changes"]),
+      record("5", "choice", "land", "land-land-feat-x", "Land x", ["land", "wait"]),
+      record("6", "choice", "scope", "review-round-after-3-rejects", "4th round?", ["fix", "stop"]),
+      record("7", "choice", "scope", "ios-worker-timebox-renewal", "More time?", ["renew", "stop"]),
+      record("8", "choice", "taste", "taste-swipe", "Swipe?", ["a", "b"]),
+      record("9", "choice", "scope", "extend-timebox", "Already closed", ["renew", "stop"]),
+      record("a", "tap", "other", "change-card", "Replace Tron", ["approve", "decline"])];
+    for (const item of records) await writeFile(join(home, "state/decisions", `${item.decision.id}.json`), `${JSON.stringify(item, null, 2)}\n`);
+    const path = (index: number) => join(home, "state/decisions", `${records[index]!.decision.id}.json`);
+    const before = await Promise.all(records.map((_, index) => readFile(path(index))));
+    await expect(new DecisionStore(home).initialize()).rejects.toThrow("is not one of");
+
+    publication.failBefore = path(3);
+    await expect(migrateDecisionPatterns(home)).rejects.toThrow("injected write failure");
+    for (const [index] of records.entries()) expect(await readFile(path(index))).toEqual(before[index]);
+    await expect(readFile(join(decisionPatternsBackup(home), "manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
+
+    const migrated = await migrateDecisionPatterns(home);
+    expect(migrated).toMatchObject({ backup: decisionPatternsBackup(home), files: 8 });
+    const read = async (index: number) => (JSON.parse(await readFile(path(index), "utf8")) as { decision: { category: string; pattern: string } }).decision;
+    expect(await Promise.all(records.map((_, index) => read(index).then(item => `${item.category}/${item.pattern}`)))).toEqual(["device-test/phone-test-and-merge",
+      "device-test/phone-test-and-merge", "device-test/device-install", "device-test/phone-test-and-merge", "land/land", "scope/review-after-rejections",
+      "scope/extend-timebox", "taste/one-off", "scope/extend-timebox", "other/change-card"]);
+    for (const index of [8, 9]) expect(await readFile(path(index))).toEqual(before[index]);
+    expect(await readFile(join(decisionPatternsBackup(home), "files/state/decisions", `${records[0]!.decision.id}.json`))).toEqual(before[0]);
+    const store = new DecisionStore(home);
+    await store.initialize();
+    expect(store.list({ state: "open", limit: 50 }).openCount).toBe(10);
+    store.dispose();
+    expect(await migrateDecisionPatterns(home)).toBeUndefined();
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    for (const [index] of records.entries()) expect(await readFile(path(index))).toEqual(before[index]);
   });
 });
 

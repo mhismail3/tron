@@ -2,5 +2,6 @@
   {"id": "budget-task"},
   {"id": "layout-markers"},
   {"id": "workflow-status-version"},
-  {"id": "decisions-v1"}
+  {"id": "decisions-v1"},
+  {"id": "decision-patterns"}
 ]

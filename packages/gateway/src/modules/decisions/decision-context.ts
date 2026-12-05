@@ -7,6 +7,7 @@ import { HOME_TASK_REPORT } from "../../kernel/delegation/task-report.js";
 import type { FileEntry } from "../../kernel/pi/coding-agent.js";
 import type { Decision, DecisionContext, DecisionPatternAnswer, DecisionResolvedSource, DecisionSource, HomeTaskCheckin } from "../../protocol/types.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
+import { ONE_OFF } from "./decision-admission.js";
 
 const EXCERPT_BYTES = 600;
 const LOG_LINES = 40;
@@ -110,7 +111,7 @@ async function resolve(source: DecisionSource, readers: DecisionReaders, decisio
 }
 
 export function patternAnswers(all: readonly Decision[], pattern: string, except: string, limit = 5): DecisionPatternAnswer[] {
-  return all.filter(item => item.pattern === pattern && item.id !== except && item.state === "answered" && item.answer && (item.kind === "choice" || item.kind === "action"))
+  return all.filter(item => item.pattern === pattern && pattern !== ONE_OFF && item.id !== except && item.state === "answered" && item.answer && (item.kind === "choice" || item.kind === "action"))
     .sort((a, b) => b.answer!.at.localeCompare(a.answer!.at)).slice(0, limit).map(item => {
       const label = item.options.find(option => option.id === item.answer!.optionId)?.label;
       return { id: item.id, title: item.title, ...(label ? { optionLabel: label } : {}), tookRecommended: item.answer!.optionId === item.recommended && !item.answer!.text,

@@ -1,4 +1,5 @@
 import type { Decision, DecisionCategory, DecisionMetrics, DecisionMetricsRow } from "../../protocol/types.js";
+import { ONE_OFF } from "./decision-admission.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NEVER_LEARNED: ReadonlySet<DecisionCategory> = new Set(["taste", "spend", "publish", "delete", "delivery", "access", "personal"]);
@@ -40,7 +41,7 @@ export function ruleCandidates(all: readonly Decision[], now: number): RuleCandi
     && Date.parse(item.answer.at) > now - 90 * DAY_MS).map(item => item.pattern));
   const patterns = new Map<string, Decision[]>();
   for (const item of all) {
-    if (!queue(item) || item.state !== "answered" || !item.answer || Date.parse(item.answer.at) <= now - 30 * DAY_MS) continue;
+    if (!queue(item) || item.pattern === ONE_OFF || item.state !== "answered" || !item.answer || Date.parse(item.answer.at) <= now - 30 * DAY_MS) continue;
     patterns.set(item.pattern, [...patterns.get(item.pattern) ?? [], item]);
   }
   return [...patterns].flatMap(([pattern, items]) => {

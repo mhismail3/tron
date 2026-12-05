@@ -34,8 +34,26 @@ export interface DecisionPostInput {
 
 const chars = (value: string) => [...value].length;
 const ID = /^[a-z0-9][a-z0-9-]{0,31}$/u;
-const PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/u;
 export const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
+export const ONE_OFF = "one-off";
+export const PATTERNS: Readonly<Record<string, { category: DecisionCategory | null; meaning: string }>> = {
+  land: { category: "land", meaning: "land a reviewed, green change that needs his go-ahead" },
+  "phone-test-and-merge": { category: "device-test", meaning: "an iOS screen change: he checks the shared build on his phone, then it merges" },
+  "device-install": { category: "device-test", meaning: "install or rebuild a build and confirm it works; nothing merges" },
+  "mac-rebuild": { category: "delivery", meaning: "rebuild, replace or restart live Tron on the Mac" },
+  "improvement-landed": { category: "land", meaning: "FYI with proceeding: objective improvements already landed in a build; he may revert" },
+  "review-after-rejections": { category: "scope", meaning: "allow another review round after three REJECTs" },
+  "extend-timebox": { category: "scope", meaning: "give a worker more time past its timebox" },
+  automation: { category: "scope", meaning: "create or change a scheduled automation" },
+  "instruction-change": { category: "rule", meaning: "change AGENTS.md, a skill or Home rules" },
+  [ONE_OFF]: { category: null, meaning: "a question that will not recur, in any category; it never earns a rule" },
+};
+
+export function patternProblem(pattern: string, category: string): string | undefined {
+  const bound = Object.hasOwn(PATTERNS, pattern) ? PATTERNS[pattern] : undefined;
+  if (!bound) return `pattern ${pattern || "(none)"} is not one of ${Object.keys(PATTERNS).join(", ")}`;
+  return bound.category && bound.category !== category ? `pattern ${pattern} belongs to category ${bound.category}, not ${category}` : undefined;
+}
 
 export function admitPost(input: DecisionPostInput, now: number): string[] {
   const problems: string[] = [];
@@ -46,7 +64,8 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
   if (input.kind !== "choice" && input.kind !== "action") problems.push("kind is choice or action");
   if (!(CATEGORIES as readonly string[]).includes(input.category)) problems.push(input.category ? `category ${input.category} is not one of ${CATEGORIES.join(", ")}` : "category is required");
   if (!input.key || chars(input.key) > 200 || input.key.includes("\0")) problems.push("key is required (1–200 characters)");
-  if (!PATTERN.test(input.pattern)) problems.push("pattern must be a lowercase slug of up to 64 characters");
+  const pattern = patternProblem(input.pattern, input.category);
+  if (pattern) problems.push(pattern);
   budget(input.title, "title", DECISION_BUDGET.title);
   budget(input.question, "question", DECISION_BUDGET.question);
   budget(input.context, "context", DECISION_BUDGET.context);
@@ -133,6 +152,8 @@ export function refuseProblems(found: readonly string[]): void {
 
 export function admitRecord(record: Decision): Decision {
   const decoded = decodeDecision(JSON.parse(JSON.stringify(record)));
+  const pattern = decoded.kind === "choice" || decoded.kind === "action" ? patternProblem(decoded.pattern, decoded.category) : undefined;
+  if (pattern) throw new GatewayError("invalid_request", `decision ${decoded.id}: ${pattern}`);
   const bytes = Buffer.byteLength(JSON.stringify(decoded));
   if (bytes > DECISION_BUDGET.recordBytes) throw new GatewayError("invalid_request", `decision: the item is ${bytes} bytes; at most ${DECISION_BUDGET.recordBytes}`);
   return decoded;
