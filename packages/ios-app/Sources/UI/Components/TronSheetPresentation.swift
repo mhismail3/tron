@@ -8,6 +8,10 @@ enum TronSheetTarget: Equatable {
     case large
 }
 
+extension UIApplication {
+    var tronKeyWindow: UIWindow? { connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first }
+}
+
 struct SheetDeck: Equatable, Sendable {
     var peek: CGFloat = 12
     var inset: CGFloat = 10
@@ -61,7 +65,7 @@ final class TronSheetKeyboard {
     }
 
     var overlapsKeyWindow: Bool {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return false }
+        guard let window = UIApplication.shared.tronKeyWindow else { return false }
         return top(in: window) < window.bounds.maxY
     }
 
@@ -390,17 +394,20 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     }
 
     static var maximumHeight: CGFloat {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first else { return .infinity }
+        guard let window = UIApplication.shared.tronKeyWindow else { return .infinity }
         return cap(in: window.bounds, top: window.safeAreaInsets.top + deck.peek, keyboard: .infinity)
     }
 
-    static var bottomSafeArea: CGFloat {
-        UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.bottom ?? 0
+    var fitCap: CGFloat {
+        guard let containerView else { return Self.maximumHeight }
+        return Self.cap(in: containerView.bounds, top: containerView.safeAreaInsets.top + max(room, Self.deck.peek), keyboard: keyboardTop)
     }
+
+    static var bottomSafeArea: CGFloat { UIApplication.shared.tronKeyWindow?.safeAreaInsets.bottom ?? 0 }
 
     static func bottomRadius(keyboardLifted: Bool, bounds: CGRect? = nil) -> CGFloat {
         guard keyboardLifted else { return restingBottomRadius }
-        let width = bounds?.width ?? UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.bounds.width }.first ?? 0
+        let width = bounds?.width ?? UIApplication.shared.tronKeyWindow?.bounds.width ?? 0
         return keyboardCornerRadius / scale(CGRect(x: 0, y: 0, width: width, height: 0))
     }
 

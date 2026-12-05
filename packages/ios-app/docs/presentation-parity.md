@@ -133,7 +133,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Sizing and stacking.** The presenter applies `tronContentFitSheet` once; no surface sizes
   itself. Each `tronScrollEdgeChrome` scroll that carries a sheet inset reports its top inset plus
   content height (never its bottom inset), and the card takes that height, or the full height below
-  the status bar and its deck when it overflows or at accessibility text sizes. Every height change
+  the status bar and its deck when it overflows or at accessibility text sizes. A sheet fits only under its
+  stage's own cap (`TronSheetStage.fitCap`: below the status bar, its deck and any raised keyboard), so a
+  sheet the keyboard shortens below its content stops fitting: it clips, scrolls and keeps its bottom margin. Every height change
   after the open (content, push/pop, loading to loaded, Dynamic Type) runs on the stage's one spring;
   Reduce Motion applies it instantly. While a `TronSheetLoadingState` is shown the sheet holds its last
   settled height; a sheet that is loading before it has ever settled opens full height, then springs

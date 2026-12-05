@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { lstat, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { GatewayError } from "../../errors.js";
@@ -10,7 +10,7 @@ import { core, type Answerer, type Event } from "../../core/home/decisions/facad
 import type { ChangeReview, Decision, DecisionAnswerReceipt, DecisionCategory, DecisionEvidence, DecisionListPage, DecisionPoster } from "../../protocol/types.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
-import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, type DecisionPostInput } from "./decision-admission.js";
+import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, refuseProblems, type DecisionPostInput } from "./decision-admission.js";
 
 const RETAINED = 10_000;
 const RAW_IMAGE_BYTES = 32 * 1024 * 1024;
@@ -137,8 +137,8 @@ export class DecisionStore {
     return { name, mimeType: item.mimeType, data: (await readFile(path)).toString("base64") };
   }
 
-  async post(caller: DecisionCaller, input: DecisionPostInput, roots: readonly string[]): Promise<{ decision: Decision; existing: boolean }> {
-    const prepared = await this.prepare(caller, input, roots);
+  async post(caller: DecisionCaller, input: DecisionPostInput, roots: readonly string[], problems: readonly string[] = []): Promise<{ decision: Decision; existing: boolean }> {
+    const prepared = await this.prepare(caller, input, roots, problems);
     return this.settle(prepared, () => this.locked(async () => {
       const same = this.openKey(input.key);
       if (same) {
@@ -151,8 +151,9 @@ export class DecisionStore {
     }));
   }
 
-  async supersede(caller: DecisionCaller, id: string, input: DecisionPostInput, roots: readonly string[]): Promise<Decision> {
-    const prepared = await this.prepare(caller, input, roots);
+  async supersede(caller: DecisionCaller, id: string, input: DecisionPostInput, roots: readonly string[], problems: readonly string[] = []): Promise<Decision> {
+    this.decide(this.record(id), { $: "Supersede", byPoster: this.byPoster(caller, this.record(id)) });
+    const prepared = await this.prepare(caller, input, roots, problems, id);
     return this.settle(prepared, () => this.locked(async () => {
       const old = this.record(id);
       this.decide(old, { $: "Supersede", byPoster: this.byPoster(caller, old) });
@@ -244,20 +245,30 @@ export class DecisionStore {
     });
   }
 
-  private async prepare(caller: DecisionCaller, raw: DecisionPostInput, roots: readonly string[]): Promise<Prepared> {
+  private async prepare(caller: DecisionCaller, raw: DecisionPostInput, roots: readonly string[], problems: readonly string[], replaces?: string): Promise<Prepared> {
     const input = redactInput(raw);
-    admitPost(input, Date.now());
-    input.sources = await admitSources(input.sources, roots);
+    const found = [...problems, ...admitPost(input, Date.now())];
+    input.sources = await admitSources(input.sources, roots, found);
+    const images: string[] = [];
+    for (const item of input.evidence) {
+      if (item.kind === "image") images.push(await admitPath(item.path, roots, "an evidence image", found) ?? "");
+      if (item.kind === "stored") {
+        if (item.from !== replaces || !/^\d+\.png$/u.test(item.name)) refuse("invalid_request", "stored evidence comes only from the replaced decision");
+        images.push(join(this.directory, "evidence", item.from, item.name));
+      }
+    }
+    refuseProblems(found);
     const id = `dc-${randomUUID()}`;
     const folder = join(this.directory, "evidence", id);
     const evidence: DecisionEvidence[] = [];
     try {
       for (const item of input.evidence) {
         if (item.kind === "text") { evidence.push(item); continue; }
-        const source = await admitPath(item.path, roots, "an evidence image");
         await mkdir(folder, { recursive: true, mode: 0o700 });
         const name = `${evidence.length + 1}.png`;
-        evidence.push({ kind: "image", name, mimeType: "image/png", bytes: await reencode(source, join(folder, name)) });
+        const source = images.shift()!;
+        if (item.kind === "stored") await copyFile(source, join(folder, name));
+        evidence.push({ kind: "image", name, mimeType: "image/png", bytes: item.kind === "stored" ? (await stat(join(folder, name))).size : await reencode(source, join(folder, name)) });
       }
     } catch (error) {
       await rm(folder, { recursive: true, force: true });
@@ -286,6 +297,14 @@ export class DecisionStore {
       ...(input.expiresAt ? { expiresAt: new Date(Date.parse(input.expiresAt)).toISOString() } : {}),
       ...(supersedes ? { supersedes } : {}), createdAt: new Date().toISOString(),
     });
+  }
+
+  resolveId(caller: DecisionCaller, prefix: string): string {
+    if (this.records.has(prefix)) return prefix;
+    const matches = this.values().filter(item => caller.home || item.poster.sessionId === caller.sessionId || (!!caller.taskId && item.poster.taskId === caller.taskId))
+      .map(item => item.id).filter(id => id.startsWith(prefix) || id.startsWith(`dc-${prefix}`));
+    if (matches.length > 1) refuse("invalid_request", `id ${prefix} matches ${matches.length} of your decisions; give more of the id`);
+    return matches[0] ?? refuse("not_found", `no decision ${prefix}`);
   }
 
   private record(id: string): Decision { return this.records.get(id)?.decision ?? refuse("not_found", `no decision ${id}`); }

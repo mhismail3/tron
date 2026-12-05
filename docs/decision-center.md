@@ -132,7 +132,7 @@ The tool has five actions.
 | `post` | any session | Creates a decision with an evidence check: 2–4 options, a `recommended` option that exists, a `why`, and a `consequence` on every option. Returns `{id, state}` and does not block. The reply also lists the last 5 answers with the same `pattern` and their recommended-accept rate (§3). |
 | `list` | any | The poster's own items. Home sees all. |
 | `withdraw` | the poster only (its session, or a resume of the same Home task; Home is not the poster of a worker's item) | The item became moot. `reason` is required. |
-| `supersede` | the poster only, as for withdraw | A new post with `supersedes`. The swap is atomic. |
+| `supersede` | the poster only, as for withdraw | A new post with `supersedes`, taking every field it does not name from the replaced item. The swap is atomic. |
 | `answer` | Home only | Allowed only for `choice` items with `audience: "home"` posted by another session. Never for `action`, `maintainer`, `tap` or `rule` items, and never for its own posts. |
 
 **Card-face budget, enforced at `post`.** The face must be enough to decide, at chat body size,
@@ -151,7 +151,7 @@ Unicode characters and refuses an over-budget post with the field and its limit:
 | face `evidence` | 2 images, or 1 text excerpt of ≤4 lines × 60 characters |
 | `summary`, option `detail` fields | 600 / 240 each (sheet only) |
 
-Anything longer goes into `summary`, option `detail` or `sources`. At accessibility text sizes
+Anything longer goes into `summary`, option `detail` or `sources`. The tool schema's limits come from the same budget, and a refused post lists every problem at once. At accessibility text sizes
 the face keeps the options pinned and scrolls the context; it never truncates options.
 
 Dedupe: posting an open `key` again with identical content returns the existing id. The same
