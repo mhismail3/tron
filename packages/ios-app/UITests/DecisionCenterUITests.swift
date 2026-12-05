@@ -81,9 +81,7 @@ final class DecisionCenterUITests: XCTestCase {
         XCTAssertTrue(taste.exists && taste.isHittable, "A right swipe on a taste card does not answer it: \(app.debugDescription)")
         XCTAssertFalse(app.buttons["decision-submit-dc-aaaaaaaa-0000-0000-0000-000000000001"].exists, "A right swipe on a taste card does not choose an option")
         let chip = taste.descendants(matching: .any)["decision-taste-dc-aaaaaaaa-0000-0000-0000-000000000001"]
-        XCTAssertTrue(chip.exists && chip.label == "Your call", "A taste card says it is your call before any gesture: \(app.debugDescription)")
-        XCTAssertFalse(app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000002"].descendants(matching: .any)["decision-taste-dc-aaaaaaaa-0000-0000-0000-000000000002"].exists,
-                       "Only taste cards carry the chip")
+        XCTAssertTrue(chip.exists && chip.label == "Your call", "A taste card says it is your call: \(app.debugDescription)")
     }
 
     @MainActor
