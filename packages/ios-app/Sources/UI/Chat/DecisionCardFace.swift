@@ -301,7 +301,7 @@ struct DecisionEvidenceImages: View {
                 }
             }
         }
-        .tronManagedSheet(item: $preview, identity: { "decision.evidence.\(decision.id).\($0.id)" }) { request in
+        .tronManagedSheet(item: $preview, instance: decision.id, identity: { "decision.evidence.\(decision.id).\($0.id)" }) { request in
             DecisionEvidenceViewer(images: request.images, selection: request.id)
         }
     }
