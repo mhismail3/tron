@@ -138,13 +138,14 @@ export class DecisionStore {
     return { name, mimeType: item.mimeType, data: (await readFile(path)).toString("base64") };
   }
 
-  async post(caller: DecisionCaller, input: DecisionPostInput, roots: readonly string[], problems: readonly string[] = []): Promise<{ decision: Decision; existing: boolean }> {
+  async post(caller: DecisionCaller, input: DecisionPostInput, roots: readonly string[], problems: readonly string[] = []): Promise<{ decision: Decision; existing: boolean; replaced?: string }> {
     const prepared = await this.prepare(caller, input, roots, problems);
     return this.settle(prepared, () => this.locked(async () => {
       const same = this.openKey(input.key);
       if (same) {
         if (this.records.get(same.id)!.digest === prepared.digest) return { decision: structuredClone(same), existing: true };
-        refuse("conflict", `key ${input.key} is open with different content; use supersede on ${same.id}`);
+        if (!this.byPoster(caller, same)) refuse("conflict", `key ${input.key} is another poster's open decision ${same.id}; use your own key`);
+        return { decision: await this.replace(caller, same, prepared), existing: false, replaced: same.id };
       }
       const open = this.values().filter(decision => decision.state === "open" && queueItem(decision)).length;
       if (core.Admit(open) === "Full") refuse("conflict", `${open} decisions are open; the cap is 200`);
@@ -157,13 +158,17 @@ export class DecisionStore {
     const prepared = await this.prepare(caller, input, roots, problems, id);
     return this.settle(prepared, () => this.locked(async () => {
       const old = this.record(id);
-      this.decide(old, { $: "Supersede", byPoster: this.byPoster(caller, old) });
       const other = this.openKey(input.key);
       if (other && other.id !== old.id) refuse("conflict", `key ${input.key} names another open decision`);
-      const decision = this.compose(caller, prepared, old.id);
-      const [written] = await this.write([decision, { ...old, state: "superseded", reason: `superseded by ${decision.id}`, closedAt: decision.createdAt }], prepared.digest);
-      return written!;
+      return this.replace(caller, old, prepared);
     }));
+  }
+
+  private async replace(caller: DecisionCaller, old: Decision, prepared: Prepared): Promise<Decision> {
+    this.decide(old, { $: "Supersede", byPoster: this.byPoster(caller, old) });
+    const decision = this.compose(caller, prepared, old.id);
+    const [written] = await this.write([decision, { ...old, state: "superseded", reason: `superseded by ${decision.id}`, closedAt: decision.createdAt }], prepared.digest);
+    return written!;
   }
 
   async withdraw(caller: DecisionCaller, id: string, reason: string): Promise<Decision> {

@@ -100,6 +100,25 @@ it("an action card is refused without numbered steps, and its steps with exact c
   expect(reopened.get(decision.id).steps).toEqual(steps);
 });
 
+it("posting an open key again with new content replaces the poster's card in place, survives a restart, and is refused for another poster", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  const first = (await store.post(poster, post("work"), [])).decision;
+  expect(await store.post({ ...poster, toolCallId: "call-again" }, post("work"), [])).toMatchObject({ existing: true, decision: { id: first.id } });
+  const resumed = { ...poster, sessionId: "worker-1-resumed", toolCallId: "call-2" };
+  const second = await store.post(resumed, post("work", { title: "Split the slice now?" }), []);
+  expect(second).toMatchObject({ existing: false, replaced: first.id, decision: { supersedes: first.id, title: "Split the slice now?", state: "open" } });
+  await expect(store.post({ sessionId: "worker-2", toolCallId: "call-3", home: false }, post("work", { title: "Mine now?" }), []))
+    .rejects.toThrow(/another poster's open decision/u);
+  const reopened = new DecisionStore(root);
+  await reopened.initialize();
+  onTestFinished(() => reopened.dispose());
+  expect(reopened.list({ state: "open", limit: 50 }).items.map(item => item.id)).toEqual([second.decision.id]);
+  expect(reopened.get(first.id)).toMatchObject({ state: "superseded", reason: `superseded by ${second.decision.id}` });
+});
+
 it("an id prefix resolves only among the caller's own decisions and never names another session's id", async () => {
   const root = await home();
   const store = new DecisionStore(root);

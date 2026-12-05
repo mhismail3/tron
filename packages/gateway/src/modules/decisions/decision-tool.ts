@@ -27,7 +27,7 @@ const PARAMETERS = Type.Object({
   revision: Type.Optional(Type.Integer({ minimum: 1, description: "answer: the revision you read." })),
   reason: Type.Optional(text(280, "withdraw: why it became moot.")),
   optionId: Type.Optional(text(32, "answer: the chosen option id.")), text: Type.Optional(text(4096, "answer: free text.")),
-  key: Type.Optional(text(200, `Dedupe key; an open key posted again with identical content returns the same id. ${POST}`)),
+  key: Type.Optional(text(200, `One key per piece of work (e.g. phone-test-and-merge:<branch>, never per commit): posting your open key again with identical content returns the same id; with new content it replaces that card in place. ${POST}`)),
   kind: Type.Optional(StringEnum(["choice", "action"] as const, { description: "choice (default): he picks an option; action: he must do something himself." })),
   audience: Type.Optional(StringEnum(["maintainer", "home"] as const, { description: "maintainer (default), or home for an objective question from a worker." })),
   category: Type.Optional(StringEnum(CATEGORIES, { description: POST })),
@@ -56,7 +56,7 @@ const PARAMETERS = Type.Object({
 }, { additionalProperties: false });
 type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" };
 
-const DESCRIPTION = "Decision Center: one queue of self-sufficient decisions for what waits on the maintainer (or, for objective questions from a worker, on Home). post creates one and does not block: give context, 2–4 options each with a consequence, the recommended option and why, and what it blocks; the face fields have hard character limits (see each field), so put detail in summary, option detail or sources. Anything he must do by hand goes in steps: every step in order, each command exact and copy-paste-ready in its own step, the last one how he checks it worked; never leave a command only in prose. A refused post lists every problem at once. Changing an open post needs supersede with its id and only the fields that change. The reply lists the pattern's last answers; when they all took the recommendation, act and post with proceeding: true so he can revert. list shows your items (Home sees all). withdraw and supersede belong to the poster only. answer is for Home only, on a choice with audience home that another session posted. metrics (Home only) returns the last 30 days by category, pattern and day, and the patterns that earn a rule proposal (at least 5 answers in 30 days, at least 90% took the recommendation with no free text, the last 5 all did, not an Approvals-list category, not declined as a rule in 90 days); propose each through profile learn kind standing-decision with proposal {pattern, why}, which raises one rule card. To wait, a task worker checks in with waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn. Agents never answer the maintainer's decisions; only his device can.";
+const DESCRIPTION = "Decision Center: one queue of self-sufficient decisions for what waits on the maintainer (or, for objective questions from a worker, on Home). post creates one and does not block: give context, 2–4 options each with a consequence, the recommended option and why, and what it blocks; the face fields have hard character limits (see each field), so put detail in summary, option detail or sources. Anything he must do by hand goes in steps: every step in order, each command exact and copy-paste-ready in its own step, the last one how he checks it worked; never leave a command only in prose. A refused post lists every problem at once. One card per piece of work: to change your open card, post again with the same key (it replaces the card in place) or supersede with its id and only the fields that change; withdraw only when the question became moot. The reply lists the pattern's last answers; when they all took the recommendation, act and post with proceeding: true so he can revert. list shows your items (Home sees all). withdraw and supersede belong to the poster only. answer is for Home only, on a choice with audience home that another session posted. metrics (Home only) returns the last 30 days by category, pattern and day, and the patterns that earn a rule proposal (at least 5 answers in 30 days, at least 90% took the recommendation with no free text, the last 5 all did, not an Approvals-list category, not declined as a rule in 90 days); propose each through profile learn kind standing-decision with proposal {pattern, why}, which raises one rule card. To wait, a task worker checks in with waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn. Agents never answer the maintainer's decisions; only his device can.";
 
 function required<T>(request: Request, field: string): T {
   if (request[field] === undefined) throw new GatewayError("invalid_request", `decision ${request.action} needs ${field}`);
@@ -110,11 +110,11 @@ function row(decision: Decision) {
     ...(decision.reason ? { reason: decision.reason } : {}), ...(decision.delivery ? { delivery: decision.delivery.state } : {}) };
 }
 
-function postReply(store: DecisionStore, decision: Decision, existing: boolean, home: boolean) {
+function postReply(store: DecisionStore, decision: Decision, existing: boolean, home: boolean, replaced?: string) {
   const recent = patternAnswers(store.all(), decision.pattern, decision.id).map(answer => home ? answer
     : { ...(answer.optionLabel ? { optionLabel: answer.optionLabel } : {}), tookRecommended: answer.tookRecommended, at: answer.at });
   const took = recent.filter(answer => answer.tookRecommended).length;
-  return { id: decision.id, revision: decision.revision, state: decision.state, pattern: decision.pattern, existing, recentAnswers: recent,
+  return { id: decision.id, revision: decision.revision, state: decision.state, pattern: decision.pattern, existing, ...(replaced ? { replaced } : {}), recentAnswers: recent,
     ...(recent.length ? { recommendedAcceptRate: `${took}/${recent.length}` } : {}),
     ...(recent.length === 5 && took === 5 && !decision.proceeding ? { suggestion: "His last 5 answers in this pattern took the recommendation; for a reversible path, act and supersede this as proceeding: true." } : {}) };
 }
@@ -145,8 +145,8 @@ export function decisionTool(store: () => DecisionStore, caller: (toolCallId: st
       switch (request.action) {
         case "post": {
           const { input, problems } = postInput(request, who);
-          const { decision, existing } = await owner.post(who, input, roots(), problems);
-          result = postReply(owner, decision, existing, who.home);
+          const { decision, existing, replaced } = await owner.post(who, input, roots(), problems);
+          result = postReply(owner, decision, existing, who.home, replaced);
           break;
         }
         case "supersede": {

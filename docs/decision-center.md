@@ -98,7 +98,7 @@ type ContextRef =
 
 Field notes:
 
-- `key` is the poster's stable dedupe key, for example `land:feat/x@abc123`.
+- `key` names the piece of work, for example `land:feat/x`; one open card per key.
 - `kind`: `action` means hands-on work only he can do; `tap` mirrors a native change card, and `rule` mirrors
   the native card of a rule proposal (§3). Posts create only `choice` and `action`; the change broker creates
   `tap` and `rule` items, which do not count toward the 200-item open cap.
@@ -163,9 +163,12 @@ Unicode characters and refuses an over-budget post with the field and its limit:
 Anything longer goes into `summary`, option `detail` or `sources`. The tool schema's limits come from the same budget, and a refused post lists every problem at once. At accessibility text sizes
 the face keeps the options pinned and scrolls the context; it never truncates options.
 
-Dedupe: posting an open `key` again with identical content returns the existing id. The same
-key with different content is refused; use `supersede`. Tool-call ids give receipt
-idempotency through the existing canonical receipts.
+One card per piece of work. `key` names the work, not the commit (for example
+`phone-test-and-merge:fix/x`). Posting an open `key` again with identical content returns the
+existing id; with new content, from the same poster (its session or a resume of the same task), it
+replaces that card in place, as an atomic supersede, and the reply names the `replaced` id. The same
+key held by another poster is refused. `withdraw` is only for a question that became moot. Tool-call
+ids give receipt idempotency through the existing canonical receipts.
 
 There is no in-turn blocking. To wait:
 
