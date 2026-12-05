@@ -66,7 +66,7 @@ final class TronSheetKeyboard {
     }
 
     func top(in view: UIView) -> CGFloat {
-        guard let screenFrame, let window = view.window else { return .infinity }
+        guard let screenFrame, let window = (view as? UIWindow) ?? view.window else { return .infinity }
         let local = view.convert(screenFrame, from: window.screen.coordinateSpace)
         return local.maxY >= view.bounds.maxY - 0.5 && local.minY < view.bounds.maxY ? local.minY : .infinity
     }
@@ -637,6 +637,26 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         other.view is UIScrollView
     }
 
+    private static func revealFocusedEnd(in window: UIWindow) {
+        guard TronSheetKeyboard.shared.overlapsKeyWindow, let front = stack(in: window).last,
+              let content = front.presentedViewController?.view,
+              let focused = firstResponder(in: content) else { return }
+        content.layoutIfNeeded()
+        var node = focused.superview
+        while let view = node, !(view is UIScrollView && (view as! UIScrollView).contentSize.height > view.bounds.height) { node = view.superview }
+        guard let scroll = node as? UIScrollView else { return }
+        let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+        let field = scroll.convert(focused.bounds, from: focused)
+        guard end > scroll.contentOffset.y, field.minY - end >= scroll.adjustedContentInset.top else { return }
+        scroll.contentOffset.y = end
+    }
+
+    private static func firstResponder(in view: UIView) -> UIView? {
+        if view.isFirstResponder { return view }
+        for child in view.subviews { if let found = firstResponder(in: child) { return found } }
+        return nil
+    }
+
     static func keyboardMoved(duration: Double, curve: UInt) {
         var windows: [UIWindow] = []
         for stage in live { if let window = stage.containerView?.window, !windows.contains(window) { windows.append(window) } }
@@ -648,10 +668,14 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
                 UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction,
                                                                           UIView.AnimationOptions(rawValue: curve << 16)]) {
                     layoutStack(in: window)
+                    revealFocusedEnd(in: window)
                 }
             } else {
                 UIView.animate(springDuration: response, bounce: 0, initialSpringVelocity: 0, delay: 0,
-                               options: [.allowUserInteraction, .beginFromCurrentState]) { layoutStack(in: window) }
+                               options: [.allowUserInteraction, .beginFromCurrentState]) {
+                    layoutStack(in: window)
+                    revealFocusedEnd(in: window)
+                }
             }
         }
     }
