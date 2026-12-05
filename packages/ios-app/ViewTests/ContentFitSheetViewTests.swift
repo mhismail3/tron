@@ -229,6 +229,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     func testAKeyboardThatShortensAFittedSheetUnfitsItAndItScrollsToItsLastCard() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
             let stack = KeyboardStack(app: app, test: self, name: "keyboard shortens a fitted sheet")
+            defer { stack.keyboard(nil) }
             try await stack.present()
             try await app.waitForTopSheetToSettle()
             XCTAssertEqual(sheetFrame(app).maxY, app.window.bounds.maxY - 8, accuracy: 0.5, "Without a keyboard the fitted sheet docks 8 pt above the bottom edge")
@@ -246,13 +247,17 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             XCTAssertGreaterThan(needed, scroll.bounds.height + 1, "the keyboard leaves Settings less room than its content")
             XCTAssertTrue(scroll.clipsToBounds, "A sheet the keyboard shortens below its content clips its scroll like any scrolling sheet")
             scroll.setContentOffset(CGPoint(x: 0, y: scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height), animated: false)
-            for _ in 0..<3 { await MountedFixture.nextFrame() }
+            _ = try await app.still("Settings scrolled to its end above the keyboard") {
+                surfaces().map(\.accessibilityFrame.maxY).max().map { [Double($0), Double(sheetFrame(app).maxY)] }
+            }
             capture(app, "keyboard-shortened-end")
             let sheet = sheetFrame(app)
-            let last = try XCTUnwrap(surfaces().map(\.accessibilityFrame).max { $0.maxY < $1.maxY }, "Settings has a card")
-            let inset = TronSheetLayout.inset * sheet.width / app.window.bounds.width
-            XCTAssertGreaterThanOrEqual(sheet.maxY - last.maxY, inset - 1,
-                                        "Scrolled to its end above the keyboard, the last card ends at least one inset above the sheet's bottom, never flush or clipped; card \(last) sheet \(sheet)")
+            let link = try XCTUnwrap(surfaces().map(\.accessibilityFrame).max { $0.maxY < $1.maxY }, "Settings has a card")
+            let last = try XCTUnwrap(MountedFixture.views(UIView.self, in: scroll).map { $0.convert($0.bounds, to: nil) }
+                .filter { abs($0.minX - link.minX) <= 0.5 && abs($0.width - link.width) <= 0.5 && abs($0.minY - link.minY) <= 0.5 }
+                .max { $0.maxY < $1.maxY }, "the last card is drawn")
+            XCTAssertEqual(sheet.maxY - last.maxY, last.minX - sheet.minX, accuracy: 1,
+                           "Scrolled to its end above the keyboard, the last card's bottom keeps its side inset to the sheet's bottom, never flush or clipped; card \(last) sheet \(sheet)")
             stack.keyboard(nil)
             try await app.waitForTopSheetToSettle()
             _ = try await app.still("Settings settles after the keyboard goes down") { [Double(sheetFrame(app).minY)] }
