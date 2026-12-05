@@ -642,13 +642,20 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
               let content = front.presentedViewController?.view,
               let focused = firstResponder(in: content) else { return }
         content.layoutIfNeeded()
-        var node = focused.superview
-        while let view = node, !(view is UIScrollView && (view as! UIScrollView).contentSize.height > view.bounds.height) { node = view.superview }
-        guard let scroll = node as? UIScrollView else { return }
+        guard let scroll = scrollingAncestor(of: focused) else { return }
         let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
         let field = scroll.convert(focused.bounds, from: focused)
         guard end > scroll.contentOffset.y, field.minY - end >= scroll.adjustedContentInset.top else { return }
         scroll.contentOffset.y = end
+    }
+
+    private static func scrollingAncestor(of view: UIView) -> UIScrollView? {
+        var node = view.superview
+        while let candidate = node {
+            if let scroll = candidate as? UIScrollView, scroll.contentSize.height > scroll.bounds.height { return scroll }
+            node = candidate.superview
+        }
+        return nil
     }
 
     private static func firstResponder(in view: UIView) -> UIView? {
