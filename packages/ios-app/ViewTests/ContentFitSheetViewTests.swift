@@ -175,6 +175,51 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testADecisionCardKeepsItsBottomInsetWhileTheKeyboardIsUp() async throws {
+        let decision = "dc-aaaaaaaa-0000-0000-0000-000000000001"
+        let chat = "dc-11111111-2222-3333-4444-555555555555"
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
+            try await app.activate("decision-dashboard-row")
+            try await app.until("the stack") { app.element("decision-card-\(decision)") != nil }
+            try await assertCardInsetUnderKeyboard(app, card: "decision-card-\(decision)", note: "decision-note-\(decision)", "decisions")
+        }
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions"]) { app in
+            try await app.activate("home-pinned-row")
+            try await app.until("the chat chip") { app.labelled("Decision") != nil }
+            guard let chip = app.labelled("Decision") else { return }
+            _ = chip.accessibilityActivate()
+            try await app.until("the decision sheet") { app.element("decision-card-\(chat)") != nil }
+            try await assertCardInsetUnderKeyboard(app, card: "decision-card-\(chat)", note: "decision-note-\(chat)", "decision")
+        }
+    }
+
+    private func assertCardInsetUnderKeyboard(_ app: MountedFixture, card: String, note: String, _ name: String) async throws {
+        try await app.waitForTopSheetToSettle()
+        XCTAssertNotNil(app.element(note), "\(name) shows the note field the keyboard serves")
+        let window = app.window.bounds
+        let frame = CGRect(x: 0, y: window.maxY - 336, width: window.width, height: 336)
+        for event in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification] {
+            NotificationCenter.default.post(name: event, object: nil, userInfo: [
+                UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: frame), UIResponder.keyboardIsLocalUserInfoKey: true,
+                UIResponder.keyboardAnimationDurationUserInfoKey: 0.0, UIResponder.keyboardAnimationCurveUserInfoKey: 7])
+        }
+        defer {
+            NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil, userInfo: [
+                UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: frame.offsetBy(dx: 0, dy: 336)), UIResponder.keyboardIsLocalUserInfoKey: true,
+                UIResponder.keyboardAnimationDurationUserInfoKey: 0.0, UIResponder.keyboardAnimationCurveUserInfoKey: 7])
+        }
+        for _ in 0..<60 { await MountedFixture.nextFrame() }
+        _ = try await app.still("\(name) under the keyboard") {
+            app.element(card).map { [Double($0.accessibilityFrame.maxY), Double(sheetFrame(app).maxY)] }
+        }
+        let sheet = sheetFrame(app)
+        let rect = try XCTUnwrap(app.element(card)?.accessibilityFrame, "\(name) card")
+        capture(app, "\(name)-keyboard")
+        let side = rect.minX - sheet.minX
+        XCTAssertEqual(sheet.maxY - rect.maxY, side, accuracy: 1,
+                       "\(name): with the keyboard up the card's bottom keeps the side inset to the sheet's bottom; card \(rect) sheet \(sheet)")
+    }
+
     func testEveryKeyboardSequenceEndsAtTheNoKeyboardLayout() async throws {
         typealias Step = (MountedFixture, KeyboardStack) async throws -> Void
         let sequences: [(String, Step)] = [
