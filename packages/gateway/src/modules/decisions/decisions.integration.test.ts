@@ -68,6 +68,7 @@ it("an answer or expiry that reaches Home carries the typed decision event the a
   const delivery = new DecisionDelivery(store, { entries: async () => [], homeSession: () => "home", isHome: id => id === "home", taskRunning: () => false,
     deliverToTask: async () => false, prompt: async () => "gone", wakeHome: () => {}, log: () => {} });
   onTestFinished(() => delivery.dispose());
+  delivery.start();
   const route = { homeId: "home", routeGeneration: 1, sessionId: "home", enabled: true };
   const appended: Array<{ details: { inbound?: unknown } }> = [];
   await waitFor(async () => {

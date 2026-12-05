@@ -338,7 +338,7 @@ describe("gateway/home scenario lock", () => {
     expect(reopenedRows, "the reopened chapter shows the same items").toEqual(transcriptRows);
     expect(openedRows, "the first runtime showed the chapter's first three items").toEqual(transcriptRows.slice(0, 3));
     const RESULT_DETAILS = { eventId: EVENT_ID, operationId: "<id>", resultRef: REPORT_REF, routeGeneration: 1, taskId: TASK_ID, taskTitle: "Lock task", terminalEvidence: TERMINAL,
-      inbound: { kind: "task-result", taskId: TASK_ID, title: "Lock task", outcome: "final", reported: true, reason: "explicit-report", durationMs: expect.any(Number), subagentsStarted: 0, excerpt: "The notes say: lock notes." } };
+      inbound: { kind: "task-result", taskId: TASK_ID, title: "Lock task", outcome: "final", reported: true, reason: "explicit-report", durationMs: "<duration>", subagentsStarted: 0, excerpt: "The notes say: lock notes." } };
     const notice = transcriptRows.find((item: any) => item.kind === "customMessage");
     expect({ customType: notice.customType, details: notice.details, origin: notice.semantic.origin, contextEffect: notice.semantic.contextEffect },
       "the result notice is the task's model input, attributed to the task").toEqual({ customType: "tron.home-task-result.v1", details: RESULT_DETAILS,
