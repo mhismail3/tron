@@ -95,7 +95,7 @@ struct HostedDecisionFixture {
             recommended: "land", why: "Green, reviewed and reversible", blocks: DecisionBlocks(text: "The Replace checkpoint"),
             sources: [.issue(repo: "example/tron", number: 2800, label: "Issue #2800")],
             poster: DecisionPoster(sessionId: "worker-dc", taskId: "decision-center", toolCallId: "call-2"), state: .open, createdAt: "2026-12-03T20:10:00Z",
-            waitingTask: DecisionWaitingTask(taskId: "decision-center", title: "Decision Center S10", since: "2026-12-03T20:12:00Z")),
+            waitingTask: DecisionWaitingTask(taskId: "decision-center", title: "Decision Center S10 lockstep landing checkpoint", since: "2026-12-03T20:12:00Z")),
         Decision(id: inlineID, revision: 1, key: "scope:split", kind: .choice, audience: .maintainer, category: .scope,
             pattern: "scope-split", title: "Split gate-speed work into two issues?", question: "One issue for the protocol step and one for the wire step?",
             context: "Each half lands alone and the gate stays under 60 s either way.",
