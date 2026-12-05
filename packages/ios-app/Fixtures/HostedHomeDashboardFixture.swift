@@ -670,6 +670,10 @@ private actor HostedHomeShellGateway {
                 snapshot.transcriptStart = start
                 snapshot.transcriptTotal = transcript.count
             }
+            if sessionID == "home-session", HostedInboundEventFixture.enabled {
+                snapshot.transcript = HostedInboundEventFixture.transcript
+                snapshot.transcriptTotal = snapshot.transcript.count
+            }
             if sessionID == "home-session", HostedDecisionFixture.enabled {
                 snapshot.transcript = HostedDecisionFixture.inlineTranscript
                 snapshot.transcriptTotal = snapshot.transcript.count

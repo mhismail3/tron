@@ -15,11 +15,6 @@ enum InboundProducerPresentationPolicy {
         }
     }
 
-    static func messageType(_ customType: String?) -> String {
-        guard let customType, !customType.isEmpty else { return "Custom message" }
-        return ComposerResourceNameFormatter.friendly(customType)
-    }
-
     static func compactTitle(for origin: ChatOrigin?) -> String {
         guard let origin, origin.kind != .unknown else {
             return ChatSemanticPillRole.context.label
@@ -33,20 +28,6 @@ enum InboundProducerPresentationPolicy {
         case .process: return .information
         case .user: return .accent
         case .extension, .gateway, .assistant, .unknown, nil: return ChatSemanticPillRole.context.tone
-        }
-    }
-
-    static func deliveryLabel(for delivery: ChatDelivery?) -> String {
-        switch delivery {
-        case .stored: return "Stored for model context"
-        case .nextTurn: return "Delivered on the next turn"
-        case .steer: return "Steered the active turn"
-        case .followUp: return "Queued as a follow-up"
-        case .triggeredTurn: return "Triggered an agent turn"
-        case .continuedTurn: return "Continued the agent turn"
-        case .beforeAgentStart: return "Delivered before agent start"
-        case .toolResult: return "Delivered as a tool result"
-        case .unknown, nil: return "Unknown"
         }
     }
 }
@@ -131,124 +112,95 @@ struct InboundContextGoalPresentation: Equatable {
     }
 }
 
-enum InboundContextCompactPresentationPolicy {
-    static func status(details: JSONValue?) -> String {
-        guard let object = details?.objectValue else { return "Received" }
-        var values: [String] = []
-        for candidate in [object["status"]?.stringValue, object["state"]?.stringValue] {
-            if let candidate, !candidate.isEmpty { values.append(candidate) }
-        }
-        for key in object.keys.sorted() {
-            guard let nested = object[key]?.objectValue else { continue }
-            for candidate in [nested["status"]?.stringValue, nested["state"]?.stringValue] {
-                if let candidate, !candidate.isEmpty { values.append(candidate) }
-            }
-        }
-        let admitted = Set(values.compactMap(standardStatus))
-        guard admitted.count == 1, let status = admitted.first else { return "Received" }
-        return status
-    }
-
-    private static func standardStatus(_ value: String) -> String? {
-        let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .replacingOccurrences(of: "-", with: "_")
-            .replacingOccurrences(of: " ", with: "_")
-        switch normalized {
-        case "active": return "Active"
-        case "running", "in_progress", "working": return "In Progress"
-        case "pending": return "Pending"
-        case "queued": return "Queued"
-        case "complete", "completed", "finished", "success", "succeeded": return "Completed"
-        case "failed", "error": return "Failed"
-        case "blocked": return "Blocked"
-        case "paused": return "Paused"
-        case "cancelled", "canceled", "interrupted": return "Cancelled"
-        case "warning": return "Warning"
-        case "received": return "Received"
-        default: return nil
-        }
-    }
-
-    static func durationMilliseconds(details: JSONValue?) -> Int? {
-        let object = details?.objectValue
-        let value = object?["durationMs"]?.intValue ?? object?["elapsedMs"]?.intValue
-        return value.map { max(0, $0) }
-    }
-}
-
-struct InboundContextMessagePresentation: Equatable {
+struct InboundEventPresentation: Equatable {
+    let event: InboundEvent?
     let title: String
-    let status: String
-    let tone: ChatNotificationTone
+    let detail: String?
     let icon: String
-    let detailsTitle: String
+    let tone: ChatNotificationTone
+    let sheetTitle: String
+    let durationMilliseconds: Int?
 
-    init(origin: ChatOrigin?, customType: String?, details: JSONValue?) {
-        if customType == "tron.home-trigger.v1", origin?.kind == .extension,
-           let trigger = details?.objectValue?["trigger"]?.objectValue,
-           trigger["kind"]?.stringValue == "automation" {
-            let role = ChatSemanticPillRole.automation
-            title = trigger["title"]?.stringValue.map { "\(role.label) · \($0)" } ?? role.label
-            status = "Message"
-            tone = role.tone
-            icon = "clock.arrow.circlepath"
-            detailsTitle = "Automation message"
-        } else if customType == "tron.home-task-result.v1" {
-            let object = details?.objectValue
-            let taskTitle = object?["taskTitle"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let role = ChatSemanticPillRole.worker
-            title = taskTitle.flatMap { $0.isEmpty ? nil : "\(role.label) · \($0)" } ?? role.label
-            if object?["resultRef"]?.objectValue != nil || object?["report"]?.objectValue != nil {
-                status = "Reported"
-            } else if object?["terminalEvidence"]?.objectValue != nil, object?["resultRef"] == .null {
-                status = "No report"
-            } else {
-                status = InboundContextCompactPresentationPolicy.status(details: details)
-            }
-            tone = role.tone
-            icon = "arrow.down.message.fill"
-            detailsTitle = "Context details"
-        } else if let status = Self.subagentStatus(customType: customType, details: details)
-            ?? (origin?.kind == .subagent ? "Update" : nil) {
-            title = "Subagent"
-            self.status = status
-            tone = .subagent
-            icon = "person.2.fill"
-            detailsTitle = "Subagent update"
-        } else {
-            title = InboundProducerPresentationPolicy.compactTitle(for: origin)
-            status = InboundContextCompactPresentationPolicy.status(details: details)
-            tone = InboundProducerPresentationPolicy.tone(for: origin?.kind)
-            icon = "arrow.down.message.fill"
-            detailsTitle = "Context details"
+    static func event(_ item: TranscriptItem) -> InboundEvent? {
+        guard let inbound = item.details.map(JSONValue.init)?.objectValue?["inbound"] else { return nil }
+        return try? inbound.decodeWire(InboundEvent.decode)
+    }
+
+    static func body(_ text: String) -> String {
+        guard text.hasPrefix("[from: "), let newline = text.firstIndex(of: "\n"),
+              text[..<newline].hasSuffix("]") else { return text }
+        return String(text[text.index(after: newline)...])
+    }
+
+    static func revision(_ sha: String) -> String { String(sha.prefix(10)) }
+
+    static func outcome(_ outcome: HomeTaskOutcome, reported: Bool) -> String {
+        guard reported else { return "No report" }
+        return switch outcome {
+        case .final: "Final report"
+        case .needsInput: "Needs input"
+        case .progress: "Progress"
+        case .limited: "Limited"
+        case .interrupted: "Interrupted"
+        case .unknown: "Reported"
         }
     }
 
-    private static func subagentStatus(customType: String?, details: JSONValue?) -> String? {
-        let object = details?.objectValue
-        switch customType {
-        case "subagent_supervisor_request":
-            switch object?["reason"]?.stringValue {
-            case "progress_update": return "Progress Update"
-            case "need_decision", "interview_request": return "Needs Attention"
-            default: return "Update"
-            }
-        case "subagent_control_notice":
-            switch object?["event"]?.objectValue?["type"]?.stringValue {
-            case "needs_attention": return "Needs Attention"
-            case "active_long_running": return "Still Working"
-            default: return "Update"
-            }
-        case "subagent-wait-subscription":
-            return "Wait Update"
-        case "subagent-incremental-child-notify":
-            return "Child Update"
-        case "subagent-notify":
-            return "Result Received"
-        default:
-            return nil
+    static func notice(_ notice: InboundSubagentNotice) -> String {
+        switch notice {
+        case .result: "Result"
+        case .waitFired: "Wait fired"
+        case .childUpdate: "Child update"
+        case .progress: "Progress"
+        case .needsAttention: "Needs attention"
+        case .stillWorking: "Still working"
+        case .steering: "Steering"
+        case .watchdog: "Watchdog"
+        case .other: "Update"
         }
+    }
+
+    init(item: TranscriptItem) {
+        let event = Self.event(item)
+        self.event = event
+        var duration: Int?
+        switch event {
+        case let .decisionAnswered(_, title, _, _, choice, _, _)?:
+            (self.title, detail, icon, tone, sheetTitle) = ("Decision · \(title)", choice?.label ?? "Answered", "checkmark.seal.fill", .accent, "Decision answered")
+        case let .decisionExpired(_, title, _)?:
+            (self.title, detail, icon, tone, sheetTitle) = ("Decision · \(title)", "Expired", "clock.badge.xmark", .neutral, "Decision expired")
+        case let .decisionAsk(_, title, _, _, _, _)?:
+            (self.title, detail, icon, tone, sheetTitle) = ("Decision for Home · \(title)", "Asked", "questionmark.bubble.fill", .accent, "Decision for Home")
+        case let .taskResult(_, title, outcome, reported, _, durationMs, _, _)?:
+            duration = durationMs
+            (self.title, detail, icon, tone, sheetTitle) = ("\(ChatSemanticPillRole.worker.label) · \(title)", Self.outcome(outcome, reported: reported),
+                                                            "arrow.down.message.fill", .worker, "Worker result")
+        case let .taskSilent(_, title, _, _)?:
+            (self.title, detail, icon, tone, sheetTitle) = ("\(ChatSemanticPillRole.worker.label) · \(title)", "Silent", "hourglass", .warning, "Worker silent")
+        case let .pendingResults(count)?:
+            (self.title, detail, icon, tone, sheetTitle) = ("\(count) more task \(count == 1 ? "result" : "results") pending", nil, "tray.full", .neutral, "Pending results")
+        case let .tronUpdated(from, to, rolledBack, _, _)?:
+            (self.title, detail, icon, tone, sheetTitle) = (rolledBack ? "Tron update rolled back" : "Tron updated",
+                                                            "\(Self.revision(from)) → \(Self.revision(to))", "arrow.triangle.2.circlepath",
+                                                            rolledBack ? .error : .success, rolledBack ? "Update rolled back" : "Tron updated")
+        case let .device(name, _)?:
+            (self.title, detail, icon, tone, sheetTitle) = ("iPhone · \(name)", "Event", "iphone", .information, "iPhone event")
+        case let .automation(_, name)?:
+            (self.title, detail, icon, tone, sheetTitle) = ("\(ChatSemanticPillRole.automation.label) · \(name)", "Message", "clock.arrow.circlepath",
+                                                            .automation, "Automation message")
+        case let .subagent(notice, _, agent)?:
+            (self.title, detail, icon, tone, sheetTitle) = (agent.map { "Subagent · \($0)" } ?? "Subagent", Self.notice(notice), "person.2.fill", .subagent, "Subagent update")
+        case .waitReleased?:
+            (self.title, detail, icon, tone, sheetTitle) = ("Wait released", "Resumed", "play.circle.fill", .worker, "Wait released")
+        case let .modelsExhausted(role, _)?:
+            (self.title, detail, icon, tone, sheetTitle) = ("Models unavailable", ComposerResourceNameFormatter.friendly(role), "exclamationmark.triangle.fill",
+                                                            .error, "Models unavailable")
+        case nil:
+            (self.title, detail, icon, tone, sheetTitle) = (InboundProducerPresentationPolicy.compactTitle(for: item.semantic?.origin), nil,
+                                                            "arrow.down.message.fill", InboundProducerPresentationPolicy.tone(for: item.semantic?.origin.kind),
+                                                            "Context details")
+        }
+        durationMilliseconds = duration
     }
 }
 
@@ -256,268 +208,40 @@ struct InboundProducerMessageView: View {
     let item: TranscriptItem
     @State private var showingDetails = false
 
-    private var presentation: InboundContextMessagePresentation {
-        InboundContextMessagePresentation(origin: item.semantic?.origin, customType: item.customType, details: item.details.map(JSONValue.init))
-    }
-
-    private var durationMilliseconds: Int? {
-        InboundContextCompactPresentationPolicy.durationMilliseconds(details: item.details.map(JSONValue.init))
-    }
-
-    private var tone: ChatNotificationTone { presentation.tone }
-
-    var body: some View { contextChip }
-
-    private var contextChip: some View {
-        Button { showingDetails = true } label: {
-            ChatCompactPillSurface(
-                tone: tone,
-                material: .glass,
-                interactive: true,
-                cornerRadiusOverride: ChatToolChipShapePolicy.cornerRadius
-            ) {
-                ChatCompactPillLabel(
-                    icon: presentation.icon,
-                    title: presentation.title,
-                    detail: presentation.status,
-                    tone: tone,
-                    iconSize: ChatCompactPillLayoutPolicy.toolIconSize,
-                    titleWeight: .bold
-                ) {
-                    if let durationMilliseconds {
-                        Text(ToolTiming.format(milliseconds: durationMilliseconds))
-                            .font(TronTypography.code(size: TronTypography.sizeCaption, weight: .semibold))
-                            .foregroundStyle(tone.secondaryColor)
-                    }
-                }.environment(\.tronTitleWidthCap, item.customType == "tron.home-task-result.v1" ? .workerTaskTitle : nil)
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(presentation.title), \(presentation.status)")
-        .accessibilityHint("Shows the full message and technical details")
-        .tronManagedSheet(
-            isPresented: $showingDetails,
-            identity: "chat.inbound-context.\(item.id)"
-        ) {
-            InboundContextDetailsSheet(item: item)
-        }
-    }
-}
-
-private struct InboundHomeReport {
-    private struct Report: Decodable {
-        let version: Int
-        let taskId: String
-        let operationId: String
-        let resultId: String
-        let outcome: String
-        let text: String
-        let evidence: [String]
-    }
-    let text: String
-    let outcome: String
-    let envelope: JSONValue
-
-    init?(item: TranscriptItem) {
-        guard item.customType == "tron.home-task-result.v1" else { return nil }
-        let payload: JSONValue?
-        if let report = item.details.map(JSONValue.init)?.objectValue?["report"] {
-            payload = report
-        } else {
-            let source = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            let json: String
-            if source.hasPrefix("Home task "), let newline = source.firstIndex(of: "\n") {
-                json = String(source[source.index(after: newline)...])
-            } else { json = source }
-            payload = try? JSONDecoder().decode(JSONValue.self, from: Data(json.utf8))
-        }
-        guard let payload, let data = try? JSONEncoder().encode(payload),
-              let report = try? JSONDecoder().decode(Report.self, from: data),
-              report.version == 1, !report.taskId.isEmpty, !report.operationId.isEmpty,
-              !report.resultId.isEmpty, !report.text.isEmpty, !report.outcome.isEmpty else { return nil }
-        text = report.text
-        outcome = switch HomeTaskOutcome(rawValue: report.outcome) {
-        case .final: "Final report"
-        case .needsInput: "Needs input"
-        case .progress: "Progress"
-        default: report.outcome.replacingOccurrences(of: "-", with: " ").capitalized
-        }
-        envelope = payload
-    }
-}
-
-struct InboundContextDetailsSheet: View {
-    let item: TranscriptItem
-    var technical = false
-    @Environment(\.dismiss) private var dismiss
-    @PresentationState private var showingTechnicalDetails = false
-
-    private let report: InboundHomeReport?
-
-    init(item: TranscriptItem, technical: Bool = false) {
-        self.item = item
-        self.technical = technical
-        report = InboundHomeReport(item: item)
-    }
-
-    private var presentation: InboundContextMessagePresentation {
-        InboundContextMessagePresentation(origin: item.semantic?.origin, customType: item.customType, details: item.details.map(JSONValue.init))
-    }
-
-    private var accent: Color { presentation.tone.surfaceColor }
-
-    private var originTitle: String {
-        InboundProducerPresentationPolicy.title(for: item.semantic?.origin)
-    }
-
-    private var messageText: String {
-        let text = report?.text ?? item.text
-        return text.isEmpty ? "No text content" : text
-    }
-
-    private var originMetadata: [TronTechnicalMetadataItem] {
-        [
-            .init(title: "Producer", value: originTitle, icon: "puzzlepiece.extension"),
-            .init(title: "Message type", value: InboundProducerPresentationPolicy.messageType(item.customType), icon: "doc.badge.ellipsis"),
-            .init(title: "Origin", value: item.semantic?.origin.kind.rawValue ?? "unknown", icon: "externaldrive"),
-            .init(title: "Confidence", value: item.semantic?.origin.confidence.rawValue ?? "unknown", icon: "checkmark.shield"),
-            .init(
-                title: "Delivery",
-                value: InboundProducerPresentationPolicy.deliveryLabel(for: item.semantic?.delivery),
-                icon: "arrow.turn.down.right"
-            ),
-        ]
-    }
-
-    private var goalMetadata: [TronTechnicalMetadataItem]? {
-        InboundContextGoalPresentation.project(item.details.map(JSONValue.init))?.metadata
-    }
-
-    private var canonicalMetadata: [TronTechnicalMetadataItem] {
-        [
-            .init(title: "Entry", value: item.id, icon: "number"),
-            .init(title: "Timestamp", value: item.timestamp, icon: "clock"),
-        ]
-    }
-
-    private var contentPayload: JSONValue {
-        (try? JSONValue.wire("[" + (item.content ?? []).map { $0.encode() }.joined(separator: ",") + "]")) ?? .array([])
-    }
+    private var presentation: InboundEventPresentation { InboundEventPresentation(item: item) }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
-                    if !technical {
-                        if let report {
-                            ToolStaticChip(icon: "doc.text", text: report.outcome, accent: accent)
-                        }
-                        messageSection
-                    } else {
-                        if let goalMetadata {
-                            TronTechnicalMetadataSection(
-                                title: "Goal",
-                                items: goalMetadata,
-                                accent: accent
-                            )
-                        }
-                        TronTechnicalMetadataSection(
-                            title: "Origin",
-                            items: originMetadata,
-                            accent: accent
-                        )
-                        TronTechnicalMetadataSection(
-                            title: "Canonical identity",
-                            items: canonicalMetadata,
-                            accent: .tronSlate
-                        )
-                        if let report, let fields = report.envelope.objectValue {
-                            TronTechnicalMetadataSection(title: "Report", items: fields.keys.sorted().compactMap { key in
-                                guard key != "text", let value = fields[key],
-                                      let text = value.stringValue ?? value.intValue.map(String.init) else { return nil }
-                                return .init(title: ComposerResourceNameFormatter.friendly(key), value: text, icon: "doc.text")
-                            }, accent: accent)
-                            if let evidence = fields["evidence"]?.arrayValue, !evidence.isEmpty {
-                                TronTechnicalMetadataSection(title: "Evidence", items: evidence.enumerated().compactMap { index, value in
-                                    value.stringValue.map { .init(title: "\(index + 1)", value: $0, icon: "doc.text.magnifyingglass") }
-                                }, accent: accent)
-                            }
-                            payloadSection("Report envelope", value: report.envelope, sheetTitle: "Report envelope")
-                        }
-                        if let details = item.details {
-                            payloadSection(
-                                "Context details",
-                                value: JSONValue(details),
-                                sheetTitle: "Context details"
-                            )
-                        }
-                        payloadSection(
-                            "Content payload",
-                            value: contentPayload,
-                            sheetTitle: "Content payload"
-                        )
-                    }
-                }
-                .tronSheetContentInsets()
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            .defaultScrollAnchor(.top, for: .initialOffset)
-            .defaultScrollAnchor(.top, for: .alignment)
-            .defaultScrollAnchor(.top, for: .sizeChanges)
-            .tronScrollEdgeChrome()
-            .tronToolDetailNavigationChrome()
-            .toolbar {
-                if !technical {
-                    ToolbarItem(placement: .topBarLeading) {
-                        TronSheetInfoButton(accessibilityLabel: "Technical details", accent: accent) {
-                            showingTechnicalDetails = true
-                        }
-                    }
-                }
-                ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: technical ? "Technical details" : presentation.detailsTitle, accent: accent)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: accent)
-                    }
-                    .accessibilityLabel("Done")
-                }
-            }
+        Button { showingDetails = true } label: {
+            if case .pendingResults? = presentation.event { footnote } else { pill }
         }
-        .tronManagedSheet(isPresented: $showingTechnicalDetails, identity: "chat.inbound-context.info.\(item.id)") {
-            InboundContextDetailsSheet(item: item, technical: true)
-        }
-        .tronTopBlur(.toolDetail)
-        .tronPresentation()
-    }
-
-    private var messageSection: some View {
-        VStack(alignment: .leading, spacing: TronSpacing.sm) {
-            TronTechnicalSectionLabel("Message").containerValue(\.tronSettingsSection, false)
-            TronMarkdownView(text: messageText, streaming: false)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(TronSpacing.lg)
-                .modifier(ContextMessageSurface(accent: accent, isLong: messageText.count > TronLongContentPolicy.flatSurfaceCharacterThreshold))
+        .buttonStyle(.plain)
+        .accessibilityLabel([presentation.title, presentation.detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityHint("Shows the event and its raw text")
+        .accessibilityIdentifier("inbound-event-\(item.id)")
+        .tronManagedSheet(isPresented: $showingDetails, identity: "chat.inbound-context.\(item.id)") {
+            InboundEventSheet(item: item)
         }
     }
 
-    private func payloadSection(
-        _ title: String,
-        value: JSONValue,
-        sheetTitle: String
-    ) -> some View {
-        VStack(alignment: .leading, spacing: TronSpacing.sm) {
-            TronTechnicalSectionLabel(title).containerValue(\.tronSettingsSection, false)
-            TronTechnicalJSONRow(
-                value: value,
-                title: "Inspect \(title.lowercased())",
-                subtitle: ToolTechnicalPayloadSummary.summary(for: value),
-                sheetTitle: sheetTitle,
-                accent: accent
-            )
+    private var footnote: some View {
+        Label(presentation.title, systemImage: presentation.icon)
+            .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .medium))
+            .foregroundStyle(Color.tronTextMuted)
+            .padding(.horizontal, TronSpacing.sm)
+    }
+
+    private var pill: some View {
+        let tone = presentation.tone
+        return ChatCompactPillSurface(tone: tone, material: .glass, interactive: true, cornerRadiusOverride: ChatToolChipShapePolicy.cornerRadius) {
+            ChatCompactPillLabel(icon: presentation.icon, title: presentation.title, detail: presentation.detail, tone: tone,
+                                 iconSize: ChatCompactPillLayoutPolicy.toolIconSize, titleWeight: .bold) {
+                if let duration = presentation.durationMilliseconds {
+                    Text(ToolTiming.format(milliseconds: duration))
+                        .font(TronTypography.code(size: TronTypography.sizeCaption, weight: .semibold))
+                        .foregroundStyle(tone.secondaryColor)
+                }
+            }
+            .environment(\.tronTitleWidthCap, presentation.event == nil ? nil : .workerTaskTitle)
         }
     }
 }

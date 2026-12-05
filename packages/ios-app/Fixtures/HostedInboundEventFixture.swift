@@ -1,0 +1,54 @@
+#if HOSTED_TEST
+import Foundation
+import TronMobileCore
+
+enum HostedInboundEventFixture {
+    static var enabled: Bool { HostedLaunch.arguments.contains("-home-inbound-events") }
+
+    static let rows: [(id: String, customType: String, text: String, inbound: String?)] = [
+        ("answered", "tron.home-trigger.v1", "[from: maintainer; kind: decision; authority: task]\nDecision dc-3a6c1627 answered by the maintainer (\"Typed event cards\"): Build, show simulator previews first — \"Light and dark, every kind.\". This answer covers this decision's scope only.",
+         #"{"kind":"decision-answered","decisionId":"dc-3a6c1627","title":"Typed event cards","question":"Replace the generic event pills and raw sheets with typed ones?","by":"maintainer","choice":{"id":"build","label":"Build, show simulator previews first"},"recommended":true,"text":"Light and dark, every kind."}"#),
+        ("expired", "tron.home-trigger.v1", "[from: gateway; kind: decision; authority: none]\nDecision dc-77 expired without an answer (\"Rename the Home tab\"). Decide again: act, post it anew or drop it.",
+         #"{"kind":"decision-expired","decisionId":"dc-77","title":"Rename the Home tab","question":"Call the tab Home or Inbox?"}"#),
+        ("ask", "tron.home-trigger.v1", "[from: worker; kind: decision; authority: none]\nDecision dc-88 asks Home (posted by task ios-annotate, revision 1): Which branch?",
+         #"{"kind":"decision-ask","decisionId":"dc-88","title":"Which branch?","question":"Land on main or on the release branch?","postedBy":"ios-annotate","options":[{"id":"main","label":"Main"},{"id":"release","label":"Release"}],"recommended":"release"}"#),
+        ("result", "tron.home-task-result.v1", "[from: worker; kind: task-result; authority: none]\nHome task: Fix chips | outcome: final | subagents: 1 started, 0 stopped at end | duration: 5412000ms\n\nThe chip labels now read from typed events.\n\nEvidence:\n- focused tests green",
+         #"{"kind":"task-result","taskId":"ios-chip-labels","title":"Typed chip labels","outcome":"final","reported":true,"reason":"explicit-report","durationMs":5412000,"subagentsStarted":1,"excerpt":"The chip labels now read from **typed events**. Decision sheets lead with the question and the chosen answer; worker sheets show the outcome, duration and this excerpt."}"#),
+        ("noreport", "tron.home-task-result.v1", "[from: worker; kind: task-result; authority: none]\nHome task: Gateway sweep | outcome: unknown\n\nNo accepted report.",
+         #"{"kind":"task-result","taskId":"gateway-sweep","title":"Gateway sweep","outcome":"unknown","reported":false,"reason":"provider-usage-limit","durationMs":95000,"subagentsStarted":0}"#),
+        ("silent", "tron.home-task-result.v1", "[from: worker; kind: checkin; authority: none]\nHome worker has written nothing since 2026-12-05T05:00:00.000Z (not a final report).",
+         #"{"kind":"task-silent","taskId":"ios-build","title":"Signed iPhone build","idleSince":"2026-12-05T05:00:00.000Z","runningTool":"bash"}"#),
+        ("pending", "tron.home-task-pending.v1", "[from: gateway; kind: pending; authority: none]\n3 more task results pending.", #"{"kind":"pending-results","count":3}"#),
+        ("updated", "tron.home-trigger.v1", "[from: gateway; kind: trigger; authority: none]\ngateway.version-changed\n\nTron was updated.",
+         #"{"kind":"tron-updated","from":"291b29d7c7aa11bb22cc33dd44ee55ff66aa77bb","to":"66317b02f4aa11bb22cc33dd44ee55ff66aa77bb","rolledBack":false,"migrations":["decisions-v2"],"released":["ios-annotate","gateway-sweep"]}"#),
+        ("device", "tron.home-trigger.v1", "[from: gateway; kind: trigger; authority: none]\niPhone · Messages notification\n\nAli: dinner at 7?",
+         #"{"kind":"device","event":"Messages notification","payload":"Ali: dinner at 7?"}"#),
+        ("automation", "tron.home-trigger.v1", "[from: automation; kind: trigger; authority: task]\nAutomation · Morning review\n\nReview yesterday's open loops and draft today's plan.",
+         #"{"kind":"automation","automationId":"auto-1","name":"Morning review"}"#),
+        ("subagent", "subagent_supervisor_request", "[from: pi-subagents; kind: subagent-notice; authority: none]\nscout asks: which build matrix row applies to the share?",
+         #"{"kind":"subagent","notice":"needs-attention","runId":"94b44515","agent":"scout"}"#),
+        ("released", "tron.home-task-wait-release.v1", "[from: gateway; kind: steer; authority: none]\nThe wait is over: a heavy slot is free. Check in heavy start, then run your heavy work.",
+         #"{"kind":"wait-released"}"#),
+        ("models", "tron.model-queue", "All worker models are unavailable: openai/gpt-6-luna — usage-limit error; anthropic/claude-haiku-5-5 — not registered.",
+         #"{"kind":"models-exhausted","role":"worker","models":[{"model":"openai/gpt-6-luna","reason":"usage-limit error: Monthly usage 100%"},{"model":"anthropic/claude-haiku-5-5","reason":"not registered"}]}"#),
+        ("generic", "tron.settings-outcome.v1", "[from: gateway; kind: settings; authority: none]\n[Tron settings] Home changed this session's settings while you work.", nil),
+    ]
+
+    static var transcript: [TranscriptItem] {
+        rows.enumerated().map { index, row in
+            var object: [String: JSONValue] = [
+                "kind": .string("customMessage"), "id": .string("inbound-\(row.id)"), "parentId": .null,
+                "timestamp": .string(String(format: "2026-12-05T05:%02d:00Z", index)), "customType": .string(row.customType),
+                "content": .array([.object(["id": .string("inbound-\(row.id)-text"), "ordinal": .number(0), "type": .string("text"), "text": .string(row.text)])]),
+                "semantic": .object(["version": .number(1), "direction": .string("inboundContext"), "contextEffect": .string("modelInput"), "delivery": .string("stored"),
+                                     "visibility": .string("visible"), "kind": .string("message"), "sequence": .number(0),
+                                     "origin": .object(["kind": .string("extension"), "confidence": .string("receipt"), "title": .string("Home task")])]),
+            ]
+            var details: [String: JSONValue] = ["eventId": .string("event-\(row.id)")]
+            if let inbound = row.inbound { details["inbound"] = try! JSONValue.wire(inbound) }
+            object["details"] = .object(details)
+            return try! JSONValue.object(object).decodeWire(TranscriptItem.decode)
+        }
+    }
+}
+#endif
