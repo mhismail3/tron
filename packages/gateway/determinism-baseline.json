@@ -155,7 +155,7 @@
     },
     "src/e2e/sessions/runtime-registry-catalog.integration.test.ts": {
       "sleep": 2,
-      "timeout-literal": 2
+      "timeout-literal": 1
     },
     "src/e2e/sessions/runtime-registry-operations.integration.test.ts": {
       "timeout-literal": 4
