@@ -26,9 +26,9 @@ struct DecisionDetailsSheet: View {
                             }
                         }
                     }
-                    if !images.isEmpty {
+                    if !DecisionPresentation.images(decision).isEmpty {
                         TronSettingsGroup("Evidence") {
-                            VStack(spacing: 8) { ForEach(images, id: \.self) { DecisionEvidenceImage(decisionID: decision.id, name: $0) } }.padding(14)
+                            DecisionEvidenceImages(decision: decision, vertical: true).padding(14)
                         }
                     }
                     if let sources = context?.sources, !sources.isEmpty {
@@ -182,10 +182,6 @@ struct DecisionDetailsSheet: View {
         [TronMetadataTableRow(id: "by", title: "Posted by", value: DecisionPresentation.poster(decision)),
          TronMetadataTableRow(id: "at", title: "Posted", value: GatewayTimestamp.parse(decision.createdAt).map { $0.formatted(date: .abbreviated, time: .shortened) } ?? decision.createdAt),
          TronMetadataTableRow(id: "id", title: "Decision", value: decision.id)]
-    }
-
-    private var images: [String] {
-        decision.evidence.compactMap { item -> String? in if case .image(let name, _, _) = item { return name }; return nil }
     }
 
     private func icon(_ kind: String) -> String {
