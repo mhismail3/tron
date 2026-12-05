@@ -182,9 +182,10 @@ export function createModelQueueExtension(role: ModelQueueRole, source: ModelQue
           continue: true,
         };
       }
+      const unavailable = states.some(entry => entry.model === failedModel) ? states : [...states, { model: failedModel, available: false, reason }];
       return { entries: [{ type: "custom_message" as const, customType: MODEL_QUEUE_ENTRY, display: true,
-        content: exhaustedText(role, states.some(entry => entry.model === failedModel) ? states : [...states, { model: failedModel, available: false, reason }]),
-        details: { role, skipped: failedModel, reason } }] };
+        content: exhaustedText(role, unavailable), details: { role, skipped: failedModel, reason, inbound: { kind: "models-exhausted", role,
+          models: unavailable.map(entry => ({ model: entry.model, ...(entry.reason ? { reason: entry.reason } : {}) })) } } }] };
     });
   };
 }

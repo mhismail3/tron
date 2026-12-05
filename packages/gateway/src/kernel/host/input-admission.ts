@@ -1,7 +1,7 @@
 import type { AgentSession } from "../pi/coding-agent.js";
 import type { ImageContent } from "../pi/ai.js";
 import type { RequestPolicy } from "./request-policy.js";
-import type { ExtensionToolOrigin } from "../../protocol/types.js";
+import type { ExtensionToolOrigin, InboundEvent } from "../../protocol/types.js";
 
 export type InputDelivery = "user" | "wake";
 type InputTriggerSource = "automation" | "device" | "gateway";
@@ -25,7 +25,7 @@ export interface InputMessage {
   customType: string;
   content: string;
   display: boolean;
-  details: { eventId: string; taskId?: string; fullTextReference?: string; trigger?: InputTriggerAttribution };
+  details: { eventId: string; taskId?: string; fullTextReference?: string; trigger?: InputTriggerAttribution; inbound?: InboundEvent };
 }
 export interface InputTrigger {
   taskId?: string; message: InputMessage;
