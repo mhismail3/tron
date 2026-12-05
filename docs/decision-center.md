@@ -1,8 +1,8 @@
 # Decision Center
 
-Status: design, 2026-12-03. D1–D5 answered the same day (§7). Nothing is built, and no slice
-starts until Mohsin approves the polished design. Interactive mockup:
-`~/.tron/workspace/reports/2026-12-03_decision-center/index.html`.
+Status: shipped at `27cb7f592a` (2026-12-04); §1–§7 are the v1 design it implements. v2 changes
+(2026-12-05: closed patterns, one card per piece of work, concise face, agent messaging, the
+improvement lane) are folded into the sections they change.
 
 ## Why
 
@@ -493,9 +493,7 @@ and say why.":
 
 ## 6. Implementation plan (~2 h slices, in order)
 
-Slices land on `feat/decision-center` and reach main as one lockstep set through the gate, with
-one Replace checkpoint after S9. D1–D5 are answered, so no slice waits on a decision. No slice
-starts until Mohsin approves the polished design.
+All slices landed (v1 shipped at `27cb7f592a`); the table records how it was built.
 
 | Slice | Content | Proof need (tests only where the policy allows) | Heavy? | Waits on |
 |---|---|---|---|---|
@@ -526,4 +524,3 @@ non-author exact-SHA ACCEPT for its test changes. The wire, persistence and secu
 | D4 | Weekly self-check that proposes rules? | **Approved**: 5 answers in 30 days, at least 90% Recommended | As designed (§3, S10) |
 | D5 | §4 wording as drafted, including retiring `waiting:you`? | **Approved** | As drafted, except the one line D2 changed (§4, global AGENTS.md) |
 
-Building waits until he approves the polished design.
