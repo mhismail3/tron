@@ -147,6 +147,8 @@ describe("Home wakes on its own task results (#749)", () => {
     expect(results(entries)).toHaveLength(1);
     const delivered = results(entries)[0] as Entry & { content?: string; details: { taskTitle?: string } };
     expect(delivered.details.taskTitle).toBe("Review chip labels");
+    expect((delivered.details as { inbound?: unknown }).inbound, "the typed result event the app draws").toEqual({ kind: "task-result", taskId: "task-wake",
+      title: "Review chip labels", outcome: "final", reported: true, reason: "explicit-report", durationMs: expect.any(Number), subagentsStarted: 0, excerpt: "Verified result" });
     expect((await homeOwnerOf(f.registry).taskStatus("task-wake")).title).toBe(delivered.details.taskTitle);
     expect(delivered.content).toMatch(/^\[from: worker; kind: task-result; authority: none\]\nHome task: Finite work \| outcome: final \| subagents: 0 started, 0 stopped at end \| duration: \d+ms\n\nVerified result\n\nEvidence:\n- focused check passed$/);
     expect(delivered.content).not.toContain("task-wake");
@@ -555,6 +557,9 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const asked = (home.canonicalSessionEntries() as Array<Entry & { content?: unknown }>).filter(entry => entry.type === "custom_message" && JSON.stringify(entry.content).includes("asks Home"));
     expect(asked).toHaveLength(1);
     expect(JSON.stringify(asked[0]!.content)).toContain("[from: worker; kind: decision; authority: none]");
+    expect((asked[0] as { details?: { inbound?: unknown } }).details?.inbound, "the typed ask the app draws").toEqual({ kind: "decision-ask",
+      decisionId: expect.stringMatching(/^dc-/u), title: "Which branch?", question: "Land on main or on the release branch?", postedBy: run.taskId,
+      options: [{ id: "main", label: "Main" }, { id: "release", label: "Release" }], recommended: "release" });
     const worker = await f.registry.acquire(run.sessionId);
     const answers = (worker.canonicalSessionEntries() as Array<{ type: string; message?: { role: string; content?: unknown } }>)
       .filter(entry => entry.type === "message" && entry.message?.role === "user" && JSON.stringify(entry.message.content).includes("answered by Home"));
@@ -735,6 +740,8 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const delivered = results(home.canonicalSessionEntries() as Entry[]) as Array<Entry & { content: string }>;
     expect(delivered).toHaveLength(1);
     expect(delivered[0]!.content).toMatch(/^\[from: worker; kind: checkin; authority: none\]\nHome worker has written nothing since/u);
+    expect((delivered[0] as { details?: { inbound?: unknown } }).details?.inbound, "the typed silence event the app draws").toEqual({ kind: "task-silent",
+      taskId: run.taskId, title: "Finite stalled work", idleSince: expect.any(String) });
     expect(homeTurns).toBe(1);
     expect((await settledTask(f, run.taskId)).lifecycle).toBe("active");
     await homeOwnerOf(f.registry).stopTask({ taskId: run.taskId, operationId: run.operationId });

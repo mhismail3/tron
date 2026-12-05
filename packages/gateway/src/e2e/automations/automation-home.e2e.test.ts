@@ -133,6 +133,7 @@ it("real Gateway: retains each Home automation firing while paused, batches on r
     for (const message of messages as any[]) {
       expect(message.content).toBe(`[from: automation; kind: trigger; authority: task]\nAutomation · Morning review\n\n${prompt}`);
       expect(message.details.fullTextReference).toContain(message.details.trigger.eventId);
+      expect(message.details.inbound, "the typed automation event the app draws").toEqual({ kind: "automation", automationId, name: "Morning review" });
     }
     expect(messages).toHaveLength(3);
     expect(new Set(messages.map(entry => entry.details!.trigger!.eventId)).size).toBe(3);

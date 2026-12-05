@@ -11,6 +11,7 @@ import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
 import { waitFor } from "../../../test-support/wait-for.js";
 import { DecisionStore } from "./decision-store.js";
 import { DecisionPush } from "./decision-push.js";
+import { DecisionDelivery } from "./decision-delivery.js";
 import { changeReview } from "../../kernel/settings/settings-types.js";
 import type { DecisionPostInput } from "./decision-admission.js";
 
@@ -52,6 +53,32 @@ it("two answers racing on one revision: exactly one wins, the loser is refused a
   await reopened.initialize();
   onTestFinished(() => reopened.dispose());
   expect(reopened.get(decision.id)).toEqual(stored);
+});
+
+it("an answer or expiry that reaches Home carries the typed decision event the app draws: question, chosen option and free text", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  const orphan = { sessionId: "decisions-v1", toolCallId: "call-1", home: false };
+  const answered = (await store.post(orphan, post("answered"), [])).decision;
+  const expiring = (await store.post(orphan, post("expiring", { expiresAt: new Date(Date.now() + 1_500).toISOString() }), [])).decision;
+  await store.answer({ by: "maintainer", deviceId: "phone", commandId: "answer" }, answered.id, 1, "together", "Keep one landing.");
+  await waitFor(() => store.get(expiring.id).state === "expired", "the item expires");
+  const delivery = new DecisionDelivery(store, { entries: async () => [], homeSession: () => "home", isHome: id => id === "home", taskRunning: () => false,
+    deliverToTask: async () => false, prompt: async () => "gone", wakeHome: () => {}, log: () => {} });
+  onTestFinished(() => delivery.dispose());
+  const route = { homeId: "home", routeGeneration: 1, sessionId: "home", enabled: true };
+  const appended: Array<{ details: { inbound?: unknown } }> = [];
+  await waitFor(async () => {
+    await delivery.admit(route, "operation", "user", async message => { appended.push(message); }, async () => ({ signal: new AbortController().signal, tokens: 1e6, freshTokens: 1e6, bytes: 1e8, entries: 1e4 }));
+    return appended.length === 2;
+  }, "both decisions offered to Home");
+  expect(appended.map(message => message.details.inbound)).toEqual(expect.arrayContaining([
+    { kind: "decision-answered", decisionId: answered.id, title: "Split the slice?", question: "Land S2 alone or with S3?", by: "maintainer",
+      choice: { id: "together", label: "Wait" }, recommended: false, text: "Keep one landing." },
+    { kind: "decision-expired", decisionId: expiring.id, title: "Split the slice?", question: "Land S2 alone or with S3?" },
+  ]));
 });
 
 it("an id prefix resolves only among the caller's own decisions and never names another session's id", async () => {
