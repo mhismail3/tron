@@ -33,7 +33,7 @@ final class InboundEventCardsUITests: XCTestCase {
                 XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '[from: '")).firstMatch.exists,
                                "\(kind): the attribution line stays in Raw")
                 if kind == "answered" {
-                    XCTAssertTrue(app.descendants(matching: .any)["inbound-decision-choice"].label.contains("Build, show simulator previews first"))
+                    XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "inbound-decision-choice").firstMatch.label.contains("Build, show simulator previews first"))
                 }
                 keep(app, "sheet-\(kind)-\(suffix)")
                 if kind == "answered" || kind == "generic" {
