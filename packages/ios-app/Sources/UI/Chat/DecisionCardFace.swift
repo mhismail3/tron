@@ -285,6 +285,7 @@ struct DecisionEvidenceImages: View {
     let decision: Decision
     var vertical = false
     @State private var loaded: [String: UIImage] = [:]
+    @State private var failed: Set<String> = []
     @State private var preview: Preview?
 
     private struct Preview: Identifiable {
@@ -296,7 +297,9 @@ struct DecisionEvidenceImages: View {
         let names = DecisionPresentation.images(decision)
         (vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
             ForEach(names, id: \.self) { name in
-                DecisionEvidenceImage(decisionID: decision.id, name: name, image: $loaded[name]) {
+                DecisionEvidenceImage(decisionID: decision.id, name: name, image: $loaded[name], failed: Binding(
+                    get: { failed.contains(name) }, set: { if $0 { failed.insert(name) } })) {
+                    guard names.allSatisfy({ loaded[$0] != nil || failed.contains($0) }) else { return }
                     preview = Preview(id: name, images: names.compactMap { name in loaded[name].map { (name, $0) } })
                 }
             }
@@ -327,8 +330,8 @@ private struct DecisionEvidenceImage: View {
     let decisionID: String
     let name: String
     @Binding var image: UIImage?
+    @Binding var failed: Bool
     let onOpen: () -> Void
-    @State private var failed = false
 
     var body: some View {
         if !failed {
