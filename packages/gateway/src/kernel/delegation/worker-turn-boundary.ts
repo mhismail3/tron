@@ -22,7 +22,7 @@ export function workerFinishTurn(worker: WorkerTurnRuntime, created: { readonly 
       const release = turn.message.stopReason === "stop" && !signal?.aborted && !worker.lifecycle.isDraining ? taskWorker.takeReleaseInTurn() : undefined;
       if (release !== undefined) {
         await created.session.sendCustomMessage({ customType: "tron.home-task-wait-release.v1",
-          content: injectedText(release, "gateway", "steer", "none"), display: true }, { triggerTurn: true });
+          content: injectedText(release, "gateway", "steer", "none"), display: true, details: { inbound: { kind: "wait-released" } } }, { triggerTurn: true });
         return { action: "continue" };
       }
       if (taskWorker.waiting) return decision ?? undefined;

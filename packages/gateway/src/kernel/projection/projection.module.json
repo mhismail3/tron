@@ -16,7 +16,8 @@
     "session-pages.ts",
     "activity.ts",
     "tool-result.ts",
-    "extension-origin.ts"
+    "extension-origin.ts",
+    "inbound-subagent.ts"
   ],
   "dependsOn": [
     "gateway/pi",

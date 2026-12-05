@@ -135,10 +135,13 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   the compact-pill owner's contrast-safe success palette; failures keep the shared error palette.
 - **Thinking and context.** Thinking shows at most four measured lines, opening the full trace on
   tap. Compaction, branch, configuration and extension status share one notification-pill language;
-  command pills never show arguments. `custom_message` is right-aligned context; worker results
-  read **Worker · task title**; receipt-attributed Home automation messages read
-  **Automation · name**, opening the full untrusted request and its details; subagent
-  messages use the seafoam **Subagent** chip. `ChatSemanticPillRole` owns chip color by message
+  command pills never show arguments. `custom_message` is right-aligned context drawn only from
+  its typed `details.inbound` (`InboundEvent` in `Protocol.dfy`; `InboundEventPresentation`), never
+  from its text: decisions (answered, expired, for Home), worker results and silences, Tron updated,
+  iPhone events, **Automation · name**, the seafoam **Subagent** chip, wait releases and unavailable
+  models each have their own pill and `InboundEventSheet` section; the pending count is a footnote.
+  A row without a known `inbound` gets one generic sheet. Every sheet hides the attribution line
+  and keeps the exact text and details in a collapsed **Raw** row. `ChatSemanticPillRole` owns chip color by message
   category, never origin kind: tools and own-session chrome use theme ink (running amber, failed
   red), Automation `tronAutomation` teal, Worker `tronSteel`, Subagent seafoam, notifications and
   processes blue, commands and prompt templates indigo, other inbound context neutral slate.
@@ -193,7 +196,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `home.prompt` and follows a successor chapter carrying the unsent draft. A chat claiming Home reads
   **Home** in its top bar: its ring opens Manage Home, its gear opens Settings, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
   and read through `HomeSheetReadOwner`; Tasks follow the Gateway
-  [Home contract](../../../../gateway/docs/home.md). Task Stop and Steer live in the worker's chat
+  [Home contract](../../../../gateway/src/modules/home/tasks.md). Task Stop and Steer live in the worker's chat
   (#911). `HomeContextSummaryCard` shows a native used-fraction ring, state and pressure-colored
   worker pills, cumulative Total tokens (`input + output + cacheRead + cacheWrite`) and the latest
   cache-hit percentage, with the ring centered against title and subtext together. Its stats line

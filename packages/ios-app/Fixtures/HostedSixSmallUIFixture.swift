@@ -64,7 +64,7 @@ struct HostedSixSmallUIFixture: View {
             WorkspaceInspectorSheet(sessionID: "fixture-chat")
                 .frame(maxWidth: HostedLaunch.arguments.contains("-six-ui-narrow") ? 320 : .infinity)
         case "context-details":
-            InboundContextDetailsSheet(item: Self.contextItem)
+            InboundEventSheet(item: Self.contextItem)
         case "checkin", "checkin-blocked":
             ToolDetailSheet(tool: Self.checkin(blocked: surface == "checkin-blocked"))
                 .tronNavigationTitle("Checkin")

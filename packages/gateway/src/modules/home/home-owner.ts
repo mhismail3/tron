@@ -529,6 +529,15 @@ export class HomeOwner {
     return undefined;
   }
 
+  async steerTaskResults(sessionId: string, operationId: string, append: (message: InputMessage) => Promise<void>, envelope: () => Promise<InputEnvelope>): Promise<void> {
+    const route = this.wakeRoute(sessionId);
+    if (!route?.enabled) return;
+    if (await this.inboxAvailable()) await this.inbox.admit(route, operationId, "steer", append, envelope);
+    for (const source of this.options.triggerSources?.() ?? []) {
+      if (source.pending(route, "user")) await source.admit(route, operationId, "user", append, envelope);
+    }
+  }
+
   async releaseWakeTrigger(taskId: string, operationId: string, eventId: string): Promise<void> {
     for (const source of this.options.triggerSources?.() ?? []) await source.release(eventId, operationId);
     await this.inbox.releaseTrigger(taskId, operationId, eventId);

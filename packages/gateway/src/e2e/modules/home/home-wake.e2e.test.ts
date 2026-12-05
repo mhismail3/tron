@@ -9,6 +9,9 @@ import { disposeFixtures, dispatch, fixture, reportCall } from "../../../../test
 import { waitFor } from "../../../../test-support/wait-for.js";
 import type { GatewayError } from "../../../errors.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
+import type { AgentSession } from "@earendil-works/pi-coding-agent";
+import { CONTEXT_DELIVERY_RECEIPT_TYPE } from "../../../kernel/receipts/delivery-tags.js";
+import { INVOCATION_RECEIPT_TYPE } from "../../../kernel/receipts/invocation-receipts.js";
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -147,6 +150,8 @@ describe("Home wakes on its own task results (#749)", () => {
     expect(results(entries)).toHaveLength(1);
     const delivered = results(entries)[0] as Entry & { content?: string; details: { taskTitle?: string } };
     expect(delivered.details.taskTitle).toBe("Review chip labels");
+    expect((delivered.details as { inbound?: unknown }).inbound, "the typed result event the app draws").toEqual({ kind: "task-result", taskId: "task-wake",
+      title: "Review chip labels", outcome: "final", reported: true, reason: "explicit-report", durationMs: expect.any(Number), subagentsStarted: 0, excerpt: "Verified result" });
     expect((await homeOwnerOf(f.registry).taskStatus("task-wake")).title).toBe(delivered.details.taskTitle);
     expect(delivered.content).toMatch(/^\[from: worker; kind: task-result; authority: none\]\nHome task: Finite work \| outcome: final \| subagents: 0 started, 0 stopped at end \| duration: \d+ms\n\nVerified result\n\nEvidence:\n- focused check passed$/);
     expect(delivered.content).not.toContain("task-wake");
@@ -203,22 +208,24 @@ describe("Home wakes on its own task results (#749)", () => {
       const entries = home.canonicalSessionEntries() as Entry[];
       expect(userMessages(entries)).toHaveLength(0);
       expect(results(entries)).toHaveLength(10);
-      expect(operationsWithResults(entries)).toHaveLength(10);
+      expect(operationsWithResults(entries)).toHaveLength(9);
+      expect(results(entries).at(-1)!.details?.operationId).toBe(results(entries).at(-2)!.details?.operationId);
       expect(homeTurns).toBe(10);
       checkinEvidence.push({ case: "successive-90s-and-active-wake", intervalMs: Date.now() - firstAt,
         homeTurns, tasks: await Promise.all(["successive-a", "successive-b", "successive-c"].map(id => settledTask(f, id))) });
     } finally { hold.open(); vi.useRealTimers(); }
   });
 
-  it("delivers two results that settle during a user turn in one wake, after that turn", async () => {
+  it("delivers two results that settle during a user turn into that turn at its next steer point, with no separate wake", async () => {
     const f = await fixture();
     await configure(f);
     const hold = gate();
+    let continuation = "";
     f.faux.setResponses([
       async () => { await hold.wait; return fauxAssistantMessage("user reply"); },
       fauxAssistantMessage([reportCall("ra", "Result A")], { stopReason: "toolUse" }),
       fauxAssistantMessage([reportCall("rb", "Result B")], { stopReason: "toolUse" }),
-      fauxAssistantMessage("Wake reply for both"),
+      context => { continuation = JSON.stringify(context.messages); return fauxAssistantMessage("Reply for both results"); },
     ]);
     const home = await f.registry.acquire(f.home.sessionId);
     const turn = home.prompt("hello");
@@ -229,15 +236,60 @@ describe("Home wakes on its own task results (#749)", () => {
     await waitFor(async () => (await settledTask(f, "task-a")).lifecycle === "terminal" && (await settledTask(f, "task-b")).lifecycle === "terminal", "both results settled");
     expect(results(home.canonicalSessionEntries() as Entry[])).toHaveLength(0);
     hold.open();
-    await turn;
+    const { operationId } = await turn;
     await waitAcknowledged(f, "task-a");
     await waitAcknowledged(f, "task-b");
     const entries = home.canonicalSessionEntries() as Entry[];
     expect(results(entries)).toHaveLength(2);
-    expect(operationsWithResults(entries)).toHaveLength(1);
-    await waitFor(() => homePushes(f).length === 2, "user turn and wake pushes");
+    expect(operationsWithResults(entries)).toEqual([operationId]);
+    expect(continuation).toContain("Result A");
+    expect(continuation).toContain("Result B");
+    await waitFor(() => homePushes(f).length === 1, "user turn push");
     expect(f.notifications.filter(isWakePush)).toHaveLength(0);
   }, 30_000);
+
+  it("settles a result steered into a turn that fails before its next request only once the result's receipt is written", async () => {
+    const f = await fixture();
+    await configure(f);
+    const hold = gate();
+    f.faux.setResponses([
+      async () => { await hold.wait; return fauxAssistantMessage("user reply"); },
+      fauxAssistantMessage([reportCall("rs", "Result S")], { stopReason: "toolUse" }),
+    ]);
+    const home = await f.registry.acquire(f.home.sessionId);
+    const session = (home as unknown as { runtime: { session: AgentSession } }).runtime.session;
+    const manager = session.sessionManager;
+    const append = manager.appendCustomEntry.bind(manager);
+    let receiptHeld = true;
+    let refusedReceipts = 0;
+    vi.spyOn(manager, "appendCustomEntry").mockImplementation((customType, data) => {
+      const target = (data as { targetEntryId?: string } | undefined)?.targetEntryId;
+      if (customType === CONTEXT_DELIVERY_RECEIPT_TYPE && receiptHeld && results(manager.getBranch() as Entry[]).some(entry => entry.id === target)) {
+        refusedReceipts++;
+        throw new Error("controlled receipt write failure");
+      }
+      if (customType === INVOCATION_RECEIPT_TYPE && (data as { receiptKind?: string }).receiptKind === "terminal") receiptHeld = false;
+      return append(customType, data);
+    });
+    const prepare = session.agent.prepareNextTurnWithContext!;
+    let preparations = 0;
+    session.agent.prepareNextTurnWithContext = async (context, signal) => {
+      if (preparations++ === 0) throw new Error("controlled next-turn preparation failure");
+      return prepare(context, signal);
+    };
+    const turn = home.prompt("hello");
+    await waitFor(() => f.faux.state.callCount >= 1, "user turn request");
+    await (await dispatch(f, "task-s")).completion;
+    await waitFor(async () => (await settledTask(f, "task-s")).lifecycle === "terminal", "result settled");
+    hold.open();
+    const { operationId } = await turn;
+    await waitFor(async () => ["acknowledged", "outcome-unknown"].includes((await settledTask(f, "task-s")).wake?.state ?? ""), "steered result settled");
+    expect(refusedReceipts).toBeGreaterThan(0);
+    expect(preparations).toBe(1);
+    const entries = home.canonicalSessionEntries() as Entry[];
+    expect(operationsWithResults(entries)).toEqual([operationId]);
+    expect((await settledTask(f, "task-s")).wake?.state).toBe("acknowledged");
+  });
 
   it("does not wake a paused Home, and the task-finished push stays as it is today", async () => {
     const f = await fixture();
@@ -555,6 +607,9 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const asked = (home.canonicalSessionEntries() as Array<Entry & { content?: unknown }>).filter(entry => entry.type === "custom_message" && JSON.stringify(entry.content).includes("asks Home"));
     expect(asked).toHaveLength(1);
     expect(JSON.stringify(asked[0]!.content)).toContain("[from: worker; kind: decision; authority: none]");
+    expect((asked[0] as { details?: { inbound?: unknown } }).details?.inbound, "the typed ask the app draws").toEqual({ kind: "decision-ask",
+      decisionId: expect.stringMatching(/^dc-/u), title: "Which branch?", question: "Land on main or on the release branch?", postedBy: run.taskId,
+      options: [{ id: "main", label: "Main" }, { id: "release", label: "Release" }], recommended: "release" });
     const worker = await f.registry.acquire(run.sessionId);
     const answers = (worker.canonicalSessionEntries() as Array<{ type: string; message?: { role: string; content?: unknown } }>)
       .filter(entry => entry.type === "message" && entry.message?.role === "user" && JSON.stringify(entry.message.content).includes("answered by Home"));
@@ -735,6 +790,8 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const delivered = results(home.canonicalSessionEntries() as Entry[]) as Array<Entry & { content: string }>;
     expect(delivered).toHaveLength(1);
     expect(delivered[0]!.content).toMatch(/^\[from: worker; kind: checkin; authority: none\]\nHome worker has written nothing since/u);
+    expect((delivered[0] as { details?: { inbound?: unknown } }).details?.inbound, "the typed silence event the app draws").toEqual({ kind: "task-silent",
+      taskId: run.taskId, title: "Finite stalled work", idleSince: expect.any(String) });
     expect(homeTurns).toBe(1);
     expect((await settledTask(f, run.taskId)).lifecycle).toBe("active");
     await homeOwnerOf(f.registry).stopTask({ taskId: run.taskId, operationId: run.operationId });

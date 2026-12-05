@@ -60,6 +60,10 @@ enum DecisionPresentation {
         return ["Worker waiting", task.title, TronListTime.short(iso: task.since)].compactMap { $0 }.joined(separator: " · ")
     }
 
+    static func images(_ decision: Decision) -> [String] {
+        decision.evidence.compactMap { item -> String? in if case .image(let name, _, _) = item { return name }; return nil }
+    }
+
     static func state(_ decision: Decision) -> String {
         switch decision.state {
         case .answered: decision.delivery?.state == .pending ? "Waiting to deliver" : "Delivered"
@@ -193,12 +197,7 @@ struct DecisionCardFace: View {
     }
 
     @ViewBuilder private var evidence: some View {
-        let images = decision.evidence.compactMap { item -> String? in if case .image(let name, _, _) = item { return name }; return nil }
-        if !images.isEmpty {
-            HStack(spacing: 8) {
-                ForEach(images, id: \.self) { DecisionEvidenceImage(decisionID: decision.id, name: $0) }
-            }
-        }
+        if !DecisionPresentation.images(decision).isEmpty { DecisionEvidenceImages(decision: decision) }
         ForEach(decision.evidence.indices, id: \.self) { index in
             if case .text(let text) = decision.evidence[index] {
                 Text(text)
@@ -272,14 +271,24 @@ struct DecisionWaitingBadge: View {
 
     var body: some View {
         if let text = DecisionPresentation.waiting(decision) {
-            Label(text, systemImage: "hourglass")
-                .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                .foregroundStyle(Color.tronAmber)
-                .lineLimit(2)
-                .padding(.horizontal, 10).padding(.vertical, 5)
-                .background(Capsule().fill(Color.tronAmber.opacity(0.14)))
-                .accessibilityIdentifier("decision-waiting-\(decision.id)")
+            ViewThatFits(in: .horizontal) {
+                pill(text, lines: 1, shape: Capsule())
+                pill(text, lines: 2, shape: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("decision-waiting-\(decision.id)")
         }
+    }
+
+    private func pill(_ text: String, lines: Int, shape: some Shape) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "hourglass").accessibilityHidden(true)
+            Text(text).lineLimit(lines).fixedSize(horizontal: lines == 1, vertical: false)
+        }
+        .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+        .foregroundStyle(Color.tronAmber)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(shape.fill(Color.tronAmber.opacity(0.14)))
     }
 }
 
@@ -299,26 +308,74 @@ struct DecisionBlocksLine: View {
     }
 }
 
-struct DecisionEvidenceImage: View {
+struct DecisionEvidenceImages: View {
+    let decision: Decision
+    var vertical = false
+    @State private var loaded: [String: UIImage] = [:]
+    @State private var failed: Set<String> = []
+    @State private var preview: Preview?
+
+    private struct Preview: Identifiable {
+        let id: String
+        let images: [(name: String, image: UIImage)]
+    }
+
+    var body: some View {
+        let names = DecisionPresentation.images(decision)
+        (vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
+            ForEach(names, id: \.self) { name in
+                DecisionEvidenceImage(decisionID: decision.id, name: name, image: $loaded[name], failed: Binding(
+                    get: { failed.contains(name) }, set: { if $0 { failed.insert(name) } })) {
+                    guard names.allSatisfy({ loaded[$0] != nil || failed.contains($0) }) else { return }
+                    preview = Preview(id: name, images: names.compactMap { name in loaded[name].map { (name, $0) } })
+                }
+            }
+        }
+        .tronManagedSheet(item: $preview, instance: decision.id, identity: { "decision.evidence.\(decision.id).\($0.id)" }) { request in
+            DecisionEvidenceViewer(images: request.images, selection: request.id)
+        }
+    }
+}
+
+private struct DecisionEvidenceViewer: View {
+    let images: [(name: String, image: UIImage)]
+    @State var selection: String
+
+    var body: some View {
+        TabView(selection: $selection) {
+            ForEach(Array(images.enumerated()), id: \.element.name) { index, item in
+                AttachmentImagePreviewSheet(image: item.image, title: images.count == 1 ? "Evidence" : "Evidence \(index + 1) of \(images.count)")
+                    .tag(item.name)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: images.count > 1 ? .always : .never))
+    }
+}
+
+private struct DecisionEvidenceImage: View {
     @Environment(AppModel.self) private var model
     let decisionID: String
     let name: String
-    @State private var image: UIImage?
-    @State private var failed = false
+    @Binding var image: UIImage?
+    @Binding var failed: Bool
+    let onOpen: () -> Void
 
     var body: some View {
         if !failed {
-            VStack(spacing: 0) {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                        .accessibilityIdentifier("decision-evidence-loaded")
-                } else {
-                    TronLoadingPlaceholder(label: "Loading evidence image") { Color.tronSurfaceElevated }
+            Button { if image != nil { onOpen() } } label: {
+                VStack(spacing: 0) {
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFill()
+                    } else {
+                        TronLoadingPlaceholder(label: "Loading evidence image") { Color.tronSurfaceElevated }
+                    }
                 }
+                .frame(maxWidth: .infinity)
+                .frame(height: 84)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity)
-            .frame(height: 84)
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .buttonStyle(.plain)
             .task(id: "\(decisionID)/\(name)") {
                 guard image == nil else { return }
                 if let file = try? await model.decisionEvidence(decisionID, name: name),
@@ -328,9 +385,10 @@ struct DecisionEvidenceImage: View {
                     failed = true
                 }
             }
-            .accessibilityElement()
             .accessibilityAddTraits(.isImage)
             .accessibilityLabel("Evidence image")
+            .accessibilityHint("Opens full size")
+            .accessibilityIdentifier(image == nil ? "" : "decision-evidence-loaded")
         }
     }
 }

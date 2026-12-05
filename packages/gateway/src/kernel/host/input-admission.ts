@@ -1,7 +1,7 @@
 import type { AgentSession } from "../pi/coding-agent.js";
 import type { ImageContent } from "../pi/ai.js";
 import type { RequestPolicy } from "./request-policy.js";
-import type { ExtensionToolOrigin } from "../../protocol/types.js";
+import type { ExtensionToolOrigin, InboundEvent } from "../../protocol/types.js";
 
 export type InputDelivery = "user" | "wake";
 type InputTriggerSource = "automation" | "device" | "gateway";
@@ -25,7 +25,7 @@ export interface InputMessage {
   customType: string;
   content: string;
   display: boolean;
-  details: { eventId: string; taskId?: string; fullTextReference?: string; trigger?: InputTriggerAttribution };
+  details: { eventId: string; taskId?: string; fullTextReference?: string; trigger?: InputTriggerAttribution; inbound?: InboundEvent };
 }
 export interface InputTrigger {
   taskId?: string; message: InputMessage;
@@ -44,9 +44,11 @@ export interface InputEnvelopeContext {
 export interface InputAdmissionPolicy {
   admit(sessionId: string, operationId: string, delivery: InputDelivery,
     append: (message: InputMessage) => Promise<void>, envelope: () => Promise<InputEnvelope>): Promise<InputTrigger | undefined>;
+  steer(sessionId: string, operationId: string,
+    append: (message: InputMessage) => Promise<void>, envelope: () => Promise<InputEnvelope>): Promise<void>;
   release(taskId: string, operationId: string, eventId: string): Promise<void>;
   settle(sessionId: string, operationId: string): Promise<void>;
   committed?(sessionId: string, operationId: string): Promise<void>;
   envelope(context: InputEnvelopeContext): Promise<InputEnvelope>;
-  finished(startedAt: number, delivery: InputDelivery): void;
+  finished(startedAt: number, delivery: InputDelivery | "steer"): void;
 }

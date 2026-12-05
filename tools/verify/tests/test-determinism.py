@@ -8,7 +8,7 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "determinism.py"
 CLEAN = 'it("a", async () => { await waitFor(() => true, "x"); });\n'
-SLEEPY = 'it("a", async () => { await new Promise(resolve => setTimeout(resolve, 10)); }, 5_000);\nit.only("b", () => {});\n'
+SLEEPY = 'it("a", async () => { await new Promise(resolve => setTimeout(resolve, 10)); }, 5_000);\nit.only("b", () => {});\nit("c", () => { expect(1).toMatchSnapshot(); });\n'
 
 
 class DeterminismTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class DeterminismTests(unittest.TestCase):
         self.test.write_text(SLEEPY + SLEEPY)
         grown = self.lint()
         self.assertEqual(grown.returncode, 1)
-        for rule in ("sleep", "timeout-literal", "skip-only"):
+        for rule in ("sleep", "timeout-literal", "skip-only", "snapshot"):
             self.assertIn(f"new site (tools/verify/README.md determinism): {rule}: packages/gateway/src/a.test.ts", grown.stdout)
         self.assertEqual(self.lint("--update").returncode, 1)
         self.test.write_text(CLEAN)

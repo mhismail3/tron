@@ -9278,6 +9278,254 @@ package struct DeviceInvoke: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package struct InboundDecisionChoice: Hashable, Sendable {
+  package var id: String
+  package var label: String
+  package init(id: String, label: String) {
+    self.id = id
+    self.label = label
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> InboundDecisionChoice {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+    return InboundDecisionChoice(id: f_id, label: f_label)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += ",\"label\":" + wEscape(self.label)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct InboundUnavailableModel: Hashable, Sendable {
+  package var model: String
+  package var reason: String?
+  package init(model: String, reason: String? = nil) {
+    self.model = model
+    self.reason = reason
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> InboundUnavailableModel {
+    let o = try wObj(v, p)
+    let f_model: String = wAbsent(o.value("model")) ? "" : try wStr(o.value("model")!, p + ".model")
+    let f_reason: String? = wAbsent(o.value("reason")) ? nil : try wStr(o.value("reason")!, p + ".reason")
+    return InboundUnavailableModel(model: f_model, reason: f_reason)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"model\":" + wEscape(self.model)
+    s += (self.reason == nil ? "" : ",\"reason\":" + wEscape(self.reason!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum InboundSubagentNotice: String, CaseIterable, Hashable, Sendable {
+  case result = "result"
+  case waitFired = "wait-fired"
+  case childUpdate = "child-update"
+  case progress = "progress"
+  case needsAttention = "needs-attention"
+  case stillWorking = "still-working"
+  case steering = "steering"
+  case watchdog = "watchdog"
+  case other = "other"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> InboundSubagentNotice {
+    switch v {
+    case .string("result"): return .result
+    case .string("wait-fired"): return .waitFired
+    case .string("child-update"): return .childUpdate
+    case .string("progress"): return .progress
+    case .string("needs-attention"): return .needsAttention
+    case .string("still-working"): return .stillWorking
+    case .string("steering"): return .steering
+    case .string("watchdog"): return .watchdog
+    case .string("other"): return .other
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .result: return "\"result\""
+    case .waitFired: return "\"wait-fired\""
+    case .childUpdate: return "\"child-update\""
+    case .progress: return "\"progress\""
+    case .needsAttention: return "\"needs-attention\""
+    case .stillWorking: return "\"still-working\""
+    case .steering: return "\"steering\""
+    case .watchdog: return "\"watchdog\""
+    case .other: return "\"other\""
+    }
+  }
+}
+package indirect enum InboundEvent: Hashable, Sendable {
+  case decisionAnswered(decisionId: String, title: String, question: String, by: DecisionAnswerer, choice: InboundDecisionChoice?, recommended: Bool, text: String?)
+  case decisionExpired(decisionId: String, title: String, question: String)
+  case decisionAsk(decisionId: String, title: String, question: String, postedBy: String, options: [InboundDecisionChoice], recommended: String)
+  case taskResult(taskId: String, title: String, outcome: HomeTaskOutcome, reported: Bool, reason: String?, durationMs: Int, subagentsStarted: Int, excerpt: String?)
+  case taskSilent(taskId: String, title: String, idleSince: String, runningTool: String?)
+  case pendingResults(count: Int)
+  case tronUpdated(from: String, to: String, rolledBack: Bool, migrations: [String], released: [String])
+  case device(event: String, payload: String?)
+  case automation(automationId: String, name: String)
+  case subagent(notice: InboundSubagentNotice, runId: String?, agent: String?)
+  case waitReleased
+  case modelsExhausted(role: String, models: [InboundUnavailableModel])
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> InboundEvent {
+    let o = try wObj(v, p)
+    switch o.value("kind") {
+    case .string("decision-answered")?:
+      let f_decisionId: String = wAbsent(o.value("decisionId")) ? "" : try wStr(o.value("decisionId")!, p + ".decisionId")
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_question: String = wAbsent(o.value("question")) ? "" : try wStr(o.value("question")!, p + ".question")
+      let f_by: DecisionAnswerer = wAbsent(o.value("by")) ? try wMissing(p + ".by") : try DecisionAnswerer.decode(o.value("by")!, p + ".by")
+      let f_choice: InboundDecisionChoice? = wAbsent(o.value("choice")) ? nil : try InboundDecisionChoice.decode(o.value("choice")!, p + ".choice")
+      let f_recommended: Bool = wAbsent(o.value("recommended")) ? false : try wBool(o.value("recommended")!, p + ".recommended")
+      let f_text: String? = wAbsent(o.value("text")) ? nil : try wStr(o.value("text")!, p + ".text")
+      return .decisionAnswered(decisionId: f_decisionId, title: f_title, question: f_question, by: f_by, choice: f_choice, recommended: f_recommended, text: f_text)
+    case .string("decision-expired")?:
+      let f_decisionId: String = wAbsent(o.value("decisionId")) ? "" : try wStr(o.value("decisionId")!, p + ".decisionId")
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_question: String = wAbsent(o.value("question")) ? "" : try wStr(o.value("question")!, p + ".question")
+      return .decisionExpired(decisionId: f_decisionId, title: f_title, question: f_question)
+    case .string("decision-ask")?:
+      let f_decisionId: String = wAbsent(o.value("decisionId")) ? "" : try wStr(o.value("decisionId")!, p + ".decisionId")
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_question: String = wAbsent(o.value("question")) ? "" : try wStr(o.value("question")!, p + ".question")
+      let f_postedBy: String = wAbsent(o.value("postedBy")) ? "" : try wStr(o.value("postedBy")!, p + ".postedBy")
+      let f_options: [InboundDecisionChoice] = wAbsent(o.value("options")) ? [] : try wSeq(o.value("options")!, p + ".options") { x, q in try InboundDecisionChoice.decode(x, q) }
+      let f_recommended: String = wAbsent(o.value("recommended")) ? "" : try wStr(o.value("recommended")!, p + ".recommended")
+      return .decisionAsk(decisionId: f_decisionId, title: f_title, question: f_question, postedBy: f_postedBy, options: f_options, recommended: f_recommended)
+    case .string("task-result")?:
+      let f_taskId: String = wAbsent(o.value("taskId")) ? "" : try wStr(o.value("taskId")!, p + ".taskId")
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_outcome: HomeTaskOutcome = wAbsent(o.value("outcome")) ? .unknown : try HomeTaskOutcome.decode(o.value("outcome")!, p + ".outcome")
+      let f_reported: Bool = wAbsent(o.value("reported")) ? false : try wBool(o.value("reported")!, p + ".reported")
+      let f_reason: String? = wAbsent(o.value("reason")) ? nil : try wStr(o.value("reason")!, p + ".reason")
+      let f_durationMs: Int = wAbsent(o.value("durationMs")) ? 0 : try wInt(o.value("durationMs")!, p + ".durationMs", nat: false)
+      let f_subagentsStarted: Int = wAbsent(o.value("subagentsStarted")) ? 0 : try wInt(o.value("subagentsStarted")!, p + ".subagentsStarted", nat: false)
+      let f_excerpt: String? = wAbsent(o.value("excerpt")) ? nil : try wStr(o.value("excerpt")!, p + ".excerpt")
+      return .taskResult(taskId: f_taskId, title: f_title, outcome: f_outcome, reported: f_reported, reason: f_reason, durationMs: f_durationMs, subagentsStarted: f_subagentsStarted, excerpt: f_excerpt)
+    case .string("task-silent")?:
+      let f_taskId: String = wAbsent(o.value("taskId")) ? "" : try wStr(o.value("taskId")!, p + ".taskId")
+      let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+      let f_idleSince: String = wAbsent(o.value("idleSince")) ? "" : try wStr(o.value("idleSince")!, p + ".idleSince")
+      let f_runningTool: String? = wAbsent(o.value("runningTool")) ? nil : try wStr(o.value("runningTool")!, p + ".runningTool")
+      return .taskSilent(taskId: f_taskId, title: f_title, idleSince: f_idleSince, runningTool: f_runningTool)
+    case .string("pending-results")?:
+      let f_count: Int = wAbsent(o.value("count")) ? 0 : try wInt(o.value("count")!, p + ".count", nat: false)
+      return .pendingResults(count: f_count)
+    case .string("tron-updated")?:
+      let f_from: String = wAbsent(o.value("from")) ? "" : try wStr(o.value("from")!, p + ".from")
+      let f_to: String = wAbsent(o.value("to")) ? "" : try wStr(o.value("to")!, p + ".to")
+      let f_rolledBack: Bool = wAbsent(o.value("rolledBack")) ? false : try wBool(o.value("rolledBack")!, p + ".rolledBack")
+      let f_migrations: [String] = wAbsent(o.value("migrations")) ? [] : try wSeq(o.value("migrations")!, p + ".migrations") { x, q in try wStr(x, q) }
+      let f_released: [String] = wAbsent(o.value("released")) ? [] : try wSeq(o.value("released")!, p + ".released") { x, q in try wStr(x, q) }
+      return .tronUpdated(from: f_from, to: f_to, rolledBack: f_rolledBack, migrations: f_migrations, released: f_released)
+    case .string("device")?:
+      let f_event: String = wAbsent(o.value("event")) ? "" : try wStr(o.value("event")!, p + ".event")
+      let f_payload: String? = wAbsent(o.value("payload")) ? nil : try wStr(o.value("payload")!, p + ".payload")
+      return .device(event: f_event, payload: f_payload)
+    case .string("automation")?:
+      let f_automationId: String = wAbsent(o.value("automationId")) ? "" : try wStr(o.value("automationId")!, p + ".automationId")
+      let f_name: String = wAbsent(o.value("name")) ? "" : try wStr(o.value("name")!, p + ".name")
+      return .automation(automationId: f_automationId, name: f_name)
+    case .string("subagent")?:
+      let f_notice: InboundSubagentNotice = wAbsent(o.value("notice")) ? try wMissing(p + ".notice") : try InboundSubagentNotice.decode(o.value("notice")!, p + ".notice")
+      let f_runId: String? = wAbsent(o.value("runId")) ? nil : try wStr(o.value("runId")!, p + ".runId")
+      let f_agent: String? = wAbsent(o.value("agent")) ? nil : try wStr(o.value("agent")!, p + ".agent")
+      return .subagent(notice: f_notice, runId: f_runId, agent: f_agent)
+    case .string("wait-released")?:
+      return .waitReleased
+    case .string("models-exhausted")?:
+      let f_role: String = wAbsent(o.value("role")) ? "" : try wStr(o.value("role")!, p + ".role")
+      let f_models: [InboundUnavailableModel] = wAbsent(o.value("models")) ? [] : try wSeq(o.value("models")!, p + ".models") { x, q in try InboundUnavailableModel.decode(x, q) }
+      return .modelsExhausted(role: f_role, models: f_models)
+    default: throw WireError(path: p + ".kind", message: "unknown variant")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .decisionAnswered(let decisionId, let title, let question, let by, let choice, let recommended, let text):
+      var s = "{\"kind\":" + wEscape("decision-answered")
+      s += ",\"decisionId\":" + wEscape(decisionId)
+      s += ",\"title\":" + wEscape(title)
+      s += ",\"question\":" + wEscape(question)
+      s += ",\"by\":" + by.encode()
+      s += (choice == nil ? "" : ",\"choice\":" + choice!.encode())
+      s += ",\"recommended\":" + (recommended ? "true" : "false")
+      s += (text == nil ? "" : ",\"text\":" + wEscape(text!))
+      return s + "}"
+    case .decisionExpired(let decisionId, let title, let question):
+      var s = "{\"kind\":" + wEscape("decision-expired")
+      s += ",\"decisionId\":" + wEscape(decisionId)
+      s += ",\"title\":" + wEscape(title)
+      s += ",\"question\":" + wEscape(question)
+      return s + "}"
+    case .decisionAsk(let decisionId, let title, let question, let postedBy, let options, let recommended):
+      var s = "{\"kind\":" + wEscape("decision-ask")
+      s += ",\"decisionId\":" + wEscape(decisionId)
+      s += ",\"title\":" + wEscape(title)
+      s += ",\"question\":" + wEscape(question)
+      s += ",\"postedBy\":" + wEscape(postedBy)
+      s += ",\"options\":" + "[" + options.map { $0.encode() }.joined(separator: ",") + "]"
+      s += ",\"recommended\":" + wEscape(recommended)
+      return s + "}"
+    case .taskResult(let taskId, let title, let outcome, let reported, let reason, let durationMs, let subagentsStarted, let excerpt):
+      var s = "{\"kind\":" + wEscape("task-result")
+      s += ",\"taskId\":" + wEscape(taskId)
+      s += ",\"title\":" + wEscape(title)
+      s += ",\"outcome\":" + outcome.encode()
+      s += ",\"reported\":" + (reported ? "true" : "false")
+      s += (reason == nil ? "" : ",\"reason\":" + wEscape(reason!))
+      s += ",\"durationMs\":" + String(durationMs)
+      s += ",\"subagentsStarted\":" + String(subagentsStarted)
+      s += (excerpt == nil ? "" : ",\"excerpt\":" + wEscape(excerpt!))
+      return s + "}"
+    case .taskSilent(let taskId, let title, let idleSince, let runningTool):
+      var s = "{\"kind\":" + wEscape("task-silent")
+      s += ",\"taskId\":" + wEscape(taskId)
+      s += ",\"title\":" + wEscape(title)
+      s += ",\"idleSince\":" + wEscape(idleSince)
+      s += (runningTool == nil ? "" : ",\"runningTool\":" + wEscape(runningTool!))
+      return s + "}"
+    case .pendingResults(let count):
+      var s = "{\"kind\":" + wEscape("pending-results")
+      s += ",\"count\":" + String(count)
+      return s + "}"
+    case .tronUpdated(let from, let to, let rolledBack, let migrations, let released):
+      var s = "{\"kind\":" + wEscape("tron-updated")
+      s += ",\"from\":" + wEscape(from)
+      s += ",\"to\":" + wEscape(to)
+      s += ",\"rolledBack\":" + (rolledBack ? "true" : "false")
+      s += ",\"migrations\":" + "[" + migrations.map { wEscape($0) }.joined(separator: ",") + "]"
+      s += ",\"released\":" + "[" + released.map { wEscape($0) }.joined(separator: ",") + "]"
+      return s + "}"
+    case .device(let event, let payload):
+      var s = "{\"kind\":" + wEscape("device")
+      s += ",\"event\":" + wEscape(event)
+      s += (payload == nil ? "" : ",\"payload\":" + wEscape(payload!))
+      return s + "}"
+    case .automation(let automationId, let name):
+      var s = "{\"kind\":" + wEscape("automation")
+      s += ",\"automationId\":" + wEscape(automationId)
+      s += ",\"name\":" + wEscape(name)
+      return s + "}"
+    case .subagent(let notice, let runId, let agent):
+      var s = "{\"kind\":" + wEscape("subagent")
+      s += ",\"notice\":" + notice.encode()
+      s += (runId == nil ? "" : ",\"runId\":" + wEscape(runId!))
+      s += (agent == nil ? "" : ",\"agent\":" + wEscape(agent!))
+      return s + "}"
+    case .waitReleased:
+      let s = "{\"kind\":" + wEscape("wait-released")
+      return s + "}"
+    case .modelsExhausted(let role, let models):
+      var s = "{\"kind\":" + wEscape("models-exhausted")
+      s += ",\"role\":" + wEscape(role)
+      s += ",\"models\":" + "[" + models.map { $0.encode() }.joined(separator: ",") + "]"
+      return s + "}"
+    }
+  }
+}
 package struct GatewayAutomationLimits: Hashable, Sendable {
   package var minimumIntervalSeconds: Int
   package var minimumWorkspaceIntervalSeconds: Int

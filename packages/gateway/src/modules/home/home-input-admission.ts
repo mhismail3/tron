@@ -13,6 +13,7 @@ const HOME_INBOX_ADMISSION_SLOW_MS = 2_000;
 export function homeInputAdmission(owner: HomeOwner, diagnostic?: (record: HomeTaskDiagnostic) => void): InputAdmissionPolicy {
   return {
     admit: (sessionId, operationId, delivery, append, envelope) => owner.admitTaskResults(sessionId, operationId, delivery, append, envelope),
+    steer: (sessionId, operationId, append, envelope) => owner.steerTaskResults(sessionId, operationId, append, envelope),
     release: (taskId, operationId, eventId) => owner.releaseWakeTrigger(taskId, operationId, eventId),
     settle: (sessionId, operationId) => owner.settleTaskResults(sessionId, operationId),
     committed: (sessionId, operationId) => owner.commitTriggerSources(sessionId, operationId),
