@@ -23,9 +23,9 @@ function notice(customType: string, details: Record<string, unknown>): InboundSu
 }
 
 export function inboundCustomDetails(customType: string, details: unknown, project: (value: unknown) => JsonValue): JsonValue | undefined {
-  const object = details !== null && typeof details === "object" && !Array.isArray(details) ? details as Record<string, unknown> : {};
-  const kind = notice(customType, object);
-  if (!kind) return details === undefined ? undefined : project(details);
+  const object = details === undefined ? {} : details !== null && typeof details === "object" && !Array.isArray(details) ? details as Record<string, unknown> : undefined;
+  const kind = object && notice(customType, object);
+  if (!object || !kind) return details === undefined ? undefined : project(details);
   const event = object.event as { runId?: unknown; agent?: unknown } | undefined;
   const runId = text(object.runId) ?? text(event?.runId);
   const agent = text(object.agent) ?? text(event?.agent);

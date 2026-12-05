@@ -121,6 +121,13 @@ struct InboundEventPresentation: Equatable {
     let sheetTitle: String
     let durationMilliseconds: Int?
 
+    var capsTitle: Bool {
+        switch event {
+        case .taskResult?, .taskSilent?: true
+        default: false
+        }
+    }
+
     static func event(_ item: TranscriptItem) -> InboundEvent? {
         guard let inbound = item.details.map(JSONValue.init)?.objectValue?["inbound"] else { return nil }
         return try? inbound.decodeWire(InboundEvent.decode)
@@ -241,7 +248,7 @@ struct InboundProducerMessageView: View {
                         .foregroundStyle(tone.secondaryColor)
                 }
             }
-            .environment(\.tronTitleWidthCap, presentation.event == nil ? nil : .workerTaskTitle)
+            .environment(\.tronTitleWidthCap, presentation.capsTitle ? .workerTaskTitle : nil)
         }
     }
 }

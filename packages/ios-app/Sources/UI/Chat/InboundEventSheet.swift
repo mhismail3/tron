@@ -4,7 +4,7 @@ import TronMobileCore
 struct InboundEventSheet: View {
     let item: TranscriptItem
     @Environment(\.dismiss) private var dismiss
-    @State private var showsRaw = false // view-local: the Raw row's disclosure is transient
+    @PresentationState private var showsRaw = false
 
     private var presentation: InboundEventPresentation { InboundEventPresentation(item: item) }
     private var accent: Color { presentation.tone.surfaceColor }

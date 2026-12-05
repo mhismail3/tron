@@ -2153,7 +2153,8 @@ function compactTranscriptPageItem(item: TranscriptItem, byteBudget: number, nod
   } else if (item.kind === "bash") {
     compacted = { ...item, command: boundedUtf8Prefix(item.command, 256), output: boundedUtf8Suffix(item.output, Math.max(64, byteBudget - 1_024)), truncated: true };
   } else if (item.kind === "customMessage") {
-    compacted = { ...item, content: [], details: { truncated: true, preview: "Oversized custom message omitted from mobile page." } };
+    const inbound = item.details !== null && typeof item.details === "object" && !Array.isArray(item.details) ? item.details.inbound : undefined;
+    compacted = { ...item, content: [], details: { truncated: true, preview: "Oversized custom message omitted from mobile page.", ...(inbound === undefined ? {} : { inbound }) } };
   } else if (item.kind === "customEntry") {
     const notification = item.semantic?.kind === "status" ? item.data as Record<string, JsonValue> | undefined : undefined;
     compacted = notification && typeof notification.message === "string"
