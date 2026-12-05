@@ -141,7 +141,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   iPhone events, **Automation · name**, the seafoam **Subagent** chip, wait releases and unavailable
   models each have their own pill and `InboundEventSheet` section; the pending count is a footnote.
   A row without a known `inbound` gets one generic sheet. Every sheet hides the attribution line
-  and keeps the exact text and details in a collapsed **Raw** row. `ChatSemanticPillRole` owns chip color by message
+  and keeps the exact text, details JSON and protocol ids behind its top-leading info button, in
+  the shared **Technical details** sheet tool details use. `ChatSemanticPillRole` owns chip color by message
   category, never origin kind: tools and own-session chrome use theme ink (running amber, failed
   red), Automation `tronAutomation` teal, Worker `tronSteel`, Subagent seafoam, notifications and
   processes blue, commands and prompt templates indigo, other inbound context neutral slate.
