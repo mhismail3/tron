@@ -156,24 +156,21 @@ struct DecisionDetailsSheet: View {
     private func stepRow(_ step: DecisionStep, _ index: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text("\(index + 1).").font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary)
-            VStack(alignment: .leading, spacing: 8) {
-                paragraph(step.text)
-                if let command = step.command {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack {
-                            Spacer()
-                            DecisionCopyButton(title: "Copy", text: command).accessibilityIdentifier("decision-step-copy-\(index)")
-                        }
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        Divider()
-                        Text(command).font(TronTypography.code(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextPrimary)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(10)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    paragraph(step.text)
+                    if let command = step.command {
+                        DecisionCopyButton(title: "Copy", text: command).accessibilityIdentifier("decision-step-copy-\(index)")
                     }
-                    .background(Color.tronSurfaceElevated, in: RoundedRectangle(cornerRadius: 9))
-                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.tronBorder, lineWidth: 0.5))
+                }
+                if let command = step.command {
+                    Text(command).font(TronTypography.code(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextPrimary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
+                        .background(Color.tronSurfaceElevated, in: RoundedRectangle(cornerRadius: 9))
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.tronBorder, lineWidth: 0.5))
                 }
             }
         }
