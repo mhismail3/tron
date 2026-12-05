@@ -618,6 +618,50 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     checkinEvidence.push({ case: "wait-decision-home-answer", row, final, homeTurns });
   }, 40_000);
 
+  it("a worker messages Home and another running task without waiting; each arrives once with no authority, and a message to a settled task is refused", async () => {
+    const f = await fixture();
+    await configure(f);
+    const hold = gate();
+    let senderTurns = 0;
+    let homeSaw = "";
+    const respond: FauxResponseFactory = async context => {
+      if (isWorker(context) && briefed(context, "Receiving work")) {
+        await hold.wait;
+        if (!briefed(context, "Message from task msg-sender")) return fauxAssistantMessage("Working.");
+        return fauxAssistantMessage([reportCall("receiver-done", "Took the note")], { stopReason: "toolUse" });
+      }
+      if (isWorker(context)) {
+        senderTurns++;
+        if (senderTurns === 1) return fauxAssistantMessage([fauxToolCall("message", { to: "home", text: "Schema v2 is done; the iOS lane can start." }),
+          fauxToolCall("message", { to: "msg-receiver", text: "I own decision-store.ts until I report." }),
+          fauxToolCall("message", { to: "home", text: "A second note before the first arrives." })], { stopReason: "toolUse" });
+        if (senderTurns === 2) { hold.open(); return fauxAssistantMessage("Kept working."); }
+        return fauxAssistantMessage([reportCall("sender-done", "Sent")], { stopReason: "toolUse" });
+      }
+      homeSaw += JSON.stringify(context.messages);
+      return fauxAssistantMessage("Noted.");
+    };
+    f.faux.setResponses(Array.from({ length: 20 }, () => respond));
+    const receiver = await start(f, "msg-receiver", "Receiving work");
+    const sender = await start(f, "msg-sender", "Sending work");
+    await sender.completion;
+    await receiver.completion;
+    const replies = (await f.registry.acquire(sender.sessionId)).canonicalSessionEntries().flatMap(entry =>
+      entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === "message"
+        ? [[entry.message.isError, (entry.message.content as Array<{ text?: string }>).map(part => part.text).join("")]] : []);
+    expect(replies).toEqual([[false, expect.stringMatching(/^Queued for Home as message /u)], [false, "Delivered to task msg-receiver; keep working."],
+      [true, expect.stringMatching(/previous message to Home is not delivered yet/u)]]);
+    const received = JSON.stringify((await f.registry.acquire(receiver.sessionId)).canonicalSessionEntries());
+    expect(received).toContain("[from: worker; kind: steer; authority: none]\\nMessage from task msg-sender: I own decision-store.ts until I report.");
+    await waitFor(() => homeSaw.includes("Schema v2 is done"), "Home receives the message");
+    const home = (await f.registry.acquire(f.home.sessionId)).canonicalSessionEntries() as Array<Entry & { content?: unknown }>;
+    const notes = home.filter(entry => entry.type === "custom_message" && JSON.stringify(entry.content).includes("Schema v2 is done"));
+    expect(notes).toHaveLength(1);
+    expect(JSON.stringify(notes[0]!.content)).toContain("[from: worker; kind: message; authority: none]");
+    const late = await homeOwnerOf(f.registry).deliverToTask("msg-receiver", "too late", "worker");
+    expect(late).toBe(false);
+  });
+
   it("releases a task wait when the named task settles, under the same task and operation", async () => {
     const f = await fixture();
     await configure(f);

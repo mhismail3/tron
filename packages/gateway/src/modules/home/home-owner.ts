@@ -504,8 +504,8 @@ export class HomeOwner {
   triggerRoute() { return this.wakeRoute(); }
   taskRunning(taskId: string): boolean { return this.tasks.taskRunning(taskId); }
   async decisionWaiters() { return this.unavailable ? new Map<string, { taskId: string; title: string; since: string }>() : this.tasks.decisionWaiters(); }
-  async deliverDecision(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway"): Promise<boolean> {
-    return !this.unavailable && this.tasks.deliverDecision(taskId, text, from);
+  async deliverToTask(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker"): Promise<boolean> {
+    return !this.unavailable && this.tasks.deliverToTask(taskId, text, from);
   }
   notifyTrigger(): void { this.requestWake(); }
   async commitTriggerSources(sessionId: string, operationId: string): Promise<void> {

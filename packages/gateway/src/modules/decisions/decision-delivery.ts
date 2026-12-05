@@ -4,8 +4,11 @@ import { estimateTokens, type FileEntry } from "../../kernel/pi/coding-agent.js"
 import { INPUT_TRIGGER_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
 import type { Decision, InboundEvent } from "../../protocol/types.js";
 import type { DecisionStore } from "./decision-store.js";
+import { randomUUID } from "node:crypto";
+import { GatewayError } from "../../errors.js";
 
 const RETRY_MS = 30_000;
+const MESSAGES_HELD = 50;
 const INFLIGHT_MS = 10 * 60_000;
 const PROOF_MS = 2_000;
 type From = "maintainer" | "tron-home" | "gateway";
@@ -15,7 +18,7 @@ export interface DecisionDeliveryPorts {
   homeSession(): string | undefined;
   isHome(sessionId: string): boolean;
   taskRunning(taskId: string): boolean;
-  deliverToTask(taskId: string, text: string, from: From): Promise<boolean>;
+  deliverToTask(taskId: string, text: string, from: From | "worker"): Promise<boolean>;
   prompt(sessionId: string, decisionId: string, text: string): Promise<"sent" | "busy" | "gone">;
   wakeHome(): void;
   log(message: string, metadata: Record<string, unknown>): void;
@@ -87,6 +90,27 @@ export class DecisionDelivery implements InputTriggerInbox {
 
   start(): void { this.sweep(); }
 
+  messageHome(taskId: string, text: string): string {
+    const held = [...this.forHome.keys()].filter(key => key.startsWith("message:"));
+    if (!this.ports.homeSession()) throw new GatewayError("conflict", "Home is not enabled; nothing received this message");
+    if (held.some(key => key.startsWith(`message:${taskId}:`))) throw new GatewayError("conflict", "Your previous message to Home is not delivered yet; keep working and send the next one after it arrives");
+    if (held.length >= MESSAGES_HELD) throw new GatewayError("busy", `Home has ${MESSAGES_HELD} undelivered messages; keep working and retry later`, true);
+    const id = randomUUID();
+    const key = `message:${taskId}:${id}`;
+    this.forHome.set(key, { customType: INPUT_TRIGGER_MESSAGE, display: true,
+      content: injectedText(`Message ${id} from task ${taskId}: ${text}\nAnswer with task steer when it needs one; settle objective questions yourself.`, "worker", "message", "none"),
+      details: { eventId: key, trigger: { kind: "gateway", sourceId: `task:${taskId}`, eventId: id, title: `Message from ${taskId}` } } });
+    this.ports.wakeHome();
+    return id;
+  }
+
+  async messageTask(from: string, to: string, text: string): Promise<void> {
+    if (from === to) throw new GatewayError("invalid_request", "A task does not message itself");
+    if (!await this.ports.deliverToTask(to, `Message from task ${from}: ${text}`, "worker")) {
+      throw new GatewayError("conflict", `Task ${to} has no live worker to take a message; message home instead, or park with checkin waitFor {task: "${to}", until: "settled"}`);
+    }
+  }
+
   waitState(decisionId: string, taskId: string): "open" | "closed" | "foreign" {
     const decision = this.store.all().find(item => item.id === decisionId);
     if (!decision || decision.poster.taskId !== taskId) return "foreign";
@@ -118,6 +142,7 @@ export class DecisionDelivery implements InputTriggerInbox {
       return cache.get(sessionId)!;
     };
     await this.ask(entries);
+    await this.messagesDelivered(entries);
     for (const decision of this.undelivered()) {
       if (this.stopped) return;
       const home = this.ports.homeSession();
@@ -165,6 +190,19 @@ export class DecisionDelivery implements InputTriggerInbox {
       this.forHome.delete(key);
       this.handedOut.delete(message.details.eventId);
     }
+  }
+
+  private async messagesDelivered(entries: (sessionId: string) => Promise<readonly FileEntry[] | undefined>): Promise<void> {
+    const home = this.ports.homeSession();
+    const sent = [...this.forHome].filter(([key, message]) => key.startsWith("message:") && this.handedOut.has(message.details.eventId));
+    if (!home || !sent.length) return;
+    try {
+      const read = await entries(home);
+      for (const [key, message] of sent) if (read && holds(read, message.content)) {
+        this.forHome.delete(key);
+        this.handedOut.delete(message.details.eventId);
+      }
+    } catch { this.unproven = true; }
   }
 
   private async deliver(decision: Decision, proof: string | undefined): Promise<void> {

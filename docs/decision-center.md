@@ -314,6 +314,25 @@ survive a restart anyway: they settle `needs-input`, and Home resumes them into 
   re-encoded and size-bounded. Decision text is private Home data and never goes into
   diagnostics.
 
+## 2a. Agents talk to each other without him
+
+Decisions are only for clarity he must give. Agents coordinate through four channels, none of which
+reach his queue or block the sender:
+
+| From → to | Channel | Blocks? | Owner |
+|---|---|---|---|
+| Home → worker | `task steer` (a message into its turn), `task interrupt` (cancel a stuck call, then steer) | No | `HomeTaskDispatcher` |
+| Worker → Home, progress | `checkin` (durable, never wakes Home) | No | task record |
+| Worker → Home, note or objective question | `message {to: "home"}`: wakes Home once with an attributed, authority-none message; Home answers with `task steer` | No | `DecisionDelivery` outbox |
+| Worker → worker | `message {to: <taskId>}`: a steer into that running worker | No | `HomeTaskDispatcher.deliverToTask` |
+| Worker → Home, objective choice it must wait on | `decision post` audience home, then `checkin waitFor {decision}` | Only if it parks | Decision store |
+| Worker → worker, ordering | `checkin waitFor {task, until}` | Parks | `HomeTaskDispatcher` |
+
+v1 removed `waitFor {home}` and `needsAttention`; `message` restores the non-blocking half without the
+rate limit or a parked state. Rules: a message carries no authority (the receiver weighs it as data);
+Home settles objective questions itself and escalates to him only by posting its own decision; a
+message to a settled task is refused, so the sender uses Home or a task wait instead.
+
 ## 2b. Improvement lane (self-improvement through the same mechanism)
 
 Every improvement, meta ones included, is either objective or a decision.
