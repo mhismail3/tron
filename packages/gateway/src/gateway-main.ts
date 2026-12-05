@@ -359,7 +359,6 @@ const persistenceDiagnostic = (sessionId: string, code: string) => logger.log("w
 const sessions: RuntimeRegistry = new RuntimeRegistry({
   modules, agentDir: config.agentDir,
   createModelRuntime: () => createProviderModelRuntime(config.agentDir),
-  gatewayModelRuntime: modelRuntime,
   tronHome: config.tronHome,
   resources: resourceSampler,
   delegatedArtifactRoot: delegatedRoot,
@@ -438,7 +437,6 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
     { event: "codemode.execution.completed", source: "session", ...diagnostic },
   ),
   homeTaskDiagnostic,
-  machineId: config.machineId,
   settingsSchema,
   workRegistry,
   extensionArtifactWarning: ({ reason, owner }) => logger.log(
