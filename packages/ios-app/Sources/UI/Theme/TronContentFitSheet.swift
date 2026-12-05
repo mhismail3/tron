@@ -281,9 +281,10 @@ struct TronSheetLastSurfaceClearance: ViewModifier {
 enum TronSheetLayout {
     static let inset: CGFloat = 18
     static let contentSpace = "tron.sheet.content"
+    @MainActor static let fittedSurfaceBottomRadius: CGFloat = TronSheetStage.restingBottomRadius - inset
+
     @MainActor static func lastSurfaceClearance(radius: CGFloat) -> CGFloat {
-        let bottom = TronSheetStage.bottomRadius(keyboardLifted: TronSheetKeyboard.shared.overlapsKeyWindow) - inset
-        return (max(bottom - radius, 0) * (1 - 1 / 2.squareRoot())).rounded()
+        (max(fittedSurfaceBottomRadius - radius, 0) * (1 - 1 / 2.squareRoot())).rounded()
     }
 }
 
