@@ -46,12 +46,17 @@ const PARAMETERS = Type.Object({
     { additionalProperties: false, description: POST })),
   proceeding: Type.Optional(Type.Literal(true, { description: "You already acted on the recommendation; he may revert." })),
   summary: Type.Optional(text(B.summary, "Details sheet only.")),
+  steps: Type.Optional(Type.Array(Type.Object({
+    text: text(B.stepText, "What this step does, in a few words."),
+    command: Type.Optional(text(B.command, "The exact text he copies and runs, verbatim: one command (multi-line only when it must run as one), full paths, no secrets; a placeholder only when text says what to put there.")),
+  }, { additionalProperties: false }), { minItems: 1, maxItems: B.steps,
+    description: `Every step he runs himself, in order, one command per step, ending with the step that checks it worked. Required on kind action; on a choice, list what an option needs him to run. Supersede: defaults to the replaced item's value.` })),
   sources: Type.Optional(Type.Array(Type.Union(SOURCES), { maxItems: B.sources, description: "Typed references resolved on the details sheet." })),
   expiresAt: Type.Optional(text(64, "ISO time within 14 days.")),
 }, { additionalProperties: false });
 type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" };
 
-const DESCRIPTION = "Decision Center: one queue of self-sufficient decisions for what waits on the maintainer (or, for objective questions from a worker, on Home). post creates one and does not block: give context, 2–4 options each with a consequence, the recommended option and why, and what it blocks; the face fields have hard character limits (see each field), so put detail in summary, option detail or sources. A refused post lists every problem at once. Changing an open post needs supersede with its id and only the fields that change. The reply lists the pattern's last answers; when they all took the recommendation, act and post with proceeding: true so he can revert. list shows your items (Home sees all). withdraw and supersede belong to the poster only. answer is for Home only, on a choice with audience home that another session posted. metrics (Home only) returns the last 30 days by category, pattern and day, and the patterns that earn a rule proposal (at least 5 answers in 30 days, at least 90% took the recommendation with no free text, the last 5 all did, not an Approvals-list category, not declined as a rule in 90 days); propose each through profile learn kind standing-decision with proposal {pattern, why}, which raises one rule card. To wait, a task worker checks in with waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn. Agents never answer the maintainer's decisions; only his device can.";
+const DESCRIPTION = "Decision Center: one queue of self-sufficient decisions for what waits on the maintainer (or, for objective questions from a worker, on Home). post creates one and does not block: give context, 2–4 options each with a consequence, the recommended option and why, and what it blocks; the face fields have hard character limits (see each field), so put detail in summary, option detail or sources. Anything he must do by hand goes in steps: every step in order, each command exact and copy-paste-ready in its own step, the last one how he checks it worked; never leave a command only in prose. A refused post lists every problem at once. Changing an open post needs supersede with its id and only the fields that change. The reply lists the pattern's last answers; when they all took the recommendation, act and post with proceeding: true so he can revert. list shows your items (Home sees all). withdraw and supersede belong to the poster only. answer is for Home only, on a choice with audience home that another session posted. metrics (Home only) returns the last 30 days by category, pattern and day, and the patterns that earn a rule proposal (at least 5 answers in 30 days, at least 90% took the recommendation with no free text, the last 5 all did, not an Approvals-list category, not declined as a rule in 90 days); propose each through profile learn kind standing-decision with proposal {pattern, why}, which raises one rule card. To wait, a task worker checks in with waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn. Agents never answer the maintainer's decisions; only his device can.";
 
 function required<T>(request: Request, field: string): T {
   if (request[field] === undefined) throw new GatewayError("invalid_request", `decision ${request.action} needs ${field}`);
@@ -89,6 +94,7 @@ function postInput(request: Request, caller: DecisionCaller, base?: Decision): {
   const evidence: DecisionEvidenceInput[] = (request.evidence as DecisionEvidenceInput[] | undefined)
     ?? base?.evidence.map(item => item.kind === "text" ? item : { kind: "stored" as const, from: base.id, name: item.name }) ?? [];
   const summary = (request.summary ?? base?.summary) as string | undefined;
+  const steps = (request.steps ?? base?.steps) as DecisionPostInput["steps"];
   const expiresAt = (request.expiresAt ?? base?.expiresAt) as string | undefined;
   return { problems, input: {
     key, kind: field("kind", "choice"), audience: field("audience", "maintainer"), category: category as DecisionPostInput["category"],
@@ -96,7 +102,7 @@ function postInput(request: Request, caller: DecisionCaller, base?: Decision): {
     title: field("title") ?? "", question: field("question") ?? "", context: field("context") ?? "", evidence,
     options: field<DecisionOption[]>("options") ?? [], recommended: field("recommended") ?? "", why: field("why") ?? "",
     blocks: { ...blocks, ...(!blocks.taskId && !proceeding && caller.taskId ? { taskId: caller.taskId } : {}) },
-    ...(proceeding ? { proceeding: true as const } : {}), ...(summary ? { summary } : {}), sources, ...(expiresAt ? { expiresAt } : {}),
+    ...(proceeding ? { proceeding: true as const } : {}), ...(summary ? { summary } : {}), ...(steps ? { steps } : {}), sources, ...(expiresAt ? { expiresAt } : {}),
   } };
 }
 

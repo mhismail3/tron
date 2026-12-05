@@ -2400,6 +2400,10 @@ module Protocol {
   // @wire
   datatype DecisionOption = DecisionOption(id: string, label_: string, consequence: string, detail: Option<DecisionOptionDetail>)
 
+  /// One step he runs himself, in order: `text` says what it does; `command` is the exact text to copy.
+  // @wire
+  datatype DecisionStep = DecisionStep(text: string, command: Option<string>)
+
   // @wire
   datatype DecisionBlocks = DecisionBlocks(text: string, taskId: Option<string>)
 
@@ -2475,6 +2479,7 @@ module Protocol {
       blocks: DecisionBlocks,
       proceeding: Option<bool>,
       summary: Option<string>,
+      steps: Option<seq<DecisionStep>>,
       sources: seq<DecisionSource>,
       poster: DecisionPoster,
       tap: Option<DecisionTap>,

@@ -2,11 +2,11 @@ import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { GatewayError } from "../../errors.js";
 import { containedWithin } from "../../machine/path-containment.js";
-import { decodeDecision, type Decision, type DecisionAudience, type DecisionBlocks, type DecisionCategory, type DecisionOption, type DecisionSource } from "../../protocol/types.js";
+import { decodeDecision, type Decision, type DecisionAudience, type DecisionBlocks, type DecisionCategory, type DecisionOption, type DecisionSource, type DecisionStep } from "../../protocol/types.js";
 
 export const DECISION_BUDGET = {
   title: 70, question: 160, context: 280, why: 280, blocks: 60, label: 48, consequence: 110,
-  summary: 600, detail: 240, excerptLines: 4, excerptLineChars: 60, images: 2, sources: 12,
+  summary: 600, detail: 240, steps: 12, stepText: 160, command: 2000, excerptLines: 4, excerptLineChars: 60, images: 2, sources: 12,
   imageBytes: 640 * 1024, recordBytes: 64 * 1024, answerTextBytes: 4096, expiryMs: 14 * 24 * 60 * 60 * 1000,
 } as const;
 
@@ -27,6 +27,7 @@ export interface DecisionPostInput {
   blocks: DecisionBlocks;
   proceeding?: true;
   summary?: string;
+  steps?: DecisionStep[];
   sources: DecisionSource[];
   expiresAt?: string;
 }
@@ -52,6 +53,12 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
   budget(input.why, "why", DECISION_BUDGET.why);
   budget(input.blocks.text, "blocks.text", DECISION_BUDGET.blocks);
   if (input.summary !== undefined) budget(input.summary, "summary", DECISION_BUDGET.summary);
+  if (input.steps === undefined) { if (input.kind === "action") problems.push("steps is required"); }
+  else if (input.steps.length < 1 || input.steps.length > DECISION_BUDGET.steps) problems.push(`steps needs 1–${DECISION_BUDGET.steps} items; it has ${input.steps.length}`);
+  for (const [index, step] of (input.steps ?? []).entries()) {
+    budget(step.text, `steps[${index}].text`, DECISION_BUDGET.stepText);
+    if (step.command !== undefined) budget(step.command, `steps[${index}].command`, DECISION_BUDGET.command);
+  }
   if (input.options.length < 2 || input.options.length > 4) problems.push(`options needs 2–4 items; it has ${input.options.length}`);
   const ids = new Set<string>();
   for (const [index, option] of input.options.entries()) {

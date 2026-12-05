@@ -75,6 +75,7 @@ interface Decision {
   blocks: { text: string; taskId?: string };
   proceeding?: true;
   summary?: string;
+  steps?: { text: string; command?: string }[];
   sources: ContextRef[];
   poster: { sessionId: string; taskId?: string; operationId?: string; toolCallId: string };
   tap?: { sessionId: string; interactionId: string; hostEpoch: string; presentationRevision: number; review: ChangeReview };
@@ -110,6 +111,9 @@ Field notes:
   reversibility and cost for the details sheet.
 - `summary` is the details sheet's "why this is being asked"; `context` is the face's short
   version.
+- `steps` are what he runs himself, in order (1–12): `text` says what each does (160) and
+  `command` is the exact text to copy (2,000), one command per step, the last step how he checks it
+  worked. Required on `action` posts; optional on a `choice` whose option needs him to run something.
 - `sources` are typed references the producer fills (up to 12); the Gateway resolves them only
   when the details sheet opens (below). `log` paths must sit under the poster's worktree, the
   internal workspace `files/`; others are refused at post.
@@ -150,6 +154,7 @@ Unicode characters and refuses an over-budget post with the field and its limit:
 | options | 2–4 |
 | face `evidence` | 2 images, or 1 text excerpt of ≤4 lines × 60 characters |
 | `summary`, option `detail` fields | 600 / 240 each (sheet only) |
+| `steps` | 1–12; `text` 160, `command` 2,000 each (sheet only) |
 
 Anything longer goes into `summary`, option `detail` or `sources`. The tool schema's limits come from the same budget, and a refused post lists every problem at once. At accessibility text sizes
 the face keeps the options pinned and scrolls the context; it never truncates options.
@@ -452,7 +457,8 @@ and say why.":
 - **Details sheet.** `info.circle` or a tap on the card opens a child content-fit Tron sheet
   (check dismiss at top right) over the Decisions sheet. It shows the category and state, title,
   question, context and what it blocks, then grouped cards that appear only with content: **Why
-  this is asked** (summary), **Options** (consequence, effect, reversible, cost; a "Recommended"
+  this is asked** (summary), **Steps** (numbered; each command in a monospaced block that wraps,
+  with a Copy button, and Copy all when more than one step has a command), **Options** (consequence, effect, reversible, cost; a "Recommended"
   label, never a selected check), **Evidence** images, **Sources** (one tappable row per resolved
   source: icon, label, excerpt, open arrow), **Earlier answers** in the pattern, and **Posted**
   (by, time, decision id).

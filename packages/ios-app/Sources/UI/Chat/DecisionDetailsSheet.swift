@@ -18,6 +18,23 @@ struct DecisionDetailsSheet: View {
                     if let summary = context?.summary ?? decision.summary {
                         TronSettingsGroup("Why this is asked") { paragraph(summary).padding(14) }
                     }
+                    if let steps = decision.steps, !steps.isEmpty {
+                        TronSettingsGroup("Steps") {
+                            VStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                                    if index > 0 { Divider().overlay(Color.tronPrimary.opacity(0.18)) }
+                                    stepRow(step, index)
+                                }
+                                let commands = steps.compactMap(\.command)
+                                if commands.count > 1 {
+                                    Divider().overlay(Color.tronPrimary.opacity(0.18))
+                                    DecisionCopyButton(title: "Copy all", text: commands.joined(separator: "\n"))
+                                        .padding(14)
+                                        .accessibilityIdentifier("decision-steps-copy-all")
+                                }
+                            }
+                        }
+                    }
                     TronSettingsGroup("Options") {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array((context?.options ?? decision.options).enumerated()), id: \.element.id) { index, option in
@@ -136,6 +153,36 @@ struct DecisionDetailsSheet: View {
         .accessibilityIdentifier("decision-details-option-\(option.id)")
     }
 
+    private func stepRow(_ step: DecisionStep, _ index: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("\(index + 1).").font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary)
+            VStack(alignment: .leading, spacing: 8) {
+                paragraph(step.text)
+                if let command = step.command {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack {
+                            Spacer()
+                            DecisionCopyButton(title: "Copy", text: command).accessibilityIdentifier("decision-step-copy-\(index)")
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        Divider()
+                        Text(command).font(TronTypography.code(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextPrimary)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(10)
+                    }
+                    .background(Color.tronSurfaceElevated, in: RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9).stroke(Color.tronBorder, lineWidth: 0.5))
+                }
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("decision-step-\(index)")
+    }
+
     private func fact(_ title: String, _ value: String) -> some View {
         (Text("\(title): ").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundColor(.tronTextPrimary)
             + Text(value).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary))
@@ -194,5 +241,34 @@ struct DecisionDetailsSheet: View {
         case "log": "text.alignleft"
         default: "checkmark.seal"
         }
+    }
+}
+
+private struct DecisionCopyButton: View {
+    let title: String
+    let text: String
+    @State private var feedback = CodeCopyFeedbackLifecycle()
+
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = text
+            TronHaptics.shared.play(.copied)
+            feedback.markCopied()
+        } label: {
+            Label(feedback.copied ? "Copied" : title, systemImage: feedback.copied ? "checkmark" : "doc.on.doc")
+                .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+                .foregroundStyle(Color.tronPrimary)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .task(id: feedback.generation) {
+            let generation = feedback.generation
+            guard generation != 0 else { return }
+            _ = await feedback.resetIfCurrent(generation)
+        }
+        .onAppear { feedback.appear() }
+        .onDisappear { feedback.disappear() }
     }
 }

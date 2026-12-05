@@ -35,6 +35,9 @@ final class DecisionCenterUITests: XCTestCase {
             XCTAssertTrue(source.waitForExistence(timeout: 15), app.debugDescription)
             XCTAssertTrue(source.label.hasPrefix("Worker check-in · 3 h ago"), source.label)
             XCTAssertTrue(app.buttons["decision-source-2"].label.contains("Unavailable: the log was cleaned up"), app.debugDescription)
+            XCTAssertTrue(app.buttons["decision-step-copy-0"].exists && app.buttons["decision-step-copy-1"].exists && app.buttons["decision-steps-copy-all"].exists,
+                          "Each step command has its own Copy, and Copy all: \(app.debugDescription)")
+            XCTAssertFalse(app.buttons["decision-step-copy-2"].exists, "A step without a command has no Copy")
             keep(app, "decision-details-\(suffix)")
             app.buttons["decision-details-done"].tap()
             front.swipeLeft()
