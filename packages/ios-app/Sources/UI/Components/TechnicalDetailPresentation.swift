@@ -157,3 +157,41 @@ struct TronSheetInfoButton: View {
         .accessibilityLabel(accessibilityLabel)
     }
 }
+
+struct TronTechnicalDetailsSheet<Content: View>: View {
+    let accent: Color
+    @ViewBuilder let content: () -> Content
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
+                    content()
+                }
+                .tronSheetContentInsets()
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            .defaultScrollAnchor(.top, for: .initialOffset)
+            .defaultScrollAnchor(.top, for: .alignment)
+            .defaultScrollAnchor(.top, for: .sizeChanges)
+            .tronScrollEdgeChrome()
+            .tronToolDetailNavigationChrome()
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    TronSheetTitle(title: "Technical details", accent: accent)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { dismiss() } label: {
+                        Image(systemName: "checkmark")
+                            .font(TronTypography.buttonSM)
+                            .tronToolbarAction(accent: accent)
+                    }
+                    .accessibilityLabel("Done")
+                }
+            }
+        }
+        .tronTopBlur(.toolDetail)
+        .tronPresentation()
+    }
+}

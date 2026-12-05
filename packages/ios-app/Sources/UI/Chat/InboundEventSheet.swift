@@ -4,7 +4,7 @@ import TronMobileCore
 struct InboundEventSheet: View {
     let item: TranscriptItem
     @Environment(\.dismiss) private var dismiss
-    @PresentationState private var showsRaw = false
+    @PresentationState private var showingTechnicalDetails = false
 
     private var presentation: InboundEventPresentation { InboundEventPresentation(item: item) }
     private var accent: Color { presentation.tone.surfaceColor }
@@ -15,7 +15,6 @@ struct InboundEventSheet: View {
             ScrollView {
                 TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
                     content
-                    raw
                 }
                 .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -24,6 +23,9 @@ struct InboundEventSheet: View {
             .tronScrollEdgeChrome()
             .tronToolDetailNavigationChrome()
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    TronSheetInfoButton(accessibilityLabel: "Technical details", accent: accent) { showingTechnicalDetails = true }
+                }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: presentation.sheetTitle, accent: accent) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
@@ -35,11 +37,37 @@ struct InboundEventSheet: View {
         }
         .tronTopBlur(.toolDetail)
         .tronPresentation()
+        .tronManagedSheet(isPresented: $showingTechnicalDetails, identity: "chat.inbound-context.technical.\(item.id)") {
+            TronTechnicalDetailsSheet(accent: accent) {
+                TronTechnicalMetadataSection(title: "Event", items: technicalMetadata, accent: accent)
+                section("Raw text") { TronSettingsCodeRow(text: item.text).tronGlassSurface(accent: .tronSlate, tintOpacity: 0.06) }
+                if let details = item.details.map(JSONValue.init) {
+                    section("Details JSON") {
+                        TronTechnicalJSONRow(value: details, title: "Inspect Details JSON", subtitle: ToolTechnicalPayloadSummary.summary(for: details),
+                                             sheetTitle: "Details JSON", accent: accent)
+                    }
+                }
+            }
+        }
+    }
+
+    private var technicalMetadata: [TronTechnicalMetadataItem] {
+        let ids: [(String, String?)] = switch presentation.event {
+        case let .decisionAnswered(decisionId, _, _, _, _, _, _)?, let .decisionExpired(decisionId, _, _)?, let .decisionAsk(decisionId, _, _, _, _, _)?:
+            [("Decision", decisionId)]
+        case let .taskResult(taskId, _, _, _, _, _, _, _)?, let .taskSilent(taskId, _, _, _)?: [("Task", taskId)]
+        case let .automation(automationId, _)?: [("Automation", automationId)]
+        case let .subagent(_, runId, _)?: [("Run", runId)]
+        default: []
+        }
+        return [("Entry", item.id, "number"), ("Type", item.customType, "tag"), ("Time", item.timestamp, "clock")].compactMap { title, value, icon in
+            value.map { TronTechnicalMetadataItem(title: title, value: $0, icon: icon) }
+        } + ids.compactMap { title, value in value.map { TronTechnicalMetadataItem(title: title, value: $0, icon: "number") } }
     }
 
     @ViewBuilder private var content: some View {
         switch presentation.event {
-        case let .decisionAnswered(decisionId, title, question, by, choice, recommended, text)?:
+        case let .decisionAnswered(_, title, question, by, choice, recommended, text)?:
             lead(title, question)
             section("Answer") {
                 VStack(alignment: .leading, spacing: TronSpacing.md) {
@@ -51,12 +79,11 @@ struct InboundEventSheet: View {
                     if let text { quote(text) }
                 }
             }
-            rows([("Answered by", by == .home ? "Home" : "You", "person.crop.circle"), ("Decision", decisionId, "number")])
-        case let .decisionExpired(decisionId, title, question)?:
+            rows([("Answered by", by == .home ? "Home" : "You", "person.crop.circle")])
+        case let .decisionExpired(_, title, question)?:
             lead(title, question)
             ToolStaticChip(icon: "clock.badge.xmark", text: "Expired without an answer", accent: .tronTextMuted)
-            rows([("Decision", decisionId, "number")])
-        case let .decisionAsk(decisionId, title, question, postedBy, options, recommended)?:
+        case let .decisionAsk(_, title, question, postedBy, options, recommended)?:
             lead(title, question)
             section("Options") {
                 VStack(alignment: .leading, spacing: TronSpacing.sm) {
@@ -68,20 +95,20 @@ struct InboundEventSheet: View {
                     }
                 }
             }
-            rows([("Posted by", postedBy, "person.2"), ("Decision", decisionId, "number")])
-        case let .taskResult(taskId, title, outcome, reported, reason, durationMs, subagentsStarted, excerpt)?:
+            rows([("Posted by", postedBy, "person.2")])
+        case let .taskResult(_, title, outcome, reported, reason, durationMs, subagentsStarted, excerpt)?:
             headline(title)
             ToolStaticChip(icon: reported ? "doc.text.fill" : "exclamationmark.circle", text: InboundEventPresentation.outcome(outcome, reported: reported),
                            accent: reported && outcome == .final ? .tronSuccess : reported ? accent : .tronAmber)
                 .accessibilityIdentifier("inbound-task-outcome")
             if let excerpt { message("Report", excerpt) }
             rows([("Duration", ToolTiming.format(milliseconds: durationMs), "clock"), ("Subagents started", String(subagentsStarted), "person.2"),
-                  ("Settled because", reason.map(ComposerResourceNameFormatter.friendly), "flag"), ("Task", taskId, "number")])
-        case let .taskSilent(taskId, title, idleSince, runningTool)?:
+                  ("Settled because", reason.map(ComposerResourceNameFormatter.friendly), "flag")])
+        case let .taskSilent(_, title, idleSince, runningTool)?:
             headline(title)
             ToolStaticChip(icon: "hourglass", text: "No progress for 10 minutes", accent: .tronAmber)
             rows([("Silent since", GatewayTimestamp.relativeDescription(idleSince, relativeTo: Date()), "clock"),
-                  ("Running tool", runningTool ?? "None", "wrench.and.screwdriver"), ("Task", taskId, "number")])
+                  ("Running tool", runningTool ?? "None", "wrench.and.screwdriver")])
         case let .pendingResults(count)?:
             headline("\(count) more task \(count == 1 ? "result is" : "results are") waiting")
             Text("They arrive with Home's next turn.").font(TronTypography.bodySM).foregroundStyle(Color.tronTextSecondary)
@@ -100,13 +127,12 @@ struct InboundEventSheet: View {
         case let .device(event, payload)?:
             headline(event)
             if let payload { message("Payload", payload) }
-        case let .automation(automationId, name)?:
+        case let .automation(_, name)?:
             headline(name)
             message("Message", messageBody)
-            rows([("Automation", automationId, "number")])
-        case let .subagent(notice, runId, agent)?:
+        case let .subagent(notice, _, agent)?:
             message(InboundEventPresentation.notice(notice), messageBody)
-            rows([("Agent", agent, "person.2"), ("Run", runId, "number")])
+            rows([("Agent", agent, "person.2")])
         case .waitReleased?:
             message("Message", messageBody)
         case let .modelsExhausted(role, models)?:
@@ -120,30 +146,6 @@ struct InboundEventSheet: View {
             }
             message("Message", messageBody.isEmpty ? "No text content" : messageBody)
         }
-    }
-
-    private var raw: some View {
-        VStack(alignment: .leading, spacing: TronSpacing.sm) {
-            Button { withAnimation(TronDisclosureLayout.expansionAnimation) { showsRaw.toggle() } } label: {
-                HStack {
-                    TronTechnicalSectionLabel("Raw")
-                    Spacer()
-                    TronDisclosureChevron(isExpanded: showsRaw)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("inbound-raw")
-            .accessibilityLabel(showsRaw ? "Hide raw text" : "Show raw text")
-            if showsRaw {
-                TronSettingsCodeRow(text: item.text).tronGlassSurface(accent: .tronSlate, tintOpacity: 0.06)
-                if let details = item.details {
-                    TronTechnicalJSONRow(value: JSONValue(details), title: "Inspect details", subtitle: ToolTechnicalPayloadSummary.summary(for: JSONValue(details)),
-                                         sheetTitle: "Details", accent: .tronSlate)
-                }
-            }
-        }
-        .containerValue(\.tronSettingsSection, false)
     }
 
     private func lead(_ title: String, _ question: String) -> some View {
