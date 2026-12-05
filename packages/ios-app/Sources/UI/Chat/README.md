@@ -196,7 +196,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `home.prompt` and follows a successor chapter carrying the unsent draft. A chat claiming Home reads
   **Home** in its top bar: its ring opens Manage Home, its gear opens Settings, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
   and read through `HomeSheetReadOwner`; Tasks follow the Gateway
-  [Home contract](../../../../gateway/docs/home.md). Task Stop and Steer live in the worker's chat
+  [Home contract](../../../../gateway/src/modules/home/tasks.md). Task Stop and Steer live in the worker's chat
   (#911). `HomeContextSummaryCard` shows a native used-fraction ring, state and pressure-colored
   worker pills, cumulative Total tokens (`input + output + cacheRead + cacheWrite`) and the latest
   cache-hit percentage, with the ring centered against title and subtext together. Its stats line

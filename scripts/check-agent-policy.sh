@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keep the skill catalog canonical and retain shared/platform safety guards.
+# Enforce the charter's mechanical rules: canonical skill catalog, platform safety guards, exact dependency pins.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail() { echo "agent policy: $*" >&2; exit 1; }
@@ -95,6 +95,25 @@ for relative in paths:
         stale.append(relative)
 if stale:
     print("\n".join(stale), file=sys.stderr)
+    raise SystemExit(1)
+PY
+python3 - "$ROOT" <<'PY' || fail "dependency ranges: the charter requires exact pins"
+from pathlib import Path
+import json
+import re
+import subprocess
+import sys
+
+root = Path(sys.argv[1])
+found = []
+for relative in subprocess.check_output(["git", "-C", str(root), "ls-files", "*package.json"], text=True).split():
+    manifest = json.loads((root / relative).read_text())
+    for field in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+        for name, spec in manifest.get(field, {}).items():
+            if not (re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?", spec) or spec.startswith("file:")):
+                found.append(f"{relative} {field} {name} {spec}")
+if found:
+    print("\n".join(found), file=sys.stderr)
     raise SystemExit(1)
 PY
 skill="$ROOT/.agents/skills/tron-ios/SKILL.md"

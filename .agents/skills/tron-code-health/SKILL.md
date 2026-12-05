@@ -90,7 +90,7 @@ shared file/shell tools and prove canonical user/wake admission at the real runt
 For dependency changes, check exact-version official migration guidance and use
 the repository's package/generation workflow rather than editing generated output.
 
-Use [test confidence](../tron-test-confidence/SKILL.md) when assessing an oracle,
+Use the [oracle policy](../../../tools/verify/test-oracles.md) when assessing an oracle,
 removing tests, or validating a disputed mechanism. Use
 [performance](../tron-performance/SKILL.md) for cost claims or comparisons.
 Validate the changed boundary first, then the relevant broader checkpoint. Inspect

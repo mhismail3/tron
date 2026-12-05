@@ -3,7 +3,7 @@
 `SessionSearchService` is the Gateway's optional, in-process, read-only search
 over canonical session JSONL: bounded content postings plus optional local
 semantic ranking. Its only reader is Home's `session_search` research tool
-([Home](home.md)); it has no client RPC or capability. (The iPhone's dashboard
+([Home](../src/modules/home/README.md#memory)); it has no client RPC or capability. (The iPhone's dashboard
 search is a local title match over the session catalog it already holds.)
 
 The tool keeps its readable citation text and also persists bounded native-sheet
