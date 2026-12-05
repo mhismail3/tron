@@ -461,7 +461,6 @@ export class RuntimeRegistry implements SessionOperations {
   private slotAdmissionsInFlight = 0;
   readonly freshness: ResourceFreshness;
   private readonly slotAdmissionIdleWaiters: Array<() => void> = [];
-  private administrativeDrainStarted = false;
   private readonly workRegistry: GatewayWorkRegistry;
   private readonly abandonedDisposals = new Set<Promise<void>>();
   private drainId: string;
@@ -518,12 +517,10 @@ export class RuntimeRegistry implements SessionOperations {
       catalogWatcherReset?: (reset: SessionCatalogWatcherReset) => void;
       runtimeDisposeTimeout?: (graceMs: number) => void;
       resources?: ResourceRecorder;
-      machineId?: string;
       readonly settingsSchema: SettingsSchema;
       workRegistry?: GatewayWorkRegistry;
       artifactDiscoveryTruncated?: (counts: ExtensionArtifactDiscoveryCounts) => void;
       extensionArtifactWarning?: (warning: { reason: import("../projection/extension-run-projection.js").ExtensionArtifactRejectionReason; owner: string }) => void;
-      gatewayModelRuntime?: ModelRuntime;
       homeTaskDiagnostic?: (record: TaskWorkerDiagnostic) => void;
     },
   ) {
@@ -1246,7 +1243,6 @@ export class RuntimeRegistry implements SessionOperations {
       ...(this.options.resources ? { resources: this.options.resources } : {}),
       beforeRunAdmission: (sessionId: string) => this.beforeRunAdmission(sessionId),
       archivedAt: (sessionId: string) => this.archivedAt(sessionId),
-      ...(this.options.machineId ? { machineId: this.options.machineId } : {}),
       ...(this.options.extensionArtifactWarning ? { extensionArtifactWarning: this.options.extensionArtifactWarning } : {}),
       modules: this.options.modules,
       settings: () => this.settingsOwners,
@@ -3393,8 +3389,7 @@ export class RuntimeRegistry implements SessionOperations {
   }
 
   beginAdministrativeDrain(answeringWorkToken?: string): AdministrativeDrainSnapshot {
-    if (!this.administrativeDrainStarted) {
-      this.administrativeDrainStarted = true;
+    if (this.drainPhase === "idle") {
       this.workRegistry.beginDrain();
       for (const slot of this.slots.values()) slot.beginAdministrativeDrainCutoff();
       this.drainId = randomUUID();
@@ -3529,15 +3524,10 @@ export class RuntimeRegistry implements SessionOperations {
         }
       };
       assertForegroundOwnersHaveSlots();
-      let preparationSettled = false;
-      let preparationError: unknown;
-      void Promise.all(slots.map((slot) => slot.prepareForAdministrativeDrain())).then(
-        () => { preparationSettled = true; },
-        (error) => { preparationError = error; preparationSettled = true; },
-      );
+      for (const slot of slots) slot.beginAdministrativeDrainCutoff();
       let lastArtifactReconciliation = Number.NEGATIVE_INFINITY;
       this.setDrainPhase("waiting");
-      while (!preparationSettled || this.workRegistry.size > 0 || slots.some((slot) => slot.isDrainBusy)) {
+      while (this.workRegistry.size > 0 || slots.some((slot) => slot.isDrainBusy)) {
         const snapshot = this.administrativeDrainSnapshot();
         if (continueDrain && !continueDrain(snapshot)) {
           this.failAdministrativeDrain();
@@ -3545,8 +3535,7 @@ export class RuntimeRegistry implements SessionOperations {
         }
         assertForegroundOwnersHaveSlots();
         const monotonic = performance.now();
-        if (preparationSettled && preparationError === undefined
-          && monotonic - lastArtifactReconciliation >= 750) {
+        if (monotonic - lastArtifactReconciliation >= 750) {
           lastArtifactReconciliation = monotonic;
           await Promise.all(slots
             .filter((slot) => slot.isDrainBusy)
@@ -3555,7 +3544,6 @@ export class RuntimeRegistry implements SessionOperations {
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
-      if (preparationError !== undefined) throw preparationError;
       const finalWaiting = this.administrativeDrainSnapshot();
       if (continueDrain && !continueDrain(finalWaiting)) {
         this.failAdministrativeDrain();
@@ -3674,7 +3662,7 @@ export class RuntimeRegistry implements SessionOperations {
 
   private beginSlotAdmission(): () => void {
     this.assertSlotAdmissionOpen();
-    if (this.administrativeDrainStarted) {
+    if (this.isAdministrativeDrainStarted) {
       throw new GatewayError("busy", "Gateway restart is draining admitted session work", true);
     }
     const work = this.workRegistry.begin({

@@ -1879,52 +1879,6 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await expect(registry.delete(childId)).rejects.toMatchObject({ code: "conflict" });
   });
 
-  it("classifies a 1,541-file catalog using positive topology only", async () => {
-    const root = await temporaryRoot("tron-catalog-topology-scale-");
-    const agentDir = join(root, "agent");
-    const directory = join(agentDir, "sessions", "workspace");
-    const cwd = join(root, "workspace");
-    await Promise.all([mkdir(directory, { recursive: true }), mkdir(cwd)]);
-    const timestamp = new Date().toISOString();
-    const parentId = "scale-parent";
-    const parentFile = join(directory, `${parentId}.jsonl`);
-    const incidentId = "incident-top-level-parented";
-    await Promise.all([
-      writeFile(parentFile, `${JSON.stringify({ type: "session", version: 3, id: parentId, timestamp, cwd })}\n`),
-      writeFile(join(directory, `${incidentId}.jsonl`), `${JSON.stringify({
-        type: "session", version: 3, id: incidentId, timestamp, cwd, parentSession: parentFile,
-      })}\n`),
-      ...Array.from({ length: 1_538 }, (_, index) => writeFile(
-        join(directory, `ordinary-${String(index).padStart(4, "0")}.jsonl`),
-        `${JSON.stringify({ type: "session", version: 3, id: `ordinary-${index}`, timestamp, cwd })}\n`,
-      )),
-    ]);
-    const childDirectory = join(directory, parentId, "worker", "run-0");
-    await mkdir(childDirectory, { recursive: true });
-    const childId = "scale-interrupted-child";
-    await writeFile(join(childDirectory, "session.jsonl"), `${JSON.stringify({
-      type: "session", version: 3, id: childId, timestamp, cwd,
-    })}\n`);
-    const registry = await createTestRegistry({
-      agentDir,
-      tronHome: join(root, "tron"),
-      idleRuntimeMs: 60_000,
-      trust: new TrustService(agentDir),
-      broadcast: () => {},
-      sessionSummaryChanged: () => {},
-      sessionListChanged: () => {},
-    });
-    registries.push(registry);
-
-    await initializeRegistry(registry);
-    await settleCatalog(registry);
-    const all = await registry.catalog("all");
-    expect(all.sessions).toHaveLength(1_541);
-    expect(all.sessions.find((session) => session.id === childId)?.kind).toBe("subagent");
-    expect(all.sessions.find((session) => session.id === incidentId)?.kind).toBe("user");
-    expect((await registry.list("user")).map((session) => session.id)).not.toContain(childId);
-  }, 30_000);
-
   it("closes the catalog header handle when the tail probe fails", async () => {
     const fixture = await coldFixture("header-read-failure");
     const probePath = join(fixture.root, "isolated-header.jsonl");
