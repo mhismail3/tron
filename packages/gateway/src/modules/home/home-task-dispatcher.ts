@@ -61,7 +61,7 @@ export type HomeTaskDiagnostic =
   | { event: "home.task.checkin"; taskHash: string; operationHash: string; revision: number }
   | { event: "home.task.stall"; taskHash: string; operationHash: string; idleMs: number }
   | { event: "home.task.spend"; taskHash: string; spendReference: string; inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number }
-  | { event: "home.inbox.admission-slow"; delivery: "user" | "wake"; durationMs: number }
+  | { event: "home.inbox.admission-slow"; delivery: "user" | "wake" | "steer"; durationMs: number }
   | { event: "home.task.dispatch-stage"; taskHash: string; stage: HomeTaskDispatchStage; outcome: "slow" | "timeout" | "cancelled" | "abandon-failed"; durationMs: number }
   | HostPressureDiagnostic
   | TaskCommandDiagnostic
