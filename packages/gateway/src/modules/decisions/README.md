@@ -97,6 +97,9 @@ iPhone, and whose answers wake whoever waits.
   sent inside the `decisions.push.quietHours` setting (`HH:MM-HH:MM`, Gateway local time, Global,
   Home and UI writers). Pushes go through Home notifications as kind `ask`, so the device's
   input-needed policy applies; a failed push logs `decision.push-failed`.
+- Improvement lane ([design](../../../../../docs/decision-center.md#2b-improvement-lane-self-improvement-through-the-same-mechanism)):
+  objective improvements land under the gate and surface as one `proceeding` card per build
+  (pattern `improvement-landed`, key `improvement-landed:<revision>`), replaced in place as more land.
 - Weekly self-check: a maintainer-confirmed Home Automation (not created by code) whose prompt is
   "Read decision metrics. For each rule candidate, draft the smallest standing rule and propose it
   with profile learn kind standing-decision and proposal; post nothing else." It is created only

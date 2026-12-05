@@ -333,6 +333,27 @@ rate limit or a parked state. Rules: a message carries no authority (the receive
 Home settles objective questions itself and escalates to him only by posting its own decision; a
 message to a settled task is refused, so the sender uses Home or a task wait instead.
 
+## 2b. Improvement lane (self-improvement through the same mechanism)
+
+Every improvement, meta ones included, is either objective or a decision.
+
+- **Objective** (a dependency bump, a tool fix, a simplification, a speedup, a flaky-test deletion):
+  found, built and validated by a worker under the normal bars (exact-SHA review, the gate), and landed
+  without asking. Proof is the gate plus the measurement or red/green that motivated it.
+- **Subjective or authority** (UI, UX, copy, model-visible prompt changes, Approvals-list items):
+  posted as a real decision (`taste`, `rule`, `access`, ...) before landing.
+- **Grouped FYI per build.** When Home prepares a Replace checkpoint, it posts one `proceeding` card,
+  pattern `improvement-landed`, key `improvement-landed:<revision>`, listing the objective improvements
+  in that build ("This build includes X, Y; revert any?"), options **Keep all** (recommended) / **Revert
+  some** (free text names which). The same key replaces the card in place as more land before the tap.
+  It never blocks the Replace; a revert is an ordinary revert commit through the gate.
+- **Scout.** A weekly Home automation (created by Home with his confirmation) delegates one finite
+  scout task: read decision metrics, task retros (`task metrics`), the gate's slowest checks, open
+  `kind:debt` issues and dependency updates (`scripts/tron` updaters, Pi and pi-subagents pins); pick at
+  most three objective improvements that remove more than they add, file each as an issue, and land
+  what fits a 2 h slice; post anything subjective as a decision. It stops at three, so the lane never
+  floods his queue.
+
 ## 3. Learning loop
 
 **Signal.** `decision.metrics` is a read-only projection over the records, like task metrics,
