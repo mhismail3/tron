@@ -196,6 +196,9 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     private func assertCardInsetUnderKeyboard(_ app: MountedFixture, card: String, note: String, _ name: String) async throws {
         try await app.waitForTopSheetToSettle()
         XCTAssertNotNil(app.element(note), "\(name) shows the note field the keyboard serves")
+        let field = try XCTUnwrap(MountedFixture.views(UITextView.self, in: app.top).first.map { $0 as UIView } ?? MountedFixture.views(UITextField.self, in: app.top).first)
+        XCTAssertTrue(field.becomeFirstResponder(), "\(name): the note field takes focus")
+        defer { field.resignFirstResponder() }
         let window = app.window.bounds
         let frame = CGRect(x: 0, y: window.maxY - 336, width: window.width, height: 336)
         for event in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification] {
@@ -213,7 +216,10 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             app.element(card).map { [Double($0.accessibilityFrame.maxY), Double(sheetFrame(app).maxY)] }
         }
         let sheet = sheetFrame(app)
-        let rect = try XCTUnwrap(app.element(card)?.accessibilityFrame, "\(name) card")
+        let face = try XCTUnwrap(app.element(card)?.accessibilityFrame, "\(name) card")
+        let rect = try XCTUnwrap(MountedFixture.elements(in: app.top).filter {
+            (MountedFixture.identifier($0) ?? "").hasPrefix("tron-sheet-surface") && $0.accessibilityFrame.insetBy(dx: -1, dy: -1).contains(CGPoint(x: face.midX, y: face.minY))
+        }.map(\.accessibilityFrame).min { $0.height < $1.height }, "\(name) card surface")
         capture(app, "\(name)-keyboard")
         let side = rect.minX - sheet.minX
         XCTAssertEqual(sheet.maxY - rect.maxY, side, accuracy: 1,
