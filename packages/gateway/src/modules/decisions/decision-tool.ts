@@ -1,60 +1,103 @@
 import { StringEnum, Type } from "../../kernel/pi/ai.js";
 import type { ToolDefinition } from "../../kernel/pi/coding-agent.js";
 import { GatewayError } from "../../errors.js";
-import { decodeDecisionBlocks, decodeDecisionOption, decodeDecisionSource, WireError, type Decision } from "../../protocol/types.js";
-import type { DecisionPostInput } from "./decision-admission.js";
+import type { Decision, DecisionOption, DecisionSource } from "../../protocol/types.js";
+import { admitPost, CATEGORIES, DECISION_BUDGET as B, refuseProblems, type DecisionEvidenceInput, type DecisionPostInput } from "./decision-admission.js";
 import { patternAnswers } from "./decision-context.js";
 import { decisionMetrics, ruleCandidates } from "./decision-metrics.js";
 import type { DecisionCaller, DecisionStore } from "./decision-store.js";
 
-export const CATEGORIES = ["land", "device-test", "taste", "scope", "hands-on", "spend", "publish", "delete", "delivery", "access", "personal", "profile", "rule", "other"] as const;
-const text = (maxLength: number) => Type.String({ minLength: 1, maxLength });
+const text = (maxLength: number, description?: string) => Type.String({ minLength: 1, maxLength, ...(description ? { description } : {}) });
+const POST = "post: required; supersede: defaults to the replaced item's value.";
+const label = Type.Optional(text(120, "Defaults to the kind and its ids."));
+const id = (description: string) => text(160, description);
+const SOURCES = [
+  Type.Object({ kind: Type.Literal("entry"), sessionId: id("Session id"), entryId: id("Canonical entry id"), label }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("checkin"), taskId: id("Home task id"), checkinId: id("Check-in id"), label }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("report"), taskId: id("Home task id"), operationId: id("The task operation whose report it is"), label }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("commit"), repo: text(4096, "Repository path, absolute or relative to your working directory"), sha: text(40, "Hex commit id, 7–40 characters"), label }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("issue"), repo: text(200, "GitHub owner/repo"), number: Type.Integer({ minimum: 1 }), label }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("log"), path: text(4096, "Log file, absolute or relative to your working directory; under it or the internal workspace files/"),
+    fromLine: Type.Integer({ minimum: 1 }), toLine: Type.Integer({ minimum: 1, description: "At most 40 lines after fromLine" }), label }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal("decision"), id: id("Another decision's id"), label }, { additionalProperties: false }),
+];
 const PARAMETERS = Type.Object({
   action: StringEnum(["post", "list", "withdraw", "supersede", "answer", "metrics"] as const),
-  id: Type.Optional(text(64)), revision: Type.Optional(Type.Integer({ minimum: 1 })), reason: Type.Optional(text(280)),
-  optionId: Type.Optional(text(32)), text: Type.Optional(text(4096)),
-  key: Type.Optional(text(200)), kind: Type.Optional(StringEnum(["choice", "action"] as const)),
-  audience: Type.Optional(StringEnum(["maintainer", "home"] as const)), category: Type.Optional(StringEnum(CATEGORIES)),
-  pattern: Type.Optional(text(64)), title: Type.Optional(text(400)), question: Type.Optional(text(800)), context: Type.Optional(text(1400)),
-  evidence: Type.Optional(Type.Array(Type.Object({ kind: StringEnum(["image", "text"] as const), path: Type.Optional(text(4096)), text: Type.Optional(text(400)) },
-    { additionalProperties: false }), { maxItems: 2 })),
-  options: Type.Optional(Type.Array(Type.Object({ id: text(32), label: text(200), consequence: text(400),
-    detail: Type.Optional(Type.Object({ effect: text(1200), reversible: text(1200), cost: Type.Optional(text(1200)) }, { additionalProperties: false })) },
-  { additionalProperties: false }), { minItems: 2, maxItems: 4 })),
-  recommended: Type.Optional(text(32)), why: Type.Optional(text(1400)),
-  blocks: Type.Optional(Type.Object({ text: text(300), taskId: Type.Optional(text(160)) }, { additionalProperties: false })),
-  proceeding: Type.Optional(Type.Literal(true)), summary: Type.Optional(text(3000)),
-  sources: Type.Optional(Type.Array(Type.Object({ kind: StringEnum(["entry", "checkin", "report", "commit", "issue", "log", "decision"] as const) },
-    { additionalProperties: true }), { maxItems: 12 })),
-  expiresAt: Type.Optional(text(64)),
+  id: Type.Optional(text(64, "withdraw, supersede, answer: the decision id or a unique prefix of it.")),
+  revision: Type.Optional(Type.Integer({ minimum: 1, description: "answer: the revision you read." })),
+  reason: Type.Optional(text(280, "withdraw: why it became moot.")),
+  optionId: Type.Optional(text(32, "answer: the chosen option id.")), text: Type.Optional(text(4096, "answer: free text.")),
+  key: Type.Optional(text(200, `Dedupe key; an open key posted again with identical content returns the same id. ${POST}`)),
+  kind: Type.Optional(StringEnum(["choice", "action"] as const, { description: "choice (default): he picks an option; action: he must do something himself." })),
+  audience: Type.Optional(StringEnum(["maintainer", "home"] as const, { description: "maintainer (default), or home for an objective question from a worker." })),
+  category: Type.Optional(StringEnum(CATEGORIES, { description: POST })),
+  pattern: Type.Optional(text(64, "Lowercase slug clustering similar decisions for learning; defaults to the category plus the key without its numeric or hex parts.")),
+  title: Type.Optional(text(B.title, POST)), question: Type.Optional(text(B.question, POST)),
+  context: Type.Optional(text(B.context, `Plain text: what, why now, what was tried. ${POST}`)),
+  evidence: Type.Optional(Type.Array(Type.Union([
+    Type.Object({ kind: Type.Literal("image"), path: text(4096, "Absolute, or relative to your working directory; must sit under it or the internal workspace files/.") }, { additionalProperties: false }),
+    Type.Object({ kind: Type.Literal("text"), text: text(B.excerptLines * (B.excerptLineChars + 1), `At most ${B.excerptLines} lines of ${B.excerptLineChars} characters.`) }, { additionalProperties: false }),
+  ]), { maxItems: B.images, description: `Card-face evidence: up to ${B.images} images, or 1 text excerpt.` })),
+  options: Type.Optional(Type.Array(Type.Object({ id: text(32, "Lowercase slug, unique"), label: text(B.label), consequence: text(B.consequence, "One line: what this option causes."),
+    detail: Type.Optional(Type.Object({ effect: text(B.detail), reversible: text(B.detail), cost: Type.Optional(text(B.detail)) }, { additionalProperties: false })) },
+  { additionalProperties: false }), { minItems: 2, maxItems: 4, description: POST })),
+  recommended: Type.Optional(text(32, `One of the option ids. ${POST}`)), why: Type.Optional(text(B.why, `Why the recommended option. ${POST}`)),
+  blocks: Type.Optional(Type.Object({ text: text(B.blocks, "What waits on the answer."), taskId: Type.Optional(text(160, "Defaults to your task unless proceeding.")) },
+    { additionalProperties: false, description: POST })),
+  proceeding: Type.Optional(Type.Literal(true, { description: "You already acted on the recommendation; he may revert." })),
+  summary: Type.Optional(text(B.summary, "Details sheet only.")),
+  sources: Type.Optional(Type.Array(Type.Union(SOURCES), { maxItems: B.sources, description: "Typed references resolved on the details sheet." })),
+  expiresAt: Type.Optional(text(64, "ISO time within 14 days.")),
 }, { additionalProperties: false });
 type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" };
 
-const DESCRIPTION = "Decision Center: one queue of self-sufficient decisions for what waits on the maintainer (or, for objective questions from a worker, on Home). post creates one and does not block: give context (what, why now, what was tried), 2–4 options each with a one-line consequence, the recommended option and why, and what it blocks; the card face has a character budget and over-budget posts are refused with the field and its limit (title 70, question 160, context 280, blocks.text 60, option label 48, consequence 110), so put detail in summary, option detail or typed sources. Face evidence is at most 2 images (paths under your working directory or the internal workspace files/) or one excerpt of 4 lines × 60 characters. Posting an open key again with identical content returns the same id; different content needs supersede. The reply lists the pattern's last answers; when they all took the recommendation, act and post with proceeding: true so he can revert. list shows your items (Home sees all). withdraw (reason required) and supersede belong to the poster only. answer is for Home only, on a choice with audience home that another session posted. metrics (Home only) returns the last 30 days by category, pattern and day, and the patterns that earn a rule proposal (at least 5 answers in 30 days, at least 90% took the recommendation with no free text, the last 5 all did, not an Approvals-list category, not declined as a rule in 90 days); propose each through profile learn kind standing-decision with proposal {pattern, why}, which raises one rule card. To wait, a task worker checks in with waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn. Agents never answer the maintainer's decisions; only his device can.";
+const DESCRIPTION = "Decision Center: one queue of self-sufficient decisions for what waits on the maintainer (or, for objective questions from a worker, on Home). post creates one and does not block: give context, 2–4 options each with a consequence, the recommended option and why, and what it blocks; the face fields have hard character limits (see each field), so put detail in summary, option detail or sources. A refused post lists every problem at once. Changing an open post needs supersede with its id and only the fields that change. The reply lists the pattern's last answers; when they all took the recommendation, act and post with proceeding: true so he can revert. list shows your items (Home sees all). withdraw and supersede belong to the poster only. answer is for Home only, on a choice with audience home that another session posted. metrics (Home only) returns the last 30 days by category, pattern and day, and the patterns that earn a rule proposal (at least 5 answers in 30 days, at least 90% took the recommendation with no free text, the last 5 all did, not an Approvals-list category, not declined as a rule in 90 days); propose each through profile learn kind standing-decision with proposal {pattern, why}, which raises one rule card. To wait, a task worker checks in with waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn. Agents never answer the maintainer's decisions; only his device can.";
 
 function required<T>(request: Request, field: string): T {
   if (request[field] === undefined) throw new GatewayError("invalid_request", `decision ${request.action} needs ${field}`);
   return request[field] as T;
 }
 
-function wire<T>(decode: (value: unknown, path: string) => T, value: unknown, path: string): T {
-  try { return decode(value, path); } catch (error) { throw new GatewayError("invalid_request", error instanceof WireError ? error.message : String(error)); }
+const derivedPattern = (category: string, key: string) => [category || "decision", ...key.toLowerCase().split(/[^a-z0-9]+/u)
+  .filter(part => part && !/\d/u.test(part) && !/^[0-9a-f]{7,}$/u.test(part))].join("-").slice(0, 64).replace(/-+$/u, "");
+
+function sourceLabel(source: DecisionSource): string {
+  switch (source.kind) {
+    case "entry": return `Entry ${source.entryId}`;
+    case "checkin": return `Check-in ${source.checkinId}`;
+    case "report": return `Report of ${source.taskId}`;
+    case "commit": return `Commit ${source.sha.slice(0, 10)}`;
+    case "issue": return `Issue ${source.repo}#${source.number}`;
+    case "log": return `Log lines ${source.fromLine}–${source.toLine}`;
+    case "decision": return `Decision ${source.id}`;
+  }
 }
 
-function postInput(request: Request): DecisionPostInput {
-  const evidence = (request.evidence as Array<{ kind: "image" | "text"; path?: string; text?: string }> | undefined ?? []).map((item, index) => {
-    if (item.kind === "image" ? !item.path || item.text !== undefined : !item.text || item.path !== undefined) throw new GatewayError("invalid_request", `evidence[${index}] is {kind: image, path} or {kind: text, text}`);
-    return item.kind === "image" ? { kind: "image" as const, path: item.path! } : { kind: "text" as const, text: item.text! };
-  });
-  return {
-    key: required(request, "key"), kind: required(request, "kind"), audience: required(request, "audience"), category: required(request, "category"),
-    pattern: required(request, "pattern"), title: required(request, "title"), question: required(request, "question"), context: required(request, "context"),
-    evidence, options: (required<unknown[]>(request, "options")).map((option, index) => wire(decodeDecisionOption, option, `options[${index}]`)),
-    recommended: required(request, "recommended"), why: required(request, "why"), blocks: wire(decodeDecisionBlocks, required(request, "blocks"), "blocks"),
-    ...(request.proceeding ? { proceeding: true as const } : {}), ...(request.summary ? { summary: request.summary as string } : {}),
-    sources: (request.sources as unknown[] | undefined ?? []).map((source, index) => wire(decodeDecisionSource, source, `sources[${index}]`)),
-    ...(request.expiresAt ? { expiresAt: request.expiresAt as string } : {}),
+function postInput(request: Request, caller: DecisionCaller, base?: Decision): { input: DecisionPostInput; problems: string[] } {
+  const problems: string[] = [];
+  const field = <T>(name: keyof DecisionPostInput & string, fallback?: T): T => {
+    const value = (request[name] ?? base?.[name as keyof Decision] ?? fallback) as T | undefined;
+    if (value === undefined) problems.push(`${name} is required`);
+    return value as T;
   };
+  const category = field<string>("category") ?? "";
+  const key = field<string>("key") ?? "";
+  const proceeding = request.proceeding === true || (request.proceeding === undefined && base?.proceeding === true);
+  const blocks = field<{ text: string; taskId?: string }>("blocks") ?? { text: "" };
+  const sources = (request.sources as Array<Omit<DecisionSource, "label"> & { label?: string }> | undefined)
+    ?.map(source => ({ ...source, label: source.label ?? sourceLabel(source as DecisionSource) }) as DecisionSource) ?? base?.sources ?? [];
+  const evidence: DecisionEvidenceInput[] = (request.evidence as DecisionEvidenceInput[] | undefined)
+    ?? base?.evidence.map(item => item.kind === "text" ? item : { kind: "stored" as const, from: base.id, name: item.name }) ?? [];
+  const summary = (request.summary ?? base?.summary) as string | undefined;
+  const expiresAt = (request.expiresAt ?? base?.expiresAt) as string | undefined;
+  return { problems, input: {
+    key, kind: field("kind", "choice"), audience: field("audience", "maintainer"), category: category as DecisionPostInput["category"],
+    pattern: (request.pattern ?? base?.pattern ?? derivedPattern(category, key)) as string,
+    title: field("title") ?? "", question: field("question") ?? "", context: field("context") ?? "", evidence,
+    options: field<DecisionOption[]>("options") ?? [], recommended: field("recommended") ?? "", why: field("why") ?? "",
+    blocks: { ...blocks, ...(!blocks.taskId && !proceeding && caller.taskId ? { taskId: caller.taskId } : {}) },
+    ...(proceeding ? { proceeding: true as const } : {}), ...(summary ? { summary } : {}), sources, ...(expiresAt ? { expiresAt } : {}),
+  } };
 }
 
 function row(decision: Decision) {
@@ -68,7 +111,7 @@ function postReply(store: DecisionStore, decision: Decision, existing: boolean, 
   const recent = patternAnswers(store.all(), decision.pattern, decision.id).map(answer => home ? answer
     : { ...(answer.optionLabel ? { optionLabel: answer.optionLabel } : {}), tookRecommended: answer.tookRecommended, at: answer.at });
   const took = recent.filter(answer => answer.tookRecommended).length;
-  return { id: decision.id, revision: decision.revision, state: decision.state, existing, recentAnswers: recent,
+  return { id: decision.id, revision: decision.revision, state: decision.state, pattern: decision.pattern, existing, recentAnswers: recent,
     ...(recent.length ? { recommendedAcceptRate: `${took}/${recent.length}` } : {}),
     ...(recent.length === 5 && took === 5 && !decision.proceeding ? { suggestion: "His last 5 answers in this pattern took the recommendation; for a reversible path, act and supersede this as proceeding: true." } : {}) };
 }
@@ -79,27 +122,41 @@ export function decisionTool(store: () => DecisionStore, caller: (toolCallId: st
     description: DESCRIPTION,
     promptSnippet: "Post what waits on the maintainer as a decision and keep working; never ask in prose.",
     parameters: PARAMETERS,
+    prepareArguments: raw => {
+      const request = raw as Request;
+      if (request?.action !== "post") return raw as never;
+      let found: string[];
+      try {
+        const { input, problems } = postInput(request, { sessionId: "", toolCallId: "", home: false });
+        found = [...problems, ...admitPost(input, Date.now())];
+      } catch { return raw as never; }
+      refuseProblems(found);
+      return raw as never;
+    },
     execute: async (toolCallId, raw) => {
       const request = raw as Request;
       const who = caller(toolCallId);
       const owner = store();
+      const target = () => owner.resolveId(required(request, "id"));
       let result: unknown;
       switch (request.action) {
         case "post": {
-          const { decision, existing } = await owner.post(who, postInput(request), roots());
+          const { input, problems } = postInput(request, who);
+          const { decision, existing } = await owner.post(who, input, roots(), problems);
           result = postReply(owner, decision, existing, who.home);
           break;
         }
         case "supersede": {
-          const decision = await owner.supersede(who, required(request, "id"), postInput(request), roots());
-          result = postReply(owner, decision, false, who.home);
+          const id = target();
+          const { input, problems } = postInput(request, who, owner.get(id));
+          result = postReply(owner, await owner.supersede(who, id, input, roots(), problems), false, who.home);
           break;
         }
         case "withdraw":
-          result = row(await owner.withdraw(who, required(request, "id"), required(request, "reason")));
+          result = row(await owner.withdraw(who, target(), required(request, "reason")));
           break;
         case "answer":
-          result = await owner.answer({ by: "agent", caller: who, commandId: `tool:${who.sessionId}:${toolCallId}` }, required(request, "id"), required(request, "revision"),
+          result = await owner.answer({ by: "agent", caller: who, commandId: `tool:${who.sessionId}:${toolCallId}` }, target(), required(request, "revision"),
             request.optionId as string | undefined, request.text as string | undefined);
           break;
         case "metrics": {

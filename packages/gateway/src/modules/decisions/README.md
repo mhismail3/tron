@@ -20,15 +20,23 @@ iPhone, and whose answers wake whoever waits.
   store revision survives a restart). A multi-record write (supersede) is all or nothing: a failed
   later write restores the earlier files before anything is published in memory. Orphan evidence
   folders are removed at start.
-- `decision-admission.ts`: post admission: kinds `choice` and `action` only, the card-face
-  budget (characters, refused with the field and its limit), 2–4 options with a recommended one,
-  face evidence (2 images or 1 excerpt of 4 × 60), up to 12 sources, `log` and image paths under
-  the poster's working directory or the internal workspace `files/`, expiry within 14 days and
-  64 KiB per record.
+- `decision-admission.ts`: post admission and the card-face budget (`DECISION_BUDGET`, the one
+  source of the tool schema's limits): kinds `choice` and `action` only, characters per field,
+  2–4 options with a recommended one, face evidence (2 images or 1 excerpt of 4 × 60), up to 12
+  sources, `log`, `commit` and image paths resolved against the poster's working directory and
+  admitted only under it or the internal workspace `files/`, expiry within 14 days and 64 KiB per
+  record. It collects every problem and refuses once, naming each field, its length and limit, and
+  a path's resolved form and the allowed roots.
 
-- `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer) in ordinary,
-  worker and Home sessions. The Gateway binds the caller (session, Home task id, tool call, whether it
-  is a Home chapter); a post's reply quotes the pattern's last 5 answers and their
+- `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics) in ordinary,
+  worker and Home sessions. Its schema states every limit, per-kind source and evidence shapes and
+  which fields post requires; a post is admitted in `prepareArguments`, so an invalid one is refused
+  once with every problem before schema validation. Defaults: `kind` choice, `audience` maintainer,
+  `pattern` the category plus the key's words without digits or hex, a source `label` from its kind
+  and ids, `blocks.taskId` the caller's task unless `proceeding`. `supersede` takes the replaced
+  item's fields (stored evidence copied) and only the changed ones. `id` accepts a unique prefix.
+  The Gateway binds the caller (session, Home task id, tool call, whether it is a Home chapter); a
+  post's reply returns its pattern and quotes the pattern's last 5 answers and their
   recommended-accept rate and suggests `proceeding` when all 5 took the recommendation.
 - `decision-context.ts`: the details sheet. Each typed source resolves through its owner (canonical
   entry, task check-in or report, `git show`, `gh issue view`, a log line range of at most 40
