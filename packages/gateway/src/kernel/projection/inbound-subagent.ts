@@ -30,5 +30,6 @@ export function inboundCustomDetails(customType: string, details: unknown, proje
   const runId = text(object.runId) ?? text(event?.runId);
   const agent = text(object.agent) ?? text(event?.agent);
   const inbound: InboundEvent = { kind: "subagent", notice: kind, ...(runId ? { runId } : {}), ...(agent ? { agent } : {}) };
-  return project({ ...object, inbound });
+  const projected = project(object);
+  return projected !== null && typeof projected === "object" && !Array.isArray(projected) ? { ...projected, inbound: project(inbound) } : projected;
 }
