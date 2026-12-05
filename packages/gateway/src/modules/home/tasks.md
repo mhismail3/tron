@@ -275,7 +275,10 @@ The terminal task and its wake event share one fsynced record. Events move `pend
   that arrived meanwhile join the running activation through Pi's post-tool-result append, the
   same seam as a user steer. The activation's terminal settles them only after their receipts
   are written, so a result in the transcript is acknowledged even when the turn ends before
-  another request; an idle Home is woken as before. After the first full pass, an inbox pass reads
+  another request; an idle Home is woken as before. If a steer's append or its attribution
+  receipt fails, the task result stays `admitted` and settles `outcome-unknown` at that terminal
+  unless its receipt is written first; a decision whose steer append fails stays handed out until
+  the next start, when it is offered again; an input that fails before its claim stays `pending`. After the first full pass, an inbox pass reads
   only the tasks the last pass found actionable and those the store's bounded write journal
   names since, so a worker check-in costs one record, not the history; a journal that no
   longer reaches back takes a full pass (`home.inbox.admission-slow` names slow ones).
