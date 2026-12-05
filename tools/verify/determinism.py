@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuse new real-time, fixed-port, skip/only and retry sites in Gateway test code against a shrink-only baseline (tools/verify/README.md)."""
+"""Refuse new real-time, fixed-port, skip/only, retry and snapshot-oracle sites in Gateway test code against a shrink-only baseline (tools/verify/README.md)."""
 from __future__ import annotations
 
 import argparse
@@ -20,6 +20,7 @@ RULES = {
     "fixed-port": re.compile(r"\.listen\(\s*[1-9][0-9]*\b"),
     "skip-only": re.compile(r"\b(it|test|describe|suite)(\.each\([^)]*\))?\.(skip|only)\b"),
     "retry": re.compile(r"\bretry:\s*[0-9]"),
+    "snapshot": re.compile(r"\.toMatch(Inline|File)?Snapshot\("),
 }
 
 

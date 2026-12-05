@@ -67,7 +67,7 @@ export function audit(layers, sources = []) {
     const budget = role === "home" ? budgets.homeSystem : role === "worker" ? budgets.workerSystem : budgets.subagent;
     return { role, tokens, budget, over: tokens > budget, coverage: "partial source-rendered system layers; see unavailable" };
   });
-  return { diagnostics, sizes, comparisons, budgets, unavailable: ["tool declarations", "installed skills", "global user rules", "workflow child prompts"], budgetPolicy: "PRINCIPLES section 9; byte/4 estimates; review signal, not a gate" };
+  return { diagnostics, sizes, comparisons, budgets, unavailable: ["tool declarations", "installed skills", "global user rules", "workflow child prompts"], budgetPolicy: "byte/4 estimates; review signal, not a gate" };
 }
 
 export async function render() {
