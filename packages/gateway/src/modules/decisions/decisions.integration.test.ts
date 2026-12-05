@@ -54,6 +54,22 @@ it("two answers racing on one revision: exactly one wins, the loser is refused a
   expect(reopened.get(decision.id)).toEqual(stored);
 });
 
+it("an id prefix resolves only among the caller's own decisions and never names another session's id", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  const other = { sessionId: "worker-2", toolCallId: "call-2", home: false };
+  const mine = (await store.post(poster, post("mine"), [])).decision.id;
+  const theirs = [(await store.post(other, post("theirs-1"), [])).decision.id, (await store.post(other, post("theirs-2"), [])).decision.id];
+  expect(store.resolveId(poster, "dc-")).toBe(mine);
+  const refusals = [() => store.resolveId(other, "dc-"), () => store.resolveId(poster, theirs[0]!.slice(0, 12))].map(attempt => {
+    try { return attempt(); } catch (error) { return (error as Error).message; }
+  });
+  expect(refusals).toEqual([expect.stringMatching(/matches 2 of your decisions/u), expect.stringMatching(/no decision/u)]);
+  for (const id of [mine, ...theirs]) expect(refusals.join(" ")).not.toContain(id);
+});
+
 it("two posts racing the first push send exactly one push, naming the first item", async () => {
   const root = await home();
   const store = new DecisionStore(root);
