@@ -25,6 +25,7 @@ export class RunInvocations {
         kind: "terminal-receipt-persistence", sessionId: this.operations.id, hostEpoch: this.operations.ui.hostEpoch,
       });
       try {
+        await this.operations.steeredHomeInputsWritten();
         await this.operations.dependencies.modules.policy("inputAdmission")?.().settle(this.operations.id, receipt.operationId).catch(error => {
           this.operations.emit("session.diagnostic", { code: "home-inbox-settlement-failed", message: String(error).slice(0, 256) });
         });

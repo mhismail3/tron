@@ -349,7 +349,7 @@ describe("decision delivery across a restart", () => {
 
 describe("decision delivery into a running Home turn", () => {
   it("two answers that arrive while Home is mid-turn reach it at that turn's next steer point, each exactly once", async () => {
-    const gateway = await startLockGateway("decision-steer", { root: await mkdtemp("/tmp/tron-decisions-steer-"), home: { memorySummarizer: () => async () => fauxAssistantMessage("Summary.") } });
+    const gateway = await startLockGateway("decision-steer", { home: { memorySummarizer: () => async () => fauxAssistantMessage("Summary.") } });
     onTestFinished(() => gateway.dispose());
     const phone = await gateway.connect("phone", { clientRole: "mobile" });
     const textOf = (message: { content?: unknown }) => typeof message.content === "string" ? message.content
