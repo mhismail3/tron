@@ -42,6 +42,13 @@ iPhone, and whose answers wake whoever waits.
   The Gateway binds the caller (session, Home task id, tool call, whether it is a Home chapter); a
   post's reply returns its pattern and quotes the pattern's last 5 answers and their
   recommended-accept rate and suggests `proceeding` when all 5 took the recommendation.
+- `message-tool.ts`: the `message` tool, in task worker sessions only: `{to: "home" | <taskId>, text}`,
+  never blocking and never carrying authority. To Home it is held by the delivery outbox as an
+  attributed trigger (`from: worker; kind: message; authority: none`) and wakes Home like an ask; one
+  undelivered message per task and 50 in all, released once its text is in Home's canonical file. To a
+  task it is a gateway steer into that running worker (`from: worker`, authority none), refused when the
+  task has no live worker. Home answers with `task steer`. Messages are in memory: one lost to a
+  Gateway restart before Home's turn admitted it is not replayed.
 - `decision-context.ts`: the details sheet. Each typed source resolves through its owner (canonical
   entry, task check-in or report, `git show`, `gh issue view`, a log line range of at most 40
   lines, another decision); every excerpt is capped at 600 bytes and passes `redactCredentials`;

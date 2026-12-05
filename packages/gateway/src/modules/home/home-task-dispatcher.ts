@@ -890,7 +890,7 @@ export class HomeTaskDispatcher {
     return waiters;
   }
 
-  async deliverDecision(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway"): Promise<boolean> {
+  async deliverToTask(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker"): Promise<boolean> {
     const live = this.live.get(taskId);
     if (!live || !this.running.has(taskId)) return false;
     try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId, operationId: live.operationId }, text, from); return true; }

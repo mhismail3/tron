@@ -9,6 +9,7 @@ import { DecisionPush, type DecisionPushPorts } from "./decision-push.js";
 import { DecisionStore } from "./decision-store.js";
 import { CATEGORIES } from "./decision-admission.js";
 import { decisionTool } from "./decision-tool.js";
+import { messageTool } from "./message-tool.js";
 import { decisionMetrics } from "./decision-metrics.js";
 
 export interface DecisionOwners extends DecisionReaders {
@@ -28,7 +29,7 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
   return {
     name: "tron-decisions",
     purpose: "The Decision Center: agents post self-sufficient decisions and keep working; his paired device answers them.",
-    tools: ["decision"], commands: [],
+    tools: ["decision", "message"], commands: [],
     start: async host => {
       const store = new DecisionStore(host.tronHome, (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }));
       await store.initialize();
@@ -111,6 +112,8 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
             sessionId: session.sessionId(), toolCallId, home: session.profile().chapter,
             ...(session.workerTaskId() ? { taskId: session.workerTaskId()! } : {}),
           }), () => [session.cwd(), tronHomePath(host.tronHome, "workspace/files")]));
+          const taskId = session.workerTaskId();
+          if (taskId) pi.registerTool(messageTool(() => delivery, taskId));
         },
       };
     },
