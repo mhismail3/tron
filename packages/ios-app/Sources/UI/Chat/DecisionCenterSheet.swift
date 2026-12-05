@@ -277,32 +277,28 @@ struct DecisionHistorySheet: View {
 }
 
 struct DecisionDashboardRow: View {
-    @Environment(AppModel.self) private var model
+    let page: DecisionListPage
     let open: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            if model.supportsDecisions, let page = model.decisionQueue.page, page.openCount > 0 {
-                Button(action: open) {
-                    HStack(spacing: 12) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Decisions").font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
-                            Text(subtitle(page)).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextSecondary)
-                        }
-                        Spacer(minLength: 0)
-                        DecisionStackIcon(count: page.openCount)
-                    }
-                    .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
-                    .padding(.vertical, TronSpacing.lg)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronGlassSurface(accent: .tronPrimary, cornerRadius: SessionDashboardLayout.cardCornerRadius, tintOpacity: 0.16, interactive: true)
+        Button(action: open) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Decisions").font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
+                    Text(subtitle(page)).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextSecondary)
                 }
-                .buttonStyle(.plain)
-                .padding(.top, TronSpacing.md)
-                .accessibilityLabel([DecisionStackIcon.label(page.openCount), "Decisions", subtitle(page)].filter { !$0.isEmpty }.joined(separator: ", "))
-                .accessibilityIdentifier("decision-dashboard-row")
+                Spacer(minLength: 0)
+                DecisionStackIcon(count: page.openCount)
             }
+            .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
+            .padding(.vertical, TronSpacing.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .tronGlassSurface(accent: .tronPrimary, cornerRadius: SessionDashboardLayout.cardCornerRadius, tintOpacity: 0.16, interactive: true)
         }
+        .buttonStyle(.plain)
+        .padding(.top, TronSpacing.md)
+        .accessibilityLabel([DecisionStackIcon.label(page.openCount), "Decisions", subtitle(page)].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityIdentifier("decision-dashboard-row")
     }
 
     private func subtitle(_ page: DecisionListPage) -> String {
