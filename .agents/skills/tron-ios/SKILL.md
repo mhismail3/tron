@@ -91,8 +91,9 @@ the caller's checkout; to share a preview, push it and add `--ref <branch|tag|sh
 `install` always builds fetched `origin/main`. It publishes the same validated `Tron Device` +
 `LocalDevice` artifact to the tailnet-only share host on this Mac; see
 [Over-the-air development install](../../../packages/ios-app/docs/development.md#over-the-air-development-install).
-Share only when the user asks. If the share host is not reachable, ask the user
-before running `scripts/tron-ios-device share-host enable`; never change other
+Share when the user asks or for an iOS screen change's phone check (`phone-test-and-merge`
+decision, [project AGENTS.md](../../../AGENTS.md#validation-and-landing)). If the share host is not
+reachable, post an `access` decision before running `scripts/tron-ios-device share-host enable`; never change other
 Tailscale serve ports or enable Funnel. Never upload builds to a third-party
 host.
 
@@ -197,8 +198,8 @@ reclaim simulators yourself.
 - You may start, restart and stop the Debug Gateway (`scripts/tron dev`) to
   validate iOS work against it; check `scripts/tron dev status` first and do not
   replace another worktree's running candidate. Never run `scripts/tron dev
-  handoff` or any Stable/production Gateway transition; report it for the
-  maintainer.
+  handoff` or any Stable/production Gateway transition; post it as a `delivery`
+  decision (pattern `mac-rebuild`) with the exact command.
 - Never infer push routing from `DEBUG`, bundle naming, or a scheme; inspect the
   emitted artifact metadata and entitlements.
 - Never install iOS before its target Gateway contract is verified. A protocol
