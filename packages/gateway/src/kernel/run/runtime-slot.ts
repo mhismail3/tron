@@ -237,7 +237,6 @@ export interface RuntimeSlotDependencies {
   isSessionPresented: (sessionId: string) => boolean;
   sessionAudience: (sessionId: string) => number;
   resources?: ResourceRecorder;
-  machineId?: string;
   extensionArtifactWarning?: (warning: { reason: ExtensionArtifactRejectionReason; owner: string }) => void;
   runtimeDisposalTimedOut?: (graceMs: number) => void;
   abandonRuntimeDisposal: (disposal: Promise<void>) => void;
@@ -1152,18 +1151,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     return this.toolReferenceCut.value;
   }
 
-  sessionEnvironment(): Record<string, string> {
-    this.assertNoTrustReload();
-    const session = this.runtime.session;
-    return {
-      PI_SESSION_ID: session.sessionId,
-      ...(session.sessionFile ? { PI_SESSION_FILE: session.sessionFile } : {}),
-      PI_CWD: this.cwd,
-      ...(session.model ? { PI_PROVIDER: session.model.provider, PI_MODEL: session.model.id } : {}),
-      PI_REASONING_LEVEL: session.thinkingLevel,
-    };
-  }
-
   touch(): void {
     this.lastTouchedAt = Date.now();
   }
@@ -1683,7 +1670,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       let rollbackError: unknown;
       try { await this.removeUncommittedForkArtifacts(this.sessionManager, nextManager); }
       catch (cleanupError) { rollbackError = cleanupError; }
-      await this.restorePreviousRuntime(this.sessionManager);
+      await this.replaceRuntime(this.sessionManager);
       if (rollbackError) {
         throw new GatewayError(
           "internal",
@@ -1725,10 +1712,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     if (canonicalPrevious !== canonicalParent) return;
     await rm(nextFile, { force: true });
     await rm(join(dirname(nextFile), basename(nextFile, ".jsonl")), { recursive: true, force: true });
-  }
-
-  private async restorePreviousRuntime(previousManager: SessionManager): Promise<void> {
-    await this.replaceRuntime(previousManager);
   }
 
   async replaceRuntime(sessionManager: SessionManager = this.sessionManager): Promise<void> {

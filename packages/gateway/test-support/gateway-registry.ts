@@ -19,6 +19,8 @@ import type { HomeOwner } from "../src/modules/home/home-owner.js";
 type RegistryOptions = Omit<ConstructorParameters<typeof RuntimeRegistry>[0], "modules" | "createModelRuntime" | "settingsSchema" | "homeTaskDiagnostic">;
 type HomeTestOptions = Omit<HomeComposition, "tronHome" | "agentDir" | "trust" | "machineId" | "homeTaskDiagnostic" | "modelQueue" | "runtime" | "settings" | "knowledge" | "modelRuntime"> & {
   homeTaskDiagnostic?: NonNullable<HomeComposition["homeTaskDiagnostic"]>;
+  machineId?: string;
+  gatewayModelRuntime?: ModelRuntime;
 };
 
 const projects = new WeakMap<object, import("../src/modules/projects/project-lifecycle.js").ProjectLifecycle>();
@@ -58,10 +60,10 @@ export function homeOwnerOf(registry: RuntimeRegistry): HomeOwner {
 }
 
 export async function createTestRegistry(options: RegistryOptions & HomeTestOptions & { projectOptions?: ConstructorParameters<typeof import("../src/modules/projects/project-lifecycle.js").ProjectLifecycle>[2] } & Omit<ModuleOwners, "registry" | "sessionSearch" | "home" | "openAIModelEligibility" | "display" | "maxUploadBytes"> & { maxUploadBytes?: number; browserLiveViews?: BrowserLiveViewRegistry; providerUsage?: ModelQueueOptions["usage"]; modelQueueDiagnostic?: ModelQueueOptions["log"]; modelRuntimeFactory?: () => Promise<ModelRuntime>; openAIModelEligibility?: OpenAIModelEligibility; knowledge?: HomeComposition["knowledge"]; sessionSearch?: () => SessionSearchService | undefined; settings?: HomeComposition["settings"] }): Promise<RuntimeRegistry> {
-  const { projectOptions, maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES, notifications, knowledge = () => undefined, settings = () => undefined, browserLiveViews, providerUsage, modelQueueDiagnostic, connections, scheduleToolOperations, sessionSearch, recentModelsChanged, modelRuntimeFactory, openAIModelEligibility = new OpenAIModelEligibility(), homeDiagnostic, homeMemoryDiagnostic, homeRequestDiagnostic, homeMemorySummarizer, homeWebTransport, triggerSources, delivery, decisionsChanged, ...registryOptions } = options;
-  const modelQueue = options.gatewayModelRuntime ? new ModelQueueOwner({
+  const { projectOptions, maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES, notifications, knowledge = () => undefined, settings = () => undefined, browserLiveViews, providerUsage, modelQueueDiagnostic, connections, scheduleToolOperations, sessionSearch, recentModelsChanged, modelRuntimeFactory, openAIModelEligibility = new OpenAIModelEligibility(), homeDiagnostic, homeMemoryDiagnostic, homeRequestDiagnostic, homeMemorySummarizer, homeWebTransport, triggerSources, delivery, decisionsChanged, machineId, gatewayModelRuntime, ...registryOptions } = options;
+  const modelQueue = gatewayModelRuntime ? new ModelQueueOwner({
     tronHome: options.tronHome,
-    runtime: options.gatewayModelRuntime,
+    runtime: gatewayModelRuntime,
     usage: providerUsage ?? new ProviderUsageOwner(),
     queue: role => registry.modelQueueOf(role),
     projectionPath: modelQueueProjectionPath(options.tronHome),
@@ -70,14 +72,14 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
   await modelQueue?.initialize();
   const display = new DisplayOwner(new DisplayArtifactStore(options.tronHome), browserLiveViews, () => registry);
   const home: HomeComposition = {
-    modelQueue, modelRuntime: registryOptions.gatewayModelRuntime,
+    modelQueue, modelRuntime: gatewayModelRuntime,
     settings,
     knowledge,
     runtime: async () => ({
-      runtime: applyHomeCacheRetention(sessionRuntimeView(registryOptions.gatewayModelRuntime ?? await createProviderModelRuntime(options.agentDir, modelRuntimeFactory))),
-      ownership: registryOptions.gatewayModelRuntime ? "borrowed" : "owned",
+      runtime: applyHomeCacheRetention(sessionRuntimeView(gatewayModelRuntime ?? await createProviderModelRuntime(options.agentDir, modelRuntimeFactory))),
+      ownership: gatewayModelRuntime ? "borrowed" : "owned",
     }),
-    tronHome: options.tronHome, agentDir: options.agentDir, trust: options.trust, notifications, machineId: options.machineId,
+    tronHome: options.tronHome, agentDir: options.agentDir, trust: options.trust, notifications, machineId,
     ...(triggerSources ? { triggerSources } : {}),
     ...(delivery ? { delivery } : {}),
     homeTaskDiagnostic: options.homeTaskDiagnostic, homeDiagnostic, homeMemoryDiagnostic, homeRequestDiagnostic, homeMemorySummarizer, homeWebTransport,

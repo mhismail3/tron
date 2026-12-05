@@ -2127,7 +2127,6 @@ export default function (pi) {
     await registry.reloadProject(cwd, false, false);
     await expect(slot.resources()).rejects.toThrow("Project trust is being reconfigured");
     expect(() => slot.modelRuntime).toThrow("Project trust is being reconfigured");
-    expect(() => slot.sessionEnvironment()).toThrow("Project trust is being reconfigured");
     expect(() => slot.respondToInteraction("pending", "host", 0, null, true)).toThrow("Project trust is being reconfigured");
     await expect(registry.create(cwd)).rejects.toMatchObject({ code: "busy", retryable: true });
     await expect(registry.create(cwdAlias)).rejects.toMatchObject({ code: "busy", retryable: true });

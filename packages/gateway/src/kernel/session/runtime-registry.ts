@@ -517,12 +517,10 @@ export class RuntimeRegistry implements SessionOperations {
       catalogWatcherReset?: (reset: SessionCatalogWatcherReset) => void;
       runtimeDisposeTimeout?: (graceMs: number) => void;
       resources?: ResourceRecorder;
-      machineId?: string;
       readonly settingsSchema: SettingsSchema;
       workRegistry?: GatewayWorkRegistry;
       artifactDiscoveryTruncated?: (counts: ExtensionArtifactDiscoveryCounts) => void;
       extensionArtifactWarning?: (warning: { reason: import("../projection/extension-run-projection.js").ExtensionArtifactRejectionReason; owner: string }) => void;
-      gatewayModelRuntime?: ModelRuntime;
       homeTaskDiagnostic?: (record: TaskWorkerDiagnostic) => void;
     },
   ) {
@@ -1245,7 +1243,6 @@ export class RuntimeRegistry implements SessionOperations {
       ...(this.options.resources ? { resources: this.options.resources } : {}),
       beforeRunAdmission: (sessionId: string) => this.beforeRunAdmission(sessionId),
       archivedAt: (sessionId: string) => this.archivedAt(sessionId),
-      ...(this.options.machineId ? { machineId: this.options.machineId } : {}),
       ...(this.options.extensionArtifactWarning ? { extensionArtifactWarning: this.options.extensionArtifactWarning } : {}),
       modules: this.options.modules,
       settings: () => this.settingsOwners,
