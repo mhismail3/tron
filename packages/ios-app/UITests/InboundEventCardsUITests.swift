@@ -28,22 +28,27 @@ final class InboundEventCardsUITests: XCTestCase {
                 XCTAssertTrue(pill.isHittable, "\(kind) pill reachable: \(app.debugDescription)")
                 keep(app, "pill-\(kind)-\(suffix)")
                 pill.tap()
-                let raw = app.buttons["inbound-raw"]
-                XCTAssertTrue(raw.waitForExistence(timeout: 10), "\(kind) sheet opens: \(app.debugDescription)")
+                let info = app.buttons["Technical details"]
+                XCTAssertTrue(info.waitForExistence(timeout: 10), "\(kind) sheet opens: \(app.debugDescription)")
+                XCTAssertFalse(app.staticTexts["RAW"].exists, "\(kind): no Raw disclosure on the event sheet")
                 XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '[from: '")).firstMatch.exists,
-                               "\(kind): the attribution line stays in Raw")
+                               "\(kind): the attribution line stays in Technical details")
                 if kind == "answered" {
                     XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "inbound-decision-choice").firstMatch.label.contains("Build, show simulator previews first"))
                 }
                 keep(app, "sheet-\(kind)-\(suffix)")
                 if kind == "answered" || kind == "generic" {
-                    raw.tap()
+                    info.tap()
+                    XCTAssertTrue(app.staticTexts["Technical details"].waitForExistence(timeout: 5), app.debugDescription)
                     XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '[from: '")).firstMatch.waitForExistence(timeout: 5),
-                                  "Raw shows the exact text")
-                    keep(app, "sheet-\(kind)-raw-\(suffix)")
+                                  "Technical details shows the exact text")
+                    keep(app, "sheet-\(kind)-technical-\(suffix)")
+                    app.buttons["Done"].firstMatch.tap()
+                    XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH '[from: '")).firstMatch.waitForNonExistence(timeout: 10),
+                                  app.debugDescription)
                 }
                 app.buttons["Done"].firstMatch.tap()
-                XCTAssertTrue(raw.waitForNonExistence(timeout: 10), app.debugDescription)
+                XCTAssertTrue(info.waitForNonExistence(timeout: 10), app.debugDescription)
             }
         }
     }
