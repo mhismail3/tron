@@ -203,14 +203,15 @@ describe("Home wakes on its own task results (#749)", () => {
       const entries = home.canonicalSessionEntries() as Entry[];
       expect(userMessages(entries)).toHaveLength(0);
       expect(results(entries)).toHaveLength(10);
-      expect(operationsWithResults(entries)).toHaveLength(10);
+      expect(operationsWithResults(entries)).toHaveLength(9);
+      expect(results(entries).at(-1)!.details?.operationId).toBe(results(entries).at(-2)!.details?.operationId);
       expect(homeTurns).toBe(10);
       checkinEvidence.push({ case: "successive-90s-and-active-wake", intervalMs: Date.now() - firstAt,
         homeTurns, tasks: await Promise.all(["successive-a", "successive-b", "successive-c"].map(id => settledTask(f, id))) });
     } finally { hold.open(); vi.useRealTimers(); }
   });
 
-  it("delivers two results that settle during a user turn in one wake, after that turn", async () => {
+  it("delivers two results that settle during a user turn into that turn at its next steer point, with no separate wake", async () => {
     const f = await fixture();
     await configure(f);
     const hold = gate();
@@ -229,13 +230,13 @@ describe("Home wakes on its own task results (#749)", () => {
     await waitFor(async () => (await settledTask(f, "task-a")).lifecycle === "terminal" && (await settledTask(f, "task-b")).lifecycle === "terminal", "both results settled");
     expect(results(home.canonicalSessionEntries() as Entry[])).toHaveLength(0);
     hold.open();
-    await turn;
+    const { operationId } = await turn;
     await waitAcknowledged(f, "task-a");
     await waitAcknowledged(f, "task-b");
     const entries = home.canonicalSessionEntries() as Entry[];
     expect(results(entries)).toHaveLength(2);
-    expect(operationsWithResults(entries)).toHaveLength(1);
-    await waitFor(() => homePushes(f).length === 2, "user turn and wake pushes");
+    expect(operationsWithResults(entries)).toEqual([operationId]);
+    await waitFor(() => homePushes(f).length === 1, "user turn push");
     expect(f.notifications.filter(isWakePush)).toHaveLength(0);
   }, 30_000);
 

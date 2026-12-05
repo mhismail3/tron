@@ -171,7 +171,7 @@ export class WakeInboxOwner {
     await this.decide(tasks, "push-drained-by-user-activation");
   }
 
-  async admit(route: HomeWakeRoute, operationId: string, delivery: InputDelivery,
+  async admit(route: HomeWakeRoute, operationId: string, delivery: InputDelivery | "steer",
     append: (message: HomeWakeMessage) => Promise<void>, prepareEnvelope: () => Promise<InputEnvelope>): Promise<HomeWakeTrigger | undefined> {
     if (!route.enabled) return undefined;
     return this.mutex.run(async () => {
@@ -238,7 +238,7 @@ export class WakeInboxOwner {
         await append(item.message);
         if (delivery === "user") await this.decideDrained([item.task]);
       }
-      if (remaining > 0 && envelope.tokens >= cost(count) && envelope.bytes >= canonicalMessageBytes(count) && envelope.entries >= 2) {
+      if (delivery !== "steer" && remaining > 0 && envelope.tokens >= cost(count) && envelope.bytes >= canonicalMessageBytes(count) && envelope.entries >= 2) {
         await append(pendingMessage(remaining));
       }
       if (!trigger) return undefined;
