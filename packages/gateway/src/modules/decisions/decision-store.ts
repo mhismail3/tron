@@ -34,6 +34,7 @@ function redactInput(raw: DecisionPostInput): DecisionPostInput {
   const r = redactCredentials;
   return { ...raw, title: r(raw.title), question: r(raw.question), context: r(raw.context), why: r(raw.why),
     blocks: { ...raw.blocks, text: r(raw.blocks.text) }, ...(raw.summary === undefined ? {} : { summary: r(raw.summary) }),
+    ...(raw.steps === undefined ? {} : { steps: raw.steps.map(step => ({ text: r(step.text), ...(step.command === undefined ? {} : { command: r(step.command) }) })) }),
     options: raw.options.map(option => ({ ...option, label: r(option.label), consequence: r(option.consequence),
       ...(option.detail ? { detail: { effect: r(option.detail.effect), reversible: r(option.detail.reversible), ...(option.detail.cost === undefined ? {} : { cost: r(option.detail.cost) }) } } : {}) })),
     sources: raw.sources.map(source => ({ ...source, label: r(source.label) })),
@@ -293,7 +294,7 @@ export class DecisionStore {
       id, revision: 1, key: input.key, kind: input.kind, audience: input.audience, category: input.category, pattern: input.pattern,
       title: input.title, question: input.question, context: input.context, evidence, options: input.options,
       recommended: input.recommended, why: input.why, blocks: input.blocks, ...(input.proceeding ? { proceeding: true } : {}),
-      ...(input.summary ? { summary: input.summary } : {}), sources: input.sources, poster: poster(caller), state: "open",
+      ...(input.summary ? { summary: input.summary } : {}), ...(input.steps ? { steps: input.steps } : {}), sources: input.sources, poster: poster(caller), state: "open",
       ...(input.expiresAt ? { expiresAt: new Date(Date.parse(input.expiresAt)).toISOString() } : {}),
       ...(supersedes ? { supersedes } : {}), createdAt: new Date().toISOString(),
     });

@@ -83,6 +83,23 @@ it("an answer or expiry that reaches Home carries the typed decision event the a
   ]));
 });
 
+it("an action card is refused without numbered steps, and its steps with exact commands survive a restart", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  const action = { kind: "action" as const, category: "hands-on" as const, options: [{ id: "done", label: "Done", consequence: "The runner restarts" }, { id: "later", label: "Not now", consequence: "It stays down" }], recommended: "done" };
+  await expect(store.post(poster, post("no-steps", action), [])).rejects.toThrow(/steps is required/u);
+  const command = "sudo launchctl kickstart -k system/com.example.runner\nsudo launchctl print system/com.example.runner | head";
+  await expect(store.post(poster, post("blank-command", { ...action, steps: [{ text: "Restart it", command: " " }] }), [])).rejects.toThrow(/steps\[0\]\.command/u);
+  const steps = [{ text: "Restart the runner", command }, { text: "Check it reads running" }];
+  const { decision } = await store.post(poster, post("with-steps", { ...action, steps }), []);
+  const reopened = new DecisionStore(root);
+  await reopened.initialize();
+  onTestFinished(() => reopened.dispose());
+  expect(reopened.get(decision.id).steps).toEqual(steps);
+});
+
 it("an id prefix resolves only among the caller's own decisions and never names another session's id", async () => {
   const root = await home();
   const store = new DecisionStore(root);
