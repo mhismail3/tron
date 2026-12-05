@@ -68,6 +68,23 @@ final class DecisionCenterUITests: XCTestCase {
     }
 
     @MainActor
+    func testATasteCardSaysItNeedsAPickAndARightSwipeNeitherAnswersNorOpensDetails() {
+        let app = launch(["-dashboard-view-home"], dark: false)
+        defer { app.terminate() }
+        let row = app.buttons["decision-dashboard-row"]
+        XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
+        row.tap()
+        let taste = app.otherElements["decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001"]
+        XCTAssertTrue(taste.waitForExistence(timeout: 15), app.debugDescription)
+        taste.swipeRight()
+        XCTAssertFalse(app.otherElements["decision-details"].waitForExistence(timeout: 3), "A right swipe on a taste card does not open details")
+        XCTAssertTrue(taste.exists && taste.isHittable, "A right swipe on a taste card does not answer it: \(app.debugDescription)")
+        XCTAssertFalse(app.buttons["decision-submit-dc-aaaaaaaa-0000-0000-0000-000000000001"].exists, "A right swipe on a taste card does not choose an option")
+        let chip = taste.descendants(matching: .any)["decision-taste-dc-aaaaaaaa-0000-0000-0000-000000000001"]
+        XCTAssertTrue(chip.exists && chip.label == "Your call", "A taste card says it is your call: \(app.debugDescription)")
+    }
+
+    @MainActor
     func testTheRowAppearsWhenTheDashboardMountsBeforeTheGatewayConnects() {
         let app = launch(["-dashboard-view-home", "-home-mount-before-connect"], dark: false)
         defer { app.terminate() }

@@ -35,6 +35,7 @@ enum DecisionPresentation {
 
     static func cardBacked(_ decision: Decision) -> Bool { decision.kind == .tap || decision.kind == .rule }
     static func swipeAnswers(_ decision: Decision) -> Bool { !cardBacked(decision) && decision.category != .taste }
+    static func needsPick(_ decision: Decision) -> Bool { !cardBacked(decision) && decision.category == .taste }
 
     static func emphasis(_ optionID: String, in decision: Decision, selection: String?, swipe: Double) -> Double {
         guard decision.state == .open else { return decision.answer?.optionId == optionID ? 1 : 0 }
@@ -150,6 +151,7 @@ struct DecisionCardFace: View {
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM))
                 .foregroundStyle(Color.tronTextMuted)
                 .lineLimit(1)
+            if DecisionPresentation.needsPick(decision) && decision.state == .open { tasteChip }
             Spacer(minLength: 4)
             if let age = TronListTime.short(iso: decision.createdAt) {
                 Text(age).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextMuted)
@@ -167,6 +169,20 @@ struct DecisionCardFace: View {
             .accessibilityLabel("Details")
             .accessibilityIdentifier("decision-info-\(decision.id)")
         }
+    }
+
+    private var tasteChip: some View {
+        Label("Your call", systemImage: "paintpalette.fill")
+            .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+            .foregroundStyle(Color.tronPurple)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill(Color.tronPurple.opacity(0.14)))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Your call")
+            .accessibilityHint("A taste decision: pick an option and submit. Swiping right does not answer it.")
+            .accessibilityIdentifier("decision-taste-\(decision.id)")
     }
 
     @ViewBuilder private var evidence: some View {
