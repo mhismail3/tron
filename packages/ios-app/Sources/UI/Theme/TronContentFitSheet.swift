@@ -248,7 +248,7 @@ struct TronSheetFitScrollModifier: ViewModifier {
             content
                 .environment(\.tronSheetMeasuresContent, false)
                 .ignoresSafeArea(.container, edges: .bottom)
-                .contentMargins(.bottom, fits ? 0 : TronSheetWindowMetrics.current.bottomInset)
+                .contentMargins(.bottom, fits || TronSheetStage.isEnabled && TronSheetKeyboard.shared.overlapsKeyWindow ? 0 : TronSheetWindowMetrics.current.bottomInset)
                 .scrollBounceBehavior(.basedOnSize, axes: .vertical)
                 .scrollClipDisabled(fits)
                 .onScrollGeometryChange(for: [CGFloat]?.self) { geometry in
