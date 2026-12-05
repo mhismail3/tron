@@ -55,7 +55,7 @@ iPhone, and whose answers wake whoever waits.
   session gets an owned prompt (`decision:<id>:…`, skipped while the session is busy), and
   everything else (Home's own posts, a settled task, a deleted session) goes to Home as an
   attributed trigger message through Home's input-admission trigger sources: into a running Home
-  turn at its next steer point, otherwise by a wake that carries every pending answer at once. The delivered text is
+  turn at its next steer point (a steer whose append fails keeps the answer handed out until the next start), otherwise by a wake that carries every pending answer at once. The delivered text is
   `Decision <id> answered by <the maintainer|Home> ("<title>"): <option> — "<text>"`; to a session
   or Home it is enveloped `from: maintainer|tron-home; kind: decision; authority: task` (an expiry:
   `from: gateway`, authority none), to a worker it is the gateway steer's envelope. A failure on one
