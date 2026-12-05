@@ -317,23 +317,29 @@ struct DecisionStackIcon: View {
     let count: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 34
+    @Environment(\.colorScheme) private var colorScheme
     @State private var lifted = false
+
+    private func card(tint: Double) -> some View {
+        let shape = RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
+        return shape.fill(Color.tronSurface)
+            .overlay { shape.fill(Color.tronPrimary.opacity(tint)) }
+            .overlay { shape.stroke(Color.tronPrimary.opacity(0.4), lineWidth: 0.75) }
+    }
 
     var body: some View {
         ZStack {
             ForEach([2, 1], id: \.self) { depth in
-                RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                    .fill(Color.tronPrimary.opacity(depth == 2 ? 0.28 : 0.5))
+                card(tint: depth == 2 ? 0.34 : 0.24)
                     .frame(width: side * 0.78, height: side * 0.86)
                     .rotationEffect(.degrees(Double(depth) * (lifted ? 7 : 4) * (depth == 2 ? -1 : 1)))
                     .offset(y: -CGFloat(depth) * (lifted ? 2.5 : 1.5))
             }
-            RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                .fill(Color.tronPrimary)
+            card(tint: 0.12)
                 .frame(width: side * 0.78, height: side * 0.86)
             Text("\(count)")
                 .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(colorScheme == .dark ? Color.tronPrimary.mix(with: .white, by: 0.35) : Color.tronPrimary)
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .padding(.horizontal, 2)
