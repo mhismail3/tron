@@ -10,7 +10,7 @@ import { asUncertainOutcome, GatewayError } from "../errors.js";
 import { runtimeIdentity } from "./runtime-identity.js";
 import { DeviceLogStore } from "./device-logs.js";
 import { HOME_CAPABILITY, HOME_CHAPTER_LIST_CAPABILITY, HOME_MEMORY_VIEW_CAPABILITY, HOME_PROFILE_LIST_CAPABILITY, HOME_PROFILE_EDIT_CAPABILITY } from "../protocol/capabilities.js";
-import type { CommandDetail, GatewayLimits, GatewayRestartResponse, JsonValue, ModelPage, ModelRef, SessionCommands, SessionListPage } from "../protocol/types.js";
+import type { AdministrativeDrainSnapshot, CommandDetail, GatewayLimits, GatewayRestartResponse, JsonValue, ModelPage, ModelRef, SessionCommands, SessionListPage } from "../protocol/types.js";
 import { encodeHomeTaskStatusResult } from "../protocol/types.js";
 import { admitHomeMemoryView, admitHomeMemoryEvidence } from "../episodic/home-memory-browser.js";
 import { GATEWAY_VERSION, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION } from "../version.js";
@@ -217,6 +217,10 @@ function parseSessionSourceControl(value: unknown): SessionSourceControlRequest 
   }
   requireKeys(["mode", "branch"]);
   return { mode, branch };
+}
+
+function drainInProgress(drain: AdministrativeDrainSnapshot): boolean {
+  return drain.phase === "preparing" || drain.phase === "waiting";
 }
 
 const restartDrainMethods = new Set([
@@ -909,9 +913,7 @@ export class GatewayService {
           throw new GatewayError("invalid_request", "Gateway restart accepts only commandId and optional restartNow");
         }
         const priorDrain = this.dependencies.sessions.administrativeDrainSnapshot();
-        const drainInProgress = this.dependencies.sessions.isAdministrativeDrainStarted
-          && (priorDrain.phase === "preparing" || priorDrain.phase === "waiting");
-        if (drainInProgress && !restartNow) {
+        if (drainInProgress(priorDrain) && !restartNow) {
           throw new GatewayError("busy", "Gateway is already draining accepted work; inspect gateway.drain.status or command.status", true);
         }
         let ownsSchedule = false;
@@ -919,8 +921,7 @@ export class GatewayService {
           return await this.mutation(client, method, params, async (workToken) => {
             await this.requireNoActiveIosDeviceInstall();
             const currentDrain = this.dependencies.sessions.administrativeDrainSnapshot(workToken);
-            const currentDrainInProgress = this.dependencies.sessions.isAdministrativeDrainStarted
-              && (currentDrain.phase === "preparing" || currentDrain.phase === "waiting");
+            const currentDrainInProgress = drainInProgress(currentDrain);
             if (currentDrainInProgress && !restartNow) {
               throw new GatewayError("busy", "Gateway is already draining accepted work; inspect gateway.drain.status or command.status", true);
             }
@@ -928,7 +929,6 @@ export class GatewayService {
               this.dependencies.requestRestart(true);
               return safeJson({ restarting: false, scheduled: true, restartNow: true, drain: currentDrain } satisfies GatewayRestartResponse);
             }
-            await this.admitAdministrativeDrain();
             const activeSessionIds = this.dependencies.sessions.activeSessionIds();
             this.dependencies.automations?.beginDrain();
             const drain = this.dependencies.sessions.beginAdministrativeDrain(workToken);
@@ -967,11 +967,9 @@ export class GatewayService {
           return await this.mutation(client, method, params, async (workToken) => {
             await this.requireNoActiveIosDeviceInstall();
             const currentDrain = this.dependencies.sessions.administrativeDrainSnapshot(workToken);
-            if (this.dependencies.sessions.isAdministrativeDrainStarted
-              && (currentDrain.phase === "preparing" || currentDrain.phase === "waiting")) {
+            if (drainInProgress(currentDrain)) {
               throw new GatewayError("busy", "Gateway is already draining accepted work; inspect gateway.drain.status or command.status", true);
             }
-            await this.admitAdministrativeDrain();
             const activeSessionIds = this.dependencies.sessions.activeSessionIds();
             this.dependencies.automations?.beginDrain();
             const drain = this.dependencies.sessions.beginAdministrativeDrain(workToken);
@@ -1865,13 +1863,6 @@ export class GatewayService {
 
       default:
         throw new GatewayError("not_found", `Unknown gateway method: ${method}`);
-    }
-  }
-
-  private async admitAdministrativeDrain(): Promise<void> {
-    const drain = this.dependencies.sessions.administrativeDrainSnapshot();
-    if (this.dependencies.sessions.isAdministrativeDrainStarted && (drain.phase === "preparing" || drain.phase === "waiting")) {
-      throw new GatewayError("busy", "Gateway is already draining accepted work; inspect gateway.drain.status or command.status", true);
     }
   }
 

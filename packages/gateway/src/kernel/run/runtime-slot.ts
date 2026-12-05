@@ -1031,12 +1031,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     if (this.ownedTurns.worker?.waiting) void this.ownedTurns.releaseWaitingTaskForDrain().catch(() => {});
   }
 
-  async prepareForAdministrativeDrain(): Promise<void> {
-    this.beginAdministrativeDrainCutoff();
-  }
-
-
-
   administrativeSuspectForegroundWorkTokens(): ReadonlySet<string> {
     return this.runWork.administrativeSuspectForegroundWorkTokens();
   }
