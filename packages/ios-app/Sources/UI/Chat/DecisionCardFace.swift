@@ -36,18 +36,6 @@ enum DecisionPresentation {
     static func cardBacked(_ decision: Decision) -> Bool { decision.kind == .tap || decision.kind == .rule }
     static func swipeAnswers(_ decision: Decision) -> Bool { !cardBacked(decision) && decision.category != .taste }
 
-    #if HOSTED_TEST
-    static var tasteVariant: String? { UserDefaults.standard.string(forKey: "tasteAffordance") }
-    #else
-    static let tasteVariant: String? = nil
-    #endif
-    static func tasteChip(_ decision: Decision) -> Bool {
-        decision.category == .taste && !cardBacked(decision) && decision.state == .open && ["A", "C"].contains(tasteVariant)
-    }
-    static func holdsRightSwipe(_ decision: Decision) -> Bool {
-        decision.category == .taste && !cardBacked(decision) && ["B", "C"].contains(tasteVariant)
-    }
-
     static func emphasis(_ optionID: String, in decision: Decision, selection: String?, swipe: Double) -> Double {
         guard decision.state == .open else { return decision.answer?.optionId == optionID ? 1 : 0 }
         let swipe = min(max(swipe, 0), 1)
@@ -162,7 +150,6 @@ struct DecisionCardFace: View {
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM))
                 .foregroundStyle(Color.tronTextMuted)
                 .lineLimit(1)
-            if DecisionPresentation.tasteChip(decision) { tasteChip }
             Spacer(minLength: 4)
             if let age = TronListTime.short(iso: decision.createdAt) {
                 Text(age).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextMuted)
@@ -180,20 +167,6 @@ struct DecisionCardFace: View {
             .accessibilityLabel("Details")
             .accessibilityIdentifier("decision-info-\(decision.id)")
         }
-    }
-
-    private var tasteChip: some View {
-        Label("Your call", systemImage: "paintpalette.fill")
-            .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-            .foregroundStyle(Color.tronPurple)
-            .lineLimit(1)
-            .fixedSize()
-            .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Capsule().fill(Color.tronPurple.opacity(0.14)))
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Your call")
-            .accessibilityHint("A taste decision: pick an option and submit. Swiping right does not answer it.")
-            .accessibilityIdentifier("decision-taste-\(decision.id)")
     }
 
     @ViewBuilder private var evidence: some View {
