@@ -15,7 +15,7 @@ struct TronMetadataTableRow: Identifiable {
     var icon: String?
 }
 
-struct TronMetadataValue: Equatable {
+struct TronMetadataValue {
     let full: String
     let display: String
     let isCode: Bool
@@ -29,7 +29,7 @@ struct TronMetadataValue: Equatable {
         display = isCode ? Self.short(full) : full
     }
 
-    static func short(_ token: String) -> String {
+    private static func short(_ token: String) -> String {
         if token.count > 24, token.hasPrefix("/") || token.hasPrefix("~/"), let last = token.split(separator: "/").last {
             return "…/" + short(String(last))
         }
@@ -60,6 +60,7 @@ struct TronMetadataTable: View {
 }
 
 private struct TronMetadataRow: View {
+    private static let iconWidth: CGFloat = 16
     let row: TronMetadataTableRow
     let accent: Color
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -86,6 +87,7 @@ private struct TronMetadataRow: View {
             .onDisappear { feedback.disappear() }
         } else {
             layout(value)
+                .textSelection(.enabled)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(row.title), \(row.value)")
         }
@@ -125,7 +127,7 @@ private struct TronMetadataRow: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.leading, row.icon == nil ? 0 : 16 + TronSpacing.sm)
+                    .padding(.leading, row.icon == nil ? 0 : Self.iconWidth + TronSpacing.sm)
             }
         }
     }
@@ -136,7 +138,7 @@ private struct TronMetadataRow: View {
                 Image(systemName: icon)
                     .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
                     .foregroundStyle(accent)
-                    .frame(width: 16)
+                    .frame(width: Self.iconWidth)
             }
             Text(row.title)
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
@@ -154,7 +156,6 @@ private struct TronMetadataRow: View {
             Text(verbatim: value.display)
                 .font(TronTypography.sans(size: TronTypography.sizeBody3))
                 .foregroundStyle(Color.tronTextPrimary)
-                .textSelection(.enabled)
         }
     }
 

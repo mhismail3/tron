@@ -129,11 +129,14 @@ describe("tool view template boundary", () => {
       .toEqual([{ kind: "list", items: [{ title: "A", url: "https://a" }, { title: "", url: "https://b" }, { title: "C", url: "https://c" }] }]);
   });
 
-  it("infers a list of scalars as list items, a flag as Yes or No, and drops an empty list or object", () => {
+  it("infers a list of scalars as list items, a flag as Yes or No, and drops an empty list", () => {
     expect(resolveToolView(input({ toolName: "custom", output: "", args: {}, details: { ready: false, blockers: ["workers still running: a", 2], migrations: [] } }), none).body).toEqual([
       { kind: "keyValue", title: "Result", rows: [{ label: "Ready", value: "No" }] },
       { kind: "list", title: "Blockers", items: [{ title: "workers still running: a" }, { title: "2" }] },
     ]);
+  });
+
+  it("drops a json block whose list or object is empty", () => {
     const json = validateToolViewTemplate({ body: [{ kind: "json", value: "args.list" }, { kind: "json", value: "args.map" }, { kind: "markdown", text: "{args.path}" }] });
     expect(resolveToolView(input({ args: { path: "p", list: [], map: {} } }), { declared: () => json, override: () => undefined }).body)
       .toEqual([{ kind: "markdown", text: "p" }]);

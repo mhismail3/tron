@@ -130,9 +130,10 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   insets and sizing. The header is the title, then the summary and status as `ToolStaticChip` glass
   chips on one line; markdown, list, table, link and key/value blocks are glass cards. Key/value
   rows (`TronMetadataTable`, shared with Technical details) keep label and value on one line when
-  they fit and otherwise stack the value full-width and left-aligned; a token value (no spaces) is
-  monospaced, a hash, UUID or long path shows short, and a long token copies its full value on tap.
-  Raw text and IDs live in the one Technical details sheet.
+  they fit and otherwise stack the value full-width and left-aligned; a token value (no spaces, with a digit or one of `/_.:-@#`)
+  is monospaced, a hash, UUID or long path shows short, and a long token copies its full value on tap.
+  Values that are not copy rows stay selectable. Raw text and IDs live in the one Technical details
+  sheet, whose Started and Completed times read as localized dates.
 - **Sizing and stacking.** The presenter applies `tronContentFitSheet` once; no surface sizes
   itself. Each `tronScrollEdgeChrome` scroll that carries a sheet inset reports its top inset plus
   content height (never its bottom inset), and the card takes that height, or the full height below

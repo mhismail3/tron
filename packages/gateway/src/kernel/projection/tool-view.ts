@@ -307,7 +307,7 @@ function inferredBlocks(value: JsonValue | undefined, budget: Budget, title?: st
         const detail = ["snippet", "description", "summary", "detail", "text"].find(key => objects.some(item => typeof item[key] === "string"));
         const facts = (item: Record<string, JsonValue>) => Object.entries(item)
           .filter(([key, field]) => key !== named && key !== url && field !== null && typeof field !== "object" && scalarText(field) !== "")
-          .map(([, field]) => scalarText(field)).join(" · ");
+          .map(([, field]) => factText(field)).join(" · ");
         const items: ToolViewListItem[] = [];
         for (const item of objects.slice(0, TOOL_VIEW_LIMITS.items)) {
           if (budget.spent) break;
@@ -321,7 +321,7 @@ function inferredBlocks(value: JsonValue | undefined, budget: Budget, title?: st
         const cells: string[][] = [];
         for (const item of objects.slice(0, TOOL_VIEW_LIMITS.items)) {
           if (budget.spent) break;
-          cells.push(keys.map(key => budget.take(scalarText(item[key]))));
+          cells.push(keys.map(key => budget.take(item[key] === undefined ? "" : factText(item[key]!))));
         }
         return cells.length ? [{ kind: "table", ...heading, columns, cells }] : [];
       }
@@ -329,7 +329,7 @@ function inferredBlocks(value: JsonValue | undefined, budget: Budget, title?: st
     const block = budget.json(value, heading);
     return block ? [block] : [];
   }
-  if (typeof value !== "object") return [{ kind: "keyValue", ...heading, rows: [{ label: "Value", value: budget.take(scalarText(value)) }] }];
+  if (typeof value !== "object") return [{ kind: "keyValue", ...heading, rows: [{ label: "Value", value: budget.take(factText(value)) }] }];
   const rows: ToolViewRow[] = [];
   for (const [key, field] of Object.entries(value).slice(0, TOOL_VIEW_LIMITS.rows * 2)) {
     if (field === null || typeof field === "object" || rows.length === TOOL_VIEW_LIMITS.rows) continue;

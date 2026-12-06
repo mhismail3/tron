@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 @MainActor
 @Observable
@@ -11,12 +12,6 @@ final class CodeCopyFeedbackLifecycle {
     init() {
         sleep = { duration in try await Task.sleep(for: duration) }
     }
-
-    #if HOSTED_TEST
-    init(sleep: @escaping @Sendable (Duration) async throws -> Void) {
-        self.sleep = sleep
-    }
-    #endif
 
     func markCopied() {
         copied = true
