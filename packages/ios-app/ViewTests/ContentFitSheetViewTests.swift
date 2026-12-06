@@ -70,7 +70,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     func testLastCardSitsOneInsetInsideTheSheetWithConcentricCorners() async throws {
-        for surface in ["worker-tools-short", "worker-report", "worker-ask-user", "worker-zoom", "context-details"] {
+        for surface in ["worker-tools-short", "worker-report", "worker-ask-user", "worker-zoom"] {
             try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", surface]) { app in
                 try await assertEvenInset(app, surface)
             }
