@@ -120,14 +120,13 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     func testACodemodeNestedDisplayOpensThroughTheGroupedSheetHandoff() async throws {
         var handoffs: [String] = []
-        HostedPresentationProbe.record = { kind, value in if kind == "display-handoff" { handoffs.append(value) } }
+        HostedPresentationProbe.record = { kind, value in if kind.hasPrefix("display-") { handoffs.append("\(kind) \(value)") } }
         defer { HostedPresentationProbe.record = nil }
         try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-codemode-display"]) { app in
-            try await app.activate("tool-run-summary-worker-review-codemode")
-            try await app.until("the codemode sheet opens") { app.element("tool-view-display-d1") != nil }
             try await app.activate("tool-view-display-d1")
             try await app.until("the display is handed to the grouped sheet") { !handoffs.isEmpty }
-            XCTAssertEqual(handoffs, ["worker-review-codemode d1"], "A nested display opens once, through the outer sheet's staged handoff")
+            XCTAssertEqual(handoffs, ["display-handoff worker-review-codemode d1"],
+                           "A nested display opens once, through the outer sheet's staged handoff, never the direct presenter")
         }
     }
 

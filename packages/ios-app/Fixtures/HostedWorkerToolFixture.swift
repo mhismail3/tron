@@ -12,10 +12,11 @@ struct HostedWorkerToolFixture: View {
                 let tools = Self.identityTools
                 ToolRunDetailSheet(run: ChatToolRunPresentation(tools: tools), tools: tools).tronSettingsLayout()
             } else if surface == "worker-codemode-display" {
-                let tools = [Self.codemodeWithDisplay, Self.report]
-                ToolRunDetailSheet(run: ChatToolRunPresentation(tools: tools), tools: tools,
-                                   onDisplay: { id, command in HostedPresentationProbe.record?("display-handoff", "\(id) \(command.route.display.displayId)") })
-                    .environment(\.canonicalResourceSessionID, "fixture-chat").tronSettingsLayout()
+                NavigationStack { ToolDetailSheet(tool: Self.codemodeWithDisplay) }
+                    .environment(\.canonicalResourceSessionID, "fixture-chat")
+                    .environment(\.displayPresentationHandler) { _ in HostedPresentationProbe.record?("display-direct", "") }
+                    .environment(\.toolDisplayHandoff) { id, command in HostedPresentationProbe.record?("display-handoff", "\(id) \(command.route.display.displayId)") }
+                    .tronSettingsLayout()
             } else if surface.hasPrefix("worker-thinking") {
                 ThinkingTraceDetailSheet(inline: MarkdownPresentation.Inline(source: Self.thought),
                     identity: surface, streaming: false)
