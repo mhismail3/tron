@@ -219,7 +219,7 @@ receipt.
 
 ### Context resolution (details sheet)
 
-`decision.context` is a read on demand; nothing is copied at post except face images. A
+`decision.context` is a read on demand; nothing is copied at post except evidence images. A
 `DecisionContext` reader inside the store module resolves each reference through its existing
 owner, never a second index:
 

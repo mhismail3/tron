@@ -219,7 +219,7 @@ struct DecisionCardFace: View {
         .contentShape(Rectangle())
         .onTapGesture { if enabled { onSelect(option) } }
         .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(enabled ? .isButton : [])
         .accessibilityAction { if enabled { onSelect(option) } }
         .accessibilityLabel(recommended ? "\(option.label), recommended" : option.label)
         .accessibilityValue(option.consequence)
