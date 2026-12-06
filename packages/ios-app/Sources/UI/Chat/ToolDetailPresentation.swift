@@ -5,35 +5,6 @@ enum ToolDetailKind: String, Sendable {
     case read, write, edit, bash, grep, find, list, generic
 }
 
-struct NestedToolCallPresentation: Hashable, Sendable, Identifiable {
-    enum Status: String, Hashable, Sendable {
-        case running, completed, failed, unfinished
-
-        var displayLabel: String {
-            switch self {
-            case .running: "Running"
-            case .completed: "Completed"
-            case .failed: "Failed"
-            case .unfinished: "Didn't finish"
-            }
-        }
-    }
-    let id: String
-    let toolName: String
-    let status: Status
-    let error: String?
-    let durationMs: Int?
-    let arguments: JSONValue?
-    let argumentsBytes: Int?
-
-    var primary: (label: String, value: String)? {
-        ToolDetailPresentation.primary(
-            kind: ToolDetailPresentation.kind(for: toolName),
-            request: arguments?.objectValue
-        )
-    }
-}
-
 private struct BoundedCircularBuffer<Element> {
     private var storage: [Element?]
     private var nextReplacementIndex = 0
@@ -59,39 +30,6 @@ private struct BoundedCircularBuffer<Element> {
         return (0..<count).compactMap { offset in
             storage[(nextReplacementIndex + offset) % storage.count]
         }
-    }
-}
-
-struct ToolDetailMetadata: Hashable, Sendable, Identifiable {
-    let label: String
-    let value: String
-    let chipText: String
-    let icon: String
-    let preview: ToolTextPreview
-    let chipPreview: ToolTextPreview
-
-    init(label: String, value: String, chipText: String? = nil, icon: String = "info.circle") {
-        self.label = label
-        self.value = value
-        self.chipText = chipText ?? "\(label) \(value)"
-        self.icon = icon
-        preview = ToolTextPreview.make(value)
-        chipPreview = ToolTextPreview.make(self.chipText)
-    }
-
-    var id: String { "\(label):\(value)" }
-
-    var accessibilityLabel: String {
-        let maximumCharacters = 120
-        let source = chipPreview.text.replacingOccurrences(of: "\n", with: " ")
-        let isShortened = chipPreview.isBounded || source.count > maximumCharacters
-        let concise = source.count > maximumCharacters
-            ? String(source.prefix(maximumCharacters)).trimmingCharacters(in: .whitespaces) + "…"
-            : source
-        let base = "\(label), \(concise)"
-        return isShortened
-            ? base + ". Preview shortened; complete value in Technical details."
-            : base
     }
 }
 
@@ -243,23 +181,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
     let totalLineCount: Int
     let lineCounts: ToolDiffLineCounts?
     let sourceIsTruncated: Bool
-    let requestedChangeCount: Int?
-    let diffUnitCount: Int?
-    let hasChangeContent: Bool
-
-    var showsInline: Bool {
-        requestedChangeCount == 1 && diffUnitCount == 1 && hasChangeContent
-    }
-
-    var changesTitle: String {
-        guard let requestedChangeCount else { return "View changes" }
-        return "View \(requestedChangeCount) \(requestedChangeCount == 1 ? "change" : "changes")"
-    }
-
-    var changesSubtitle: String {
-        guard let diffUnitCount else { return sourceLabel }
-        return "\(diffUnitCount) diff \(diffUnitCount == 1 ? "section" : "sections") · \(sourceLabel)"
-    }
 
     static func make(
         unifiedPatch patch: String,
@@ -274,99 +195,20 @@ struct ToolDiffPresentation: Hashable, Sendable {
         }
         return accumulator.presentation(
             sourceLabel: sourceLabel,
-            requestedChangeCount: nil,
-            diffUnitCount: classifier.exactDiffUnitCount,
-            hasChangeContent: classifier.hasChangeContent,
             countsAvailable: classifier.hasReliableLineKinds,
             sourceIsTruncated: sourceIsTruncated
         )
     }
 
-    static func make(request: JSONValue?, response: JSONValue?, responseIsTruncated: Bool = false) -> ToolDiffPresentation? {
-        let requestedCount = exactRequestedChangeCount(in: request)
-        if let patch = authoritativePatch(in: response), !patch.isEmpty,
-           var presentation = make(unifiedPatch: patch, sourceLabel: "Applied diff", sourceIsTruncated: responseIsTruncated) {
-            presentation = ToolDiffPresentation(
-                lines: presentation.lines,
-                sourceLabel: presentation.sourceLabel,
-                totalLineCount: presentation.totalLineCount,
-                lineCounts: presentation.lineCounts,
-                sourceIsTruncated: presentation.sourceIsTruncated,
-                requestedChangeCount: requestedCount,
-                diffUnitCount: presentation.diffUnitCount,
-                hasChangeContent: presentation.hasChangeContent
-            )
-            return presentation
-        }
-
-        guard let edits = request?.objectValue?["edits"]?.arrayValue,
-              requestedCount != nil else { return nil }
-        var accumulator = DiffAccumulator()
-        for (index, value) in edits.enumerated() {
-            guard let object = value.objectValue,
-                  let oldText = object["oldText"]?.stringValue,
-                  let newText = object["newText"]?.stringValue else { return nil }
-            accumulator.append((.hunk, "Change \(index + 1)"))
-            if !oldText.isEmpty {
-                BoundedLineScanner.scan(oldText, maximumCharacters: maximumRenderedLineCharacters) { line in
-                    accumulator.append((.removal, line.text))
-                }
-            }
-            if !newText.isEmpty {
-                BoundedLineScanner.scan(newText, maximumCharacters: maximumRenderedLineCharacters) { line in
-                    accumulator.append((.addition, line.text))
-                }
-            }
-        }
-        guard !edits.isEmpty else { return nil }
-        return accumulator.presentation(
-            sourceLabel: "Requested changes",
-            requestedChangeCount: requestedCount,
-            diffUnitCount: edits.count,
-            hasChangeContent: accumulator.hasChangeContent
-        )
-    }
-
-    private static func exactRequestedChangeCount(in value: JSONValue?) -> Int? {
-        guard let edits = value?.objectValue?["edits"]?.arrayValue, !edits.isEmpty else { return nil }
-        guard edits.allSatisfy({ edit in
-            guard let object = edit.objectValue else { return false }
-            return object["oldText"]?.stringValue != nil && object["newText"]?.stringValue != nil
-        }) else { return nil }
-        return edits.count
-    }
-
-    private static func authoritativePatch(in value: JSONValue?) -> String? {
-        guard let object = value?.objectValue else { return nil }
-        let candidates = [object, object["details"]?.objectValue].compactMap { $0 }
-        for candidate in candidates {
-            for key in ["patch", "diff"] {
-                if let text = candidate[key]?.stringValue { return text }
-            }
-        }
-        return nil
-    }
-
     private struct PatchLineClassifier {
         private var isInsideHunk = false
-        private var diffHeaderCount = 0
-        private var fileHeaderCount = 0
-        private var hunkCount = 0
         private var hasInvalidUnitEvidence = false
-        private(set) var hasChangeContent = false
 
         var hasReliableLineKinds: Bool { !hasInvalidUnitEvidence }
-
-        var exactDiffUnitCount: Int? {
-            guard !hasInvalidUnitEvidence else { return nil }
-            let count = max(diffHeaderCount, fileHeaderCount, hunkCount)
-            return count > 0 ? count : nil
-        }
 
         mutating func classify(_ line: String) -> (ToolDiffLineKind, String) {
             if line.hasPrefix("diff --git ") {
                 isInsideHunk = false
-                diffHeaderCount += 1
                 return (.metadata, line)
             }
             if line.hasPrefix("diff --cc ") || line.hasPrefix("diff --combined ") {
@@ -376,7 +218,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
             }
             if isUnifiedHunkHeader(line) {
                 isInsideHunk = true
-                hunkCount += 1
                 return (.hunk, line)
             }
             if line.hasPrefix("@@") {
@@ -388,7 +229,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
                 if isInsideHunk {
                     hasInvalidUnitEvidence = true
                 } else {
-                    if line.hasPrefix("+++ ") || line.hasPrefix("+++\t") { fileHeaderCount += 1 }
                     return (.metadata, line)
                 }
             }
@@ -396,11 +236,9 @@ struct ToolDiffPresentation: Hashable, Sendable {
                 return (.metadata, line)
             }
             if line.hasPrefix("+") {
-                if isInsideHunk { hasChangeContent = true }
                 return (.addition, String(line.dropFirst()))
             }
             if line.hasPrefix("-") {
-                if isInsideHunk { hasChangeContent = true }
                 return (.removal, String(line.dropFirst()))
             }
             if line.hasPrefix(" ") { return (.context, String(line.dropFirst())) }
@@ -460,7 +298,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
             capacity: ToolDiffPresentation.retainedTailLines
         )
         private(set) var totalCount = 0
-        private(set) var hasChangeContent = false
         private var additions = 0
         private var removals = 0
 
@@ -469,7 +306,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
             totalCount += 1
             if line.0 == .addition { additions += 1 }
             if line.0 == .removal { removals += 1 }
-            if line.0 == .addition || line.0 == .removal { hasChangeContent = true }
             if head.count < ToolDiffPresentation.retainedHeadLines {
                 head.append(sourceLine)
                 return
@@ -479,9 +315,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
 
         func presentation(
             sourceLabel: String,
-            requestedChangeCount: Int?,
-            diffUnitCount: Int?,
-            hasChangeContent: Bool,
             countsAvailable: Bool = true,
             sourceIsTruncated: Bool = false
         ) -> ToolDiffPresentation {
@@ -507,10 +340,7 @@ struct ToolDiffPresentation: Hashable, Sendable {
                 sourceLabel: sourceLabel,
                 totalLineCount: totalCount,
                 lineCounts: countsAvailable ? ToolDiffLineCounts(additions: additions, removals: removals) : nil,
-                sourceIsTruncated: sourceIsTruncated,
-                requestedChangeCount: requestedChangeCount,
-                diffUnitCount: diffUnitCount,
-                hasChangeContent: hasChangeContent
+                sourceIsTruncated: sourceIsTruncated
             )
         }
 
@@ -595,68 +425,7 @@ private enum BoundedLineScanner {
     }
 }
 
-struct ToolDetailPresentation: Hashable, Sendable {
-    let kind: ToolDetailKind
-    let displayTitle: String
-    let icon: String
-    let sheetTitleIcon: String?
-    let primaryLabel: String?
-    let primaryValue: String?
-    let primaryPreview: ToolTextPreview?
-    let primaryPath: ToolPathPresentation?
-    let metadata: [ToolDetailMetadata]
-    let readableResult: String?
-    let readableResultPreview: ToolTextPreview?
-    let structuredResult: JSONValue?
-    let prefersStructuredResult: Bool
-    let diff: ToolDiffPresentation?
-    let nestedCalls: [NestedToolCallPresentation]
-    let nestedCallsComplete: Bool
-    let tronNestedComplete: Bool?
-    let classifyCostUSD: Double?
-    let isCodemode: Bool
-    let home: HomeToolDetailPresentation?
-
-    init(tool: ChatToolPresentation) {
-        home = HomeToolDetailPresentation.make(tool: tool)
-        let request = tool.request?.objectValue
-        let rawToolName = tool.toolName ?? tool.title
-        isCodemode = rawToolName == "codemode"
-        kind = Self.kind(for: rawToolName)
-        displayTitle = Self.displayTitle(for: tool)
-        icon = Self.icon(for: rawToolName)
-        sheetTitleIcon = Self.sheetTitleIcon(for: rawToolName)
-        let primary = Self.primary(kind: kind, request: request)
-        primaryLabel = primary?.label
-        primaryValue = primary?.value
-        primaryPreview = primary.map { ToolTextPreview.make($0.value) }
-        if [.read, .write, .edit].contains(kind), let primaryPreview {
-            primaryPath = ToolPathPresentation.make(primaryPreview)
-        } else {
-            primaryPath = nil
-        }
-
-        metadata = Self.metadata(kind: kind, request: request)
-        diff = kind == .edit ? ToolDiffPresentation.make(
-            request: tool.request, response: tool.response, responseIsTruncated: tool.outputTruncated
-        ) : nil
-        readableResult = Self.readableResult(tool: tool)
-        readableResultPreview = readableResult.map(ToolTextPreview.make)
-        structuredResult = Self.structuredResult(tool: tool, readableResult: readableResult)
-        prefersStructuredResult = kind == .generic && structuredResult != nil
-            && (readableResult == nil || Self.parsedJSON(readableResult ?? "") != nil)
-        let nested = Self.nestedCalls(tool.nestedCalls)
-        nestedCalls = nested.calls
-        nestedCallsComplete = nested.complete
-        tronNestedComplete = tool.details?.objectValue?["tronNested"]?.objectValue?["complete"]?.boolValue
-        let usd: Double? = {
-            guard case .number(let value)? = tool.usage?.objectValue?["cost"]?.objectValue?["total"],
-                  value.isFinite, value >= 0 else { return nil }
-            return value
-        }()
-        classifyCostUSD = isCodemode ? usd : nil
-    }
-
+enum ToolDetailPresentation {
     static func kind(for title: String) -> ToolDetailKind {
         if title.hasPrefix("mcp__") { return .generic }
         return switch title {
@@ -823,83 +592,6 @@ struct ToolDetailPresentation: Hashable, Sendable {
         return nil
     }
 
-    private static func metadata(
-        kind: ToolDetailKind,
-        request: [String: JSONValue]?
-    ) -> [ToolDetailMetadata] {
-        guard let request else { return [] }
-        if request["truncated"]?.boolValue == true {
-            return [ToolDetailMetadata(label: "Arguments", value: "Abbreviated", chipText: "Arguments abbreviated", icon: "text.alignleft")]
-        }
-        var values: [ToolDetailMetadata] = []
-        func append(_ label: String, _ value: String?, chipText: String? = nil, icon: String = "info.circle") {
-            guard let value, !value.isEmpty else { return }
-            values.append(ToolDetailMetadata(label: label, value: value, chipText: chipText, icon: icon))
-        }
-        func integer(_ key: String) -> Int? { request[key]?.intValue }
-        func pluralized(_ count: Int, singular: String) -> String {
-            "\(count) \(singular)\(count == 1 ? "" : "s")"
-        }
-
-        switch kind {
-        case .read:
-            if let offset = integer("offset") {
-                append("Starts at line", String(offset), chipText: "From line \(offset)", icon: "text.alignleft")
-            }
-            if let limit = integer("limit") {
-                append("Maximum lines", String(limit), chipText: "Up to \(pluralized(limit, singular: "line"))", icon: "text.alignleft")
-            }
-        case .write:
-            if let content = request["content"]?.stringValue {
-                let lineCount = content.reduce(into: 1) { count, character in
-                    if character == "\n" { count += 1 }
-                }
-                append("Lines", String(lineCount), chipText: pluralized(lineCount, singular: "line"), icon: "text.alignleft")
-                let size = ByteCountFormatter.string(fromByteCount: Int64(content.utf8.count), countStyle: .file)
-                append("Size", size, chipText: size, icon: "internaldrive")
-            }
-        case .edit:
-            if let edits = request["edits"]?.arrayValue {
-                append("Changes", String(edits.count), chipText: pluralized(edits.count, singular: "change"), icon: "pencil")
-            }
-        case .bash:
-            if let timeout = integer("timeout") {
-                append("Timeout", "\(timeout)s", chipText: "\(timeout)s timeout", icon: "timer")
-            }
-        case .grep:
-            let location = firstString(in: request, keys: ["path"]) ?? "."
-            append("Location", location, chipText: location, icon: "folder")
-            if let glob = firstString(in: request, keys: ["glob"]) {
-                append("File filter", glob, chipText: glob, icon: "line.3.horizontal.decrease.circle")
-            }
-            if request["ignoreCase"]?.boolValue == true {
-                append("Ignore case", "Yes", chipText: "Ignore case", icon: "textformat")
-            }
-            if request["literal"]?.boolValue == true {
-                append("Literal", "Yes", chipText: "Literal match", icon: "equal")
-            }
-            if let context = integer("context") {
-                append("Context lines", String(context), chipText: pluralized(context, singular: "context line"), icon: "text.insert")
-            }
-            if let limit = integer("limit") {
-                append("Result limit", String(limit), chipText: "Up to \(pluralized(limit, singular: "result"))", icon: "number")
-            }
-        case .find:
-            let location = firstString(in: request, keys: ["path"]) ?? "."
-            append("Location", location, chipText: location, icon: "folder")
-            if let limit = integer("limit") {
-                append("Result limit", String(limit), chipText: "Up to \(pluralized(limit, singular: "result"))", icon: "number")
-            }
-        case .list:
-            if let limit = integer("limit") {
-                append("Result limit", String(limit), chipText: "Up to \(pluralized(limit, singular: "entry"))", icon: "number")
-            }
-        case .generic:
-            break
-        }
-        return values
-    }
-
     static func readableResult(tool: ChatToolPresentation) -> String? {
         if !tool.content.isEmpty { return tool.content }
         if let value = readableString(in: tool.response) { return value }
@@ -949,26 +641,6 @@ struct ToolDetailPresentation: Hashable, Sendable {
 
     private static func isCollection(_ value: JSONValue) -> Bool {
         value.objectValue != nil || value.arrayValue != nil
-    }
-
-    private static func nestedCalls(_ value: JSONValue?) -> (calls: [NestedToolCallPresentation], complete: Bool) {
-        guard let object = value?.objectValue,
-              let rawCalls = object["calls"]?.arrayValue else { return ([], true) }
-        let complete = object["complete"]?.boolValue ?? false
-        let calls = rawCalls.compactMap { item -> NestedToolCallPresentation? in
-            guard let fields = item.objectValue,
-                  let id = fields["id"]?.stringValue, !id.isEmpty,
-                  let name = fields["toolName"]?.stringValue ?? fields["name"]?.stringValue else { return nil }
-            let status = NestedToolCallPresentation.Status(rawValue: fields["status"]?.stringValue ?? "") ?? .running
-            return NestedToolCallPresentation(
-                id: id, toolName: name, status: status,
-                error: fields["error"]?.stringValue,
-                durationMs: fields["durationMs"]?.intValue,
-                arguments: fields["arguments"],
-                argumentsBytes: fields["argumentsBytes"]?.intValue
-            )
-        }
-        return (calls, complete)
     }
 
     private static func parsedJSON(_ text: String) -> JSONValue? {
@@ -1087,14 +759,5 @@ struct ToolRunRowPresentation: Hashable, Sendable {
                 readableResult: readableResult
             ) != nil
         outputTruncated = tool.outputTruncated
-    }
-}
-
-enum ToolTechnicalResultResolver {
-    static func resolve(_ tool: ChatToolPresentation) -> JSONValue {
-        if let response = tool.response { return response }
-        if !tool.content.isEmpty { return .string(tool.content) }
-        if let fallback = tool.fallbackContent, fallback != tool.request { return fallback }
-        return .null
     }
 }

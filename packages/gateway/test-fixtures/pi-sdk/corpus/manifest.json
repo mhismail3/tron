@@ -436,6 +436,16 @@
             "server": "corpus-mcp",
             "tool": "echo"
           },
+          "view": {
+            "schema": "tron.toolview.v1",
+            "source": "mcp",
+            "body": [
+              {
+                "kind": "markdown",
+                "text": "fixture:echo:{\"value\":\"direct\"}"
+              }
+            ]
+          },
           "semantic": {
             "version": 1,
             "direction": "agentInvocation",
@@ -473,6 +483,34 @@
           "details": {
             "loaded": [
               "mcp__corpus_oauth__echo"
+            ]
+          },
+          "view": {
+            "schema": "tron.toolview.v1",
+            "source": "inferred",
+            "body": [
+              {
+                "kind": "keyValue",
+                "title": "Input",
+                "rows": [
+                  {
+                    "label": "Query",
+                    "value": "OAuth-protected echo fixture"
+                  }
+                ]
+              },
+              {
+                "kind": "json",
+                "title": "Loaded",
+                "value": [
+                  "mcp__corpus_oauth__echo"
+                ]
+              },
+              {
+                "kind": "code",
+                "title": "Output",
+                "text": "Loaded 1 tool. They are available from your next call:\n- mcp__corpus_oauth__echo: Echo synthetic fixture input through the OAuth-protected server"
+              }
             ]
           },
           "semantic": {
@@ -523,6 +561,32 @@
                 "args": "{\"value\":\"nested\"}",
                 "status": "ok",
                 "durationMs": 0.9874999999999545
+              }
+            ]
+          },
+          "view": {
+            "schema": "tron.toolview.v1",
+            "source": "template",
+            "body": [
+              {
+                "kind": "code",
+                "title": "Script",
+                "text": "return text(await tools.mcp__corpus_mcp__echo({ value: \"nested\" }));"
+              },
+              {
+                "kind": "code",
+                "title": "Result",
+                "text": "Script completed\nWall time 0.0 seconds\nOutput:\n\n{\"content\":[{\"type\":\"text\",\"text\":\"fixture:echo:{\\\"value\\\":\\\"nested\\\"}\"}]}"
+              },
+              {
+                "kind": "list",
+                "title": "Calls",
+                "items": [
+                  {
+                    "title": "mcp__corpus_mcp__echo",
+                    "detail": "Completed \u00b7 1ms"
+                  }
+                ]
               }
             ]
           },
@@ -714,6 +778,16 @@
           "details": {
             "server": "corpus-oauth",
             "tool": "echo"
+          },
+          "view": {
+            "schema": "tron.toolview.v1",
+            "source": "mcp",
+            "body": [
+              {
+                "kind": "markdown",
+                "text": "fixture:echo:{\"value\":\"searched\"}"
+              }
+            ]
           },
           "semantic": {
             "version": 1,

@@ -232,8 +232,8 @@ extension TranscriptItem: Identifiable {
 
     package var parentId: String? {
         switch self {
-        case let .message(_, p, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _),
-             let .bash(_, p, _, _, _, _, _, _, _, _, _, _, _, _), let .customMessage(_, p, _, _, _, _, _),
+        case let .message(_, p, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _),
+             let .bash(_, p, _, _, _, _, _, _, _, _, _, _, _, _), let .customMessage(_, p, _, _, _, _, _, _),
              let .customEntry(_, p, _, _, _, _), let .compaction(_, p, _, _, _, _, _, _, _, _),
              let .branchSummary(_, p, _, _, _, _, _, _, _, _), let .modelChange(_, p, _, _, _),
              let .thinkingChange(_, p, _, _, _), let .label(_, p, _, _, _, _): p.value
@@ -242,7 +242,7 @@ extension TranscriptItem: Identifiable {
 
     package var presentationId: String {
         switch self {
-        case let .message(_, _, _, _, _, presentationId, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): presentationId
+        case let .message(_, _, _, _, _, presentationId, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): presentationId
         case let .compaction(id, _, _, _, presentationId, _, _, _, _, _), let .branchSummary(id, _, _, _, presentationId, _, _, _, _, _): presentationId ?? id
         default: id
         }
@@ -257,9 +257,9 @@ extension TranscriptItem: Identifiable {
 
     package var id: String {
         switch self {
-        case let .message(x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _),
+        case let .message(x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _),
              let .bash(x, _, _, _, _, _, _, _, _, _, _, _, _, _),
-             let .customMessage(x, _, _, _, _, _, _),
+             let .customMessage(x, _, _, _, _, _, _, _),
              let .customEntry(x, _, _, _, _, _),
              let .compaction(x, _, _, _, _, _, _, _, _, _),
              let .branchSummary(x, _, _, _, _, _, _, _, _, _),
@@ -270,9 +270,9 @@ extension TranscriptItem: Identifiable {
     }
     package var timestamp: String {
         switch self {
-        case let .message(_, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _),
+        case let .message(_, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _),
              let .bash(_, _, x, _, _, _, _, _, _, _, _, _, _, _),
-             let .customMessage(_, _, x, _, _, _, _),
+             let .customMessage(_, _, x, _, _, _, _, _),
              let .customEntry(_, _, x, _, _, _),
              let .compaction(_, _, x, _, _, _, _, _, _, _),
              let .branchSummary(_, _, x, _, _, _, _, _, _, _),
@@ -283,9 +283,9 @@ extension TranscriptItem: Identifiable {
     }
     package var semantic: ChatSemanticMetadata? {
         switch self {
-        case let .message(_, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _),
+        case let .message(_, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _),
              let .bash(_, _, _, x, _, _, _, _, _, _, _, _, _, _),
-             let .customMessage(_, _, _, x, _, _, _),
+             let .customMessage(_, _, _, x, _, _, _, _),
              let .customEntry(_, _, _, x, _, _),
              let .compaction(_, _, _, x, _, _, _, _, _, _),
              let .branchSummary(_, _, _, x, _, _, _, _, _, _),
@@ -296,101 +296,108 @@ extension TranscriptItem: Identifiable {
     }
     package var role: TranscriptItemMessageRole? {
         switch self {
-        case let .message(_, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var content: [ContentPart]? {
         switch self {
-        case let .message(_, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _),
-             let .customMessage(_, _, _, _, _, x, _): x
+        case let .message(_, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _),
+             let .customMessage(_, _, _, _, _, x, _, _): x
         default: nil
         }
     }
     package var provider: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var modelId: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var thinkingLevel: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var stopReason: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var errorMessage: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var errorInfo: UpstreamErrorInfo? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var toolCallId: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var toolName: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var toolLabel: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var isError: Bool? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var nestedCalls: NestedToolCallsProjection? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var details: JsonValue? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _),
-             let .customMessage(_, _, _, _, _, _, x),
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _, _),
+             let .customMessage(_, _, _, _, _, _, x, _),
              let .compaction(_, _, _, _, _, _, _, x, _, _),
              let .branchSummary(_, _, _, _, _, _, _, x, _, _): x
         default: nil
         }
     }
+    package var view: ToolView? {
+        switch self {
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _),
+             let .customMessage(_, _, _, _, _, _, _, x): x
+        default: nil
+        }
+    }
     package var display: DisplayProjection? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var usage: JsonValue? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _),
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _, _),
              let .compaction(_, _, _, _, _, _, _, _, x, _),
              let .branchSummary(_, _, _, _, _, _, _, _, x, _): x
         default: nil
@@ -398,70 +405,70 @@ extension TranscriptItem: Identifiable {
     }
     package var startedAt: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _),
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _, _),
              let .bash(_, _, _, _, _, _, _, _, _, _, _, x, _, _): x
         default: nil
         }
     }
     package var completedAt: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _),
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _, _),
              let .bash(_, _, _, _, _, _, _, _, _, _, _, _, x, _): x
         default: nil
         }
     }
     package var durationMs: Int? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _),
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _, _),
              let .bash(_, _, _, _, _, _, _, _, _, _, _, _, _, x): x
         default: nil
         }
     }
     package var lastProgressAt: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var progressSequence: Int? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _, _): x
         default: nil
         }
     }
     package var extensionOrigin: ExtensionToolOrigin? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _, _): x
         default: nil
         }
     }
     package var toolSegmentId: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _, _): x
         default: nil
         }
     }
     package var groupId: String? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _, _): x
         default: nil
         }
     }
     package var groupIndex: Int? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _, _): x
         default: nil
         }
     }
     package var groupCount: Int? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x, _): x
         default: nil
         }
     }
     package var groupFinalized: Bool? {
         switch self {
-        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x): x
+        case let .message(_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, x): x
         default: nil
         }
     }
@@ -509,7 +516,7 @@ extension TranscriptItem: Identifiable {
     }
     package var customType: String? {
         switch self {
-        case let .customMessage(_, _, _, _, x, _, _),
+        case let .customMessage(_, _, _, _, x, _, _, _),
              let .customEntry(_, _, _, _, x, _): x
         default: nil
         }

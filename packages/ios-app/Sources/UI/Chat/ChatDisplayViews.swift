@@ -1389,7 +1389,7 @@ struct DisplaySheet: View {
             )
             .tronManagedSheet(isPresented: $showingTechnicalDetails, identity: "\(route.sheetPresentationID).technical") {
                 if let tool = route.technicalTool {
-                    ToolTechnicalDetailsSheet(tool: tool, presentation: ToolDetailPresentation(tool: tool))
+                    ToolDetailSheet.technicalDetails(tool)
                 }
             }
         } else if let artifact = route.display.artifact,

@@ -21,6 +21,10 @@ the attributed tool-result boundary with its exact provenance and load token;
 the module closes over its live-view owner. No default validator or legacy
 projection path bypasses the policy.
 
+`tool-view.ts` and `tool-view-catalog.ts` build each tool result's and typed inbound event's
+`tron.toolview.v1` view; how templates, overrides and validation work is in the
+[tron-tool-views skill](../../../../../.agents/skills/tron-tool-views/SKILL.md).
+
 Assistant errors project redacted `errorMessage` plus disposable `errorInfo` (friendly
 message, category, provider message, type/request ID/HTTP status when supplied).
 `util/upstream-error` is the shared upstream classification/redaction cut used by
@@ -33,3 +37,9 @@ Run selected validation with `scripts/tron gate --check`
 
 Canonical invocation/delivery and activity/notification codecs belong to
 [Receipts](../receipts/README.md); this module projects their admitted values.
+
+## Signals
+
+| Signal | Level | Meaning |
+| --- | --- | --- |
+| `tool-view.override-invalid` | warning | An override in `state/tool-views/` failed validation and is ignored; `kind` names the tool or `inbound.<kind>`, `reason` lists the template's problems. Written once per file change. |

@@ -663,13 +663,6 @@ private actor HostedHomeShellGateway {
                         widgets: [], toolsExpanded: false, editorRevision: 0, editorText: ""),
                     surfaces: [], pendingInteractions: []), diagnostics: [])
             if sessionID.hasPrefix("home-") { applyHomeChatConfiguration(to: &snapshot) }
-            if sessionID == "home-session", HostedLaunch.arguments.contains("-home-tool-transcript") {
-                let transcript = HostedHomeToolFixture.transcript
-                let start = HostedLaunch.arguments.contains("-home-tool-paged-transcript") ? max(0, transcript.count - 8) : 0
-                snapshot.transcript = Array(transcript.dropFirst(start))
-                snapshot.transcriptStart = start
-                snapshot.transcriptTotal = transcript.count
-            }
             if sessionID == "home-session", HostedInboundEventFixture.enabled {
                 snapshot.transcript = HostedInboundEventFixture.transcript
                 snapshot.transcriptTotal = snapshot.transcript.count
@@ -681,15 +674,6 @@ private actor HostedHomeShellGateway {
             if sessionID == "home-session" { homeSnapshot = snapshot }
             return (.object(["session": try! JSONValue.wire(snapshot.encode()), "syncToken": .string("fixture-sync"),
                 "subscriptionToken": .string("fixture-subscription"), "completionRevision": .number(HostedLaunch.arguments.contains("-home-dashboard-behavior") ? 1 : 0)]), nil)
-        case "session.transcript" where HostedLaunch.arguments.contains("-home-tool-paged-transcript"):
-            let transcript = HostedHomeToolFixture.transcript
-            let before = min(transcript.count, max(0, params["before"]?.intValue ?? 0))
-            return (.object([
-                "items": .array(transcript.prefix(before).map { try! JSONValue.wire($0.encode()) }),
-                "start": .number(0), "end": .number(Double(before)), "total": .number(Double(transcript.count)),
-                "nextEntryId": before < transcript.count ? .string(transcript[before].id) : .null,
-                "runtimeGeneration": .string("fixture-runtime"), "leafEntryId": .null,
-            ]), nil)
         case "session.sync": return (.object(["synchronized": .bool(true)]), nil)
         case "session.close": return (.object(["closed": .bool(true)]), nil)
         case "session.commands":

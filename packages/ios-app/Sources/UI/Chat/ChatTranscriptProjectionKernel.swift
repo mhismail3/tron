@@ -179,7 +179,8 @@ enum ChatTranscriptProjectionKernel {
                         fallbackContent: terminal.fallbackContent,
                         nestedCalls: terminal.nestedCalls,
                         details: terminal.details,
-                        usage: terminal.usage
+                        usage: terminal.usage,
+                        view: terminal.view
                     )
                 )
             } else {
@@ -1598,6 +1599,7 @@ enum ChatTranscriptProjectionKernel {
             nestedCalls: canonical.nestedCalls ?? live.nestedCalls.map(JSONValue.init),
             details: canonical.details ?? live.result.map(JSONValue.init)?.objectValue?["details"],
             usage: canonical.usage ?? live.result.map(JSONValue.init)?.objectValue?["usage"],
+            view: canonical.view,
             error: error, startedAt: canonical.startedAt ?? live.startedAt,
             completedAt: canonical.completedAt ?? live.completedAt,
             durationMs: ToolTiming.maximum(canonical.durationMs, live.durationMs),
@@ -1663,7 +1665,7 @@ enum ChatTranscriptProjectionKernel {
         return ChatToolPresentation(
             id: tool.id, title: tool.title, toolName: tool.toolName, subtitle: "Interrupted", request: tool.request,
             response: tool.response, content: tool.content, fallbackContent: tool.fallbackContent,
-            error: true, startedAt: tool.startedAt, completedAt: tool.completedAt,
+            view: tool.view, error: true, startedAt: tool.startedAt, completedAt: tool.completedAt,
             durationMs: tool.durationMs, durationSampleAnchor: tool.durationSampleAnchor,
             lastProgressAt: tool.lastProgressAt,
             progressSequence: tool.progressSequence, outputTruncated: tool.outputTruncated,
@@ -1699,6 +1701,7 @@ enum ChatTranscriptProjectionKernel {
                         nestedCalls: result.nestedCalls.map(JSONValue.init),
                         details: result.details.map(JSONValue.init),
                         usage: result.usage.map(JSONValue.init),
+                        view: result.view,
                         error: result.isError == true, startedAt: result.startedAt ?? item.timestamp,
                         completedAt: result.completedAt ?? result.timestamp,
                         durationMs: result.durationMs,
@@ -1732,7 +1735,7 @@ enum ChatTranscriptProjectionKernel {
             toolName: item.toolName, subtitle: item.isError == true ? "Failed" : "Completed", request: nil,
             response: item.details.map(JSONValue.init), content: item.text, fallbackContent: item.text.isEmpty ? item.details.map(JSONValue.init) : nil,
             nestedCalls: item.nestedCalls.map(JSONValue.init), details: item.details.map(JSONValue.init), usage: item.usage.map(JSONValue.init),
-            error: item.isError == true, startedAt: item.startedAt,
+            view: item.view, error: item.isError == true, startedAt: item.startedAt,
             completedAt: item.completedAt ?? item.timestamp, durationMs: item.durationMs,
             lastProgressAt: item.lastProgressAt, progressSequence: item.progressSequence,
             display: item.display,

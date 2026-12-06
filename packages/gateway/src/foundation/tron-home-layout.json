@@ -64,6 +64,7 @@
     "cache/catalog-metadata-v3": {"owner": "gateway/session-catalog", "class": "rebuild", "subtree": true, "prune": {"when": "manifest-driven shards"}},
     "state/session-archive.json": {"owner": "gateway/session-catalog", "prune": {"when": "pruned to existing sessions"}},
     "state/session-attention.json": {"owner": "gateway/projection", "prune": {"when": "pruned to existing sessions"}},
+    "state/tool-views": {"owner": "gateway/projection", "class": "keep", "subtree": true},
     "state/command-receipts": {"owner": "gateway/transport", "class": "scratch", "subtree": true, "prune": {"maxAge": "24h", "maxEntries": 32768, "maxBytes": 67108864}},
     "state/runtime-markers": {"owner": "gateway/run", "class": "scratch", "subtree": true, "prune": {"when": "removed when empty"}},
     "state/blobs": {"owner": "gateway/session-catalog", "class": "scratch", "subtree": true, "prune": {"maxAge": "30m", "maxEntries": 128, "maxBytes": 209715200}},
