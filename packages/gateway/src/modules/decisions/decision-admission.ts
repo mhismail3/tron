@@ -5,8 +5,8 @@ import { containedWithin } from "../../machine/path-containment.js";
 import { decodeDecision, type Decision, type DecisionAudience, type DecisionBlocks, type DecisionCategory, type DecisionOption, type DecisionSource, type DecisionStep } from "../../protocol/types.js";
 
 export const DECISION_BUDGET = {
-  title: 70, question: 160, context: 280, why: 280, blocks: 60, label: 48, consequence: 110,
-  summary: 600, detail: 240, steps: 12, stepText: 160, command: 2000, excerptLines: 4, excerptLineChars: 60, images: 2, sources: 12,
+  title: 70, question: 160, context: 120, why: 280, blocks: 60, label: 48, consequence: 110,
+  summary: 600, detail: 240, steps: 12, stepText: 160, command: 2000, excerptLines: 4, excerptLineChars: 60, images: 8, sources: 12,
   imageBytes: 640 * 1024, recordBytes: 64 * 1024, answerTextBytes: 4096, expiryMs: 14 * 24 * 60 * 60 * 1000,
 } as const;
 
@@ -93,7 +93,7 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
   if (!ids.has(input.recommended)) problems.push(`recommended must name one of the option ids${ids.size ? ` (${[...ids].join(", ")})` : ""}`);
   const images = input.evidence.filter(item => item.kind !== "text").length;
   const texts = input.evidence.flatMap(item => item.kind === "text" ? [item.text] : []);
-  if (images > DECISION_BUDGET.images || texts.length > 1 || (images && texts.length)) problems.push("evidence is at most 2 images, or 1 text excerpt");
+  if (images > DECISION_BUDGET.images || texts.length > 1) problems.push(`evidence is at most ${DECISION_BUDGET.images} images and 1 text excerpt`);
   for (const excerpt of texts) {
     const lines = excerpt.split("\n");
     if (!excerpt.trim() || lines.length > DECISION_BUDGET.excerptLines || lines.some(line => chars(line) > DECISION_BUDGET.excerptLineChars)) {

@@ -55,7 +55,7 @@ decision state, at `state/decisions/` (registered in `foundation/tron-home-layou
 - evidence files copied in at post time to `state/decisions/evidence/<id>/`, so a card stays
   self-sufficient after worktrees and scratch are cleaned.
 
-Bounds: 200 open queue items (`choice` and `action`), 2 face images, downscaled at admission until each PNG is at most 640 KiB (so one `decision.evidence` read fits the 1 MiB mobile response frame), 64 KiB of text per item, 10,000
+Bounds: 200 open queue items (`choice` and `action`), 8 evidence images, downscaled at admission until each PNG is at most 640 KiB (so one `decision.evidence` read fits the 1 MiB mobile response frame), 64 KiB of text per item, 10,000
 retained records. Over a bound, the store refuses; it never truncates silently. Legal state
 transitions live in a proven core block, `home/decisions`, which replaces `home/obligations`.
 
@@ -108,13 +108,12 @@ Field notes:
   `improvement-landed`, `review-after-rejections`, `extend-timebox`, `automation`, `instruction-change`,
   each bound to one category, and `one-off` for a question that will not recur (any category; never
   learned). Free slugs split one question across many patterns, so no rule ever qualified.
-- `context` is Markdown: what, why now and what was tried.
-- `evidence` holds what the card face shows inline: at most 2 images (copied in) or one short
-  text excerpt. Everything else is a `sources` reference.
+- `context` is one plain line under the question: the fact he needs to answer.
+- `evidence` is the details sheet's proof: up to 8 images (copied in; before/after, each fix) and one
+  short text excerpt. Everything else is a `sources` reference.
 - `consequence` on each option is its one-line effect on the face; `detail` carries effect,
   reversibility and cost for the details sheet.
-- `summary` is the details sheet's "why this is being asked"; `context` is the face's short
-  version.
+- `summary` is the details sheet's "why this is being asked"; `context` is the face's one subtext line.
 - `steps` are what he runs himself, in order (1–12): `text` says what each does (160) and
   `command` is the exact text to copy (2,000), one command per step, the last step how he checks it
   worked. Required on `action` posts; optional on a `choice` whose option needs him to run something.
@@ -151,12 +150,12 @@ Unicode characters and refuses an over-budget post with the field and its limit:
 |---|---|
 | `title` | 70 |
 | `question` | 160 |
-| `context` (plain text, no Markdown on the face) | 280 |
+| `context` (one plain subtext line under the question) | 120 |
 | `blocks.text` | 60 |
 | option `label` | 48 each |
 | option `consequence` | 110 each |
 | options | 2–4 |
-| face `evidence` | 2 images, or 1 text excerpt of ≤4 lines × 60 characters |
+| `evidence` (sheet only) | 8 images and 1 text excerpt of ≤4 lines × 60 characters |
 | `summary`, option `detail` fields | 600 / 240 each (sheet only) |
 | `steps` | 1–12; `text` 160, `command` 2,000 each (sheet only) |
 
@@ -220,7 +219,7 @@ receipt.
 
 ### Context resolution (details sheet)
 
-`decision.context` is a read on demand; nothing is copied at post except face images. A
+`decision.context` is a read on demand; nothing is copied at post except evidence images. A
 `DecisionContext` reader inside the store module resolves each reference through its existing
 owner, never a second index:
 
@@ -494,19 +493,18 @@ and say why.":
   smaller size to fit. In order:
   - one quiet meta line (category, poster, age; 12 pt) and an `info.circle` button with a
     44 pt hit target, outside the drag region;
-  - title (`TronTypography.headline`, 16 semibold);
-  - question (body 14), then context (body 14, secondary colour), 9 pt apart like paragraphs;
-  - what it blocks (13), face evidence, and "N sources in details";
+  - the question (`TronTypography.headline`, 16 semibold), then one context line (13, secondary
+    colour). Title, why, what it blocks, evidence and sources live only on the details sheet;
   - options pinned at the bottom, 8 pt apart: label 14 semibold, effect 13. Nothing is selected
     when the card opens; the recommended option's effect line starts with the word "Recommended".
     A tap selects an option (check and tinted row; a second tap clears it) and never sends;
   - a note field, then a Submit button once an option is selected; Submit sends the option and note.
 - **Details sheet.** `info.circle` or a tap on the card opens a child content-fit Tron sheet
   (check dismiss at top right) over the Decisions sheet. It shows the category and state, title,
-  question, context and what it blocks, then grouped cards that appear only with content: **Why
-  this is asked** (summary), **Steps** (numbered; each command in a monospaced block that wraps,
+  question, context and what it blocks, then grouped cards that appear only with content:
+  **Recommended because** (why), **Why this is asked** (summary), **Steps** (numbered; each command in a monospaced block that wraps,
   with a Copy button, and Copy all when more than one step has a command), **Options** (consequence, effect, reversible, cost; a "Recommended"
-  label, never a selected check), **Evidence** images, **Sources** (one tappable row per resolved
+  label, never a selected check), **Evidence** (the excerpt, then every image full width, tap to page through them), **Sources** (one tappable row per resolved
   source: icon, label, excerpt, open arrow), **Earlier answers** in the pattern, and **Posted**
   (by, time, decision id).
 - **Decisions sheet** fits its content, with no tabs: a check dismisses it and a top-left

@@ -3674,7 +3674,7 @@ export function encodeDecisionBlocks(v: DecisionBlocks): string {
   return "{" + (',"text":' + JSON.stringify(v.text) + (v.taskId === undefined ? "" : ',"taskId":' + JSON.stringify(v.taskId))).slice(1) + "}";
 }
 /**
- * What the card face shows inline: an image copied into the store at post time (read through
+ * Proof the details sheet shows: an image copied into the store at post time (read through
  * `decision.evidence` by name), or one short text excerpt.
  */
 export type DecisionEvidence =

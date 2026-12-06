@@ -85,28 +85,14 @@ struct DecisionCardFace: View {
         VStack(alignment: .leading, spacing: 9) {
             meta
             DecisionWaitingBadge(decision: decision)
-            Text(decision.title)
+            Text(decision.question)
                 .font(TronTypography.headline)
                 .foregroundStyle(Color.tronTextPrimary)
                 .accessibilityAddTraits(.isHeader)
-            Text(decision.question)
-                .font(TronTypography.sans(size: TronTypography.sizeBody))
-                .foregroundStyle(Color.tronTextPrimary)
             if !decision.context.isEmpty {
                 Text(decision.context)
-                    .font(TronTypography.sans(size: TronTypography.sizeBody))
+                    .font(TronTypography.sans(size: TronTypography.sizeBody3))
                     .foregroundStyle(Color.tronTextSecondary)
-            }
-            DecisionBlocksLine(decision: decision)
-            evidence
-            if !decision.sources.isEmpty {
-                Button(action: onInfo) {
-                    Text("\(decision.sources.count) source\(decision.sources.count == 1 ? "" : "s") in details")
-                        .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                        .foregroundStyle(Color.tronPrimary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("decision-sources-\(decision.id)")
             }
             if DecisionPresentation.cardBacked(decision) {
                 Button(action: onOpenCard) {
@@ -185,20 +171,6 @@ struct DecisionCardFace: View {
             .accessibilityIdentifier("decision-taste-\(decision.id)")
     }
 
-    @ViewBuilder private var evidence: some View {
-        if !DecisionPresentation.images(decision).isEmpty { DecisionEvidenceImages(decision: decision) }
-        ForEach(decision.evidence.indices, id: \.self) { index in
-            if case .text(let text) = decision.evidence[index] {
-                Text(text)
-                    .font(TronFont.mono(13))
-                    .lineSpacing(3)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.7)))
-            }
-        }
-    }
-
     private var submit: some View {
         Button(action: onSubmit) {
             HStack(spacing: 8) {
@@ -220,34 +192,35 @@ struct DecisionCardFace: View {
     private func optionRow(_ option: DecisionOption) -> some View {
         let recommended = option.id == decision.recommended
         let emphasis = DecisionPresentation.emphasis(option.id, in: decision, selection: selection, swipe: swipe)
-        return Button { onSelect(option) } label: {
-            HStack(alignment: .top, spacing: 10) {
-                ZStack {
-                    Image(systemName: "circle").foregroundStyle(Color.tronTextMuted).opacity(1 - emphasis)
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.tronPrimary).opacity(emphasis)
-                }
-                .font(TronTypography.sans(size: 20))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(option.label)
-                        .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                        .foregroundStyle(Color.tronTextPrimary)
-                    (recommended
-                        ? Text("Recommended").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundColor(.tronPrimary)
-                            + Text(" · \(option.consequence)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary)
-                        : Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary))
-                }
-                Spacer(minLength: 0)
+        let enabled = decision.state == .open && !submitting
+        return HStack(alignment: .top, spacing: 10) {
+            ZStack {
+                Image(systemName: "circle").foregroundStyle(Color.tronTextMuted).opacity(1 - emphasis)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.tronPrimary).opacity(emphasis)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12 * emphasis)))
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronPrimary.opacity(0.35 * emphasis), lineWidth: 1))
-            .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.86), value: emphasis)
-            .contentShape(Rectangle())
+            .font(TronTypography.sans(size: 20))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(option.label)
+                    .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
+                    .foregroundStyle(Color.tronTextPrimary)
+                (recommended
+                    ? Text("Recommended").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundColor(.tronPrimary)
+                        + Text(" · \(option.consequence)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary)
+                    : Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary))
+            }
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
-        .disabled(decision.state != .open || submitting)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12 * emphasis)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronPrimary.opacity(0.35 * emphasis), lineWidth: 1))
+        .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.86), value: emphasis)
+        .contentShape(Rectangle())
+        .onTapGesture { if enabled { onSelect(option) } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(enabled ? .isButton : [])
+        .accessibilityAction { if enabled { onSelect(option) } }
         .accessibilityLabel(recommended ? "\(option.label), recommended" : option.label)
         .accessibilityValue(option.consequence)
         .accessibilityAddTraits(emphasis >= 1 ? .isSelected : [])
@@ -299,7 +272,6 @@ struct DecisionBlocksLine: View {
 
 struct DecisionEvidenceImages: View {
     let decision: Decision
-    var vertical = false
     @State private var loaded: [String: UIImage] = [:]
     @State private var failed: Set<String> = []
     @State private var preview: Preview?
@@ -311,7 +283,7 @@ struct DecisionEvidenceImages: View {
 
     var body: some View {
         let names = DecisionPresentation.images(decision)
-        (vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
+        VStack(spacing: 8) {
             ForEach(names, id: \.self) { name in
                 DecisionEvidenceImage(decisionID: decision.id, name: name, image: $loaded[name], failed: Binding(
                     get: { failed.contains(name) }, set: { if $0 { failed.insert(name) } })) {
@@ -360,7 +332,7 @@ private struct DecisionEvidenceImage: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 84)
+                .frame(height: 200)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .contentShape(Rectangle())
             }
