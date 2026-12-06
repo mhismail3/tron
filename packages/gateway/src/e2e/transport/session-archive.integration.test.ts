@@ -10,8 +10,6 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { TrustService } from "../../kernel/resources/trust-service.js";
 import { DeviceStore } from "../../security/device-store.js";
 import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
-import { SessionSearchIndex } from "../../sessions/session-search-index.js";
-import { SessionSearchService } from "../../sessions/session-search-service.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { GatewayService } from "../../transport/gateway-service.js";
 import { GatewayServer } from "../../transport/server.js";
@@ -70,7 +68,6 @@ interface Client {
 async function fixture(options: {
   extensions?: Array<{ name: string; source: (root: string) => string }>;
   settings?: Record<string, unknown>;
-  search?: boolean;
   duringStartupRecovery?: (registry: RuntimeRegistry, cwd: string) => Promise<void>;
 } = {}) {
   const root = await mkdtemp(join(tmpdir(), "tron-session-archive-"));
@@ -110,7 +107,6 @@ async function fixture(options: {
 
   let current: Stack | undefined;
   let server: GatewayServer | undefined;
-  let searchService: SessionSearchService | undefined;
   const start = async (): Promise<Stack> => {
     server = undefined;
     const registry = await createTestRegistry({ agentDir,
@@ -131,9 +127,6 @@ async function fixture(options: {
       .sessionCatalog.whenPublished();
     await options.duringStartupRecovery?.(registry, cwd);
     await registry.recoverCanonicalAttention();
-    if (options.search) {
-      searchService = new SessionSearchService(registry, await SessionSearchIndex.open(join(root, "cache", "session-search.sqlite")));
-    }
     const uploads = {
       acquire: vi.fn(),
       materialize: vi.fn(async () => ({ envelope: "", images: [], attachments: [], photoCount: 0, fileAttachmentCount: 0 })),
@@ -172,8 +165,6 @@ async function fixture(options: {
     if (current) {
       sockets.forEach((socket) => socket.terminate());
       await current.server.close();
-      await searchService?.close();
-      searchService = undefined;
       await current.registry.dispose();
       await current.receipts.dispose();
       current = undefined;
@@ -188,8 +179,6 @@ async function fixture(options: {
     const previous = current!;
     current = undefined;
     await previous.server.close();
-    await searchService?.close();
-    searchService = undefined;
     await previous.registry.dispose();
     await previous.receipts.dispose();
     return start();
@@ -247,7 +236,7 @@ async function fixture(options: {
     await settle();
     return { id, file, entryId };
   };
-  return { root, agentDir, cwd, sessionDirectory, devices, paired, faux, runtimeFactory, listChanged, archiveDiagnostic, logs, connect, coldSession, rawSession, settle, restart, current: () => current!, searchService: () => searchService! };
+  return { root, agentDir, cwd, sessionDirectory, devices, paired, faux, runtimeFactory, listChanged, archiveDiagnostic, logs, connect, coldSession, rawSession, settle, restart, current: () => current! };
 }
 
 const wakeExtension = (root: string) => `
@@ -380,53 +369,7 @@ const runningInRegistry = (registry: RuntimeRegistry, sessionId: string): boolea
 const latestSnapshot = (client: Client, sessionId: string) =>
   deliveredAuthorityFrames(client, sessionId).at(-1)?.payload as { archivedAt?: string } | undefined;
 
-const search = async (service: SessionSearchService, query: string) => service.search({ query, maxResults: 10 });
-
 describe("session archive over the real Gateway", () => {
-  archiveCase("keeps an archived session searchable and marked archived", async () => {
-    const f = await fixture({ search: true });
-    const client = await f.connect();
-    const session = await f.rawSession("searchable", "searchable-archive-session");
-    const warm = await search(f.searchService(), "searchable");
-    expect(warm.results.find((result) => result.sessionId === session.id), JSON.stringify(warm)).toBeDefined();
-    const canonicalBytes = await readFile(session.file, "utf8");
-
-    const visible = await search(f.searchService(), "searchable");
-    const visibleHit = visible.results.find((result) => result.sessionId === session.id);
-    expect(visibleHit, JSON.stringify(visible)).toBeDefined();
-    expect(visibleHit?.archived).toBe(false);
-    expect(visibleHit?.entryId).toBe(session.entryId);
-    expect(visible.coverage.omittedSessions).toBe(0);
-
-    const archived = await client.request("search-archive", "session.archive.set", {
-      commandId: "search-archive-command", sessionId: session.id, archived: true,
-    });
-    expect(archived.ok, JSON.stringify(archived)).toBe(true);
-    expect((await list(client, "exclude")).sessions.map((row) => row.id)).not.toContain(session.id);
-
-    const hidden = await search(f.searchService(), "searchable");
-    const hiddenHit = hidden.results.find((result) => result.sessionId === session.id);
-    expect(hiddenHit, JSON.stringify(hidden)).toBeDefined();
-    expect(hiddenHit?.archived).toBe(true);
-    expect(hiddenHit?.entryId).toBe(session.entryId);
-    expect(hiddenHit?.anchorRevision.branchDigest).toBe(visibleHit!.anchorRevision.branchDigest);
-    expect(hiddenHit?.anchorRevision.fileIdentity).toBe(visibleHit!.anchorRevision.fileIdentity);
-    expect(await readFile(session.file, "utf8")).toBe(canonicalBytes);
-
-    const restored = await client.request("search-unarchive", "session.archive.set", {
-      commandId: "search-unarchive-command", sessionId: session.id, archived: false,
-    });
-    expect(restored.ok, JSON.stringify(restored)).toBe(true);
-    const afterUnarchive = await search(f.searchService(), "searchable");
-    expect(afterUnarchive.results.find((result) => result.sessionId === session.id)?.archived).toBe(false);
-    return {
-      entryId: hiddenHit?.entryId,
-      archivedResult: hiddenHit?.archived,
-      unchangedContentRevision: hiddenHit?.anchorRevision.branchDigest === visibleHit!.anchorRevision.branchDigest,
-      archivedAfterUnarchive: afterUnarchive.results.find((result) => result.sessionId === session.id)?.archived,
-    };
-  });
-
   archiveCase("archives an idle session without touching its canonical file", async () => {
     const f = await fixture();
     const client = await f.connect();

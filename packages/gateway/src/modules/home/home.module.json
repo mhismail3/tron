@@ -17,7 +17,7 @@
     "gateway/resources",
     "gateway/run",
     "gateway/session-catalog",
-    "gateway/session-search",
+    "gateway/history",
     "gateway/settings",
     "gateway/workspace"
   ]

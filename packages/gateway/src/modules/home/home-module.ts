@@ -8,7 +8,8 @@ import type { ModelQueueOwner } from "../../providers/model-queue.js";
 import { HOME_SESSION_PROFILE_NAME, homeSessionProfile, type HomeSessionProfileServices } from "./home-session-profile.js";
 import type { GatewayHost, ModuleDescriptor, RunSettledPolicy, SessionContext } from "../../kernel/host/module-host.js";
 import { createTronHomeExtension } from "./tron-home-extension.js";
-import { homeResearchTools } from "./home-research-tools.js";
+import { historyTool } from "../../history/history-tool.js";
+import type { HistoryStore } from "../../history/history-store.js";
 import type { WebResearchTransport } from "../../workspace/web-research.js";
 import type { HomeMemoryToolAccess } from "./home-memory.js";
 import { HomeProfileItems, type HomeProfileChangeAccess } from "./home-profile.js";
@@ -28,7 +29,6 @@ import { homeInputAdmission } from "./home-input-admission.js";
 import { dispatchWithWorkerChoice, homeTaskPolicy, homeTaskModelQueues, type HomeTaskPolicyInputs, type HomeWorkerChoicePort } from "./home-task-worker-choice.js";
 import type { TrustService } from "../../kernel/resources/trust-service.js";
 import type { HomeTaskDiagnostic, HomeTaskDispatchRequest, HomeTaskHandle } from "./home-task-dispatcher.js";
-import { readHomeSessionEntry, type HomeSessionReader } from "./home-session-read.js";
 import type { HomeOwnerOptions } from "./home-owner.js";
 import type { HomeMemoryDiagnostic } from "./home-memory.js";
 import type { HomeRequestRecord } from "./home-request-policy.js";
@@ -39,7 +39,6 @@ import type { ModelRuntime } from "../../kernel/pi/coding-agent.js";
 import type { TronWorkspace } from "../../workspace/tron-workspace.js";
 import { workspaceModule } from "../../workspace/workspace-module.js";
 import type { ProfileStore } from "./profile-store.js";
-import type { SessionSearchRequest, SessionSearchResponse } from "../../sessions/session-search-contract.js";
 import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 
 interface HomeModuleServices {
@@ -56,8 +55,7 @@ interface HomeModuleServices {
   task(sessionId: string, request: unknown, confirm?: ConfirmChange): Promise<unknown>;
   profileChanges(session: SessionContext): HomeProfileChangeAccess | undefined;
   knowledge: ProfileStore | undefined;
-  search(): ((request: SessionSearchRequest, signal?: AbortSignal) => Promise<SessionSearchResponse>) | undefined;
-  read: HomeSessionReader;
+  history(): HistoryStore | undefined;
 }
 
 export interface HomeComposition {
@@ -193,7 +191,7 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
   };
 }
 
-function homeModuleServices(owner: HomeOwner, platform: HomeComposition, sessions: SessionOperations): Omit<HomeModuleServices, "search"> {
+function homeModuleServices(owner: HomeOwner, platform: HomeComposition, sessions: SessionOperations): Omit<HomeModuleServices, "history"> {
   const workerChoice: HomeWorkerChoicePort = { settings: () => platform.settings()?.model,
     homeRuntime: async sessionId => (await sessions.acquire(sessionId)).snapshot(),
     model: (provider, id) => platform.modelRuntime?.getModel(provider, id),
@@ -205,7 +203,7 @@ function homeModuleServices(owner: HomeOwner, platform: HomeComposition, session
     return evidence?.activationOpen ? evidence.kind : undefined;
   };
   return {
-    knowledge: platform.knowledge(), read: (request, signal) => readHomeSessionEntry(sessions, owner, request, signal),
+    knowledge: platform.knowledge(),
     delegate: (sessionId, request, signal, confirm) => dispatchWithWorkerChoice(owner, workerChoice, sessionId, request, signal, confirm),
     inputAdmission: homeInputAdmission(owner, platform.homeTaskDiagnostic),
     lifecycle: {
@@ -279,7 +277,7 @@ function homeProfileChanges(session: SessionContext, changes: SettingsChangePath
 interface HomeModuleOwners {
   sessions: SessionOperations;
   composition: HomeComposition;
-  search: HomeModuleServices["search"];
+  history: HomeModuleServices["history"];
 }
 
 export function createHomeModules(owners: () => HomeModuleOwners): { home: ModuleDescriptor; research: ModuleDescriptor; owner: () => HomeOwner } {
@@ -290,7 +288,7 @@ export function createHomeModules(owners: () => HomeModuleOwners): { home: Modul
   };
   const services = (): HomeModuleServices => {
     const current = owners();
-    return { ...homeModuleServices(homeOwner(), current.composition, current.sessions), search: current.search };
+    return { ...homeModuleServices(homeOwner(), current.composition, current.sessions), history: current.history };
   };
   return { owner: homeOwner, research: createHomeResearchModule(services), home: createHomeModule(services, host => {
     owner = homeOwnerFactory(host.contract(workspaceModule), () => owners().composition, () => owners().sessions);
@@ -318,16 +316,11 @@ function createHomeModule(services: () => HomeModuleServices, started: (host: Ga
 function createHomeResearchModule(services: () => HomeModuleServices): ModuleDescriptor {
   return {
     name: "tron-home-research",
-    purpose: "Adds Home's read-only session search and cited-entry reading.",
-    tools: ["session_search", "session_read"], commands: [],
+    purpose: "Adds Home's read-only history search over recorded sessions.",
+    tools: ["history"], commands: [],
     start: () => ({ extension: () => {
       const owners = services();
-      return pi => {
-        const tools = homeResearchTools({
-          sessionSearch: owners.search, sessionRead: owners.read,
-        });
-        for (const tool of tools) pi.registerTool(tool);
-      };
+      return pi => { pi.registerTool(historyTool(owners.history)); };
     } }),
   };
 }

@@ -170,9 +170,6 @@
     "src/e2e/sessions/session-heap.lock.integration.test.ts": {
       "timeout-literal": 2
     },
-    "src/e2e/sessions/session-search.privacy.lock.integration.test.ts": {
-      "timeout-literal": 2
-    },
     "src/e2e/transport/gateway-process-prompt.e2e.test.ts": {
       "timeout-literal": 1
     },

@@ -24,7 +24,8 @@ OUTCOMES = [
     ("Controls: settings persistence and exact native review", [], [
         "src/e2e/admin/native-change.e2e.test.ts"]),
     ("Files/artifacts/research: uploads, reopen and source reads", [], [
-        "src/e2e/sessions/home-research-tools.integration.test.ts"]),
+        "src/e2e/sessions/home-research-tools.integration.test.ts",
+        "src/history/history-store.integration.test.ts"]),
     ("Independent SSH access and protocol/release identity", [
         "testMacReplacementRowAndProgressFollowTheJournal"], [
         "src/e2e/security/mac-terminal.e2e.test.ts",

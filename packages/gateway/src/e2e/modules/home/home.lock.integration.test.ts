@@ -68,7 +68,7 @@ const HOME_EXTENSIONS = [
   "<inline:tron-computer> | tools computer,chrome | on session_shutdown×1,before_agent_start×1,agent_end×1",
   "<inline:tron-decisions> | tools decision",
   "<inline:tron-home> | tools zoom,date,memory_search,profile,delegate,task | on cache_warming_decision×1,before_provider_request×1",
-  "<inline:tron-home-research> | tools session_search,session_read",
+  "<inline:tron-home-research> | tools history",
   "<inline:tron-web-research> | tools web_search | on session_start×1,session_shutdown×1",
   "<inline:tron-tool-search> | tools tool_search",
 ];
@@ -445,8 +445,8 @@ describe("gateway/home scenario lock", () => {
         requestPins: Object.fromEntries(Object.entries(data.requestPins).map(([key, entry]: [string, any]) => [key, entry.value])) };
     };
     const FIXED = { "context.images.autoResize": { value: true }, "model.contextWindow": { qualifiers: { model: MODEL }, value: 128000 } };
-    const HOME_TOOLS = ["ask_user", "display", "notify", "zoom", "date", "memory_search", "delegate", "task", "profile", "decision", "web_search", "session_search",
-      "session_read", "session_import", "settings", "tool_search", "read", "write", "edit", "bash", "grep", "find", "ls", "computer"];
+    const HOME_TOOLS = ["ask_user", "display", "notify", "zoom", "date", "memory_search", "delegate", "task", "profile", "decision", "web_search", "history",
+      "session_import", "settings", "tool_search", "read", "write", "edit", "bash", "grep", "find", "ls", "computer"];
     const WORKER_TOOLS = ["read", "bash", "edit", "write", "web_search", "settings", "session_import", "ask_user", "display", "computer", "push_retry", "notify", "decision", "message", "checkin", "report", "tool_search"];
     expect(values(homeSessionJsonl), "Home's resolved settings").toEqual({ requestPins: { "context.images.block": false }, fixed: { ...FIXED,
       "model.ref[role=chat]": { qualifiers: { role: "chat" }, value: MODEL_REF },
