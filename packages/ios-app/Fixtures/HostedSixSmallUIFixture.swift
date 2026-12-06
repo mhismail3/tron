@@ -65,9 +65,6 @@ struct HostedSixSmallUIFixture: View {
                 .frame(maxWidth: HostedLaunch.arguments.contains("-six-ui-narrow") ? 320 : .infinity)
         case "context-details":
             InboundEventSheet(item: Self.contextItem)
-        case "checkin", "checkin-blocked":
-            ToolDetailSheet(tool: Self.checkin(blocked: surface == "checkin-blocked"))
-                .tronNavigationTitle("Checkin")
         default:
             Text("Simulator preview · primary theme reference")
                 .font(TronTypography.settingsRowSubtext)

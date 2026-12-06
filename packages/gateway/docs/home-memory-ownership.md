@@ -59,8 +59,8 @@ the identity/capability-fenced RPC. Both belong to `Sources/state.module.json` (
 `HomeSheets.swift`, `HomePagedListSheet.swift`, `HomeMemorySheets.swift` and
 `HomeChapterSheets.swift` own native routes, the disposable page feed and rendering
 in the `ios-app/chat` module (`Sources/UI/Chat`). They do not maintain a memory corpus.
-`HomeToolDetailPresentation.swift` belongs to the same Chat owner but renders the
-recorded tool invocation's text/details. It does not fetch browser evidence.
+Home's tool sheets render the Gateway's `tron.toolview.v1` view of the recorded
+invocation (`kernel/projection/tool-view.ts`). They do not fetch browser evidence.
 The two consumers deliberately have different contracts; a browser projection
 must not be presented as model-tool output or exact canonical evidence.
 
