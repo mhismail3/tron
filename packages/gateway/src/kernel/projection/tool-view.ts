@@ -30,7 +30,7 @@ export interface ToolViewInput {
   output: string;
   details?: JsonValue;
   isError: boolean;
-  images: readonly { contentPartId: string; mimeType: string }[];
+  images: readonly { blobId: string; mimeType: string }[];
   structuredContent?: JsonValue;
 }
 
@@ -39,9 +39,24 @@ export interface ToolViewResolvers {
   override(toolName: string): ToolViewTemplate | undefined;
 }
 
-const ROOTS = ["args", "details", "output", "item"] as const;
-const PATH = /^(args|details|output|item)(\.[A-Za-z0-9_$-]+|\[\d{1,4}\])*$/u;
+const ROOTS = ["args", "details", "output", "result", "item"] as const;
+const PATH = /^(args|details|output|result|item)(\.[A-Za-z0-9_$-]+|\[\d{1,4}\])*$/u;
 const PLACEHOLDER = /\{([^{}]*)\}/gu;
+const FILTERS = {
+  basename: (text: string) => text.replace(/\/+$/u, "").split("/").pop() ?? text,
+  dirname: (text: string) => text.includes("/") ? text.replace(/\/+$/u, "").split("/").slice(0, -1).join("/") || "/" : "",
+  humanize: (text: string) => {
+    const spaced = text.replace(/([a-z0-9])([A-Z])/gu, "$1 $2").replace(/[_-]+/gu, " ").trim().toLowerCase();
+    return spaced ? spaced[0]!.toUpperCase() + spaced.slice(1) : "";
+  },
+  duration: (text: string) => {
+    const ms = Number(text);
+    if (!Number.isFinite(ms) || ms < 0) return "";
+    const seconds = Math.round(ms / 1000);
+    const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+    return h ? `${h}h ${m}m` : m ? `${m}m ${s}s` : ms < 1000 ? `${ms}ms` : `${s}s`;
+  },
+} as const;
 
 export class ToolViewTemplateError extends Error {
   constructor(readonly problems: readonly string[]) {
@@ -67,7 +82,11 @@ export function validateToolViewTemplate(value: unknown): ToolViewTemplate {
     if (candidate === undefined) return;
     if (typeof candidate !== "string") { problems.push(`${at}: not a string`); return; }
     if (Buffer.byteLength(candidate) > TOOL_VIEW_LIMITS.formatBytes) problems.push(`${at}: longer than ${TOOL_VIEW_LIMITS.formatBytes} bytes`);
-    for (const match of candidate.matchAll(PLACEHOLDER)) path(`${at}{${match[1]}}`, match[1], item);
+    for (const match of candidate.matchAll(PLACEHOLDER)) {
+      const [field, ...filters] = match[1]!.split("|");
+      path(`${at}{${match[1]}}`, field, item);
+      for (const filter of filters) if (!Object.hasOwn(FILTERS, filter)) problems.push(`${at}{${match[1]}}: unknown filter ${JSON.stringify(filter)}`);
+    }
   };
   const fields = (at: string, candidate: unknown, names: Record<string, boolean>, item: boolean) => {
     if (!record(candidate)) { problems.push(`${at}: not an object`); return; }
@@ -147,7 +166,16 @@ function scalarText(value: JsonValue | undefined): string {
 
 function render(format: Format | undefined, scope: Scope): string {
   if (format === undefined) return "";
-  return bounded(format.replace(PLACEHOLDER, (_, path: string) => scalarText(lookup(scope, path))).replace(/\n+$/u, ""));
+  let placeholders = 0;
+  let filled = 0;
+  const text = format.replace(PLACEHOLDER, (_, placeholder: string) => {
+    const [path, ...filters] = placeholder.split("|");
+    const value = filters.reduce((value, filter) => FILTERS[filter as keyof typeof FILTERS](value), scalarText(lookup(scope, path!)));
+    placeholders += 1;
+    if (value) filled += 1;
+    return value;
+  });
+  return placeholders > 0 && filled === 0 ? "" : bounded(text.replace(/\n+$/u, ""));
 }
 
 function optional<K extends string>(key: K, value: string): { [P in K]?: string } {
@@ -214,9 +242,12 @@ function inferredBlocks(value: JsonValue | undefined, title?: string): ToolViewB
       if (named) {
         const url = ["url", "uri", "link"].find(key => objects.every(item => typeof item[key] === "string"));
         const detail = ["snippet", "description", "summary", "detail", "text"].find(key => objects.some(item => typeof item[key] === "string"));
+        const facts = (item: Record<string, JsonValue>) => Object.entries(item)
+          .filter(([key, field]) => key !== named && key !== url && field !== null && typeof field !== "object" && scalarText(field) !== "")
+          .map(([, field]) => scalarText(field)).join(" · ");
         return [{ kind: "list", ...heading, items: objects.slice(0, TOOL_VIEW_LIMITS.items).map(item => ({
           title: bounded(scalarText(item[named])),
-          ...optional("detail", detail ? bounded(scalarText(item[detail])) : ""),
+          ...optional("detail", bounded(detail ? scalarText(item[detail]) : facts(item))),
           ...optional("url", url ? scalarText(item[url]) : ""),
         })) }];
       }
@@ -246,7 +277,7 @@ function mcpBlocks(input: ToolViewInput): ToolViewBlock[] | undefined {
     const json = parsedJson(input.output);
     blocks.push(...(json === undefined ? [{ kind: "markdown" as const, text: bounded(input.output.replace(/\n+$/u, "")) }] : inferredBlocks(json)));
   }
-  blocks.push(...input.images.map(image => ({ kind: "image" as const, contentPartId: image.contentPartId, altText: `${humanized(input.toolName)} image` })));
+  blocks.push(...input.images.map(image => ({ kind: "image" as const, blobId: image.blobId, mimeType: image.mimeType, altText: `${humanized(input.toolName)} image` })));
   return blocks;
 }
 
@@ -256,14 +287,26 @@ function fitted(view: ToolView): ToolView {
   return { ...view, body };
 }
 
-export function resolveToolView(input: ToolViewInput, resolvers: ToolViewResolvers, technical: ToolViewRow[] = []): ToolView {
-  const scope: Scope = { args: input.args, details: input.details ?? null, output: input.output };
-  const fallbackTitle = input.label && input.label !== input.toolName ? input.label : humanized(input.toolName);
+export function resolveInboundView(inbound: JsonValue, resolvers: ToolViewResolvers): ToolView | undefined {
+  if (!record(inbound) || typeof inbound.kind !== "string") return undefined;
+  const name = `inbound.${inbound.kind}`;
+  const scope: Scope = { args: inbound, details: null, output: "", result: null };
+  for (const [source, template] of [["template", resolvers.declared(name)], ["override", resolvers.override(name)]] as const) {
+    if (!template) continue;
+    const body = template.body.map(block => applyBlock(block, scope)).filter((block): block is ToolViewBlock => block !== undefined);
+    const title = render(template.title, scope);
+    if (body.length && title) return fitted({ schema: "tron.toolview.v1", source, title, ...optional("summary", render(template.summary, scope)), body });
+  }
+  return undefined;
+}
+
+export function resolveToolView(input: ToolViewInput, resolvers: ToolViewResolvers): ToolView {
+  const scope: Scope = { args: input.args, details: input.details ?? null, output: input.output, result: parsedJson(input.output) ?? null };
   const view = (source: ToolViewSource, body: ToolViewBlock[], template?: ToolViewTemplate): ToolView => fitted({
     schema: "tron.toolview.v1", source,
-    title: render(template?.title, scope) || fallbackTitle,
+    ...optional("title", render(template?.title, scope)),
     ...optional("summary", render(template?.summary, scope)),
-    body, technical,
+    body,
   });
   if (input.isError) {
     const failure: ToolViewBlock[] = input.output.trim() ? [{ kind: "code", title: "Error", text: bounded(input.output.replace(/\n+$/u, "")) }] : [];

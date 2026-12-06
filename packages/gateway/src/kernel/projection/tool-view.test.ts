@@ -1,6 +1,13 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { decodeToolView } from "../../protocol/types.js";
+import { BlobStore } from "../../sessions/blob-store.js";
+import { projectTranscriptPage } from "./projection.js";
 import { resolveToolView, ToolViewTemplateError, validateToolViewTemplate, type ToolViewInput, type ToolViewTemplate } from "./tool-view.js";
+import { toolViewResolvers } from "./tool-view-catalog.js";
 
 const none = { declared: () => undefined, override: () => undefined };
 const input = (extra: Partial<ToolViewInput> = {}): ToolViewInput =>
@@ -33,7 +40,7 @@ describe("tool view resolution order", () => {
   it("emits only views the wire decoder admits", () => {
     for (const view of [
       resolveToolView(input(), none),
-      resolveToolView(input({ toolName: "mcp__x__y", images: [{ contentPartId: "r:1", mimeType: "image/png" }], output: "" }), none),
+      resolveToolView(input({ toolName: "mcp__x__y", images: [{ blobId: "blob-1", mimeType: "image/png" }], output: "" }), none),
       resolveToolView(input({ details: { results: [{ a: 1, b: "x" }], nested: { deep: [1, 2] } } }), none),
     ]) expect(decodeToolView(JSON.parse(JSON.stringify(view)))).toEqual(view);
   });
@@ -55,9 +62,20 @@ describe("tool view template boundary", () => {
   });
 
   it("reads only own fields of the call, so a path cannot reach a prototype", () => {
-    const template = validateToolViewTemplate(markdown("[{args.__proto__}{args.toString}{details.constructor}]"));
+    const template = validateToolViewTemplate(markdown("[{args.path}{args.__proto__}{args.toString}{details.constructor}]"));
     expect(resolveToolView(input({ details: {} }), { declared: () => template, override: () => undefined }).body)
-      .toEqual([{ kind: "markdown", text: "[]" }]);
+      .toEqual([{ kind: "markdown", text: "[/repo/README.md]" }]);
+  });
+
+  it("formats with named filters only, reads the output's JSON as result, and drops a line whose every field is empty", () => {
+    expect(refused({ body: [{ kind: "markdown", text: "{args.path|shell}" }] })).toEqual(["template.body[0].text{args.path|shell}: unknown filter \"shell\""]);
+    const template = validateToolViewTemplate({ body: [{ kind: "keyValue", rows: [
+      { label: "File", value: "{args.path|basename}" }, { label: "In", value: "{args.path|dirname}" },
+      { label: "Took", value: "{result.ms|duration}" }, { label: "Missing", value: "x {details.nothing}" },
+    ] }] });
+    expect(resolveToolView(input({ output: "{\"ms\":61000}" }), { declared: () => template, override: () => undefined }).body).toEqual([{ kind: "keyValue", rows: [
+      { label: "File", value: "README.md" }, { label: "In", value: "/repo" }, { label: "Took", value: "1m 1s" },
+    ] }]);
   });
 
   it("bounds a view's text, rows and bytes whatever the call returns", () => {
@@ -69,5 +87,38 @@ describe("tool view template boundary", () => {
     expect((view.body[0] as { text: string }).text.length).toBeLessThan(9_000);
     expect(view.body[1]).toMatchObject({ kind: "list" });
     expect((view.body[1] as { items: unknown[] }).items).toHaveLength(50);
+  });
+});
+
+describe("tool view projection", () => {
+  it("joins each result to its call's arguments and builds the declared template's sheet", () => {
+    const manager = SessionManager.inMemory();
+    manager.appendMessage({ role: "user", content: "read it", timestamp: 1 });
+    manager.appendMessage({ role: "assistant", content: [{ type: "toolCall", id: "call-1", name: "read", arguments: { path: "/repo/docs/README.md" } }],
+      api: "anthropic-messages", provider: "faux", model: "faux", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      stopReason: "toolUse", timestamp: 2 } as never);
+    manager.appendMessage({ role: "toolResult", toolCallId: "call-1", toolName: "read", content: [{ type: "text", text: "# Docs\n" }], isError: false, timestamp: 3 } as never);
+    const result = projectTranscriptPage(() => undefined, manager, new BlobStore()).items.find(item => item.kind === "message" && item.role === "toolResult");
+    expect(result?.kind === "message" ? result.view : undefined).toEqual({
+      schema: "tron.toolview.v1", source: "template", title: "README.md", summary: "Read · /repo/docs",
+      body: [{ kind: "code", title: "Contents", text: "# Docs" }],
+    });
+  });
+
+  it("reads an override file, re-reads it when it changes, and ignores one that fails validation", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tool-views-"));
+    try {
+      const resolvers = toolViewResolvers(directory);
+      expect(resolvers.override("mcp__docs__search")).toBeUndefined();
+      await writeFile(join(directory, "mcp__docs__search.json"), JSON.stringify(markdown("first {args.q}")));
+      expect(resolvers.override("mcp__docs__search")).toEqual(markdown("first {args.q}"));
+      await writeFile(join(directory, "mcp__docs__search.json"), JSON.stringify(markdown("second, longer {args.q}")));
+      expect(resolvers.override("mcp__docs__search")).toEqual(markdown("second, longer {args.q}"));
+      await writeFile(join(directory, "mcp__docs__search.json"), JSON.stringify({ body: [{ kind: "script", run: "x" }] }));
+      expect(resolvers.override("mcp__docs__search")).toBeUndefined();
+      expect(resolvers.override("../escape")).toBeUndefined();
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });

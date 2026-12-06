@@ -13,8 +13,14 @@ struct InboundEventSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
-                    content
+                Group {
+                    if let view = adoptedView {
+                        ToolViewBody(view: view, accent: accent)
+                    } else {
+                        TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
+                            content
+                        }
+                    }
                 }
                 .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -38,6 +44,12 @@ struct InboundEventSheet: View {
         .tronTopBlur(.toolDetail)
         .tronPresentation()
         .tronManagedSheet(isPresented: $showingTechnicalDetails, identity: "chat.inbound-context.technical.\(item.id)") {
+            if adoptedView != nil {
+                ToolTechnicalDetails(metadata: technicalMetadata, sections: [
+                    ToolTechnicalSection(title: "Raw text", text: item.text),
+                    ToolTechnicalSection(title: "Details JSON", text: item.details.map { JSONValue($0).prettyPrinted } ?? ""),
+                ], accent: accent)
+            } else {
             TronTechnicalDetailsSheet(accent: accent) {
                 TronTechnicalMetadataSection(title: "Event", items: technicalMetadata, accent: accent)
                 section("Raw text") { TronSettingsCodeRow(text: item.text).tronGlassSurface(accent: .tronSlate, tintOpacity: 0.06) }
@@ -48,6 +60,14 @@ struct InboundEventSheet: View {
                     }
                 }
             }
+            }
+        }
+    }
+
+    private var adoptedView: ToolView? {
+        switch presentation.event {
+        case .decisionAnswered?, .taskResult?: item.view
+        default: nil
         }
     }
 

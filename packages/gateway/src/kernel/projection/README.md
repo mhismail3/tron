@@ -24,7 +24,12 @@ projection path bypasses the policy.
 `tool-view.ts` builds a tool result's `tron.toolview.v1` sheet: the first of the tool's declared
 template, an override template, the MCP result's own content, or a view inferred from the JSON shape.
 Templates are data, validated at the boundary: known block kinds and fields only, placeholders are own-field
-paths into `args`, `details`, `output` and a list's `item`, and every view is bounded in rows, text and bytes.
+paths into `args`, `details`, `output`, `result` (the output parsed as JSON) and a list's `item`, with the named
+filters `basename`, `dirname`, `duration` and `humanize`; a line whose every placeholder is empty is dropped, and every view
+is bounded in rows, text and bytes. `tool-view-catalog.ts` holds the built-in templates (tools by name, inbound
+events as `inbound.<kind>`) and reads overrides from `state/tool-views/<name>.json` read-only, re-reading a file
+when its size or time changes and ignoring one that fails validation. Tool results carry the view as `view`;
+typed inbound events carry one when a template names their kind.
 
 Assistant errors project redacted `errorMessage` plus disposable `errorInfo` (friendly
 message, category, provider message, type/request ID/HTTP status when supplied).

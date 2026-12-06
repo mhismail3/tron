@@ -74,6 +74,7 @@ import {
   type InvocationProjection,
 } from "../receipts/invocation-receipts.js";
 import { projectTranscriptPage, type TranscriptPage } from "../projection/projection.js";
+import { configureToolViewOverrides } from "../projection/tool-view-catalog.js";
 import {
   CatalogMetadataIndex,
   type CatalogMetadataIndexFailure,
@@ -541,6 +542,7 @@ export class RuntimeRegistry implements SessionOperations {
       minimumFreeBytes: SESSION_EXPORT_MINIMUM_FREE_BYTES,
     }, Date.now, tronHomePath(options.tronHome, "state/exports"));
     this.markers = new RunMarkerStore(options.tronHome);
+    configureToolViewOverrides(options.tronHome);
     this.attention = new SessionAttentionStore(options.tronHome);
     this.archive = new SessionArchiveStore(options.tronHome);
     this.catalogMetadataIndex = new CatalogMetadataIndex(tronHomePath(options.tronHome, "cache"), options.catalogIndexFailure, options.catalogIndexPressure);

@@ -17,6 +17,8 @@ struct ToolDetailSheet: View {
     var body: some View {
         if let askUser = AskUserToolPresentation.completed(tool: tool) {
             AskUserCompletedFormView(presentation: askUser)
+        } else if ToolViewSheet.adopts(tool), let view = tool.view {
+            ToolViewSheet(tool: tool, view: view)
         } else if let task = HomeToolDetailPresentation.taskStatus(tool: tool) {
             taskStatusDetail(task, presentation: ToolDetailPresentation(tool: tool))
         } else {

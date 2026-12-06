@@ -23,11 +23,13 @@ import { jsonNodeCount } from "../../protocol/json-budget.js";
 import type { ToolDisplayProjection } from "./tool-result.js";
 import { trustedExtensionOriginKind } from "./extension-origin.js";
 import { inboundCustomDetails } from "./inbound-subagent.js";
+import { resolveInboundView, resolveToolView } from "./tool-view.js";
+import { toolViewResolvers } from "./tool-view-catalog.js";
 import { isGatewayTimestamp } from "../../util/timestamp.js";
 import { boundedUtf8Prefix, boundedUtf8Suffix, TRUNCATION_MARKER } from "../../util/bounded-text.js";
 import type { BlobStore } from "../../sessions/blob-store.js";
 import { projectForkBoundary, type ForkBoundaryAnchor } from "../../sessions/fork-boundary.js";
-import type { ChatOrigin, ChatSemanticMetadata, InvocationLifecycle, CommandInfo, ContentPart, ExtensionToolOrigin, JsonValue, NestedToolCallsProjection, ContextDeliveryMetadata, SessionSnapshot, SessionTreeNode, TranscriptForkBoundary, TranscriptItem } from "../../protocol/types.js";
+import type { ChatOrigin, ChatSemanticMetadata, InvocationLifecycle, CommandInfo, ContentPart, ExtensionToolOrigin, JsonValue, NestedToolCallsProjection, ContextDeliveryMetadata, SessionSnapshot, SessionTreeNode, ToolView, TranscriptForkBoundary, TranscriptItem } from "../../protocol/types.js";
 import { contextDeliveryMetadataByEntry } from "../receipts/context-delivery-receipts.js";
 import { INVOCATION_RECEIPT_TYPE, invocationProjection, invocationReceipts, parseInvocationReceipt, type InvocationProjection } from "../receipts/invocation-receipts.js";
 import { EXTENSION_NOTIFICATION_RECEIPT_TYPE, parseExtensionNotificationReceipt } from "../receipts/extension-notification-receipts.js";
@@ -543,9 +545,28 @@ function boundedProjectionEnvelope(preview: string, maximumBytes: number): JsonV
   return 0;
 }
 
-function customDetails(customType: string, details: unknown): { details?: JsonValue } {
+function customDetails(customType: string, details: unknown): { details?: JsonValue; view?: ToolView } {
   const projected = inboundCustomDetails(customType, details, value => projectJson(value));
-  return projected === undefined ? {} : { details: projected };
+  if (projected === undefined) return {};
+  const inbound = projected !== null && typeof projected === "object" && !Array.isArray(projected) ? projected.inbound : undefined;
+  const view = inbound === undefined ? undefined : resolveInboundView(inbound, toolViewResolvers());
+  return { details: projected, ...(view ? { view } : {}) };
+}
+
+function toolView(message: Extract<AgentMessage, { role: "toolResult" }>, label: string | undefined, args: unknown, content: readonly ContentPart[]): ToolView {
+  const output = content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n");
+  const details = message.details === undefined ? undefined : projectJson(message.details);
+  const structured = (message as { structuredContent?: unknown }).structuredContent;
+  return resolveToolView({
+    toolName: message.toolName,
+    ...(label ? { label } : {}),
+    args: args === undefined ? null : projectJson(args),
+    output,
+    ...(details === undefined ? {} : { details }),
+    isError: message.isError,
+    images: content.flatMap(part => part.type === "image" ? [{ blobId: part.blobId, mimeType: part.mimeType }] : []),
+    ...(structured === undefined ? {} : { structuredContent: projectJson(structured) }),
+  }, toolViewResolvers());
 }
 
 export function projectJson(value: unknown, maximumBytes = MAX_PROJECTED_JSON_BYTES): JsonValue {
@@ -1182,6 +1203,7 @@ export function projectMessage(displayProjection: ToolDisplayProjection,
   segmentId?: string,
   resourceText?: string,
   ownerSessionId?: string,
+  toolArguments?: ReadonlyMap<string, unknown>,
 ): TranscriptItem | undefined {
   switch (message.role) {
     case "user":
@@ -1220,6 +1242,8 @@ export function projectMessage(displayProjection: ToolDisplayProjection,
       };
     case "toolResult": {
       const display = displayProjection(message.toolName, message.details, message.toolCallId, ownerSessionId);
+      const content = projectToolResultContent(message.content, message.toolName, blobs, presentationId);
+      const view = toolView(message, toolLabels?.get(message.toolName), toolArguments?.get(message.toolCallId), content);
       return {
         id,
         parentId,
@@ -1227,13 +1251,14 @@ export function projectMessage(displayProjection: ToolDisplayProjection,
         kind: "message",
         role: "toolResult",
         presentationId,
-        content: projectToolResultContent(message.content, message.toolName, blobs, presentationId),
+        content,
         toolCallId: message.toolCallId,
         toolName: message.toolName,
         ...(toolLabels?.get(message.toolName) ? { toolLabel: toolLabels.get(message.toolName)! } : {}),
         isError: message.isError,
         ...(message.details === undefined ? {} : { details: projectJson(message.details) }),
         ...(display ? { display } : {}),
+        view,
         ...(message.usage === undefined ? {} : { usage: projectJson(message.usage) }),
         ...(message.nestedCalls === undefined ? {} : { nestedCalls: projectNestedCalls(message.nestedCalls) }),
         semantic: semanticForMessage("toolResult"),
@@ -1328,6 +1353,7 @@ function projectEntry(displayProjection: ToolDisplayProjection,
   resourceText?: string,
   bashMetadata?: ReadonlyMap<string, ToolProjectionMetadata>,
   ownerSessionId?: string,
+  toolArguments?: ReadonlyMap<string, unknown>,
 ): TranscriptItem | undefined {
   switch (entry.type) {
     case "message":
@@ -1349,6 +1375,7 @@ function projectEntry(displayProjection: ToolDisplayProjection,
         segmentId,
         resourceText,
         ownerSessionId,
+        toolArguments,
       );
     case "custom_message":
       if (!entry.display) return undefined;
@@ -1874,6 +1901,7 @@ function projectableTranscriptEntries(
   entries: SessionEntry[];
   contextDelivery: ReadonlyMap<string, ContextDeliveryMetadata>;
   toolSegmentIDs: ReadonlyMap<string, string>;
+  toolArguments: ReadonlyMap<string, unknown>;
 } {
   const branch = branchCut ?? manager.getBranch();
   const contextDelivery = contextDeliveryMetadataByEntry(branch);
@@ -1926,7 +1954,16 @@ function projectableTranscriptEntries(
     const lastBarrierIndex = content.findLastIndex((part) => part.type !== "toolCall");
     if (lastToolIndex < 0 || lastBarrierIndex > lastToolIndex) ownerId = undefined;
   }
-  return { branch, entries, contextDelivery, toolSegmentIDs };
+  return { branch, entries, contextDelivery, toolSegmentIDs, toolArguments: toolCallArguments(branch) };
+}
+
+function toolCallArguments(branch: readonly SessionEntry[]): ReadonlyMap<string, unknown> {
+  const calls = new Map<string, unknown>();
+  for (const entry of branch) {
+    if (entry.type !== "message" || entry.message.role !== "assistant" || typeof entry.message.content === "string") continue;
+    for (const part of entry.message.content) if (part.type === "toolCall") calls.set(part.id, part.arguments);
+  }
+  return calls;
 }
 
 function durableInvocationLifecycle(lifecycle: InvocationProjection["lifecycle"]): InvocationProjection["lifecycle"] {
@@ -2018,7 +2055,7 @@ export function projectTranscriptPage(displayProjection: ToolDisplayProjection,
   forkAnchor?: ForkBoundaryAnchor,
   branchCut?: SessionEntry[],
 ): TranscriptPage {
-  const { branch, entries, contextDelivery, toolSegmentIDs } = projectableTranscriptEntries(
+  const { branch, entries, contextDelivery, toolSegmentIDs, toolArguments } = projectableTranscriptEntries(
     manager,
     presentationIDs,
     branchCut,
@@ -2055,6 +2092,7 @@ export function projectTranscriptPage(displayProjection: ToolDisplayProjection,
       resourceText,
       bashMetadata,
       manager.getSessionId?.(),
+      toolArguments,
     );
     if (!item) throw new Error(`projectable transcript entry produced no item: ${entry.type}${entry.type === "message" ? `/${entry.message.role}` : ""}`);
     const enriched = withInvocationSemantics(item, boundInvocation, invocationStates, inheritedCommands);
@@ -2092,7 +2130,7 @@ export function projectTranscriptPageAfter(displayProjection: ToolDisplayProject
   forkAnchor?: ForkBoundaryAnchor,
   branchCut?: SessionEntry[],
 ): TranscriptPage {
-  const { branch, entries, contextDelivery, toolSegmentIDs } = projectableTranscriptEntries(manager, presentationIDs, branchCut);
+  const { branch, entries, contextDelivery, toolSegmentIDs, toolArguments } = projectableTranscriptEntries(manager, presentationIDs, branchCut);
   const invocationValues = invocationProjection(invocationReceipts(branch, manager.getSessionId?.()));
   const invocationStates = new Map(invocationValues.map((value) => [value.invocationId, value.lifecycle]));
   const invocationByCanonicalEntry = new Map(invocationValues
@@ -2113,7 +2151,7 @@ export function projectTranscriptPageAfter(displayProjection: ToolDisplayProject
     const resourceText = invokedResourceText(boundInvocation);
     const item = projectEntry(displayProjection, entry, blobs, toolMetadata, presentationIDs, toolLabels,
       contextDelivery.get(entry.id), toolSegmentIDs.get(entry.id), resourceText,
-      bashMetadata, manager.getSessionId?.());
+      bashMetadata, manager.getSessionId?.(), toolArguments);
     if (!item) throw new Error(`projectable transcript entry produced no item: ${entry.type}${entry.type === "message" ? `/${entry.message.role}` : ""}`);
     const enriched = withInvocationSemantics(item, boundInvocation, invocationStates, inheritedCommands);
     const itemBytes = Buffer.byteLength(JSON.stringify(enriched)) + 1;

@@ -19,7 +19,8 @@
     "extension-origin.ts",
     "inbound-subagent.ts",
     "tool-view.ts",
-    "tool-view.test.ts"
+    "tool-view.test.ts",
+    "tool-view-catalog.ts"
   ],
   "dependsOn": [
     "gateway/pi",

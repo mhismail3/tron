@@ -1880,7 +1880,7 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
   case terminal(title: String?, command: String?, output: String, exitCode: Int?)
   case table(title: String?, columns: [String], cells: [[String]])
   case list(title: String?, items: [ToolViewListItem])
-  case image(title: String?, contentPartId: String, altText: String)
+  case image(title: String?, blobId: String, mimeType: String, altText: String)
   case link(title: String?, url: String, detail: String?)
   case json(title: String?, value: JsonValue)
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolViewBlock {
@@ -1921,9 +1921,10 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
       return .list(title: f_title, items: f_items)
     case .string("image")?:
       let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
-      let f_contentPartId: String = wAbsent(o.value("contentPartId")) ? "" : try wStr(o.value("contentPartId")!, p + ".contentPartId")
+      let f_blobId: String = wAbsent(o.value("blobId")) ? "" : try wStr(o.value("blobId")!, p + ".blobId")
+      let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
       let f_altText: String = wAbsent(o.value("altText")) ? "" : try wStr(o.value("altText")!, p + ".altText")
-      return .image(title: f_title, contentPartId: f_contentPartId, altText: f_altText)
+      return .image(title: f_title, blobId: f_blobId, mimeType: f_mimeType, altText: f_altText)
     case .string("link")?:
       let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
       let f_url: String = wAbsent(o.value("url")) ? "" : try wStr(o.value("url")!, p + ".url")
@@ -1978,10 +1979,11 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
       s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
       s += ",\"items\":" + "[" + items.map { $0.encode() }.joined(separator: ",") + "]"
       return s + "}"
-    case .image(let title, let contentPartId, let altText):
+    case .image(let title, let blobId, let mimeType, let altText):
       var s = "{\"kind\":" + wEscape("image")
       s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
-      s += ",\"contentPartId\":" + wEscape(contentPartId)
+      s += ",\"blobId\":" + wEscape(blobId)
+      s += ",\"mimeType\":" + wEscape(mimeType)
       s += ",\"altText\":" + wEscape(altText)
       return s + "}"
     case .link(let title, let url, let detail):
@@ -2001,36 +2003,32 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
 package struct ToolView: Hashable, Sendable {
   package var schema: ToolViewSchema
   package var source: ToolViewSource
-  package var title: String
+  package var title: String?
   package var summary: String?
   package var body: [ToolViewBlock]
-  package var technical: [ToolViewRow]
-  package init(schema: ToolViewSchema, source: ToolViewSource, title: String, summary: String? = nil, body: [ToolViewBlock], technical: [ToolViewRow]) {
+  package init(schema: ToolViewSchema, source: ToolViewSource, title: String? = nil, summary: String? = nil, body: [ToolViewBlock]) {
     self.schema = schema
     self.source = source
     self.title = title
     self.summary = summary
     self.body = body
-    self.technical = technical
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolView {
     let o = try wObj(v, p)
     let f_schema: ToolViewSchema = wAbsent(o.value("schema")) ? .tronToolviewV1 : try ToolViewSchema.decode(o.value("schema")!, p + ".schema")
     let f_source: ToolViewSource = wAbsent(o.value("source")) ? try wMissing(p + ".source") : try ToolViewSource.decode(o.value("source")!, p + ".source")
-    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
     let f_summary: String? = wAbsent(o.value("summary")) ? nil : try wStr(o.value("summary")!, p + ".summary")
     let f_body: [ToolViewBlock] = wAbsent(o.value("body")) ? [] : try wSeq(o.value("body")!, p + ".body") { x, q in try ToolViewBlock.decode(x, q) }
-    let f_technical: [ToolViewRow] = wAbsent(o.value("technical")) ? [] : try wSeq(o.value("technical")!, p + ".technical") { x, q in try ToolViewRow.decode(x, q) }
-    return ToolView(schema: f_schema, source: f_source, title: f_title, summary: f_summary, body: f_body, technical: f_technical)
+    return ToolView(schema: f_schema, source: f_source, title: f_title, summary: f_summary, body: f_body)
   }
   package func encode() -> String {
     var s = ""
     s += ",\"schema\":" + self.schema.encode()
     s += ",\"source\":" + self.source.encode()
-    s += ",\"title\":" + wEscape(self.title)
+    s += (self.title == nil ? "" : ",\"title\":" + wEscape(self.title!))
     s += (self.summary == nil ? "" : ",\"summary\":" + wEscape(self.summary!))
     s += ",\"body\":" + "[" + self.body.map { $0.encode() }.joined(separator: ",") + "]"
-    s += ",\"technical\":" + "[" + self.technical.map { $0.encode() }.joined(separator: ",") + "]"
     return "{" + String(s.dropFirst()) + "}"
   }
 }
@@ -2102,7 +2100,7 @@ package struct ExtensionToolOrigin: Hashable, Sendable {
 package indirect enum TranscriptItem: Hashable, Sendable {
   case message(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, role: TranscriptItemMessageRole, presentationId: String, content: [ContentPart], provider: String?, modelId: String?, thinkingLevel: String?, stopReason: String?, errorMessage: String?, errorInfo: UpstreamErrorInfo?, toolCallId: String?, toolName: String?, toolLabel: String?, isError: Bool?, nestedCalls: NestedToolCallsProjection?, details: JsonValue?, display: DisplayProjection?, view: ToolView?, usage: JsonValue?, startedAt: String?, completedAt: String?, durationMs: Int?, lastProgressAt: String?, progressSequence: Int?, extensionOrigin: ExtensionToolOrigin?, toolSegmentId: String?, groupId: String?, groupIndex: Int?, groupCount: Int?, groupFinalized: Bool?)
   case bash(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, command: String, output: String, exitCode: Int?, cancelled: Bool, truncated: Bool, fullOutputPath: String?, excludeFromContext: Bool?, startedAt: String?, completedAt: String?, durationMs: Int?)
-  case customMessage(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, customType: String, content: [ContentPart], details: JsonValue?)
+  case customMessage(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, customType: String, content: [ContentPart], details: JsonValue?, view: ToolView?)
   case customEntry(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, customType: String, data: JsonValue?)
   case compaction(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, presentationId: String?, summary: String, tokensBefore: Int?, details: JsonValue?, usage: JsonValue?, fromHook: Bool?)
   case branchSummary(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, presentationId: String?, summary: String, tokensBefore: Int?, details: JsonValue?, usage: JsonValue?, fromHook: Bool?)
@@ -2171,7 +2169,8 @@ package indirect enum TranscriptItem: Hashable, Sendable {
       let f_customType: String = wAbsent(o.value("customType")) ? "" : try wStr(o.value("customType")!, p + ".customType")
       let f_content: [ContentPart] = wAbsent(o.value("content")) ? [] : try wSeq(o.value("content")!, p + ".content") { x, q in try ContentPart.decode(x, q) }
       let f_details: JsonValue? = o.value("details") == nil ? nil : try JsonValue.decode(o.value("details")!, p + ".details")
-      return .customMessage(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, customType: f_customType, content: f_content, details: f_details)
+      let f_view: ToolView? = wAbsent(o.value("view")) ? nil : try ToolView.decode(o.value("view")!, p + ".view")
+      return .customMessage(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, customType: f_customType, content: f_content, details: f_details, view: f_view)
     case .string("customEntry")?:
       let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
       let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
@@ -2284,7 +2283,7 @@ package indirect enum TranscriptItem: Hashable, Sendable {
       s += (completedAt == nil ? "" : ",\"completedAt\":" + wEscape(completedAt!))
       s += (durationMs == nil ? "" : ",\"durationMs\":" + String(durationMs!))
       return s + "}"
-    case .customMessage(let id, let parentId, let timestamp, let semantic, let customType, let content, let details):
+    case .customMessage(let id, let parentId, let timestamp, let semantic, let customType, let content, let details, let view):
       var s = "{\"kind\":" + wEscape("customMessage")
       s += ",\"id\":" + wEscape(id)
       s += ",\"parentId\":" + parentId.encode { wEscape($0) }
@@ -2293,6 +2292,7 @@ package indirect enum TranscriptItem: Hashable, Sendable {
       s += ",\"customType\":" + wEscape(customType)
       s += ",\"content\":" + "[" + content.map { $0.encode() }.joined(separator: ",") + "]"
       s += (details == nil ? "" : ",\"details\":" + details!.encode())
+      s += (view == nil ? "" : ",\"view\":" + view!.encode())
       return s + "}"
     case .customEntry(let id, let parentId, let timestamp, let semantic, let customType, let data):
       var s = "{\"kind\":" + wEscape("customEntry")

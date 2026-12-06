@@ -831,6 +831,7 @@ struct ChatToolPayload: Hashable, Sendable {
     let nestedCalls: JSONValue?
     let details: JSONValue?
     let usage: JSONValue?
+    var view: ToolView? = nil
 }
 
 struct ChatToolDescriptor: Hashable, Identifiable, Sendable {
@@ -954,6 +955,7 @@ struct ChatToolPresentation: Hashable, Identifiable, Sendable {
     let nestedCalls: JSONValue?
     let details: JSONValue?
     let usage: JSONValue?
+    let view: ToolView?
     let error: Bool
     let startedAt: String?
     let completedAt: String?
@@ -982,6 +984,7 @@ struct ChatToolPresentation: Hashable, Identifiable, Sendable {
         nestedCalls: JSONValue? = nil,
         details: JSONValue? = nil,
         usage: JSONValue? = nil,
+        view: ToolView? = nil,
         error: Bool,
         startedAt: String?,
         completedAt: String?,
@@ -1009,6 +1012,7 @@ struct ChatToolPresentation: Hashable, Identifiable, Sendable {
         self.nestedCalls = nestedCalls
         self.details = details
         self.usage = usage
+        self.view = view
         self.error = error
         self.startedAt = startedAt
         self.completedAt = completedAt
@@ -1038,6 +1042,7 @@ struct ChatToolPresentation: Hashable, Identifiable, Sendable {
         nestedCalls = payload.nestedCalls
         details = payload.details
         usage = payload.usage
+        view = payload.view
         error = descriptor.error
         startedAt = descriptor.startedAt
         completedAt = descriptor.completedAt
@@ -1064,7 +1069,8 @@ struct ChatToolPresentation: Hashable, Identifiable, Sendable {
             fallbackContent: fallbackContent,
             nestedCalls: nestedCalls,
             details: details,
-            usage: usage
+            usage: usage,
+            view: view
         )
     }
 
