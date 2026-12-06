@@ -704,7 +704,7 @@ private actor HostedHomeShellGateway {
     private var settingsModelOverridden = true
     private var homeTools = HostedHomeShellGateway.defaultHomeTools
     private static let defaultHomeTools = ["ask_user", "display", "notify", "zoom", "date", "memory_search", "delegate", "task", "profile",
-                             "web_search", "web_fetch", "session_search", "session_read", "knowledge", "read_file", "settings"]
+                             "web_search", "web_fetch", "history", "knowledge", "read_file", "settings"]
     private func homeSettingsResolution() -> JSONValue {
         let modelValue: JSONValue = .object(["provider": .string("anthropic"), "id": .string(settingsModelOverridden ? "claude-opus-5-5" : "claude-haiku-5-5")])
         let modelKey: JSONValue = .object([

@@ -9,6 +9,7 @@
     "security"
   ],
   "dependsOn": [
+    "gateway/host",
     "gateway/pi",
     "gateway/util"
   ],

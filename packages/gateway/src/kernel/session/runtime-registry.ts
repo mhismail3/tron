@@ -80,7 +80,7 @@ import {
   type CatalogMetadataIndexPressure,
   type CatalogMetadataIndexSummary,
 } from "../../sessions/catalog-metadata-index.js";
-import { branchFromParsedSession, validateSearchBranch } from "../../sessions/session-branch.js";
+import { branchFromParsedSession, validateSessionBranch } from "../../sessions/session-branch.js";
 import {
   SessionCatalog,
   SUBAGENT_RUN_DIRECTORY,
@@ -3233,7 +3233,7 @@ export class RuntimeRegistry implements SessionOperations {
     const subagents = [...owned].filter(id => id !== sessionId).sort();
     const live = this.slots.get(selected);
     if (live) {
-      const branch = validateSearchBranch(live.canonicalSessionEntries());
+      const branch = validateSessionBranch(live.canonicalSessionEntries());
       if (branch.header.id !== selected) throw new GatewayError("conflict", "Task worker session identity changed");
       return { sessionId: selected, subagents, entries: branch.entries };
     }

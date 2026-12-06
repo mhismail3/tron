@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { redactCredentials, redactCredentialUrls } from "../util/credential-redaction.js";
 import { yieldToEventLoop } from "../util/event-loop-yield.js";
+import { INJECTED_TEXT_ENVELOPE } from "../kernel/host/injected-text.js";
 
 const SCHEMA = "history-v2";
 const MARK_BYTES = 4096;
@@ -13,7 +14,6 @@ const TOTAL_CAP = 1000;
 const LINES_PER_TRANSACTION = 2000;
 const READ_CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_LINE_BYTES = 256 * 1024 * 1024;
-const ENVELOPE = /^\[from: (tron-home|maintainer|gateway|automation|pi-subagents|worker); kind: (?:brief|checkin|task-result|trigger|steer|reminder|settings|subagent-notice|automation|pending|decision|message); authority: (?:none|task)\]\n/;
 const ORIGIN_RANK = "CASE m.origin WHEN 'maintainer' THEN 0 WHEN 'home' THEN 1 WHEN 'tool' THEN 3 ELSE 2 END";
 
 const SQLITE_CORRUPT = 11;
@@ -69,8 +69,8 @@ function homeSession(cwd: unknown): boolean {
 }
 
 function originOf(role: string, text: string, home: boolean): string {
-  const envelope = role === "user" || role === "custom" ? ENVELOPE.exec(text)?.[1] : undefined;
-  if (envelope) return envelope;
+  const envelope = role === "user" || role === "custom" ? INJECTED_TEXT_ENVELOPE.exec(text)?.[1] : undefined;
+  if (envelope) return envelope === "maintainer" ? "relayed" : envelope;
   if (role === "user") return home ? "maintainer" : "user";
   if (role === "assistant") return home ? "home" : "agent";
   if (role === "custom") return "gateway";
@@ -80,7 +80,10 @@ function originOf(role: string, text: string, home: boolean): string {
 function partsOf(entry: Record<string, unknown>, home: boolean, cap = TOOL_TEXT_CHARS): Part[] {
   if (entry.type === "custom_message") {
     const content = entry.content;
-    const text = typeof content === "string" ? content : JSON.stringify(content);
+    const text = typeof content === "string" ? content : Array.isArray(content)
+      ? content.flatMap((part: { type?: unknown; text?: unknown }) => part?.type === "text" && typeof part.text === "string" ? [part.text] : []).join("")
+      : "";
+    if (text.length === 0) return [];
     return [{ index: 0, role: "custom", origin: originOf("custom", text, home), text }];
   }
   if (entry.type !== "message") return [];

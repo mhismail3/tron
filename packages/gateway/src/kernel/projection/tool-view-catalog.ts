@@ -43,10 +43,6 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     { kind: "list", title: "Answers", items: "details.answers", item: { title: "{item.key}", detail: "{item.value.selected|join} {item.value.other}" } },
     { kind: "keyValue", rows: [{ label: "Cancelled", value: "{details.cancelled|yes}" }] },
   ] },
-  session_search: { title: "{args.query}", summary: "Coverage {details.coverage} · ranked by {details.ranking}", body: [
-    { kind: "list", title: "Results", items: "details.hits", item: { title: "{item.title}", detail: "{item.role|humanize} · {item.snippet}" } },
-  ] },
-  session_read: { title: "Session {args.sessionId}", body: [{ kind: "markdown", text: "{output}" }] },
   zoom: { title: "Line {args.id}+{args.n}", body: [{ kind: "markdown", text: "{output}" }] },
   date: { title: "Message {args.id}", summary: "{details.date.at}", body: [{ kind: "code", text: "{output}" }] },
   memory_search: { title: "“{args.query}”", summary: "{details.search.matches} matches · {details.search.shown} shown", body: [{ kind: "code", title: "Results", text: "{output}" }] },

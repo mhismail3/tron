@@ -30,21 +30,6 @@ packages:
     path: native-computer-control
 
 targets:
-  TronSearchEmbeddingHelper:
-    type: tool
-    platform: macOS
-    sources:
-      - path: Sources/Search
-        excludes:
-          - "**/*.module.json"
-          - "**/README.md"
-    settings:
-      base:
-        PRODUCT_NAME: TronSearchEmbeddingHelper
-        MACOSX_DEPLOYMENT_TARGET: "15.0"
-        CODE_SIGN_STYLE: Automatic
-        ENABLE_HARDENED_RUNTIME: YES
-
   TronMac:
     type: application
     platform: macOS
@@ -54,7 +39,6 @@ targets:
         excludes:
           - "Resources/**"
           - "NativeHost/**"
-          - "Search/**"
           - "**/*.module.json"
           - "**/README.md"
       - path: Sources/Resources
@@ -67,9 +51,6 @@ targets:
           - "**/*.module.json"
           - "**/README.md"
     dependencies:
-      - target: TronSearchEmbeddingHelper
-        embed: false
-        link: false
       - target: TronNativeHost
         embed: false
         link: false
@@ -126,9 +107,6 @@ targets:
           chmod -R u+w "$GATEWAY_DST" 2>/dev/null || true
           rm -rf "$DST" "$GATEWAY_DST" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Resources/TronNativeHost.app"
           mkdir -p "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Resources" "$DST/Native"
-          EMBEDDING_HELPER="$BUILT_PRODUCTS_DIR/TronSearchEmbeddingHelper"
-          test -x "$EMBEDDING_HELPER" || { echo "Missing signed NaturalLanguage embedding helper at $EMBEDDING_HELPER" >&2; exit 1; }
-          install -m 0755 "$EMBEDDING_HELPER" "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Resources/TronSearchEmbeddingHelper"
           ditto "$SRC" "$DST"
           ditto "$NATIVE_SRC" "$NATIVE_DST"
           install -m 0644 "$DERIVED_FILE_DIR/tron-native-capture.node" "$DST/Native/tron-native-capture.node"
@@ -169,7 +147,6 @@ targets:
               mkdir -p "$DST/Privileged"
               ditto "$LOCKED_USE" "$DST/Privileged/LockedUse.bundle"
             fi
-            codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Resources/TronSearchEmbeddingHelper"
             codesign --force --sign "$SIGN_IDENTITY" --options runtime --timestamp=none "$DST/Native/tron-native-capture.node"
             PAYLOAD_HASHER="$DST/LoginItems/Tron Agent.app/Contents/MacOS/tron"
             PAYLOAD_FINGERPRINT="$("$PAYLOAD_HASHER" --fingerprint "$GATEWAY_DST")"

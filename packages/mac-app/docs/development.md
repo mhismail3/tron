@@ -29,12 +29,7 @@ The build also compiles the universal Node-API capture client into
 `Contents/Library/Native/tron-native-capture.node` (`native-gateway-client/build.py` checks
 the Node header pins that `scripts/tron-node pin` writes; see
 [capture client](computer-control.md#direct-gateway-capture-client)), embeds the native host
-(`PRODUCT_NAME=TronNativeHost`; the copy/sign phase is the only embedder), and copies
-`TronSearchEmbeddingHelper` into `Contents/Resources`. The Gateway admits that helper only as
-the exact signed artifact (`MYGKXH6TY4`, hardened runtime, real path) after a synthetic
-qualification (512 dimensions, paraphrase similarity, a negative control, stable revision);
-`TRON_SEARCH_EMBEDDING_HELPER` is honored only with `NODE_ENV=development`. Otherwise search
-stays lexical. Qualify with synthetic JSONL frames, never private transcripts.
+(`PRODUCT_NAME=TronNativeHost`; the copy/sign phase is the only embedder).
 
 ## Generate and build
 
