@@ -36,7 +36,7 @@ export function historyTool(store: () => HistoryStore | undefined): ToolDefiniti
         void history.refresh().catch(() => undefined);
         return answer("History search is still building its index; try again shortly.", { status: "building" });
       }
-      await history.refresh();
+      await history.refresh().catch(() => undefined);
       if (request.action === "find") {
         if (!request.query) return answer("find needs a query.", { status: "invalid" });
         const found = await history.find(request.query, { ...(request.until ? { before: request.until } : {}), ...(request.limit ? { limit: request.limit } : {}) });

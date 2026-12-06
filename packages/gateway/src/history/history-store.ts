@@ -48,6 +48,7 @@ export interface HistoryRefresh {
   reindexed: number;
   deleted: number;
   badLines: number;
+  failed: number;
 }
 
 interface Part { index: number; role: string; origin: string; text: string }
@@ -192,12 +193,13 @@ export class HistoryStore {
   }
 
   private async refreshOnce(): Promise<HistoryRefresh> {
-    const result: HistoryRefresh = { files: 0, bytes: 0, reindexed: 0, deleted: 0, badLines: 0 };
+    const result: HistoryRefresh = { files: 0, bytes: 0, reindexed: 0, deleted: 0, badLines: 0, failed: 0 };
     const seen = new Set<string>();
     for (const path of await sessionFiles(this.sessionsRoot)) {
       if (this.closing) return result;
       seen.add(path);
-      await this.refreshFile(path, result);
+      try { await this.refreshFile(path, result); }
+      catch { result.failed += 1; }
       await yieldToEventLoop();
     }
     const sources = this.sql("SELECT id, path FROM source").all() as Array<{ id: number; path: string }>;

@@ -1,4 +1,4 @@
-import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
+import { appendFile, chmod, mkdir, mkdtemp, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -112,5 +112,23 @@ it("history mirror: a busy index is waited on or refused, never set aside as cor
   expect((await readdir(join(root, "cache"))).filter(name => !/^history\.sqlite(-wal|-shm)?$/u.test(name)), "nothing is set aside").toEqual([]);
   const store = await HistoryStore.open(db, sessions);
   expect((await store.find("keep this needle")).total, "the index survives contention").toBe(1);
+  await store.close();
+});
+
+it("history mirror: one unreadable session file is counted and skipped while the rest stay searchable", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tron-history-failed-"));
+  const sessions = join(root, "sessions");
+  const unreadable = join(sessions, "a-unreadable.jsonl");
+  onTestFinished(async () => { await chmod(unreadable, 0o600).catch(() => {}); await rm(root, { recursive: true, force: true }); });
+  await mkdir(sessions, { recursive: true });
+  await writeFile(unreadable, [header("cccccccc-0000-4000-8000-000000000001", "/x/proj"), message("u1", null, "user", "hidden needle", 1)].join("\n") + "\n");
+  await writeFile(join(sessions, "b-readable.jsonl"), [header("cccccccc-0000-4000-8000-000000000002", "/x/proj"), message("r1", null, "user", "visible needle", 1)].join("\n") + "\n");
+  await chmod(unreadable, 0o000);
+  const store = await HistoryStore.open(join(root, "cache", "history.sqlite"), sessions);
+  expect(await store.refresh(), "the unreadable file is counted as failed, not thrown").toMatchObject({ failed: 1 });
+  expect((await store.find("visible needle")).total, "the other file is still indexed").toBe(1);
+  await chmod(unreadable, 0o600);
+  await store.refresh();
+  expect((await store.find("hidden needle")).total, "a recovered file is indexed on the next pass").toBe(1);
   await store.close();
 });

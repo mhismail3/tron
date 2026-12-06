@@ -18,24 +18,30 @@ that can be deleted at any time and is rebuilt from the files.
   its rows and FTS entries (FTS secure-delete). A corrupt file or a schema change is
   set aside and rebuilt; a busy one is waited on, never set aside. A file whose first line is not a Pi session header (Pi always
   writes the header first) is recorded as `other` and never indexed or re-read. One refresh runs
-  at a time; `close` waits for it. The index keeps each distinct folded text once for
+  at a time; `close` waits for it. A file that cannot be read or indexed (permissions, a line
+  over 256 MiB, a SQLite error) rolls back its own transaction, is counted in `failed` and
+  retried on the next pass; the rest of the pass and every `history` call continue. The index keeps each distinct folded text once for
   matching; `find` snippets and `read` re-read the cited line from the jsonl and redact it.
   Origin comes from the session and role; an injected-text envelope (`kernel/host/injected-text.ts`)
   names the sender of user and custom messages, and one claiming the maintainer is recorded as
-  `relayed`, because only the maintainer's own typed Home messages are his words.
+  `relayed`, because only the maintainer's own typed Home messages are his words. This includes
+  a steer the maintainer sent to a worker (`kernel/delegation/worker-control.ts` wraps it as
+  `from: maintainer`): it ranks with worker text, not first. Whether such steers should rank as
+  his words is open.
 - `history-tool.ts`: the Home `history` tool (find, read). Its description is the
   only agent-facing guidance for history.
 
 ## Signals
 
-`history.refreshed` (info: duration, files, bytes, re-indexed, deleted, bad lines) after the
+`history.refreshed` (info: duration, files, bytes, re-indexed, deleted, bad lines, failed files) after the
 background refresh at start; `history.refresh-failed` and `history.index-unavailable` (warning).
 `cache/session-search.sqlite` rows stay registered to this owner so the retired index file is
 classified as rebuildable until it is deleted (#2812).
 
 ## Dependencies
 
-`util/credential-redaction.ts` for redaction, `node:sqlite`.
+`util/credential-redaction.ts` for redaction, `util/event-loop-yield.ts` between files and
+chunks, `gateway/host` (`kernel/host/injected-text.ts`) for the sender envelope, `node:sqlite`.
 
 ## Verify
 
