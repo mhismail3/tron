@@ -13,7 +13,7 @@ const TOTAL_CAP = 1000;
 const LINES_PER_TRANSACTION = 2000;
 const READ_CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_LINE_BYTES = 256 * 1024 * 1024;
-const ENVELOPE = /^\[from: ([a-z-]+); kind: [a-z-]+; authority: [a-z]+\]\n/;
+const ENVELOPE = /^\[from: (tron-home|maintainer|gateway|automation|pi-subagents|worker); kind: (?:brief|checkin|task-result|trigger|steer|reminder|settings|subagent-notice|automation|pending|decision|message); authority: (?:none|task)\]\n/;
 const ORIGIN_RANK = "CASE m.origin WHEN 'maintainer' THEN 0 WHEN 'home' THEN 1 WHEN 'tool' THEN 3 ELSE 2 END";
 
 const SQLITE_CORRUPT = 11;
@@ -69,7 +69,7 @@ function homeSession(cwd: unknown): boolean {
 }
 
 function originOf(role: string, text: string, home: boolean): string {
-  const envelope = ENVELOPE.exec(text)?.[1];
+  const envelope = role === "user" || role === "custom" ? ENVELOPE.exec(text)?.[1] : undefined;
   if (envelope) return envelope;
   if (role === "user") return home ? "maintainer" : "user";
   if (role === "assistant") return home ? "home" : "agent";
@@ -91,10 +91,10 @@ function partsOf(entry: Record<string, unknown>, home: boolean, cap = TOOL_TEXT_
   const parts: Part[] = [];
   content.forEach((part: { type?: unknown; text?: unknown; name?: unknown; arguments?: unknown }, index: number) => {
     if (part?.type === "text" && typeof part.text === "string" && part.text.length > 0) {
-      const text = role === "toolResult" ? part.text.slice(0, cap) : part.text;
+      const text = role === "toolResult" ? redacted(part.text).slice(0, cap) : part.text;
       parts.push({ index, role, origin: originOf(role, part.text, home), text });
     } else if (part?.type === "toolCall") {
-      parts.push({ index, role, origin: "tool", text: `${String(part.name)} ${JSON.stringify(part.arguments ?? {})}`.slice(0, cap) });
+      parts.push({ index, role, origin: "tool", text: redacted(`${String(part.name)} ${JSON.stringify(part.arguments ?? {})}`).slice(0, cap) });
     }
   });
   return parts;
@@ -222,7 +222,6 @@ export class HistoryStore {
         result.reindexed += 1;
         source = undefined;
       }
-      if (source && info.size === source.offset) return;
       const start = source?.offset ?? 0;
       let sourceId = source?.id;
       let session = source?.session ?? "";
@@ -249,7 +248,7 @@ export class HistoryStore {
             cursor = newline + 1;
             let entry: Record<string, unknown>;
             try { entry = JSON.parse(line) as Record<string, unknown>; }
-            catch { result.badLines += 1; if (sourceId !== undefined) this.sql("UPDATE source SET bad = bad + 1 WHERE id = ?").run(sourceId); continue; }
+            catch { entry = {}; result.badLines += 1; if (sourceId !== undefined) { this.sql("UPDATE source SET bad = bad + 1 WHERE id = ?").run(sourceId); continue; } }
             if (sourceId === undefined) {
               const header = entry.type === "session" && typeof entry.id === "string";
               session = header ? entry.id as string : "";

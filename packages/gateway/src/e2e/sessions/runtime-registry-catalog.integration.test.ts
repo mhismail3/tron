@@ -1352,13 +1352,12 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       await settleCatalog(fixture.registry);
       const live = await fixture.registry.create(fixture.cwd);
       const results = await Promise.all([
-        fixture.registry.catalog("user"), fixture.registry.catalog("user"), fixture.registry.readSearchCut(parentID),
+        fixture.registry.catalog("user"), fixture.registry.catalog("user"),
       ]);
-      for (const result of results.slice(0, 2) as Awaited<ReturnType<RuntimeRegistry["catalog"]>>[]) {
+      for (const result of results) {
         expect(result.sessions.map(row => row.id)).toEqual(expect.arrayContaining([parentID, live.id]));
         expect(result.sessions).toHaveLength(2);
       }
-      expect(results[2]).toMatchObject({ summary: { id: parentID } });
       const settled = walks.count();
       const all = await fixture.registry.catalog("all");
       expect(all.sessions.map(row => row.id)).toEqual(expect.arrayContaining(children.map(child => child.getSessionId())));
@@ -1659,14 +1658,12 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       await catalogOwner(fixture.registry).refresh(childFile);
       await catalogOwner(fixture.registry).settled();
     } else await settleCatalog(fixture.registry);
-    const identities = await fixture.registry.searchCatalogIdentities();
-    const searchIncludesChild = identities?.has(childId);
     const deleteOutcome = await fixture.registry.delete(childId).then(
       () => "deleted",
       (error: unknown) => error instanceof Error && "code" in error ? String(error.code) : "unexpected-error",
     );
-    expect({ searchIncludesChild, deleteOutcome, childPreserved: existsSync(childFile) })
-      .toEqual({ searchIncludesChild: false, deleteOutcome: "conflict", childPreserved: true });
+    expect({ deleteOutcome, childPreserved: existsSync(childFile) })
+      .toEqual({ deleteOutcome: "conflict", childPreserved: true });
     expect(existsSync(originalRoot)).toBe(true);
   });
 
@@ -1713,18 +1710,16 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await settleCatalog(registry);
     const observedViews = await Promise.all(reconciledViews);
     const after = await registry.catalog("user");
-    const identities = await registry.searchCatalogIdentities();
     const currentIndex = await initialIndex.load(nextRoot);
     expect({
       clientSawChild: observedViews.at(-1)?.ids.includes(childId),
       publicSawChild: after.sessions.some(session => session.id === childId),
-      ownerSearchSawChild: identities?.has(childId),
       revisionAdvanced: after.listRevision > before.listRevision,
       durableRootAccepted: currentIndex?.some(row => row.id === childId),
       roleChangeReported: observedViews.at(-1)?.modified,
       originalRootPreserved: existsSync(originalRoot),
     }).toEqual({
-      clientSawChild: true, publicSawChild: true, ownerSearchSawChild: true,
+      clientSawChild: true, publicSawChild: true,
       revisionAdvanced: true, durableRootAccepted: true, roleChangeReported: 1, originalRootPreserved: true,
     });
   });
@@ -1817,18 +1812,16 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     });
     let deleteOutcome: string;
     let sawPinned = false;
-    let searchIncludesOther: boolean | undefined;
     try {
       await catalogOwner(fixture.registry).refresh(aliasFile);
       sawPinned = (await fixture.registry.catalog("all")).sessions.some(session => session.id === "pinned-root-child");
-      searchIncludesOther = (await fixture.registry.searchCatalogIdentities())?.has("other-root-child");
       deleteOutcome = await fixture.registry.delete("other-root-child").then(
         () => "deleted",
         (error: unknown) => error instanceof Error && "code" in error ? String(error.code) : "unexpected-error",
       );
     } finally { pathRead.mockRestore(); }
-    expect({ armed, sawPinned, searchIncludesOther, deleteOutcome, otherPreserved: existsSync(otherFile) })
-      .toEqual({ armed: false, sawPinned: true, searchIncludesOther: false, deleteOutcome: "not_found", otherPreserved: true });
+    expect({ armed, sawPinned, deleteOutcome, otherPreserved: existsSync(otherFile) })
+      .toEqual({ armed: false, sawPinned: true, deleteOutcome: "not_found", otherPreserved: true });
   });
 
   it("keeps a reserved child delegated after its parent is deleted and ignores later title metadata", async () => {

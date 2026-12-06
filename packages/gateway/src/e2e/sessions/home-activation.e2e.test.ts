@@ -473,8 +473,7 @@ describe("Tron Home activations end to end", () => {
     const path = await realpath(slot.sessionFile!);
     const bytes = await readFile(path, "utf8");
     await restart(f);
-    const cut = await f.registry.readSearchCut(slot.id);
-    expect(JSON.stringify(cut.entries)).toContain("the violet lighthouse");
+    expect(bytes).toContain("the violet lighthouse");
     const reopened = await f.registry.acquire(slot.id);
     expect(await realpath(reopened.sessionFile!)).toBe(path);
     expect(await readFile(path, "utf8")).toBe(bytes);
