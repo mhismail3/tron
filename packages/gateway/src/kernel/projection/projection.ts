@@ -553,18 +553,17 @@ function customDetails(customType: string, details: unknown): { details?: JsonVa
   return { details: projected, ...(view ? { view } : {}) };
 }
 
-function toolView(message: Extract<AgentMessage, { role: "toolResult" }>, label: string | undefined, args: unknown, content: readonly ContentPart[]): ToolView {
+function toolView(message: Extract<AgentMessage, { role: "toolResult" }>, args: unknown, content: readonly ContentPart[]): ToolView {
   const output = content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n");
   const details = message.details === undefined ? undefined : projectJson(message.details);
   const structured = (message as { structuredContent?: unknown }).structuredContent;
   return resolveToolView({
     toolName: message.toolName,
-    ...(label ? { label } : {}),
     args: args === undefined ? null : projectJson(args),
     output,
     ...(details === undefined ? {} : { details }),
     isError: message.isError,
-    images: content.flatMap(part => part.type === "image" ? [{ blobId: part.blobId, mimeType: part.mimeType }] : []),
+    images: content.flatMap(part => part.type === "image" ? [part.blobId] : []),
     ...(structured === undefined ? {} : { structuredContent: projectJson(structured) }),
   }, toolViewResolvers());
 }
@@ -1243,7 +1242,7 @@ export function projectMessage(displayProjection: ToolDisplayProjection,
     case "toolResult": {
       const display = displayProjection(message.toolName, message.details, message.toolCallId, ownerSessionId);
       const content = projectToolResultContent(message.content, message.toolName, blobs, presentationId);
-      const view = toolView(message, toolLabels?.get(message.toolName), toolArguments?.get(message.toolCallId), content);
+      const view = toolArguments ? toolView(message, toolArguments.get(message.toolCallId), content) : undefined;
       return {
         id,
         parentId,
@@ -1258,7 +1257,7 @@ export function projectMessage(displayProjection: ToolDisplayProjection,
         isError: message.isError,
         ...(message.details === undefined ? {} : { details: projectJson(message.details) }),
         ...(display ? { display } : {}),
-        view,
+        ...(view ? { view } : {}),
         ...(message.usage === undefined ? {} : { usage: projectJson(message.usage) }),
         ...(message.nestedCalls === undefined ? {} : { nestedCalls: projectNestedCalls(message.nestedCalls) }),
         semantic: semanticForMessage("toolResult"),
@@ -2178,7 +2177,7 @@ export function projectTranscriptPageAfter(displayProjection: ToolDisplayProject
 function compactTranscriptPageItem(item: TranscriptItem, byteBudget: number, nodeBudget = TRANSCRIPT_PAGE_NODES): TranscriptItem {
   let compacted = item;
   if (item.kind === "message") {
-    const { details: _details, usage: _usage, ...base } = item;
+    const { details: _details, usage: _usage, view: _view, ...base } = item;
     compacted = {
       ...base,
       content: item.content.map((part) => {

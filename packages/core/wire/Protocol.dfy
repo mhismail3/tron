@@ -433,12 +433,12 @@ module Protocol {
   datatype ToolViewBlock =
     | {:wire "keyValue"} KeyValue(title: Option<string>, rows: seq<ToolViewRow>)
     | {:wire "markdown"} Markdown(title: Option<string>, text: string)
-    | {:wire "code"} Code(title: Option<string>, language: Option<string>, text: string)
-    | {:wire "diff"} Diff(title: Option<string>, path: Option<string>, patch: string)
+    | {:wire "code"} Code(title: Option<string>, text: string)
+    | {:wire "diff"} Diff(title: Option<string>, patch: string)
     | {:wire "terminal"} Terminal(title: Option<string>, command: Option<string>, output: string, exitCode: Option<int>)
     | {:wire "table"} Table(title: Option<string>, columns: seq<string>, cells: seq<seq<string>>)
     | {:wire "list"} List(title: Option<string>, items: seq<ToolViewListItem>)
-    | {:wire "image"} Image(title: Option<string>, blobId: string, mimeType: string, altText: string)
+    | {:wire "image"} Image(title: Option<string>, blobId: string, altText: string)
     | {:wire "link"} Link(title: Option<string>, url: string, detail: Option<string>)
     | {:wire "json"} Json(title: Option<string>, value: JsonValue)
 

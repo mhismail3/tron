@@ -1,4 +1,4 @@
-import type { JsonValue, ToolView, ToolViewBlock, ToolViewRow, ToolViewSource } from "../../protocol/types.js";
+import type { JsonValue, ToolView, ToolViewBlock, ToolViewListItem, ToolViewRow, ToolViewSource } from "../../protocol/types.js";
 import { boundedUtf8Prefix, TRUNCATION_MARKER } from "../../util/bounded-text.js";
 
 export const TOOL_VIEW_LIMITS = { blocks: 12, rows: 24, items: 50, columns: 6, textBytes: 8_192, formatBytes: 1_024, viewBytes: 32_768 } as const;
@@ -9,8 +9,8 @@ type Path = string;
 export type ToolViewTemplateBlock =
   | { kind: "keyValue"; title?: Format; rows: { label: Format; value: Format }[] }
   | { kind: "markdown"; title?: Format; text: Format }
-  | { kind: "code"; title?: Format; language?: Format; text: Format }
-  | { kind: "diff"; title?: Format; path?: Format; patch: Format }
+  | { kind: "code"; title?: Format; text: Format }
+  | { kind: "diff"; title?: Format; patch: Format }
   | { kind: "terminal"; title?: Format; command?: Format; output: Format; exitCode?: Path }
   | { kind: "list"; title?: Format; items: Path; item: { title: Format; detail?: Format; url?: Format } }
   | { kind: "table"; title?: Format; rows: Path; columns: { label: Format; value: Format }[] }
@@ -25,12 +25,11 @@ export interface ToolViewTemplate {
 
 export interface ToolViewInput {
   toolName: string;
-  label?: string;
   args: JsonValue;
   output: string;
   details?: JsonValue;
   isError: boolean;
-  images: readonly { blobId: string; mimeType: string }[];
+  images: readonly string[];
   structuredContent?: JsonValue;
 }
 
@@ -50,6 +49,7 @@ const FILTERS = {
     return spaced ? spaced[0]!.toUpperCase() + spaced.slice(1) : "";
   },
   duration: (text: string) => {
+    if (!text.trim()) return "";
     const ms = Number(text);
     if (!Number.isFinite(ms) || ms < 0) return "";
     const seconds = Math.round(ms / 1000);
@@ -111,8 +111,8 @@ export function validateToolViewTemplate(value: unknown): ToolViewTemplate {
         else block.rows.forEach((row, rowIndex) => fields(`${at}.rows[${rowIndex}]`, row, { label: true, value: true }, false));
         break;
       case "markdown": keys(at, block, ["kind", "title", "text"], ["text"]); format(`${at}.title`, block.title); format(`${at}.text`, block.text); break;
-      case "code": keys(at, block, ["kind", "title", "language", "text"], ["text"]); for (const name of ["title", "language", "text"]) format(`${at}.${name}`, block[name]); break;
-      case "diff": keys(at, block, ["kind", "title", "path", "patch"], ["patch"]); for (const name of ["title", "path", "patch"]) format(`${at}.${name}`, block[name]); break;
+      case "code": keys(at, block, ["kind", "title", "text"], ["text"]); for (const name of ["title", "text"]) format(`${at}.${name}`, block[name]); break;
+      case "diff": keys(at, block, ["kind", "title", "patch"], ["patch"]); for (const name of ["title", "patch"]) format(`${at}.${name}`, block[name]); break;
       case "terminal":
         keys(at, block, ["kind", "title", "command", "output", "exitCode"], ["output"]);
         for (const name of ["title", "command", "output"]) format(`${at}.${name}`, block[name]);
@@ -154,9 +154,29 @@ function lookup(scope: Scope, path: Path): JsonValue | undefined {
   return value;
 }
 
-function bounded(text: string): string {
-  const prefix = boundedUtf8Prefix(text, TOOL_VIEW_LIMITS.textBytes);
-  return prefix === text ? text : `${prefix}${TRUNCATION_MARKER}`;
+class Budget {
+  private remaining = TOOL_VIEW_LIMITS.viewBytes - 2_048;
+
+  get spent(): boolean { return this.remaining <= 0; }
+
+  take(text: string): string {
+    if (!text || this.spent) return "";
+    const limit = Math.min(TOOL_VIEW_LIMITS.textBytes, this.remaining);
+    const prefix = boundedUtf8Prefix(text, limit);
+    const clipped = prefix === text ? text : `${boundedUtf8Prefix(text, Math.max(0, limit - 3))}${TRUNCATION_MARKER}`;
+    this.remaining -= Buffer.byteLength(clipped) + 16;
+    return clipped;
+  }
+
+  json(value: JsonValue, title: { title?: string }): ToolViewBlock | undefined {
+    const text = JSON.stringify(value);
+    if (Buffer.byteLength(text) + 16 <= this.remaining) {
+      this.remaining -= Buffer.byteLength(text) + 16;
+      return { kind: "json", ...title, value };
+    }
+    const clipped = this.take(JSON.stringify(value, null, 2));
+    return clipped ? { kind: "code", ...title, text: clipped } : undefined;
+  }
 }
 
 function scalarText(value: JsonValue | undefined): string {
@@ -164,8 +184,12 @@ function scalarText(value: JsonValue | undefined): string {
   return typeof value === "string" ? value : typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-function render(format: Format | undefined, scope: Scope): string {
-  if (format === undefined) return "";
+function trimmed(text: string): string {
+  return text.replace(/\n+$/u, "");
+}
+
+function render(format: Format | undefined, scope: Scope, budget: Budget): string {
+  if (format === undefined || budget.spent) return "";
   let placeholders = 0;
   let filled = 0;
   const text = format.replace(PLACEHOLDER, (_, placeholder: string) => {
@@ -175,46 +199,58 @@ function render(format: Format | undefined, scope: Scope): string {
     if (value) filled += 1;
     return value;
   });
-  return placeholders > 0 && filled === 0 ? "" : bounded(text.replace(/\n+$/u, ""));
+  return placeholders > 0 && filled === 0 ? "" : budget.take(trimmed(text));
 }
 
 function optional<K extends string>(key: K, value: string): { [P in K]?: string } {
   return (value ? { [key]: value } : {}) as { [P in K]?: string };
 }
 
-function applyBlock(block: ToolViewTemplateBlock, scope: Scope): ToolViewBlock | undefined {
-  const title = optional("title", render(block.title, scope));
+function applyBlock(block: ToolViewTemplateBlock, scope: Scope, budget: Budget): ToolViewBlock | undefined {
+  const title = optional("title", render(block.title, scope, budget));
   switch (block.kind) {
     case "keyValue": {
-      const rows = block.rows.map(row => ({ label: render(row.label, scope), value: render(row.value, scope) })).filter(row => row.label && row.value);
+      const rows: ToolViewRow[] = [];
+      for (const row of block.rows) {
+        const value = render(row.value, scope, budget);
+        const label = value ? render(row.label, scope, budget) : "";
+        if (label && value) rows.push({ label, value });
+      }
       return rows.length ? { kind: "keyValue", ...title, rows } : undefined;
     }
-    case "markdown": { const text = render(block.text, scope); return text ? { kind: "markdown", ...title, text } : undefined; }
-    case "code": { const text = render(block.text, scope); return text ? { kind: "code", ...title, ...optional("language", render(block.language, scope)), text } : undefined; }
-    case "diff": { const patch = render(block.patch, scope); return patch ? { kind: "diff", ...title, ...optional("path", render(block.path, scope)), patch } : undefined; }
+    case "markdown": { const text = render(block.text, scope, budget); return text ? { kind: "markdown", ...title, text } : undefined; }
+    case "code": { const text = render(block.text, scope, budget); return text ? { kind: "code", ...title, text } : undefined; }
+    case "diff": { const patch = render(block.patch, scope, budget); return patch ? { kind: "diff", ...title, patch } : undefined; }
     case "terminal": {
-      const output = render(block.output, scope);
-      const command = render(block.command, scope);
+      const command = render(block.command, scope, budget);
+      const output = render(block.output, scope, budget);
       if (!output && !command) return undefined;
       const exit = block.exitCode === undefined ? undefined : lookup(scope, block.exitCode);
       return { kind: "terminal", ...title, ...optional("command", command), output, ...(typeof exit === "number" && Number.isSafeInteger(exit) ? { exitCode: exit } : {}) };
     }
     case "list": {
       const source = lookup(scope, block.items);
-      const items = (Array.isArray(source) ? source : []).slice(0, TOOL_VIEW_LIMITS.items).map(item => {
+      const items: ToolViewListItem[] = [];
+      for (const item of (Array.isArray(source) ? source : []).slice(0, TOOL_VIEW_LIMITS.items)) {
+        if (budget.spent) break;
         const inner = { ...scope, item };
-        return { title: render(block.item.title, inner), ...optional("detail", render(block.item.detail, inner)), ...optional("url", render(block.item.url, inner)) };
-      }).filter(item => item.title);
+        const itemTitle = render(block.item.title, inner, budget);
+        if (itemTitle) items.push({ title: itemTitle, ...optional("detail", render(block.item.detail, inner, budget)), ...optional("url", render(block.item.url, inner, budget)) });
+      }
       return items.length ? { kind: "list", ...title, items } : undefined;
     }
     case "table": {
       const source = lookup(scope, block.rows);
-      const cells = (Array.isArray(source) ? source : []).slice(0, TOOL_VIEW_LIMITS.items)
-        .map(item => block.columns.map(column => render(column.value, { ...scope, item })));
-      return cells.length ? { kind: "table", ...title, columns: block.columns.map(column => render(column.label, scope)), cells } : undefined;
+      const columns = block.columns.map(column => render(column.label, scope, budget));
+      const cells: string[][] = [];
+      for (const item of (Array.isArray(source) ? source : []).slice(0, TOOL_VIEW_LIMITS.items)) {
+        if (budget.spent) break;
+        cells.push(block.columns.map(column => render(column.value, { ...scope, item }, budget)));
+      }
+      return cells.length ? { kind: "table", ...title, columns, cells } : undefined;
     }
-    case "link": { const url = render(block.url, scope); return url ? { kind: "link", ...title, url, ...optional("detail", render(block.detail, scope)) } : undefined; }
-    case "json": { const value = lookup(scope, block.value); return value === undefined || value === null ? undefined : { kind: "json", ...title, value }; }
+    case "link": { const url = render(block.url, scope, budget); return url ? { kind: "link", ...title, url, ...optional("detail", render(block.detail, scope, budget)) } : undefined; }
+    case "json": { const value = lookup(scope, block.value); return value === undefined || value === null ? undefined : budget.json(value, title); }
   }
 }
 
@@ -223,18 +259,13 @@ function humanized(name: string): string {
   return spaced ? spaced[0]!.toUpperCase() + spaced.slice(1) : "Tool";
 }
 
-function scalarRows(value: JsonValue | undefined): ToolViewRow[] {
-  if (!record(value)) return [];
-  return Object.entries(value as Record<string, JsonValue>)
-    .filter(([, field]) => field !== null && typeof field !== "object" && scalarText(field) !== "")
-    .slice(0, TOOL_VIEW_LIMITS.rows)
-    .map(([key, field]) => ({ label: humanized(key), value: bounded(scalarText(field)) }));
-}
-
-function inferredBlocks(value: JsonValue | undefined, title?: string): ToolViewBlock[] {
+function inferredBlocks(value: JsonValue | undefined, budget: Budget, title?: string): ToolViewBlock[] {
   const heading = title ? { title } : {};
-  if (value === undefined || value === null) return [];
-  if (typeof value === "string") return value.trim() ? [{ kind: "markdown", ...heading, text: bounded(value.replace(/\n+$/u, "")) }] : [];
+  if (value === undefined || value === null || budget.spent) return [];
+  if (typeof value === "string") {
+    const text = budget.take(trimmed(value).trim() ? trimmed(value) : "");
+    return text ? [{ kind: "markdown", ...heading, text }] : [];
+  }
   if (Array.isArray(value)) {
     const objects = value.filter(record) as Record<string, JsonValue>[];
     if (objects.length && objects.length === value.length) {
@@ -245,45 +276,61 @@ function inferredBlocks(value: JsonValue | undefined, title?: string): ToolViewB
         const facts = (item: Record<string, JsonValue>) => Object.entries(item)
           .filter(([key, field]) => key !== named && key !== url && field !== null && typeof field !== "object" && scalarText(field) !== "")
           .map(([, field]) => scalarText(field)).join(" · ");
-        return [{ kind: "list", ...heading, items: objects.slice(0, TOOL_VIEW_LIMITS.items).map(item => ({
-          title: bounded(scalarText(item[named])),
-          ...optional("detail", bounded(detail ? scalarText(item[detail]) : facts(item))),
-          ...optional("url", url ? scalarText(item[url]) : ""),
-        })) }];
+        const items: ToolViewListItem[] = [];
+        for (const item of objects.slice(0, TOOL_VIEW_LIMITS.items)) {
+          const itemTitle = budget.take(scalarText(item[named]));
+          if (!itemTitle) break;
+          items.push({ title: itemTitle, ...optional("detail", budget.take(detail ? scalarText(item[detail]) : facts(item))), ...optional("url", url ? budget.take(scalarText(item[url])) : "") });
+        }
+        return items.length ? [{ kind: "list", ...heading, items }] : [];
       }
-      const columns = [...new Set(objects.flatMap(item => Object.keys(item).filter(key => item[key] === null || typeof item[key] !== "object")))].slice(0, TOOL_VIEW_LIMITS.columns);
-      if (columns.length) return [{ kind: "table", ...heading, columns: columns.map(humanized), cells: objects.slice(0, TOOL_VIEW_LIMITS.items).map(item => columns.map(key => bounded(scalarText(item[key])))) }];
+      const keys = [...new Set(objects.flatMap(item => Object.keys(item).filter(key => item[key] === null || typeof item[key] !== "object")))].slice(0, TOOL_VIEW_LIMITS.columns);
+      if (keys.length) {
+        const columns = keys.map(key => budget.take(humanized(key)));
+        const cells: string[][] = [];
+        for (const item of objects.slice(0, TOOL_VIEW_LIMITS.items)) {
+          if (budget.spent) break;
+          cells.push(keys.map(key => budget.take(scalarText(item[key]))));
+        }
+        return cells.length ? [{ kind: "table", ...heading, columns, cells }] : [];
+      }
     }
-    return [{ kind: "json", ...heading, value }];
+    const block = budget.json(value, heading);
+    return block ? [block] : [];
   }
-  if (typeof value !== "object") return [{ kind: "keyValue", ...heading, rows: [{ label: "Value", value: scalarText(value) }] }];
-  const rows = scalarRows(value);
-  const nested = Object.entries(value).filter(([, field]) => field !== null && typeof field === "object");
+  if (typeof value !== "object") return [{ kind: "keyValue", ...heading, rows: [{ label: "Value", value: budget.take(scalarText(value)) }] }];
+  const rows: ToolViewRow[] = [];
+  for (const [key, field] of Object.entries(value).slice(0, TOOL_VIEW_LIMITS.rows * 2)) {
+    if (field === null || typeof field === "object" || rows.length === TOOL_VIEW_LIMITS.rows) continue;
+    const text = budget.take(scalarText(field));
+    if (text) rows.push({ label: humanized(key), value: text });
+  }
   const blocks: ToolViewBlock[] = rows.length ? [{ kind: "keyValue", ...heading, rows }] : [];
-  for (const [key, field] of nested.slice(0, TOOL_VIEW_LIMITS.blocks - 1)) blocks.push(...inferredBlocks(field, humanized(key)));
+  for (const [key, field] of Object.entries(value).filter(([, field]) => field !== null && typeof field === "object").slice(0, TOOL_VIEW_LIMITS.blocks - 1)) {
+    blocks.push(...inferredBlocks(field, budget, humanized(key)));
+  }
   return blocks;
 }
 
 function parsedJson(text: string): JsonValue | undefined {
-  const trimmed = text.trim();
-  if (!/^[[{]/u.test(trimmed)) return undefined;
-  try { return JSON.parse(trimmed) as JsonValue; } catch { return undefined; }
+  const candidate = text.trim();
+  if (!/^[[{]/u.test(candidate)) return undefined;
+  try { return JSON.parse(candidate) as JsonValue; } catch { return undefined; }
 }
 
-function mcpBlocks(input: ToolViewInput): ToolViewBlock[] | undefined {
+function mcpBlocks(input: ToolViewInput, budget: Budget): ToolViewBlock[] | undefined {
   if (!input.toolName.startsWith("mcp__") && input.structuredContent === undefined) return undefined;
-  const blocks: ToolViewBlock[] = input.structuredContent === undefined ? [] : inferredBlocks(input.structuredContent);
+  const blocks = input.structuredContent === undefined ? [] : inferredBlocks(input.structuredContent, budget);
   if (!blocks.length && input.output.trim()) {
     const json = parsedJson(input.output);
-    blocks.push(...(json === undefined ? [{ kind: "markdown" as const, text: bounded(input.output.replace(/\n+$/u, "")) }] : inferredBlocks(json)));
+    blocks.push(...(json === undefined ? inferredBlocks(input.output, budget) : inferredBlocks(json, budget)));
   }
-  blocks.push(...input.images.map(image => ({ kind: "image" as const, blobId: image.blobId, mimeType: image.mimeType, altText: `${humanized(input.toolName)} image` })));
   return blocks;
 }
 
 function fitted(view: ToolView): ToolView {
   const body = view.body.slice(0, TOOL_VIEW_LIMITS.blocks);
-  while (body.length > 1 && Buffer.byteLength(JSON.stringify({ ...view, body })) > TOOL_VIEW_LIMITS.viewBytes) body.pop();
+  while (body.length > 0 && Buffer.byteLength(JSON.stringify({ ...view, body })) > TOOL_VIEW_LIMITS.viewBytes) body.pop();
   return { ...view, body };
 }
 
@@ -293,36 +340,44 @@ export function resolveInboundView(inbound: JsonValue, resolvers: ToolViewResolv
   const scope: Scope = { args: inbound, details: null, output: "", result: null };
   for (const [source, template] of [["template", resolvers.declared(name)], ["override", resolvers.override(name)]] as const) {
     if (!template) continue;
-    const body = template.body.map(block => applyBlock(block, scope)).filter((block): block is ToolViewBlock => block !== undefined);
-    const title = render(template.title, scope);
-    if (body.length && title) return fitted({ schema: "tron.toolview.v1", source, title, ...optional("summary", render(template.summary, scope)), body });
+    const budget = new Budget();
+    const title = render(template.title, scope, budget);
+    const summary = optional("summary", render(template.summary, scope, budget));
+    const body = template.body.map(block => applyBlock(block, scope, budget)).filter((block): block is ToolViewBlock => block !== undefined);
+    if (body.length && title) return fitted({ schema: "tron.toolview.v1", source, title, ...summary, body });
   }
   return undefined;
 }
 
 export function resolveToolView(input: ToolViewInput, resolvers: ToolViewResolvers): ToolView {
   const scope: Scope = { args: input.args, details: input.details ?? null, output: input.output, result: parsedJson(input.output) ?? null };
-  const view = (source: ToolViewSource, body: ToolViewBlock[], template?: ToolViewTemplate): ToolView => fitted({
+  const images: ToolViewBlock[] = input.images.slice(0, TOOL_VIEW_LIMITS.blocks)
+    .map(blobId => ({ kind: "image", blobId, altText: `${humanized(input.toolName)} image` }));
+  const view = (source: ToolViewSource, budget: Budget, body: ToolViewBlock[], template?: ToolViewTemplate): ToolView => fitted({
     schema: "tron.toolview.v1", source,
-    ...optional("title", render(template?.title, scope)),
-    ...optional("summary", render(template?.summary, scope)),
-    body,
+    ...optional("title", render(template?.title, scope, budget)),
+    ...optional("summary", render(template?.summary, scope, budget)),
+    body: [...body, ...images],
   });
   if (input.isError) {
-    const failure: ToolViewBlock[] = input.output.trim() ? [{ kind: "code", title: "Error", text: bounded(input.output.replace(/\n+$/u, "")) }] : [];
-    return view("inferred", [...inferredBlocks(input.args, "Input"), ...failure]);
+    const budget = new Budget();
+    const error = budget.take(trimmed(input.output));
+    return view("inferred", budget, [...(error ? [{ kind: "code" as const, title: "Error", text: error }] : []), ...inferredBlocks(input.args, budget, "Input")]);
   }
-  for (const [source, template] of [["template", input.toolName && resolvers.declared(input.toolName)], ["override", resolvers.override(input.toolName)]] as const) {
+  for (const [source, template] of [["template", resolvers.declared(input.toolName)], ["override", resolvers.override(input.toolName)]] as const) {
     if (!template) continue;
-    const body = template.body.map(block => applyBlock(block, scope)).filter((block): block is ToolViewBlock => block !== undefined);
-    if (body.length) return view(source, body, template);
+    const budget = new Budget();
+    const body = template.body.map(block => applyBlock(block, scope, budget)).filter((block): block is ToolViewBlock => block !== undefined);
+    if (body.length) return view(source, budget, body, template);
   }
-  const mcp = mcpBlocks(input);
-  if (mcp?.length) return view("mcp", mcp);
-  const result = inferredBlocks(input.details, "Result");
+  const budget = new Budget();
+  const mcp = mcpBlocks(input, budget);
+  if (mcp?.length) return view("mcp", budget, mcp);
+  const blocks = inferredBlocks(input.args, budget, "Input");
+  const result = inferredBlocks(input.details, budget, "Result");
   const json = parsedJson(input.output);
   const output = json === undefined
-    ? input.output.trim() ? [{ kind: "code" as const, title: "Output", text: bounded(input.output.replace(/\n+$/u, "")) }] : []
-    : result.length ? [] : inferredBlocks(json, "Result");
-  return view("inferred", [...inferredBlocks(input.args, "Input"), ...result, ...output]);
+    ? (() => { const text = budget.take(trimmed(input.output).trim() ? trimmed(input.output) : ""); return text ? [{ kind: "code" as const, title: "Output", text }] : []; })()
+    : result.length ? [] : inferredBlocks(json, budget, "Result");
+  return view("inferred", budget, [...blocks, ...result, ...output]);
 }

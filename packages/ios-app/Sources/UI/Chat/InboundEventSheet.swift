@@ -45,21 +45,21 @@ struct InboundEventSheet: View {
         .tronPresentation()
         .tronManagedSheet(isPresented: $showingTechnicalDetails, identity: "chat.inbound-context.technical.\(item.id)") {
             if adoptedView != nil {
-                ToolTechnicalDetails(metadata: technicalMetadata, sections: [
+                ToolTechnicalDetails(metadataTitle: "Event", metadata: technicalMetadata, sections: [
                     ToolTechnicalSection(title: "Raw text", text: item.text),
                     ToolTechnicalSection(title: "Details JSON", text: item.details.map { JSONValue($0).prettyPrinted } ?? ""),
                 ], accent: accent)
             } else {
-            TronTechnicalDetailsSheet(accent: accent) {
-                TronTechnicalMetadataSection(title: "Event", items: technicalMetadata, accent: accent)
-                section("Raw text") { TronSettingsCodeRow(text: item.text).tronGlassSurface(accent: .tronSlate, tintOpacity: 0.06) }
-                if let details = item.details.map(JSONValue.init) {
-                    section("Details JSON") {
-                        TronTechnicalJSONRow(value: details, title: "Inspect Details JSON", subtitle: ToolTechnicalPayloadSummary.summary(for: details),
-                                             sheetTitle: "Details JSON", accent: accent)
+                TronTechnicalDetailsSheet(accent: accent) {
+                    TronTechnicalMetadataSection(title: "Event", items: technicalMetadata, accent: accent)
+                    section("Raw text") { TronSettingsCodeRow(text: item.text).tronGlassSurface(accent: .tronSlate, tintOpacity: 0.06) }
+                    if let details = item.details.map(JSONValue.init) {
+                        section("Details JSON") {
+                            TronTechnicalJSONRow(value: details, title: "Inspect Details JSON", subtitle: ToolTechnicalPayloadSummary.summary(for: details),
+                                                 sheetTitle: "Details JSON", accent: accent)
+                        }
                     }
                 }
-            }
             }
         }
     }

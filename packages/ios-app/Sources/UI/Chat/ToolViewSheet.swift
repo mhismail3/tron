@@ -77,9 +77,9 @@ struct ToolViewBlockView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-        case let .code(title, _, text):
+        case let .code(title, text):
             section(title) { ToolViewFlatText(text: text, accent: accent) }
-        case let .diff(title, _, patch):
+        case let .diff(title, patch):
             section(title) {
                 if let lines = ToolDiffPresentation.make(unifiedPatch: patch)?.lines {
                     ToolDiffView(lines: lines, surfaceStyle: .scrollOptimized)
@@ -144,7 +144,7 @@ struct ToolViewBlockView: View {
                                     .font(TronTypography.subheadline)
                                     .foregroundStyle(Color.tronTextSecondary)
                             }
-                            if let url = item.url, let destination = URL(string: url) {
+                            if let url = item.url, let destination = NativeExtensionText.safeURL(url) {
                                 Link(destination: destination) {
                                     Text(destination.host() ?? url).lineLimit(1).truncationMode(.middle)
                                 }
@@ -157,22 +157,22 @@ struct ToolViewBlockView: View {
                     }
                 }
             }
-        case let .image(title, blobId, _, altText):
+        case let .image(title, blobId, altText):
             section(title) {
                 TranscriptImageChip(partID: blobId, blobID: blobId).accessibilityLabel(altText)
             }
         case let .link(title, url, detail):
             section(title) {
-                if let destination = URL(string: url) {
-                    Link(destination: destination) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(url).lineLimit(2).truncationMode(.middle)
-                            if let detail { Text(detail).foregroundStyle(Color.tronTextSecondary) }
-                        }
+                VStack(alignment: .leading, spacing: 2) {
+                    if let destination = NativeExtensionText.safeURL(url) {
+                        Link(destination: destination) { Text(url).lineLimit(2).truncationMode(.middle) }
+                            .foregroundStyle(accent)
+                    } else {
+                        Text(url).lineLimit(2).truncationMode(.middle).foregroundStyle(Color.tronTextPrimary).textSelection(.enabled)
                     }
-                    .font(TronTypography.subheadline)
-                    .foregroundStyle(accent)
+                    if let detail { Text(detail).foregroundStyle(Color.tronTextSecondary) }
                 }
+                .font(TronTypography.subheadline)
             }
         case let .json(title, value):
             section(title) { ToolViewFlatText(text: JSONValue(value).prettyPrinted, accent: accent) }
@@ -213,6 +213,7 @@ struct ToolTechnicalSection: Identifiable, Hashable {
 }
 
 struct ToolTechnicalDetails: View {
+    var metadataTitle = "Execution"
     let metadata: [TronTechnicalMetadataItem]
     let sections: [ToolTechnicalSection]
     let accent: Color
@@ -220,7 +221,7 @@ struct ToolTechnicalDetails: View {
 
     var body: some View {
         TronTechnicalDetailsSheet(accent: accent) {
-            TronTechnicalMetadataSection(title: "Execution", items: metadata, accent: accent)
+            TronTechnicalMetadataSection(title: metadataTitle, items: metadata, accent: accent)
             ForEach(sections.filter { !$0.text.isEmpty }) { section in
                 let preview = ToolTextPreview.make(section.text)
                 VStack(alignment: .leading, spacing: 8) {
@@ -275,12 +276,21 @@ struct ToolViewSheet: View {
         }
     }
 
+    private static func sourceLabel(_ source: ToolViewSource) -> String {
+        switch source {
+        case .template: "Template"
+        case .overrideFile: "Override file"
+        case .mcp: "MCP result"
+        case .inferred: "Inferred"
+        }
+    }
+
     private var metadata: [TronTechnicalMetadataItem] {
         var items = [
             TronTechnicalMetadataItem(title: "Tool", value: tool.toolName ?? tool.title, icon: ToolDetailPresentation.icon(for: tool.toolName ?? tool.title)),
             TronTechnicalMetadataItem(title: "Status", value: tool.subtitle, icon: tool.error ? "exclamationmark.triangle.fill" : "waveform.path.ecg"),
             TronTechnicalMetadataItem(title: "Call ID", value: tool.id, icon: "number"),
-            TronTechnicalMetadataItem(title: "Sheet", value: view.source.rawValue.capitalized, icon: "rectangle.stack"),
+            TronTechnicalMetadataItem(title: "Sheet", value: Self.sourceLabel(view.source), icon: "rectangle.stack"),
         ]
         if let startedAt = tool.startedAt { items.append(.init(title: "Started", value: startedAt, icon: "play")) }
         if let completedAt = tool.completedAt { items.append(.init(title: "Completed", value: completedAt, icon: "checkmark")) }

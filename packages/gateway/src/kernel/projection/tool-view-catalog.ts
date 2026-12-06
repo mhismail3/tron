@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 import { validateToolViewTemplate, type ToolViewResolvers, type ToolViewTemplate } from "./tool-view.js";
 
@@ -17,7 +17,7 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     { kind: "code", title: "Contents", text: "{output}" },
   ] },
   write: { ...file("Written"), body: [{ kind: "code", title: "Contents", text: "{args.content}" }] },
-  edit: { ...file("Edited"), body: [{ kind: "diff", path: "{args.path}", patch: "{details.patch}" }] },
+  edit: { ...file("Edited"), body: [{ kind: "diff", patch: "{details.patch}" }] },
   bash: { summary: "{args.timeout}s timeout", body: [{ kind: "terminal", command: "{args.command}", output: "{output}" }] },
   grep: { title: "{args.pattern}", summary: "Search in {args.path}", body: [
     { kind: "keyValue", rows: [{ label: "Files", value: "{args.glob}" }, { label: "Ignore case", value: "{args.ignoreCase}" }] },
@@ -54,7 +54,7 @@ class ToolViewOverrides {
     const path = `${this.directory}/${name}.json`;
     let stamp: string;
     try {
-      const stat = statSync(path);
+      const stat = lstatSync(path);
       if (!stat.isFile() || stat.size > OVERRIDE_BYTES) return undefined;
       stamp = `${stat.mtimeMs}:${stat.size}`;
     } catch {

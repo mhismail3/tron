@@ -1875,12 +1875,12 @@ package struct ToolViewListItem: Hashable, Sendable {
 package indirect enum ToolViewBlock: Hashable, Sendable {
   case keyValue(title: String?, rows: [ToolViewRow])
   case markdown(title: String?, text: String)
-  case code(title: String?, language: String?, text: String)
-  case diff(title: String?, path: String?, patch: String)
+  case code(title: String?, text: String)
+  case diff(title: String?, patch: String)
   case terminal(title: String?, command: String?, output: String, exitCode: Int?)
   case table(title: String?, columns: [String], cells: [[String]])
   case list(title: String?, items: [ToolViewListItem])
-  case image(title: String?, blobId: String, mimeType: String, altText: String)
+  case image(title: String?, blobId: String, altText: String)
   case link(title: String?, url: String, detail: String?)
   case json(title: String?, value: JsonValue)
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolViewBlock {
@@ -1896,14 +1896,12 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
       return .markdown(title: f_title, text: f_text)
     case .string("code")?:
       let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
-      let f_language: String? = wAbsent(o.value("language")) ? nil : try wStr(o.value("language")!, p + ".language")
       let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
-      return .code(title: f_title, language: f_language, text: f_text)
+      return .code(title: f_title, text: f_text)
     case .string("diff")?:
       let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
-      let f_path: String? = wAbsent(o.value("path")) ? nil : try wStr(o.value("path")!, p + ".path")
       let f_patch: String = wAbsent(o.value("patch")) ? "" : try wStr(o.value("patch")!, p + ".patch")
-      return .diff(title: f_title, path: f_path, patch: f_patch)
+      return .diff(title: f_title, patch: f_patch)
     case .string("terminal")?:
       let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
       let f_command: String? = wAbsent(o.value("command")) ? nil : try wStr(o.value("command")!, p + ".command")
@@ -1922,9 +1920,8 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
     case .string("image")?:
       let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
       let f_blobId: String = wAbsent(o.value("blobId")) ? "" : try wStr(o.value("blobId")!, p + ".blobId")
-      let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
       let f_altText: String = wAbsent(o.value("altText")) ? "" : try wStr(o.value("altText")!, p + ".altText")
-      return .image(title: f_title, blobId: f_blobId, mimeType: f_mimeType, altText: f_altText)
+      return .image(title: f_title, blobId: f_blobId, altText: f_altText)
     case .string("link")?:
       let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
       let f_url: String = wAbsent(o.value("url")) ? "" : try wStr(o.value("url")!, p + ".url")
@@ -1949,16 +1946,14 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
       s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
       s += ",\"text\":" + wEscape(text)
       return s + "}"
-    case .code(let title, let language, let text):
+    case .code(let title, let text):
       var s = "{\"kind\":" + wEscape("code")
       s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
-      s += (language == nil ? "" : ",\"language\":" + wEscape(language!))
       s += ",\"text\":" + wEscape(text)
       return s + "}"
-    case .diff(let title, let path, let patch):
+    case .diff(let title, let patch):
       var s = "{\"kind\":" + wEscape("diff")
       s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
-      s += (path == nil ? "" : ",\"path\":" + wEscape(path!))
       s += ",\"patch\":" + wEscape(patch)
       return s + "}"
     case .terminal(let title, let command, let output, let exitCode):
@@ -1979,11 +1974,10 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
       s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
       s += ",\"items\":" + "[" + items.map { $0.encode() }.joined(separator: ",") + "]"
       return s + "}"
-    case .image(let title, let blobId, let mimeType, let altText):
+    case .image(let title, let blobId, let altText):
       var s = "{\"kind\":" + wEscape("image")
       s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
       s += ",\"blobId\":" + wEscape(blobId)
-      s += ",\"mimeType\":" + wEscape(mimeType)
       s += ",\"altText\":" + wEscape(altText)
       return s + "}"
     case .link(let title, let url, let detail):

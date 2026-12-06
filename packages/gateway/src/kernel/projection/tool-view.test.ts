@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
@@ -31,16 +31,19 @@ describe("tool view resolution order", () => {
       .toMatchObject({ source: "override", body: [{ kind: "markdown", text: "/repo/README.md" }] });
   });
 
-  it("shows a failed call's input and error, never a template's success layout", () => {
+  it("shows a failed call's error first, then its input, never a template's success layout, whatever the input's size", () => {
     const view = resolveToolView(input({ isError: true, output: "ENOENT\n" }), { declared: () => markdown("ok {args.path}"), override: () => undefined });
     expect(view.source).toBe("inferred");
-    expect(view.body.at(-1)).toEqual({ kind: "code", title: "Error", text: "ENOENT" });
+    expect(view.body[0]).toEqual({ kind: "code", title: "Error", text: "ENOENT" });
+    const large = Array.from({ length: 5 }, () => ({ a: "a".repeat(8_000), b: "b".repeat(8_000) }));
+    expect(resolveToolView(input({ isError: true, output: "boom", args: { rows: large } }), none).body[0])
+      .toEqual({ kind: "code", title: "Error", text: "boom" });
   });
 
   it("emits only views the wire decoder admits", () => {
     for (const view of [
       resolveToolView(input(), none),
-      resolveToolView(input({ toolName: "mcp__x__y", images: [{ blobId: "blob-1", mimeType: "image/png" }], output: "" }), none),
+      resolveToolView(input({ toolName: "mcp__x__y", images: ["blob-1"], output: "" }), none),
       resolveToolView(input({ details: { results: [{ a: 1, b: "x" }], nested: { deep: [1, 2] } } }), none),
     ]) expect(decodeToolView(JSON.parse(JSON.stringify(view)))).toEqual(view);
   });
@@ -72,10 +75,25 @@ describe("tool view template boundary", () => {
     const template = validateToolViewTemplate({ body: [{ kind: "keyValue", rows: [
       { label: "File", value: "{args.path|basename}" }, { label: "In", value: "{args.path|dirname}" },
       { label: "Took", value: "{result.ms|duration}" }, { label: "Missing", value: "x {details.nothing}" },
+      { label: "No time", value: "{details.nothing|duration}" },
     ] }] });
     expect(resolveToolView(input({ output: "{\"ms\":61000}" }), { declared: () => template, override: () => undefined }).body).toEqual([{ kind: "keyValue", rows: [
       { label: "File", value: "README.md" }, { label: "In", value: "/repo" }, { label: "Took", value: "1m 1s" },
     ] }]);
+  });
+
+  it("bounds every view in bytes, including one oversized block, a wide override and an inferred shape", () => {
+    const wide = validateToolViewTemplate({ body: Array.from({ length: 12 }, () => ({ kind: "table", rows: "details.items",
+      columns: Array.from({ length: 6 }, () => ({ label: "x", value: "{output}" })) })) });
+    const items = Array.from({ length: 50 }, (_, i) => i);
+    for (const view of [
+      resolveToolView(input({ toolName: "custom", output: "", args: Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`f${i}`, "y".repeat(8_000)])) }), none),
+      resolveToolView(input({ output: "z".repeat(9_000), details: { items } }), { declared: () => wide, override: () => undefined }),
+      resolveToolView(input({ toolName: "custom", output: JSON.stringify(Array.from({ length: 200 }, (_, i) => ({ name: `n${i}`, note: "q".repeat(2_000) }))) }), none),
+    ]) {
+      expect(Buffer.byteLength(JSON.stringify(view))).toBeLessThanOrEqual(32_768);
+      expect(view.body.length).toBeGreaterThan(0);
+    }
   });
 
   it("bounds a view's text, rows and bytes whatever the call returns", () => {
@@ -117,8 +135,19 @@ describe("tool view projection", () => {
       await writeFile(join(directory, "mcp__docs__search.json"), JSON.stringify({ body: [{ kind: "script", run: "x" }] }));
       expect(resolvers.override("mcp__docs__search")).toBeUndefined();
       expect(resolvers.override("../escape")).toBeUndefined();
+      await writeFile(join(directory, "target.json"), JSON.stringify(markdown("linked {args.q}")));
+      await symlink(join(directory, "target.json"), join(directory, "linked.json"));
+      expect(resolvers.override("linked")).toBeUndefined();
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
+  });
+
+  it("gives a typed inbound event its template's sheet through the custom message projection", () => {
+    const manager = SessionManager.inMemory();
+    manager.appendCustomMessageEntry("tron.home-task-result.v1", "Home task: Fix chips", true, { eventId: "e", inbound: {
+      kind: "task-result", taskId: "t", title: "Typed chip labels", outcome: "final", reported: true, durationMs: 5_412_000, subagentsStarted: 1, excerpt: "Done." } });
+    const row = projectTranscriptPage(() => undefined, manager, new BlobStore()).items.find(item => item.kind === "customMessage");
+    expect(row?.kind === "customMessage" ? row.view : undefined).toMatchObject({ source: "template", title: "Typed chip labels", summary: "Worker finished · 1h 30m" });
   });
 });

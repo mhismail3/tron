@@ -657,8 +657,8 @@ export function encodeToolViewListItem(v: ToolViewListItem): string {
 export type ToolViewBlock =
   | { kind: "keyValue"; title?: string; rows: ToolViewRow[] }
   | { kind: "markdown"; title?: string; text: string }
-  | { kind: "code"; title?: string; language?: string; text: string }
-  | { kind: "diff"; title?: string; path?: string; patch: string }
+  | { kind: "code"; title?: string; text: string }
+  | { kind: "diff"; title?: string; patch: string }
   | {
     kind: "terminal";
     title?: string;
@@ -668,13 +668,7 @@ export type ToolViewBlock =
   }
   | { kind: "table"; title?: string; columns: string[]; cells: string[][] }
   | { kind: "list"; title?: string; items: ToolViewListItem[] }
-  | {
-    kind: "image";
-    title?: string;
-    blobId: string;
-    mimeType: string;
-    altText: string;
-  }
+  | { kind: "image"; title?: string; blobId: string; altText: string }
   | { kind: "link"; title?: string; url: string; detail?: string }
   | { kind: "json"; title?: string; value: JsonValue };
 export function decodeToolViewBlock(v: unknown, p = "$"): ToolViewBlock {
@@ -682,12 +676,12 @@ export function decodeToolViewBlock(v: unknown, p = "$"): ToolViewBlock {
   switch (own(o, "kind")) {
     case "keyValue": only(o, p, ["kind","title","rows"]); return { kind: "keyValue", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), rows: seq(own(o, "rows"), p + ".rows", (x, q) => decodeToolViewRow(x, q)) };
     case "markdown": only(o, p, ["kind","title","text"]); return { kind: "markdown", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), text: str(own(o, "text"), p + ".text") };
-    case "code": only(o, p, ["kind","title","language","text"]); return { kind: "code", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), ...(own(o, "language") === undefined ? {} : { language: str(own(o, "language"), p + ".language") }), text: str(own(o, "text"), p + ".text") };
-    case "diff": only(o, p, ["kind","title","path","patch"]); return { kind: "diff", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), ...(own(o, "path") === undefined ? {} : { path: str(own(o, "path"), p + ".path") }), patch: str(own(o, "patch"), p + ".patch") };
+    case "code": only(o, p, ["kind","title","text"]); return { kind: "code", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), text: str(own(o, "text"), p + ".text") };
+    case "diff": only(o, p, ["kind","title","patch"]); return { kind: "diff", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), patch: str(own(o, "patch"), p + ".patch") };
     case "terminal": only(o, p, ["kind","title","command","output","exitCode"]); return { kind: "terminal", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), ...(own(o, "command") === undefined ? {} : { command: str(own(o, "command"), p + ".command") }), output: str(own(o, "output"), p + ".output"), ...(own(o, "exitCode") === undefined ? {} : { exitCode: int(own(o, "exitCode"), p + ".exitCode") }) };
     case "table": only(o, p, ["kind","title","columns","cells"]); return { kind: "table", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), columns: seq(own(o, "columns"), p + ".columns", (x, q) => str(x, q)), cells: seq(own(o, "cells"), p + ".cells", (x, q) => seq(x, q, (x, q) => str(x, q))) };
     case "list": only(o, p, ["kind","title","items"]); return { kind: "list", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), items: seq(own(o, "items"), p + ".items", (x, q) => decodeToolViewListItem(x, q)) };
-    case "image": only(o, p, ["kind","title","blobId","mimeType","altText"]); return { kind: "image", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), blobId: str(own(o, "blobId"), p + ".blobId"), mimeType: str(own(o, "mimeType"), p + ".mimeType"), altText: str(own(o, "altText"), p + ".altText") };
+    case "image": only(o, p, ["kind","title","blobId","altText"]); return { kind: "image", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), blobId: str(own(o, "blobId"), p + ".blobId"), altText: str(own(o, "altText"), p + ".altText") };
     case "link": only(o, p, ["kind","title","url","detail"]); return { kind: "link", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), url: str(own(o, "url"), p + ".url"), ...(own(o, "detail") === undefined ? {} : { detail: str(own(o, "detail"), p + ".detail") }) };
     case "json": only(o, p, ["kind","title","value"]); return { kind: "json", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), value: decodeJsonValue(own(o, "value"), p + ".value") };
     default: throw new WireError(p + ".kind", `unknown variant ${JSON.stringify(own(o, "kind"))}`);
@@ -697,12 +691,12 @@ export function encodeToolViewBlock(v: ToolViewBlock): string {
   switch (v.kind) {
     case "keyValue": return "{\"kind\":\"keyValue\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"rows":' + "[" + v.rows.map((x) => encodeToolViewRow(x)).join(",") + "]" + "}";
     case "markdown": return "{\"kind\":\"markdown\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"text":' + JSON.stringify(v.text) + "}";
-    case "code": return "{\"kind\":\"code\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + (v.language === undefined ? "" : ',"language":' + JSON.stringify(v.language)) + ',"text":' + JSON.stringify(v.text) + "}";
-    case "diff": return "{\"kind\":\"diff\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + (v.path === undefined ? "" : ',"path":' + JSON.stringify(v.path)) + ',"patch":' + JSON.stringify(v.patch) + "}";
+    case "code": return "{\"kind\":\"code\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"text":' + JSON.stringify(v.text) + "}";
+    case "diff": return "{\"kind\":\"diff\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"patch":' + JSON.stringify(v.patch) + "}";
     case "terminal": return "{\"kind\":\"terminal\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + (v.command === undefined ? "" : ',"command":' + JSON.stringify(v.command)) + ',"output":' + JSON.stringify(v.output) + (v.exitCode === undefined ? "" : ',"exitCode":' + encNum(v.exitCode)) + "}";
     case "table": return "{\"kind\":\"table\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"columns":' + "[" + v.columns.map((x) => JSON.stringify(x)).join(",") + "]" + ',"cells":' + "[" + v.cells.map((x) => "[" + x.map((x) => JSON.stringify(x)).join(",") + "]").join(",") + "]" + "}";
     case "list": return "{\"kind\":\"list\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"items":' + "[" + v.items.map((x) => encodeToolViewListItem(x)).join(",") + "]" + "}";
-    case "image": return "{\"kind\":\"image\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"blobId":' + JSON.stringify(v.blobId) + ',"mimeType":' + JSON.stringify(v.mimeType) + ',"altText":' + JSON.stringify(v.altText) + "}";
+    case "image": return "{\"kind\":\"image\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"blobId":' + JSON.stringify(v.blobId) + ',"altText":' + JSON.stringify(v.altText) + "}";
     case "link": return "{\"kind\":\"link\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"url":' + JSON.stringify(v.url) + (v.detail === undefined ? "" : ',"detail":' + JSON.stringify(v.detail)) + "}";
     case "json": return "{\"kind\":\"json\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"value":' + encodeJsonValue(v.value) + "}";
   }
