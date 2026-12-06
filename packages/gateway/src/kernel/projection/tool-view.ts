@@ -199,6 +199,10 @@ function scalarText(value: JsonValue | undefined): string {
   return typeof value === "string" ? value : typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
+function factText(value: JsonValue | undefined): string {
+  return typeof value === "boolean" ? (value ? "Yes" : "No") : scalarText(value);
+}
+
 function trimmed(text: string): string {
   return text.replace(/\n+$/u, "");
 }
@@ -266,7 +270,11 @@ function applyBlock(block: ToolViewTemplateBlock, scope: Scope, budget: Budget):
       return cells.length ? { kind: "table", ...title, columns, cells } : undefined;
     }
     case "link": { const url = render(block.url, scope, budget); return url ? { kind: "link", ...title, url, ...optional("detail", render(block.detail, scope, budget)) } : undefined; }
-    case "json": { const value = lookup(scope, block.value); return value === undefined || value === null ? undefined : budget.json(value, title); }
+    case "json": {
+      const value = lookup(scope, block.value);
+      const empty = value === undefined || value === null || (typeof value === "object" && Object.keys(value).length === 0);
+      return empty ? undefined : budget.json(value, title);
+    }
   }
 }
 
@@ -283,6 +291,14 @@ function inferredBlocks(value: JsonValue | undefined, budget: Budget, title?: st
     return text ? [{ kind: "markdown", ...heading, text }] : [];
   }
   if (Array.isArray(value)) {
+    if (value.every(item => item === null || typeof item !== "object")) {
+      const items: ToolViewListItem[] = [];
+      for (const item of value.slice(0, TOOL_VIEW_LIMITS.items)) {
+        const text = budget.take(factText(item));
+        if (text) items.push({ title: text });
+      }
+      return items.length ? [{ kind: "list", ...heading, items }] : [];
+    }
     const objects = value.filter(record) as Record<string, JsonValue>[];
     if (objects.length && objects.length === value.length) {
       const named = ["title", "name", "label"].find(key => objects.every(item => typeof item[key] === "string"));
@@ -291,7 +307,7 @@ function inferredBlocks(value: JsonValue | undefined, budget: Budget, title?: st
         const detail = ["snippet", "description", "summary", "detail", "text"].find(key => objects.some(item => typeof item[key] === "string"));
         const facts = (item: Record<string, JsonValue>) => Object.entries(item)
           .filter(([key, field]) => key !== named && key !== url && field !== null && typeof field !== "object" && scalarText(field) !== "")
-          .map(([, field]) => scalarText(field)).join(" · ");
+          .map(([, field]) => factText(field)).join(" · ");
         const items: ToolViewListItem[] = [];
         for (const item of objects.slice(0, TOOL_VIEW_LIMITS.items)) {
           if (budget.spent) break;
@@ -305,7 +321,7 @@ function inferredBlocks(value: JsonValue | undefined, budget: Budget, title?: st
         const cells: string[][] = [];
         for (const item of objects.slice(0, TOOL_VIEW_LIMITS.items)) {
           if (budget.spent) break;
-          cells.push(keys.map(key => budget.take(scalarText(item[key]))));
+          cells.push(keys.map(key => budget.take(factText(item[key]))));
         }
         return cells.length ? [{ kind: "table", ...heading, columns, cells }] : [];
       }
@@ -313,11 +329,11 @@ function inferredBlocks(value: JsonValue | undefined, budget: Budget, title?: st
     const block = budget.json(value, heading);
     return block ? [block] : [];
   }
-  if (typeof value !== "object") return [{ kind: "keyValue", ...heading, rows: [{ label: "Value", value: budget.take(scalarText(value)) }] }];
+  if (typeof value !== "object") return [{ kind: "keyValue", ...heading, rows: [{ label: "Value", value: budget.take(factText(value)) }] }];
   const rows: ToolViewRow[] = [];
   for (const [key, field] of Object.entries(value).slice(0, TOOL_VIEW_LIMITS.rows * 2)) {
     if (field === null || typeof field === "object" || rows.length === TOOL_VIEW_LIMITS.rows) continue;
-    const text = budget.take(scalarText(field));
+    const text = budget.take(factText(field));
     if (text) rows.push({ label: humanized(key), value: text });
   }
   const blocks: ToolViewBlock[] = rows.length ? [{ kind: "keyValue", ...heading, rows }] : [];

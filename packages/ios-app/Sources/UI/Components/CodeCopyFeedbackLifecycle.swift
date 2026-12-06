@@ -1,0 +1,36 @@
+import Observation
+
+@MainActor
+@Observable
+final class CodeCopyFeedbackLifecycle {
+    private(set) var copied = false
+    private(set) var generation = 0
+    private var mounted = true
+
+    func markCopied() {
+        copied = true
+        generation &+= 1
+    }
+
+    func appear() {
+        mounted = true
+    }
+
+    func disappear() {
+        mounted = false
+        generation &+= 1
+        copied = false
+    }
+
+    @discardableResult
+    func resetIfCurrent(_ taskGeneration: Int) async -> Bool {
+        do {
+            try await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled, mounted, generation == taskGeneration else { return false }
+            copied = false
+            return true
+        } catch {
+            return false
+        }
+    }
+}

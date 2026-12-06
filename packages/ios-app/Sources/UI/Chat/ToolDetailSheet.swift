@@ -203,17 +203,19 @@ struct ToolChipFlowLayout: Layout {
 }
 
 struct ToolStaticChip: View {
-    let icon: String
+    let icon: String?
     let text: String
     let accent: Color
 
     var body: some View {
         HStack(spacing: ChatCompactPillLayoutPolicy.itemSpacing) {
-            ChatCompactPillLeadingIcon(
-                icon: icon,
-                accent: accent,
-                iconSize: ChatCompactPillLayoutPolicy.standardIconSize
-            )
+            if let icon {
+                ChatCompactPillLeadingIcon(
+                    icon: icon,
+                    accent: accent,
+                    iconSize: ChatCompactPillLayoutPolicy.standardIconSize
+                )
+            }
             Text(text)
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
                 .lineLimit(2)
