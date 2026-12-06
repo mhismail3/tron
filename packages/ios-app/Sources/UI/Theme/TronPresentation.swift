@@ -597,10 +597,19 @@ final class TronDocumentTextView: UITextView {
     var readerInset: CGFloat = 18 {
         didSet { if readerInset != oldValue { setNeedsLayout() } }
     }
+    var fitted = false {
+        didSet { if fitted != oldValue { setNeedsLayout() } }
+    }
+    var onContentHeight: ((CGFloat) -> Void)?
+    private var reportedHeight: CGFloat?
 
     override func layoutSubviews() {
         applyDocumentInsets()
         super.layoutSubviews()
+        guard let onContentHeight, reportedHeight != contentSize.height else { return }
+        reportedHeight = contentSize.height
+        let height = contentSize.height
+        DispatchQueue.main.async { onContentHeight(height) }
     }
 
     func applyDocumentInsets() {
@@ -611,7 +620,7 @@ final class TronDocumentTextView: UITextView {
         )
         if textContainerInset != resolvedText { textContainerInset = resolvedText }
         let resolvedContent = UIEdgeInsets(
-            top: 0, left: 0, bottom: max(24, safeAreaInsets.bottom), right: 0
+            top: 0, left: 0, bottom: fitted ? 0 : max(24, safeAreaInsets.bottom), right: 0
         )
         if contentInset != resolvedContent { contentInset = resolvedContent }
         let indicators = UIEdgeInsets(
@@ -626,6 +635,7 @@ struct TronReadOnlyTextView: UIViewRepresentable {
     let text: String
     var style: TronReadOnlyTextStyle = .body
     var inset: CGFloat = 18
+    var onContentHeight: ((CGFloat) -> Void)?
 
     func makeUIView(context: Context) -> TronDocumentTextView {
         let view = TronDocumentTextView()
@@ -664,6 +674,9 @@ struct TronReadOnlyTextView: UIViewRepresentable {
         let tintColor = UIColor(Color.tronPrimary)
         if view.tintColor != tintColor { view.tintColor = tintColor }
         view.readerInset = inset
+        view.fitted = context.environment.tronSheetFitsContent
+        view.alwaysBounceVertical = !view.fitted
+        view.onContentHeight = onContentHeight
         view.applyDocumentInsets()
     }
 }

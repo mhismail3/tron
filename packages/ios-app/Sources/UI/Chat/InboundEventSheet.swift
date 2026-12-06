@@ -69,7 +69,7 @@ struct InboundEventSheet: View {
         switch presentation.event {
         case let .decisionAnswered(_, title, question, by, choice, recommended, text)?:
             lead(title, question)
-            section("Answer") {
+            section(by == .home ? "Home's answer" : "Your answer") {
                 VStack(alignment: .leading, spacing: TronSpacing.md) {
                     HStack(spacing: TronSpacing.sm) {
                         ToolStaticChip(icon: "checkmark.circle.fill", text: choice?.label ?? "No option chosen", accent: .tronSuccess)
@@ -79,7 +79,6 @@ struct InboundEventSheet: View {
                     if let text { quote(text) }
                 }
             }
-            rows([("Answered by", by == .home ? "Home" : "You", "person.crop.circle")])
         case let .decisionExpired(_, title, question)?:
             lead(title, question)
             ToolStaticChip(icon: "clock.badge.xmark", text: "Expired without an answer", accent: .tronTextMuted)

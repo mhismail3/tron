@@ -125,7 +125,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   Changes sheet; `ToolDiffCountChip` counts belong to that diff. Codemode shows Script, Result
   and Calls; Home's tools use `HomeToolDetailPresentation`; [display artifacts](../../../docs/display-artifacts.md)
   owns display, memory-bounded photo previews and honest load-failure fallback. Technical details hold JSON. `TaskToolDetailPresentation` shows catalog rows/counts,
-  status, paged reports and receipts; unknown shapes stay generic. Check-ins lead with the step/summary,
+  paged reports and receipts; a task status result renders the same `HomeTaskDetailView` as Manage task, with no status chip row; unknown shapes stay generic. Check-ins lead with the step/summary,
   then standard Attention, Progress and timestamp/reference rows; raw receipt fields stay in Technical details. Worker reports render their invocation’s outcome, Markdown summary and acceptance evidence through shared Home sections; opaque receipts stay in Technical details. Report/check-in sheets use `tronPrimary`. `ToolDetailPresentation` owns one name/icon catalog for transcript, nested calls, sheets and resource tools; unknown extension/MCP names are humanized without changing invocation identity. Task reports/messages use `PromptTextPreview` and the full reader; absent fields are not inferred.
 - **Native change reviews.** An agent's change that needs the maintainer's tap arrives as the
   native `change` interaction and presents `ChangeReviewSheet` from the interaction sheet (a `provider-api-key` review adds its secure key field); generic

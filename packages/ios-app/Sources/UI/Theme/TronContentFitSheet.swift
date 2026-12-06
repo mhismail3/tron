@@ -306,6 +306,10 @@ extension View {
         modifier(TronContentFitSheetModifier())
     }
 
+    func tronSheetFitHeight(_ height: CGFloat?) -> some View {
+        preference(key: TronSheetFitKey.self, value: height)
+    }
+
     func tronSheetFitReports(_ reports: Bool) -> some View {
         transformPreference(TronSheetFitKey.self) { if !reports { $0 = nil } }
     }

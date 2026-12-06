@@ -48,11 +48,15 @@ struct HomeToolDetailPresentation: Hashable, Sendable {
     let header: Header
     let sections: [Section]
 
+    static func admits(_ tool: ChatToolPresentation) -> Bool {
+        (tool.extensionOrigin.map { $0.owner?.source == "inline" } ?? true)
+            && tool.request?.objectValue?["truncated"]?.boolValue != true
+    }
+
     static func make(tool: ChatToolPresentation) -> HomeToolDetailPresentation? {
         let name = tool.toolName ?? tool.title
-        guard tool.extensionOrigin.map({ $0.owner?.source == "inline" }) ?? true else { return nil }
+        guard admits(tool) else { return nil }
         let call = Call(tool: tool)
-        if call.arguments["truncated"]?.boolValue == true { return nil }
         return switch name {
         case "delegate": delegate(call)
         case "task": task(call)
