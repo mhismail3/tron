@@ -43,3 +43,9 @@ Run selected validation with `scripts/tron gate --check`
 
 Canonical invocation/delivery and activity/notification codecs belong to
 [Receipts](../receipts/README.md); this module projects their admitted values.
+
+## Signals
+
+| Signal | Level | Meaning |
+| --- | --- | --- |
+| `tool-view.override-invalid` | warning | An override in `state/tool-views/` failed validation and is ignored; `kind` names the tool or `inbound.<kind>`, `reason` lists the template's problems. Written once per file change. |

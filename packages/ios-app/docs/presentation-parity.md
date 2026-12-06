@@ -182,10 +182,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   rounded shape. A paged sheet (the ask_user form) keeps every page mounted and measured, offsets them by
   one page position that follows the finger, and reports only the current page's height through
   `tronSheetFitReports`: no page is inserted or measured mid-swipe, the sheet keeps its height under the
-  finger and takes the new page's height as the turn settles. Under Reduce Motion the pages cross-fade. The completed ask_user review
-  sheet instead lays its status row and every page out in one measured scroll (the status scrolls with the page,
-  as in the live form) and fits the tallest page (capped at the screen, taller pages scroll), so swiping
-  between its pages never resizes it. A UIKit text reader (`TronReadOnlyTextView`) reports its text height through
+  finger and takes the new page's height as the turn settles. Under Reduce Motion the pages cross-fade. A UIKit text reader (`TronReadOnlyTextView`) reports its text height through
   `onContentHeight`; the JSON sheet forwards it with `tronSheetFitHeight`, so a short document fits like any other sheet. While a sheet fits,
   every `tronGlassSurface`/`tronScrollSurface` uses `ConcentricRectangle` bottom corners
   (fixed card radius as the minimum), so only the card nearest the sheet's bottom edge grows to

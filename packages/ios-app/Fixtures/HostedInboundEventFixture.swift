@@ -34,6 +34,22 @@ enum HostedInboundEventFixture {
         ("generic", "tron.settings-outcome.v1", "[from: gateway; kind: settings; authority: none]\n[Tron settings] Home changed this session's settings while you work.", nil),
     ]
 
+    static let views: [String: String] = [
+        "answered": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Replace the generic event pills and raw sheets with typed ones?", "summary": "Typed event cards · answered by Maintainer", "body": [{"kind": "markdown", "title": "Answer", "text": "**Build, show simulator previews first**\n\nLight and dark, every kind."}]}"###,
+        "expired": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Call the tab Home or Inbox?", "summary": "Rename the Home tab", "body": [{"kind": "markdown", "text": "Expired without an answer."}]}"###,
+        "ask": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Land on main or on the release branch?", "summary": "Which branch? · from ios-annotate", "body": [{"kind": "list", "title": "Options", "items": [{"title": "Main"}, {"title": "Release"}]}, {"kind": "keyValue", "rows": [{"label": "Recommended", "value": "release"}]}]}"###,
+        "result": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Typed chip labels", "summary": "Worker finished · 1h 30m", "body": [{"kind": "markdown", "title": "Report", "text": "The chip labels now read from **typed events**. Decision sheets lead with the question and the chosen answer; worker sheets show the outcome, duration and this excerpt."}, {"kind": "keyValue", "rows": [{"label": "Outcome", "value": "Final"}, {"label": "Settled because", "value": "Explicit report"}, {"label": "Subagents started", "value": "1"}]}]}"###,
+        "noreport": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Gateway sweep", "summary": "Worker finished · 1m 35s", "body": [{"kind": "keyValue", "rows": [{"label": "Outcome", "value": "Unknown"}, {"label": "Settled because", "value": "Provider usage limit"}, {"label": "Subagents started", "value": "0"}]}]}"###,
+        "silent": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Signed iPhone build", "summary": "No progress for 10 minutes", "body": [{"kind": "keyValue", "rows": [{"label": "Silent since", "value": "2026-12-05T05:00:00.000Z"}, {"label": "Running tool", "value": "bash"}]}]}"###,
+        "pending": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "3 more task results waiting", "body": [{"kind": "markdown", "text": "They arrive with Home's next turn."}]}"###,
+        "updated": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Tron updated", "summary": "291b29d7c7aa11bb22cc33dd44ee55ff66aa77bb → 66317b02f4aa11bb22cc33dd44ee55ff66aa77bb", "body": [{"kind": "list", "title": "Migrations", "items": [{"title": "decisions-v2"}]}, {"kind": "list", "title": "Released workers", "items": [{"title": "ios-annotate"}, {"title": "gateway-sweep"}]}]}"###,
+        "device": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Messages notification", "summary": "iPhone", "body": [{"kind": "markdown", "title": "Payload", "text": "Ali: dinner at 7?"}]}"###,
+        "automation": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Morning review", "summary": "Automation", "body": [{"kind": "markdown", "title": "Message", "text": "Automation · Morning review\n\nReview yesterday's open loops and draft today's plan."}]}"###,
+        "subagent": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "scout", "summary": "Needs attention", "body": [{"kind": "markdown", "text": "scout asks: which build matrix row applies to the share?"}]}"###,
+        "released": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "Wait released", "body": [{"kind": "markdown", "text": "The wait is over: a heavy slot is free. Check in heavy start, then run your heavy work."}]}"###,
+        "models": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "No worker model is available", "body": [{"kind": "list", "title": "Models", "items": [{"title": "openai/gpt-6-luna", "detail": "usage-limit error: Monthly usage 100%"}, {"title": "anthropic/claude-haiku-5-5", "detail": "not registered"}]}]}"###,
+    ]
+
     static var transcript: [TranscriptItem] {
         rows.enumerated().map { index, row in
             var object: [String: JSONValue] = [
@@ -47,6 +63,7 @@ enum HostedInboundEventFixture {
             var details: [String: JSONValue] = ["eventId": .string("event-\(row.id)")]
             if let inbound = row.inbound { details["inbound"] = try! JSONValue.wire(inbound) }
             object["details"] = .object(details)
+            if let view = views[row.id] { object["view"] = try! JSONValue.wire(view) }
             return try! JSONValue.object(object).decodeWire(TranscriptItem.decode)
         }
     }

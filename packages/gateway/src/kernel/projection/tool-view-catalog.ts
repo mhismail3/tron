@@ -1,6 +1,6 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
-import { validateToolViewTemplate, type ToolViewResolvers, type ToolViewTemplate } from "./tool-view.js";
+import { ToolViewTemplateError, validateToolViewTemplate, type ToolViewResolvers, type ToolViewTemplate } from "./tool-view.js";
 
 const OVERRIDE_BYTES = 64 * 1024;
 const NAME = /^[A-Za-z0-9_.:-]{1,128}$/u;
@@ -152,7 +152,7 @@ for (const template of Object.values(BUILT_IN)) validateToolViewTemplate(templat
 class ToolViewOverrides {
   private readonly cache = new Map<string, { stamp: string; template: ToolViewTemplate | undefined }>();
 
-  constructor(private readonly directory: string) {}
+  constructor(private readonly directory: string, private readonly refused?: (name: string, problems: readonly string[]) => void) {}
 
   template(name: string): ToolViewTemplate | undefined {
     if (!NAME.test(name)) return undefined;
@@ -169,7 +169,12 @@ class ToolViewOverrides {
     const cached = this.cache.get(name);
     if (cached?.stamp === stamp) return cached.template;
     let template: ToolViewTemplate | undefined;
-    try { template = validateToolViewTemplate(JSON.parse(readFileSync(path, "utf8"))); } catch { template = undefined; }
+    try {
+      template = validateToolViewTemplate(JSON.parse(readFileSync(path, "utf8")));
+    } catch (error) {
+      template = undefined;
+      this.refused?.(name, error instanceof ToolViewTemplateError ? error.problems : [error instanceof Error ? error.message : String(error)]);
+    }
     this.cache.set(name, { stamp, template });
     return template;
   }
@@ -177,12 +182,12 @@ class ToolViewOverrides {
 
 let overrides: ToolViewOverrides | undefined;
 
-export function configureToolViewOverrides(tronHome: string): void {
-  overrides = new ToolViewOverrides(tronHomePath(tronHome, "state/tool-views"));
+export function configureToolViewOverrides(tronHome: string, refused: (name: string, problems: readonly string[]) => void): void {
+  overrides = new ToolViewOverrides(tronHomePath(tronHome, "state/tool-views"), refused);
 }
 
-export function toolViewResolvers(directory?: string): ToolViewResolvers {
-  const source = directory === undefined ? overrides : new ToolViewOverrides(directory);
+export function toolViewResolvers(directory?: string, refused?: (name: string, problems: readonly string[]) => void): ToolViewResolvers {
+  const source = directory === undefined ? overrides : new ToolViewOverrides(directory, refused);
   return {
     declared: name => Object.hasOwn(BUILT_IN, name) ? BUILT_IN[name] : undefined,
     override: name => source?.template(name),

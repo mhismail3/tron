@@ -158,7 +158,8 @@ describe("tool view projection", () => {
   it("reads an override file, re-reads it when it changes, and ignores one that fails validation", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tool-views-"));
     try {
-      const resolvers = toolViewResolvers(directory);
+      const refusals: [string, readonly string[]][] = [];
+      const resolvers = toolViewResolvers(directory, (name, problems) => refusals.push([name, problems]));
       expect(resolvers.override("mcp__docs__search")).toBeUndefined();
       await writeFile(join(directory, "mcp__docs__search.json"), JSON.stringify(markdown("first {args.q}")));
       expect(resolvers.override("mcp__docs__search")).toEqual(markdown("first {args.q}"));
@@ -166,6 +167,8 @@ describe("tool view projection", () => {
       expect(resolvers.override("mcp__docs__search")).toEqual(markdown("second, longer {args.q}"));
       await writeFile(join(directory, "mcp__docs__search.json"), JSON.stringify({ body: [{ kind: "script", run: "x" }] }));
       expect(resolvers.override("mcp__docs__search")).toBeUndefined();
+      expect(resolvers.override("mcp__docs__search")).toBeUndefined();
+      expect(refusals).toEqual([["mcp__docs__search", ["template.body[0].kind: unknown block kind \"script\""]]]);
       expect(resolvers.override("../escape")).toBeUndefined();
       await writeFile(join(directory, "target.json"), JSON.stringify(markdown("linked {args.q}")));
       await symlink(join(directory, "target.json"), join(directory, "linked.json"));
