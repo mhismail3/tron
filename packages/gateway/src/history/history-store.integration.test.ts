@@ -38,7 +38,10 @@ it("history mirror: incremental equals rebuild across append, torn tail, truncat
   expect((await store.find("数据")).total, "two-character CJK search").toBe(1);
   expect((await store.find("D3")).total, "two-character search").toBe(1);
   expect((await store.find("sk-abcdefghijklmnop")).total, "credential text is redacted before indexing").toBe(0);
-  expect(await store.refresh(), "a no-op pass reads nothing").toMatchObject({ files: 0, bytes: 0 });
+  await writeFile(join(sessions, "transcript.jsonl"), JSON.stringify({ version: 1, recordType: "message" }) + "\n");
+  await store.refresh();
+  expect(await store.refresh(), "a no-op pass reads nothing, including files that are not sessions").toMatchObject({ files: 0, bytes: 0 });
+  expect((await store.find("recordType")).total, "a file that is not a session is not indexed").toBe(0);
 
   await appendFile(chapter, message("e3", "e2", "user", "park this until Friday", 3) + "\n" + '{"type":"message","id":"torn');
   expect(await store.refresh(), "only appended bytes are read").toMatchObject({ files: 1 });

@@ -227,6 +227,7 @@ export class HistoryStore {
       let sourceId = source?.id;
       let session = source?.session ?? "";
       let home = source?.scope === "home";
+      let scope: string = source?.scope ?? "";
       let offset = start;
       let lines = 0;
       let carry = Buffer.alloc(0);
@@ -250,13 +251,15 @@ export class HistoryStore {
             try { entry = JSON.parse(line) as Record<string, unknown>; }
             catch { result.badLines += 1; if (sourceId !== undefined) this.sql("UPDATE source SET bad = bad + 1 WHERE id = ?").run(sourceId); continue; }
             if (sourceId === undefined) {
-              if (entry.type !== "session" || typeof entry.id !== "string") { result.badLines += 1; continue; }
-              session = entry.id;
-              home = homeSession(entry.cwd);
+              const header = entry.type === "session" && typeof entry.id === "string";
+              session = header ? entry.id as string : "";
+              home = header && homeSession(entry.cwd);
+              scope = header ? home ? "home" : "session" : "other";
               sourceId = Number(this.sql("INSERT INTO source(path, session, scope, dev, ino, offset, mark) VALUES(?, ?, ?, ?, ?, 0, '')")
-                .run(path, session, home ? "home" : "session", info.dev, info.ino).lastInsertRowid);
+                .run(path, session, scope, info.dev, info.ino).lastInsertRowid);
               continue;
             }
+            if (scope === "other") continue;
             const ts = typeof entry.timestamp === "string" ? entry.timestamp : "";
             const id = typeof entry.id === "string" ? entry.id : "";
             for (const part of partsOf(entry, home)) this.insert(sourceId, lineOffset, part, id, ts);
