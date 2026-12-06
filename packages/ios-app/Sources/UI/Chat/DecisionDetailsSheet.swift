@@ -15,6 +15,7 @@ struct DecisionDetailsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
+                    TronSettingsGroup("Recommended because") { paragraph(decision.why).padding(14) }
                     if let summary = context?.summary ?? decision.summary {
                         TronSettingsGroup("Why this is asked") { paragraph(summary).padding(14) }
                     }
@@ -43,9 +44,18 @@ struct DecisionDetailsSheet: View {
                             }
                         }
                     }
-                    if !DecisionPresentation.images(decision).isEmpty {
+                    if !decision.evidence.isEmpty {
                         TronSettingsGroup("Evidence") {
-                            DecisionEvidenceImages(decision: decision, vertical: true).padding(14)
+                            VStack(alignment: .leading, spacing: 10) {
+                                ForEach(decision.evidence.indices, id: \.self) { index in
+                                    if case .text(let text) = decision.evidence[index] {
+                                        Text(text).font(TronFont.mono(13)).lineSpacing(3).foregroundStyle(Color.tronTextPrimary)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                    }
+                                }
+                                if !DecisionPresentation.images(decision).isEmpty { DecisionEvidenceImages(decision: decision) }
+                            }
+                            .padding(14)
                         }
                     }
                     if let sources = context?.sources, !sources.isEmpty {

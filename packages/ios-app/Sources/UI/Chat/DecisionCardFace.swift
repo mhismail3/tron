@@ -85,28 +85,14 @@ struct DecisionCardFace: View {
         VStack(alignment: .leading, spacing: 9) {
             meta
             DecisionWaitingBadge(decision: decision)
-            Text(decision.title)
+            Text(decision.question)
                 .font(TronTypography.headline)
                 .foregroundStyle(Color.tronTextPrimary)
                 .accessibilityAddTraits(.isHeader)
-            Text(decision.question)
-                .font(TronTypography.sans(size: TronTypography.sizeBody))
-                .foregroundStyle(Color.tronTextPrimary)
             if !decision.context.isEmpty {
                 Text(decision.context)
-                    .font(TronTypography.sans(size: TronTypography.sizeBody))
+                    .font(TronTypography.sans(size: TronTypography.sizeBody3))
                     .foregroundStyle(Color.tronTextSecondary)
-            }
-            DecisionBlocksLine(decision: decision)
-            evidence
-            if !decision.sources.isEmpty {
-                Button(action: onInfo) {
-                    Text("\(decision.sources.count) source\(decision.sources.count == 1 ? "" : "s") in details")
-                        .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                        .foregroundStyle(Color.tronPrimary)
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("decision-sources-\(decision.id)")
             }
             if DecisionPresentation.cardBacked(decision) {
                 Button(action: onOpenCard) {
@@ -183,20 +169,6 @@ struct DecisionCardFace: View {
             .accessibilityLabel("Your call")
             .accessibilityHint("A taste decision: pick an option and submit. Swiping right does not answer it.")
             .accessibilityIdentifier("decision-taste-\(decision.id)")
-    }
-
-    @ViewBuilder private var evidence: some View {
-        if !DecisionPresentation.images(decision).isEmpty { DecisionEvidenceImages(decision: decision) }
-        ForEach(decision.evidence.indices, id: \.self) { index in
-            if case .text(let text) = decision.evidence[index] {
-                Text(text)
-                    .font(TronFont.mono(13))
-                    .lineSpacing(3)
-                    .padding(10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.7)))
-            }
-        }
     }
 
     private var submit: some View {
@@ -299,7 +271,6 @@ struct DecisionBlocksLine: View {
 
 struct DecisionEvidenceImages: View {
     let decision: Decision
-    var vertical = false
     @State private var loaded: [String: UIImage] = [:]
     @State private var failed: Set<String> = []
     @State private var preview: Preview?
@@ -311,7 +282,7 @@ struct DecisionEvidenceImages: View {
 
     var body: some View {
         let names = DecisionPresentation.images(decision)
-        (vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))) {
+        VStack(spacing: 8) {
             ForEach(names, id: \.self) { name in
                 DecisionEvidenceImage(decisionID: decision.id, name: name, image: $loaded[name], failed: Binding(
                     get: { failed.contains(name) }, set: { if $0 { failed.insert(name) } })) {
@@ -360,7 +331,7 @@ private struct DecisionEvidenceImage: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .frame(height: 84)
+                .frame(height: 200)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .contentShape(Rectangle())
             }

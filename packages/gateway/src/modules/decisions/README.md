@@ -10,7 +10,7 @@ iPhone, and whose answers wake whoever waits.
 
 - `decision-store.ts`: the only authority for decision state, at `state/decisions/` (one
   `<id>.json` envelope per item with the store revision and a content digest, written with
-  `durableAtomicWriteJson` under one `AsyncMutex`; face images re-encoded to PNG by `sips`, downscaled until each fits 640 KiB so a
+  `durableAtomicWriteJson` under one `AsyncMutex`; evidence images re-encoded to PNG by `sips`, downscaled until each fits 640 KiB so a
   `decision.evidence` read fits one mobile frame, into
   `state/decisions/evidence/<id>/`). Every transition asks the proven block `home/decisions`
   (`packages/core`); a refusal writes nothing. Start removes staged `.tmp` files and closes the
@@ -23,7 +23,7 @@ iPhone, and whose answers wake whoever waits.
 - `decision-admission.ts`: post admission and the card-face budget (`DECISION_BUDGET`, the one
   source of the tool schema's limits): kinds `choice` and `action` only, characters per field,
   2–4 options with a recommended one, a `pattern` from the closed vocabulary `PATTERNS` (each named
-  pattern bound to one category; `one-off` fits any category and never earns a rule or quotes earlier answers), face evidence (2 images or 1 excerpt of 4 × 60), up to 12
+  pattern bound to one category; `one-off` fits any category and never earns a rule or quotes earlier answers), evidence for the details sheet (8 images and 1 excerpt of 4 × 60), a one-line `context` (120), up to 12
   sources, `log`, `commit` and image paths resolved against the poster's working directory and
   admitted only under it or the internal workspace `files/`, expiry within 14 days and 64 KiB per
   record. It collects every problem and refuses once, naming each field, its length and limit, and
