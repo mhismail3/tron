@@ -129,8 +129,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   opens one **Technical details** sheet (`ToolTechnicalDetails`): execution facts, then raw input,
   output and details JSON inline. Links open only for http, https and mailto. [Display
   artifacts](../../../docs/display-artifacts.md) owns display, memory-bounded photo previews and honest
-  load-failure fallback. `ToolDetailPresentation` owns one name/icon catalog for transcript, nested
-  calls, sheets and resource tools; unknown extension/MCP names are humanized without changing
+  load-failure fallback. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
+  sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown extension/MCP names are humanized without changing
   invocation identity.
 - **Native change reviews.** An agent's change that needs the maintainer's tap arrives as the
   native `change` interaction and presents `ChangeReviewSheet` from the interaction sheet (a `provider-api-key` review adds its secure key field); generic

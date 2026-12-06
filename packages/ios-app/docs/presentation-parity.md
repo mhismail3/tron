@@ -125,11 +125,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   structure is known (Manage Home) lays out every card at once and renders values still loading
   with the shared `TronLoadingPlaceholder` (the dashboard Usage skeleton) instead. Non-scroll sheets
   (media, terminal, camera) keep their own preparation surfaces.
-- **Chat details.** Provider-error and nested tool-call details reuse `ChatDetailSheet` for
-  navigation, Done, top chrome, insets and sizing. Single errors and runs share one layout of
-  standard groups: a summary row, then per occurrence (newest first) a details group (model, type,
-  time, request ID, HTTP status rows) and a Message group with the full selectable text; runs add
-  the Breakdown list. No disclosures or a lone container.
+- **Chat details.** Tool, inbound-event and provider-error sheets draw a `tron.toolview.v1` view
+  through `ToolViewBody`; provider errors use `ChatDetailSheet` for navigation, Done, top chrome,
+  insets and sizing. Raw text and IDs live in the one Technical details sheet.
 - **Sizing and stacking.** The presenter applies `tronContentFitSheet` once; no surface sizes
   itself. Each `tronScrollEdgeChrome` scroll that carries a sheet inset reports its top inset plus
   content height (never its bottom inset), and the card takes that height, or the full height below

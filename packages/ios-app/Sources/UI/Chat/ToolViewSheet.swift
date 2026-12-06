@@ -176,6 +176,8 @@ struct ToolViewBlockView: View {
             }
         case let .json(title, value):
             section(title) { ToolViewFlatText(text: JSONValue(value).prettyPrinted, accent: accent) }
+        case let .display(display):
+            ToolViewDisplayLink(display: display, accent: accent)
         }
     }
 
@@ -187,6 +189,28 @@ struct ToolViewBlockView: View {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct ToolViewDisplayLink: View {
+    let display: DisplayProjection
+    let accent: Color
+    @Environment(\.canonicalResourceSessionID) private var sessionID
+    @Environment(\.displayPresentationHandler) private var presentDisplay
+
+    var body: some View {
+        let label = Label(display.title, systemImage: display.liveView == nil ? "rectangle.on.rectangle" : "safari")
+            .font(TronTypography.subheadline)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        if let sessionID, let presentDisplay {
+            Button {
+                let route = DisplayRoute(sessionID: sessionID, display: display)
+                presentDisplay(DisplayPresentationPolicy.activationSurface(for: display) == .floating ? .showFloating(route) : .showSheet(route))
+            } label: { label.foregroundStyle(accent) }
+            .buttonStyle(.plain)
+        } else {
+            label.foregroundStyle(Color.tronTextSecondary)
+        }
     }
 }
 

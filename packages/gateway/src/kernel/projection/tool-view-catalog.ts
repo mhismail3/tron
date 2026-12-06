@@ -70,7 +70,10 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     { kind: "list", items: "details.tasks", item: { title: "{item.title}", detail: "{item.state|humanize} · {item.checkins[-1].step}" } },
   ] },
   "task.status": { title: "{details.title}", summary: "{details.project} · {details.lifecycle|humanize}", body: [
-    { kind: "markdown", title: "Latest check-in", text: "**{details.checkins[-1].step}**\n\nDone: {details.checkins[-1].done}\n\nNext: {details.checkins[-1].next}" },
+    { kind: "keyValue", title: "Latest check-in", rows: [
+      { label: "Step", value: "{details.checkins[-1].step}" }, { label: "Done", value: "{details.checkins[-1].done}" },
+      { label: "Next", value: "{details.checkins[-1].next}" }, { label: "Blocked", value: "{details.checkins[-1].blocker}" },
+    ] },
     { kind: "keyValue", title: "Result", rows: [{ label: "Outcome", value: "{details.terminalEvidence.outcome|humanize}" }, { label: "Reason", value: "{details.terminalEvidence.reason}" }] },
     { kind: "keyValue", title: "Worker", rows: [
       { label: "Model", value: "{details.workerModel.provider}/{details.workerModel.id}" },
@@ -88,13 +91,18 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     { kind: "table", rows: "details.keys", columns: [{ label: "Key", value: "{item.key}" }, { label: "Value", value: "{item.display}" }, { label: "Layer", value: "{item.layer|humanize}" }] },
   ] },
   "settings.change": { title: "Change settings", summary: "{details.status|humanize}", body: [
-    { kind: "table", rows: "args.changes", columns: [{ label: "Key", value: "{item.key}" }, { label: "Layer", value: "{item.layer|humanize}" }, { label: "Value", value: "{item.value}" }] },
+    { kind: "keyValue", rows: [{ label: "Dry run", value: "{details.dryRun|yes}" }] },
+    { kind: "table", rows: "details.changes", columns: [
+      { label: "Key", value: "{item.key}" }, { label: "Before", value: "{item.before}" }, { label: "After", value: "{item.after}" },
+      { label: "Status", value: "{item.status|humanize}" }, { label: "Note", value: "{item.confirm} {item.error.message}" },
+    ] },
+    { kind: "table", title: "Requested", rows: "args.changes", columns: [{ label: "Key", value: "{item.key}" }, { label: "Layer", value: "{item.layer|humanize}" }, { label: "Value", value: "{item.value}" }] },
     { kind: "markdown", title: "Reason", text: "{args.reason}" },
   ] },
   profile: { title: "{args.action|humanize} a profile item", summary: "{details.status|humanize}", body: [
     { kind: "markdown", title: "Text", text: "{args.text}" },
     { kind: "markdown", title: "Replaced text", text: "{details.previousText}" },
-    { kind: "keyValue", rows: [{ label: "Kind", value: "{args.kind|humanize}" }, { label: "Note", value: "{details.id}" }, { label: "Supersedes", value: "{details.supersededId}" }] },
+    { kind: "keyValue", rows: [{ label: "Kind", value: "{args.kind|humanize}" }, { label: "Item", value: "{details.id}" }, { label: "Supersedes", value: "{details.supersededId}" }] },
     { kind: "markdown", title: "Reason", text: "{args.reason}" },
   ] },
   "decision.post": { title: "{args.question}", summary: "{args.title}", body: [

@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path";
 import { redactedUpstreamError, upstreamErrorInfo } from "../../util/upstream-error.js";
+import type { DisplayProjection } from "../../modules/display/contract.js";
 import type { AgentMessage } from "../pi/agent-core.js";
 import type { SessionEntry, SessionManager, SessionTreeNode as PiSessionTreeNode } from "../pi/coding-agent.js";
 
@@ -545,16 +546,27 @@ function boundedProjectionEnvelope(preview: string, maximumBytes: number): JsonV
   return 0;
 }
 
-function customDetails(customType: string, details: unknown, content: readonly ContentPart[]): { details?: JsonValue; view?: ToolView } {
+function customRow(customType: string, details: unknown, content: ContentPart[]): { content: ContentPart[]; details?: JsonValue; view?: ToolView } {
   const projected = inboundCustomDetails(customType, details, value => projectJson(value));
-  if (projected === undefined) return {};
+  if (projected === undefined) return { content };
   const inbound = projected !== null && typeof projected === "object" && !Array.isArray(projected) ? projected.inbound : undefined;
   const message = content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n").replace(/^\[from: [^\]\n]*\]\n/u, "");
   const view = inbound === undefined ? undefined : resolveInboundView(inbound, message, toolViewResolvers());
-  return { details: projected, ...(view ? { view } : {}) };
+  return { content, details: projected, ...(view ? { view } : {}) };
 }
 
-function toolView(message: Extract<AgentMessage, { role: "toolResult" }>, args: unknown, content: readonly ContentPart[]): ToolView {
+function nestedDisplays(details: unknown, displayProjection: ToolDisplayProjection, ownerSessionId?: string): DisplayProjection[] {
+  const nested = details && typeof details === "object" && !Array.isArray(details) ? (details as Record<string, unknown>).tronNested : undefined;
+  if (!nested || typeof nested !== "object" || Array.isArray(nested)) return [];
+  const record = nested as Record<string, unknown>;
+  const items = (value: unknown) => Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => !!item && typeof item === "object" && !Array.isArray(item)) : [];
+  return [
+    ...items(record.display).map(item => displayProjection("display", { display: item.display }, item.toolCallId, ownerSessionId)),
+    ...items(record.browserLiveViews).map(item => displayProjection("agent_browser", { tronBrowserReference: item.receipt }, item.toolCallId, ownerSessionId)),
+  ].filter((display): display is DisplayProjection => display !== undefined);
+}
+
+function toolView(message: Extract<AgentMessage, { role: "toolResult" }>, args: unknown, content: readonly ContentPart[], displays: readonly DisplayProjection[]): ToolView {
   const output = content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n");
   const details = message.details === undefined ? undefined : projectJson(message.details);
   const structured = (message as { structuredContent?: unknown }).structuredContent;
@@ -566,6 +578,7 @@ function toolView(message: Extract<AgentMessage, { role: "toolResult" }>, args: 
     isError: message.isError,
     ...(message.nestedCalls === undefined ? {} : { calls: projectJson(projectNestedCalls(message.nestedCalls).calls) }),
     images: content.flatMap(part => part.type === "image" ? [part.blobId] : []),
+    ...(displays.length ? { displays } : {}),
     ...(structured === undefined ? {} : { structuredContent: projectJson(structured) }),
   }, toolViewResolvers());
 }
@@ -1244,7 +1257,9 @@ export function projectMessage(displayProjection: ToolDisplayProjection,
     case "toolResult": {
       const display = displayProjection(message.toolName, message.details, message.toolCallId, ownerSessionId);
       const content = projectToolResultContent(message.content, message.toolName, blobs, presentationId);
-      const view = toolArguments ? toolView(message, toolArguments.get(message.toolCallId), content) : undefined;
+      const view = toolArguments
+        ? toolView(message, toolArguments.get(message.toolCallId), content, nestedDisplays(message.details, displayProjection, ownerSessionId))
+        : undefined;
       return {
         id,
         parentId,
@@ -1318,7 +1333,7 @@ export function projectMessage(displayProjection: ToolDisplayProjection,
         timestamp,
         kind: "customMessage",
         customType: message.customType,
-        ...((content) => ({ content, ...customDetails(message.customType, message.details, content) }))(projectContent(message.content, blobs, id)),
+        ...customRow(message.customType, message.details, projectContent(message.content, blobs, id)),
         semantic: semanticForCustom(message.display === true, contextDelivery),
       };
     case "branchSummary":
@@ -1385,7 +1400,7 @@ function projectEntry(displayProjection: ToolDisplayProjection,
         timestamp: entry.timestamp,
         kind: "customMessage",
         customType: entry.customType,
-        ...((content) => ({ content, ...customDetails(entry.customType, entry.details, content) }))(projectContent(entry.content, blobs, entry.id)),
+        ...customRow(entry.customType, entry.details, projectContent(entry.content, blobs, entry.id)),
         semantic: semanticForCustom(entry.display === true, contextDelivery),
       };
     case "custom": {

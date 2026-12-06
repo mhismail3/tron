@@ -11,10 +11,13 @@ its blocks. A sheet changes by changing its template, never by adding Swift.
 
 ## Where a view comes from
 
-First match wins: an override `~/.tron/state/tool-views/<name>.json`; the built-in template in
-`tool-view-catalog.ts`; the MCP result's own content; a view inferred from the JSON shape. `<name>`
-is the tool name, `<tool>.<action>` for a tool with an `action` argument (checked before `<tool>`),
-or `inbound.<kind>` for a typed inbound event.
+For each candidate name in order, the built-in template in `tool-view-catalog.ts`, then an override
+`state/tool-views/<name>.json`; the first that selects anything wins. Candidate names: `<tool>.<action>`
+for a tool with an `action` argument, then `<tool>`; `inbound.<kind>` for a typed inbound event. With
+no template, the MCP result's own content, then a view inferred from the JSON shape. So an override
+adds a sheet for a tool without a built-in (MCP and extension tools, or a new action); changing a
+built-in tool's sheet means editing `tool-view-catalog.ts`. A failed call always shows its error
+and input. Codemode's nested displays and live views follow the body as openable display blocks.
 
 ## Template rules
 
@@ -27,8 +30,8 @@ or `inbound.<kind>` for a typed inbound event.
   `result` (the output parsed as JSON), `calls` (codemode's nested calls) or, inside `list`/`table`,
   `item`; then `.field` or `[n]` (`[-1]` is the last). A list or table over an object iterates
   `{key, value}` entries. Filters: `basename`, `dirname`, `duration` (ms), `humanize`, `join`, `yes`.
-- A line whose every placeholder is empty is dropped; a block that selects nothing is dropped; a
-  template that selects nothing falls through to the next source. Views are bounded to 32 KB.
+- A field whose every placeholder is empty is dropped (separators around an empty one are trimmed);
+  a block that selects nothing is dropped; a template that selects nothing falls through. Views are bounded to 32 KB.
 - Templates never run code and read only the call's own fields. Links open only for http, https and
   mailto.
 
@@ -36,10 +39,11 @@ or `inbound.<kind>` for a typed inbound event.
 
 1. Try it on the Debug Gateway first (`scripts/tron dev status`, then `start`; read
    `.agents/skills/tron-ios/SKILL.md` stop rules): write the template to
-   `~/.tron-dev/state/tool-views/<name>.json` (regular file, at most 64 KiB; symlinks are refused).
+   `~/.tron-dev/state/tool-views/<name>.json` (regular file, at most 64 KiB; symlinks and larger files are ignored without a log).
    The Gateway re-reads it when its size or time changes; no restart.
-2. Validation feedback: a file that fails validation is ignored and logs one
-   `tool-view.override-invalid` warning naming every problem at once
+2. Validation feedback: the Gateway reads the file when a call of that name projects. A file that
+   fails validation is ignored and logs one `tool-view.override-invalid` warning naming every problem
+   at once
    (`kind` = the name, `reason` = the problems) in `~/.tron-dev/logs/gateway.jsonl`:
    `grep tool-view.override-invalid ~/.tron-dev/logs/gateway.jsonl | tail -1`. A valid file shows its
    sheet with source "Override file" in the sheet's Technical details.

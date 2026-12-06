@@ -181,23 +181,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
     let totalLineCount: Int
     let lineCounts: ToolDiffLineCounts?
     let sourceIsTruncated: Bool
-    let requestedChangeCount: Int?
-    let diffUnitCount: Int?
-    let hasChangeContent: Bool
-
-    var showsInline: Bool {
-        requestedChangeCount == 1 && diffUnitCount == 1 && hasChangeContent
-    }
-
-    var changesTitle: String {
-        guard let requestedChangeCount else { return "View changes" }
-        return "View \(requestedChangeCount) \(requestedChangeCount == 1 ? "change" : "changes")"
-    }
-
-    var changesSubtitle: String {
-        guard let diffUnitCount else { return sourceLabel }
-        return "\(diffUnitCount) diff \(diffUnitCount == 1 ? "section" : "sections") · \(sourceLabel)"
-    }
 
     static func make(
         unifiedPatch patch: String,
@@ -212,35 +195,20 @@ struct ToolDiffPresentation: Hashable, Sendable {
         }
         return accumulator.presentation(
             sourceLabel: sourceLabel,
-            requestedChangeCount: nil,
-            diffUnitCount: classifier.exactDiffUnitCount,
-            hasChangeContent: classifier.hasChangeContent,
             countsAvailable: classifier.hasReliableLineKinds,
             sourceIsTruncated: sourceIsTruncated
         )
     }
 
-
     private struct PatchLineClassifier {
         private var isInsideHunk = false
-        private var diffHeaderCount = 0
-        private var fileHeaderCount = 0
-        private var hunkCount = 0
         private var hasInvalidUnitEvidence = false
-        private(set) var hasChangeContent = false
 
         var hasReliableLineKinds: Bool { !hasInvalidUnitEvidence }
-
-        var exactDiffUnitCount: Int? {
-            guard !hasInvalidUnitEvidence else { return nil }
-            let count = max(diffHeaderCount, fileHeaderCount, hunkCount)
-            return count > 0 ? count : nil
-        }
 
         mutating func classify(_ line: String) -> (ToolDiffLineKind, String) {
             if line.hasPrefix("diff --git ") {
                 isInsideHunk = false
-                diffHeaderCount += 1
                 return (.metadata, line)
             }
             if line.hasPrefix("diff --cc ") || line.hasPrefix("diff --combined ") {
@@ -250,7 +218,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
             }
             if isUnifiedHunkHeader(line) {
                 isInsideHunk = true
-                hunkCount += 1
                 return (.hunk, line)
             }
             if line.hasPrefix("@@") {
@@ -262,7 +229,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
                 if isInsideHunk {
                     hasInvalidUnitEvidence = true
                 } else {
-                    if line.hasPrefix("+++ ") || line.hasPrefix("+++\t") { fileHeaderCount += 1 }
                     return (.metadata, line)
                 }
             }
@@ -270,11 +236,9 @@ struct ToolDiffPresentation: Hashable, Sendable {
                 return (.metadata, line)
             }
             if line.hasPrefix("+") {
-                if isInsideHunk { hasChangeContent = true }
                 return (.addition, String(line.dropFirst()))
             }
             if line.hasPrefix("-") {
-                if isInsideHunk { hasChangeContent = true }
                 return (.removal, String(line.dropFirst()))
             }
             if line.hasPrefix(" ") { return (.context, String(line.dropFirst())) }
@@ -334,7 +298,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
             capacity: ToolDiffPresentation.retainedTailLines
         )
         private(set) var totalCount = 0
-        private(set) var hasChangeContent = false
         private var additions = 0
         private var removals = 0
 
@@ -343,7 +306,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
             totalCount += 1
             if line.0 == .addition { additions += 1 }
             if line.0 == .removal { removals += 1 }
-            if line.0 == .addition || line.0 == .removal { hasChangeContent = true }
             if head.count < ToolDiffPresentation.retainedHeadLines {
                 head.append(sourceLine)
                 return
@@ -353,9 +315,6 @@ struct ToolDiffPresentation: Hashable, Sendable {
 
         func presentation(
             sourceLabel: String,
-            requestedChangeCount: Int?,
-            diffUnitCount: Int?,
-            hasChangeContent: Bool,
             countsAvailable: Bool = true,
             sourceIsTruncated: Bool = false
         ) -> ToolDiffPresentation {
@@ -381,10 +340,7 @@ struct ToolDiffPresentation: Hashable, Sendable {
                 sourceLabel: sourceLabel,
                 totalLineCount: totalCount,
                 lineCounts: countsAvailable ? ToolDiffLineCounts(additions: additions, removals: removals) : nil,
-                sourceIsTruncated: sourceIsTruncated,
-                requestedChangeCount: requestedChangeCount,
-                diffUnitCount: diffUnitCount,
-                hasChangeContent: hasChangeContent
+                sourceIsTruncated: sourceIsTruncated
             )
         }
 

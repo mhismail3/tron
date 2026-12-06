@@ -652,7 +652,8 @@ export function encodeToolViewListItem(v: ToolViewListItem): string {
 /**
  * One block of a tool view. The Gateway selects and formats fields into these; a client draws
  * each kind with one shared renderer and never interprets a tool's payload itself. `image` names
- * the blob of an image content part of the same row.
+ * the blob of an image content part of the same row; `display` is an admitted display the row's
+ * nested calls produced, opened like any display.
  */
 export type ToolViewBlock =
   | { kind: "keyValue"; title?: string; rows: ToolViewRow[] }
@@ -670,7 +671,8 @@ export type ToolViewBlock =
   | { kind: "list"; title?: string; items: ToolViewListItem[] }
   | { kind: "image"; title?: string; blobId: string; altText: string }
   | { kind: "link"; title?: string; url: string; detail?: string }
-  | { kind: "json"; title?: string; value: JsonValue };
+  | { kind: "json"; title?: string; value: JsonValue }
+  | { kind: "display"; display: DisplayProjection };
 export function decodeToolViewBlock(v: unknown, p = "$"): ToolViewBlock {
   const o = obj(v, p);
   switch (own(o, "kind")) {
@@ -684,6 +686,7 @@ export function decodeToolViewBlock(v: unknown, p = "$"): ToolViewBlock {
     case "image": only(o, p, ["kind","title","blobId","altText"]); return { kind: "image", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), blobId: str(own(o, "blobId"), p + ".blobId"), altText: str(own(o, "altText"), p + ".altText") };
     case "link": only(o, p, ["kind","title","url","detail"]); return { kind: "link", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), url: str(own(o, "url"), p + ".url"), ...(own(o, "detail") === undefined ? {} : { detail: str(own(o, "detail"), p + ".detail") }) };
     case "json": only(o, p, ["kind","title","value"]); return { kind: "json", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), value: decodeJsonValue(own(o, "value"), p + ".value") };
+    case "display": only(o, p, ["kind","display"]); return { kind: "display", display: decodeDisplayProjection(own(o, "display"), p + ".display") };
     default: throw new WireError(p + ".kind", `unknown variant ${JSON.stringify(own(o, "kind"))}`);
   }
 }
@@ -699,6 +702,7 @@ export function encodeToolViewBlock(v: ToolViewBlock): string {
     case "image": return "{\"kind\":\"image\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"blobId":' + JSON.stringify(v.blobId) + ',"altText":' + JSON.stringify(v.altText) + "}";
     case "link": return "{\"kind\":\"link\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"url":' + JSON.stringify(v.url) + (v.detail === undefined ? "" : ',"detail":' + JSON.stringify(v.detail)) + "}";
     case "json": return "{\"kind\":\"json\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"value":' + encodeJsonValue(v.value) + "}";
+    case "display": return "{\"kind\":\"display\"" + ',"display":' + encodeDisplayProjection(v.display) + "}";
   }
 }
 /**

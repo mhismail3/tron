@@ -5,6 +5,7 @@ import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { describe, expect, it } from "vitest";
 import { decodeToolView } from "../../protocol/types.js";
 import { BlobStore } from "../../sessions/blob-store.js";
+import { admitToolDisplayProjection } from "../../display/display-contract.js";
 import { projectTranscriptPage } from "./projection.js";
 import { resolveToolView, ToolViewTemplateError, validateToolViewTemplate, type ToolViewInput, type ToolViewTemplate } from "./tool-view.js";
 import { toolViewResolvers } from "./tool-view-catalog.js";
@@ -23,6 +24,25 @@ describe("tool view resolution order", () => {
     expect(resolveToolView(input(), { declared: () => undefined, override: () => override }).source).toBe("override");
     expect(resolveToolView(mcp, none)).toMatchObject({ source: "mcp", body: [{ kind: "list", items: [{ title: "A", url: "https://a" }] }] });
     expect(resolveToolView(input(), none).source).toBe("inferred");
+  });
+
+  it("tries the action's template before the tool's, and keeps indentation in a field every placeholder filled", () => {
+    const templates: Record<string, ToolViewTemplate> = { "task.status": markdown("status {args.taskId}"), task: { body: [{ kind: "code", text: "{output}" }] } };
+    const resolvers = { declared: (name: string) => templates[name], override: () => undefined };
+    expect(resolveToolView(input({ toolName: "task", args: { action: "status", taskId: "t1" } }), resolvers).body).toEqual([{ kind: "markdown", text: "status t1" }]);
+    expect(resolveToolView(input({ toolName: "task", args: { action: "steer" }, output: "  indented\n" }), resolvers).body).toEqual([{ kind: "code", text: "  indented" }]);
+  });
+
+  it("reads the last item with [-1] and codemode's nested calls under calls", () => {
+    const template = validateToolViewTemplate({ body: [
+      { kind: "markdown", text: "{details.checkins[-1].step}" },
+      { kind: "list", items: "calls", item: { title: "{item.toolName}", detail: "{item.status|humanize}" } },
+    ] });
+    expect(resolveToolView(input({ details: { checkins: [{ step: "first" }, { step: "last" }] }, calls: [{ toolName: "read", status: "completed" }] }),
+      { declared: () => template, override: () => undefined }).body).toEqual([
+      { kind: "markdown", text: "last" },
+      { kind: "list", items: [{ title: "read", detail: "Completed" }] },
+    ]);
   });
 
   it("falls through a template whose every block selects nothing", () => {
@@ -184,5 +204,22 @@ describe("tool view projection", () => {
       kind: "task-result", taskId: "t", title: "Typed chip labels", outcome: "final", reported: true, durationMs: 5_412_000, subagentsStarted: 1, excerpt: "Done." } });
     const row = projectTranscriptPage(() => undefined, manager, new BlobStore()).items.find(item => item.kind === "customMessage");
     expect(row?.kind === "customMessage" ? row.view : undefined).toMatchObject({ source: "template", title: "Typed chip labels", summary: "Worker finished · 1h 30m" });
+  });
+
+  it("turns a codemode call's nested displays and live views into display blocks after its body", () => {
+    const display = { schema: "tron.display.v1", displayId: "d1", revision: 1, title: "Chart", altText: "A chart", kind: "markdown",
+      presentation: { requestedSurface: "sheet", inlineTapAction: "sheet" }, eligibleSurfaces: ["sheet", "inline"], fallbackText: "Chart",
+      artifact: { id: "0b1e2c3d-4f50-4a6b-8c7d-9e0f1a2b3c4d", name: "chart.md", mimeType: "text/markdown", size: 12, kind: "markdown" } };
+    const manager = SessionManager.inMemory();
+    manager.appendMessage({ role: "user", content: "run it", timestamp: 1 });
+    manager.appendMessage({ role: "assistant", content: [{ type: "toolCall", id: "call-c", name: "codemode", arguments: { code: "return 1" } }],
+      api: "anthropic-messages", provider: "faux", model: "faux", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      stopReason: "toolUse", timestamp: 2 } as never);
+    manager.appendMessage({ role: "toolResult", toolCallId: "call-c", toolName: "codemode", content: [{ type: "text", text: "1" }], isError: false, timestamp: 3,
+      details: { tronNested: { display: [{ toolCallId: "n1", toolName: "display", display }], browserLiveViews: [], complete: true } } } as never);
+    const result = projectTranscriptPage(admitToolDisplayProjection, manager, new BlobStore()).items.find(item => item.kind === "message" && item.role === "toolResult");
+    const body = result?.kind === "message" ? result.view?.body ?? [] : [];
+    expect(body.at(-1)).toMatchObject({ kind: "display", display: { displayId: "d1", title: "Chart" } });
+    expect(body[0]).toMatchObject({ kind: "code", title: "Script", text: "return 1" });
   });
 });

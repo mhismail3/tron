@@ -428,7 +428,8 @@ module Protocol {
 
   /// One block of a tool view. The Gateway selects and formats fields into these; a client draws
   /// each kind with one shared renderer and never interprets a tool's payload itself. `image` names
-  /// the blob of an image content part of the same row.
+  /// the blob of an image content part of the same row; `display` is an admitted display the row's
+  /// nested calls produced, opened like any display.
   // @wire tag=kind
   datatype ToolViewBlock =
     | {:wire "keyValue"} KeyValue(title: Option<string>, rows: seq<ToolViewRow>)
@@ -441,6 +442,7 @@ module Protocol {
     | {:wire "image"} Image(title: Option<string>, blobId: string, altText: string)
     | {:wire "link"} Link(title: Option<string>, url: string, detail: Option<string>)
     | {:wire "json"} Json(title: Option<string>, value: JsonValue)
+    | {:wire "display"} Display(display: DisplayProjection)
 
   /// `tron.toolview.v1`: the finished level-2 sheet of one tool result or inbound event. Its technical
   /// sheet's raw input, output, JSON and execution facts come from the row itself, never from here.

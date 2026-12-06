@@ -1,3 +1,4 @@
+import type { DisplayProjection } from "../../modules/display/contract.js";
 import type { JsonValue, ToolView, ToolViewBlock, ToolViewListItem, ToolViewRow, ToolViewSource } from "../../protocol/types.js";
 import { boundedUtf8Prefix, TRUNCATION_MARKER } from "../../util/bounded-text.js";
 
@@ -31,6 +32,7 @@ export interface ToolViewInput {
   isError: boolean;
   calls?: JsonValue;
   images: readonly string[];
+  displays?: readonly DisplayProjection[];
   structuredContent?: JsonValue;
 }
 
@@ -212,7 +214,8 @@ function render(format: Format | undefined, scope: Scope, budget: Budget): strin
     if (value) filled += 1;
     return value;
   });
-  return placeholders > 0 && filled === 0 ? "" : budget.take(text.replace(/^[ \t·]+|[\s·]+$/gu, ""));
+  if (placeholders > 0 && filled === 0) return "";
+  return budget.take(filled < placeholders ? text.replace(/^[ \t·]+|[\s·]+$/gu, "") : trimmed(text));
 }
 
 function optional<K extends string>(key: K, value: string): { [P in K]?: string } {
@@ -367,8 +370,10 @@ export function resolveInboundView(inbound: JsonValue, message: string, resolver
 
 export function resolveToolView(input: ToolViewInput, resolvers: ToolViewResolvers): ToolView {
   const scope: Scope = { args: input.args, details: input.details ?? null, output: input.output, result: parsedJson(input.output) ?? null, calls: input.calls ?? null };
-  const images: ToolViewBlock[] = input.images.slice(0, TOOL_VIEW_LIMITS.blocks)
-    .map(blobId => ({ kind: "image", blobId, altText: `${humanized(input.toolName)} image` }));
+  const images: ToolViewBlock[] = [
+    ...(input.displays ?? []).map(display => ({ kind: "display" as const, display })),
+    ...input.images.map(blobId => ({ kind: "image" as const, blobId, altText: `${humanized(input.toolName)} image` })),
+  ].slice(0, TOOL_VIEW_LIMITS.blocks);
   const view = (source: ToolViewSource, header: { title?: string; summary?: string }, body: ToolViewBlock[]): ToolView => fitted({
     schema: "tron.toolview.v1", source, ...header,
     body: [...body.slice(0, TOOL_VIEW_LIMITS.blocks - images.length), ...images],

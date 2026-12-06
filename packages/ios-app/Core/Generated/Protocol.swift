@@ -1883,6 +1883,7 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
   case image(title: String?, blobId: String, altText: String)
   case link(title: String?, url: String, detail: String?)
   case json(title: String?, value: JsonValue)
+  case display(display: DisplayProjection)
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolViewBlock {
     let o = try wObj(v, p)
     switch o.value("kind") {
@@ -1931,6 +1932,9 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
       let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
       let f_value: JsonValue = o.value("value") == nil ? .null_ : try JsonValue.decode(o.value("value")!, p + ".value")
       return .json(title: f_title, value: f_value)
+    case .string("display")?:
+      let f_display: DisplayProjection = wAbsent(o.value("display")) ? try wMissing(p + ".display") : try DisplayProjection.decode(o.value("display")!, p + ".display")
+      return .display(display: f_display)
     default: throw WireError(path: p + ".kind", message: "unknown variant")
     }
   }
@@ -1990,6 +1994,10 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
       var s = "{\"kind\":" + wEscape("json")
       s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
       s += ",\"value\":" + value.encode()
+      return s + "}"
+    case .display(let display):
+      var s = "{\"kind\":" + wEscape("display")
+      s += ",\"display\":" + display.encode()
       return s + "}"
     }
   }

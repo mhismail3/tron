@@ -14,8 +14,8 @@ struct InboundEventSheet: View {
         NavigationStack {
             ScrollView {
                 ToolViewBody(view: view, accent: accent)
-                .tronSheetContentInsets()
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .tronSheetContentInsets()
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .defaultScrollAnchor(.top, for: .initialOffset)
             .tronScrollEdgeChrome()
