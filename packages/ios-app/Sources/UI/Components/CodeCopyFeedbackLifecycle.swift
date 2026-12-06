@@ -7,11 +7,6 @@ final class CodeCopyFeedbackLifecycle {
     private(set) var copied = false
     private(set) var generation = 0
     private var mounted = true
-    private let sleep: @Sendable (Duration) async throws -> Void
-
-    init() {
-        sleep = { duration in try await Task.sleep(for: duration) }
-    }
 
     func markCopied() {
         copied = true
@@ -31,7 +26,7 @@ final class CodeCopyFeedbackLifecycle {
     @discardableResult
     func resetIfCurrent(_ taskGeneration: Int) async -> Bool {
         do {
-            try await sleep(.seconds(1.2))
+            try await Task.sleep(for: .seconds(1.2))
             guard !Task.isCancelled, mounted, generation == taskGeneration else { return false }
             copied = false
             return true

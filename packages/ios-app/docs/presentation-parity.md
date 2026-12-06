@@ -128,12 +128,13 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Chat details.** Tool, inbound-event and provider-error sheets draw a `tron.toolview.v1` view
   through `ToolViewBody`; provider errors use `ChatDetailSheet` for navigation, Done, top chrome,
   insets and sizing. The header is the title, then the summary and status as `ToolStaticChip` glass
-  chips on one line; markdown, list, table, link and key/value blocks are glass cards. Key/value
-  rows (`TronMetadataTable`, shared with Technical details) keep label and value on one line when
-  they fit and otherwise stack the value full-width and left-aligned; a token value (no spaces, with a digit or one of `/_.:-@#`)
-  is monospaced, a hash, UUID or long path shows short, and a long token copies its full value on tap.
-  Values that are not copy rows stay selectable. Raw text and IDs live in the one Technical details
-  sheet, whose Started and Completed times read as localized dates.
+  chips in one wrapping chip row; markdown, list, table, link and key/value blocks are glass cards.
+  Key/value rows (`TronMetadataTable`, shared with Technical details) keep label and value on one
+  line when they fit and otherwise stack the value full-width and left-aligned; a token value (no
+  spaces, with a digit or one of `/_.:-@#`) is monospaced, a hash, UUID or long path shows short,
+  and a long token copies its full value on tap. Values that are not copy rows stay selectable. Raw
+  text and IDs live in the one Technical details sheet, whose Started and Completed times read as
+  localized dates.
 - **Sizing and stacking.** The presenter applies `tronContentFitSheet` once; no surface sizes
   itself. Each `tronScrollEdgeChrome` scroll that carries a sheet inset reports its top inset plus
   content height (never its bottom inset), and the card takes that height, or the full height below

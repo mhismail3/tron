@@ -199,7 +199,7 @@ function scalarText(value: JsonValue | undefined): string {
   return typeof value === "string" ? value : typeof value === "object" ? JSON.stringify(value) : String(value);
 }
 
-function factText(value: JsonValue): string {
+function factText(value: JsonValue | undefined): string {
   return typeof value === "boolean" ? (value ? "Yes" : "No") : scalarText(value);
 }
 
@@ -321,7 +321,7 @@ function inferredBlocks(value: JsonValue | undefined, budget: Budget, title?: st
         const cells: string[][] = [];
         for (const item of objects.slice(0, TOOL_VIEW_LIMITS.items)) {
           if (budget.spent) break;
-          cells.push(keys.map(key => budget.take(item[key] === undefined ? "" : factText(item[key]!))));
+          cells.push(keys.map(key => budget.take(factText(item[key]))));
         }
         return cells.length ? [{ kind: "table", ...heading, columns, cells }] : [];
       }
