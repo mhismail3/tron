@@ -190,11 +190,6 @@ enum HomeTaskPresentation {
             + ["\(count(spend.outputTokens)) out"]).joined(separator: " · ")
     }
 
-    static func checkinText(_ checkin: HomeTaskCheckin) -> String {
-        [HomeSheetTime.relative(checkin.at), checkin.step, "Done: \(checkin.done)", "Next: \(checkin.next)",
-         checkin.blocker.map { "Blocker: \($0)" }].compactMap { $0 }.joined(separator: "\n")
-    }
-
     static func title(title: String, briefText: String?, project: String) -> String {
         if !title.isEmpty { return title }
         if let line = briefText?.split(whereSeparator: \.isNewline).map({ $0.trimmingCharacters(in: .whitespaces) }).first(where: { !$0.isEmpty }) {

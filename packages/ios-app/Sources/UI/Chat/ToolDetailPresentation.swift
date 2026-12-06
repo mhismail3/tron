@@ -269,7 +269,7 @@ struct ToolDiffPresentation: Hashable, Sendable {
         guard !patch.isEmpty else { return nil }
         var accumulator = DiffAccumulator()
         var classifier = PatchLineClassifier()
-        BoundedLineScanner.scan(patch, maximumCharacters: maximumRenderedLineCharacters, preserveTrailingEmptyLine: false) { line in
+        BoundedLineScanner.scan(patch, maximumCharacters: maximumRenderedLineCharacters) { line in
             accumulator.append(classifier.classify(line.text))
         }
         return accumulator.presentation(
@@ -308,12 +308,12 @@ struct ToolDiffPresentation: Hashable, Sendable {
                   let newText = object["newText"]?.stringValue else { return nil }
             accumulator.append((.hunk, "Change \(index + 1)"))
             if !oldText.isEmpty {
-                BoundedLineScanner.scan(oldText, maximumCharacters: maximumRenderedLineCharacters, preserveTrailingEmptyLine: false) { line in
+                BoundedLineScanner.scan(oldText, maximumCharacters: maximumRenderedLineCharacters) { line in
                     accumulator.append((.removal, line.text))
                 }
             }
             if !newText.isEmpty {
-                BoundedLineScanner.scan(newText, maximumCharacters: maximumRenderedLineCharacters, preserveTrailingEmptyLine: false) { line in
+                BoundedLineScanner.scan(newText, maximumCharacters: maximumRenderedLineCharacters) { line in
                     accumulator.append((.addition, line.text))
                 }
             }
@@ -543,7 +543,6 @@ private enum BoundedLineScanner {
     static func scan(
         _ source: String,
         maximumCharacters: Int,
-        preserveTrailingEmptyLine: Bool = true,
         consume: (BoundedLine) -> Void
     ) {
         var retained = ""
@@ -592,7 +591,7 @@ private enum BoundedLineScanner {
                 }
             }
         }
-        if characterCount > 0 || preserveTrailingEmptyLine { emit() }
+        if characterCount > 0 { emit() }
     }
 }
 

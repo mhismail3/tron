@@ -17,6 +17,8 @@ struct ToolDetailSheet: View {
     var body: some View {
         if let askUser = AskUserToolPresentation.completed(tool: tool) {
             AskUserCompletedFormView(presentation: askUser)
+        } else if let task = HomeToolDetailPresentation.taskStatus(tool: tool) {
+            taskStatusDetail(task, presentation: ToolDetailPresentation(tool: tool))
         } else {
             standardDetail(ToolDetailPresentation(tool: tool))
         }
@@ -84,6 +86,29 @@ struct ToolDetailSheet: View {
         }
         .tronManagedSheet(item: $selectedNestedCall, identity: { "chat.tool.nested.\(tool.id).\($0.id)" }) { nested in
             NestedToolCallDetailSheet(call: nested, accent: accent)
+        }
+    }
+
+    private func taskStatusDetail(_ task: HomeTaskStatusResult, presentation: ToolDetailPresentation) -> some View {
+        ScrollView {
+            HomeTaskDetailView(task: task, accent: accent, open: { reading = $0 })
+                .tronSheetContentInsets(top: 2)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .defaultScrollAnchor(.top, for: .initialOffset)
+        .tronScrollEdgeChrome()
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                TronSheetInfoButton(accessibilityLabel: "Technical details", accent: accent) {
+                    showingTechnicalDetails = true
+                }
+            }
+        }
+        .tronManagedSheet(isPresented: $showingTechnicalDetails, identity: "chat.tool.technical.\(tool.id)") {
+            ToolTechnicalDetailsSheet(tool: tool, presentation: presentation)
+        }
+        .tronManagedSheet(item: $reading, identity: { "chat.tool.reading.\(tool.id).\($0.id)" }) { reading in
+            HomeTextReader(reading: reading).tronSettingsVisualTheme(accent: accent)
         }
     }
 
