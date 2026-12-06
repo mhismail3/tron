@@ -463,7 +463,7 @@ describe("Tron Home activations end to end", () => {
     expect(JSON.stringify({ timings, capabilities: f.capabilityRecords })).not.toContain(f.root);
     report.cases.push({ case: "health-source-aggregates", timings, capabilities: f.capabilityRecords });
   });
-  it("reopens and searches the exact Home file when its cwd came through a symlink alias", async () => {
+  it("reopens the exact Home file when its cwd came through a symlink alias", async () => {
     const f = await fixture("aliased-cwd", { aliasedRoot: true });
     disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
     const slot = await designateHome(f, "aliased-home");
@@ -473,8 +473,7 @@ describe("Tron Home activations end to end", () => {
     const path = await realpath(slot.sessionFile!);
     const bytes = await readFile(path, "utf8");
     await restart(f);
-    const cut = await f.registry.readSearchCut(slot.id);
-    expect(JSON.stringify(cut.entries)).toContain("the violet lighthouse");
+    expect(bytes).toContain("the violet lighthouse");
     const reopened = await f.registry.acquire(slot.id);
     expect(await realpath(reopened.sessionFile!)).toBe(path);
     expect(await readFile(path, "utf8")).toBe(bytes);

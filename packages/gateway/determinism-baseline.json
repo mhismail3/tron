@@ -132,7 +132,7 @@
       "timeout-literal": 33
     },
     "src/e2e/sessions/home-research-tools.integration.test.ts": {
-      "timeout-literal": 19
+      "timeout-literal": 10
     },
     "src/e2e/sessions/pi-persisted-state-corpus.integration.test.ts": {
       "timeout-literal": 2
@@ -168,9 +168,6 @@
       "timeout-literal": 4
     },
     "src/e2e/sessions/session-heap.lock.integration.test.ts": {
-      "timeout-literal": 2
-    },
-    "src/e2e/sessions/session-search.privacy.lock.integration.test.ts": {
       "timeout-literal": 2
     },
     "src/e2e/transport/gateway-process-prompt.e2e.test.ts": {

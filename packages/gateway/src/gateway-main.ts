@@ -3,7 +3,8 @@ import { MacTerminalService } from "./security/mac-terminal-service.js";
 import { ManagedSubagents } from "./kernel/delegation/managed-subagents.js";
 import { PROGRESS_SILENCE_MS } from "./kernel/delegation/progress-liveness.js";
 import { homedir } from "node:os";
-import { existsSync, renameSync, writeFileSync, rmSync } from "node:fs";
+import { renameSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import { SettingsManager, createEventBus } from "./kernel/pi/coding-agent.js";
 import { piCliBundle } from "./kernel/pi/packages.js";
 import { loadConfig, resolveAgentDir } from "./config.js";
@@ -85,9 +86,7 @@ import { ProfileStore } from "./modules/home/profile-store.js";
 import { MODEL_QUEUE_PROJECTION_ENV } from "./providers/model-queue-extension.js";
 import { ModelQueueOwner, modelQueueProjectionPath } from "./providers/model-queue.js";
 import { ProviderUsageOwner } from "./providers/provider-usage.js";
-import { SessionSearchIndex } from "./sessions/session-search-index.js";
-import { SessionSearchService } from "./sessions/session-search-service.js";
-import { admitSearchEmbeddingHelper, NaturalLanguageEmbeddingClient } from "./sessions/session-search-embedding.js";
+import { HistoryStore } from "./history/history-store.js";
 import { ConnectionOwner } from "./integrations/connection-owner.js";
 import { delegatedArtifactRoot, delegatedProviderEnvironment, ensureDelegatedArtifactRoot } from "./kernel/delegation/delegated-provider.js";
 import { runtimeIdentity } from "./transport/runtime-identity.js";
@@ -329,7 +328,7 @@ const homeComposition: HomeComposition = {
   homeTaskDiagnostic,
 };
 const { modules, home, projects } = await startGatewayModules({ tronHome: config.tronHome, log: logger },
-  () => ({ registry: sessions, home: homeComposition, openAIModelEligibility, connections, scheduleToolOperations, sessionSearch, maxUploadBytes: config.maxUploadBytes,
+  () => ({ registry: sessions, home: homeComposition, openAIModelEligibility, connections, scheduleToolOperations, history, maxUploadBytes: config.maxUploadBytes,
     display, iphone, decisionsChanged: change => transport?.broadcast("decision.changed", change),
     recentModelsChanged: () => transport?.broadcast("models.recentChanged", {}), persistenceDiagnostic }));
 const globalProviderResources = await GlobalProviderResources.create({
@@ -501,19 +500,13 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
     { event: "runtime.dispose-timeout", source: "sessions", durationMs: graceMs },
   ),
 });
-const developmentHelperOverride = process.env.NODE_ENV === "development" ? process.env.TRON_SEARCH_EMBEDDING_HELPER : undefined;
-const bundledSearchHelper = process.env.TRON_GATEWAY_SEARCH_EMBEDDING_HELPER;
-const searchHelperCandidate = developmentHelperOverride ?? (bundledSearchHelper && existsSync(bundledSearchHelper) ? bundledSearchHelper : undefined);
-let sessionSearch: SessionSearchService | undefined;
-let sessionSearchIndex: SessionSearchIndex | undefined;
+let history: HistoryStore | undefined;
 try {
-  sessionSearchIndex = await SessionSearchIndex.open(tronHomePath(config.tronHome, "cache/session-search.sqlite"));
-  sessionSearch = new SessionSearchService(sessions, sessionSearchIndex);
+  history = await HistoryStore.open(tronHomePath(config.tronHome, "cache/history.sqlite"), join(config.agentDir, "sessions"));
 } catch (error) {
-  sessionSearchIndex?.close();
-  logger.log("warning", "Optional session search index is unavailable; chat remains available", { event: "session-search.index-unavailable", source: "search", error });
+  logger.log("warning", "History search index is unavailable; chat remains available", { event: "history.index-unavailable", source: "search", error });
 }
-startupCheckpoint("session-search-index");
+startupCheckpoint("history-index");
 const knowledgeStore = new ProfileStore(
   modules.contract(workspaceModule));
 const knowledge = knowledgeStore;
@@ -567,7 +560,7 @@ automationHomeTrigger = automations.homeTrigger;
 automationToolOperations = new GatewayScheduleToolOperations(automations, receipts);
 
 let stopping = false;
-let sessionSearchWarmTask: Promise<void> | undefined;
+let historyRefreshTask: Promise<void> | undefined;
 let uploadStoragePressure: "normal" | "low" | "exhausted" = "normal";
 const STORAGE_MAINTENANCE_INTERVAL_MS = 10 * 60_000;
 const FORCED_SHUTDOWN_EXIT_MS = 15_000;
@@ -593,7 +586,6 @@ async function shutdown(reason: string, exitCode = 0, drainAcceptedWork = false)
   try {
     automations.beginDrain();
     workRegistry.beginDrain();
-    sessionSearch?.cancelWarmup();
     backgroundWork.stop();
     await shutdownStep("transport-close", () => transport.close(), recordShutdownStep);
     if (!drainAcceptedWork) {
@@ -623,9 +615,8 @@ async function shutdown(reason: string, exitCode = 0, drainAcceptedWork = false)
     await shutdownStep("outside-settings-dispose", () => outsideSettings.dispose(), recordShutdownStep);
     await shutdownStep("notifications-dispose", async () => { notifications.dispose(); }, recordShutdownStep);
     await shutdownStep("automations-dispose", () => automations.dispose(), recordShutdownStep);
-    await shutdownStep("search-warm-settle", async () => { await sessionSearchWarmTask?.catch(() => {}); }, recordShutdownStep);
-    sessionSearchWarmTask = undefined;
-    await shutdownStep("search-close", async () => { await sessionSearch?.close(); }, recordShutdownStep);
+    await shutdownStep("history-close", async () => { await history?.close(); await historyRefreshTask?.catch(() => {}); }, recordShutdownStep);
+    historyRefreshTask = undefined;
     await shutdownStep("sessions-dispose", () => sessions.dispose(forced
       ? stoppingAt + FORCED_SHUTDOWN_EXIT_MS - SHUTDOWN_RESERVE_AFTER_RUNTIME_JOIN_MS : undefined), recordShutdownStep);
     await shutdownStep("modules-stop", () => modules.stop(), recordShutdownStep);
@@ -853,28 +844,15 @@ await transport.listen(async () => {
   await sessions.initialize((phase) => transport.setStartupPhase(phase));
   startupCheckpoint("session-registry");
   await settingsChanges.start();
-  sessionSearchWarmTask = (async () => {
-    if (stopping || !sessionSearch) return;
-    const warmStartedAt = performance.now();
-    if (searchHelperCandidate && await admitSearchEmbeddingHelper(searchHelperCandidate)) {
-      if (stopping) return;
-      sessionSearch.setSemanticClient(new NaturalLanguageEmbeddingClient(searchHelperCandidate));
-    } else {
-      logger.log("warning", searchHelperCandidate
-        ? "Signed NaturalLanguage search helper admission failed; semantic search remains unavailable"
-        : "NaturalLanguage search helper is unavailable; semantic search remains unavailable",
-      { event: "session-search.helper-unavailable", source: "search" });
-    }
-    if (!stopping) {
-      await sessionSearch.warm();
-      const durationMs = performance.now() - warmStartedAt;
-      const { reusedSessions, parsedSessions } = sessionSearch.indexPassStats();
-      logger.log("info", `Session search warm-up took ${Math.round(durationMs)} ms (${reusedSessions} reused, ${parsedSessions} reparsed)`, {
-        event: "session-search.warm", source: "search", durationMs, counts: { reusedSessions, parsedSessions },
-      });
-    }
+  historyRefreshTask = (async () => {
+    if (stopping || !history) return;
+    const startedAt = performance.now();
+    const counts = await history.refresh();
+    logger.log("info", `History index refresh took ${Math.round(performance.now() - startedAt)} ms`, {
+      event: "history.refreshed", source: "search", durationMs: performance.now() - startedAt, counts: { ...counts },
+    });
   })().catch((error) => {
-    if (!stopping) logger.log("warning", "Session search warm-up failed; lexical search will recover on demand", { event: "session-search.warm-failed", source: "search", error });
+    if (!stopping) logger.log("warning", "History index refresh failed; history search recovers on its next call", { event: "history.refresh-failed", source: "search", error });
   });
   transport.setStartupPhase("automation-recovery");
   await automations.initialize().catch((error) => {

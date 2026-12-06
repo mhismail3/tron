@@ -79,12 +79,6 @@ interface SessionCatalogCandidate {
   mtimeMs: number;
 }
 
-export interface SessionCatalogIdentity {
-  fileIdentity: string;
-  size: number;
-  mtimeMs: number;
-}
-
 export interface SessionCatalogScan {
   catalogRoot: string;
   complete: boolean;
@@ -256,18 +250,6 @@ export class SessionCatalog {
 
   row(path: string): SessionCatalogRow | undefined {
     return this.indexed(resolve(path));
-  }
-
-  async searchIdentities(): Promise<ReadonlyMap<string, SessionCatalogIdentity> | undefined> {
-    await offLoop(() => this.lane);
-    if (this.closed || !this.reconciledCut) return undefined;
-    const duplicates = this.duplicateSessionIds();
-    const identities = new Map<string, SessionCatalogIdentity>();
-    for (const row of this.rowsByPath.values()) {
-      if (row.delegated || duplicates.has(row.id)) continue;
-      identities.set(row.id, { fileIdentity: row.fileIdentity, size: row.size, mtimeMs: row.mtimeMs });
-    }
-    return identities;
   }
 
   duplicateSessionIds(): ReadonlySet<string> {

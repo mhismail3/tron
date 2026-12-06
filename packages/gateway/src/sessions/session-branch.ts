@@ -37,17 +37,9 @@ export function branchFromParsedSession(entries: FileEntry[]): ParsedSessionBran
   };
 }
 
-export interface SessionSearchForkBoundary {
-  kind: "sessionFork" | "subagentFork";
-  inheritedEntryId: string;
-  gapOrdinal: number;
-}
-
-interface ValidatedSearchBranch {
+interface ValidatedSessionBranch {
   header: FileEntry & { type: "session" };
   entries: SessionEntry[];
-  leafEntryId?: string;
-  forkBoundary?: SessionSearchForkBoundary;
 }
 
 function isValidID(value: unknown): value is string {
@@ -55,13 +47,13 @@ function isValidID(value: unknown): value is string {
 }
 
 function validateGraph(file: readonly FileEntry[]): Map<string, SessionEntry> {
-  if (file.length > 100_000 || file[0]?.type !== "session") throw new Error("Session search file graph is invalid");
+  if (file.length > 100_000 || file[0]?.type !== "session") throw new Error("Session file graph is invalid");
   const byID = new Map<string, SessionEntry>();
   for (const entry of file.slice(1)) {
     if (entry.type === "session" || !isValidID(entry.id) || byID.has(entry.id)
       || (entry.parentId !== null && !isValidID(entry.parentId))
       || typeof entry.timestamp !== "string" || Buffer.byteLength(entry.timestamp, "utf8") > 128) {
-      throw new Error("Session search file graph is invalid");
+      throw new Error("Session file graph is invalid");
     }
     byID.set(entry.id, entry);
   }
@@ -72,51 +64,33 @@ function validateGraph(file: readonly FileEntry[]): Map<string, SessionEntry> {
     const visiting = new Set<string>();
     let cursor: SessionEntry | undefined = entry;
     while (cursor) {
-      if (visiting.has(cursor.id)) throw new Error("Session search file graph contains a cycle");
+      if (visiting.has(cursor.id)) throw new Error("Session file graph contains a cycle");
       if (complete.has(cursor.id)) break;
       visiting.add(cursor.id); path.push(cursor.id);
       if (cursor.parentId === null) break;
       cursor = byID.get(cursor.parentId);
-      if (!cursor) throw new Error("Session search file graph has a missing parent");
+      if (!cursor) throw new Error("Session file graph has a missing parent");
     }
     for (const id of path) complete.add(id);
   }
   return byID;
 }
 
-export function validateSearchBranch(
-  file: readonly FileEntry[],
-  forkBoundary?: SessionSearchForkBoundary,
-  selectedLeafId?: string,
-): ValidatedSearchBranch {
+export function validateSessionBranch(file: readonly FileEntry[]): ValidatedSessionBranch {
   const header = file[0];
-  if (!header || header.type !== "session") throw new Error("Session search header is invalid");
+  if (!header || header.type !== "session") throw new Error("Session header is invalid");
   const byID = validateGraph(file);
   const physical = [...byID.values()];
-  const leaf = selectedLeafId ? byID.get(selectedLeafId) : physical[physical.length - 1];
-  if (selectedLeafId && !leaf) throw new Error("Session search selected leaf is missing from the graph");
   const selected: SessionEntry[] = [];
   const seen = new Set<string>();
-  let cursor = leaf;
+  let cursor = physical[physical.length - 1];
   while (cursor) {
-    if (seen.has(cursor.id)) throw new Error("Session search branch contains a cycle");
+    if (seen.has(cursor.id)) throw new Error("Session branch contains a cycle");
     seen.add(cursor.id); selected.push(cursor);
     if (cursor.parentId === null) break;
     const parent = byID.get(cursor.parentId);
-    if (!parent) throw new Error("Session search branch has a missing parent");
+    if (!parent) throw new Error("Session branch has a missing parent");
     cursor = parent;
   }
-  selected.reverse();
-  let ownEntries = selected;
-  if (forkBoundary) {
-    const inheritedIndex = selected.findIndex(entry => entry.id === forkBoundary.inheritedEntryId);
-    if (inheritedIndex < 0) throw new Error("Fork search boundary is not on the selected branch");
-    ownEntries = selected.slice(inheritedIndex + 1);
-  }
-  return {
-    header,
-    entries: ownEntries,
-    ...(leaf ? { leafEntryId: leaf.id } : {}),
-    ...(forkBoundary ? { forkBoundary } : {}),
-  };
+  return { header, entries: selected.reverse() };
 }

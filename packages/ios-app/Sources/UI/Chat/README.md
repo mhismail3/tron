@@ -42,7 +42,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   A newer archive authority retires an in-flight pass and starts a fresh first-page pass; a
   continuation refused as `invalid_request` is not retried, and that server restarts from page
   one while retaining rows already shown.
-  Search filters titles locally (`SessionTitleSearch`); content search is Home's `session_search`.
+  Search filters titles locally (`SessionTitleSearch`); content search is Home's `history` tool.
   The floating Home button's resting logo and working orb share `tronPrimary`; its waiting-for-user
   glyph keeps semantic amber.
 - **Opening.** Every new presentation synchronizes a fresh bounded latest page behind an opaque

@@ -37,7 +37,6 @@ import {
   type ToolDefinition,
   SessionManager,
   SettingsManager,
-  type FileEntry,
 } from "../pi/coding-agent.js";
 import { GatewayError, asUncertainOutcome } from "../../errors.js";
 import { CanonicalCustomEntryConflictError, DEFAULT_OWNERSHIP_WRITE_RETRY_WINDOW_MS } from "./run-persistence.js";
@@ -605,17 +604,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       if (this.ownedTurns.worker?.identity.operationId !== operationId) throw new GatewayError("conflict", "Task operation changed before settlement");
       return inspect(!this.hasActiveAgentRun && !this.isAgentAdmissionSettling && this.operation === undefined);
     });
-  }
-
-  searchCanonicalCut(): { entries: FileEntry[]; forkBoundary?: ForkBoundaryAnchor; runtimeGeneration: string; leafEntryId?: string } {
-    const entries = this.canonicalSessionEntries();
-    const leafEntryId = entries.at(-1)?.id;
-    return {
-      entries,
-      ...(this.forkBoundary ? { forkBoundary: this.forkBoundary } : {}),
-      runtimeGeneration: this.runtimeGeneration,
-      ...(leafEntryId ? { leafEntryId } : {}),
-    };
   }
 
   get cwd(): string {

@@ -122,7 +122,6 @@ private struct LauncherFixture {
         try fm.copyItem(at: TronPaths.serverHelperBundle(profile: .stable), to: helperBundle)
         executable = helperBundle.appendingPathComponent("Contents/MacOS/tron")
         try fm.createDirectory(at: contents.appendingPathComponent("Resources", isDirectory: true), withIntermediateDirectories: true)
-        try Data("fixture helper\n".utf8).write(to: contents.appendingPathComponent("Resources/TronSearchEmbeddingHelper"))
         let payload = contents.appendingPathComponent("Resources/Gateway", isDirectory: true)
         try makeGatewayPayload(
             root: payload, channel: "stable", version: "launcher-argv",

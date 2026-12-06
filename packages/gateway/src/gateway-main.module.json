@@ -30,7 +30,7 @@
     "gateway/projects",
     "gateway/resources",
     "gateway/security",
-    "gateway/session-search",
+    "gateway/history",
     "gateway/transport"
   ]
 }

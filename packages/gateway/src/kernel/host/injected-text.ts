@@ -6,7 +6,7 @@ type Content = string | Array<TextContent | ImageContent>;
 type Author = "tron-home" | "maintainer" | "gateway" | "automation" | "pi-subagents" | "worker";
 type Kind = "brief" | "checkin" | "task-result" | "trigger" | "steer" | "reminder" | "settings" | "subagent-notice" | "automation" | "pending" | "decision" | "message";
 type Authority = "none" | "task";
-const ENVELOPE = /^\[from: (tron-home|maintainer|gateway|automation|pi-subagents|worker); kind: (brief|checkin|task-result|trigger|steer|reminder|settings|subagent-notice|automation|pending|decision|message); authority: (none|task)\]\n/;
+export const INJECTED_TEXT_ENVELOPE = /^\[from: (tron-home|maintainer|gateway|automation|pi-subagents|worker); kind: (brief|checkin|task-result|trigger|steer|reminder|settings|subagent-notice|automation|pending|decision|message); authority: (none|task)\]\n/;
 
 export function injectedText<T extends Content>(body: T, from: Author, kind: Kind, authority: Authority, fullTextReference?: string): T {
   const envelope = `[from: ${from}; kind: ${kind}; authority: ${authority}]\n`;
@@ -18,7 +18,7 @@ function boundedContent<T extends Content>(value: T, fullTextReference: () => st
   const parts: Array<TextContent | ImageContent> = typeof value === "string" ? [{ type: "text", text: value }] : value as Array<TextContent | ImageContent>;
   const first = parts.findIndex(part => part.type === "text");
   const head = parts[first];
-  const envelope = head?.type === "text" ? ENVELOPE.exec(head.text)?.[0] : undefined;
+  const envelope = head?.type === "text" ? INJECTED_TEXT_ENVELOPE.exec(head.text)?.[0] : undefined;
   if (!envelope) return value;
   const bytes = parts.reduce((total, part) => total + (part.type === "text" ? Buffer.byteLength(part.text) : 0), 0) - Buffer.byteLength(envelope);
   if (bytes <= INJECTED_TEXT_BODY_BYTES) return value;

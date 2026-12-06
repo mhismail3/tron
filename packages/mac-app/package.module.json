@@ -18,7 +18,6 @@
   "directories": {
     "Sources/MenuBar": {"name": "menu-bar", "layer": "L4", "verify": ["scripts/tron test mac"]},
     "Sources/NativeHost": {"name": "native-host", "layer": "L3", "verify": ["scripts/tron test mac"]},
-    "Sources/Search": {"name": "search", "layer": "L3", "verify": ["scripts/tron test mac"]},
     "Sources/Server": {"name": "server", "layer": "L3", "verify": ["scripts/tron test mac"]},
     "Sources/Support": {"name": "support", "layer": "L0", "verify": ["scripts/tron test mac"]},
     "Sources/Wizard": {"name": "wizard", "layer": "L4", "verify": ["scripts/tron test mac"]},
