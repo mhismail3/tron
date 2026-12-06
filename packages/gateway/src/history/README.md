@@ -16,7 +16,8 @@ that can be deleted at any time and is rebuilt from the files.
   together; an unterminated last line waits. A changed inode, a shrunk file or a digest
   mismatch drops that file's rows and re-indexes it; a vanished file is dropped with
   its rows and FTS entries (FTS secure-delete). A corrupt file or a schema change is
-  set aside and rebuilt; a busy one is waited on, never set aside. One refresh runs
+  set aside and rebuilt; a busy one is waited on, never set aside. A file whose first line is not a Pi session header (Pi always
+  writes the header first) is recorded as `other` and never indexed or re-read. One refresh runs
   at a time; `close` waits for it. Bodies are never stored: `find` snippets and `read`
   re-read the cited line from the jsonl and redact it.
 - `history-tool.ts`: the Home `history` tool (find, read). Its description is the

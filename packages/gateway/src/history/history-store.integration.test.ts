@@ -21,7 +21,9 @@ it("history mirror: incremental equals rebuild across append, torn tail, truncat
   const chat = join(sessions, "2026-12-01T00-00-00-000Z_aaaaaaaa-0000-4000-8000-000000000002.jsonl");
   await writeFile(chapter, [header("aaaaaaaa-0000-4000-8000-000000000001", "/x/state/home/workspace"),
     message("e1", null, "user", "Approve the cleanup of about 832 GB of old ÉCOLE copies", 1),
-    message("e2", "e1", "assistant", "Done. 数据索引 updated; key sk-abcdefghijklmnopqrstuvwxyz0123 rotated", 2)].join("\n") + "\n");
+    JSON.stringify({ type: "message", id: "e2", parentId: "e1", timestamp: "2026-12-01T00:02:00.000Z", message: { role: "assistant", content: [
+      { type: "thinking", thinking: "PRIVATE-THOUGHT-MARKER" },
+      { type: "text", text: "Done. 数据索引 updated; key sk-abcdefghijklmnopqrstuvwxyz0123 rotated" }] } })].join("\n") + "\n");
   await writeFile(chat, [header("aaaaaaaa-0000-4000-8000-000000000002", "/x/proj"), message("c1", null, "user", "D3 is declined", 1)].join("\n") + "\n");
 
   const open = async () => HistoryStore.open(db, join(root, "sessions"));
@@ -38,6 +40,11 @@ it("history mirror: incremental equals rebuild across append, torn tail, truncat
   expect((await store.find("数据")).total, "two-character CJK search").toBe(1);
   expect((await store.find("D3")).total, "two-character search").toBe(1);
   expect((await store.find("sk-abcdefghijklmnop")).total, "credential text is redacted before indexing").toBe(0);
+  expect((await store.find("private-thought-marker")).total, "thinking is never indexed").toBe(0);
+  const opened = (await store.read((await store.find("832 gb")).hits[0]!.id, { before: 0, after: 1 })).map(item => item.text).join("\n");
+  expect(opened, "read redacts credentials re-read from the session file").not.toContain("sk-abcdefghijklmnop");
+  expect(opened, "read never returns thinking").not.toContain("PRIVATE-THOUGHT-MARKER");
+  expect(opened, "read returns the neighbour's text").toContain("数据索引");
   await writeFile(join(sessions, "transcript.jsonl"), JSON.stringify({ version: 1, recordType: "message" }) + "\n");
   await store.refresh();
   expect(await store.refresh(), "a no-op pass reads nothing, including files that are not sessions").toMatchObject({ files: 0, bytes: 0 });
@@ -89,7 +96,7 @@ it("history mirror: a busy index is waited on or refused, never set aside as cor
   writer.exec("ROLLBACK");
   writer.close();
   expect(opened, "a concurrent writer makes open wait or refuse").toMatch(/opened|busy|locked/u);
-  expect((await readdir(join(root, "cache"))).filter(name => name.includes("corrupt")), "nothing is set aside").toEqual([]);
+  expect((await readdir(join(root, "cache"))).filter(name => !/^history\.sqlite(-wal|-shm)?$/u.test(name)), "nothing is set aside").toEqual([]);
   const store = await HistoryStore.open(db, sessions);
   expect((await store.find("keep this needle")).total, "the index survives contention").toBe(1);
   await store.close();

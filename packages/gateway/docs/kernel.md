@@ -97,7 +97,7 @@ Profile settings layer is K6 behavior, not a reach-in.
 | `agentDir`, `blobs`, `exports`, `archivedAt`, `beforeRunAdmission`, `sessionAudience`, `isSessionPresented`, `resolveForkBoundary`, `markers`, `workRegistry`, `abandonRuntimeDisposal`, `extensionActivityRecency`, `processActivityRecency` | kernel-internal (K1/K2/K7) |
 | `createModelRuntime`, `homeModelRuntime`, `openAIModelEligibility` | K8 `PiServices.modelRuntime(profile)` + `modelRuntimeInstalled` |
 | `runtimeDisposalTimedOut`, `persistenceDiagnostic`, `compactionDiagnostic`, `stopSteeringDiagnostic`, `manualCompactionAdopted`, `codemodeDiagnostic`, `extensionArtifactWarning`, `resources` | one `KernelDiagnostics` sink and the platform `ResourceRecorder`, given by composition |
-| `displayArtifacts`, `browserLiveViews`, `knowledge`, `connections`, `swiftApps`, `notifications`, `scheduleToolOperations`, `sessionSearch`, `sessionRead`, `homeWebTransport`, `workspace`, `machineId`, `mcpAuth` | closed over by the owning module's extension (§3); `mcpAuth` by the module implementing K3's `McpAuthPort` |
+| `displayArtifacts`, `browserLiveViews`, `knowledge`, `connections`, `swiftApps`, `notifications`, `scheduleToolOperations`, `history`, `homeWebTransport`, `workspace`, `machineId`, `mcpAuth` | closed over by the owning module's extension (§3); `mcpAuth` by the module implementing K3's `McpAuthPort` |
 | `jev` (built per runtime, `:2293`) | `tron-core` builds it from `SessionContext.modelRuntime` |
 | `managedSubagents`, `delegatedArtifactRoot`, `validateTaskMarker`, `homeTaskDiagnostic`, `ownedTurns.waitingTask`, `homeTaskSettings` | K5 |
 | `modelQueue` (`tron-model-queue`, `:2349-2360`) | providers module extension using `SessionContext.delegation` |
@@ -141,7 +141,7 @@ interface SessionContext {          // per runtime; TronModuleHost minus service
 ```
 
 **Composition.** `main/modules.ts` is one ordered array, one line per module; `start` runs in
-order, replacing late binding (`setKnowledgeService`, `setSessionSearchService`, `setSettings`:
+order, replacing late binding (`setKnowledgeService`, `setSettings`:
 `runtime-registry.ts:898-920`). Pi extension registration order is model-visible (tool order,
 prompt sections: B2) and is reproduced exactly per profile:
 - ordinary (`runtime-slot.ts:2333-2369`): managed-subagent factories, Pi built-ins
