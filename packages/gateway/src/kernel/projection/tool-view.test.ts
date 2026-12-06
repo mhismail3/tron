@@ -96,6 +96,26 @@ describe("tool view template boundary", () => {
     }
   });
 
+  it("keeps a template's title and summary when its body fills the budget", () => {
+    const template = validateToolViewTemplate({ title: "{args.path|basename}", summary: "Read · {args.path|dirname}",
+      body: Array.from({ length: 4 }, () => ({ kind: "code", text: "{output}" })) });
+    expect(resolveToolView(input({ output: "\"".repeat(9_000) }), { declared: () => template, override: () => undefined }))
+      .toMatchObject({ title: "README.md", summary: "Read · /repo" });
+  });
+
+  it("keeps every inferred list item, including one with an empty title", () => {
+    const output = JSON.stringify([{ title: "A", url: "https://a" }, { title: "", url: "https://b" }, { title: "C", url: "https://c" }]);
+    expect(resolveToolView(input({ toolName: "mcp__docs__search", output }), none).body)
+      .toEqual([{ kind: "list", items: [{ title: "A", url: "https://a" }, { title: "", url: "https://b" }, { title: "C", url: "https://c" }] }]);
+  });
+
+  it("keeps a twelve-block body's image and an empty error out of the sheet", () => {
+    const twelve = validateToolViewTemplate({ body: Array.from({ length: 12 }, () => ({ kind: "markdown", text: "{args.path}" })) });
+    expect(resolveToolView(input({ images: ["blob-1"] }), { declared: () => twelve, override: () => undefined }).body.at(-1))
+      .toMatchObject({ kind: "image", blobId: "blob-1" });
+    expect(resolveToolView(input({ isError: true, output: "  \n" }), none).body.some(block => block.kind === "code")).toBe(false);
+  });
+
   it("bounds a view's text, rows and bytes whatever the call returns", () => {
     const huge = "x".repeat(100_000);
     const template = validateToolViewTemplate({ body: [{ kind: "code", text: "{output}" }, { kind: "list", items: "details.items", item: { title: "{item}" } }] });

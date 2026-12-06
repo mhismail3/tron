@@ -164,7 +164,7 @@ class Budget {
     const limit = Math.min(TOOL_VIEW_LIMITS.textBytes, this.remaining);
     const prefix = boundedUtf8Prefix(text, limit);
     const clipped = prefix === text ? text : `${boundedUtf8Prefix(text, Math.max(0, limit - 3))}${TRUNCATION_MARKER}`;
-    this.remaining -= Buffer.byteLength(clipped) + 16;
+    this.remaining -= Buffer.byteLength(JSON.stringify(clipped)) + 14;
     return clipped;
   }
 
@@ -278,9 +278,8 @@ function inferredBlocks(value: JsonValue | undefined, budget: Budget, title?: st
           .map(([, field]) => scalarText(field)).join(" · ");
         const items: ToolViewListItem[] = [];
         for (const item of objects.slice(0, TOOL_VIEW_LIMITS.items)) {
-          const itemTitle = budget.take(scalarText(item[named]));
-          if (!itemTitle) break;
-          items.push({ title: itemTitle, ...optional("detail", budget.take(detail ? scalarText(item[detail]) : facts(item))), ...optional("url", url ? budget.take(scalarText(item[url])) : "") });
+          if (budget.spent) break;
+          items.push({ title: budget.take(scalarText(item[named])), ...optional("detail", budget.take(detail ? scalarText(item[detail]) : facts(item))), ...optional("url", url ? budget.take(scalarText(item[url])) : "") });
         }
         return items.length ? [{ kind: "list", ...heading, items }] : [];
       }
@@ -353,31 +352,31 @@ export function resolveToolView(input: ToolViewInput, resolvers: ToolViewResolve
   const scope: Scope = { args: input.args, details: input.details ?? null, output: input.output, result: parsedJson(input.output) ?? null };
   const images: ToolViewBlock[] = input.images.slice(0, TOOL_VIEW_LIMITS.blocks)
     .map(blobId => ({ kind: "image", blobId, altText: `${humanized(input.toolName)} image` }));
-  const view = (source: ToolViewSource, budget: Budget, body: ToolViewBlock[], template?: ToolViewTemplate): ToolView => fitted({
-    schema: "tron.toolview.v1", source,
-    ...optional("title", render(template?.title, scope, budget)),
-    ...optional("summary", render(template?.summary, scope, budget)),
-    body: [...body, ...images],
+  const view = (source: ToolViewSource, header: { title?: string; summary?: string }, body: ToolViewBlock[]): ToolView => fitted({
+    schema: "tron.toolview.v1", source, ...header,
+    body: [...body.slice(0, TOOL_VIEW_LIMITS.blocks - images.length), ...images],
   });
+  const text = (value: string, budget: Budget) => budget.take(trimmed(value).trim() ? trimmed(value) : "");
   if (input.isError) {
     const budget = new Budget();
-    const error = budget.take(trimmed(input.output));
-    return view("inferred", budget, [...(error ? [{ kind: "code" as const, title: "Error", text: error }] : []), ...inferredBlocks(input.args, budget, "Input")]);
+    const error = text(input.output, budget);
+    return view("inferred", {}, [...(error ? [{ kind: "code" as const, title: "Error", text: error }] : []), ...inferredBlocks(input.args, budget, "Input")]);
   }
   for (const [source, template] of [["template", resolvers.declared(input.toolName)], ["override", resolvers.override(input.toolName)]] as const) {
     if (!template) continue;
     const budget = new Budget();
+    const header = { ...optional("title", render(template.title, scope, budget)), ...optional("summary", render(template.summary, scope, budget)) };
     const body = template.body.map(block => applyBlock(block, scope, budget)).filter((block): block is ToolViewBlock => block !== undefined);
-    if (body.length) return view(source, budget, body, template);
+    if (body.length) return view(source, header, body);
   }
   const budget = new Budget();
   const mcp = mcpBlocks(input, budget);
-  if (mcp?.length) return view("mcp", budget, mcp);
+  if (mcp?.length) return view("mcp", {}, mcp);
   const blocks = inferredBlocks(input.args, budget, "Input");
   const result = inferredBlocks(input.details, budget, "Result");
   const json = parsedJson(input.output);
   const output = json === undefined
-    ? (() => { const text = budget.take(trimmed(input.output).trim() ? trimmed(input.output) : ""); return text ? [{ kind: "code" as const, title: "Output", text }] : []; })()
+    ? (() => { const value = text(input.output, budget); return value ? [{ kind: "code" as const, title: "Output", text: value }] : []; })()
     : result.length ? [] : inferredBlocks(json, budget, "Result");
-  return view("inferred", budget, [...blocks, ...result, ...output]);
+  return view("inferred", {}, [...blocks, ...result, ...output]);
 }
