@@ -192,34 +192,35 @@ struct DecisionCardFace: View {
     private func optionRow(_ option: DecisionOption) -> some View {
         let recommended = option.id == decision.recommended
         let emphasis = DecisionPresentation.emphasis(option.id, in: decision, selection: selection, swipe: swipe)
-        return Button { onSelect(option) } label: {
-            HStack(alignment: .top, spacing: 10) {
-                ZStack {
-                    Image(systemName: "circle").foregroundStyle(Color.tronTextMuted).opacity(1 - emphasis)
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.tronPrimary).opacity(emphasis)
-                }
-                .font(TronTypography.sans(size: 20))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(option.label)
-                        .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                        .foregroundStyle(Color.tronTextPrimary)
-                    (recommended
-                        ? Text("Recommended").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundColor(.tronPrimary)
-                            + Text(" · \(option.consequence)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary)
-                        : Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary))
-                }
-                Spacer(minLength: 0)
+        let enabled = decision.state == .open && !submitting
+        return HStack(alignment: .top, spacing: 10) {
+            ZStack {
+                Image(systemName: "circle").foregroundStyle(Color.tronTextMuted).opacity(1 - emphasis)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.tronPrimary).opacity(emphasis)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12 * emphasis)))
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronPrimary.opacity(0.35 * emphasis), lineWidth: 1))
-            .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.86), value: emphasis)
-            .contentShape(Rectangle())
+            .font(TronTypography.sans(size: 20))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(option.label)
+                    .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
+                    .foregroundStyle(Color.tronTextPrimary)
+                (recommended
+                    ? Text("Recommended").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundColor(.tronPrimary)
+                        + Text(" · \(option.consequence)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary)
+                    : Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary))
+            }
+            Spacer(minLength: 0)
         }
-        .buttonStyle(.plain)
-        .disabled(decision.state != .open || submitting)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12 * emphasis)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronPrimary.opacity(0.35 * emphasis), lineWidth: 1))
+        .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.86), value: emphasis)
+        .contentShape(Rectangle())
+        .onTapGesture { if enabled { onSelect(option) } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if enabled { onSelect(option) } }
         .accessibilityLabel(recommended ? "\(option.label), recommended" : option.label)
         .accessibilityValue(option.consequence)
         .accessibilityAddTraits(emphasis >= 1 ? .isSelected : [])
