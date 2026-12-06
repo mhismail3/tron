@@ -12,7 +12,7 @@ import { toolViewResolvers } from "./tool-view-catalog.js";
 
 const none = { declared: () => undefined, override: () => undefined };
 const input = (extra: Partial<ToolViewInput> = {}): ToolViewInput =>
-  ({ toolName: "read", args: { path: "/repo/README.md" }, output: "# Title\n", isError: false, images: [], ...extra });
+  ({ toolName: "read", args: { path: "/repo/README.md" }, output: "# Title\n", isError: false, images: [], displays: [], ...extra });
 const markdown = (text: string): ToolViewTemplate => ({ body: [{ kind: "markdown", text }] });
 
 describe("tool view resolution order", () => {
@@ -206,7 +206,7 @@ describe("tool view projection", () => {
     expect(row?.kind === "customMessage" ? row.view : undefined).toMatchObject({ source: "template", title: "Typed chip labels", summary: "Worker finished · 1h 30m" });
   });
 
-  it("turns a codemode call's nested displays and live views into display blocks after its body", () => {
+  it("turns a codemode call's nested displays into display blocks after its body", () => {
     const display = { schema: "tron.display.v1", displayId: "d1", revision: 1, title: "Chart", altText: "A chart", kind: "markdown",
       presentation: { requestedSurface: "sheet", inlineTapAction: "sheet" }, eligibleSurfaces: ["sheet", "inline"], fallbackText: "Chart",
       artifact: { id: "0b1e2c3d-4f50-4a6b-8c7d-9e0f1a2b3c4d", name: "chart.md", mimeType: "text/markdown", size: 12, kind: "markdown" } };
@@ -216,7 +216,7 @@ describe("tool view projection", () => {
       api: "anthropic-messages", provider: "faux", model: "faux", usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
       stopReason: "toolUse", timestamp: 2 } as never);
     manager.appendMessage({ role: "toolResult", toolCallId: "call-c", toolName: "codemode", content: [{ type: "text", text: "1" }], isError: false, timestamp: 3,
-      details: { tronNested: { display: [{ toolCallId: "n1", toolName: "display", display }], browserLiveViews: [], complete: true } } } as never);
+      details: { tronNested: { display: [{ toolCallId: "n1", toolName: "display", display }], complete: true } } } as never);
     const result = projectTranscriptPage(admitToolDisplayProjection, manager, new BlobStore()).items.find(item => item.kind === "message" && item.role === "toolResult");
     const body = result?.kind === "message" ? result.view?.body ?? [] : [];
     expect(body.at(-1)).toMatchObject({ kind: "display", display: { displayId: "d1", title: "Chart" } });

@@ -17,7 +17,7 @@ for a tool with an `action` argument, then `<tool>`; `inbound.<kind>` for a type
 no template, the MCP result's own content, then a view inferred from the JSON shape. So an override
 adds a sheet for a tool without a built-in (MCP and extension tools, or a new action); changing a
 built-in tool's sheet means editing `tool-view-catalog.ts`. A failed call always shows its error
-and input. Codemode's nested displays and live views follow the body as openable display blocks.
+and input. Codemode's nested displays (live browser views included) follow the body as openable display blocks.
 
 ## Template rules
 

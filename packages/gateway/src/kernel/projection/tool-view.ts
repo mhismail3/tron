@@ -32,7 +32,7 @@ export interface ToolViewInput {
   isError: boolean;
   calls?: JsonValue;
   images: readonly string[];
-  displays?: readonly DisplayProjection[];
+  displays: readonly DisplayProjection[];
   structuredContent?: JsonValue;
 }
 
@@ -371,7 +371,7 @@ export function resolveInboundView(inbound: JsonValue, message: string, resolver
 export function resolveToolView(input: ToolViewInput, resolvers: ToolViewResolvers): ToolView {
   const scope: Scope = { args: input.args, details: input.details ?? null, output: input.output, result: parsedJson(input.output) ?? null, calls: input.calls ?? null };
   const images: ToolViewBlock[] = [
-    ...(input.displays ?? []).map(display => ({ kind: "display" as const, display })),
+    ...input.displays.map(display => ({ kind: "display" as const, display })),
     ...input.images.map(blobId => ({ kind: "image" as const, blobId, altText: `${humanized(input.toolName)} image` })),
   ].slice(0, TOOL_VIEW_LIMITS.blocks);
   const view = (source: ToolViewSource, header: { title?: string; summary?: string }, body: ToolViewBlock[]): ToolView => fitted({

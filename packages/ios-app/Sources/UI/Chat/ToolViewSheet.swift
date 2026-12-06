@@ -192,22 +192,28 @@ struct ToolViewBlockView: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var toolDisplayHandoff: ((String, DisplayPresentationCommand) -> Void)?
+    @Entry var toolDisplayActivation: ((DisplayPresentationCommand) -> Void)?
+}
+
 struct ToolViewDisplayLink: View {
     let display: DisplayProjection
     let accent: Color
     @Environment(\.canonicalResourceSessionID) private var sessionID
-    @Environment(\.displayPresentationHandler) private var presentDisplay
+    @Environment(\.toolDisplayActivation) private var activate
 
     var body: some View {
         let label = Label(display.title, systemImage: display.liveView == nil ? "rectangle.on.rectangle" : "safari")
             .font(TronTypography.subheadline)
             .frame(maxWidth: .infinity, alignment: .leading)
-        if let sessionID, let presentDisplay {
+        if let sessionID, let activate {
             Button {
                 let route = DisplayRoute(sessionID: sessionID, display: display)
-                presentDisplay(DisplayPresentationPolicy.activationSurface(for: display) == .floating ? .showFloating(route) : .showSheet(route))
+                activate(DisplayPresentationPolicy.activationSurface(for: display) == .floating ? .showFloating(route) : .showSheet(route))
             } label: { label.foregroundStyle(accent) }
             .buttonStyle(.plain)
+            .accessibilityIdentifier("tool-view-display-\(display.displayId)")
         } else {
             label.foregroundStyle(Color.tronTextSecondary)
         }
@@ -269,6 +275,7 @@ struct ToolTechnicalDetails: View {
 struct ToolDetailSheet: View {
     let tool: ChatToolPresentation
     @PresentationState private var showingTechnicalDetails = false
+    @Environment(\.toolDisplayHandoff) private var handoff
 
     private var accent: Color { ToolDetailNavigationTitle.accent(for: tool) }
     private var view: ToolView { tool.view ?? Self.pendingView(tool) }
@@ -288,6 +295,7 @@ struct ToolDetailSheet: View {
         let status = ToolStatusChipPresentation.make(tool: tool)
         ScrollView {
             ToolViewBody(view: view, accent: accent, status: (status.text, status.icon, tool.error ? .tronError : accent))
+                .environment(\.toolDisplayActivation, handoff.map { handoff in { [id = tool.id] command in handoff(id, command) } })
                 .tronSheetContentInsets(top: 2)
         }
         .defaultScrollAnchor(.top, for: .initialOffset)

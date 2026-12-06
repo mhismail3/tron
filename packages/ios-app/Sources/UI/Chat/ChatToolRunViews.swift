@@ -192,8 +192,9 @@ struct ToolDisplayHandoff {
         guard let pending, let source, active, pending.runtime == source.runtimeGeneration,
               pending.installation == installation, pending.profile == profile,
               pending.command.route.sessionID == source.sessionId,
-              source.transcript.last(where: { $0.role == .toolResult && $0.toolCallId == pending.toolID })?.display
-                == pending.command.route.display else { return nil }
+              let row = source.transcript.last(where: { $0.role == .toolResult && $0.toolCallId == pending.toolID }),
+              row.display == pending.command.route.display
+                || row.view?.body.contains(.display(display: pending.command.route.display)) == true else { return nil }
         return pending.command
     }
 }
@@ -397,6 +398,7 @@ struct LiveToolRunDetails: View {
                 ToolRunDetailSheet(run: run, tools: tools, onDisplay: onDisplay)
             }
         }
+        .environment(\.toolDisplayHandoff, onDisplay)
         .background {
             if activity.allowsDataPublication {
                 Color.clear.onChange(of: source, initial: true) { _, source in
@@ -597,6 +599,7 @@ struct ToolRunDetailSheet: View {
                 tool: $selectedToolPresentation,
                 close: { selectedToolRoute = nil }
             )
+            .environment(\.toolDisplayHandoff, onDisplay)
         }
         .onChange(of: tools) { _, currentTools in
             guard let route = selectedToolRoute else { return }

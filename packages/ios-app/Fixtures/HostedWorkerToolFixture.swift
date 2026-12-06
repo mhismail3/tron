@@ -11,6 +11,11 @@ struct HostedWorkerToolFixture: View {
             if surface == "worker-tools-short" {
                 let tools = Self.identityTools
                 ToolRunDetailSheet(run: ChatToolRunPresentation(tools: tools), tools: tools).tronSettingsLayout()
+            } else if surface == "worker-codemode-display" {
+                let tools = [Self.codemodeWithDisplay, Self.report]
+                ToolRunDetailSheet(run: ChatToolRunPresentation(tools: tools), tools: tools,
+                                   onDisplay: { id, command in HostedPresentationProbe.record?("display-handoff", "\(id) \(command.route.display.displayId)") })
+                    .environment(\.canonicalResourceSessionID, "fixture-chat").tronSettingsLayout()
             } else if surface.hasPrefix("worker-thinking") {
                 ThinkingTraceDetailSheet(inline: MarkdownPresentation.Inline(source: Self.thought),
                     identity: surface, streaming: false)
@@ -36,6 +41,15 @@ struct HostedWorkerToolFixture: View {
                 .tronTopBlur(.toolDetail).tronPresentation().tronSettingsLayout()
             }
         }
+    }
+
+    static var codemodeWithDisplay: ChatToolPresentation {
+        let display = try! JSONValue.wire(#"{"schema":"tron.display.v1","displayId":"d1","revision":1,"title":"Chart","altText":"A chart","kind":"markdown","presentation":{"requestedSurface":"sheet","inlineTapAction":"sheet"},"eligibleSurfaces":["sheet","inline"],"fallbackText":"Chart","artifact":{"id":"0b1e2c3d-4f50-4a6b-8c7d-9e0f1a2b3c4d","name":"chart.md","mimeType":"text/markdown","size":12,"kind":"markdown"}}"#)
+            .decodeWire(DisplayProjection.decode)
+        return ChatToolPresentation(id: "worker-review-codemode", title: "codemode", toolName: "codemode", subtitle: "Completed",
+            request: .object(["code": .string("return 1")]), response: nil, content: "1", fallbackContent: nil,
+            view: ToolView(schema: .tronToolviewV1, source: .template, body: [.code(title: "Script", text: "return 1"), .display(display: display)]),
+            error: false, startedAt: "2026-10-24T09:00:00Z", completedAt: "2026-10-24T09:00:01Z", durationMs: 1000, lastProgressAt: nil, progressSequence: nil)
     }
 
     static let thought = "The user wants the sheet to fit its content. I should measure the scroll content, not the sheet, so the height cannot feed back into itself."

@@ -560,10 +560,8 @@ function nestedDisplays(details: unknown, displayProjection: ToolDisplayProjecti
   if (!nested || typeof nested !== "object" || Array.isArray(nested)) return [];
   const record = nested as Record<string, unknown>;
   const items = (value: unknown) => Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => !!item && typeof item === "object" && !Array.isArray(item)) : [];
-  return [
-    ...items(record.display).map(item => displayProjection("display", { display: item.display }, item.toolCallId, ownerSessionId)),
-    ...items(record.browserLiveViews).map(item => displayProjection("agent_browser", { tronBrowserReference: item.receipt }, item.toolCallId, ownerSessionId)),
-  ].filter((display): display is DisplayProjection => display !== undefined);
+  return items(record.display).map(item => displayProjection("display", { display: item.display }, item.toolCallId, ownerSessionId))
+    .filter((display): display is DisplayProjection => display !== undefined);
 }
 
 function toolView(message: Extract<AgentMessage, { role: "toolResult" }>, args: unknown, content: readonly ContentPart[], displays: readonly DisplayProjection[]): ToolView {
@@ -578,7 +576,7 @@ function toolView(message: Extract<AgentMessage, { role: "toolResult" }>, args: 
     isError: message.isError,
     ...(message.nestedCalls === undefined ? {} : { calls: projectJson(projectNestedCalls(message.nestedCalls).calls) }),
     images: content.flatMap(part => part.type === "image" ? [part.blobId] : []),
-    ...(displays.length ? { displays } : {}),
+    displays,
     ...(structured === undefined ? {} : { structuredContent: projectJson(structured) }),
   }, toolViewResolvers());
 }
