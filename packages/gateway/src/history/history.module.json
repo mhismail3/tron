@@ -1,0 +1,19 @@
+{
+  "layer": "L2",
+  "purpose": "Home's history search: a disposable index of the session jsonl and the read-only history tool (README.md)",
+  "owns": [
+    "**"
+  ],
+  "riskClass": [
+    "persistence",
+    "security"
+  ],
+  "dependsOn": [
+    "gateway/host",
+    "gateway/pi",
+    "gateway/util"
+  ],
+  "verify": [
+    "scripts/tron test gateway src/history/history-store.integration.test.ts"
+  ]
+}

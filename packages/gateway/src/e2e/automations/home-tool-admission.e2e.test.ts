@@ -74,8 +74,8 @@ const options = { automations: true, home: { memorySummarizer: () => async () =>
     return owner;
   },
 };
-const originalTools = ["ask_user", "display", "notify", "zoom", "date", "memory_search", "session_search",
-  "session_read", "session_import", "delegate", "web_search", "settings", "task", "profile"];
+const originalTools = ["ask_user", "display", "notify", "zoom", "date", "memory_search", "history",
+  "session_import", "delegate", "web_search", "settings", "task", "profile"];
 const userTools = [...originalTools, "read", "grep", "find", "ls", "schedule", "decision", "tool_search", "write", "edit", "bash", "computer"].sort();
 
 async function refusedCalls(gateway: LockGateway, sessionId: string): Promise<Array<{ tool: string | undefined; text: string }>> {

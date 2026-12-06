@@ -2,7 +2,7 @@ import { createTestRegistry } from "../../../test-support/gateway-registry.js";
 import { randomUUID } from "node:crypto";
 import { performance as nodePerformance } from "node:perf_hooks";
 import { existsSync } from "node:fs";
-import { appendFile, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
@@ -41,16 +41,6 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previousAgentDir;
   });
-  it("rejects malformed or incomplete cold JSONL before branch projection", async () => {
-    const fixture = await coldFixture("strict-search-jsonl");
-    const admitted = await (fixture.registry as any).catalogSnapshot("user");
-    await appendFile(fixture.sessionFile, "{}\\n");
-    vi.spyOn(fixture.registry as any, "catalogSnapshot").mockResolvedValue(admitted);
-    await expect(fixture.registry.readSearchCut(fixture.manager.getSessionId())).rejects.toMatchObject({ code: "invalid_request" });
-    await appendFile(fixture.sessionFile, "{}");
-    await expect(fixture.registry.readSearchCut(fixture.manager.getSessionId())).rejects.toMatchObject({ code: "invalid_request" });
-  });
-
   it("fences canonical history reads to the exact live runtime", async () => {
     const fixture = await coldFixture("canonical-history");
     try {

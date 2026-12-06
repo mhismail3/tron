@@ -27,7 +27,7 @@ import { createHomeModules, type HomeComposition } from "../modules/home/home-mo
 import type { RuntimeRegistry } from "../kernel/session/runtime-registry.js";
 import type { ConnectionOwner } from "../integrations/connection-owner.js";
 import type { ScheduleToolOperations } from "../automations/tron-schedule-extension.js";
-import type { SessionSearchService } from "../sessions/session-search-service.js";
+import type { HistoryStore } from "../history/history-store.js";
 import { createIphoneModule, type IphoneOwners } from "../modules/iphone/module.js";
 import { sessionImportModule } from "../modules/session-import/session-import-module.js";
 import { createDecisionsModule } from "../modules/decisions/module.js";
@@ -41,7 +41,7 @@ export interface ModuleOwners extends RecentModelSignals {
   openAIModelEligibility: OpenAIModelEligibility;
   connections?: ConnectionOwner | undefined;
   scheduleToolOperations?: ScheduleToolOperations | undefined;
-  sessionSearch?: SessionSearchService | undefined;
+  history?: HistoryStore | undefined;
   maxUploadBytes: number;
   iphone?: IphoneOwners | undefined;
   decisionsChanged?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
@@ -54,10 +54,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     const composition = owners().home;
     return { composition: { ...composition, triggerSources: () => [...composition.triggerSources?.() ?? [], ...decisions ? [decisions] : []],
       decisionWait: (decisionId, taskId) => decisions?.waitState(decisionId, taskId) ?? "foreign",
-      decisionWaitChanged: decisionId => decisions?.announce(decisionId) }, sessions: registry(), search: () => {
-    const owner = owners().sessionSearch;
-    return owner ? (request: Parameters<SessionSearchService["search"]>[0], signal?: AbortSignal) => owner.search(request, signal) : undefined;
-  } };
+      decisionWaitChanged: decisionId => decisions?.announce(decisionId) }, sessions: registry(), history: () => owners().history };
   });
   const projects = projectsModule(new ProjectLifecycle(() => owners().home.trust, projectRuntimePort(registry, () => home.owner().activeTaskTargets()), projectOptions));
   const gate = new ConsoleGate(async (sessionId, cause) => {

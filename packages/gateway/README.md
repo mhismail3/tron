@@ -139,9 +139,9 @@ See [machine: Mac Terminal](src/machine/README.md#mac-terminal).
 
 See [machine: Project root](src/machine/README.md#project-root).
 
-## Session search
+## History search
 
-See [session search](docs/session-search.md).
+See [history](src/history/README.md).
 
 ## Episodic memory
 
