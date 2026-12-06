@@ -500,10 +500,12 @@
                 ]
               },
               {
-                "kind": "json",
+                "kind": "list",
                 "title": "Loaded",
-                "value": [
-                  "mcp__corpus_oauth__echo"
+                "items": [
+                  {
+                    "title": "mcp__corpus_oauth__echo"
+                  }
                 ]
               },
               {

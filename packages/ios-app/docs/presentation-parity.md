@@ -54,7 +54,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   `fontAxisValues` preferences, falling back to the matching system role. Created fonts are reused,
   bounded, keyed by every shaping input; Dynamic Type scaling stays with SwiftUI and
   `UIFontMetrics`. Left-aligned secondary copy uses the reading family (serif by default);
-  monospace is reserved for right-aligned values, durations and tool identifiers.
+  monospace is reserved for token values, durations and tool identifiers.
 - **Pills.** Every compact chat pill and tool status/metadata chip uses one leading rhythm: a
   13-point symbol (or a pulse at that nominal size with 20% footprint compensation), then a
   five-point gap. Only a pill with real detail is an interactive Liquid Glass button; no-detail
@@ -127,7 +127,12 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   (media, terminal, camera) keep their own preparation surfaces.
 - **Chat details.** Tool, inbound-event and provider-error sheets draw a `tron.toolview.v1` view
   through `ToolViewBody`; provider errors use `ChatDetailSheet` for navigation, Done, top chrome,
-  insets and sizing. Raw text and IDs live in the one Technical details sheet.
+  insets and sizing. The header is the title, then the summary and status as `ToolStaticChip` glass
+  chips on one line; markdown, list, table, link and key/value blocks are glass cards. Key/value
+  rows (`TronMetadataTable`, shared with Technical details) keep label and value on one line when
+  they fit and otherwise stack the value full-width and left-aligned; a token value (no spaces) is
+  monospaced, a hash, UUID or long path shows short, and a long token copies its full value on tap.
+  Raw text and IDs live in the one Technical details sheet.
 - **Sizing and stacking.** The presenter applies `tronContentFitSheet` once; no surface sizes
   itself. Each `tronScrollEdgeChrome` scroll that carries a sheet inset reports its top inset plus
   content height (never its bottom inset), and the card takes that height, or the full height below

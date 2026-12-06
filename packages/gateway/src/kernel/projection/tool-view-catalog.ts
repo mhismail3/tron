@@ -83,9 +83,20 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     { kind: "markdown", title: "Brief", text: "{details.intent.text}" },
   ] },
   "task.report": { title: "{args.taskId}", summary: "Task report", body: [{ kind: "code", title: "Report", text: "{details.text}" }] },
+  "task.checkpoint": { title: "Replace checkpoint", summary: "{details.text}", body: [
+    { kind: "list", title: "Blockers", items: "details.blockers", item: { title: "{item}" } },
+    { kind: "keyValue", title: "Plan", rows: [
+      { label: "Path", value: "{details.plan.path|humanize}" }, { label: "Reason", value: "{details.plan.reason}" },
+      { label: "Revision", value: "{details.plan.revision}" }, { label: "Running", value: "{details.plan.running}" },
+      { label: "Migrations", value: "{details.plan.migrations|join}" }, { label: "iPhone build", value: "{details.plan.iphoneBuild.id}" },
+    ] },
+    { kind: "keyValue", rows: [{ label: "Replace started", value: "{details.started|yes}" }] },
+  ] },
   task: { title: "{args.taskId}", summary: "{args.action|humanize}", body: [
     { kind: "markdown", title: "Message", text: "{args.text}" },
-    { kind: "keyValue", rows: [{ label: "New title", value: "{args.title}" }, { label: "Accepted", value: "{details.accepted|humanize}" }] },
+    { kind: "keyValue", rows: [
+      { label: "New title", value: "{args.title}" }, { label: "Operation", value: "{details.operationId}" }, { label: "Worker session", value: "{details.sessionId}" },
+    ] },
   ] },
   "settings.resolve": { title: "Read settings", body: [
     { kind: "table", rows: "details.keys", columns: [{ label: "Key", value: "{item.key}" }, { label: "Value", value: "{item.display}" }, { label: "Layer", value: "{item.layer|humanize}" }] },

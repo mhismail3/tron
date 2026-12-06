@@ -13,29 +13,37 @@ struct TronMetadataTableRow: Identifiable {
     let title: String
     let value: String
     var icon: String?
-    var type: String?
-
-    init(id: String, title: String, value: String, icon: String? = nil, type: String? = nil) {
-        self.id = id
-        self.title = title
-        self.value = value
-        self.icon = icon
-        self.type = type
-    }
 }
 
-enum TronMetadataValueStyle {
-    case wraps
-    case preview
+struct TronMetadataValue: Equatable {
+    let full: String
+    let display: String
+    let isCode: Bool
+
+    var copies: Bool { isCode && (display != full || full.count >= 16) }
+
+    init(_ full: String) {
+        self.full = full
+        isCode = !full.isEmpty && !full.contains(where: \.isWhitespace)
+            && full.contains { $0.isNumber || "/_.:-@#".contains($0) }
+        display = isCode ? Self.short(full) : full
+    }
+
+    static func short(_ token: String) -> String {
+        if token.count > 24, token.hasPrefix("/") || token.hasPrefix("~/"), let last = token.split(separator: "/").last {
+            return "…/" + short(String(last))
+        }
+        if UUID(uuidString: token) != nil { return String(token.prefix(8)) }
+        guard token.count >= 12, token.allSatisfy(\.isHexDigit),
+              token.contains(where: \.isNumber), token.contains(where: \.isLetter) else { return token }
+        return String(token.prefix(9))
+    }
 }
 
 struct TronMetadataTable: View {
     var title: String?
     let accent: Color
     let rows: [TronMetadataTableRow]
-    var valueStyle: TronMetadataValueStyle = .wraps
-    var onSelect: ((TronMetadataTableRow) -> Void)?
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: TronSpacing.sm) {
@@ -43,33 +51,87 @@ struct TronMetadataTable: View {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                     if index > 0 { Divider().overlay(accent.opacity(0.18)) }
-                    rowContent(row)
+                    TronMetadataRow(row: row, accent: accent)
                 }
             }
             .tronGlassSurface(accent: accent, tintOpacity: 0.08)
         }
     }
+}
 
-    @ViewBuilder
-    private func rowContent(_ row: TronMetadataTableRow) -> some View {
-        if let onSelect {
-            Button { onSelect(row) } label: { rowLayout(row) }
-                .buttonStyle(.plain)
-                .accessibilityLabel([row.title, row.type, row.value].compactMap { $0 }.joined(separator: ", "))
-                .accessibilityHint("Opens the complete value")
+private struct TronMetadataRow: View {
+    let row: TronMetadataTableRow
+    let accent: Color
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var feedback = CodeCopyFeedbackLifecycle()
+
+    var body: some View {
+        let value = TronMetadataValue(row.value)
+        if value.copies {
+            Button {
+                UIPasteboard.general.string = value.full
+                TronHaptics.shared.play(.copied)
+                feedback.markCopied()
+            } label: { layout(value) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(row.title)
+            .accessibilityValue(feedback.copied ? "Copied" : value.display)
+            .accessibilityHint("Copies the full value")
+            .task(id: feedback.generation) {
+                let generation = feedback.generation
+                guard generation != 0 else { return }
+                _ = await feedback.resetIfCurrent(generation)
+            }
+            .onAppear { feedback.appear() }
+            .onDisappear { feedback.disappear() }
         } else {
-            rowLayout(row)
+            layout(value)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(row.title), \(row.value)")
         }
     }
 
-    private func rowLayout(_ row: TronMetadataTableRow) -> some View {
-        let stacks = dynamicTypeSize.isAccessibilitySize && row.icon == nil
-        let layout = stacks
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: TronSpacing.md))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: TronSpacing.sm))
-        return layout {
+    private func layout(_ value: TronMetadataValue) -> some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize || value.full.isEmpty {
+                stacked(value)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: TronSpacing.sm) {
+                        label.lineLimit(1)
+                        Spacer(minLength: TronSpacing.md)
+                        text(value).lineLimit(1)
+                        glyph(value)
+                    }
+                    stacked(value)
+                }
+            }
+        }
+        .padding(.horizontal, TronSpacing.lg)
+        .padding(.vertical, TronSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func stacked(_ value: TronMetadataValue) -> some View {
+        VStack(alignment: .leading, spacing: TronSpacing.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: TronSpacing.sm) {
+                label
+                Spacer(minLength: 0)
+                glyph(value)
+            }
+            if !value.full.isEmpty {
+                text(value)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, row.icon == nil ? 0 : 16 + TronSpacing.sm)
+            }
+        }
+    }
+
+    private var label: some View {
+        HStack(alignment: .firstTextBaseline, spacing: TronSpacing.sm) {
             if let icon = row.icon {
                 Image(systemName: icon)
                     .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
@@ -79,37 +141,30 @@ struct TronMetadataTable: View {
             Text(row.title)
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
                 .foregroundStyle(Color.tronTextPrimary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let type = row.type {
-                Text(type)
-                    .font(TronTypography.secondaryDescription)
-                    .foregroundStyle(Color.tronTextMuted)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-            if !stacks { Spacer(minLength: TronSpacing.sm) }
-            if !row.value.isEmpty { value(row, stacks: stacks) }
         }
-        .padding(.horizontal, TronSpacing.lg)
-        .padding(.vertical, TronSpacing.md)
     }
 
     @ViewBuilder
-    private func value(_ row: TronMetadataTableRow, stacks: Bool) -> some View {
-        switch valueStyle {
-        case .wraps:
-            Text(row.value)
+    private func text(_ value: TronMetadataValue) -> some View {
+        if value.isCode {
+            Text(verbatim: value.display)
                 .font(TronTypography.code(size: TronTypography.sizeBody3))
                 .foregroundStyle(Color.tronTextSecondary)
-                .multilineTextAlignment(stacks ? .leading : .trailing)
+        } else {
+            Text(verbatim: value.display)
+                .font(TronTypography.sans(size: TronTypography.sizeBody3))
+                .foregroundStyle(Color.tronTextPrimary)
                 .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-        case .preview:
-            Text(row.value)
-                .font(TronTypography.code(size: TronTypography.sizeBody3))
-                .foregroundStyle(Color.tronTextSecondary)
-                .lineLimit(stacks ? 3 : 1)
-                .truncationMode(.head)
-                .multilineTextAlignment(stacks ? .leading : .trailing)
+        }
+    }
+
+    @ViewBuilder
+    private func glyph(_ value: TronMetadataValue) -> some View {
+        if value.copies {
+            Image(systemName: feedback.copied ? "checkmark" : "doc.on.doc")
+                .font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .semibold))
+                .foregroundStyle(accent)
+                .accessibilityHidden(true)
         }
     }
 }

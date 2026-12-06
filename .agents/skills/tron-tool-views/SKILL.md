@@ -14,7 +14,8 @@ its blocks. A sheet changes by changing its template, never by adding Swift.
 For each candidate name in order, the built-in template in `tool-view-catalog.ts`, then an override
 `state/tool-views/<name>.json`; the first that selects anything wins. Candidate names: `<tool>.<action>`
 for a tool with an `action` argument, then `<tool>`; `inbound.<kind>` for a typed inbound event. With
-no template, the MCP result's own content, then a view inferred from the JSON shape. So an override
+no template, the MCP result's own content, then a view inferred from the JSON shape (scalar arrays
+as lists, booleans as Yes/No, empty arrays dropped). So an override
 adds a sheet for a tool without a built-in (MCP and extension tools, or a new action); changing a
 built-in tool's sheet means editing `tool-view-catalog.ts`. A failed call always shows its error
 and input. Codemode's nested displays (live browser views included) follow the body as openable display blocks.
@@ -31,7 +32,7 @@ and input. Codemode's nested displays (live browser views included) follow the b
   `item`; then `.field` or `[n]` (`[-1]` is the last). A list or table over an object iterates
   `{key, value}` entries. Filters: `basename`, `dirname`, `duration` (ms), `humanize`, `join`, `yes`.
 - A field whose every placeholder is empty is dropped (separators around an empty one are trimmed);
-  a block that selects nothing is dropped; a template that selects nothing falls through. Views are bounded to 32 KB.
+  a block that selects nothing (an empty `json` list or object included) is dropped; a template that selects nothing falls through. Views are bounded to 32 KB.
 - Templates never run code and read only the call's own fields. Links open only for http, https and
   mailto.
 

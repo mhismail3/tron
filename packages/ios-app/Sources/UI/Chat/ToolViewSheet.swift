@@ -7,7 +7,7 @@ struct ToolViewBody: View {
     var status: (text: String, icon: String, tint: Color)?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 18) {
             header
             ForEach(Array(view.body.enumerated()), id: \.offset) { _, block in
                 ToolViewBlockView(block: block, accent: accent)
@@ -20,7 +20,7 @@ struct ToolViewBody: View {
 
     @ViewBuilder private var header: some View {
         if view.title != nil || view.summary != nil || status != nil {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 10) {
                 if let title = view.title {
                     Text(title)
                         .font(TronTypography.headline)
@@ -28,17 +28,11 @@ struct ToolViewBody: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
-                if let summary = view.summary {
-                    Text(summary)
-                        .font(TronTypography.subheadline)
-                        .foregroundStyle(Color.tronTextSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let status {
-                    Label(status.text, systemImage: status.icon)
-                        .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                        .foregroundStyle(status.tint)
-                        .monospacedDigit()
+                if view.summary != nil || status != nil {
+                    ToolChipFlowLayout(spacing: TronSpacing.sm) {
+                        if let summary = view.summary { ToolStaticChip(icon: nil, text: summary, accent: accent) }
+                        if let status { ToolStaticChip(icon: status.icon, text: status.text, accent: status.tint).monospacedDigit() }
+                    }
                 }
             }
             .accessibilityElement(children: .combine)
@@ -53,29 +47,15 @@ struct ToolViewBlockView: View {
     var body: some View {
         switch block {
         case let .keyValue(title, rows):
-            section(title) {
-                VStack(spacing: 0) {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                        if index > 0 { Divider().overlay(Color.tronTextMuted.opacity(0.25)) }
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(row.label).foregroundStyle(Color.tronTextSecondary)
-                            Spacer(minLength: 12)
-                            Text(row.value)
-                                .foregroundStyle(Color.tronTextPrimary)
-                                .multilineTextAlignment(.trailing)
-                                .textSelection(.enabled)
-                        }
-                        .font(TronTypography.subheadline)
-                        .padding(.vertical, 8)
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-            }
+            TronMetadataTable(title: title, accent: accent, rows: rows.enumerated().map { index, row in
+                TronMetadataTableRow(id: "\(index)", title: row.label, value: row.value)
+            })
         case let .markdown(title, text):
-            section(title) {
+            card(title) {
                 TronMarkdownView(text: text, streaming: false)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(14)
             }
         case let .code(title, text):
             section(title) { ToolViewFlatText(text: text, accent: accent) }
@@ -111,7 +91,7 @@ struct ToolViewBlockView: View {
                 .tronScrollSurface(accent: accent, cornerRadius: 12, tintOpacity: 0.06)
             }
         case let .table(title, columns, cells):
-            section(title) {
+            card(title) {
                 ScrollView(.horizontal) {
                     Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 8) {
                         GridRow {
@@ -128,33 +108,36 @@ struct ToolViewBlockView: View {
                             }
                         }
                     }
+                    .padding(14)
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             }
         case let .list(title, items):
-            section(title) {
-                VStack(alignment: .leading, spacing: 16) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(item.title)
-                                .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                                .foregroundStyle(Color.tronTextPrimary)
-                            if let detail = item.detail {
-                                Text(detail)
-                                    .font(TronTypography.subheadline)
-                                    .foregroundStyle(Color.tronTextSecondary)
-                            }
-                            if let url = item.url, let destination = NativeExtensionText.safeURL(url) {
-                                Link(destination: destination) {
-                                    Text(destination.host() ?? url).lineLimit(1).truncationMode(.middle)
-                                }
-                                .font(TronTypography.bodySM)
-                                .foregroundStyle(accent)
-                            }
+            card(title) {
+                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                    if index > 0 { Divider().overlay(accent.opacity(0.18)) }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.title)
+                            .font(TronTypography.sans(size: TronTypography.sizeBody, weight: item.detail == nil ? .regular : .semibold))
+                            .foregroundStyle(Color.tronTextPrimary)
+                        if let detail = item.detail {
+                            Text(detail)
+                                .font(TronTypography.subheadline)
+                                .foregroundStyle(Color.tronTextSecondary)
                         }
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityElement(children: .combine)
+                        if let url = item.url, let destination = NativeExtensionText.safeURL(url) {
+                            Link(destination: destination) {
+                                Text(destination.host() ?? url).lineLimit(1).truncationMode(.middle)
+                            }
+                            .font(TronTypography.bodySM)
+                            .foregroundStyle(accent)
+                        }
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
                 }
             }
         case let .image(title, blobId, altText):
@@ -162,7 +145,7 @@ struct ToolViewBlockView: View {
                 TranscriptImageChip(partID: blobId, blobID: blobId).accessibilityLabel(altText)
             }
         case let .link(title, url, detail):
-            section(title) {
+            card(title) {
                 VStack(alignment: .leading, spacing: 2) {
                     if let destination = NativeExtensionText.safeURL(url) {
                         Link(destination: destination) { Text(url).lineLimit(2).truncationMode(.middle) }
@@ -173,6 +156,8 @@ struct ToolViewBlockView: View {
                     if let detail { Text(detail).foregroundStyle(Color.tronTextSecondary) }
                 }
                 .font(TronTypography.subheadline)
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         case let .json(title, value):
             section(title) { ToolViewFlatText(text: JSONValue(value).prettyPrinted, accent: accent) }
@@ -181,11 +166,17 @@ struct ToolViewBlockView: View {
         }
     }
 
+    private func card<Content: View>(_ title: String?, @ViewBuilder content: () -> Content) -> some View {
+        section(title) {
+            VStack(alignment: .leading, spacing: 0) { content() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .tronGlassSurface(accent: accent, tintOpacity: 0.08)
+        }
+    }
+
     private func section<Content: View>(_ title: String?, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let title {
-                Text(title.uppercased()).tronSectionHeading().foregroundStyle(Color.tronTextMuted)
-            }
+        VStack(alignment: .leading, spacing: TronSpacing.sm) {
+            if let title { TronTechnicalSectionLabel(title) }
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -327,6 +318,10 @@ struct ToolDetailSheet: View {
         }
     }
 
+    private static func time(_ stamp: String) -> String {
+        GatewayTimestamp.parse(stamp).map { $0.formatted(date: .abbreviated, time: .standard) } ?? stamp
+    }
+
     private static func metadata(_ tool: ChatToolPresentation) -> [TronTechnicalMetadataItem] {
         var items = [
             TronTechnicalMetadataItem(title: "Tool", value: tool.toolName ?? tool.title, icon: ToolDetailPresentation.icon(for: tool.toolName ?? tool.title)),
@@ -335,8 +330,8 @@ struct ToolDetailSheet: View {
         ]
         if let view = tool.view { items.append(.init(title: "Sheet", value: sourceLabel(view.source), icon: "rectangle.stack")) }
         if tool.outputTruncated { items.append(.init(title: "Output", value: "Bounded by Gateway", icon: "text.badge.minus")) }
-        if let startedAt = tool.startedAt { items.append(.init(title: "Started", value: startedAt, icon: "play")) }
-        if let completedAt = tool.completedAt { items.append(.init(title: "Completed", value: completedAt, icon: "checkmark")) }
+        if let startedAt = tool.startedAt { items.append(.init(title: "Started", value: time(startedAt), icon: "play")) }
+        if let completedAt = tool.completedAt { items.append(.init(title: "Completed", value: time(completedAt), icon: "checkmark")) }
         if let duration = tool.elapsedMilliseconds() { items.append(.init(title: "Duration", value: ToolTiming.format(milliseconds: duration), icon: "timer")) }
         return items
     }
