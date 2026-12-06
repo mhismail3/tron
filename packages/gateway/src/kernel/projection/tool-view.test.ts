@@ -116,6 +116,18 @@ describe("tool view template boundary", () => {
     expect(resolveToolView(input({ isError: true, output: "  \n" }), none).body.some(block => block.kind === "code")).toBe(false);
   });
 
+  it("lists an object's entries as key and value, joins or flags scalar values, and trims what an empty field leaves", () => {
+    const template = validateToolViewTemplate({ body: [
+      { kind: "list", items: "details.answers", item: { title: "{item.key}", detail: "{item.value.selected|join} {item.value.other}" } },
+      { kind: "keyValue", rows: [{ label: "Cancelled", value: "{details.cancelled|yes}" }, { label: "Done", value: "{details.done|yes}" }] },
+    ] });
+    expect(resolveToolView(input({ details: { answers: { "Layout?": { selected: ["Fitted", "Large"], other: null }, "Proof?": { selected: [], other: "Both" } }, cancelled: false, done: true } }),
+      { declared: () => template, override: () => undefined }).body).toEqual([
+      { kind: "list", items: [{ title: "Layout?", detail: "Fitted, Large" }, { title: "Proof?", detail: "Both" }] },
+      { kind: "keyValue", rows: [{ label: "Done", value: "Yes" }] },
+    ]);
+  });
+
   it("bounds a view's text, rows and bytes whatever the call returns", () => {
     const huge = "x".repeat(100_000);
     const template = validateToolViewTemplate({ body: [{ kind: "code", text: "{output}" }, { kind: "list", items: "details.items", item: { title: "{item}" } }] });

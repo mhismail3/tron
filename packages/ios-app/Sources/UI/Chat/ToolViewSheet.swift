@@ -242,17 +242,23 @@ struct ToolTechnicalDetails: View {
     }
 }
 
-struct ToolViewSheet: View {
+struct ToolDetailSheet: View {
     let tool: ChatToolPresentation
-    let view: ToolView
     @PresentationState private var showingTechnicalDetails = false
 
-    static func adopts(_ tool: ChatToolPresentation) -> Bool {
-        guard tool.view != nil, !tool.isRunning, let name = tool.toolName else { return false }
-        return ["read", "edit", "bash", "web_search"].contains(name) || name.hasPrefix("mcp__")
-    }
-
     private var accent: Color { ToolDetailNavigationTitle.accent(for: tool) }
+    private var view: ToolView { tool.view ?? Self.pendingView(tool) }
+
+    static func pendingView(_ tool: ChatToolPresentation) -> ToolView {
+        var body: [ToolViewBlock] = []
+        if let request = tool.request, request != .null, request != .object([:]) {
+            body.append(.code(title: "Input", text: request.prettyPrinted))
+        }
+        if !tool.content.isEmpty {
+            body.append(.code(title: tool.isRunning ? "Live output" : "Result", text: tool.content))
+        }
+        return ToolView(schema: .tronToolviewV1, source: .inferred, body: body)
+    }
 
     var body: some View {
         let status = ToolStatusChipPresentation.make(tool: tool)
@@ -268,12 +274,16 @@ struct ToolViewSheet: View {
             }
         }
         .tronManagedSheet(isPresented: $showingTechnicalDetails, identity: "chat.tool.technical.\(tool.id)") {
-            ToolTechnicalDetails(metadata: metadata, sections: [
-                ToolTechnicalSection(title: "Input", text: tool.request?.prettyPrinted ?? ""),
-                ToolTechnicalSection(title: "Output", text: tool.content),
-                ToolTechnicalSection(title: "Details JSON", text: tool.details?.prettyPrinted ?? ""),
-            ], accent: accent)
+            Self.technicalDetails(tool)
         }
+    }
+
+    static func technicalDetails(_ tool: ChatToolPresentation) -> ToolTechnicalDetails {
+        ToolTechnicalDetails(metadata: metadata(tool), sections: [
+            ToolTechnicalSection(title: "Input", text: tool.request?.prettyPrinted ?? ""),
+            ToolTechnicalSection(title: "Output", text: tool.content),
+            ToolTechnicalSection(title: "Details JSON", text: tool.details?.prettyPrinted ?? ""),
+        ], accent: ToolDetailNavigationTitle.accent(for: tool))
     }
 
     private static func sourceLabel(_ source: ToolViewSource) -> String {
@@ -285,13 +295,14 @@ struct ToolViewSheet: View {
         }
     }
 
-    private var metadata: [TronTechnicalMetadataItem] {
+    private static func metadata(_ tool: ChatToolPresentation) -> [TronTechnicalMetadataItem] {
         var items = [
             TronTechnicalMetadataItem(title: "Tool", value: tool.toolName ?? tool.title, icon: ToolDetailPresentation.icon(for: tool.toolName ?? tool.title)),
             TronTechnicalMetadataItem(title: "Status", value: tool.subtitle, icon: tool.error ? "exclamationmark.triangle.fill" : "waveform.path.ecg"),
             TronTechnicalMetadataItem(title: "Call ID", value: tool.id, icon: "number"),
-            TronTechnicalMetadataItem(title: "Sheet", value: Self.sourceLabel(view.source), icon: "rectangle.stack"),
         ]
+        if let view = tool.view { items.append(.init(title: "Sheet", value: sourceLabel(view.source), icon: "rectangle.stack")) }
+        if tool.outputTruncated { items.append(.init(title: "Output", value: "Bounded by Gateway", icon: "text.badge.minus")) }
         if let startedAt = tool.startedAt { items.append(.init(title: "Started", value: startedAt, icon: "play")) }
         if let completedAt = tool.completedAt { items.append(.init(title: "Completed", value: completedAt, icon: "checkmark")) }
         if let duration = tool.elapsedMilliseconds() { items.append(.init(title: "Duration", value: ToolTiming.format(milliseconds: duration), icon: "timer")) }

@@ -545,11 +545,12 @@ function boundedProjectionEnvelope(preview: string, maximumBytes: number): JsonV
   return 0;
 }
 
-function customDetails(customType: string, details: unknown): { details?: JsonValue; view?: ToolView } {
+function customDetails(customType: string, details: unknown, content: readonly ContentPart[]): { details?: JsonValue; view?: ToolView } {
   const projected = inboundCustomDetails(customType, details, value => projectJson(value));
   if (projected === undefined) return {};
   const inbound = projected !== null && typeof projected === "object" && !Array.isArray(projected) ? projected.inbound : undefined;
-  const view = inbound === undefined ? undefined : resolveInboundView(inbound, toolViewResolvers());
+  const message = content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n").replace(/^\[from: [^\]\n]*\]\n/u, "");
+  const view = inbound === undefined ? undefined : resolveInboundView(inbound, message, toolViewResolvers());
   return { details: projected, ...(view ? { view } : {}) };
 }
 
@@ -563,6 +564,7 @@ function toolView(message: Extract<AgentMessage, { role: "toolResult" }>, args: 
     output,
     ...(details === undefined ? {} : { details }),
     isError: message.isError,
+    ...(message.nestedCalls === undefined ? {} : { calls: projectJson(projectNestedCalls(message.nestedCalls).calls) }),
     images: content.flatMap(part => part.type === "image" ? [part.blobId] : []),
     ...(structured === undefined ? {} : { structuredContent: projectJson(structured) }),
   }, toolViewResolvers());
@@ -1316,8 +1318,7 @@ export function projectMessage(displayProjection: ToolDisplayProjection,
         timestamp,
         kind: "customMessage",
         customType: message.customType,
-        content: projectContent(message.content, blobs, id),
-        ...customDetails(message.customType, message.details),
+        ...((content) => ({ content, ...customDetails(message.customType, message.details, content) }))(projectContent(message.content, blobs, id)),
         semantic: semanticForCustom(message.display === true, contextDelivery),
       };
     case "branchSummary":
@@ -1384,8 +1385,7 @@ function projectEntry(displayProjection: ToolDisplayProjection,
         timestamp: entry.timestamp,
         kind: "customMessage",
         customType: entry.customType,
-        content: projectContent(entry.content, blobs, entry.id),
-        ...customDetails(entry.customType, entry.details),
+        ...((content) => ({ content, ...customDetails(entry.customType, entry.details, content) }))(projectContent(entry.content, blobs, entry.id)),
         semantic: semanticForCustom(entry.display === true, contextDelivery),
       };
     case "custom": {

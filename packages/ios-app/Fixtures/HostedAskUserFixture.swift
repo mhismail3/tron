@@ -11,7 +11,7 @@ struct HostedAskUserFixtureView: View {
     @State private var model: AppModel
     @ObservedObject private var receipt: HostedAskUserFixtureReceipt
     @State private var interaction: ExtensionInteraction?
-    @State private var completed: AskUserToolPresentation?
+    @State private var completedTitle: String?
     @State private var showContext = false
     @State private var showSettings = false
     @State private var queuedMessageEditor: QueuedMessageEditorRoute?
@@ -37,16 +37,15 @@ struct HostedAskUserFixtureView: View {
     var body: some View {
         TronPresentationSurface(id: "hosted-ask-user-fixture") {
             NavigationStack {
-                if let completed {
+                if let completedTitle {
                     VStack(spacing: 0) {
-                        Text(completed.form.title)
+                        Text(completedTitle)
                             .font(TronTypography.sans(size: TronTypography.sizeTitle, weight: .semibold))
                             .accessibilityAddTraits(.isHeader)
                         Text("Mutation count: \(receipt.count)")
                             .accessibilityIdentifier("ask-user-mutation-count")
                         Text(receipt.summary)
                             .accessibilityIdentifier("ask-user-receipt")
-                        AskUserCompletedFormView(presentation: completed)
                     }
                     .accessibilityIdentifier("ask-user-completed-route")
                 } else if let bootstrapError {
@@ -101,11 +100,7 @@ struct HostedAskUserFixtureView: View {
                 onInteractionClosed: { value in
                     interaction = nil
                     if receipt.count > 0 && value.method != .change {
-                        completed = AskUserToolPresentation(
-                            form: value.form ?? fixture.form,
-                            answer: receipt.lastCancelled ? nil : fixture.answer,
-                            cancelled: receipt.lastCancelled
-                        )
+                        completedTitle = (value.form ?? fixture.form).title
                     }
                 },
                 filesPresented: $filesPresented,
@@ -213,7 +208,7 @@ private struct HostedAskUserFixture {
             toolName: "ask_user", subtitle: "Running",
             request: nil, response: nil, content: "", fallbackContent: nil, error: false,
             startedAt: nil, completedAt: nil, durationMs: nil, lastProgressAt: nil, progressSequence: nil,
-            extensionOrigin: ExtensionToolOrigin(source: AskUserToolPresentation.tronSource, owner: interaction.owner),
+            extensionOrigin: ExtensionToolOrigin(source: PendingExtensionInteractionToolPresentation.tronAskUserSource, owner: interaction.owner),
             toolSegmentId: "tool-segment:\"hosted-ask-user-operation\"")
     }
 
@@ -303,7 +298,7 @@ private struct HostedAskUserFixture {
                 "exact": .string("{\"shell\":\"printf 'native witness'\"}"),
             ])]),
         ]).decodeWire(ChangeReview.decode) : nil
-        let owner = ExtensionOwner(id: "tron-ask-user", title: "Ask User", source: AskUserToolPresentation.tronSource)
+        let owner = ExtensionOwner(id: "tron-ask-user", title: "Ask User", source: PendingExtensionInteractionToolPresentation.tronAskUserSource)
         let interaction: ExtensionInteraction = if nativeChange, let review {
             .change(id: "ask-user-interaction", hostEpoch: "hosted-ask-user-epoch", presentationRevision: 1,
                     title: review.title, message: nil, expiresAt: nil, owner: owner,

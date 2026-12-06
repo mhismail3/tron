@@ -30,8 +30,97 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     { kind: "markdown", title: "Page", text: "{result.sources[0].content}" },
     { kind: "link", title: "Address", url: "{args.url}" },
   ] },
+  write_file: { ...file("Written"), body: [{ kind: "code", title: "Contents", text: "{args.content}" }] },
+  codemode: { body: [
+    { kind: "code", title: "Script", text: "{args.code}" },
+    { kind: "code", title: "Result", text: "{output}" },
+    { kind: "list", title: "Calls", items: "calls", item: { title: "{item.toolName}", detail: "{item.status|humanize} · {item.durationMs|duration}" } },
+  ] },
+  display: { title: "{args.title}", summary: "{args.caption}", body: [{ kind: "markdown", text: "{output}" }] },
+  computer: { title: "{args.tool}", body: [{ kind: "json", title: "Arguments", value: "args.arguments" }, { kind: "code", title: "Result", text: "{output}" }] },
+  notify: { body: [{ kind: "markdown", title: "Message", text: "{args.message}" }] },
+  ask_user: { title: "{details.title}", body: [
+    { kind: "list", title: "Answers", items: "details.answers", item: { title: "{item.key}", detail: "{item.value.selected|join} {item.value.other}" } },
+    { kind: "keyValue", rows: [{ label: "Cancelled", value: "{details.cancelled|yes}" }] },
+  ] },
+  session_search: { title: "{args.query}", summary: "Coverage {details.coverage} · ranked by {details.ranking}", body: [
+    { kind: "list", title: "Results", items: "details.hits", item: { title: "{item.title}", detail: "{item.role|humanize} · {item.snippet}" } },
+  ] },
+  session_read: { title: "Session {args.sessionId}", body: [{ kind: "markdown", text: "{output}" }] },
+  zoom: { title: "Line {args.id}+{args.n}", body: [{ kind: "markdown", text: "{output}" }] },
+  date: { title: "Message {args.id}", summary: "{details.date.at}", body: [{ kind: "code", text: "{output}" }] },
+  memory_search: { title: "“{args.query}”", summary: "{details.search.matches} matches · {details.search.shown} shown", body: [{ kind: "code", title: "Results", text: "{output}" }] },
+  checkin: { title: "{args.step}", body: [{ kind: "keyValue", rows: [
+    { label: "Done", value: "{args.done}" }, { label: "Next", value: "{args.next}" }, { label: "Blocked", value: "{args.blocker}" },
+    { label: "Branch", value: "{args.refs.branch}" }, { label: "Commit", value: "{args.refs.commit}" }, { label: "Issue", value: "{args.refs.issue}" },
+  ] }] },
+  report: { title: "Report", summary: "{args.outcome|humanize}", body: [
+    { kind: "markdown", title: "Summary", text: "{args.text}" },
+    { kind: "list", title: "Acceptance evidence", items: "args.evidence", item: { title: "{item}" } },
+  ] },
+  delegate: { title: "{args.title}", summary: "{args.target|basename} · {args.taskId}", body: [
+    { kind: "keyValue", rows: [
+      { label: "Queue position", value: "{details.queuePosition}" }, { label: "Model", value: "{details.worker.model}" },
+      { label: "Effort", value: "{details.worker.thinking|humanize}" }, { label: "Note", value: "{details.worker.note}" },
+      { label: "Worker session", value: "{details.sessionId}" },
+    ] },
+    { kind: "markdown", title: "Brief", text: "{args.intent}" },
+  ] },
+  "task.list": { title: "Tasks", summary: "{details.counts.active} running · {details.counts.finished} finished", body: [
+    { kind: "list", items: "details.tasks", item: { title: "{item.title}", detail: "{item.state|humanize} · {item.checkins[-1].step}" } },
+  ] },
+  "task.status": { title: "{details.title}", summary: "{details.project} · {details.lifecycle|humanize}", body: [
+    { kind: "markdown", title: "Latest check-in", text: "**{details.checkins[-1].step}**\n\nDone: {details.checkins[-1].done}\n\nNext: {details.checkins[-1].next}" },
+    { kind: "keyValue", title: "Result", rows: [{ label: "Outcome", value: "{details.terminalEvidence.outcome|humanize}" }, { label: "Reason", value: "{details.terminalEvidence.reason}" }] },
+    { kind: "keyValue", title: "Worker", rows: [
+      { label: "Model", value: "{details.workerModel.provider}/{details.workerModel.id}" },
+      { label: "Subagents", value: "{details.subagents.started} started" },
+      { label: "Tokens", value: "{details.spend.inputTokens} in · {details.spend.outputTokens} out" },
+    ] },
+    { kind: "markdown", title: "Brief", text: "{details.intent.text}" },
+  ] },
+  "task.report": { title: "{args.taskId}", summary: "Task report", body: [{ kind: "code", title: "Report", text: "{details.text}" }] },
+  task: { title: "{args.taskId}", summary: "{args.action|humanize}", body: [
+    { kind: "markdown", title: "Message", text: "{args.text}" },
+    { kind: "keyValue", rows: [{ label: "New title", value: "{args.title}" }, { label: "Accepted", value: "{details.accepted|humanize}" }] },
+  ] },
+  "settings.resolve": { title: "Read settings", body: [
+    { kind: "table", rows: "details.keys", columns: [{ label: "Key", value: "{item.key}" }, { label: "Value", value: "{item.display}" }, { label: "Layer", value: "{item.layer|humanize}" }] },
+  ] },
+  "settings.change": { title: "Change settings", summary: "{details.status|humanize}", body: [
+    { kind: "table", rows: "args.changes", columns: [{ label: "Key", value: "{item.key}" }, { label: "Layer", value: "{item.layer|humanize}" }, { label: "Value", value: "{item.value}" }] },
+    { kind: "markdown", title: "Reason", text: "{args.reason}" },
+  ] },
+  profile: { title: "{args.action|humanize} a profile item", summary: "{details.status|humanize}", body: [
+    { kind: "markdown", title: "Text", text: "{args.text}" },
+    { kind: "markdown", title: "Replaced text", text: "{details.previousText}" },
+    { kind: "keyValue", rows: [{ label: "Kind", value: "{args.kind|humanize}" }, { label: "Note", value: "{details.id}" }, { label: "Supersedes", value: "{details.supersededId}" }] },
+    { kind: "markdown", title: "Reason", text: "{args.reason}" },
+  ] },
+  "decision.post": { title: "{args.question}", summary: "{args.title}", body: [
+    { kind: "list", title: "Options", items: "args.options", item: { title: "{item.label}", detail: "{item.consequence}" } },
+    { kind: "markdown", title: "Why", text: "{args.why}" },
+  ] },
+  "decision.list": { title: "Decisions", body: [
+    { kind: "list", title: "Open", items: "result.open", item: { title: "{item.title}", detail: "{item.category|humanize} · {item.state|humanize}" } },
+  ] },
+  schedule: { title: "{args.name}", summary: "{args.action|humanize}", body: [
+    { kind: "keyValue", rows: [
+      { label: "Every", value: "{args.everyMinutes} min" }, { label: "At", value: "{args.at}" }, { label: "Local time", value: "{args.localTime}" },
+      { label: "Time zone", value: "{args.timezone}" }, { label: "Target", value: "{args.target|humanize}" },
+    ] },
+    { kind: "markdown", title: "Prompt", text: "{args.prompt}{args.notificationMessage}" },
+    { kind: "markdown", title: "Result", text: "{output}" },
+  ] },
   "inbound.decision-answered": { title: "{args.question}", summary: "{args.title} · answered by {args.by|humanize}", body: [
     { kind: "markdown", title: "Answer", text: "**{args.choice.label}**\n\n{args.text}" },
+  ] },
+  "inbound.decision-expired": { title: "{args.question}", summary: "{args.title}", body: [
+    { kind: "markdown", text: "Expired without an answer." },
+  ] },
+  "inbound.decision-ask": { title: "{args.question}", summary: "{args.title} · from {args.postedBy}", body: [
+    { kind: "list", title: "Options", items: "args.options", item: { title: "{item.label}" } },
+    { kind: "keyValue", rows: [{ label: "Recommended", value: "{args.recommended}" }] },
   ] },
   "inbound.task-result": { title: "{args.title}", summary: "Worker finished · {args.durationMs|duration}", body: [
     { kind: "markdown", title: "Report", text: "{args.excerpt}" },
@@ -39,6 +128,22 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
       { label: "Outcome", value: "{args.outcome|humanize}" }, { label: "Settled because", value: "{args.reason|humanize}" },
       { label: "Subagents started", value: "{args.subagentsStarted}" },
     ] },
+  ] },
+  "inbound.task-silent": { title: "{args.title}", summary: "No progress for 10 minutes", body: [
+    { kind: "keyValue", rows: [{ label: "Silent since", value: "{args.idleSince}" }, { label: "Running tool", value: "{args.runningTool}" }] },
+  ] },
+  "inbound.pending-results": { title: "{args.count} more task results waiting", body: [{ kind: "markdown", text: "They arrive with Home's next turn." }] },
+  "inbound.tron-updated": { title: "Tron updated", summary: "{args.from} → {args.to}", body: [
+    { kind: "keyValue", rows: [{ label: "Rolled back", value: "{args.rolledBack|yes}" }] },
+    { kind: "list", title: "Migrations", items: "args.migrations", item: { title: "{item}" } },
+    { kind: "list", title: "Released workers", items: "args.released", item: { title: "{item}" } },
+  ] },
+  "inbound.device": { title: "{args.event}", summary: "iPhone", body: [{ kind: "markdown", title: "Payload", text: "{args.payload}" }] },
+  "inbound.automation": { title: "{args.name}", summary: "Automation", body: [{ kind: "markdown", title: "Message", text: "{output}" }] },
+  "inbound.subagent": { title: "{args.agent}", summary: "{args.notice|humanize}", body: [{ kind: "markdown", text: "{output}" }] },
+  "inbound.wait-released": { title: "Wait released", body: [{ kind: "markdown", text: "{output}" }] },
+  "inbound.models-exhausted": { title: "No {args.role} model is available", body: [
+    { kind: "list", title: "Models", items: "args.models", item: { title: "{item.model}", detail: "{item.reason}" } },
   ] },
 };
 
