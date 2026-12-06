@@ -1,58 +1,5 @@
 import SwiftUI
 
-struct ToolChangesSheet: View {
-    let diff: ToolDiffPresentation
-    let accent: Color
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    ToolChipFlowLayout(spacing: 7) {
-                        ToolDiffCountChip(diff: diff)
-                        if let count = diff.requestedChangeCount {
-                            ToolStaticChip(
-                                icon: "pencil",
-                                text: "\(count) \(count == 1 ? "change" : "changes")",
-                                accent: accent
-                            )
-                        }
-                        if let count = diff.diffUnitCount {
-                            ToolStaticChip(
-                                icon: "rectangle.stack",
-                                text: "\(count) diff \(count == 1 ? "section" : "sections")",
-                                accent: .tronBlue
-                            )
-                        }
-                    }
-                    ToolDiffView(lines: diff.lines, surfaceStyle: .scrollOptimized)
-                }
-                .tronSheetContentInsets()
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            .defaultScrollAnchor(.top, for: .initialOffset)
-            .defaultScrollAnchor(.top, for: .alignment)
-            .defaultScrollAnchor(.top, for: .sizeChanges)
-            .tronScrollEdgeChrome()
-            .tronToolDetailNavigationChrome()
-            .toolbar {
-                ToolbarItem(placement: .principal) { TronSheetTitle(title: "Changes", accent: accent) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: {
-                        Image(systemName: "checkmark")
-                            .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: accent)
-                    }
-                    .accessibilityLabel("Done")
-                }
-            }
-        }
-        .tronTopBlur(.toolDetail)
-        .tronPresentation()
-    }
-}
-
 struct ToolDiffCountChip: View {
     let diff: ToolDiffPresentation
 

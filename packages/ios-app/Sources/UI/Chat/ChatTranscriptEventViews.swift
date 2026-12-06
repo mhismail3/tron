@@ -132,13 +132,21 @@ struct ChatNotificationDetailSheet: View {
     let detailID: UUID
     @Environment(\.dismiss) private var dismiss
     @Environment(\.chatProviders) private var providers
+    @PresentationState private var showingTechnicalDetails = false
 
     @ViewBuilder var body: some View {
         if let run = presentation.errorRun {
             ChatDetailSheet(title: run.sheetTitle, accent: presentation.tone.surfaceColor) {
-                ChatProviderErrorDetails(run: run).id(detailID)
+                ToolViewBody(view: run.view(providers: providers), accent: presentation.tone.surfaceColor).id(detailID)
             }
-            .tronSettingsVisualTheme(accent: presentation.tone.surfaceColor)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    TronSheetInfoButton(accessibilityLabel: "Technical details", accent: presentation.tone.surfaceColor) { showingTechnicalDetails = true }
+                }
+            }
+            .tronManagedSheet(isPresented: $showingTechnicalDetails, identity: "chat.provider-error.technical.\(presentation.id)") {
+                run.technicalDetails
+            }
         } else {
             ordinaryDetail
         }

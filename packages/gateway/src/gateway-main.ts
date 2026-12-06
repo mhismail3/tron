@@ -9,6 +9,7 @@ import { SettingsManager, createEventBus } from "./kernel/pi/coding-agent.js";
 import { piCliBundle } from "./kernel/pi/packages.js";
 import { loadConfig, resolveAgentDir } from "./config.js";
 import { resolveTronHome } from "./tron-home.js";
+import { configureToolViewOverrides } from "./kernel/projection/tool-view-catalog.js";
 import { GatewayError } from "./errors.js";
 import { DeviceStore } from "./security/device-store.js";
 import { TrustService } from "./kernel/resources/trust-service.js";
@@ -355,6 +356,9 @@ let automationSchedulerForArchive: Pick<AutomationScheduler, "hasSessionRun"> | 
 const persistenceDiagnostic = (sessionId: string, code: string) => logger.log("warning", "Session persistence diagnostic", {
   event: code, source: "session", sessionId,
 });
+configureToolViewOverrides(config.tronHome, (name, problems) => logger.log("warning", "Tool view override refused", {
+  event: "tool-view.override-invalid", kind: name, reason: problems.slice(0, 8).join("; ").slice(0, 1_000),
+}));
 const sessions: RuntimeRegistry = new RuntimeRegistry({
   modules, agentDir: config.agentDir,
   createModelRuntime: () => createProviderModelRuntime(config.agentDir),

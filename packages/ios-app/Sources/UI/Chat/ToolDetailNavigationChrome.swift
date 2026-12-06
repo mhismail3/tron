@@ -5,13 +5,8 @@ struct ToolDetailNavigationPresentation: Equatable, Sendable {
     let icon: String?
 
     init(tool: ChatToolPresentation) {
-        if let askUser = AskUserToolPresentation.completed(tool: tool) {
-            title = askUser.form.title
-            icon = nil
-        } else {
-            title = ToolDetailPresentation.contextualDisplayTitle(for: tool)
-            icon = ToolDetailPresentation.sheetTitleIcon(for: tool)
-        }
+        title = ToolDetailPresentation.contextualDisplayTitle(for: tool)
+        icon = ToolDetailPresentation.sheetTitleIcon(for: tool)
     }
 }
 

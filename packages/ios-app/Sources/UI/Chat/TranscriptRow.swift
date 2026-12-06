@@ -823,7 +823,7 @@ private struct MarkdownText: View {
     }
 }
 
-private struct TranscriptImageChip: View {
+struct TranscriptImageChip: View {
     private struct LoadKey: Hashable {
         let identity: ChatMediaIdentity?
         let attempt: Int

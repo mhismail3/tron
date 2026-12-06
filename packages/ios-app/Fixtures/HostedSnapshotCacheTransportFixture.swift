@@ -67,7 +67,7 @@ actor SnapshotCacheFixtureGateway {
         let message = TranscriptItem.message(id: "cache-message", parentId: .null, timestamp: time, semantic: nil, role: .assistant,
             presentationId: "cache-message", content: [.text(id: "cache-text", ordinal: 0, text: transcriptMarker, attachment: nil)],
             provider: nil, modelId: nil, thinkingLevel: nil, stopReason: nil, errorMessage: nil, errorInfo: nil,
-            toolCallId: nil, toolName: nil, toolLabel: nil, isError: nil, nestedCalls: nil, details: nil, display: nil, usage: nil,
+            toolCallId: nil, toolName: nil, toolLabel: nil, isError: nil, nestedCalls: nil, details: nil, display: nil, view: nil, usage: nil,
             startedAt: nil, completedAt: nil, durationMs: nil, lastProgressAt: nil, progressSequence: nil, extensionOrigin: nil,
             toolSegmentId: nil, groupId: nil, groupIndex: nil, groupCount: nil, groupFinalized: nil)
         return SessionSnapshot(sessionId: "cache-live", runtimeGeneration: "fixture", revision: 1, eventSequence: 1,

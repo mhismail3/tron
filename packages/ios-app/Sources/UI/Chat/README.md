@@ -19,7 +19,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `ChatSessionPresentation`, `ChatTranscriptScrollView`, `ChatTranscriptOrientation`,
   `ChatScrollCoordinator`, `ChatComposerView`, `ChatTranscriptPresentationStore`,
   `ChatTranscriptProjectionKernel`, `ChatCommittedLedger`, `TranscriptRow`, `TronMarkdownView`.
-- Details: `ToolDetailSheet`, `CheckinToolDetailPresentation` and tool presentations, `ToolChangesSheet`, extension interaction,
+- Details: `ToolDetailSheet` and `ToolViewBody` (`ToolViewSheet.swift`), extension interaction,
   form and widget sheets, `SessionProcessSheets`, attachment previews and camera capture.
 - Manage Session and Home: `SessionContextSheet`, `WorkspaceInspectorSheet`,
   `AgentInstructionsSheet`, `SessionTreeSheet`, `HomeManageSheet` and the `Home*Sheet(s)` files.
@@ -121,12 +121,17 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `groupIndex` within the last group, never result-arrival or timing metadata. Aggregate failure count,
   icon and elapsed labels remain cumulative; active runs keep their existing failure/amber tint. Every
   chip opens a top-anchored detail sheet presented above the rows by `ChatTranscriptSheetRoutes`,
-  starting at medium per fresh presentation. Edits show one verified diff inline, otherwise a
-  Changes sheet; `ToolDiffCountChip` counts belong to that diff. Codemode shows Script, Result
-  and Calls; Home's tools use `HomeToolDetailPresentation`; [display artifacts](../../../docs/display-artifacts.md)
-  owns display, memory-bounded photo previews and honest load-failure fallback. Technical details hold JSON. `TaskToolDetailPresentation` shows catalog rows/counts,
-  paged reports and receipts; a task status result renders the same `HomeTaskDetailView` as Manage task, with no status chip row; unknown shapes stay generic. Check-ins lead with the step/summary,
-  then standard Attention, Progress and timestamp/reference rows; raw receipt fields stay in Technical details. Worker reports render their invocation’s outcome, Markdown summary and acceptance evidence through shared Home sections; opaque receipts stay in Technical details. Report/check-in sheets use `tronPrimary`. `ToolDetailPresentation` owns one name/icon catalog for transcript, nested calls, sheets and resource tools; unknown extension/MCP names are humanized without changing invocation identity. Task reports/messages use `PromptTextPreview` and the full reader; absent fields are not inferred.
+  starting at medium per fresh presentation. Every tool sheet is the Gateway's `tron.toolview.v1` view
+  (`TranscriptItem.view`, built by `kernel/projection/tool-view.ts`): `ToolViewBody` draws its title,
+  summary, status and blocks (key-value, markdown, code, diff, terminal, table, list, image, link,
+  JSON) in one serif sheet with flat containers; the app never reads a tool's payload to lay it out.
+  A running call without a view shows its input and live output as code. The top-leading info button
+  opens one **Technical details** sheet (`ToolTechnicalDetails`): execution facts, then raw input,
+  output and details JSON inline. Links open only for http, https and mailto. [Display
+  artifacts](../../../docs/display-artifacts.md) owns display, memory-bounded photo previews and honest
+  load-failure fallback. `ToolDetailPresentation` owns one name/icon catalog for transcript chips,
+  sheet titles and resource tools; codemode's nested displays open from their display blocks; unknown extension/MCP names are humanized without changing
+  invocation identity.
 - **Native change reviews.** An agent's change that needs the maintainer's tap arrives as the
   native `change` interaction and presents `ChangeReviewSheet` from the interaction sheet (a `provider-api-key` review adds its secure key field); generic
   forms and ask_user never authorize effects. Historical settings-outcome contexts use the
@@ -139,8 +144,9 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   its typed `details.inbound` (`InboundEvent` in `Protocol.dfy`; `InboundEventPresentation`), never
   from its text: decisions (answered, expired, for Home), worker results and silences, Tron updated,
   iPhone events, **Automation · name**, the seafoam **Subagent** chip, wait releases and unavailable
-  models each have their own pill and `InboundEventSheet` section; the pending count is a footnote.
-  A row without a known `inbound` gets one generic sheet. Every sheet hides the attribution line
+  models each have their own pill; the pending count is a footnote. `InboundEventSheet` draws the
+  row's Gateway view (`inbound.<kind>` template) through `ToolViewBody`; a row without one shows its
+  message. Every sheet hides the attribution line
   and keeps the exact text, details JSON and protocol ids behind its top-leading info button, in
   the shared **Technical details** sheet tool details use. `ChatSemanticPillRole` owns chip color by message
   category, never origin kind: tools and own-session chrome use theme ink (running amber, failed
@@ -155,12 +161,10 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `ChatCompactPillSurface` enforces interactive Liquid Glass, with semantic red tint and stronger
   error ink; only non-tappable informational pills may retain a flat surface.
   The existing transcript notification route keeps its sheet live above lazy rows.
-  `ChatDetailSheet`, shared with nested tool details, owns navigation/Done, content-fit sizing,
-  top chrome and insets. Single errors and runs share one layout of themed standard groups: a
-  summary row (runs: totals and first/last times, then the Breakdown list), then per occurrence, newest
-  first and always visible, a details group (model, type, time, request ID, HTTP status rows) and
-  a Message group whose `TronSettingsCodeRow` holds the full selectable JSON (or verbatim text).
-  Long payload groups use the shared static-surface policy instead of a tall backdrop filter.
+  `ChatDetailSheet` owns navigation/Done, content-fit sizing, top chrome and insets; its body is the
+  run's `ToolView` (`ChatProviderErrorView.swift`): runs add a Breakdown list, then per occurrence,
+  newest first, a details key-value block (model, type, time, HTTP status) and the message as code.
+  Its Technical details sheet holds entry and request IDs and each raw error text.
 - **Haptics.** Live events only, through `TronHaptics`; `ChatLiveHapticLedger` tells live from restored.
 - **Extension interactions.** The mounted route is the sole sheet owner and presents pending
   interactions only after the first ready frame. Forms (one to eight questions) keep a device-local
