@@ -1791,6 +1791,249 @@ package struct DisplayProjection: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package enum ToolViewSchema: String, CaseIterable, Hashable, Sendable {
+  case tronToolviewV1 = "tron.toolview.v1"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolViewSchema {
+    switch v {
+    case .string("tron.toolview.v1"): return .tronToolviewV1
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .tronToolviewV1: return "\"tron.toolview.v1\""
+    }
+  }
+}
+package enum ToolViewSource: String, CaseIterable, Hashable, Sendable {
+  case template = "template"
+  case overrideFile = "override"
+  case mcp = "mcp"
+  case inferred = "inferred"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolViewSource {
+    switch v {
+    case .string("template"): return .template
+    case .string("override"): return .overrideFile
+    case .string("mcp"): return .mcp
+    case .string("inferred"): return .inferred
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .template: return "\"template\""
+    case .overrideFile: return "\"override\""
+    case .mcp: return "\"mcp\""
+    case .inferred: return "\"inferred\""
+    }
+  }
+}
+package struct ToolViewRow: Hashable, Sendable {
+  package var label: String
+  package var value: String
+  package init(label: String, value: String) {
+    self.label = label
+    self.value = value
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolViewRow {
+    let o = try wObj(v, p)
+    let f_label: String = wAbsent(o.value("label")) ? "" : try wStr(o.value("label")!, p + ".label")
+    let f_value: String = wAbsent(o.value("value")) ? "" : try wStr(o.value("value")!, p + ".value")
+    return ToolViewRow(label: f_label, value: f_value)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"label\":" + wEscape(self.label)
+    s += ",\"value\":" + wEscape(self.value)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct ToolViewListItem: Hashable, Sendable {
+  package var title: String
+  package var detail: String?
+  package var url: String?
+  package init(title: String, detail: String? = nil, url: String? = nil) {
+    self.title = title
+    self.detail = detail
+    self.url = url
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolViewListItem {
+    let o = try wObj(v, p)
+    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_detail: String? = wAbsent(o.value("detail")) ? nil : try wStr(o.value("detail")!, p + ".detail")
+    let f_url: String? = wAbsent(o.value("url")) ? nil : try wStr(o.value("url")!, p + ".url")
+    return ToolViewListItem(title: f_title, detail: f_detail, url: f_url)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"title\":" + wEscape(self.title)
+    s += (self.detail == nil ? "" : ",\"detail\":" + wEscape(self.detail!))
+    s += (self.url == nil ? "" : ",\"url\":" + wEscape(self.url!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package indirect enum ToolViewBlock: Hashable, Sendable {
+  case keyValue(title: String?, rows: [ToolViewRow])
+  case markdown(title: String?, text: String)
+  case code(title: String?, language: String?, text: String)
+  case diff(title: String?, path: String?, patch: String)
+  case terminal(title: String?, command: String?, output: String, exitCode: Int?)
+  case table(title: String?, columns: [String], cells: [[String]])
+  case list(title: String?, items: [ToolViewListItem])
+  case image(title: String?, contentPartId: String, altText: String)
+  case link(title: String?, url: String, detail: String?)
+  case json(title: String?, value: JsonValue)
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolViewBlock {
+    let o = try wObj(v, p)
+    switch o.value("kind") {
+    case .string("keyValue")?:
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_rows: [ToolViewRow] = wAbsent(o.value("rows")) ? [] : try wSeq(o.value("rows")!, p + ".rows") { x, q in try ToolViewRow.decode(x, q) }
+      return .keyValue(title: f_title, rows: f_rows)
+    case .string("markdown")?:
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+      return .markdown(title: f_title, text: f_text)
+    case .string("code")?:
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_language: String? = wAbsent(o.value("language")) ? nil : try wStr(o.value("language")!, p + ".language")
+      let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+      return .code(title: f_title, language: f_language, text: f_text)
+    case .string("diff")?:
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_path: String? = wAbsent(o.value("path")) ? nil : try wStr(o.value("path")!, p + ".path")
+      let f_patch: String = wAbsent(o.value("patch")) ? "" : try wStr(o.value("patch")!, p + ".patch")
+      return .diff(title: f_title, path: f_path, patch: f_patch)
+    case .string("terminal")?:
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_command: String? = wAbsent(o.value("command")) ? nil : try wStr(o.value("command")!, p + ".command")
+      let f_output: String = wAbsent(o.value("output")) ? "" : try wStr(o.value("output")!, p + ".output")
+      let f_exitCode: Int? = wAbsent(o.value("exitCode")) ? nil : try wInt(o.value("exitCode")!, p + ".exitCode", nat: false)
+      return .terminal(title: f_title, command: f_command, output: f_output, exitCode: f_exitCode)
+    case .string("table")?:
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_columns: [String] = wAbsent(o.value("columns")) ? [] : try wSeq(o.value("columns")!, p + ".columns") { x, q in try wStr(x, q) }
+      let f_cells: [[String]] = wAbsent(o.value("cells")) ? [] : try wSeq(o.value("cells")!, p + ".cells") { x, q in try wSeq(x, q) { x, q in try wStr(x, q) } }
+      return .table(title: f_title, columns: f_columns, cells: f_cells)
+    case .string("list")?:
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_items: [ToolViewListItem] = wAbsent(o.value("items")) ? [] : try wSeq(o.value("items")!, p + ".items") { x, q in try ToolViewListItem.decode(x, q) }
+      return .list(title: f_title, items: f_items)
+    case .string("image")?:
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_contentPartId: String = wAbsent(o.value("contentPartId")) ? "" : try wStr(o.value("contentPartId")!, p + ".contentPartId")
+      let f_altText: String = wAbsent(o.value("altText")) ? "" : try wStr(o.value("altText")!, p + ".altText")
+      return .image(title: f_title, contentPartId: f_contentPartId, altText: f_altText)
+    case .string("link")?:
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_url: String = wAbsent(o.value("url")) ? "" : try wStr(o.value("url")!, p + ".url")
+      let f_detail: String? = wAbsent(o.value("detail")) ? nil : try wStr(o.value("detail")!, p + ".detail")
+      return .link(title: f_title, url: f_url, detail: f_detail)
+    case .string("json")?:
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_value: JsonValue = o.value("value") == nil ? .null_ : try JsonValue.decode(o.value("value")!, p + ".value")
+      return .json(title: f_title, value: f_value)
+    default: throw WireError(path: p + ".kind", message: "unknown variant")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .keyValue(let title, let rows):
+      var s = "{\"kind\":" + wEscape("keyValue")
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += ",\"rows\":" + "[" + rows.map { $0.encode() }.joined(separator: ",") + "]"
+      return s + "}"
+    case .markdown(let title, let text):
+      var s = "{\"kind\":" + wEscape("markdown")
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += ",\"text\":" + wEscape(text)
+      return s + "}"
+    case .code(let title, let language, let text):
+      var s = "{\"kind\":" + wEscape("code")
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += (language == nil ? "" : ",\"language\":" + wEscape(language!))
+      s += ",\"text\":" + wEscape(text)
+      return s + "}"
+    case .diff(let title, let path, let patch):
+      var s = "{\"kind\":" + wEscape("diff")
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += (path == nil ? "" : ",\"path\":" + wEscape(path!))
+      s += ",\"patch\":" + wEscape(patch)
+      return s + "}"
+    case .terminal(let title, let command, let output, let exitCode):
+      var s = "{\"kind\":" + wEscape("terminal")
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += (command == nil ? "" : ",\"command\":" + wEscape(command!))
+      s += ",\"output\":" + wEscape(output)
+      s += (exitCode == nil ? "" : ",\"exitCode\":" + String(exitCode!))
+      return s + "}"
+    case .table(let title, let columns, let cells):
+      var s = "{\"kind\":" + wEscape("table")
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += ",\"columns\":" + "[" + columns.map { wEscape($0) }.joined(separator: ",") + "]"
+      s += ",\"cells\":" + "[" + cells.map { "[" + $0.map { wEscape($0) }.joined(separator: ",") + "]" }.joined(separator: ",") + "]"
+      return s + "}"
+    case .list(let title, let items):
+      var s = "{\"kind\":" + wEscape("list")
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += ",\"items\":" + "[" + items.map { $0.encode() }.joined(separator: ",") + "]"
+      return s + "}"
+    case .image(let title, let contentPartId, let altText):
+      var s = "{\"kind\":" + wEscape("image")
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += ",\"contentPartId\":" + wEscape(contentPartId)
+      s += ",\"altText\":" + wEscape(altText)
+      return s + "}"
+    case .link(let title, let url, let detail):
+      var s = "{\"kind\":" + wEscape("link")
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += ",\"url\":" + wEscape(url)
+      s += (detail == nil ? "" : ",\"detail\":" + wEscape(detail!))
+      return s + "}"
+    case .json(let title, let value):
+      var s = "{\"kind\":" + wEscape("json")
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += ",\"value\":" + value.encode()
+      return s + "}"
+    }
+  }
+}
+package struct ToolView: Hashable, Sendable {
+  package var schema: ToolViewSchema
+  package var source: ToolViewSource
+  package var title: String
+  package var summary: String?
+  package var body: [ToolViewBlock]
+  package var technical: [ToolViewRow]
+  package init(schema: ToolViewSchema, source: ToolViewSource, title: String, summary: String? = nil, body: [ToolViewBlock], technical: [ToolViewRow]) {
+    self.schema = schema
+    self.source = source
+    self.title = title
+    self.summary = summary
+    self.body = body
+    self.technical = technical
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolView {
+    let o = try wObj(v, p)
+    let f_schema: ToolViewSchema = wAbsent(o.value("schema")) ? .tronToolviewV1 : try ToolViewSchema.decode(o.value("schema")!, p + ".schema")
+    let f_source: ToolViewSource = wAbsent(o.value("source")) ? try wMissing(p + ".source") : try ToolViewSource.decode(o.value("source")!, p + ".source")
+    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_summary: String? = wAbsent(o.value("summary")) ? nil : try wStr(o.value("summary")!, p + ".summary")
+    let f_body: [ToolViewBlock] = wAbsent(o.value("body")) ? [] : try wSeq(o.value("body")!, p + ".body") { x, q in try ToolViewBlock.decode(x, q) }
+    let f_technical: [ToolViewRow] = wAbsent(o.value("technical")) ? [] : try wSeq(o.value("technical")!, p + ".technical") { x, q in try ToolViewRow.decode(x, q) }
+    return ToolView(schema: f_schema, source: f_source, title: f_title, summary: f_summary, body: f_body, technical: f_technical)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"schema\":" + self.schema.encode()
+    s += ",\"source\":" + self.source.encode()
+    s += ",\"title\":" + wEscape(self.title)
+    s += (self.summary == nil ? "" : ",\"summary\":" + wEscape(self.summary!))
+    s += ",\"body\":" + "[" + self.body.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"technical\":" + "[" + self.technical.map { $0.encode() }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package enum ExtensionOwnerKind: String, CaseIterable, Hashable, Sendable {
   case subagent = "subagent"
   case `extension` = "extension"
@@ -1857,7 +2100,7 @@ package struct ExtensionToolOrigin: Hashable, Sendable {
   }
 }
 package indirect enum TranscriptItem: Hashable, Sendable {
-  case message(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, role: TranscriptItemMessageRole, presentationId: String, content: [ContentPart], provider: String?, modelId: String?, thinkingLevel: String?, stopReason: String?, errorMessage: String?, errorInfo: UpstreamErrorInfo?, toolCallId: String?, toolName: String?, toolLabel: String?, isError: Bool?, nestedCalls: NestedToolCallsProjection?, details: JsonValue?, display: DisplayProjection?, usage: JsonValue?, startedAt: String?, completedAt: String?, durationMs: Int?, lastProgressAt: String?, progressSequence: Int?, extensionOrigin: ExtensionToolOrigin?, toolSegmentId: String?, groupId: String?, groupIndex: Int?, groupCount: Int?, groupFinalized: Bool?)
+  case message(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, role: TranscriptItemMessageRole, presentationId: String, content: [ContentPart], provider: String?, modelId: String?, thinkingLevel: String?, stopReason: String?, errorMessage: String?, errorInfo: UpstreamErrorInfo?, toolCallId: String?, toolName: String?, toolLabel: String?, isError: Bool?, nestedCalls: NestedToolCallsProjection?, details: JsonValue?, display: DisplayProjection?, view: ToolView?, usage: JsonValue?, startedAt: String?, completedAt: String?, durationMs: Int?, lastProgressAt: String?, progressSequence: Int?, extensionOrigin: ExtensionToolOrigin?, toolSegmentId: String?, groupId: String?, groupIndex: Int?, groupCount: Int?, groupFinalized: Bool?)
   case bash(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, command: String, output: String, exitCode: Int?, cancelled: Bool, truncated: Bool, fullOutputPath: String?, excludeFromContext: Bool?, startedAt: String?, completedAt: String?, durationMs: Int?)
   case customMessage(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, customType: String, content: [ContentPart], details: JsonValue?)
   case customEntry(id: String, parentId: Nullable<String>, timestamp: String, semantic: ChatSemanticMetadata?, customType: String, data: JsonValue?)
@@ -1890,6 +2133,7 @@ package indirect enum TranscriptItem: Hashable, Sendable {
       let f_nestedCalls: NestedToolCallsProjection? = wAbsent(o.value("nestedCalls")) ? nil : try NestedToolCallsProjection.decode(o.value("nestedCalls")!, p + ".nestedCalls")
       let f_details: JsonValue? = o.value("details") == nil ? nil : try JsonValue.decode(o.value("details")!, p + ".details")
       let f_display: DisplayProjection? = wAbsent(o.value("display")) ? nil : try DisplayProjection.decode(o.value("display")!, p + ".display")
+      let f_view: ToolView? = wAbsent(o.value("view")) ? nil : try ToolView.decode(o.value("view")!, p + ".view")
       let f_usage: JsonValue? = o.value("usage") == nil ? nil : try JsonValue.decode(o.value("usage")!, p + ".usage")
       let f_startedAt: String? = wAbsent(o.value("startedAt")) ? nil : try wStr(o.value("startedAt")!, p + ".startedAt")
       let f_completedAt: String? = wAbsent(o.value("completedAt")) ? nil : try wStr(o.value("completedAt")!, p + ".completedAt")
@@ -1902,7 +2146,7 @@ package indirect enum TranscriptItem: Hashable, Sendable {
       let f_groupIndex: Int? = wAbsent(o.value("groupIndex")) ? nil : try wInt(o.value("groupIndex")!, p + ".groupIndex", nat: false)
       let f_groupCount: Int? = wAbsent(o.value("groupCount")) ? nil : try wInt(o.value("groupCount")!, p + ".groupCount", nat: false)
       let f_groupFinalized: Bool? = wAbsent(o.value("groupFinalized")) ? nil : try wBool(o.value("groupFinalized")!, p + ".groupFinalized")
-      return .message(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, role: f_role, presentationId: f_presentationId, content: f_content, provider: f_provider, modelId: f_modelId, thinkingLevel: f_thinkingLevel, stopReason: f_stopReason, errorMessage: f_errorMessage, errorInfo: f_errorInfo, toolCallId: f_toolCallId, toolName: f_toolName, toolLabel: f_toolLabel, isError: f_isError, nestedCalls: f_nestedCalls, details: f_details, display: f_display, usage: f_usage, startedAt: f_startedAt, completedAt: f_completedAt, durationMs: f_durationMs, lastProgressAt: f_lastProgressAt, progressSequence: f_progressSequence, extensionOrigin: f_extensionOrigin, toolSegmentId: f_toolSegmentId, groupId: f_groupId, groupIndex: f_groupIndex, groupCount: f_groupCount, groupFinalized: f_groupFinalized)
+      return .message(id: f_id, parentId: f_parentId, timestamp: f_timestamp, semantic: f_semantic, role: f_role, presentationId: f_presentationId, content: f_content, provider: f_provider, modelId: f_modelId, thinkingLevel: f_thinkingLevel, stopReason: f_stopReason, errorMessage: f_errorMessage, errorInfo: f_errorInfo, toolCallId: f_toolCallId, toolName: f_toolName, toolLabel: f_toolLabel, isError: f_isError, nestedCalls: f_nestedCalls, details: f_details, display: f_display, view: f_view, usage: f_usage, startedAt: f_startedAt, completedAt: f_completedAt, durationMs: f_durationMs, lastProgressAt: f_lastProgressAt, progressSequence: f_progressSequence, extensionOrigin: f_extensionOrigin, toolSegmentId: f_toolSegmentId, groupId: f_groupId, groupIndex: f_groupIndex, groupCount: f_groupCount, groupFinalized: f_groupFinalized)
     case .string("bash")?:
       let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
       let f_parentId: Nullable<String> = o.value("parentId") == nil ? .null : try wNullable(o.value("parentId")!) { x in try wStr(x, p + ".parentId") }
@@ -1987,7 +2231,7 @@ package indirect enum TranscriptItem: Hashable, Sendable {
   }
   package func encode() -> String {
     switch self {
-    case .message(let id, let parentId, let timestamp, let semantic, let role, let presentationId, let content, let provider, let modelId, let thinkingLevel, let stopReason, let errorMessage, let errorInfo, let toolCallId, let toolName, let toolLabel, let isError, let nestedCalls, let details, let display, let usage, let startedAt, let completedAt, let durationMs, let lastProgressAt, let progressSequence, let extensionOrigin, let toolSegmentId, let groupId, let groupIndex, let groupCount, let groupFinalized):
+    case .message(let id, let parentId, let timestamp, let semantic, let role, let presentationId, let content, let provider, let modelId, let thinkingLevel, let stopReason, let errorMessage, let errorInfo, let toolCallId, let toolName, let toolLabel, let isError, let nestedCalls, let details, let display, let view, let usage, let startedAt, let completedAt, let durationMs, let lastProgressAt, let progressSequence, let extensionOrigin, let toolSegmentId, let groupId, let groupIndex, let groupCount, let groupFinalized):
       var s = "{\"kind\":" + wEscape("message")
       s += ",\"id\":" + wEscape(id)
       s += ",\"parentId\":" + parentId.encode { wEscape($0) }
@@ -2009,6 +2253,7 @@ package indirect enum TranscriptItem: Hashable, Sendable {
       s += (nestedCalls == nil ? "" : ",\"nestedCalls\":" + nestedCalls!.encode())
       s += (details == nil ? "" : ",\"details\":" + details!.encode())
       s += (display == nil ? "" : ",\"display\":" + display!.encode())
+      s += (view == nil ? "" : ",\"view\":" + view!.encode())
       s += (usage == nil ? "" : ",\"usage\":" + usage!.encode())
       s += (startedAt == nil ? "" : ",\"startedAt\":" + wEscape(startedAt!))
       s += (completedAt == nil ? "" : ",\"completedAt\":" + wEscape(completedAt!))

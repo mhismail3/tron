@@ -17,7 +17,9 @@
     "activity.ts",
     "tool-result.ts",
     "extension-origin.ts",
-    "inbound-subagent.ts"
+    "inbound-subagent.ts",
+    "tool-view.ts",
+    "tool-view.test.ts"
   ],
   "dependsOn": [
     "gateway/pi",

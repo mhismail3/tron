@@ -21,6 +21,11 @@ the attributed tool-result boundary with its exact provenance and load token;
 the module closes over its live-view owner. No default validator or legacy
 projection path bypasses the policy.
 
+`tool-view.ts` builds a tool result's `tron.toolview.v1` sheet: the first of the tool's declared
+template, an override template, the MCP result's own content, or a view inferred from the JSON shape.
+Templates are data, validated at the boundary: known block kinds and fields only, placeholders are own-field
+paths into `args`, `details`, `output` and a list's `item`, and every view is bounded in rows, text and bytes.
+
 Assistant errors project redacted `errorMessage` plus disposable `errorInfo` (friendly
 message, category, provider message, type/request ID/HTTP status when supplied).
 `util/upstream-error` is the shared upstream classification/redaction cut used by

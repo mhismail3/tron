@@ -412,6 +412,49 @@ module Protocol {
       liveView: Option<LiveViewDescriptor>
     )
 
+  // @wire enum
+  datatype ToolViewSchema = {:wire "tron.toolview.v1"} tronToolviewV1
+
+  /// Which resolver built a tool view: the tool's declared template, an override file in
+  /// `state/tool-views/`, the MCP result's own content and schema, or the result's JSON shape.
+  // @wire enum
+  datatype ToolViewSource = template | {:wire "override"} overrideFile | mcp | inferred
+
+  // @wire
+  datatype ToolViewRow = ToolViewRow(label_: string, value: string)
+
+  // @wire
+  datatype ToolViewListItem = ToolViewListItem(title: string, detail: Option<string>, url: Option<string>)
+
+  /// One block of a tool view. The Gateway selects and formats fields into these; a client draws
+  /// each kind with one shared renderer and never interprets a tool's payload itself. `image` names
+  /// an image content part of the same row.
+  // @wire tag=kind
+  datatype ToolViewBlock =
+    | {:wire "keyValue"} KeyValue(title: Option<string>, rows: seq<ToolViewRow>)
+    | {:wire "markdown"} Markdown(title: Option<string>, text: string)
+    | {:wire "code"} Code(title: Option<string>, language: Option<string>, text: string)
+    | {:wire "diff"} Diff(title: Option<string>, path: Option<string>, patch: string)
+    | {:wire "terminal"} Terminal(title: Option<string>, command: Option<string>, output: string, exitCode: Option<int>)
+    | {:wire "table"} Table(title: Option<string>, columns: seq<string>, cells: seq<seq<string>>)
+    | {:wire "list"} List(title: Option<string>, items: seq<ToolViewListItem>)
+    | {:wire "image"} Image(title: Option<string>, contentPartId: string, altText: string)
+    | {:wire "link"} Link(title: Option<string>, url: string, detail: Option<string>)
+    | {:wire "json"} Json(title: Option<string>, value: JsonValue)
+
+  /// `tron.toolview.v1`: the finished level-2 sheet of one tool result (`body`) and the extra
+  /// execution rows of its technical sheet (`technical`). The technical sheet's raw input, output
+  /// and JSON come from the row's own `content`, `details` and call arguments, never from here.
+  // @wire
+  datatype ToolView = ToolView(
+      schema: ToolViewSchema,
+      source: ToolViewSource,
+      title: string,
+      summary: Option<string>,
+      body: seq<ToolViewBlock>,
+      technical: seq<ToolViewRow>
+    )
+
   /// Gateway-classified capability, independent of the package source spelling.
   /// Canonical receipts written before classification may omit it.
   // @wire enum
@@ -465,6 +508,8 @@ module Protocol {
         /// Strictly admitted first-party display descriptor. Raw tool details
         /// remain available for technical inspection but never select a renderer.
         display: Option<DisplayProjection>,
+        /// The Gateway-built tool sheet (`tron.toolview.v1`) of a tool result row.
+        view: Option<ToolView>,
         usage: Option<JsonValue>,
         /// Exact runtime timing when the owning Gateway observed this call. Older
         /// canonical entries may omit it and clients derive an observed interval.
