@@ -17,16 +17,17 @@ AGENT_RULE = re.compile(r"\b(?:Home|Tron|[Ww]orkers?|[Ss]ubagents?|[Aa]gents?)\b
 def layers(root: Path) -> dict[str, dict[Path, str]]:
     gateway = root / "packages/gateway/src"
     home = gateway / "modules/home/tron-home-extension.ts"
+    task_actions = gateway / "modules/home/home-task-actions.ts"
     core = [gateway / "kernel/host/tron-context.ts", gateway / "workspace/tron-core-extension.ts"]
     tools = {}
     for path in sorted(gateway.rglob("*.ts")):
-        if path.name.endswith(".test.ts") or path == home or path in core:
+        if path.name.endswith(".test.ts") or path in (home, task_actions) or path in core:
             continue
         text = path.read_text()
         if "registerTool(" in text or "promptGuidelines: [" in text or re.search(r'executionMode: "(?:sequential|parallel)"', text):
             tools[path] = text
     return {"project AGENTS.md": {root / "AGENTS.md": (root / "AGENTS.md").read_text()},
-            "Home rules": {home: home.read_text()}, "core": {path: path.read_text() for path in core}, "tool text": tools}
+            "Home rules": {home: home.read_text(), task_actions: task_actions.read_text()}, "core": {path: path.read_text() for path in core}, "tool text": tools}
 
 
 def sentences(path: Path, text: str):

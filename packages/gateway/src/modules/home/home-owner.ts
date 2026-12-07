@@ -1319,7 +1319,7 @@ export class HomeOwner {
           .then(() => this.options.sessions.retireHomeRuntimes())
           .then(() => {
             this.publicationUncertain = !reloaded;
-            if (reloaded) this.unavailable = undefined;
+            if (reloaded) { this.unavailable = undefined; this.requestWake(); }
           })
           .catch(error => {
             this.unavailable = "Home runtime retirement failed after ledger publication uncertainty";

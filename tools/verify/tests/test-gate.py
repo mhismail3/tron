@@ -198,6 +198,7 @@ class ContextLintTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root)
         for path, text in (('AGENTS.md', 'Charter.\n'), ('tools/verify/context-lint-globals.txt', 'host-resources\n'),
                            ('packages/gateway/src/modules/home/tron-home-extension.ts', 'export const H = "Home rules text here.";\n'),
+                           ('packages/gateway/src/modules/home/home-task-actions.ts', 'export const T = "Home task text here.";\n'),
                            ('packages/gateway/src/kernel/host/tron-context.ts', f'export const C = "{core}";\n'),
                            ('packages/gateway/src/workspace/tron-core-extension.ts', 'export const E = 1;\n'),
                            ('packages/gateway/src/modules/x/tool.ts', f'pi.registerTool({{ label: "Notify", annotations: {{ openWorldHint: false }}, description: "{tool}" }});\n')):

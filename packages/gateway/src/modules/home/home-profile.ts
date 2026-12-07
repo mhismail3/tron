@@ -127,8 +127,7 @@ function unavailable(reason: string): string {
   return `Profile unavailable: ${reason}. No item is applied in this instruction, and the profile is not known to be empty.`;
 }
 
-export const HOME_PROFILE_ACTIONS = ["learn", "refine", "supersede", "retire"] as const;
-export type HomeProfileAction = (typeof HOME_PROFILE_ACTIONS)[number];
+export type HomeProfileAction = "learn" | "refine" | "supersede" | "retire";
 export const HOME_PROFILE_MAINTAINER_ACTIONS = ["confirm", "refine", "supersede", "retire"] as const;
 export type HomeProfileChangeAction = HomeProfileAction | "confirm";
 
