@@ -10,7 +10,6 @@ const DESCRIPTION = "Message Home or another running task without waiting; it ne
 export function messageTool(delivery: () => DecisionDelivery, taskId: string): ToolDefinition {
   return {
     name: "message", label: "Message", executionMode: "sequential", annotations: { openWorldHint: false }, description: DESCRIPTION,
-    promptSnippet: "Tell Home or another running task something without waiting.",
     parameters: Type.Object({
       to: Type.String({ minLength: 1, maxLength: 160, description: "\"home\", or the taskId of another running task." }),
       text: Type.String({ minLength: 1, maxLength: 4096 }),

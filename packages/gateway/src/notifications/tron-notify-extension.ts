@@ -107,7 +107,6 @@ export function createTronNotifyExtension(input: {
       annotations: { openWorldHint: false },
       label: "Notify",
       description: "Queue a bounded notification to the user's notification-enabled Tron iPhones. Routing and delivery are controlled by Tron.",
-      promptSnippet: "Send a notification to the user's Tron iPhones when useful.",
       promptGuidelines: ["Use notify only for useful attention requests; it is queued push delivery, not proof that the user received it."],
       parameters: Type.Object({ message: Type.String({ minLength: 1, maxLength: 512 }) }, { additionalProperties: false }),
       executionMode: "sequential",
