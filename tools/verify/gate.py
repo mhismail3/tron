@@ -228,6 +228,7 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
         ('ownership', [sys.executable, 'tools/ownership/ownership.py'], tree),
         ('protocol', [sys.executable, 'scripts/verify-gateway-protocol-contract.py'], tree),
         ('wire', [node, 'tools/proof/dafny2wire/dafny2wire.mjs', '--protocol', '--check'], tree),
+        ('proof-fresh', [node, 'tools/proof/packet/packet.mjs', '--fresh'], tree),
         ('docs', [sys.executable, 'scripts/check-documentation-policy.py'], tree),
         ('agent-policy', [str(tree / 'scripts/check-agent-policy.sh')], tree),
         ('comments', [sys.executable, 'tools/verify/comments.py', '--base', base], tree),
