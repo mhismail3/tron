@@ -155,9 +155,10 @@ if (args[0] === "--batch") {
   const tool = toolHash();
   const stale = globSync("blocks/**/mutate.json", { cwd: root }).sort().flatMap((f) => {
     const cfg = readJson(join(root, f)); const dir = dirname(join(root, f)); const hash = blockHash(root, cfg); const ms = readJson(join(root, cfg.report))?.summary;
-    return [["MUTATION", ms?.inputsHash === hash && ms.toolHash === tool && ms.pass === true], ["REVIEW.json", readJson(join(dir, "REVIEW.json"))?.packetHash === hash],
-      ["LAWS.md", existsSync(join(dir, "LAWS.md")) && readFileSync(join(dir, "LAWS.md"), "utf8").includes(`Block hash: \`${hash}\``)]]
-      .filter(([, ok]) => !ok).map(([what]) => `${cfg.block}: ${what} is not for block hash ${hash}; re-run scripts/tron proof mutate/review/packet (tools/proof/README.md)`);
+    return [[cfg.report, "scripts/tron proof mutate", ms?.inputsHash === hash && ms.toolHash === tool && ms.pass === true],
+      ["REVIEW.json", "an independent law review", readJson(join(dir, "REVIEW.json"))?.packetHash === hash],
+      ["LAWS.md", "scripts/tron proof packet --write", existsSync(join(dir, "LAWS.md")) && readFileSync(join(dir, "LAWS.md"), "utf8").includes(`Block hash: \`${hash}\``)]]
+      .filter(([, , ok]) => !ok).map(([what, fix]) => `${cfg.block}: ${what} is not for block hash ${hash}; needs ${fix} (tools/proof/README.md)`);
   });
   if (stale.length) { console.error(stale.join("\n")); process.exit(1); }
 } else {
