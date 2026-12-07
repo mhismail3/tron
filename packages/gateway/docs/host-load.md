@@ -6,7 +6,7 @@ itself enforces one host-admission rule, `hostAdmission()` in `src/foundation/ho
 task starts only while kernel memory pressure (`kern.memorystatus_vm_pressure_level`) is normal, and a
 heavy phase starts only while no other task holds the host's one heavy job. An unreadable level (another
 OS, a failed `sysctl`) admits. There is no worker or automation count. Home plans each task's heavy phases in its brief and adjusts by steer, using
-the `resource-stewardship` skill. Host pressure is one of its inputs.
+the `host-resources` skill (PLANNING.md). Host pressure is one of its inputs.
 
 There is no CPU or load-average admission, no merge lock and no load guard. Do not add one. Earlier ones
 were removed for cause (#1253), and worker-written load guards interrupted passing runs (the 2026-11-13
