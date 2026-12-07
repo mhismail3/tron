@@ -230,6 +230,15 @@ class ContextLintTests(unittest.TestCase):
         for expected in ('over its budget', 'under its budget', 'with no budget'):
             self.assertIn(expected, found)
 
+    def test_profile_notes_stating_agent_rules_are_listed(self) -> None:
+        root = Path(tempfile.mkdtemp(prefix='context-profile-'))
+        self.addCleanup(shutil.rmtree, root)
+        note = lambda id_, title, retired=False: {'kind': 'note', 'id': id_, 'content': {'title': title, **({'retired': True} if retired else {})}}
+        profile = root / 'Profile.json'
+        profile.write_text(json.dumps({'sections': {'engineering': {'notes': [note('a', 'Workers clean up their own build artifacts.'),
+            note('b', 'Home approves golden updates itself.', retired=True)]}, 'resources': {'notes': [note('c', 'The Mac mini has 16 GB.')]}}}))
+        self.assertEqual(context_lint.profile_rules(profile), ['a: Workers clean up their own build artifacts.'])
+
     def test_the_baseline_cannot_grow_past_the_base(self) -> None:
         root = self.tree('Opens a plain card for the next weekly review.', 'Lists the open items in the queue for today.')
         git(root, 'init', '--quiet')
