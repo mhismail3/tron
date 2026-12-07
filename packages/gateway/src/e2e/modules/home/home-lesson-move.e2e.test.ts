@@ -102,7 +102,7 @@ it("moves a lesson from Profile notes into the global rules through the exact ca
   expect(await statuses(notes)).toEqual(["active", "active", "active"]);
 }, 90_000);
 
-it("moves a lesson into a global skill description with YAML-hostile text, exactly, and Undo restores the bytes", async () => {
+it("moves a lesson into a global skill description with YAML-hostile text, applies a note-free rule deletion, and Undo restores the bytes", async () => {
   const { f, learn, applied, propose, undo } = await setup();
   const skill = join(f.agentDir, "skills", "lesson-skill", "SKILL.md");
   await mkdir(dirname(skill), { recursive: true });
@@ -114,4 +114,14 @@ it("moves a lesson into a global skill description with YAML-hostile text, exact
   expect(parseFrontmatter<{ description: string }>(await readFile(skill, "utf8")).frontmatter.description).toBe(skillMove.text);
   await undo((await applied("skill-description"))!.changeId, "undo-skill-lesson");
   expect(await readFile(skill, "utf8")).toBe(skillBefore);
+
+  const rules = join(f.agentDir, "AGENTS.md");
+  const original = "# Global rules\n\n## Artifacts\n\n- One-off reports go to files/.\n\n## Shared machines\n";
+  await writeFile(rules, original);
+  const deletion = { destination: { kind: "global-rule", file: "AGENTS.md" }, replaces: "## Artifacts\n\n- One-off reports go to files/.\n\n", text: "",
+    retire: { notes: [] } };
+  expect((await propose("drop-artifacts", deletion)).outcome).toBeUndefined();
+  expect(await readFile(rules, "utf8")).toBe("# Global rules\n\n## Shared machines\n");
+  await undo((await applied("drop-artifacts"))!.changeId, "undo-drop-artifacts");
+  expect(await readFile(rules, "utf8")).toBe(original);
 }, 90_000);

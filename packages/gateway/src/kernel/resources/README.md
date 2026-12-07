@@ -32,12 +32,11 @@ default budget; the upload producer consumes the same attachment limits.
 whitespace collapsed and escaped. A source description over 160 characters is rendered in full and
 returned as a diagnostic; nothing is truncated or paraphrased. An index without a listing locator is
 rendered in full and an over-budget one is diagnosed; one with a locator keeps whole rows and points to
-the rest. The skills and profile callers surface diagnostics; the docs, MCP servers and subagent types
+the rest. The skills callers surface diagnostics; the profile, MCP servers and subagent types
 callers keep only the text. `skillsIndex` renders each skill section through the SDK's `renderSkills` host option
 (`<index name="skills" open="read" kind="procedure">`, 10,000 bytes), and the session resources
 view lists its diagnostics as skill warnings. `docsIndex` renders Pi's docs section through the SDK's
-`renderDocs` host option (`<index name="docs" open="read" kind="data">`, 4,096 bytes) between Pi's own
-guidance sentences, and `mcpServersIndex` renders the MCP extension's `mcp_servers` section through its
+`renderDocs` host option as a short pointer at Pi's README (which links the rest), and `mcpServersIndex` renders the MCP extension's `mcp_servers` section through its
 `renderServers` option (`<index name="mcp_servers" open="codemode" kind="data">`, 4,096 bytes) after Pi's
 intro sentence. An index given a listing locator keeps whole sorted rows within its budget and ends with
 `- more: List the remaining items. | <locator>` (`searchTools()` for MCP servers). `subagentTypesIndex` renders

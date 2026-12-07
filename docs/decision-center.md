@@ -34,11 +34,11 @@ Paths are relative to `packages/gateway/src` unless they start with `ios-app/`.
 | 4b | Profile confirmation | `modules/home/home-profile.ts:295` | as #4 | as #4 | Profile store revisions | as #4 |
 | 4c | Task grant | `modules/home/home-task-dispatcher.ts:458`; decisions in `modules/home/home-task-authorization.ts:147` | as #4 | as #4 | `state/home/tasks/authorization.json` | as #4 |
 | 4d | Replace checkpoint | `modules/home/home-owner.ts:484` | as #4 | as #4 | delivery operation | as #4 |
-| 4e | push_retry, shortcut run, project trust, lesson move | `notifications/tron-notify-extension.ts:87`, `modules/iphone/iphone-extension.ts:34`, `modules/projects/project-lifecycle.ts:57`, `kernel/settings/settings-schema.ts:561` | as #4 | as #4 | owners' logs | as #4 |
+| 4e | push_retry, shortcut run, project trust, lesson move | `notifications/tron-notify-extension.ts`, `modules/iphone/iphone-extension.ts:34`, `modules/projects/project-lifecycle.ts:57`, `kernel/settings/settings-schema.ts:561` | as #4 | as #4 | owners' logs | as #4 |
 | 5 | Worker `checkin waitFor {home}` | `kernel/delegation/task-checkin.ts:13`; `modules/home/home-task-dispatcher.ts:539` (30-min rate limit `task-checkin.ts:6`), `:735`; wake text `modules/home/home-wake-inbox.ts:227` | Parks the worker | Home `task steer` (`modules/home/home-owner.ts:369`) → `release()` `kernel/delegation/task-report.ts:99-110` | Check-in in task record; wait in memory; stop or drain settles `needs-input` (`home-task-dispatcher.ts:646`) | **Becomes** `waitFor {decision}` |
 | 6 | `needsAttention` check-in | same files as #5; `modules/home/home-task-lineage.ts:30` | No | Home inspects, then steers | task record `attention` | **Delete**: a blocker becomes a decision addressed to Home |
 | 7 | Report `needs-input` | `kernel/delegation/task-report.ts:37`; metrics `modules/home/home-task-metrics.ts:74` | Settles the task | Home reads the report, asks him, resumes | immutable report | **Narrow**: workers report `progress`/`final` only; `needs-input` stays as the Gateway's settlement of an open wait |
-| 8 | `notify` | `notifications/tron-notify-extension.ts:107` | No | none | push queue | **Keep** for non-decision pushes; decisions push themselves |
+| 8 | `notify` | `notifications/tron-notify-extension.ts` | No | none | push queue | **Keep** for non-decision pushes; decisions push themselves |
 | 9 | Prose questions, "awaiting 'merge it'" | convention only | Silently | His next chat message | transcript only | **Forbidden** by rule; post a decision, and in most cases just land (landing is the agent's call) |
 | 10 | GitHub `waiting:you` | `AGENTS.md:128` | No | He comments or says so | GitHub (0 open today) | **Retire** the label; the issue links its decision |
 | — | Out of scope: MCP elicitation (`kernel/host/mcp-elicitation.ts:35`, an external protocol, 15 min, attended only), provider permission requests (`antigravity_acp_permission`), Home stall wakes (status, not decisions) | | | | | stay as they are |
@@ -451,8 +451,7 @@ and say why.":
 - `checkin`: drop `needsAttention` and `waitFor.home`; add "`{decision: id}` parks until that
   decision is answered, withdrawn or expires".
 - `report`: outcomes are `progress | final`.
-- `decision`: the table in §2 as text, ending "Agents never answer the maintainer's
-  decisions; only his device can."
+- `decision`: the table in §2 as text.
 
 **Skills.**
 

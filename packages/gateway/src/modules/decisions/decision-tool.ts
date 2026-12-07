@@ -8,7 +8,6 @@ import { decisionMetrics, ruleCandidates } from "./decision-metrics.js";
 import type { DecisionCaller, DecisionStore } from "./decision-store.js";
 
 const text = (maxLength: number, description?: string) => Type.String({ minLength: 1, maxLength, ...(description ? { description } : {}) });
-const POST = "post: required; supersede: defaults to the replaced item's value.";
 const label = Type.Optional(text(120, "Defaults to the kind and its ids."));
 const id = (description: string) => text(160, description);
 const SOURCES = [
@@ -27,36 +26,36 @@ const PARAMETERS = Type.Object({
   revision: Type.Optional(Type.Integer({ minimum: 1, description: "answer: the revision you read." })),
   reason: Type.Optional(text(280, "withdraw: why it became moot.")),
   optionId: Type.Optional(text(32, "answer: the chosen option id.")), text: Type.Optional(text(4096, "answer: free text.")),
-  key: Type.Optional(text(200, `One key per piece of work (e.g. phone-test-and-merge:<branch>, never per commit): posting your open key again with identical content returns the same id; with new content it replaces that card in place. ${POST}`)),
+  key: Type.Optional(text(200, "One key per piece of work (e.g. phone-test-and-merge:<branch>, never per commit): posting your open key again with identical content returns the same id; with new content it replaces that card in place.")),
   kind: Type.Optional(StringEnum(["choice", "action"] as const, { description: "choice (default): he picks an option; action: he must do something himself." })),
   audience: Type.Optional(StringEnum(["maintainer", "home"] as const, { description: "maintainer (default), or home for an objective question from a worker." })),
-  category: Type.Optional(StringEnum(CATEGORIES, { description: POST })),
-  pattern: Type.Optional(StringEnum(Object.keys(PATTERNS) as [string, ...string[]], { description: `The repeat question this is, which clusters his answers for rule learning; a named pattern needs its category. ${Object.entries(PATTERNS).map(([name, { category, meaning }]) => `${name}${category ? ` (${category})` : ""}: ${meaning}`).join("; ")}. ${POST}` })),
-  title: Type.Optional(text(B.title, POST)), question: Type.Optional(text(B.question, POST)),
-  context: Type.Optional(text(B.context, `One plain line under the question on the card face: the one fact he needs to answer. ${POST}`)),
+  category: Type.Optional(StringEnum(CATEGORIES)),
+  pattern: Type.Optional(StringEnum(Object.keys(PATTERNS) as [string, ...string[]], { description: `The repeat question this is, which clusters his answers for rule learning; a named pattern needs its category. ${Object.entries(PATTERNS).map(([name, { category, meaning }]) => `${name}${category ? ` (${category})` : ""}: ${meaning}`).join("; ")}.` })),
+  title: Type.Optional(text(B.title)), question: Type.Optional(text(B.question)),
+  context: Type.Optional(text(B.context, "One plain line under the question on the card face: the one fact he needs to answer.")),
   evidence: Type.Optional(Type.Array(Type.Union([
     Type.Object({ kind: Type.Literal("image"), path: text(4096, "Absolute, or relative to your working directory; must sit under it or the internal workspace files/.") }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal("text"), text: text(B.excerptLines * (B.excerptLineChars + 1), `At most ${B.excerptLines} lines of ${B.excerptLineChars} characters.`) }, { additionalProperties: false }),
   ]), { maxItems: B.images + 1, description: `Details-sheet proof: up to ${B.images} screenshots (before/after, each fix) and 1 text excerpt.` })),
   options: Type.Optional(Type.Array(Type.Object({ id: text(32, "Lowercase slug, unique"), label: text(B.label), consequence: text(B.consequence, "One line: what this option causes."),
     detail: Type.Optional(Type.Object({ effect: text(B.detail), reversible: text(B.detail), cost: Type.Optional(text(B.detail)) }, { additionalProperties: false })) },
-  { additionalProperties: false }), { minItems: 2, maxItems: 4, description: POST })),
-  recommended: Type.Optional(text(32, `One of the option ids. ${POST}`)), why: Type.Optional(text(B.why, `Why the recommended option. ${POST}`)),
+  { additionalProperties: false }), { minItems: 2, maxItems: 4 })),
+  recommended: Type.Optional(text(32, "One of the option ids.")), why: Type.Optional(text(B.why, "Why the recommended option.")),
   blocks: Type.Optional(Type.Object({ text: text(B.blocks, "What waits on the answer."), taskId: Type.Optional(text(160, "Defaults to your task unless proceeding.")) },
-    { additionalProperties: false, description: POST })),
+    { additionalProperties: false })),
   proceeding: Type.Optional(Type.Literal(true, { description: "You already acted on the recommendation; he may revert." })),
   summary: Type.Optional(text(B.summary, "Details sheet only.")),
   steps: Type.Optional(Type.Array(Type.Object({
     text: text(B.stepText, "What this step does, in a few words."),
     command: Type.Optional(text(B.command, "The exact text he copies and runs, verbatim: one command (multi-line only when it must run as one), full paths, no secrets; a placeholder only when text says what to put there.")),
   }, { additionalProperties: false }), { minItems: 1, maxItems: B.steps,
-    description: `Every step he runs himself, in order, one command per step, ending with the step that checks it worked. Required on kind action; on a choice, list what an option needs him to run. Supersede: defaults to the replaced item's value.` })),
+    description: "Every step he runs himself, in order, one command per step, ending with the step that checks it worked. Required on kind action; on a choice, list what an option needs him to run." })),
   sources: Type.Optional(Type.Array(Type.Union(SOURCES), { maxItems: B.sources, description: "Typed references resolved on the details sheet." })),
   expiresAt: Type.Optional(text(64, "ISO time within 14 days.")),
 }, { additionalProperties: false });
 type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" };
 
-const DESCRIPTION = "Decision Center: one queue of self-sufficient decisions for what waits on the maintainer (or, for objective questions from a worker, on Home). post creates one and does not block. The card face shows only the question, one context line and 2–4 options (label and consequence, the recommended one marked): write a short, consequential question. Everything else is on the details sheet: title, why you recommend, what it blocks, summary, option detail, steps, evidence (up to 8 screenshots and 1 excerpt) and sources, so put the proof there. Fields have hard character limits (see each field). Anything he must do by hand goes in steps: every step in order, each command exact and copy-paste-ready in its own step, the last one how he checks it worked; never leave a command only in prose. A refused post lists every problem at once. One card per piece of work: to change your open card, post again with the same key (it replaces the card in place) or supersede with its id and only the fields that change; withdraw only when the question became moot. The reply lists the pattern's last answers; when they all took the recommendation, act and post with proceeding: true so he can revert. list shows your items (Home sees all). withdraw and supersede belong to the poster only. answer is for Home only, on a choice with audience home that another session posted. metrics (Home only) returns the last 30 days by category, pattern and day, and the patterns that earn a rule proposal (at least 5 answers in 30 days, at least 90% took the recommendation with no free text, the last 5 all did, not an Approvals-list category, not declined as a rule in 90 days); propose each through profile learn kind standing-decision with proposal {pattern, why}, which raises one rule card. To wait, a task worker checks in with waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn. Agents never answer the maintainer's decisions; only his device can.";
+const DESCRIPTION = "Decision Center: what waits on the maintainer, or an objective question a worker asks Home (audience home). post creates a card and does not block; the card face is the question, one context line and 2–4 options, and proof goes on the details sheet (summary, evidence, sources). post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede takes the replaced item's value for each one it omits. One card per piece of work: post the same key again to replace your open card, or withdraw it when the question became moot. The reply lists the pattern's last answers; when they all took the recommendation, act and post with proceeding: true so he can revert. Steps hold everything he must do by hand, one exact command per step, the last one how he checks it worked. list shows your items (Home sees all); withdraw and supersede are the poster's; answer is Home's, for an audience-home choice another session posted; metrics (Home) returns 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
 
 function required<T>(request: Request, field: string): T {
   if (request[field] === undefined) throw new GatewayError("invalid_request", `decision ${request.action} needs ${field}`);

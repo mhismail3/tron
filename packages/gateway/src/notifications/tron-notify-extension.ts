@@ -81,15 +81,16 @@ export function createTronNotifyExtension(input: {
   observed: () => boolean;
   enqueue: TronNotificationEnqueue;
   requestChange: NativeChangeRequest;
+  deferRetry: boolean;
 }): ExtensionFactory {
   return (pi) => {
     pi.registerTool({
       name: "push_retry",
+      ...(input.deferRetry ? { exposure: "deferred" as const } : {}),
       annotations: { openWorldHint: false },
       label: "Retry push",
       description: "Ask the user to retry this Mac's push registration on the iPhone that approves the exact native card. Nothing runs without that tap; only the iPhone that approves it retries.",
       promptSnippet: "Use push_retry only when push alerts are stopped and the user should retry registration on their iPhone.",
-      promptGuidelines: ["push_retry shows a native card; approval retries registration on the approving iPhone only."],
       parameters: Type.Object({ reason: Type.String({ minLength: 1, maxLength: 2000 }) }, { additionalProperties: false }),
       executionMode: "sequential",
       execute: async (toolCallId, params, signal, _onUpdate, context) => {
@@ -108,7 +109,6 @@ export function createTronNotifyExtension(input: {
       annotations: { openWorldHint: false },
       label: "Notify",
       description: "Queue a bounded notification to the user's notification-enabled Tron iPhones. Routing and delivery are controlled by Tron.",
-      promptSnippet: "Send a notification to the user's Tron iPhones when useful.",
       promptGuidelines: ["Use notify only for useful attention requests; it is queued push delivery, not proof that the user received it."],
       parameters: Type.Object({ message: Type.String({ minLength: 1, maxLength: 512 }) }, { additionalProperties: false }),
       executionMode: "sequential",

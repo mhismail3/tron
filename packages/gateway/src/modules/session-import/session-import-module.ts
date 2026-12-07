@@ -24,6 +24,7 @@ export function sessionImportModule(owners: () => SessionImportOwners): ModuleDe
     start: () => ({ extension: session => pi => {
       pi.registerTool({
         name: "session_import", label: "Session import", annotations: { openWorldHint: false }, executionMode: "sequential",
+        ...(session.workerTaskId() !== undefined ? { exposure: "deferred" as const } : {}),
         description: "Import a Tron session .jsonl file into a workspace as a new session. The import is a new canonical session with its own id; the file is never replayed. Returns the new session id only.",
         promptSnippet: "Use session_import when the user asks to import a session file they name.",
         parameters: PARAMETERS,
