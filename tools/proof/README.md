@@ -114,9 +114,9 @@ law-kind table and five gates, each bound to the block hash:
 - **Mutation:** the `report` digest for the current hash and checker, PASS, with its `statuses` prefix (with `--recheck`, re-run with 12 samples).
 - **Cut over:** names the shell that runs the block (`block.json` `shell`); every core block has one.
 
-A gate for another hash shows STALE. `--fresh`, a gate step, needs no Dafny: it exits 1 naming each block whose mutation report (passing, current checker), `REVIEW.json` or `LAWS.md` is not for its current block hash. Exit 1 lists packet problems: a missing English comment, a law lemma not
+A gate for another hash shows STALE. Exit 1 lists packet problems: a missing English comment, a law lemma not
 found, a lemma neither a law nor a declared helper, a law-marked lemma not listed, an escape hatch, an
-unaccounted law kind (high-stakes) or a report acceptance not in mutate.json.
+unaccounted law kind (high-stakes) or a report acceptance not in mutate.json. `--fresh`, a gate step, needs no Dafny: it exits 1 naming each block whose mutation report (passing, current checker), `REVIEW.json` or `LAWS.md` is not for its current block hash.
 
 ## Façade and wire
 
