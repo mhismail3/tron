@@ -35,9 +35,9 @@ extension HomeSheet {
                               loading: read == nil, destination: .profile, id: "home-manage-profile")
                 if read == nil || status?.chapter != nil {
                     divider()
-                    navigationRow(icon: "book",
-                                  subtitle: read.map { HomeManageRowPresentation.chapters($0.chapters) },
-                                  loading: read == nil, destination: .chapters, id: "home-manage-chapters")
+                    navigationRow(icon: "clock.arrow.circlepath",
+                                  subtitle: read.map { HomeHistoryPresentation.row($0.history) },
+                                  loading: read == nil, destination: .history, id: "home-manage-history")
                 }
                 divider()
                 navigationRow(icon: "checklist",

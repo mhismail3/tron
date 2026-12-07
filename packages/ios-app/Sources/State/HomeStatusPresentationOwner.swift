@@ -96,13 +96,6 @@ enum HomeManageRowPresentation {
         return "\(count) · \(confirmed.formatted()) confirmed · \((active.count - confirmed).formatted()) inferred"
     }
 
-    static func chapters(_ list: HomeChapterList) -> String {
-        let count = list.chapters.count == 1 ? "1 chapter" : "\(list.chapters.count.formatted()) chapters"
-        guard let active = list.chapters.last(where: { $0.state == .active }),
-              let percent = HomeChapterPresentation.softPercent(active, limits: list.limits) else { return count }
-        return "\(count) · Active chapter \(percent)% of soft limit"
-    }
-
     static func tasks(_ page: HomeTaskPage?, admitted: Bool) -> String {
         guard admitted, let page else { return "Unavailable while task recovery is closed" }
         if page.items.isEmpty { return "No tasks yet" }

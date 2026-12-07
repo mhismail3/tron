@@ -3937,15 +3937,15 @@ extension AppModel {
         case .manage:
             async let statusValue = read("home.status")
             async let contextValue = read("home.context")
-            async let chapterValue = read("home.chapterList")
+            async let historyValue = read("home.history")
             async let profileList: HomeProfileList? = optionalRead { try HomeProfileList.validated(try await read("home.profileList")) }
             let status = try HomeStatus.validated(try await statusValue)
             let context = try HomeContextProjection.validated(try await contextValue)
-            let chapters = try HomeChapterList.validated(try await chapterValue)
+            let history = try HomeHistory.validated(try await historyValue)
             let tasks = status.admitsTaskReads ? try await optionalRead {
                 try HomeTaskPage.validated(try await read("home.taskList", .object(["limit": .number(20)])))
             } : nil
-            return .manage(HomeManageDTO(status: status, context: context, chapters: chapters, tasks: tasks,
+            return .manage(HomeManageDTO(status: status, context: context, history: history, tasks: tasks,
                                          profile: try await profileList))
         case .tasks(let cursor, let filter):
             let status = try await readTaskStatus()
@@ -3964,8 +3964,10 @@ extension AppModel {
         case .permissions:
             let status = try await readTaskStatus()
             return .permissions(status.admitsTaskReads ? try HomeTaskPermissionsDTO.decode(try await read("home.taskPermissions")) : nil, status)
-        case .chapters:
-            return .chapters(try await readChapterList())
+        case .history:
+            async let historyValue = read("home.history")
+            let chapters = try await readChapterList()
+            return .history(try HomeHistory.validated(try await historyValue), chapters)
         case .profile:
             return .profile(try HomeProfileList.validated(try await read("home.profileList")))
         }

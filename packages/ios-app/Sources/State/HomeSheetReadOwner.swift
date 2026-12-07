@@ -37,6 +37,63 @@ extension HomeChapterList {
     }
 }
 
+extension HomeHistory {
+    static func validated(_ value: JSONValue) throws -> Self {
+        let history = try value.decodeWire(Self.decode)
+        let window = history.window
+        guard window.budget > 0, window.tokens >= 0, window.turns >= 0, window.turns <= window.items.count, window.items.count <= 10_000,
+              window.items.allSatisfy({ !$0.id.isEmpty && $0.id.utf8.count <= 200 }),
+              history.search.sources.count <= 4, Set(history.search.sources.map(\.kind)).count == history.search.sources.count,
+              history.search.sources.allSatisfy({ $0.sessions >= 0 && $0.messages >= 0 }) else { throw invalidHomeRead() }
+        return history
+    }
+}
+
+extension HomeHistorySource: Identifiable {
+    package var id: String { kind.rawValue }
+}
+
+enum HomeHistoryTab: String, CaseIterable {
+    case context = "In context"
+    case chapters = "Chapters"
+    case search = "Search"
+}
+
+enum HomeHistoryPresentation {
+    static func searchable(_ history: HomeHistory) -> Int { history.search.sources.reduce(0) { $0 + $1.messages } }
+
+    static func row(_ history: HomeHistory) -> String {
+        let turns = history.window.turns == 1 ? "1 turn" : "\(history.window.turns.formatted()) turns"
+        return "\(turns) in context · \(history.window.tokens.formatted()) of \(history.window.budget.formatted()) tokens · "
+            + "\(searchable(history).formatted()) searchable messages"
+    }
+
+    static func speaker(_ speaker: HomeHistorySpeaker) -> String {
+        switch speaker {
+        case .maintainer: "You"
+        case .home: "Home"
+        case .event: "Event"
+        }
+    }
+
+    static func kind(_ kind: HomeHistorySourceKind) -> (title: String, icon: String) {
+        switch kind {
+        case .home: ("Home", "house")
+        case .worker: ("Task workers", "checklist")
+        case .subagent: ("Subagents", "person.2")
+        case .chat: ("Chats", "bubble.left.and.bubble.right")
+        }
+    }
+
+    static func status(_ status: HomeHistorySearchStatus) -> String {
+        switch status {
+        case .ready: "Index ready"
+        case .building: "Index building"
+        case .unavailable: "Index unavailable"
+        }
+    }
+}
+
 extension HomeContextProjection {
     var breakdown: HomeContextBreakdown? {
         guard case .availableTrue(_, _, _, _, _, _, let breakdown, _, _) = self else { return nil }
@@ -65,7 +122,7 @@ extension HomeContextProjection {
 struct HomeManageDTO: Equatable, Sendable {
     let status: HomeStatus
     let context: HomeContextProjection
-    let chapters: HomeChapterList
+    let history: HomeHistory
     let tasks: HomeTaskPage?
     var profile: HomeProfileList? = nil
 }
@@ -124,11 +181,6 @@ enum HomeChapterPresentation {
         }
     }
 
-    static func softPercent(_ chapter: HomeChapterSummary, limits: HomeChapterListLimits) -> Int? {
-        guard let bytes = chapter.bytes, let entries = chapter.entries else { return nil }
-        return max(ratio(bytes, limits.softBytes), ratio(entries, limits.softEntries))
-    }
-
     static func limitPercent(_ chapter: HomeChapterSummary, limits: HomeChapterListLimits) -> Int? {
         guard let bytes = chapter.bytes, let entries = chapter.entries else { return nil }
         let soft = max(ratio(bytes, limits.softBytes), ratio(entries, limits.softEntries))
@@ -184,7 +236,7 @@ enum HomeSheetReadQuery: Hashable, Sendable {
     case manage
     case tasks(String?, filter: HomeTaskFilter = .open), task(String), permissions
     case taskHistory(String, cursor: String?)
-    case chapters
+    case history
     case profile
 }
 
@@ -192,7 +244,7 @@ enum HomeSheetContent {
     case manage(HomeManageDTO)
     case tasks(HomeTaskPage?, HomeStatus), task(HomeTaskStatusResult?, HomeStatus), permissions(HomeTaskPermissionsDTO?, HomeStatus)
     case taskHistory(HomeTaskHistoryPage)
-    case chapters(HomeChapterList)
+    case history(HomeHistory, HomeChapterList)
     case profile(HomeProfileList)
 }
 

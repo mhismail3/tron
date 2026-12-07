@@ -3,7 +3,7 @@ import TronMobileCore
 
 enum HomeSheetDestination: Identifiable {
     case manage
-    case chapters
+    case history
     case profile
     case profileItem(HomeProfileListItem)
     case chapter(HomeChapterSummary, limits: HomeChapterListLimits)
@@ -15,7 +15,7 @@ enum HomeSheetDestination: Identifiable {
     var id: String {
         switch self {
         case .manage: "manage"
-        case .chapters: "chapters"
+        case .history: "history"
         case .chapter: "chapter"
         case .profile: "profile"
         case .profileItem: "profile-item"
@@ -29,7 +29,8 @@ enum HomeSheetDestination: Identifiable {
     var title: String {
         switch self {
         case .manage: "Manage Home"
-        case .chapters, .chapter: "Chapters"
+        case .history: "History"
+        case .chapter: "Chapter"
         case .profile, .profileItem: "Profile"
         case .tasks, .task: "Tasks"
         case .taskHistory: "Check-ins"
@@ -40,8 +41,7 @@ enum HomeSheetDestination: Identifiable {
     var initialQuery: HomeSheetReadQuery {
         switch self {
         case .manage: .manage
-        case .chapter, .checkin: .chapters
-        case .chapters: .chapters
+        case .history, .chapter, .checkin: .history
         case .profile, .profileItem: .profile
         case .tasks: .tasks(nil)
         case .task(let id): .task(id)
@@ -97,6 +97,7 @@ struct HomeSheet: View {
     @PresentationState var request: HomeSheetRequest
     @PresentationState var childDestination: HomeSheetDestination?
     @PresentationState var reading: HomeTextReading?
+    @PresentationState var historyTab = HomeHistoryTab.context
     @Environment(\.tronSettingsVisualTheme) private var visualTheme
     @PresentationState private var returnsFromBrowsing = false
     @PresentationState private var sliderPresentation = ConfigurationSliderPresentation()
@@ -239,7 +240,7 @@ struct HomeSheet: View {
             if read.identity.profileID == profileID && read.identity.surfaceToken == token {
                 switch content {
                 case .manage(let manage): manageSheet(manage)
-                case .chapters(let list): chapters(list)
+                case .history(let history, let chapters): historySheet(history, chapters: chapters)
                 case .profile(let list): profile(list)
                 case .tasks, .task, .taskHistory, .permissions: EmptyView()
                 }
@@ -261,7 +262,7 @@ struct HomeSheet: View {
 
     func present(_ child: HomeSheetDestination) {
         switch child {
-        case .chapters, .profile, .profileItem: returnsFromBrowsing = true
+        case .history, .profile, .profileItem: returnsFromBrowsing = true
         default: returnsFromBrowsing = false
         }
         childDestination = child

@@ -324,6 +324,27 @@ private actor HostedHomeShellGateway {
     func taskStatusReadCount() -> Int { taskStatusReads }
 
     func sheetReadPeakCount() -> Int { sheetReadPeak }
+    private func historyFixture() -> JSONValue {
+        let turn = { (id: String, speaker: String, minutes: Double, text: String) -> JSONValue in
+            .object(["id": .string(id), "speaker": .string(speaker), "at": .string(self.isoAgo(minutes * 60)), "text": .string(text)])
+        }
+        let source = { (kind: String, sessions: Int, messages: Int, days: Double) -> JSONValue in
+            .object(["kind": .string(kind), "sessions": .number(Double(sessions)), "messages": .number(Double(messages)),
+                     "firstAt": .string(self.isoAgo(days * 86_400)), "lastAt": .string(self.isoAgo(120))])
+        }
+        return .object([
+            "window": .object(["budget": .number(30_000), "tokens": .number(2_140), "turns": .number(3), "items": .array([
+                turn("t1", "maintainer", 95, "Retire the summary memory, but keep a backup I can restore."),
+                turn("t2", "home", 94, "Done: the restore command is in the card."),
+                turn("t3", "event", 40, "Task context-stack-s2 reported: gate green in 40.1 s."),
+                turn("t4", "maintainer", 3, "Show me what you read on each request."),
+            ])]),
+            "search": .object(["status": .string("ready"), "sources": .array([
+                source("home", 48, 55_230, 58), source("worker", 429, 158_746, 25),
+                source("subagent", 7_032, 775_366, 117), source("chat", 1_600, 245_225, 118),
+            ])]),
+        ])
+    }
     private func chapterListFixture() -> JSONValue {
         .object([
             "homeId": .string("home-fixture"), "generation": .number(1), "enabled": .bool(designated),
@@ -365,7 +386,7 @@ private actor HostedHomeShellGateway {
     private var onHomeRead: (@MainActor @Sendable (String) -> Void)?
     func observeHomeReads(_ observer: @escaping @MainActor @Sendable (String) -> Void) { onHomeRead = observer }
     func homeReadSummary() -> String {
-        ["home.status", "home.context", "home.chapterList", "home.taskList", "home.taskStatus", "home.taskPermissions"]
+        ["home.status", "home.context", "home.history", "home.chapterList", "home.taskList", "home.taskStatus", "home.taskPermissions"]
             .map { "\($0)=\(homeReads[$0, default: 0])" }.joined(separator: ",")
     }
 
@@ -530,6 +551,8 @@ private actor HostedHomeShellGateway {
             return (.object(["items": try JSONValue.encode(profileItems), "unclassified": .number(0)]), nil)
         case "home.chapterList":
             return (try await heldSheetRead { chapterListFixture() }, nil)
+        case "home.history":
+            return (try await heldSheetRead { historyFixture() }, nil)
         case "home.context":
             return (try await heldSheetRead { contextProjection() }, nil)
         case "home.prompt":
