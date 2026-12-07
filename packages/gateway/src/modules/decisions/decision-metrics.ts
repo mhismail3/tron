@@ -2,7 +2,7 @@ import type { Decision, DecisionCategory, DecisionMetrics, DecisionMetricsRow } 
 import { ONE_OFF } from "./decision-admission.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const NEVER_LEARNED: ReadonlySet<DecisionCategory> = new Set(["taste", "spend", "publish", "delete", "delivery", "access", "personal"]);
+const NEVER_LEARNED: ReadonlySet<DecisionCategory> = new Set(["taste", "spend", "publish", "delete", "delivery", "access", "personal", "rule"]);
 
 const queue = (item: Decision) => item.kind === "choice" || item.kind === "action";
 const took = (item: Decision) => item.state === "answered" && item.answer?.optionId === item.recommended && !item.answer.text;
@@ -34,11 +34,11 @@ export function decisionMetrics(all: readonly Decision[], from: number, to: numb
     patterns: grouped(items, item => item.pattern), days: grouped(items, item => item.createdAt.slice(0, 10)) };
 }
 
-export interface RuleCandidate { pattern: string; category: DecisionCategory; answers: number; recommendedAcceptRate: number; recommended: string }
+export interface RuleCandidate { pattern: string; key: string; category: DecisionCategory; answers: number; recommendedAcceptRate: number; recommended: string }
 
 export function ruleCandidates(all: readonly Decision[], now: number): RuleCandidate[] {
-  const declined = new Set(all.filter(item => item.kind === "rule" && item.answer?.optionId === "decline"
-    && Date.parse(item.answer.at) > now - 90 * DAY_MS).map(item => item.pattern));
+  const declined = new Set(all.filter(item => item.category === "rule" && item.answer?.optionId !== undefined && item.answer.optionId !== item.recommended
+    && Date.parse(item.answer.at) > now - 90 * DAY_MS).flatMap(item => [item.pattern, item.key]));
   const patterns = new Map<string, Decision[]>();
   for (const item of all) {
     if (!queue(item) || item.pattern === ONE_OFF || item.state !== "answered" || !item.answer || Date.parse(item.answer.at) <= now - 30 * DAY_MS) continue;
@@ -49,8 +49,8 @@ export function ruleCandidates(all: readonly Decision[], now: number): RuleCandi
     const rate = ordered.filter(took).length / ordered.length;
     const category = ordered[0]!.category;
     const last = ordered[0]!;
-    return ordered.length >= 5 && rate >= 0.9 && ordered.slice(0, 5).every(took) && !NEVER_LEARNED.has(category) && !declined.has(pattern)
-      ? [{ pattern, category, answers: ordered.length, recommendedAcceptRate: Math.round(rate * 100) / 100,
+    return ordered.length >= 5 && rate >= 0.9 && ordered.slice(0, 5).every(took) && !NEVER_LEARNED.has(category) && !declined.has(pattern) && !declined.has(`rule:${pattern}`)
+      ? [{ pattern, key: `rule:${pattern}`, category, answers: ordered.length, recommendedAcceptRate: Math.round(rate * 100) / 100,
         recommended: last.options.find(option => option.id === last.recommended)?.label ?? last.recommended }] : [];
   });
 }
