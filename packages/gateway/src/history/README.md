@@ -12,8 +12,8 @@ that can be deleted at any time and is rebuilt from the files.
   (device, inode, byte offset and a digest of the first and last 4 KiB before it);
   one message row per text part; each distinct redacted, NFKC-lower-cased text stored
   once (`doc`) with a trigram FTS5 index over it. `refresh` reads only bytes appended
-  past each watermark, in 2,000-line transactions that commit rows and the watermark
-  together; an unterminated last line waits. A changed inode, a shrunk file or a digest
+  past each watermark, in transactions of at most 20 ms that commit rows and the watermark
+  together, yielding to the event loop between them; an unterminated last line waits. A changed inode, a shrunk file or a digest
   mismatch drops that file's rows and re-indexes it; a vanished file is dropped with
   its rows and FTS entries (FTS secure-delete). A corrupt file or a schema change is
   set aside and rebuilt; a busy one is waited on, never set aside. A file whose first line is not a Pi session header (Pi always
@@ -29,8 +29,14 @@ that can be deleted at any time and is rebuilt from the files.
   `from: maintainer`): it ranks with worker text, not first. Whether such steers should rank as
   his words is open.
 - `stats()`: searchable messages, sessions and date span per kind of session (home, worker: a
-  session holding a `tron-home` envelope, subagent: a `run-N/session.jsonl`, chat), cached until a
-  refresh changes the index; `home.history` serves it.
+  session holding a `tron-home` envelope, subagent: a `run-N/session.jsonl`, chat), from per-source
+  counts read once per process in 20 ms slices and kept current by every insert and drop;
+  `home.history` serves it.
+- Index work runs on the Gateway's event loop in slices of about 20 ms: dropping a source deletes
+  its messages and orphaned texts row by row in 20 ms transactions (FTS secure-delete per text),
+  recounting the source if a transaction rolls back, and `find` resolves its hits one indexed lookup
+  at a time. One SQLite statement is not divisible: a query under three characters scans every text
+  once, and a cold re-index of a large source can still hold the loop for up to about a second (#2840).
 - `history-tool.ts`: the Home `history` tool (find, read). Its description is the
   only agent-facing guidance for history.
 
