@@ -129,7 +129,7 @@ agent directory's AGENTS file, flagged `global` by the loader) and user-scope `s
 `cwd` and extension sections. `system-prompt.test.ts` proves two projects share the prefix up to
 `project_context`. A host `renderSkills` option renders both skill sections in place; the Gateway
 passes the context index renderer, so Pi's skills block remains only for hosts that pass none. A host
-`renderDocs` option renders the docs section (the Gateway passes a one-sentence README pointer), and the
+`renderDocs` option renders the docs section (the Gateway passes a short README pointer), and the
 MCP extension's `renderServers` option (with the exported `serversSectionIntro`) renders `mcp_servers`
 (the Gateway passes its index renderer).
 Tools activated during a run are declared after the earlier tools, and their prompt sections are applied at the next run, so the system text is not rewritten inside a run. These bridges are listed in `removeWhen`. Earlier tarballs are not kept: git history restores
