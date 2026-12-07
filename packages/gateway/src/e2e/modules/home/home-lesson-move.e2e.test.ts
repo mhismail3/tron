@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { parseFrontmatter } from "@earendil-works/pi-coding-agent";
 import { afterEach, expect, it, vi } from "vitest";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { disposeFixtures, fixture } from "../../../../test-support/home-task-fixture.js";
+import { disposeFixtures, fixture, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { displayOwnerOf, homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { answerChangeCard, maintainerChange } from "../../../../test-support/native-change.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
@@ -27,6 +27,7 @@ async function setup() {
     sessions: f.registry, home: homeOwnerOf(f.registry), receipts: new CommandReceiptStore(f.tronHome), broadcast: () => {},
   } as unknown as GatewayServiceDependencies);
   const model = f.faux.getModel();
+  await releaseHome(f.registry);
   const home = await f.registry.acquire(f.home.sessionId);
   let learned = 0;
   const learn = async (texts: readonly string[]) => {

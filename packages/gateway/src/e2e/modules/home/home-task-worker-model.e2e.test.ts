@@ -5,7 +5,7 @@ import { setModelQueue } from "../../../../test-support/settings-dependencies.js
 import { fauxAssistantMessage, getSystemMessageText, fauxProvider, fauxToolCall, type AssistantMessage, type Model, type SimpleStreamOptions, type TranscriptContext } from "@earendil-works/pi-ai";
 import { DelegationOperations } from "../../../kernel/delegation/delegation-operations.js";
 import { SESSION_SETTINGS_ENTRY, readSessionFixedSettings } from "../../../sessions/session-settings.js";
-import { disposeFixtures, fixture, reportCall, TASK_REASONING_MODEL_ID, TASK_VIRTUAL_MODEL_ID } from "../../../../test-support/home-task-fixture.js";
+import { disposeFixtures, fixture, reportCall, TASK_REASONING_MODEL_ID, TASK_VIRTUAL_MODEL_ID, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { homeOwnerOf, queueOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { droppingAnyTurnFrame, withoutTurnFrame } from "../../../../test-support/turn-frame.js";
@@ -78,7 +78,7 @@ async function delegateThroughHome(f: Awaited<ReturnType<typeof fixture>>, deleg
       return respond(context, options, state, model);
     };
   }));
-  await setModelQueue(queueOwners(f), "background", [f.model]);
+  await releaseHome(f.registry);
   const home = await f.registry.acquire(f.home.sessionId);
   await home.prompt("Delegate the finite work");
   await waitFor(() => home.snapshot().configurationBlocker === null, "Home delegation turn");
@@ -118,7 +118,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     let knowledge: ProfileStore | undefined;
     const f = await fixture(false, false, undefined, false, undefined, { knowledge: () => knowledge });
     installSettings(f);
-    await setModelQueue(queueOwners(f), "background", [f.model]);
+    await releaseHome(f.registry);
     const initialHome = await f.registry.acquire(f.home.sessionId);
     f.faux.setResponses([fauxAssistantMessage("Ready.")]);
     await initialHome.prompt("Hello");
@@ -192,7 +192,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
         return respond(context, options, state, model);
       };
     }));
-    await setModelQueue(queueOwners(f), "background", [f.model]);
+    await releaseHome(f.registry);
     const home = await f.registry.acquire(f.home.sessionId);
     await home.prompt("Delegate the finite work");
     await waitFor(() => home.snapshot().configurationBlocker === null, "Home delegation turn");
@@ -316,7 +316,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
       }
       return scriptedHome({ taskId: "usage-limit", intent: "Finite work", target: f.cwd }, observed, refusals)(context, options, state, model);
     }));
-    await setModelQueue(queueOwners(f), "background", [f.model]);
+    await releaseHome(f.registry);
     const home = await f.registry.acquire(f.home.sessionId);
     await home.prompt("Delegate the finite work");
     await waitFor(() => home.snapshot().configurationBlocker === null, "Home delegation turn");
@@ -347,7 +347,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
       }
       return scriptedHome({ taskId: "provider-error", intent: "Finite work", target: f.cwd }, observed, refusals)(context, options, state, model);
     }));
-    await setModelQueue(queueOwners(f), "background", [f.model]);
+    await releaseHome(f.registry);
     const waits: number[] = [];
     const schedule = globalThis.setTimeout;
     vi.spyOn(globalThis, "setTimeout").mockImplementation(((callback: (...args: unknown[]) => void, delay?: number, ...args: unknown[]) => {

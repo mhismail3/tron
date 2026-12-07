@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { fauxAssistantMessage, fauxToolCall, getCurrentTools, type AssistantMessage, type TranscriptContext } from "@earendil-works/pi-ai";
-import { disposeFixtures, fixture as homeFixture, reportCall } from "../../../../test-support/home-task-fixture.js";
+import { disposeFixtures, fixture as homeFixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { displayOwnerOf, homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../../transport/gateway-service.js";
@@ -39,6 +39,7 @@ async function fixture() {
   let clock = Date.now();
   const f = await homeFixture(false, false, undefined, false, undefined, { projectOptions: { workspace }, settingsNow: () => new Date(clock) });
   const changes = f.settings.settingsChanges;
+  await releaseHome(f.registry);
   const service = new GatewayService({ display: displayOwnerOf(f.registry),
     config: { machineId: "machine", machineGroupID: "group", machineName: "Mac", tronHome: f.tronHome, agentDir: f.agentDir },
     modelRuntime: f.gateway, trust: f.trust, settingsModel: f.settings.settingsModel, settingsChanges: changes, sessions: f.registry, home: homeOwnerOf(f.registry),

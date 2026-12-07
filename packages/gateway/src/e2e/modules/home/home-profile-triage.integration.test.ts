@@ -2,7 +2,7 @@ import { afterEach, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { fauxAssistantMessage, fauxToolCall, getCurrentSystemPrompt, type TranscriptContext } from "@earendil-works/pi-ai";
-import { fixture, disposeFixtures, dispatch, reportCall } from "../../../../test-support/home-task-fixture.js";
+import { fixture, disposeFixtures, dispatch, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { workspaceModule } from "../../../workspace/workspace-module.js";
@@ -27,6 +27,7 @@ afterEach(async () => {
 });
 async function setup() {
   const f = await fixture(false, false, undefined, false, undefined, { knowledge: () => knowledge });
+  await releaseHome(f.registry);
   const greeting = await f.registry.acquire(f.home.sessionId);
   f.faux.setResponses([fauxAssistantMessage("Hello.")]);
   await greeting.prompt("Start this isolated fixture conversation.");

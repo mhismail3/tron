@@ -7,7 +7,7 @@ import { fauxAssistantMessage, fauxToolCall, type Context } from "@earendil-work
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import type { RuntimeSlot } from "../../../kernel/run/runtime-slot.js";
-import { disposeFixtures, fixture, reportCall } from "../../../../test-support/home-task-fixture.js";
+import { disposeFixtures, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import type { HomeTaskDispatcher } from "../../../modules/home/home-task-dispatcher.js";
 import { droppingAnyTurnFrame } from "../../../../test-support/turn-frame.js";
@@ -93,6 +93,7 @@ describe("Home's task tool on the wire (#961)", () => {
       models: [{ id: MODEL_ID, name: "Home (local wire)", reasoning: false, input: ["text"], contextWindow: 1_000_000, maxTokens: 4_096 }],
     } } });
     const home = await f.registry.acquire(f.home.sessionId);
+    await releaseHome(f.registry);
     await home.setModel(PROVIDER, MODEL_ID);
 
     const homeCalls = async (name: string, input: Record<string, unknown>) => {

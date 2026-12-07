@@ -196,6 +196,7 @@ export async function fixture(unmanagedProvider = false, codemode = false, conte
   await bringUpToReadiness(registry);
   await homeOwnerOf(registry).recoverTasks();
   const home = await homeOwnerOf(registry).designate({ model: { provider: model.provider, id: model.id } }, () => model);
+  await homeOwnerOf(registry).pauseMemory();
   const restartToReadiness = async () => {
     await owned.registry.dispose();
     await owned.registry.administrativeWorkRegistry.waitUntilSettled();
@@ -225,4 +226,8 @@ async function bringUpToReadiness(registry: RuntimeRegistry): Promise<void> {
 export const reportCall = (id = "report-one", text = "Verified result") => fauxToolCall("report", { resultId: id, outcome: "final", text, evidence: ["focused check passed"] }, { id: `call-${id}` });
 export async function dispatch(f: Awaited<ReturnType<typeof fixture>>, taskId = "task-one") {
   return homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId, intent: "Finite work", target: f.cwd });
+}
+
+export async function releaseHome(registry: RuntimeRegistry): Promise<void> {
+  if ((await homeOwnerOf(registry).status()).paused) await homeOwnerOf(registry).resumeMemory();
 }

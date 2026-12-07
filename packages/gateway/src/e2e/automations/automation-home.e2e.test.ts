@@ -399,7 +399,7 @@ it("real Gateway: restart releases every claimed-but-unappended firing even whil
   await writeFile(recordPath, JSON.stringify(record));
   gateway = await recoverCrashCut(root);
   const recovered = await gateway.connect("recovered-unappended");
-  expect((await recovered.request("home.status", {})).result.memory.paused).toBe(true);
+  expect((await recovered.request("home.status", {})).result.paused).toBe(true);
   for (const runId of runIds.slice().reverse()) {
     const cancelled = await recovered.request("automation.run.cancel", { commandId: gateway.commandId(), automationId: automation.id, runId });
     expect(cancelled.ok, JSON.stringify(cancelled)).toBe(true);

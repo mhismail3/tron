@@ -18,7 +18,7 @@ import { UploadStore } from "../../machine/upload-store.js";
 import { DEFAULT_MAX_UPLOAD_BYTES } from "../../config.js";
 import type { HomeDiagnosticRecord } from "../../modules/home/home-diagnostic.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
-import { disposeFixtures, fixture as homeTaskFixture, reportCall, TASK_REASONING_MODEL_ID } from "../../../test-support/home-task-fixture.js";
+import { disposeFixtures, fixture as homeTaskFixture, reportCall, TASK_REASONING_MODEL_ID, releaseHome } from "../../../test-support/home-task-fixture.js";
 import type { AssistantMessage, TranscriptContext } from "@earendil-works/pi-ai";
 import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
 
@@ -172,6 +172,7 @@ async function fixture(options: { reasoning?: boolean; maximumLiveRuntimes?: num
   const macDocument = async () => JSON.parse(await readFile(join(agentDir, "settings.json"), "utf8")) as Record<string, unknown>;
   const designateHome = async () => {
     const designation = await homeOwnerOf(registry).designate({ model: MODEL }, () => MODEL);
+    await releaseHome(registry);
     return registry.acquire(designation.sessionId);
   };
   const chat = async () => {
@@ -214,6 +215,7 @@ describe("typed settings at real runtime boundaries", () => {
   it("a model picked at designation is Home's saved model and serves its next turn", async () => {
     const f = await fixture();
     const designation = await homeOwnerOf(f.registry).designate({ model: MEMORY_MODEL }, () => MODEL);
+    await releaseHome(f.registry);
     const home = await f.registry.acquire(designation.sessionId);
     const served: string[] = [];
     f.faux.setResponses([async (_context, _options, _state, model) => { served.push(model.id); return fauxAssistantMessage("designated model"); }]);
@@ -282,7 +284,7 @@ describe("typed settings at real runtime boundaries", () => {
   it("Home's single Session override reaches its provider and a busy Home refuses without changing it", async () => {
     const f = await fixture({ reasoning: true });
     const home = await f.designateHome();
-    const tools = ["ask_user", "date", "settings"];
+    const tools = ["ask_user", "history", "settings"];
     const save = (changes: Array<Record<string, unknown>>) => maintainerChange(f.service, phone(), "settings.change", {
       commandId: commandId(), target: { kind: "home" },
       changes: changes.map(change => ({ layer: "session", op: "set", ...change })),
@@ -374,7 +376,7 @@ describe("typed settings at real runtime boundaries", () => {
     const nextEntries = next.canonicalSessionEntries();
     expect(JSON.stringify(nextEntries.filter(entry => entry.type === "message"))).not.toContain("Only the first chapter contains this message.");
     expect(nextEntries.some(entry => oldIds.has(entry.id))).toBe(false);
-    expect(JSON.stringify(requests[0]?.messages)).toContain("Tron Home memory:");
+    expect(JSON.stringify(requests[0]?.messages)).toContain("Tron Home recent conversation");
     expect(f.homeDiagnostics).toContainEqual({ outcome: "chapter-recovery", reason: temperature === "cold" ? "settings-from-cold" : "settings-from-live" });
     expect(next.snapshot().thinkingLevel).toBe("high");
     expect(next.snapshot().contextWindowPolicy?.effective).toBe(64_000);
@@ -785,6 +787,7 @@ describe("typed settings at real runtime boundaries", () => {
     await mkdir(join(f.cwd, ".pi", "extensions"), { recursive: true });
     await writeFile(join(f.cwd, ".pi", "extensions", "third-party.ts"), THIRD_PARTY_EXTENSION);
     const { settingsChanges } = f.settings;
+    await releaseHome(f.registry);
     const textOf = (message: { content: unknown }) => typeof message.content === "string" ? message.content
       : (message.content as Array<{ text?: string }>).map(part => part.text ?? "").join("");
     const fetched = new Map<string, string>();
@@ -827,6 +830,7 @@ describe("typed settings at real runtime boundaries", () => {
   it("Home changes a running worker's model and thinking from its next request, with an explicit signal", async () => {
     const f = await homeTaskFixture();
     const { settingsModel, settingsChanges } = f.settings;
+    await releaseHome(f.registry);
     new GatewayService({ display: displayOwnerOf(f.registry),
       config: { machineId: "machine", machineGroupID: "group", machineName: "Mac", tronHome: f.tronHome, agentDir: f.agentDir },
       modelRuntime: f.gateway, trust: f.trust, settingsModel, settingsChanges, sessions: f.registry, home: homeOwnerOf(f.registry),
