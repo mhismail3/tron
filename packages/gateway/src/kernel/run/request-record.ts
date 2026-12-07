@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { StreamFn } from "../pi/agent-core.js";
+import { getCurrentSystemMessage } from "../pi/ai.js";
 
 export interface RequestPrefix {
   bytes: number;
@@ -16,6 +17,7 @@ export interface RequestLayers {
 }
 
 export interface RequestOutcome extends RequestLayers {
+  sections: Array<RequestPrefix & { name: string }>;
   provider: string;
   model: string;
   api: string;
@@ -52,9 +54,10 @@ function requestUnits(key: string, value: unknown): Array<{ at: string; unit: un
   });
 }
 
+const keyed = (digest: Buffer) => createHmac("sha256", PROCESS_KEY).update(digest).digest("hex").slice(0, 16);
+
 export function requestLayers(payload: unknown): RequestLayers {
   const body = isObject(payload) ? payload : {};
-  const keyed = (digest: Buffer) => createHmac("sha256", PROCESS_KEY).update(digest).digest("hex").slice(0, 16);
   const hash = createHash("sha256");
   let bytes = 0;
   const marks: RequestLayers["marks"] = [];
@@ -93,8 +96,10 @@ export function recordingStream(stream: StreamFn, record: (outcome: RequestOutco
     void Promise.resolve(result).then(events => events.result()).then(message => {
       if (!layers) return;
       const usage = message.usage;
+      const sections = Object.entries(getCurrentSystemMessage(context.messages)?.sections ?? {}).flatMap(([name, text]) => text === null ? []
+        : [{ name, bytes: Buffer.byteLength(text), hash: keyed(createHash("sha256").update(text).digest()) }]);
       record({
-        ...layers, provider: model.provider, model: model.id, api: model.api, stop: message.stopReason,
+        ...layers, sections, provider: model.provider, model: model.id, api: model.api, stop: message.stopReason,
         usage: { input: usage.input, cacheRead: usage.cacheRead, cacheWrite: usage.cacheWrite, output: usage.output },
       });
     }).catch(() => {});

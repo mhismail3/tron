@@ -10,6 +10,7 @@ import type { RuntimeSlot } from "./runtime-slot.js";
 export interface ResourceFreshnessRecord {
   sessionId?: string;
   reason: "completed" | "unchanged" | "deferred" | "failed" | "watch-failed";
+  failure?: { stage: "digest" | "reload"; error: string };
 }
 
 interface PendingResource {
@@ -22,6 +23,11 @@ interface PendingResource {
   ready: boolean;
   paused?: boolean;
   draining?: Promise<void> | undefined;
+}
+
+function failureName(error: unknown): string {
+  const code = error instanceof GatewayError ? error.code : (error as NodeJS.ErrnoException | undefined)?.code;
+  return String(code ?? (error instanceof Error ? error.name : typeof error)).slice(0, 64);
 }
 
 const AGENT_INPUTS = new Set(["settings.json", "prompts", "skills", "npm", "extensions", "AGENTS.md"]);
@@ -46,7 +52,7 @@ export class ResourceFreshness {
     this.states.set(slot, state);
     this.arm();
     try { state.digest = await this.digest(slot, state); this.arm(); }
-    catch { state.wanted += 1; this.record(slot, "failed"); }
+    catch (error) { state.wanted += 1; this.record(slot, "failed", { stage: "digest", error: failureName(error) }); }
     finally { state.ready = true; }
   }
 
@@ -160,11 +166,13 @@ export class ResourceFreshness {
       const target = state.wanted;
       const idles = state.idles;
       state.lastAttemptIdle = idles;
+      let stage: "digest" | "reload" = "digest";
       try {
         const digest = await this.digest(slot, state);
         this.arm();
         if (this.closed || this.states.get(slot) !== state) return;
         if (digest !== state.digest) {
+          stage = "reload";
           await slot.reload();
           if (this.closed || this.states.get(slot) !== state) return;
           state.digest = digest;
@@ -175,14 +183,14 @@ export class ResourceFreshness {
         if (error instanceof GatewayError && error.code === "busy") {
           if (idles !== state.idles) continue;
           this.record(slot, "deferred");
-        } else this.record(slot, "failed");
+        } else this.record(slot, "failed", { stage, error: failureName(error) });
         return;
       }
     }
   }
 
-  private record(slot: RuntimeSlot, reason: ResourceFreshnessRecord["reason"]): void {
-    this.options.diagnostic?.({ sessionId: slot.id, reason });
+  private record(slot: RuntimeSlot, reason: ResourceFreshnessRecord["reason"], failure?: ResourceFreshnessRecord["failure"]): void {
+    this.options.diagnostic?.({ sessionId: slot.id, reason, ...(failure ? { failure } : {}) });
   }
 
   private async digest(slot: RuntimeSlot, state: PendingResource): Promise<string> {
