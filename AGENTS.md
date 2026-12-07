@@ -50,6 +50,8 @@ land fast without regressions while the codebase stays small and clean.
   is a dedicated migration: forward-only, run once, automatic backup first, maintainer-approved each
   time. The Replace tap is that approval for the migrations its card lists: they run once at Gateway
   start after the state snapshot, print a restore command, and roll back on failure.
+- Gateway primitives (triggers, automations, decisions, settings) stay generic; no Gateway code steers how
+  Home decides.
 
 ## Engineering rules
 
