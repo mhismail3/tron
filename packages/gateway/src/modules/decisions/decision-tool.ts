@@ -115,7 +115,7 @@ function postReply(store: DecisionStore, decision: Decision, existing: boolean, 
   const took = recent.filter(answer => answer.tookRecommended).length;
   return { id: decision.id, revision: decision.revision, state: decision.state, pattern: decision.pattern, existing, ...(replaced ? { replaced } : {}), recentAnswers: recent,
     ...(recent.length ? { recommendedAcceptRate: `${took}/${recent.length}` } : {}),
-    ...(recent.length === 5 && took === 5 && !decision.proceeding ? { suggestion: "His last 5 answers in this pattern took the recommendation; for a reversible path, act and supersede this as proceeding: true." } : {}) };
+    ...(recent.length === 5 && took === 5 && !decision.proceeding && decision.category !== "rule" ? { suggestion: "His last 5 answers in this pattern took the recommendation; for a reversible path, act and supersede this as proceeding: true." } : {}) };
 }
 
 export function decisionTool(store: () => DecisionStore, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[]): ToolDefinition {
