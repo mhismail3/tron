@@ -12,7 +12,7 @@ import { fauxAssistantMessage, fauxToolCall, getCurrentSystemMessage, getCurrent
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HomeTaskStore, taskIntentDigest } from "../../../modules/home/home-task-store.js";
 import { type HomeTaskDispatcher, successorTaskId, HOME_TASK_DISPATCH_STAGE_DEADLINE_MS } from "../../../modules/home/home-task-dispatcher.js";
-import { HomeMemoryRefusal } from "../../../modules/home/home-request-policy.js";
+import { HOME_RECENT_MARKER } from "../../../modules/home/home-recent-window.js";
 import { estimateTokens } from "../../../kernel/pi/coding-agent.js";
 import { UploadStore } from "../../../machine/upload-store.js";
 import { EpisodicMemoryError } from "../../../errors.js";
@@ -362,7 +362,7 @@ const REFERENCE_INBOX_MARGIN = 5_800;
 
 describe("Home task bounded backlogs", () => {
   it("delivers a backlog across bounded activations exactly once in order without context-overflow", async () => {
-    const window = await firstHomeRequestTokens("u".repeat(19000)) + ONE_RESULT_MARGIN;
+    const window = await firstHomeRequestTokens("u".repeat(19000)) + Math.ceil(19000 / 4) + ONE_RESULT_MARGIN;
     const f = await fixture(undefined, false, window);
     const model = f.faux.getModel();
     await setHomeMemoryModels(f.registry, [{ provider: model.provider, id: model.id }]);
@@ -376,18 +376,18 @@ describe("Home task bounded backlogs", () => {
     const home = await f.registry.acquire(f.home.sessionId);
     const batches: string[][] = [];
     let firstRequest = ""; let firstBatchRequest = "";
-    const collect = (context: unknown, maintainer: boolean) => {
-      const request = JSON.stringify(context);
+    const collect = (context: unknown) => {
+      const request = JSON.stringify((context as { messages: Array<{ content?: unknown }> }).messages
+        .filter(message => !JSON.stringify(message.content ?? "").includes(HOME_RECENT_MARKER)));
       const batch = tasks.filter((_task, index) => request.includes(String(index).repeat(1000))).map(task => task.taskId);
       batches.push(batch);
       if (batch.length > 0 && !firstBatchRequest) firstBatchRequest = request;
-      if (!maintainer) expect(request).not.toContain("u".repeat(1000));
       return fauxAssistantMessage("Reviewed results");
     };
-    const wake: FauxResponseFactory = context => collect(context, false);
+    const wake: FauxResponseFactory = context => collect(context);
     f.faux.setResponses([(context) => {
       firstRequest = JSON.stringify(context);
-      return collect(context, true);
+      return collect(context);
     }, wake, wake, wake, wake, wake, wake]);
     await home.prompt("u".repeat(19000));
     await waitFor(() => batches.flat().length === tasks.length, "backlog delivered by bounded activations").catch(error => {
@@ -541,12 +541,12 @@ describe("Home task bounded backlogs", () => {
     await waitForTaskAcknowledgement(f, task.taskId);
     expect(await owner.taskResult(task.taskId)).toMatchObject({ wake: { state: "acknowledged" } });
     await rm(path);
-    await expect((owner as any).memoryView({ operationId: "lost", nonce: "lost", boundaryEntryId: null }, undefined)).rejects.toThrow();
+    await expect((owner as any).earlierTurns({ operationId: "lost", nonce: "lost", boundaryEntryId: null }, undefined)).rejects.toThrow();
     let providers = 0;
     f.faux.setResponses([() => { providers++; return fauxAssistantMessage("Must not see provider"); }]);
     await home.prompt("After data loss"); await waitFor(() => home.snapshot().configurationBlocker === null, "canonical loss refuses before provider");
     expect(providers).toBe(0);
-    expect(f.signals.filter(record => record.event === "refused")).toContainEqual(expect.objectContaining({ reason: expect.stringMatching(/memory-blocked|memory-unavailable/) }));
+    expect(f.signals.filter(record => record.event === "refused")).toContainEqual(expect.objectContaining({ reason: "memory-unavailable" }));
     evidence.push({ case: `chapter-${kind}-first-backlog-and-loss`, consumed: task.taskId });
   });
 
@@ -559,15 +559,15 @@ describe("Home task bounded backlogs", () => {
     const policy = owner.requestPolicyFor(f.home.sessionId)!;
     let entered = false; let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
-    const view = (policy as any).options.prepareMemoryView;
-    const barrier = vi.spyOn((policy as any).options, "prepareMemoryView").mockImplementation(async (activation: any, signal: any) => {
+    const view = (policy as any).options.prepareEarlier;
+    const barrier = vi.spyOn((policy as any).options, "prepareEarlier").mockImplementation(async (signal: any) => {
       entered = true;
       await new Promise<void>((resolve, reject) => {
-        const abort = () => { signal?.removeEventListener("abort", abort); reject(new HomeMemoryRefusal("memory-wait-cancelled", "the activation's wait for the Home memory was cancelled")); };
+        const abort = () => { signal?.removeEventListener("abort", abort); reject(signal.reason); };
         signal?.addEventListener("abort", abort, { once: true });
         void gate.then(() => { signal?.removeEventListener("abort", abort); resolve(); });
       });
-      return view(activation, signal);
+      return view(signal);
     });
     let settled = false;
     const prompting = home.prompt("Review").finally(() => { settled = true; }); void prompting.catch(() => {});
@@ -577,7 +577,7 @@ describe("Home task bounded backlogs", () => {
       expect(operation?.kind).toBe("prompt");
       await home.abort("agent", operation!.id);
       await waitFor(() => settled, "Stop cancels envelope wait", { boundMs: 1000 });
-      await expect(prompting).rejects.toThrow("Home request refused (memory-wait-cancelled)");
+      await expect(prompting).rejects.toThrow("Home request refused (memory-view-failed)");
       expect(await owner.taskResult(task.taskId)).toMatchObject({ wake: { state: "pending" } });
       expect(home.canonicalSessionEntries().filter(e => e.type === "custom_message" && e.customType === "tron.home-task-result.v1")).toHaveLength(0);
       evidence.push({ case: "activation-envelope-wait-stop", pending: task.taskId });

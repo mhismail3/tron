@@ -14,7 +14,8 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { TrustService } from "../../kernel/resources/trust-service.js";
 import { EPISODIC_DEFAULTS, type EpisodicMessageRecord, type EpisodicSummarizer } from "../../episodic/episodic-contract.js";
 import { EpisodicStore } from "../../episodic/episodic-store.js";
-import { HOME_MEMORY_VIEW_MARKER } from "../../modules/home/home-memory.js";
+import { HOME_RECENT_MARKER } from "../../modules/home/home-recent-window.js";
+import { HOME_NONCE_MARKER } from "../../modules/home/home-request-policy.js";
 import type { HomeRequestRecord } from "../../modules/home/home-request-policy.js";
 import type { HomeMemoryToolDetails } from "../../modules/home/home-memory-tools.js";
 import type { HomeMemoryStatus } from "../../protocol/types.js";
@@ -209,8 +210,8 @@ function messagesOf(request: CapturedRequest): Array<Record<string, unknown>> {
 }
 
 function viewOf(request: CapturedRequest): string {
-  const start = request.blob.indexOf(HOME_MEMORY_VIEW_MARKER);
-  const end = request.blob.indexOf("</chat>", start);
+  const start = request.blob.indexOf(HOME_RECENT_MARKER);
+  const end = request.blob.indexOf(HOME_NONCE_MARKER, start);
   return start < 0 || end < 0 ? "" : request.blob.slice(start, end);
 }
 
@@ -357,13 +358,10 @@ describe("Tron Home memory tools end to end", { concurrent: false }, () => {
       zoomDetails: answers[0]!.details,
       unknownDate: answers[12]!.text,
       viewFrozen: toolRequests.every((request) => viewOf(request) !== "" && viewOf(request) === viewOf(toolRequests[0]!)),
-      viewLines: (viewOf(toolRequests[0]!).match(/\\n/gu) ?? []).length + 1,
       systemMessages: messagesOf(toolRequests[0]!).filter((message) => message.role === "system").length,
       systemCarriesToolList: systemOf(toolRequests[0]!).includes("memory_search"),
       systemCarriesOperatingContext: systemOf(toolRequests[0]!).includes("## Tron Home"),
       systemIdentical: toolRequests.every((request) => systemOf(request) === firstActivationSystem),
-      preambleKinds: viewOf(toolRequests[0]!).includes("talk (your replies and tool calls)"),
-      preambleNavigation: viewOf(toolRequests[0]!).includes("zoom(id, n) opens line id+n"),
       refusals: refusalsOf(f),
       toolResultMessages: (f.requests.at(-1)?.roles ?? []).filter((role) => role === "toolResult").length,
     };
@@ -384,13 +382,10 @@ describe("Tron Home memory tools end to end", { concurrent: false }, () => {
     expect(row.fractionalN).toBe("No line 0+1.5.");
     expect(row.fractionalIdOne).toBe("No line 2.5+1.");
     expect(row.viewFrozen).toBe(true);
-    expect(row.viewLines).toBeGreaterThan(1);
     expect(row.systemMessages).toBe(1);
     expect(row.systemCarriesToolList).toBe(true);
     expect(row.systemCarriesOperatingContext).toBe(true);
     expect(row.systemIdentical).toBe(true);
-    expect(row.preambleKinds).toBe(true);
-    expect(row.preambleNavigation).toBe(true);
     expect(row.refusals).toEqual([]);
     expect(row.toolResultMessages).toBe(13);
   }, 120_000);
@@ -560,24 +555,6 @@ describe("Tron Home memory tools end to end", { concurrent: false }, () => {
     expect(row.emptyText).toBe("memory_search needs a query of 1 to 200 characters.");
     expect(row.oversizedOutcome).toEqual({ status: "invalid-arguments" });
     expect(row.oversizedText).toBe(row.emptyText);
-  }, 120_000);
-
-  it("refuses a new activation when the memory has stopped", async () => {
-    const f = await fixture("blocked");
-    await prompt(f, longInput("blocked first"), "reply-r0");
-    await waitForBuiltTree(f);
-    f.compactor.failing = true;
-    const first = await entryForMessageText(f, longInput("blocked first"));
-    managerOf(f).appendContextEdit(first.id, { content: longInput("changed blocked first") });
-    homeOwnerOf(f.registry).noteEntriesCommitted(f.sessionId);
-    await waitUntil(async () => (await memoryStatus(f)).blocked === "permanent-failure");
-    const requestsBefore = f.requests.length;
-    await f.slot.prompt(longInput("blocked second"));
-    await waitUntil(() => refusalsOf(f).includes("memory-blocked"));
-    const row = { blocked: (await memoryStatus(f)).blocked ?? null, providerRequests: f.requests.length - requestsBefore };
-    report.cases.push({ case: "blocked", ...row });
-    expect(row.blocked).toBe("permanent-failure");
-    expect(row.providerRequests).toBe(0);
   }, 120_000);
 
   it("shows an edit committed between activations, not the text the view carried", async () => {

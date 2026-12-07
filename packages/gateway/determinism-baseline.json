@@ -99,7 +99,7 @@
     },
     "src/e2e/modules/home/home-wake.e2e.test.ts": {
       "sleep": 2,
-      "timeout-literal": 15
+      "timeout-literal": 13
     },
     "src/e2e/modules/home/home.lock.integration.test.ts": {
       "timeout-literal": 1
@@ -119,13 +119,13 @@
       "timeout-literal": 2
     },
     "src/e2e/sessions/home-activation.e2e.test.ts": {
-      "timeout-literal": 31
+      "timeout-literal": 21
     },
     "src/e2e/sessions/home-memory-browser-scale.e2e.test.ts": {
       "timeout-literal": 2
     },
     "src/e2e/sessions/home-memory-tools.e2e.test.ts": {
-      "timeout-literal": 13
+      "timeout-literal": 12
     },
     "src/e2e/sessions/home-request-seam.integration.test.ts": {
       "sleep": 1,

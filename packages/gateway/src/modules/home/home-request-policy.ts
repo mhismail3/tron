@@ -7,7 +7,8 @@ import {
   type ModelRuntime,
   type SessionProjection,
 } from "../../kernel/pi/coding-agent.js";
-import { markAnthropicBlocks, shortenLastMessageMark, VIEW_BLOCK_LINES, VIEW_SETTLED_SPAN } from "../../episodic/cache-layout.js";
+import { markAnthropicBlocks, shortenLastMessageMark } from "../../episodic/cache-layout.js";
+import { HOME_RECENT_TOKENS, projectionItems, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
 import { INPUT_TRIGGER_MESSAGE, INPUT_TRIGGER_RESUME_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
 import { HOME_TASK_RESULT_MESSAGE } from "../../kernel/receipts/invocation-receipts.js";
 import type { HomeContextSection } from "../../protocol/types.js";
@@ -23,11 +24,7 @@ export type HomeRefusalReason =
   | "system-unavailable"
   | "memory-not-configured"
   | "memory-paused"
-  | "memory-blocked"
-  | "memory-usage-limit"
   | "memory-unavailable"
-  | "memory-boundary-missing"
-  | "memory-wait-cancelled"
   | "memory-view-failed"
   | "projection-mismatch"
   | "boundary-not-found"
@@ -42,11 +39,7 @@ const HOME_REFUSAL_SENTENCES: Record<HomeRefusalReason, string> = {
   "system-unavailable": "Home's system prompt could not be prepared for this activation.",
   "memory-not-configured": "Home memory is not configured for this conversation.",
   "memory-paused": "Home memory is paused.",
-  "memory-blocked": "Home memory is blocked until its source is repaired.",
-  "memory-usage-limit": "Home memory's model has reached its usage limit; wait for the limit to reset, or choose another memory model in settings.",
   "memory-unavailable": "Home memory is unavailable for this activation.",
-  "memory-boundary-missing": "the Home memory boundary is missing from this conversation.",
-  "memory-wait-cancelled": "the wait for Home memory was cancelled.",
   "memory-view-failed": "Home memory could not build its view for this activation.",
   "projection-mismatch": "the conversation changed while this activation was prepared.",
   "boundary-not-found": "the activation's starting point is no longer in the conversation.",
@@ -95,7 +88,7 @@ export interface HomeSystemPrompt {
   turn: string;
 }
 
-export interface HomeActivationIdentity {
+interface HomeActivationIdentity {
   operationId: string;
   nonce: string;
   boundaryEntryId: string | null;
@@ -104,6 +97,7 @@ export interface HomeActivationIdentity {
 export interface HomeActivationView {
   text: string;
   pieces: string[];
+  turns: number;
   waitedMs: number;
 }
 
@@ -132,7 +126,7 @@ export type HomeRequestRecord =
   };
 
 interface HomeRequestPolicyOptions {
-  prepareMemoryView: (activation: HomeActivationIdentity, signal: AbortSignal | undefined) => Promise<HomeActivationView>;
+  prepareEarlier: (signal: AbortSignal | undefined) => Promise<RecentItem[]>;
   prepareSystemPrompt: (base: string, activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
   onRecord?: (record: HomeRequestRecord) => void;
 }
@@ -194,6 +188,7 @@ export class HomeRequestPolicy {
   private expectedNonSystemMessages: AgentMessage[] | undefined;
   private readonly transformIdentities: boolean[] = [];
   private readonly calibration = new HomeTokenCalibration();
+  private recentStart: string | undefined;
 
   readonly responseTiming: HomeResponseTiming;
 
@@ -281,11 +276,12 @@ export class HomeRequestPolicy {
 
   async deliveryHeadroom(session: AgentSession, input: AgentMessage, systemPrompt: string, signal?: AbortSignal): Promise<{ tokens: number; freshTokens: number; signal: AbortSignal }> {
     const activation = this.requireActivation();
-    const view = await this.memoryView(activation, signal);
+    const projection = session.sessionManager.buildSessionProjection();
+    const boundary = this.boundaryIndex(projection, activation);
+    const view = await this.memoryView(activation, projection, boundary, session.model?.contextWindow, signal);
     activation.cancellation.signal.throwIfAborted();
     signal?.throwIfAborted();
-    const projection = session.sessionManager.buildSessionProjection();
-    const cut = this.cut(projection, this.boundaryIndex(projection, activation), activation, view);
+    const cut = this.cut(projection, boundary, activation, view);
     const window = session.model?.contextWindow ?? 0;
     const memory = estimateTokens(cut.memory);
     const other = cut.tail.reduce((total, item) => total + estimateTokens(item.message), 0) + estimateTokens(systemMessage(systemPrompt, { toolsAdded: session.agent.state.tools, timestamp: 0 }));
@@ -305,7 +301,7 @@ export class HomeRequestPolicy {
       const boundaryBefore = this.boundaryIndex(projectionBefore, activation);
       const excludedBefore = excludedMessages(projectionBefore, boundaryBefore);
       const system = await this.systemPromptFor(activation);
-      const memoryView = await this.memoryView(activation, signal);
+      const memoryView = await this.memoryView(activation, projectionBefore, boundaryBefore, (update?.model ?? request.model)?.contextWindow, signal);
       const projection = session.sessionManager.buildSessionProjection();
       const boundaryIndex = this.boundaryIndex(projection, activation);
       const excluded = excludedMessages(projection, boundaryIndex);
@@ -449,14 +445,20 @@ export class HomeRequestPolicy {
     return activation;
   }
 
-  private async memoryView(activation: ActivationState, signal: AbortSignal | undefined): Promise<HomeActivationView> {
+  private async memoryView(activation: ActivationState, projection: SessionProjection, boundaryIndex: number, contextWindow: number | undefined, signal: AbortSignal | undefined): Promise<HomeActivationView> {
     if (activation.viewRefusal) throw activation.viewRefusal;
     activation.view ??= (async () => {
+      const started = performance.now();
+      const current = projectionItems(projection, boundaryIndex);
+      let earlier: RecentItem[];
       try {
-        return await this.options.prepareMemoryView(activationIdentity(activation), signal ? AbortSignal.any([signal, activation.cancellation.signal]) : activation.cancellation.signal);
+        earlier = await this.options.prepareEarlier(signal ? AbortSignal.any([signal, activation.cancellation.signal]) : activation.cancellation.signal);
       } catch (error) {
         throw (activation.viewRefusal = this.viewRefusal(error, activation));
       }
+      const window = selectRecentWindow([...earlier, ...current], this.recentStart, Math.min(HOME_RECENT_TOKENS, Math.floor((contextWindow || HOME_RECENT_TOKENS * 4) / 4)));
+      this.recentStart = window.startId;
+      return { text: window.pieces.join(""), pieces: window.pieces, turns: window.turns, waitedMs: Math.round(performance.now() - started) };
     })();
     return activation.view;
   }
@@ -617,8 +619,6 @@ function isTaskResult(message: AgentMessage): boolean {
   return message.role === "custom" && [HOME_TASK_RESULT_MESSAGE, INPUT_TRIGGER_MESSAGE, INPUT_TRIGGER_RESUME_MESSAGE].includes((message as { customType: string }).customType);
 }
 
-const MEMORY_SUMMARY_LINE = /^\d+\+\d+\|/u;
-
 function requestSections(system: HomeSystemPrompt, cut: RewrittenContext, view: HomeActivationView,
   kind: HomeActivationKind): HomeContextSection[] {
   const tail = cut.tail;
@@ -638,11 +638,10 @@ function requestSections(system: HomeSystemPrompt, cut: RewrittenContext, view: 
     else if (isTaskResult(item.message)) { resultTokens += tokens; results += 1; }
     else { chapterTokens += tokens; chapterEntries.add(item.entry); }
   });
-  const summaries = view.text === "" ? 0 : view.text.split("\n").filter(line => MEMORY_SUMMARY_LINE.test(line)).length;
   return [
     { id: "instructions", tokens: estimateTokens(systemMessage(system.instructions, getCurrentSystemMessage(cut.messages as never))) },
     { id: "profile", tokens: estimateTokens(systemMessage(`${system.profile}\n${system.turn}`)), count: system.profileNotes },
-    { id: "memory", tokens: estimateTokens(cut.memory), count: summaries },
+    { id: "memory", tokens: estimateTokens(cut.memory), count: view.turns },
     { id: "chapter", tokens: chapterTokens, count: chapterEntries.size },
     { id: "results", tokens: resultTokens, count: results },
     { id: "input", tokens: inputTokens },
@@ -675,14 +674,6 @@ function messagesMatch(left: readonly AgentMessage[], right: readonly AgentMessa
   return true;
 }
 
-function activationIdentity(activation: ActivationState): HomeActivationIdentity {
-  return {
-    operationId: activation.operationId,
-    nonce: activation.nonce,
-    boundaryEntryId: activation.boundaryEntryId,
-  };
-}
-
 function digestLlmMessages(messages: unknown): string {
   return createHash("sha256").update(JSON.stringify(messages)).digest("hex");
 }
@@ -696,40 +687,9 @@ export function markHomeMemoryCache(payload: unknown): unknown {
     return last?.type === "text" && typeof last.text === "string" && last.text.startsWith(HOME_NONCE_MARKER);
   });
   if (index < 0) return payload;
-  const blocks = (messages[index] as { content: unknown[] }).content;
-  let mark = blocks.length - 3;
+  const mark = (messages[index] as { content: unknown[] }).content.length - 2;
   if (mark < 0) return payload;
-  const lines = viewGroupLines(blocks[mark]);
-  if (lines !== undefined && lines < VIEW_BLOCK_LINES) mark -= 1;
-  const settled = settledBlock(blocks, mark);
-  const both = settled === undefined ? payload : markAnthropicBlocks(payload, index, [settled, mark]);
-  return shortenLastMessageMark(both === payload ? markAnthropicBlocks(payload, index, [mark]) : both, index);
-}
-
-function viewGroupText(block: unknown): string | undefined {
-  const text = (block as { type?: unknown; text?: unknown } | null)?.text;
-  if ((block as { type?: unknown } | null)?.type !== "text" || typeof text !== "string") return undefined;
-  return /^(?:\d+\+\d+\|[^\n]*\n)+$/u.test(text) ? text : undefined;
-}
-
-function viewGroupLines(block: unknown): number | undefined {
-  const text = viewGroupText(block);
-  return text === undefined ? undefined : text.split("\n").length - 1;
-}
-
-function settledBlock(blocks: readonly unknown[], before: number): number | undefined {
-  let settled: number | undefined;
-  for (let at = 0; at < before; at += 1) {
-    const text = viewGroupText(blocks[at]);
-    if (text === undefined) {
-      if (settled === undefined) continue;
-      break;
-    }
-    const spans = [...text.matchAll(/^\d+\+(\d+)\|/gmu)].map((line) => Number(line[1]));
-    if (spans.length < VIEW_BLOCK_LINES || spans.some((span) => span < VIEW_SETTLED_SPAN)) break;
-    settled = at;
-  }
-  return settled;
+  return shortenLastMessageMark(markAnthropicBlocks(payload, index, [mark]), index);
 }
 
 export function applyHomeCacheRetention(runtime: ModelRuntime): ModelRuntime {

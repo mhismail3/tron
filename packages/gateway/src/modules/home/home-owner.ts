@@ -3,7 +3,8 @@ import type { InputEnvelope, InputDelivery, InputTrigger, InputMessage, InputTri
 import type { ImageContent } from "../../kernel/pi/ai.js";
 import { utf8Page } from "../../kernel/host/utf8-page.js";
 import { isWakeEvidence, WakeInboxOwner, type HomeWakeEvidence, type HomeWakeEvidenceScope, type HomeWakeRoute, type HomeWakeTrigger } from "./home-wake-inbox.js";
-import { parseEntry, visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
+import { parseEntry, readCanonicalSession, visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
+import { canonicalItems, type RecentItem } from "./home-recent-window.js";
 import { createHash } from "node:crypto";
 import type { NotificationService } from "../../notifications/notification-service.js";
 import { randomUUID } from "node:crypto";
@@ -41,7 +42,7 @@ import {
   HomeMemory, homeMemoryToolUnavailable,
   type HomeMemoryDiagnostic, type HomeMemoryToolAccess, type HomeMemoryToolResult,
 } from "./home-memory.js";
-import { HomeMemoryRefusal, HomeRequestPolicy, type HomeActivationIdentity, type HomeActivationView, type HomeRequestRecord } from "./home-request-policy.js";
+import { HomeMemoryRefusal, HomeRequestPolicy, type HomeRequestRecord } from "./home-request-policy.js";
 import { HOME_HARD_BYTES, HOME_HARD_ENTRIES, HOME_SOFT_BYTES, HOME_SOFT_ENTRIES, unsealedHomeChapterState, type HomeChapterState } from "./home-chapter-state.js";
 import type { HomeDiagnostic, HomeDiagnosticRecord } from "./home-diagnostic.js";
 import { admitHomeTaskToolRequest, homeSystemPrompt } from "./tron-home-extension.js";
@@ -141,6 +142,7 @@ export class HomeOwner {
   private wakeDrain: Promise<void> | undefined;
   private disposed = false;
   private retiredMemory: Promise<unknown> = Promise.resolve();
+  private sealedItems: { sessionId: string; items: RecentItem[] } | undefined;
   private lastWakeDelivered = false;
 
   constructor(private readonly options: HomeOwnerOptions) {
@@ -988,7 +990,7 @@ export class HomeOwner {
     let policy = this.policies.get(sessionId);
     if (!policy) {
       policy = new HomeRequestPolicy({
-        prepareMemoryView: (activation: HomeActivationIdentity, signal: AbortSignal | undefined) => this.memoryView(activation, signal),
+        prepareEarlier: (signal: AbortSignal | undefined) => this.earlierTurns(signal),
         prepareSystemPrompt: (base, activation) => homeSystemPrompt(base, this.options.knowledge, activation),
         ...(this.options.requestDiagnostic ? { onRecord: this.options.requestDiagnostic } : {}),
       });
@@ -1001,7 +1003,9 @@ export class HomeOwner {
     const record = this.record;
     const chapter = record?.chapters.find(candidate => candidate.sessionId === sessionId);
     if (!record || !record.enabled || !chapter || (chapter.state !== "active" && chapter.state !== "materializing")) return;
-    if (this.memory?.sessionId === record.homeId) this.memory.owner.noteEntriesCommitted();
+    const memory = this.memory?.sessionId === record.homeId ? this.memory.owner : undefined;
+    if (memory?.open) memory.noteEntriesCommitted();
+    else if (memory) void this.memoryModels().then(models => models && memory.configure({ models })).then(() => memory.noteEntriesCommitted(), () => {});
     if (chapter.state === "materializing" && chapter.attemptId && chapter.expectedPath) {
       void this.publishObservedMaterialization(sessionId, chapter.attemptId, chapter.expectedPath).catch(() => {
         this.options.diagnostic?.({ outcome: "chapter-refused", reason: "publication-failed" });
@@ -1290,39 +1294,41 @@ export class HomeOwner {
     await this.retiredMemory;
   }
 
-  private async memoryView(activation: HomeActivationIdentity, signal: AbortSignal | undefined): Promise<HomeActivationView> {
+  private async earlierTurns(signal: AbortSignal | undefined): Promise<RecentItem[]> {
     const record = this.record;
-    if (!record || !record.enabled) {
-      throw new HomeMemoryRefusal("memory-not-configured", "Tron Home is not enabled");
-    }
+    if (!record || !record.enabled) throw new HomeMemoryRefusal("memory-not-configured", "Tron Home is not enabled");
     const models = await this.memoryModels();
-    if (!models) {
-      throw new HomeMemoryRefusal("memory-not-configured", "Home memory is not configured");
-    }
-    if (record.memory?.paused) {
-      throw new HomeMemoryRefusal("memory-paused", "Home memory is paused; resume memory before sending another input");
-    }
-    const owner = this.ownerFor(record.homeId);
+    if (!models) throw new HomeMemoryRefusal("memory-not-configured", "Home memory is not configured");
+    if (record.memory?.paused) throw new HomeMemoryRefusal("memory-paused", "Home memory is paused; resume memory before sending another input");
+    await this.ownerFor(record.homeId).configure({ models });
     const chapter = record.chapters.at(-1)!;
     const path = await this.options.runtimes.sessionFile(chapter.sessionId);
-    const present = path ? await stat(path).then(() => true, error => { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }) : false;
-    if (!present && chapter.activationStarted) throw new HomeMemoryRefusal("memory-unavailable", "A started Home chapter has lost its canonical file");
-    await owner.configure({ models });
-    let view: HomeActivationView;
-    if (!present && chapter.ordinal === 1) {
-      view = owner.emptyChapterView(signal);
-    } else if (!present) {
-      view = await owner.precedingChapterView(signal);
-    } else {
-      view = await owner.activationView(activation, signal);
-    }
+    const info = path ? await stat(path).catch(error => { if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined; throw error; }) : undefined;
+    if (!info && chapter.activationStarted) throw new HomeMemoryRefusal("memory-unavailable", "A started Home chapter has lost its canonical file");
+    if (info && !await canonicalHeaderNames(path!, chapter.sessionId)) throw new HomeMemoryRefusal("memory-unavailable", "The Home chapter's canonical file lost its session header");
+    const previous = record.chapters.find(candidate => candidate.ordinal === chapter.ordinal - 1 && candidate.state === "sealed");
+    const earlier = previous ? await this.sealedChapterItems(previous.sessionId) : [];
+    signal?.throwIfAborted();
     if (!chapter.activationStarted) await this.recordMutex.run(async () => {
       const current = this.record;
       if (!current || current.generation !== record.generation || current.chapters.at(-1)?.sessionId !== chapter.sessionId) throw new HomeMemoryRefusal("memory-unavailable", "Home chapter changed during activation admission");
       if (!current.chapters.at(-1)!.activationStarted) await this.writeLocked({ ...current,
         chapters: current.chapters.map(candidate => candidate.sessionId === chapter.sessionId ? { ...candidate, activationStarted: true } : candidate), updatedAt: new Date().toISOString() });
     });
-    return view;
+    return earlier;
+  }
+
+  private async sealedChapterItems(sessionId: string): Promise<RecentItem[]> {
+    if (this.sealedItems?.sessionId === sessionId) return this.sealedItems.items;
+    const path = await this.options.runtimes.sessionFile(sessionId);
+    if (!path) throw new HomeMemoryRefusal("memory-unavailable", `Sealed Home chapter ${sessionId} has no catalog path`);
+    try {
+      const items = canonicalItems((await readCanonicalSession({ path, sessionId })).branch);
+      this.sealedItems = { sessionId, items };
+      return items;
+    } catch (error) {
+      throw new HomeMemoryRefusal("memory-unavailable", `Sealed Home chapter ${sessionId} cannot be read: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private async readHomeSource(): Promise<HomeSourceSnapshot> {
@@ -1701,4 +1707,19 @@ function admitMemory(value: unknown): HomeRecord["memory"] | null {
   const record = value as Record<string, unknown>;
   if (!hasOnlyKeys(record, ["paused"]) || (record.paused !== undefined && record.paused !== true)) return null;
   return record.paused === true ? { paused: true } : {};
+}
+
+async function canonicalHeaderNames(path: string, sessionId: string): Promise<boolean> {
+  const handle = await open(path, "r");
+  try {
+    const buffer = Buffer.alloc(4_096);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    const line = buffer.subarray(0, bytesRead).toString("utf8").split("\n")[0]!;
+    try { return parseEntryHeader(line, sessionId); } catch { return false; }
+  } finally { await handle.close(); }
+}
+
+function parseEntryHeader(line: string, sessionId: string): boolean {
+  const header = JSON.parse(line) as { type?: unknown; id?: unknown };
+  return header.type === "session" && header.id === sessionId;
 }

@@ -53,16 +53,15 @@ vi.mock("../../modules/home/home-session-recovery.js", async importOriginal => {
 import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
 import { TrustService } from "../../kernel/resources/trust-service.js";
 import { EPISODIC_DEFAULTS, type EpisodicSummarizer } from "../../episodic/episodic-contract.js";
-import { EpisodicMemory } from "../../episodic/episodic-memory.js";
 import { createQueueSummarizer } from "../../episodic/episodic-compactor.js";
 import { ModelQueueOwner } from "../../providers/model-queue.js";
 import { ProviderUsageOwner } from "../../providers/provider-usage.js";
 import * as homeSource from "../../episodic/home-source.js";
 import type { HomeRecord } from "../../modules/home/home-owner.js";
-import { HOME_MEMORY_VIEW_MARKER } from "../../modules/home/home-memory.js";
+import { HOME_RECENT_MARKER } from "../../modules/home/home-recent-window.js";
 import { scanReservedHomeSession } from "../../modules/home/home-session-recovery.js";
-import { HOME_NONCE_MARKER, type HomeRequestRecord } from "../../modules/home/home-request-policy.js";
-import type { HomeContextProjection, HomeMemoryStatus, HomeStatus, HomeMemoryView, HomeMemoryEvidencePage } from "../../protocol/types.js";
+import type { HomeRequestRecord } from "../../modules/home/home-request-policy.js";
+import type { HomeContextProjection, HomeStatus, HomeMemoryView, HomeMemoryEvidencePage } from "../../protocol/types.js";
 import { DEFAULT_MAX_UPLOAD_BYTES, type GatewayConfig } from "../../config.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { INLINE_IMAGE_BASE64_LIMIT_BYTES } from "../../kernel/resources/prompt-bounds.js";
@@ -88,8 +87,6 @@ const VIRTUAL_MODEL_ID = "router";
 const MODEL = { provider: PROVIDER, id: MODEL_ID };
 const OTHER_MODEL = { provider: PROVIDER, id: OTHER_MODEL_ID };
 const SUMMARY_MARKER = "HOME-SUMMARY";
-const USAGE_LIMIT_ERROR = "429 You have hit your ChatGPT usage limit (usage_limit_reached). Try again in 3 days.";
-const USAGE_LIMIT_RESET_MS = 3 * 86_400_000;
 const FILLER = "these are earlier home words ".repeat(40);
 const REPORT_PATH = "test-results/home-activation/report.json";
 
@@ -179,7 +176,7 @@ function record(context: { messages: Array<{ role: string; content?: unknown }> 
   const json = (messages: unknown) => JSON.stringify(messages, (key, value) => key === "timestamp" ? 0 : value);
   const texts = (message: { content?: unknown }) => Array.isArray(message.content)
     ? (message.content as Array<{ type?: string; text?: string }>).filter((part) => part.type === "text").map((part) => part.text ?? "") : [];
-  const memory = context.messages.find((message) => texts(message)[0]?.startsWith(HOME_MEMORY_VIEW_MARKER));
+  const memory = context.messages.find((message) => texts(message)[0]?.startsWith(HOME_RECENT_MARKER));
   return {
     roles: context.messages.map((message) => message.role),
     blob: json(context.messages),
@@ -1786,10 +1783,9 @@ describe("Tron Home activations end to end", () => {
       const outside = requests[0]!.outside;
       let carriesEarlier = false;
       for (let earlier = 0; earlier < turn; earlier += 1) {
-        if (outside.includes(`INPUT-${earlier}-MARK`) || requests[0]!.blob.includes(`REPLY-${earlier}-MARK`)) carriesEarlier = true;
+        if (outside.includes(`INPUT-${earlier}-MARK`) || outside.includes(`REPLY-${earlier}-MARK`)) carriesEarlier = true;
       }
-      const lines = view.split("\n").filter((line) => /^\d+\+\d+\|/u.test(line));
-      turns.push({ chars: requests[0]!.blob.length, carriesEarlier, coversZero: turn === 0 || lines.some((line) => line.startsWith("0+")) });
+      turns.push({ chars: requests[0]!.blob.length, carriesEarlier, coversZero: turn === 0 || view.includes(`INPUT-${turn - 1}-MARK`) });
     }
     const history = (await canonicalMessages(slot)).reduce((sum, message) => sum + JSON.stringify(message.content ?? "").length, 0);
     const row = {
@@ -1802,7 +1798,7 @@ describe("Tron Home activations end to end", () => {
     expect(row.anyCarriedEarlier).toBe(false);
     expect(row.viewsCoverZero).toBe(true);
     expect(row.refusals).toBe(0);
-    expect(row.maxRequestChars / 4).toBeLessThan(WINDOW / 4);
+    expect(row.maxRequestChars / 4).toBeLessThan(WINDOW / 2);
   }, 300_000);
 
   describe("memory pause contract", () => {
@@ -1884,40 +1880,6 @@ describe("Tron Home activations end to end", () => {
       report.cases.push({ case: "pause-frozen-activation", toolLoopCompleted: true, viewUnchanged: true });
     }, 60_000);
 
-    it.each(["before-settlement", "after-restart"] as const)("releases a readiness wait and resumes %s without duplicate summarization", async ordering => {
-      const { f, slot } = await pausedFixture("wait-pump");
-      f.compactor.gate = new Promise<void>(resolve => { f.compactor.release = resolve; });
-      f.faux.setResponses([fauxAssistantMessage(longInput("pause first reply"))]);
-      await slot.prompt(longInput("pause first input"));
-      await waitUntil(() => !slot.isBusy && f.compactor.entered > 0);
-      let waitingForMemory = false;
-      const whenReady = EpisodicMemory.prototype.whenReady;
-      vi.spyOn(EpisodicMemory.prototype, "whenReady").mockImplementation(function (cut, options) {
-        if (cut > 0) waitingForMemory = true;
-        return whenReady.call(this, cut, options);
-      });
-      const waiting = slot.prompt("pause readiness input");
-      await waitUntil(() => waitingForMemory);
-      await pause(f);
-      await awaitsWithin(waiting, "pause readiness settlement");
-      await waitUntil(() => !slot.isBusy);
-      expect(homeOwnerOf(f.registry).contextStatus()).toMatchObject({ lastRefusalReason: "memory-paused" });
-      expect(f.faux.state.callCount).toBe(1);
-      if (ordering === "before-settlement") await resume(f);
-      f.compactor.release?.();
-      await waitUntil(async () => (await homeOwnerOf(f.registry).memoryStatus()).episodic?.pump.busy === 0);
-      if (ordering === "after-restart") {
-        expect(f.compactor.calls).toBe(1);
-        expect((await homeOwnerOf(f.registry).memoryStatus()).episodic?.coverage.summarized).toBe(1);
-        await restart(f);
-        await resume(f);
-      }
-      await waitUntil(async () => ((await homeOwnerOf(f.registry).memoryStatus()).episodic?.view.unbuilt ?? 1) === 0);
-      expect(f.compactor.calls).toBe(2);
-      expect(f.faux.state.callCount).toBe(1);
-      report.cases.push({ case: "pause-wait-pump-restart", ordering, waitRefused: true, committedLeafRetained: true, totalCompactorCalls: f.compactor.calls });
-    }, 60_000);
-
     it.each(["before-effect", "after-effect"] as const)("keeps a pause receipt unresolved across the %s crash boundary", async boundary => {
       const { f } = await pausedFixture(boundary);
       const store = f.receipts as unknown as { writeReceipt(path: string, receipt: { status: string }): Promise<void> };
@@ -1956,111 +1918,6 @@ describe("Tron Home activations end to end", () => {
       report.cases.push({ case: "pause-receipt-replay-signal", effectRepeated: false, sanitizedSignals: signals.length });
     }, 60_000);
   });
-
-  it("runs activation two on the view of activation one, frozen across its tool loop", async () => {
-    const f = await fixture("view");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-view");
-    f.faux.setResponses([responsesOf(f, requests)(longInput("activation one response"))]);
-    await slot.prompt(longInput("activation one input"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(async () => ((await homeOwnerOf(f.registry).memoryStatus()).episodic?.coverage.summarized ?? 0) >= 2);
-    f.faux.setResponses([
-      async (context) => { requests.push(record(context)); return fauxAssistantMessage(fauxToolCall("read", { path: "note.txt" })); },
-      async (context) => { requests.push(record(context)); return fauxAssistantMessage("after the tool"); },
-    ]);
-    await slot.prompt(longInput("activation two input"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const second = requests[1]!;
-    const third = requests[2]!;
-    const jsonl = await sessionJsonl(slot);
-    const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    const context = await f.service.invoke(client, "home.context", {}) as unknown as HomeContextProjection;
-    const memory: HomeMemoryStatus = status.memory;
-    const row = {
-      providerRequests: requests.length,
-      roleSequences: requests.map((request) => request.roles),
-      secondRequestContainsSummary: second.blob.includes(SUMMARY_MARKER),
-      secondRequestExcludesPriorText: !second.blob.includes("activation one input"),
-      secondRequestExcludesPriorReply: !second.blob.includes("activation one response"),
-      priorReplyWasSummarized: second.blob.includes(SUMMARY_MARKER),
-      viewFrozenAcrossToolLoop: viewOf(second) !== "" && viewOf(second) === viewOf(third),
-      activationCarriedNoPriorCanonicalMessages: second.roles.filter((role) => role === "user").length === 2,
-      transcriptHasNoViewText: !jsonl.includes(HOME_MEMORY_VIEW_MARKER) && !jsonl.includes(SUMMARY_MARKER) && !jsonl.includes(HOME_NONCE_MARKER),
-      memory: {
-        configured: memory.configured,
-        open: memory.open,
-        messages: memory.episodic?.messages ?? 0,
-        summarized: memory.episodic?.coverage.summarized ?? 0,
-        viewBytes: memory.episodic?.view.bytes ?? 0,
-        tokensUsed: memory.episodic?.tokens.used ?? 0,
-      },
-      context,
-      canonicalRoles: (await canonicalMessages(slot)).map((message) => message.role),
-    };
-    report.cases.push({ case: "view", ...row });
-    expect(row.secondRequestContainsSummary).toBe(true);
-    expect(row.secondRequestExcludesPriorText).toBe(true);
-    expect(row.secondRequestExcludesPriorReply).toBe(true);
-    expect(row.viewFrozenAcrossToolLoop).toBe(true);
-    expect(row.transcriptHasNoViewText).toBe(true);
-    expect(row.memory.summarized).toBeGreaterThanOrEqual(2);
-    expect(row.memory.tokensUsed).toBeGreaterThan(0);
-    expect(context.available).toBe(true);
-    if (context.available) {
-      expect(typeof context.activationStartEntryId).toBe("string");
-      expect(context.viewLines).toBeGreaterThan(0);
-      expect(context.viewBytes).toBeGreaterThan(0);
-      expect(context.effectiveTokens).toBeGreaterThan(0);
-      expect(context.contextWindow).toBeGreaterThan(0);
-      expect(context.activationOpen).toBe(false);
-    }
-    expect(JSON.stringify(context)).not.toContain(SUMMARY_MARKER);
-  }, 60_000);
-
-  it("waits for the lines it will send before serving an activation", async () => {
-    const f = await fixture("wait");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-wait");
-    f.compactor.gate = new Promise<void>((resolve) => { f.compactor.release = resolve; });
-    f.faux.setResponses([responsesOf(f, requests)(longInput("wait activation one reply"))]);
-    await slot.prompt(longInput("wait activation one"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(() => f.compactor.entered > 0);
-    expect(requests.length).toBe(1);
-    f.faux.setResponses([responsesOf(f, requests)("wait activation two reply")]);
-    const second = slot.prompt(longInput("wait activation two"));
-    await waitUntil(() => activationOpen(f));
-    const waiting = requests.length;
-    expect(await f.service.invoke(client, "home.status", {})).toMatchObject({
-      phase: "active", readiness: { ready: true, gaps: [] }, recovery: { action: "none" },
-      activation: { available: true, activationOpen: true },
-    });
-    const unbuiltWhileWaiting = (await homeOwnerOf(f.registry).memoryStatus()).episodic?.view.unbuilt ?? 0;
-    f.compactor.release?.();
-    await second;
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const activations = f.requestRecords.filter((record) => record.event === "activation");
-    const row = {
-      requestsWhileWaiting: waiting,
-      unbuiltWhileWaiting,
-      providerRequests: requests.length,
-      viewSummarized: requests[1]?.blob.includes(SUMMARY_MARKER) ?? false,
-      viewExcludesPriorText: !(requests[1]?.blob.includes("wait activation one") ?? true),
-      activationWaitedMs: activations.map((record) => record.event === "activation" ? record.waitedMs : -1),
-      refusalReasons: refusedReasons(f),
-    };
-    report.cases.push({ case: "wait", ...row });
-    expect(row.requestsWhileWaiting).toBe(1);
-    expect(row.unbuiltWhileWaiting).toBeGreaterThan(0);
-    expect(row.providerRequests).toBe(2);
-    expect(row.viewSummarized).toBe(true);
-    expect(row.viewExcludesPriorText).toBe(true);
-    expect(row.activationWaitedMs[0]).toBe(0);
-    expect(row.activationWaitedMs[1]).toBeGreaterThan(0);
-  }, 60_000);
 
   it("treats a Stop during that wait as a refusal, with the input left unanswered", async () => {
     const f = await fixture("stop");
@@ -2235,7 +2092,7 @@ describe("Tron Home activations end to end", () => {
     expect(status).toMatchObject({ phase: "ready", readiness: { ready: true, gaps: [] }, recovery: { action: "none" }, activation: { available: true, activationOpen: false } });
     const row = {
       unconfiguredMemory: unconfigured.memory,
-      providerRequestsWhileUnconfigured: requests.filter((request) => request.blob.includes("unconfigured activation input")).length,
+      providerRequestsWhileUnconfigured: requests.filter((request) => request.outside.includes("unconfigured activation input")).length,
       refusalReasons: refusals,
       refusalEntry: refused.findLast((message) => message.stopReason === "error")?.errorMessage ?? null,
       contextWhileUnconfigured: context,
@@ -2716,139 +2573,6 @@ describe("Tron Home activations end to end", () => {
     }
   }, 90_000);
 
-  it("resumes a retries-exhausted block once on the next activation", async () => {
-    const f = await fixture("resume-transient");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-transient");
-    f.faux.setResponses([responsesOf(f, requests)(longInput("transient response one"))]);
-    await slot.prompt(longInput("transient activation one"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-
-    await restart(f);
-    const memoryId = await homeMemoryStateId(f);
-    const state = await readMemoryState(f, memoryId);
-    expect(state).toBeDefined();
-    await writeMemoryState(f, memoryId, { ...state!, blocked: { reason: "retries-exhausted" } });
-
-    const reopened = await f.registry.acquire(slot.id);
-    f.faux.setResponses([responsesOf(f, requests)(longInput("transient response two"))]);
-    await reopened.prompt(longInput("transient activation two"));
-    await waitUntil(() => reopened.snapshot().configurationBlocker === null);
-    const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    const refusals = refusedReasons(f);
-    const row = {
-      providerRequests: requests.filter((request) => request.blob.includes("transient activation two")).length,
-      viewSummarized: requests.at(-1)?.blob.includes(SUMMARY_MARKER) ?? false,
-      refusedWithBlock: refusals.includes("memory-blocked"),
-      blockedAfter: status.memory.blocked,
-      open: status.memory.open,
-    };
-    report.cases.push({ case: "resume-transient", ...row });
-    expect(row.providerRequests).toBe(1);
-    expect(row.viewSummarized).toBe(true);
-    expect(row.refusedWithBlock).toBe(false);
-    expect(row.blockedAfter).toBeUndefined();
-  }, 90_000);
-
-  it("heals a permanent failure on the first activation after its cause clears, with no resume", async () => {
-    const f = await fixture("heal-permanent");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-heal");
-    f.compactor.failing = true;
-    f.faux.setResponses([responsesOf(f, requests)(longInput("heal response one"))]);
-    await slot.prompt(longInput("heal activation one"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(async () => (await homeOwnerOf(f.registry).memoryStatus()).blocked === "permanent-failure");
-    const blocked = (await homeOwnerOf(f.registry).memoryStatus()).blocked;
-    expect(await f.service.invoke(client, "home.status", {})).toMatchObject({
-      phase: "blocked", readiness: { ready: false, gaps: ["memory-permanent-failure"] },
-      recovery: { action: "resume-memory", reason: "permanent-failure" },
-    });
-
-    const compactorCallsBefore = f.compactor.calls;
-    f.faux.setResponses([responsesOf(f, requests)("must never be produced")]);
-    await slot.prompt(longInput("heal activation two"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const refusals = refusedReasons(f);
-    const rearmedWhileFailing = f.compactor.calls > compactorCallsBefore;
-
-    f.compactor.failing = false;
-    const requestsBefore = requests.length;
-    f.faux.setResponses([responsesOf(f, requests)(longInput("heal response three"))]);
-    await slot.prompt(longInput("heal activation three"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const after = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    const row = {
-      blockedBefore: blocked,
-      refusedWithBlock: refusals.includes("memory-blocked"),
-      rearmedWhileFailing,
-      blockedAfter: after.memory.blocked,
-      providerRequestsAfterHeal: requests.length - requestsBefore,
-    };
-    report.cases.push({ case: "heal-permanent", ...row });
-    expect(row.blockedBefore).toBe("permanent-failure");
-    expect(row.refusedWithBlock).toBe(true);
-    expect(row.rearmedWhileFailing).toBe(true);
-    expect(row.blockedAfter).toBeUndefined();
-    expect(row.providerRequestsAfterHeal).toBe(1);
-    expect(after).toMatchObject({ phase: "ready", readiness: { ready: true, gaps: [] }, recovery: { action: "none" } });
-  }, 90_000);
-
-  it.each([
-    { queue: [`${MEMORY_PROVIDER}/${MEMORY_MODEL_ID}`], label: "single model" },
-    { queue: ["unregistered/memory-fallback", `${MEMORY_PROVIDER}/${MEMORY_MODEL_ID}`], label: "mixed permanent skip" },
-  ])("stops memory on a usage limit as its own block, refuses with the cause while it lasts, and recovers without resume ($label)", async ({ queue }) => {
-    const clock = { now: 0 };
-    const f = await fixture("usage-limit", { memoryQueueClock: clock, memoryQueue: queue });
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const limit = { reached: true };
-    f.memoryFaux.setResponses(Array.from({ length: 60 }, () => () => limit.reached
-      ? fauxAssistantMessage("", { stopReason: "error", errorMessage: USAGE_LIMIT_ERROR })
-      : fauxAssistantMessage(`${SUMMARY_MARKER} summary ${"s".repeat(64)}`)));
-    const slot = await designateHome(f, "e2e-designate-usage-limit");
-    f.faux.setResponses([responsesOf(f, requests)("usage activation one response")]);
-    await slot.prompt(longInput("usage activation one"));
-    await waitUntil(async () => (await homeOwnerOf(f.registry).memoryStatus()).blocked !== undefined);
-    const blocked = (await homeOwnerOf(f.registry).memoryStatus()).blocked;
-    expect(blocked).toBe("usage-limit");
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-
-    f.faux.setResponses([responsesOf(f, requests)("must never be produced while limited")]);
-    await slot.prompt(longInput("usage activation two"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const refusedWhileLimited = refusedReasons(f);
-    const limitedRefusalText = (await canonicalMessages(slot)).filter(message => message.stopReason === "error").map(message => String(message.errorMessage ?? "")).at(-1) ?? "";
-    const blockedWhileLimited = (await homeOwnerOf(f.registry).memoryStatus()).blocked;
-
-    limit.reached = false;
-    clock.now += USAGE_LIMIT_RESET_MS;
-    f.faux.setResponses([responsesOf(f, requests)("usage activation three response")]);
-    await slot.prompt(longInput("usage activation three"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    const row = {
-      blockedAfterLimit: blocked,
-      refusedWhileLimited,
-      refusalNamesLimit: limitedRefusalText.includes("usage limit"),
-      blockedWhileLimited,
-      servedAfterLimit: requests.filter(request => request.blob.includes("usage activation three")).length,
-      viewSummarizedAfterLimit: requests.at(-1)?.blob.includes(SUMMARY_MARKER) ?? false,
-      blockedAfter: status.memory.blocked,
-    };
-    report.cases.push({ case: "usage-limit", queue, ...row });
-    expect(row.refusedWhileLimited).toContain("memory-usage-limit");
-    expect(refusalRecords(f).at(-1)?.detail).toContain("Try again in 3 days");
-    expect(row.refusedWhileLimited).not.toContain("memory-blocked");
-    expect(row.refusalNamesLimit).toBe(true);
-    expect(row.blockedWhileLimited).toBe("usage-limit");
-    expect(row.servedAfterLimit).toBe(1);
-    expect(row.viewSummarizedAfterLimit).toBe(true);
-    expect(row.blockedAfter).toBeUndefined();
-  }, 90_000);
-
   it("keeps the memory configuration across disable, re-enable and a fresh-session designation", async () => {
     const f = await fixture("lifecycle");
     disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
@@ -2906,75 +2630,10 @@ describe("Tron Home activations end to end", () => {
     await freshSlot.prompt(longInput("lifecycle activation three"));
     await waitUntil(() => freshSlot.snapshot().configurationBlocker === null);
     const context = await f.service.invoke(client, "home.context", {}) as unknown as { lastRefusalReason?: string; lastRefusalDetail?: string };
-    expect(context.lastRefusalReason, context.lastRefusalDetail).toBe("memory-blocked");
+    expect(context.lastRefusalReason, context.lastRefusalDetail).toBe("memory-unavailable");
     expect(context.lastRefusalDetail).toContain("Sealed Home chapter");
-    const blockedMemory = await homeOwnerOf(f.registry).memoryStatus();
-    expect(blockedMemory.blocked).toBe("source-unavailable");
-    expect(blockedMemory.spentTokens).toBeGreaterThanOrEqual(row.spentOnFirstSession);
-    report.cases.push({ case: "missing-sealed-source-blocked", priorProjectionRetained: true, blocked: blockedMemory.blocked });
+    report.cases.push({ case: "missing-sealed-source-refused", reason: context.lastRefusalReason });
   }, 120_000);
-
-  it("keeps serving with no budget, however much its summaries cost", async () => {
-    const f = await fixture("no-budget");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-no-budget");
-    f.faux.setResponses([responsesOf(f, requests)("first activation response"), responsesOf(f, requests)("second activation response")]);
-    f.compactor.runawayUsage = 1_000_000_000;
-    await slot.prompt(longInput("costly activation one"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(async () => ((await homeOwnerOf(f.registry).memoryStatus()).spentTokens ?? 0) >= 1_000_000_000);
-    await slot.prompt(longInput("costly activation two"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(async () => (await homeOwnerOf(f.registry).memoryStatus()).episodic?.view.unbuilt === 0);
-    const after = await homeOwnerOf(f.registry).memoryStatus();
-    const row = {
-      secondServed: requests.some((request) => request.blob.includes("costly activation two")),
-      blocked: after.blocked ?? null,
-      blocks: f.memoryDiagnostics.filter((record) => record.event === "episodic.node-blocked").map((record) => record.reason),
-      spent: after.spentTokens ?? 0,
-    };
-    report.cases.push({ case: "no-budget", ...row });
-    expect(row.secondServed).toBe(true);
-    expect(row.blocked).toBeNull();
-    expect(row.blocks).toEqual([]);
-    expect(row.spent).toBeGreaterThanOrEqual(2_000_000_000);
-  }, 90_000);
-
-  it("refuses a disable while an activation waits, and that activation completes", async () => {
-    const f = await fixture("disable-wait");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-disable-wait");
-    f.compactor.gate = new Promise<void>((resolve) => { f.compactor.release = resolve; });
-    f.faux.setResponses([responsesOf(f, requests)(longInput("disable wait reply one"))]);
-    await slot.prompt(longInput("disable wait activation one"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(() => f.compactor.entered > 0);
-    f.faux.setResponses([responsesOf(f, requests)("disable wait reply two")]);
-    const second = slot.prompt(longInput("disable wait activation two"));
-    await waitUntil(() => activationOpen(f));
-    const disabled = await f.service.invoke(client, "home.disable", { commandId: "e2e-disable-busy" })
-      .then(() => "accepted", (error: unknown) => (error as { code?: string }).code ?? "failed");
-    f.compactor.release?.();
-    await second;
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    const row = {
-      disableOutcome: disabled,
-      enabledAfter: status.enabled,
-      providerRequests: requests.length,
-      waitingActivationServed: requests.some((request) => request.blob.includes("disable wait activation two")),
-      waitingViewSummarized: requests.at(-1)?.blob.includes(SUMMARY_MARKER) ?? false,
-      refusals: refusedReasons(f),
-    };
-    report.cases.push({ case: "disable-wait", ...row });
-    expect(row.disableOutcome).toBe("busy");
-    expect(row.enabledAfter).toBe(true);
-    expect(row.waitingActivationServed).toBe(true);
-    expect(row.waitingViewSummarized).toBe(true);
-    expect(row.refusals).not.toContain("memory-view-failed");
-  }, 90_000);
 
   it("configures the memory while an activation waits without opening the store twice", async () => {
     const f = await fixture("configure-race");
@@ -3102,35 +2761,6 @@ describe("Tron Home activations end to end", () => {
     expect(after.memory).toEqual({ configured: true, open: false, models: [`${MEMORY_MODEL.provider}/${MEMORY_MODEL.id}`], paused: false });
   }, 60_000);
 
-  it("refuses a blocked memory with zero provider requests and reports the blocked reason", async () => {
-    const f = await fixture("blocked", {
-      summarizer: async () => fauxAssistantMessage("", { stopReason: "error", errorMessage: "invalid_request_error: unsupported message" }),
-    });
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-blocked");
-    f.faux.setResponses([responsesOf(f, requests)("first activation response")]);
-    await slot.prompt(longInput("blocked activation one"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(async () => (await homeOwnerOf(f.registry).memoryStatus()).blocked !== undefined);
-    const requestsBefore = requests.length;
-    f.faux.setResponses([responsesOf(f, requests)("must never be produced")]);
-    await slot.prompt(longInput("blocked activation two"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    const refusals = refusedReasons(f);
-    const row = {
-      providerRequestsOfRefusedActivation: requests.length - requestsBefore,
-      refusalReasons: refusals,
-      blocked: status.memory.blocked,
-      episodicBlocked: status.memory.episodic?.blocked ?? null,
-    };
-    report.cases.push({ case: "blocked", ...row });
-    expect(row.providerRequestsOfRefusedActivation).toBe(0);
-    expect(row.refusalReasons).toContain("memory-blocked");
-    expect(row.blocked).toBe("permanent-failure");
-  }, 60_000);
-
   it("keeps the exact summarized view and navigable source across a Gateway socket restart", async () => {
     const f = await fixture("memory-continuity");
     let server: GatewayServer | undefined;
@@ -3219,38 +2849,4 @@ describe("Tron Home activations end to end", () => {
       compactorCalls: calls, chatCalls: f.faux.state.callCount, chapterListUnchanged: true });
   });
 
-  it("keeps Home's token spend across a Gateway restart", async () => {
-    const f = await fixture("restart");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-restart");
-    f.faux.setResponses([responsesOf(f, requests)("first activation response")]);
-    await slot.prompt(longInput("restart activation one"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(async () => ((await homeOwnerOf(f.registry).memoryStatus()).episodic?.tokens.used ?? 0) > 0);
-    const before = await homeOwnerOf(f.registry).memoryStatus();
-    const beforeUsed = before.episodic?.tokens.used ?? 0;
-    const callsBefore = f.compactor.calls;
-
-    await restart(f);
-    const reopened = await f.registry.acquire(slot.id);
-    f.faux.setResponses([responsesOf(f, requests)("after restart response")]);
-    await reopened.prompt(longInput("restart activation two"));
-    await waitUntil(() => reopened.snapshot().configurationBlocker === null);
-    const after = await homeOwnerOf(f.registry).memoryStatus();
-    const persisted = await readMemoryState(f, await homeMemoryStateId(f));
-    const row = {
-      usedBeforeRestart: beforeUsed,
-      usedAfterRestart: after.episodic?.tokens.used ?? 0,
-      persistedSpend: persisted?.spend ?? -1,
-      compactorCallsBeforeRestart: callsBefore,
-      summarySentAfterRestart: requests.at(-1)?.blob.includes(SUMMARY_MARKER) ?? false,
-      compactorCallsAfterRestart: f.compactor.calls - callsBefore,
-    };
-    report.cases.push({ case: "restart", ...row });
-    expect(row.usedAfterRestart).toBeGreaterThan(row.usedBeforeRestart);
-    expect(row.usedAfterRestart).toBe(row.persistedSpend);
-    expect(row.summarySentAfterRestart).toBe(true);
-    expect(row.compactorCallsAfterRestart).toBeLessThanOrEqual(2);
-  }, 90_000);
 });

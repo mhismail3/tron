@@ -16,7 +16,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { TrustService } from "../../kernel/resources/trust-service.js";
 import type { SessionSnapshot } from "../../protocol/types.js";
 import type { EpisodicSummarizer } from "../../episodic/episodic-contract.js";
-import { HOME_MEMORY_VIEW_MARKER } from "../../modules/home/home-memory.js";
+import { HOME_RECENT_MARKER, HOME_RECENT_TOKENS } from "../../modules/home/home-recent-window.js";
 import type { HomeRecord } from "../../modules/home/home-owner.js";
 import { HOME_NONCE_MARKER, type HomeRefusalReason, type HomeRequestRecord } from "../../modules/home/home-request-policy.js";
 import { ModuleHost } from "../../kernel/host/module-host.js";
@@ -53,9 +53,14 @@ function record(context: { messages: Array<{ role: string }> }): CapturedRequest
 }
 
 function viewOf(request: CapturedRequest): string {
-  const start = request.blob.indexOf(HOME_MEMORY_VIEW_MARKER);
-  const end = request.blob.indexOf("</chat>", start);
+  const start = request.blob.indexOf(HOME_RECENT_MARKER);
+  const end = request.blob.indexOf(HOME_NONCE_MARKER, start);
   return start < 0 || end < 0 ? "" : request.blob.slice(start, end);
+}
+
+function outsideView(request: CapturedRequest): string {
+  const view = viewOf(request);
+  return view === "" ? request.blob : request.blob.replace(view, "");
 }
 
 interface CompactorState {
@@ -685,24 +690,24 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     const row = {
       providerRequests: item.requests.length,
       roleSequences: item.requests.map((request) => request.roles),
-      activationExcludesPriorText: !activationRequest.blob.includes("C2 first activation input"),
+      priorTextOnlyInView: viewOf(activationRequest).includes("C2 first activation input") && !outsideView(activationRequest).includes("C2 first activation input"),
       activationContainsOwnInput: activationRequest.blob.includes("C2 second activation input"),
-      activationContainsMemory: activationRequest.blob.includes(HOME_MEMORY_VIEW_MARKER),
+      activationContainsMemory: activationRequest.blob.includes(HOME_RECENT_MARKER),
       activationContainsSummary: activationRequest.blob.includes(SUMMARY_MARKER),
       toolStepContainsToolCall: toolStepRequest.blob.includes("\"toolCall\""),
       toolStepContainsToolResult: toolStepRequest.roles.includes("toolResult"),
       viewFrozenAcrossSteps: viewOf(activationRequest) !== "" && viewOf(activationRequest) === viewOf(toolStepRequest),
       nonceAbsentFromJsonl: !jsonl.includes(HOME_NONCE_MARKER),
-      viewAbsentFromJsonl: !jsonl.includes(HOME_MEMORY_VIEW_MARKER) && !jsonl.includes(SUMMARY_MARKER),
+      viewAbsentFromJsonl: !jsonl.includes(HOME_RECENT_MARKER),
       canonicalEntryCount: entries.length,
       memory: { configured: memoryStatus.configured, open: memoryStatus.open, messages: memoryStatus.episodic?.messages ?? 0, blocked: memoryStatus.blocked ?? null },
       transformIdentities,
     };
     item.record("C2", row);
-    expect(row.activationExcludesPriorText).toBe(true);
+    expect(row.priorTextOnlyInView).toBe(true);
     expect(row.activationContainsOwnInput).toBe(true);
     expect(row.activationContainsMemory).toBe(true);
-    expect(row.activationContainsSummary).toBe(true);
+    expect(row.activationContainsSummary).toBe(false);
     expect(row.toolStepContainsToolCall).toBe(true);
     expect(row.toolStepContainsToolResult).toBe(true);
     expect(row.viewFrozenAcrossSteps).toBe(true);
@@ -799,7 +804,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
       steeringIncluded: finalRequest.blob.includes("C3 steering text"),
       earlierToolExchangePresent: finalRequest.roles.includes("toolResult") && finalRequest.blob.includes("\"toolCall\""),
       activationInputStillPresent: finalRequest.blob.includes("C3 second activation input"),
-      previousActivationExcluded: !finalRequest.blob.includes("C3 first activation input"),
+      previousActivationExcluded: !outsideView(finalRequest).includes("C3 first activation input"),
       refusals: item.refusals().map((entry) => `${entry.reason}: ${entry.detail}`) ?? [],
     };
     item.record("C3", row);
@@ -840,7 +845,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
       roleSequences: item.requests.map((request) => request.roles),
       followUpIncluded: finalRequest.blob.includes("C4 follow-up text"),
       activationInputPresent: finalRequest.blob.includes("C4 second activation input"),
-      previousActivationExcluded: !finalRequest.blob.includes("C4 first activation input"),
+      previousActivationExcluded: !outsideView(finalRequest).includes("C4 first activation input"),
     };
     item.record("C4", row);
     expect(row.followUpIncluded).toBe(true);
@@ -912,8 +917,8 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
       providerRequests: item.requests.length,
       roleSequences: item.requests.map((request) => request.roles),
       retriedRequestContainsActivation: last.blob.includes("C5 second activation input"),
-      retriedRequestExcludesPrior: !last.blob.includes("C5 first activation input"),
-      retriedRequestContainsMemory: last.blob.includes(SUMMARY_MARKER),
+      retriedRequestExcludesPrior: !outsideView(last).includes("C5 first activation input"),
+      retriedRequestContainsMemory: last.blob.includes(HOME_RECENT_MARKER),
       viewFrozenAcrossRetry: viewOf(item.requests[1]!) === viewOf(last),
     };
     item.record("C5", row);
@@ -924,55 +929,31 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     expect(row.viewFrozenAcrossRetry).toBe(true);
   }, 30_000);
 
-  it("C7 a blocked memory fails closed with zero further provider requests", async () => {
+  it("C7 a blocked summarizer no longer stops Home: the request carries the recent window", async () => {
     const item = await open("c7", {
       home: true,
       memory: true,
-      retryBaseDelayMs: 1,
       summarizer: async () => fauxAssistantMessage("", { stopReason: "error", errorMessage: "invalid_request_error: unsupported message" }),
     });
     item.faux.setResponses([item.response("first activation response")]);
     await item.slot.prompt(longInput("C7 first activation input"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
     await waitUntil(async () => (await item.memoryStatus()).blocked !== undefined);
-    const requestsBefore = item.faux.state.callCount;
-    const autoRetryStarts: Array<Record<string, unknown>> = [];
-    item.session.subscribe((event) => {
-      if (event.type === "auto_retry_start") autoRetryStarts.push(event as unknown as Record<string, unknown>);
-    });
-    item.faux.setResponses([async (context) => { item.requests.push(record(context)); return fauxAssistantMessage("must never be produced"); }]);
-    const outcome = await item.slot.prompt(longInput("C7 activation input")).then(
-      () => ({ rejected: false, message: "" }),
-      (error: unknown) => ({ rejected: true, message: error instanceof Error ? `${error.name}: ${error.message}` : String(error) }),
-    );
+    item.faux.setResponses([item.response("second activation response")]);
+    await item.slot.prompt(longInput("C7 activation input"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
-    const entries = await item.entries();
-    const messages = entries.filter((entry) => (entry as { type?: string }).type === "message").map((entry) => (entry as { message?: Record<string, unknown> }).message!);
-    const errorEntry = messages.find((message) => message.role === "assistant" && message.stopReason === "error");
-    const memoryStatus = await item.memoryStatus();
+    const sent = item.requests.at(-1)!;
     const row = {
       providerRequests: item.faux.state.callCount,
-      providerRequestsOfRefusedActivation: item.faux.state.callCount - requestsBefore,
-      promptRejected: outcome.rejected,
-      rejectionIsPolicyError: outcome.message.includes("Home request refused"),
-      canonicalRoles: messages.map((message) => message.role),
-      canonicalErrorEntry: errorEntry ? { role: errorEntry.role, stopReason: errorEntry.stopReason, errorMessage: errorEntry.errorMessage } : null,
-      policyRefusals: item.refusals().map((entry) => entry.reason) ?? [],
-      memoryBlocked: memoryStatus.blocked ?? null,
-      slotPhase: item.slot.snapshot().phase,
-      slotOperation: item.slot.snapshot().operation?.id ?? null,
-      assistantErrorEntries: messages.filter((message) => message.role === "assistant" && message.stopReason === "error").length,
-      autoRetryStarts: autoRetryStarts.length,
-      retryEnabled: true,
+      policyRefusals: item.refusals().map((entry) => entry.reason),
+      priorTurnInView: viewOf(sent).includes("C7 first activation input") && viewOf(sent).includes("first activation response"),
+      memoryBlocked: (await item.memoryStatus()).blocked ?? null,
     };
     item.record("C7", row);
-    expect(row.providerRequestsOfRefusedActivation).toBe(0);
-    expect(row.assistantErrorEntries).toBe(1);
-    expect(row.autoRetryStarts).toBe(0);
-    expect(row.policyRefusals).toContain("memory-blocked");
     expect(row.memoryBlocked).toBe("permanent-failure");
-    expect(row.slotPhase).toBe("idle");
-    expect(row.slotOperation).toBeNull();
+    expect(row.policyRefusals).toEqual([]);
+    expect(row.providerRequests).toBe(2);
+    expect(row.priorTurnInView).toBe(true);
   }, 30_000);
 
   it("C7b an unconfigured memory fails closed with zero provider requests", async () => {
@@ -1124,8 +1105,8 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     const row = {
       providerRequests: item.requests.length,
       requestsAfterReload: afterReload.length,
-      reloadedRequestExcludesPrior: afterReload.every((request) => !request.blob.includes("C13 first activation input")),
-      reloadedRequestContainsMemory: afterReload.every((request) => request.blob.includes(HOME_MEMORY_VIEW_MARKER)),
+      reloadedRequestExcludesPrior: afterReload.every((request) => !outsideView(request).includes("C13 first activation input")),
+      reloadedRequestContainsMemory: afterReload.every((request) => request.blob.includes(HOME_RECENT_MARKER)),
       samePolicyAfterReload: item.policy() === homeOwnerOf(item.registry).requestPolicyFor(item.slot.id),
     };
     item.record("C13", row);
@@ -1230,7 +1211,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
         request = JSON.stringify(event.messages);
       });
     } });
-    item.session.sessionManager.appendMessage({ role: "user", content: "CANONICAL-ONLY " + "x".repeat(100_000), timestamp: 0 });
+    item.session.sessionManager.appendMessage({ role: "user", content: "CANONICAL-ONLY " + "x".repeat(HOME_RECENT_TOKENS * 8), timestamp: 0 });
     item.faux.setResponses([item.response("usage response")]);
     await item.slot.prompt("usage current input");
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
@@ -1241,37 +1222,51 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     expect(request.length).toBeLessThan(30_000);
   }, 30_000);
 
-  it("C18 readiness: a request waits for the memory instead of sending an unbuilt view", async () => {
-    const item = await open("c18", { home: true, memory: true, heldSummarizer: true });
-    item.faux.setResponses([item.response("activation one response"), item.response("activation two response")]);
-    await item.slot.prompt(longInput("C18 first activation input"));
+  it("C18 the recent window drops earlier tool results and old turns, never the in-flight turn", async () => {
+    const item = await open("c18", { home: true, memory: true, contextWindow: 1_000_000 });
+    const big = (marker: string) => `${marker} ${"y".repeat(HOME_RECENT_TOKENS * 4)}`;
+    item.faux.setResponses([item.response("old turn reply")]);
+    await item.slot.prompt(big("C18-OLD-TURN"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
-    await waitUntil(() => item.compactor.entered > 0);
-    item.record("C18-wait", {
-      compactorEntered: item.compactor.entered,
-      viewUnbuilt: (await item.memoryStatus()).episodic?.view.unbuilt ?? -1,
-      requestsBefore: item.requests.length,
-    });
-    expect(item.requests.length).toBe(1);
-    const second = item.slot.prompt(longInput("C18 second activation input"));
-    await waitUntil(() => activationOpen(item.registry));
-    await waitUntil(async () => ((await item.memoryStatus()).episodic?.coverage.summarized ?? 0) === 0);
-    const requestsWhileWaiting = item.requests.length;
-    item.compactor.release?.();
-    await second;
+    item.faux.setResponses([
+      async () => fauxAssistantMessage(fauxToolCall("read", { path: "note.txt" })),
+      item.response("previous turn reply"),
+    ]);
+    await item.slot.prompt("C18 previous turn input");
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
-    const sent = item.requests.at(-1)!;
+    const steps = 6;
+    const before = item.requests.length;
+    item.faux.setResponses([
+      ...Array.from({ length: steps }, () => async (context: { messages: Array<{ role: string }> }) => {
+        item.requests.push(record(context));
+        return fauxAssistantMessage(fauxToolCall("bash", { command: `printf 'C18-CURRENT-RESULT-%.0s' {1..4000}` }));
+      }),
+      async (context) => { item.requests.push(record(context)); return fauxAssistantMessage("current turn done"); },
+    ]);
+    await item.slot.prompt("C18 current turn input");
+    await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
+    const last = item.requests.at(-1)!;
     const row = {
-      requestsWhileWaiting,
-      providerRequests: item.requests.length,
-      sentContainsSummary: sent.blob.includes(SUMMARY_MARKER),
-      sentExcludesPriorText: !sent.blob.includes("C18 first activation input"),
+      requests: item.requests.length - before,
+      currentToolResults: last.roles.filter(role => role === "toolResult").length,
+      currentResultBytes: (outsideView(last).match(/C18-CURRENT-RESULT-/gu) ?? []).length,
+      currentInputPresent: outsideView(last).includes("C18 current turn input"),
+      previousTurnInView: viewOf(last).includes("C18 previous turn input") && viewOf(last).includes("previous turn reply"),
+      previousToolResultAbsent: !last.blob.includes("note contents"),
+      oldTurnDropped: !last.blob.includes("C18-OLD-TURN"),
+      viewTokens: Math.ceil(viewOf(last).length / 4),
+      viewNamesHistory: viewOf(last).includes("history read"),
     };
     item.record("C18", row);
-    expect(row.requestsWhileWaiting).toBe(1);
-    expect(row.providerRequests).toBe(2);
-    expect(row.sentContainsSummary).toBe(true);
-    expect(row.sentExcludesPriorText).toBe(true);
+    expect(row.requests).toBe(steps + 1);
+    expect(row.currentToolResults).toBe(steps);
+    expect(row.currentResultBytes).toBeGreaterThanOrEqual(steps * 4000);
+    expect(row.currentInputPresent).toBe(true);
+    expect(row.previousTurnInView).toBe(true);
+    expect(row.previousToolResultAbsent).toBe(true);
+    expect(row.oldTurnDropped).toBe(true);
+    expect(row.viewTokens).toBeLessThanOrEqual(HOME_RECENT_TOKENS);
+    expect(row.viewNamesHistory).toBe(true);
   }, 30_000);
 
   it("C19 refuses a request that is not the projection without spending the memory wait", async () => {
