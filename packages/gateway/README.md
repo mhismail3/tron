@@ -143,10 +143,6 @@ See [machine: Project root](src/machine/README.md#project-root).
 
 See [history](src/history/README.md).
 
-## Episodic memory
-
-See [gateway/episodic](src/episodic/README.md); Home is its only caller.
-
 ## Session subagent activity
 
 See [delegated activity](src/kernel/delegation/delegated-activity.md#session-subagent-activity).

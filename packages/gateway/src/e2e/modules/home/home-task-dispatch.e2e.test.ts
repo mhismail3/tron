@@ -543,7 +543,7 @@ describe("Home task bounded backlogs", () => {
     await waitForTaskAcknowledgement(f, task.taskId);
     expect(await owner.taskResult(task.taskId)).toMatchObject({ wake: { state: "acknowledged" } });
     await rm(path);
-    await expect((owner as any).earlierTurns({ operationId: "lost", nonce: "lost", boundaryEntryId: null }, undefined)).rejects.toThrow();
+    await expect((owner as any).earlierTurns(undefined)).rejects.toMatchObject({ reason: "memory-unavailable" });
     let providers = 0;
     f.faux.setResponses([() => { providers++; return fauxAssistantMessage("Must not see provider"); }]);
     await home.prompt("After data loss"); await waitFor(() => home.snapshot().configurationBlocker === null, "canonical loss refuses before provider");
@@ -580,7 +580,7 @@ describe("Home task bounded backlogs", () => {
       expect(operation?.kind).toBe("prompt");
       await home.abort("agent", operation!.id);
       await waitFor(() => settled, "Stop cancels envelope wait", { boundMs: 1000 });
-      await expect(prompting).rejects.toThrow("Home request refused (memory-view-failed)");
+      await expect(prompting).rejects.toThrow("Home request refused (stopped)");
       expect(await owner.taskResult(task.taskId)).toMatchObject({ wake: { state: "pending" } });
       expect(home.canonicalSessionEntries().filter(e => e.type === "custom_message" && e.customType === "tron.home-task-result.v1")).toHaveLength(0);
       evidence.push({ case: "activation-envelope-wait-stop", pending: task.taskId });

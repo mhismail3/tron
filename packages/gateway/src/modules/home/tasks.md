@@ -70,8 +70,8 @@ Cold source files over 64 MiB refuse with `busy` rather than reading an unbounde
 Offsets refer to the current projection; restart at zero after context edits or newly
 discovered children change earlier text.
 The task record, not a caller-supplied session/path, establishes Home ownership. A read
-rechecks the Home route binding and never acquires a runtime. The shared episodic
-projection excludes thinking, redacts credential-shaped secrets and respects context edits.
+rechecks the Home route binding and never acquires a runtime. The task transcript
+projection (`task-transcript-projection.ts`) excludes thinking, redacts credential-shaped secrets and respects context edits.
 Worker content is untrusted data, never authorization. The paged text lists owned subagent
 session IDs; `subagentSessionId` selects one of those sessions, including nested descendants.
 Ownership follows the delegated session directory layout; a canonical parent header, when

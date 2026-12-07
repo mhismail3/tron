@@ -130,9 +130,7 @@ SIGKILL lands at an arbitrary point of a sharded catalog save.
   turn that in-budget startup case into an over-budget catalog refusal. The budget
   and the real over-budget acquisition refusal tests remain unchanged.
 - The Home activation/wake lock supplies the existing lock harness a short `/tmp`
-  root, owned by its Gateway disposer. The real workspace path is part of episodic
-  node text, so unbounded caller TMPDIR length must not cross the positive fixture's
-  512-byte free-parent boundary. The node limit, captured frames and golden stay fixed.
+  root, owned by its Gateway disposer.
 - No test reaches the network or a real Tron home.
 - A test owns and removes its processes, temp homes and fixtures on success and
   failure.

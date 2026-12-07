@@ -25,6 +25,7 @@ export type HomeRefusalReason =
   | "memory-paused"
   | "memory-unavailable"
   | "memory-view-failed"
+  | "stopped"
   | "projection-mismatch"
   | "boundary-not-found"
   | "context-overflow"
@@ -39,6 +40,7 @@ const HOME_REFUSAL_SENTENCES: Record<HomeRefusalReason, string> = {
   "memory-paused": "Home is paused.",
   "memory-unavailable": "Home memory is unavailable for this activation.",
   "memory-view-failed": "Home memory could not build its view for this activation.",
+  "stopped": "the maintainer stopped this activation before it was sent.",
   "projection-mismatch": "the conversation changed while this activation was prepared.",
   "boundary-not-found": "the activation's starting point is no longer in the conversation.",
   "context-overflow": "this message and its context exceed the model's window.",
@@ -471,6 +473,7 @@ export class HomeRequestPolicy {
   private viewRefusal(error: unknown, activation: ActivationState): HomeRequestPolicyError {
     const detail = error instanceof Error ? error.message : String(error);
     if (error instanceof HomeMemoryRefusal) return this.refuse(error.reason, detail, activation);
+    if (activation.cancellation.signal.aborted) return this.refuse("stopped", detail, activation);
     return this.refuse("memory-view-failed", detail, activation);
   }
 

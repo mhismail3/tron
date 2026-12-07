@@ -1,7 +1,6 @@
 # gateway/home
 
-Profile reading/sorting mechanics belong to `home-profile-tool.ts`, memory expansion to
-`home-memory-tools.ts`, and task inspection/control mechanics to the task description in
+Profile reading/sorting mechanics belong to `home-profile-tool.ts`, and task inspection/control mechanics to the task description in
 `tron-home-extension.ts`. Home's role text keeps purpose, authority and safety limits;
 these tool descriptions carry their parameters and operational steps.
 
@@ -9,7 +8,7 @@ these tool descriptions carry their parameters and operational steps.
 
 Tron Home: one opt-in persistent conversation per Gateway installation (`~/.tron` and
 `~/.tron-dev` each own one), split into physical chapters, with its own runtime profile,
-request seam, episodic memory, learned profile and delegated tasks. Ordinary sessions are
+request seam, recent-conversation window, learned profile and delegated tasks. Ordinary sessions are
 unaffected by every rule here.
 
 ## Owns
@@ -187,8 +186,8 @@ What the maintainer owes or must decide lives only in the Decision Center
 
 `kernel/host/input-admission.ts` defines the source attribution, route and inbox ports.
 Each producer owns its durable outbox; Home owns eligibility, bounded input admission
-and one single-flight wake, sharing busy, disabled, paused and blocked gates with task
-results. Explicit memory resume reconsiders waiting sources. A maintainer activation
+and one single-flight wake, sharing busy, disabled and paused gates with task
+results. An explicit resume reconsiders waiting sources. A maintainer activation
 may also consume pending context without granting it maintainer authority.
 
 Automations bind Home identity and route generation, snapshot each firing and supply
@@ -205,19 +204,12 @@ See [Automations](../../automations/README.md) for queue, cancellation and settl
 
 ### Memory
 
-HomeOwner owns one `EpisodicMemory` ([gateway/episodic](../../episodic/README.md))
-keyed by `homeId`, reading all chapters in ledger order, so rollover, eviction and profile
-changes keep its store, cursors and spend.
+Home's memory is its canonical chapter files: each request carries the recent-conversation
+window (Activation, above) and `history` reaches everything older. Nothing summarizes.
 
-- **Summarizer** runs on `model.queue[role=background]` (else the subagent queue); with both
-  empty, activations refuse `memory-not-configured`. Reply wording is never validated. Spend is reported, not capped.
-- **Pause** is durable in the ledger and receipted; a paused activation refuses
-  `memory-paused` with zero requests and is never replayed. Started summaries still finish.
-- **Recovery.** A blocked summarizer no longer stops activations: the recent window is read
-  from the canonical chapter files. `home.resumeMemory` or a different background queue clears
-  a block. Completed summaries are never discarded.
-- **Memory tools** (`zoom`, `date`, `memory_search`) answer from the fresh projection, never
-  the source, capped at 30,000 characters; typed `unavailable` outside the enabled Home.
+- **Pause** is durable in the ledger (`memory.paused`) and receipted (`home.pauseMemory`,
+  `home.resumeMemory`); a paused Home refuses activations `memory-paused` with zero requests,
+  holds wakes, and never replays input. `home.status.paused` reports it.
 
 ### Tools and profile
 
@@ -287,17 +279,11 @@ stale refusal and Undo for both destinations.
 - Capabilities `home.v1`, `home-memory-view.v1`, `home-chapter-list.v1`, `home-profile-list.v1`,
   `home-profile-edit.v1` (profile ones need the Profile owner); shapes in `packages/core/wire/Protocol.dfy` (generated into `src/protocol/types.ts`), capability strings in `src/protocol/capabilities.ts`.
 - Reads: `home.status` (phase, readiness, recovery, chapter, `openSessionId`, `live`, `waitingForUser`,
-  `taskRecovery`, memory counters; derived, never stored), `home.context`, `home.open`, `home.chapterList`
+  `taskRecovery`, `paused`; derived, never stored), `home.context`, `home.open`, `home.chapterList`
   (ledger, metrics, derived `contents`), `home.profileList`, `home.taskList`, `home.taskStatus`, `home.taskHistory`,
   `home.taskPermissions`. List/permissions task-store refusals are a typed `conflict` (reason code only).
 - Receipted: `home.prompt`, `home.designate`, `home.disable`, `home.pauseMemory`,
   `home.resumeMemory`, `home.profileChange`, `home.reconfirmPermissions`, task controls.
-- **Memory browser.** `home.memory.view` (newest-first lines, `part`, `sessionId` filter,
-  revision-bound cursors) and `home.memory.evidence` (canonical text pages ≤ 24,000 chars)
-  are disposable reads that never admit compactor calls or prompts. Each read proves the
-  frozen cut through cached per-chapter proofs (`HomeSourceProofs`); nothing partial returns.
-  Browser items carry optional canonical-derived display facts (tool name, short target, call count,
-  status); these are disposable client labels, never a persisted or model-facing memory schema.
   Page admission reserves their bounded byte budget before canonical enrichment.
 - **Clients.** iOS and `tron-chat` (`/home`: `HOME_USAGE`) open `openSessionId`, send `home.prompt`.
 
@@ -370,6 +356,6 @@ The `src/e2e/modules/home/input-admission.integration.test.ts` journey locks unp
 
 ## Not here
 
-Episodic memory internals ([gateway/episodic](../../episodic/README.md)), settings
+Settings
 keys ([settings-model.md](../../../docs/settings-model.md)), Profile, RuntimeSlot and the
 generic session lifecycle ([Gateway README](../../../README.md)).

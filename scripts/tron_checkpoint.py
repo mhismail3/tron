@@ -19,7 +19,7 @@ OUTCOMES = [
         "testInvitationLinkPairsCompletesSetupStreamsAndReconnectsAfterBackground",
         "testImageOnlySteerLeavesTheQueueOnceDelivered"], []),
     ("Home continuity and current Profile", ["testHomeStatusShowsHostPressureAndWorkers"], [
-        "src/e2e/sessions/home-memory-tools.e2e.test.ts",
+        "src/e2e/sessions/home-request-seam.integration.test.ts",
         "src/e2e/modules/home/home-profile-triage.integration.test.ts"]),
     ("Controls: settings persistence and exact native review", [], [
         "src/e2e/admin/native-change.e2e.test.ts"]),

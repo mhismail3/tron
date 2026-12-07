@@ -29,6 +29,5 @@ these readers and the catalog files still under `sessions/`.
 ## Verify
 
 ```bash
-scripts/tron test gateway src/episodic/home-source.e2e.test.ts \
-  src/episodic/episodic-memory.e2e.test.ts
+scripts/tron test gateway src/e2e/modules/home/home-task-dispatch.e2e.test.ts
 ```

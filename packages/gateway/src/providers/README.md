@@ -130,8 +130,6 @@ and before worker controls, reading canonical fixed settings and the worker fact
   caller and marks `summarizer`; other direct queue callers supply their explicit owner.
   Hidden SDK retries and crash-interrupted calls are not separate rows. A completion
   that outlives its summarizer wait still records when it settles while Gateway lives.
-  Existing episodic lifetime spend is unchanged and is not a second per-call ledger;
-  it is neither summed with these rows nor expected to equal a retained-window total.
 - **Model recency.** The provider descriptor owns `RecentModelStore`, `model.recent`
   and the `modelUsed` hook. Only admitted user-input runs record usage; preference
   writes stay off the run path, failures diagnose, and shutdown drains writes before

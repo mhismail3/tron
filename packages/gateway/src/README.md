@@ -84,7 +84,7 @@ command-receipt pruning, and attachment/display-artifact maintenance.
 ## Signals
 
 Also the rows of `src/` modules that have no README yet: process lifecycle
-(`gateway-main.ts`, `index.ts`, `lifecycle/`), `episodic/`, `client/` and `integrations/`.
+(`gateway-main.ts`, `index.ts`, `lifecycle/`), `client/` and `integrations/`.
 
 | Signal | Level | Meaning |
 |---|---|---|
@@ -116,11 +116,6 @@ Also the rows of `src/` modules that have no README yet: process lifecycle
 | `gateway.stop-drain.failed` | error | The stop wait rejected or the final snapshot could not prove completion; the Gateway keeps running with admission closed |
 | `process.uncaught-exception` | error | An uncaught exception reached the process: `error`, before `gateway.stopped` |
 | `process.unhandled-rejection` | error | An unhandled rejection reached the process: `error` |
-| `episodic.source-invalidated` | info | A context edit or navigation changed an ingested message, or open-time recovery found nodes depending on a revoked one; their summaries were revoked: `counts.invalidated`, `generation` |
-| `episodic.source-read-retried` | warning | A canonical-source parse failed while the source changed or its final snapshot was unprovable; the cursor waits for the next update; fixed message only |
-| `episodic.node-blocked` | warning | A compactor call, canonical read or store append blocked the memory and stopped its pump: `reason` (`permanent-failure`, `retries-exhausted`, `usage-limit`, `source-unavailable`). Every Home activation re-arms once and `home.resumeMemory` at once, so a recurring record means the cause persists |
-| `episodic.store-recovered` | warning | Loading the store discarded a torn trailing record: `counts.bytes` |
-| `episodic.store-refused` | error | The store is unreadable (`reason` `invalid-store`, `unsafe-store`); the memory is refused, never rebuilt |
 | Terminal `[Tron disconnected; reconnecting…] reason=…` and `[Tron resync required: reason=event-gap …]` | terminal stderr | `client/terminal-chat.ts`: one reason per reconnect (`disconnected`, `resync-required`, `event-gap`, `command-recovery`) and an event-gap record (topic, expected and received sequence) before resynchronizing; no tokens, IDs, paths or payloads |
 
 ## Verify
