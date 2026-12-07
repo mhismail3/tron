@@ -205,6 +205,7 @@ class ContextLintTests(unittest.TestCase):
             (root / path).write_text(text)
         (root / '.agents/skills/tron-work').mkdir(parents=True)
         (root / 'tools/verify/context-lint-baseline.json').write_text('[]')
+        (root / 'tools/verify/context-budgets.json').write_text(json.dumps(context_lint.sizes(context_lint.layers(root), root)))
         return root
 
     def test_distinct_rules_and_known_skills_pass(self) -> None:
@@ -216,6 +217,18 @@ class ContextLintTests(unittest.TestCase):
         self.assertEqual(len(found), 2)
         self.assertIn('names the resource-stewardship skill, which does not exist', found[0])
         self.assertIn('one rule in two layers', found[1])
+
+    def test_text_over_or_under_its_budget_or_without_one_refuses(self) -> None:
+        root = self.tree('Read the host-resources skill before heavy work starts on this machine.', 'Opens a card for later review.')
+        core = root / 'packages/gateway/src/kernel/host/tron-context.ts'
+        core.write_text(core.read_text().replace('machine.', 'machine, and only then.'))
+        tool = root / 'packages/gateway/src/modules/x/tool.ts'
+        tool.write_text(tool.read_text().replace('for later review', 'later'))
+        (root / 'packages/gateway/src/modules/x/new.ts').write_text('pi.registerTool({ description: "A new tool with its own text." });\n')
+        with redirect_stdout(io.StringIO()):
+            found = ' '.join(context_lint.problems(root))
+        for expected in ('over its budget', 'under its budget', 'with no budget'):
+            self.assertIn(expected, found)
 
     def test_the_baseline_cannot_grow_past_the_base(self) -> None:
         root = self.tree('Opens a plain card for the next weekly review.', 'Lists the open items in the queue for today.')
