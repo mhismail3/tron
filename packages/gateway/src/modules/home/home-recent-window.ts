@@ -85,7 +85,7 @@ export function selectRecentWindow(items: readonly RecentItem[], previousStart: 
     return from;
   };
   const kept = previousStart === undefined ? -1 : starts.findIndex(index => items[index]!.id === previousStart);
-  const reset = fitFrom(Math.floor(budget / 2));
+  const reset = previousStart === undefined ? turns.length : fitFrom(Math.floor(budget / 2));
   const from = kept >= 0 && turns.slice(kept).reduce((sum, turn) => sum + tokens(turn), 0) <= budget ? kept
     : reset < turns.length ? reset : fitFrom(budget);
   const window = turns.slice(from);
