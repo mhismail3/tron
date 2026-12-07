@@ -706,8 +706,8 @@ describe("home summary memory migration", () => {
     const ledger = JSON.stringify({ version: 2, homeId: "home-1", enabled: true, memory: { paused: true } });
     await put("state/home/home.json", ledger);
     const migrated = await migrateHomeSummaryMemory(home);
-    expect(migrated).toMatchObject({ backup: homeSummaryMemoryBackup(home), files: 3 });
-    expect(JSON.parse(await readFile(join(home, "state/home/home.json"), "utf8"))).toEqual({ version: 2, homeId: "home-1", enabled: true });
+    expect(migrated).toMatchObject({ backup: homeSummaryMemoryBackup(home), files: 2 });
+    expect(await readFile(join(home, "state/home/home.json"), "utf8")).toBe(ledger);
     await expect(readFile(join(home, "workspace/state/episodic/home-1/nodes.jsonl"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(readFile(join(home, "state/workspace-state/episodic-initialized.json"))).rejects.toMatchObject({ code: "ENOENT" });
     expect(await readFile(join(home, "state/workspace-state/profile-initialized.json"), "utf8")).toBe("{\"version\":1}\n");
@@ -718,10 +718,11 @@ describe("home summary memory migration", () => {
     expect(await readFile(join(home, "workspace/state/episodic/home-1/nodes.jsonl"), "utf8")).toBe("{\"index\":0}\n");
     expect(await readFile(join(home, "state/workspace-state/episodic-initialized.json"), "utf8")).toBe("{\"version\":1}\n");
     expect(await readFile(join(home, "state/home/home.json"), "utf8")).toBe(ledger);
-    await mkdir(join(homeSummaryMemoryBackup(home), "files/workspace/state"), { recursive: true });
-    await chmod(join(homeSummaryMemoryBackup(home), "files/workspace/state"), 0o500);
+    await mkdir(join(homeSummaryMemoryBackup(home), "files/state/workspace-state"), { recursive: true });
+    await chmod(join(homeSummaryMemoryBackup(home), "files/state/workspace-state"), 0o500);
     try { await expect(migrateHomeSummaryMemory(home)).rejects.toThrow(); }
-    finally { await chmod(join(homeSummaryMemoryBackup(home), "files/workspace/state"), 0o700); }
+    finally { await chmod(join(homeSummaryMemoryBackup(home), "files/state/workspace-state"), 0o700); }
+    await expect(readFile(join(homeSummaryMemoryBackup(home), "files/workspace/state/episodic/home-1/nodes.jsonl"))).rejects.toMatchObject({ code: "ENOENT" });
     expect(await readFile(join(home, "workspace/state/episodic/home-1/nodes.jsonl"), "utf8")).toBe("{\"index\":0}\n");
     expect(await readFile(join(home, "state/workspace-state/episodic-initialized.json"), "utf8")).toBe("{\"version\":1}\n");
   });

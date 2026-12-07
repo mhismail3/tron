@@ -257,7 +257,7 @@ it("a write whose publication is uncertain stops the store: the retry is refused
 
 describe("decision authority at the real tool and RPC boundaries", () => {
   it("only a paired device answers a maintainer item, at its current revision; no session answers its own post; Home answers only a home choice another session posted", async () => {
-    const gateway = await startLockGateway("decisions", { root: await mkdtemp("/tmp/tron-decisions-lock-"), home: { memorySummarizer: () => async () => fauxAssistantMessage("Summary.") } });
+    const gateway = await startLockGateway("decisions", { root: await mkdtemp("/tmp/tron-decisions-lock-"), home: true });
     onTestFinished(() => gateway.dispose());
     const ids: Record<string, string> = {};
     const call = (id: string, args: Record<string, unknown>) => fauxAssistantMessage([fauxToolCall("decision", args, { id })], { stopReason: "toolUse" });
@@ -385,7 +385,7 @@ describe("decision delivery across a restart", () => {
 
 describe("decision delivery into a running Home turn", () => {
   it("two answers that arrive while Home is mid-turn reach it at that turn's next steer point, each exactly once", async () => {
-    const gateway = await startLockGateway("decision-steer", { home: { memorySummarizer: () => async () => fauxAssistantMessage("Summary.") } });
+    const gateway = await startLockGateway("decision-steer", { home: true });
     onTestFinished(() => gateway.dispose());
     const phone = await gateway.connect("phone", { clientRole: "mobile" });
     const textOf = (message: { content?: unknown }) => typeof message.content === "string" ? message.content

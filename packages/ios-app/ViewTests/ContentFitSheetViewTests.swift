@@ -1259,12 +1259,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    private func fixtureCount(_ app: MountedFixture, _ id: String, _ prefix: String) -> Int {
-        let label = app.element(id, in: app.window)?.accessibilityLabel ?? ""
-        guard let range = label.range(of: prefix) else { return -1 }
-        return Int(label[range.upperBound...].prefix { $0.isNumber }) ?? -1
-    }
-
     private func openManageHome(_ app: MountedFixture) async throws {
         try await app.activate("home-pinned-row")
         try await app.activate("session-context-button")

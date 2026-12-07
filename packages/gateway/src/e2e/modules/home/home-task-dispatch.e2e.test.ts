@@ -553,9 +553,11 @@ describe("Home task bounded backlogs", () => {
     const f = await fixture(); const owner = homeOwnerOf(f.registry);
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
     const task = await (await dispatch(f)).completion;
-    vi.spyOn(owner as any, "requestWake").mockImplementation(() => {});
+    const wake = vi.spyOn(owner as any, "requestWake").mockImplementation(() => {});
     await releaseHome(f.registry);
     const home = await f.registry.acquire(f.home.sessionId);
+    let providerCalls = 0;
+    f.faux.setResponses([() => { providerCalls++; return fauxAssistantMessage("must never be produced"); }]);
     const policy = owner.requestPolicyFor(f.home.sessionId)!;
     let entered = false; let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
@@ -569,6 +571,7 @@ describe("Home task bounded backlogs", () => {
       });
       return view(signal);
     });
+    const entriesBefore = home.canonicalSessionEntries().length;
     let settled = false;
     const prompting = home.prompt("Review").finally(() => { settled = true; }); void prompting.catch(() => {});
     try {
@@ -578,10 +581,13 @@ describe("Home task bounded backlogs", () => {
       await home.abort("agent", operation!.id);
       await waitFor(() => settled, "Stop cancels envelope wait", { boundMs: 1000 });
       await expect(prompting).rejects.toThrow("Home request refused (stopped)");
+      expect(providerCalls).toBe(0);
+      expect(home.canonicalSessionEntries().slice(entriesBefore).some(entry => entry.type === "message" && entry.message.role === "assistant")).toBe(false);
+      await waitFor(() => home.snapshot().phase === "idle", "the stopped activation returns the slot to idle", { boundMs: 1000 });
       expect(await owner.taskResult(task.taskId)).toMatchObject({ wake: { state: "pending" } });
       expect(home.canonicalSessionEntries().filter(e => e.type === "custom_message" && e.customType === "tron.home-task-result.v1")).toHaveLength(0);
       evidence.push({ case: "activation-envelope-wait-stop", pending: task.taskId });
-    } finally { release(); barrier.mockRestore(); await prompting.catch(() => {}); }
+    } finally { release(); barrier.mockRestore(); wake.mockRestore(); await prompting.catch(() => {}); }
   });
 
   it("cold recovery retains only its current abandoned task", async () => {
@@ -870,8 +876,9 @@ describe("Home task cold reconciliation", () => {
     const home = await f.registry.acquire(f.home.sessionId);
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
     const run = await dispatch(f); await run.completion;
-    vi.spyOn(homeOwnerOf(f.registry) as any, "requestWake").mockImplementation(() => {});
+    const wake = vi.spyOn(homeOwnerOf(f.registry) as any, "requestWake").mockImplementation(() => {});
     await releaseHome(f.registry);
+    wake.mockRestore();
     const owner = homeOwnerOf(f.registry) as any;
     const unreadable = vi.spyOn(owner, "inboxEvidence").mockRejectedValueOnce(new EpisodicMemoryError("source", "Canonical session has an incomplete tail"));
     f.faux.setResponses([fauxAssistantMessage("Result delivered before the unreadable proof")]);
@@ -1536,6 +1543,7 @@ describe("Home task production dispatch", () => {
     const before = (await homeOwnerOf(f.registry).status()) as any;
     for (let i = 0; i < 3; i++) {
       await homeOwnerOf(f.registry).disable();
+      expect(await homeOwnerOf(f.registry).status()).toMatchObject({ phase: "disabled", readiness: { ready: false, gaps: expect.arrayContaining(["disabled"]) }, recovery: { action: "designate" } });
       expect(await homeOwnerOf(f.registry).taskResult(task.taskId)).toMatchObject({ wake: { state: "pending" } });
       await homeOwnerOf(f.registry).designate({});
     }
