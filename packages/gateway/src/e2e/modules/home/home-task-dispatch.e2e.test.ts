@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { HomeTaskStore, taskIntentDigest } from "../../../modules/home/home-task-store.js";
 import { type HomeTaskDispatcher, successorTaskId, HOME_TASK_DISPATCH_STAGE_DEADLINE_MS } from "../../../modules/home/home-task-dispatcher.js";
 import { HomeMemoryRefusal } from "../../../modules/home/home-request-policy.js";
+import { HOME_RECENT_MARKER } from "../../../modules/home/home-recent-window.js";
 import { estimateTokens } from "../../../kernel/pi/coding-agent.js";
 import { UploadStore } from "../../../machine/upload-store.js";
 import { EpisodicMemoryError } from "../../../errors.js";
@@ -362,7 +363,7 @@ const REFERENCE_INBOX_MARGIN = 5_800;
 
 describe("Home task bounded backlogs", () => {
   it("delivers a backlog across bounded activations exactly once in order without context-overflow", async () => {
-    const window = await firstHomeRequestTokens("u".repeat(19000)) + ONE_RESULT_MARGIN;
+    const window = await firstHomeRequestTokens("u".repeat(19000)) + Math.ceil(19000 / 4) + ONE_RESULT_MARGIN;
     const f = await fixture(undefined, false, window);
     const model = f.faux.getModel();
     await setHomeMemoryModels(f.registry, [{ provider: model.provider, id: model.id }]);
@@ -377,11 +378,11 @@ describe("Home task bounded backlogs", () => {
     const batches: string[][] = [];
     let firstRequest = ""; let firstBatchRequest = "";
     const collect = (context: unknown, maintainer: boolean) => {
-      const request = JSON.stringify(context);
+      const request = JSON.stringify((context as { messages: Array<{ content?: unknown }> }).messages
+        .filter(message => !JSON.stringify(message.content ?? "").includes(HOME_RECENT_MARKER)));
       const batch = tasks.filter((_task, index) => request.includes(String(index).repeat(1000))).map(task => task.taskId);
       batches.push(batch);
       if (batch.length > 0 && !firstBatchRequest) firstBatchRequest = request;
-      if (!maintainer) expect(request).not.toContain("u".repeat(1000));
       return fauxAssistantMessage("Reviewed results");
     };
     const wake: FauxResponseFactory = context => collect(context, false);

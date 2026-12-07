@@ -134,8 +134,14 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
 - **Profile changes** run in one serialized owner, replacing a live runtime in place after an
   idle check (else `busy`); the rebuilt runtime adopts Home's saved settings.
 - **Activation:** one admitted input and everything it triggers. Every provider request
-  carries the activation-start system messages, ONE memory view frozen at the first request,
-  and the activation's own messages; prior activations are never re-sent and the view is never
+  carries the activation-start system messages, ONE recent-conversation window frozen at the
+  first request, and the activation's own messages whole. The window (`home-recent-window.ts`) is
+  the last whole turns before the activation, read across the current and previous chapter files:
+  his messages, Home's replies, task results and wakes, word for word, within 30,000 estimated
+  tokens (or a quarter of the model window when that is smaller). Earlier tool calls and results
+  are left out and `history` reaches them; the window start stays put until the window passes its
+  budget, then moves to the newest turns that fit half of it, so the prompt cache holds between
+  turns. Prior activations are never re-sent outside the window and the window is never
   persisted. `prepareRequest`, `transformContext` and `streamFunction` enforce this fail-closed;
   a refusal sends nothing and shows one fixed, non-retryable sentence
   (`HOME_REFUSAL_SENTENCES`), with detail in `home.context`.

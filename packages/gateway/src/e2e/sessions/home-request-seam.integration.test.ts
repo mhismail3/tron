@@ -1211,7 +1211,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
         request = JSON.stringify(event.messages);
       });
     } });
-    item.session.sessionManager.appendMessage({ role: "user", content: "CANONICAL-ONLY " + "x".repeat(100_000), timestamp: 0 });
+    item.session.sessionManager.appendMessage({ role: "user", content: "CANONICAL-ONLY " + "x".repeat(HOME_RECENT_TOKENS * 8), timestamp: 0 });
     item.faux.setResponses([item.response("usage response")]);
     await item.slot.prompt("usage current input");
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);

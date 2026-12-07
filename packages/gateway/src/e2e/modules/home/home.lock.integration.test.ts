@@ -265,9 +265,9 @@ describe("gateway/home scenario lock", () => {
     expect(answers[10], "the task list").toEqual({ error: null, ok: true, result: { counts: { active: 0, finished: 1 }, items: [{
       attention: false, checkins: [], createdAt: "<timestamp>", lifecycle: "terminal", outcome: "final", pendingGrant: false, project: "workspace", sessionId: "<id>",
       spend: SPEND, target: "<tmp>/workspace", taskId: TASK_ID, title: "Lock task", updatedAt: "<timestamp>" }] } });
-    const CONTEXT = { activationOpen: false, activationStartEntryId: "<entry>", available: true, contextWindow: 128000, effectiveTokens: "<size>", viewBytes: "<size>", viewLines: 11,
+    const CONTEXT = { activationOpen: false, activationStartEntryId: "<entry>", available: true, contextWindow: 128000, effectiveTokens: "<size>", viewBytes: "<size>", viewLines: 9,
       breakdown: { activation: { kind: "wake", startedAt: "<timestamp>", state: "settled" }, contextWindow: 128000, effectiveTokens: "<size>", sections: [
-        { id: "<id>", tokens: "<size>" }, { count: 0, id: "<id>", tokens: "<size>" }, { count: 4, id: "<id>", tokens: "<size>" },
+        { id: "<id>", tokens: "<size>" }, { count: 0, id: "<id>", tokens: "<size>" }, { count: 1, id: "<id>", tokens: "<size>" },
         { count: 0, id: "<id>", tokens: 0 }, { count: 0, id: "<id>", tokens: 0 }, { id: "<id>", tokens: "<size>" }] } };
     expect(answers[11], "status after the wake: the chapter grew, memory summarized all six messages").toEqual({ error: null, ok: true, result: {
       activation: CONTEXT, available: true, bindingRevision: 1, chapter: { count: 1, currentBytes: "<size>", currentEntries: 23, recoveryDecision: "none" },
@@ -282,7 +282,7 @@ describe("gateway/home scenario lock", () => {
       sessionPresent: true, taskRecovery: { available: true }, waitingForUser: false, workers: { running: 0 } } });
     expect(answers[12], "home.context").toEqual({ error: null, ok: true, result: CONTEXT });
     expect((context.result.breakdown.sections as Array<{ id: string; count?: number }>).map(({ id, count }) => `${id}${count === undefined ? "" : `:${count}`}`),
-      "the context sections").toEqual(["instructions", "profile:0", "memory:4", "chapter:0", "results:0", "input"]);
+      "the context sections").toEqual(["instructions", "profile:0", "memory:1", "chapter:0", "results:0", "input"]);
 
     const MODEL_REF = { id: "<id>", provider: LOCK_PROVIDER };
     const STATS = { assistantMessages: "<value>", cost: "<value>", toolCalls: "<value>", toolResults: "<value>", totalMessages: "<value>", userMessages: "<value>",

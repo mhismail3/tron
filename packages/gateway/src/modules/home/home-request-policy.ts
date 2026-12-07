@@ -8,7 +8,7 @@ import {
   type SessionProjection,
 } from "../../kernel/pi/coding-agent.js";
 import { markAnthropicBlocks, shortenLastMessageMark } from "../../episodic/cache-layout.js";
-import { projectionItems, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
+import { HOME_RECENT_TOKENS, projectionItems, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
 import { INPUT_TRIGGER_MESSAGE, INPUT_TRIGGER_RESUME_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
 import { HOME_TASK_RESULT_MESSAGE } from "../../kernel/receipts/invocation-receipts.js";
 import type { HomeContextSection } from "../../protocol/types.js";
@@ -286,7 +286,7 @@ export class HomeRequestPolicy {
     const activation = this.requireActivation();
     const projection = session.sessionManager.buildSessionProjection();
     const boundary = this.boundaryIndex(projection, activation);
-    const view = await this.memoryView(activation, projection, boundary, signal);
+    const view = await this.memoryView(activation, projection, boundary, session.model?.contextWindow, signal);
     activation.cancellation.signal.throwIfAborted();
     signal?.throwIfAborted();
     const cut = this.cut(projection, boundary, activation, view);
@@ -309,7 +309,7 @@ export class HomeRequestPolicy {
       const boundaryBefore = this.boundaryIndex(projectionBefore, activation);
       const excludedBefore = excludedMessages(projectionBefore, boundaryBefore);
       const system = await this.systemPromptFor(activation);
-      const memoryView = await this.memoryView(activation, projectionBefore, boundaryBefore, signal);
+      const memoryView = await this.memoryView(activation, projectionBefore, boundaryBefore, (update?.model ?? request.model)?.contextWindow, signal);
       const projection = session.sessionManager.buildSessionProjection();
       const boundaryIndex = this.boundaryIndex(projection, activation);
       const excluded = excludedMessages(projection, boundaryIndex);
@@ -453,7 +453,7 @@ export class HomeRequestPolicy {
     return activation;
   }
 
-  private async memoryView(activation: ActivationState, projection: SessionProjection, boundaryIndex: number, signal: AbortSignal | undefined): Promise<HomeActivationView> {
+  private async memoryView(activation: ActivationState, projection: SessionProjection, boundaryIndex: number, contextWindow: number | undefined, signal: AbortSignal | undefined): Promise<HomeActivationView> {
     if (activation.viewRefusal) throw activation.viewRefusal;
     const current = projectionItems(projection, boundaryIndex);
     activation.view ??= (async () => {
@@ -464,7 +464,7 @@ export class HomeRequestPolicy {
       } catch (error) {
         throw (activation.viewRefusal = this.viewRefusal(error, activation));
       }
-      const window = selectRecentWindow([...earlier, ...current], this.recentStart);
+      const window = selectRecentWindow([...earlier, ...current], this.recentStart, Math.min(HOME_RECENT_TOKENS, Math.floor((contextWindow || HOME_RECENT_TOKENS * 4) / 4)));
       this.recentStart = window.startId;
       return { text: window.pieces.join(""), pieces: window.pieces, turns: window.turns, waitedMs: Math.round(performance.now() - started) };
     })();

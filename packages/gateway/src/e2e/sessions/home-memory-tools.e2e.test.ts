@@ -557,24 +557,6 @@ describe("Tron Home memory tools end to end", { concurrent: false }, () => {
     expect(row.oversizedText).toBe(row.emptyText);
   }, 120_000);
 
-  it("refuses a new activation when the memory has stopped", async () => {
-    const f = await fixture("blocked");
-    await prompt(f, longInput("blocked first"), "reply-r0");
-    await waitForBuiltTree(f);
-    f.compactor.failing = true;
-    const first = await entryForMessageText(f, longInput("blocked first"));
-    managerOf(f).appendContextEdit(first.id, { content: longInput("changed blocked first") });
-    homeOwnerOf(f.registry).noteEntriesCommitted(f.sessionId);
-    await waitUntil(async () => (await memoryStatus(f)).blocked === "permanent-failure");
-    const requestsBefore = f.requests.length;
-    await f.slot.prompt(longInput("blocked second"));
-    await waitUntil(() => refusalsOf(f).includes("memory-blocked"));
-    const row = { blocked: (await memoryStatus(f)).blocked ?? null, providerRequests: f.requests.length - requestsBefore };
-    report.cases.push({ case: "blocked", ...row });
-    expect(row.blocked).toBe("permanent-failure");
-    expect(row.providerRequests).toBe(0);
-  }, 120_000);
-
   it("shows an edit committed between activations, not the text the view carried", async () => {
     const f = await fixture("fresh");
     await prompt(f, "original text", "reply-r0");
