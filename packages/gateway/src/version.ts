@@ -1,4 +1,4 @@
 export const GATEWAY_VERSION = "0.1.0-beta.8";
-export const PROTOCOL_VERSION = 13;
-export const MIN_PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
+export const MIN_PROTOCOL_VERSION = 14;
 export const PROTOCOL_MISMATCH_CLOSE_CODE = 4006;

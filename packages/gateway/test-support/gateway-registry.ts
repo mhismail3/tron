@@ -60,7 +60,7 @@ export function homeOwnerOf(registry: RuntimeRegistry): HomeOwner {
 }
 
 export async function createTestRegistry(options: RegistryOptions & HomeTestOptions & { projectOptions?: ConstructorParameters<typeof import("../src/modules/projects/project-lifecycle.js").ProjectLifecycle>[2] } & Omit<ModuleOwners, "registry" | "history" | "home" | "openAIModelEligibility" | "display" | "maxUploadBytes"> & { maxUploadBytes?: number; browserLiveViews?: BrowserLiveViewRegistry; providerUsage?: ModelQueueOptions["usage"]; modelQueueDiagnostic?: ModelQueueOptions["log"]; modelRuntimeFactory?: () => Promise<ModelRuntime>; openAIModelEligibility?: OpenAIModelEligibility; knowledge?: HomeComposition["knowledge"]; history?: () => HistoryStore | undefined; settings?: HomeComposition["settings"] }): Promise<RuntimeRegistry> {
-  const { projectOptions, maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES, notifications, knowledge = () => undefined, settings = () => undefined, browserLiveViews, providerUsage, modelQueueDiagnostic, connections, scheduleToolOperations, history, recentModelsChanged, modelRuntimeFactory, openAIModelEligibility = new OpenAIModelEligibility(), homeDiagnostic, homeMemoryDiagnostic, homeRequestDiagnostic, homeMemorySummarizer, homeWebTransport, triggerSources, delivery, decisionsChanged, machineId, gatewayModelRuntime, ...registryOptions } = options;
+  const { projectOptions, maxUploadBytes = DEFAULT_MAX_UPLOAD_BYTES, notifications, knowledge = () => undefined, settings = () => undefined, browserLiveViews, providerUsage, modelQueueDiagnostic, connections, scheduleToolOperations, history, recentModelsChanged, modelRuntimeFactory, openAIModelEligibility = new OpenAIModelEligibility(), homeDiagnostic, homeRequestDiagnostic, homeWebTransport, triggerSources, delivery, decisionsChanged, machineId, gatewayModelRuntime, ...registryOptions } = options;
   const modelQueue = gatewayModelRuntime ? new ModelQueueOwner({
     tronHome: options.tronHome,
     runtime: gatewayModelRuntime,
@@ -82,7 +82,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
     tronHome: options.tronHome, agentDir: options.agentDir, trust: options.trust, notifications, machineId,
     ...(triggerSources ? { triggerSources } : {}),
     ...(delivery ? { delivery } : {}),
-    homeTaskDiagnostic: options.homeTaskDiagnostic, homeDiagnostic, homeMemoryDiagnostic, homeRequestDiagnostic, homeMemorySummarizer, homeWebTransport,
+    homeTaskDiagnostic: options.homeTaskDiagnostic, homeDiagnostic, homeRequestDiagnostic, homeWebTransport,
     hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" }),
   };
   const { modules, home: owner, projects: projectOwner, recentModels } = await startGatewayModules({ tronHome: options.tronHome, log: { log: () => {} } },

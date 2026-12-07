@@ -114,7 +114,7 @@ describe("gateway/home scenario lock", () => {
     let gateway!: LockGateway;
     gateway = await startLockGateway(LOCK, {
       root: await mkdtemp("/tmp/tron-home-lock-"),
-      home: { memorySummarizer: () => async () => fauxAssistantMessage("Lock memory summary.") },
+      home: true,
       notifications: async (tronHome) => {
         const relay = new PushRelayClient(RELAY_ORIGIN, async (url, init) => {
           relayRequests.push({ method: String(init.method), path: new URL(url).pathname, envelope: init.body ? JSON.parse(String(init.body)) : null });

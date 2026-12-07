@@ -3,7 +3,6 @@ import { createTestRegistry, homeOwnerOf } from "../../../test-support/gateway-r
 import type { RunPersistence } from "../../kernel/run/run-persistence.js";
 import type { SettingsChangePath } from "../../kernel/settings/settings-change.js";
 import { existsSync } from "node:fs";
-import { setHomeMemoryModels } from "../../../test-support/settings-dependencies.js";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -147,7 +146,6 @@ async function homeFixture(label: string, options: FixtureOptions = {}) {
     sessionListChanged: () => {},
     compactionDiagnostic: (diagnostic) => diagnostics.push(diagnostic as unknown as CapturedDiagnostic),
     homeRequestDiagnostic: (record) => { requestRecords.push(record); },
-    homeMemorySummarizer: () => summarizer,
   });
   await registry.initialize();
   const modelRef = { provider: PROVIDER, id: MODEL_ID };
@@ -155,7 +153,6 @@ async function homeFixture(label: string, options: FixtureOptions = {}) {
   if (options.home) {
     homeSessionId = (await homeOwnerOf(registry).designate({ model: modelRef }, () => modelRef)).sessionId;
     if (options.memory) {
-      await setHomeMemoryModels(registry, [MEMORY_MODEL]);
     }
   }
   const slot = homeSessionId ? await registry.acquire(homeSessionId) : await registry.create(cwd);
@@ -390,7 +387,6 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
       broadcast: () => {},
       sessionSummaryChanged: () => {},
       sessionListChanged: () => {},
-      homeMemorySummarizer: () => async () => "summary",
     });
     disposals.push(() => coldRegistry.dispose());
     await coldRegistry.initialize();
@@ -1306,7 +1302,6 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     await waitUntil(() => before.slot.snapshot().configurationBlocker === null);
     const modelRef = { provider: PROVIDER, id: MODEL_ID };
     await homeOwnerOf(item.registry).designate({ model: modelRef }, () => modelRef);
-    await setHomeMemoryModels(item.registry, [MEMORY_MODEL]);
     const requestsBefore = [...item.requests];
     item.requests.length = 0;
     const after = await item.extra("ordinary", item.cwd);

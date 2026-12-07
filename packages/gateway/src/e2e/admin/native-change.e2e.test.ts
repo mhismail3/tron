@@ -9,7 +9,6 @@ import { fauxAssistantMessage, getSystemMessageText, fauxToolCall, type Transcri
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fixture, disposeFixtures, reportCall } from "../../../test-support/home-task-fixture.js";
 import { waitFor } from "../../../test-support/wait-for.js";
-import { setHomeMemoryModels } from "../../../test-support/settings-dependencies.js";
 import { installConfiguredPackage, publishedNpmRegistry } from "../../../test-support/package-source-fixtures.js";
 import type { ExtensionInteraction } from "../../protocol/types.js";
 import type { ChangeRequest, Resolution } from "../../kernel/settings/tool-contract.js";
@@ -61,7 +60,6 @@ async function settledWorker(f: Awaited<ReturnType<typeof fixture>>) {
 async function nativeChange(changes: ChangeRequest[] | ((f: Awaited<ReturnType<typeof fixture>>) => Promise<ChangeRequest[]>) = [{ key: "tools.shell.path", layer: "global", op: "set", value: "/bin/zsh" }], worker = true, reason = "Choose the exact shell") {
   const f = await fixture();
   const requested = typeof changes === "function" ? await changes(f) : changes;
-  await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
   const taskId = worker ? await settledWorker(f) : undefined;
   f.faux.setResponses([
     fauxAssistantMessage([fauxToolCall("settings", { action: "change", reason, changes: requested, ...(taskId ? { taskId } : {}) }, { id: "native-change" })], { stopReason: "toolUse" }),
@@ -149,7 +147,6 @@ describe("typed changes and exact native acceptance", () => {
 
   it("configures numeric maps through the agent and keeps a metered spend raise behind the shared card", async () => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [f.model]);
     const home = await f.registry.acquire(f.home.sessionId);
     const service = settingsService(f);
     f.faux.setResponses([
@@ -250,7 +247,6 @@ describe("typed changes and exact native acceptance", () => {
 
   it("refuses a small input when the full Home catalog leaves no native response headroom", async () => {
     const f = await fixture(false, false, 8000);
-    await setHomeMemoryModels(f.registry, [f.model]);
     const home = await f.registry.acquire(f.home.sessionId), calls = f.faux.state.callCount;
     await home.prompt("A small input still carries the declared Home tools").catch(() => {});
     await waitFor(() => !home.isBusy && !home.hasActiveAgentRun || undefined, "catalog-only overflow releases native ownership");
@@ -262,7 +258,6 @@ describe("typed changes and exact native acceptance", () => {
 
   it("keeps canonical key identity refusal across real Home resolve, change, dry run and contradictory qualifiers", async () => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [f.model]);
     const home = await f.registry.acquire(f.home.sessionId);
     const turn = async (args: Record<string, unknown>, id: string) => {
       f.faux.setResponses([fauxAssistantMessage([fauxToolCall("settings", args, { id })], { stopReason: "toolUse" }), fauxAssistantMessage("Done")]);
@@ -371,7 +366,6 @@ describe("typed changes and exact native acceptance", () => {
 
   it("lists Tron Home's own, its worker's and every chat's changes, and undoes its Global change with both values logged", async () => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const worker = await settledWorker(f);
     const home = await f.registry.acquire(f.home.sessionId);
     const service = settingsService(f);
@@ -401,7 +395,6 @@ describe("typed changes and exact native acceptance", () => {
 
   it("lets Tron Home undo an unrelated chat's change in that chat, with the inverse logged before and after", async () => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const home = await f.registry.acquire(f.home.sessionId);
     const service = settingsService(f);
     const other = await f.registry.create(f.cwd);
@@ -424,7 +417,6 @@ describe("typed changes and exact native acceptance", () => {
 
   it("undoes Tron Home's worker change on that worker and never on Tron Home's own chat", async () => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const worker = await settledWorker(f);
     const workerSession = (await homeOwnerOf(f.registry).taskStatus(worker)).sessionId!;
     const home = await f.registry.acquire(f.home.sessionId);
@@ -450,7 +442,6 @@ describe("typed changes and exact native acceptance", () => {
 
   it("refuses a stale Tron Home undo before any effect", async () => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const home = await f.registry.acquire(f.home.sessionId);
     const service = settingsService(f);
     const valueOf = async () => ((await service.invoke(phone, "settings.resolve", { target: { kind: "global" }, keys: ["run.retry.baseDelayMs"] })) as unknown as Resolution).keys[0]!.value;
@@ -550,7 +541,6 @@ describe("typed changes and exact native acceptance", () => {
 
   it("answers Home's ask_user as absent with no form while the maintainer is away, keeps the Approvals card, and shows one form when he is present", async () => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const home = await f.registry.acquire(f.home.sessionId);
     const decisions = { questions: ["Branch", "Model", "Order"].map(header => ({ header, question: `${header}?`, options: [{ label: "Keep (Recommended)" }, { label: "Change" }] })) };
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("ask_user", decisions, { id: "absent-ask" })], { stopReason: "toolUse" }), fauxAssistantMessage("Took the reversible option")]);
@@ -591,7 +581,6 @@ describe("typed changes and exact native acceptance", () => {
       iphoneBuild: null as null | { id: string; page: string } };
     const started: unknown[] = [];
     const f = await fixture(false, false, undefined, false, undefined, { delivery: { plan: async () => plan, start: async expected => { started.push(expected); return { operationId: "replace-1" }; } } });
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const home = await f.registry.acquire(f.home.sessionId);
     const result = (id: string) => home.canonicalSessionEntries().find(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolCallId === id);
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("task", { action: "checkpoint" }, { id: "not-ready" })], { stopReason: "toolUse" }), fauxAssistantMessage("Not ready")]);
@@ -620,7 +609,6 @@ describe("typed changes and exact native acceptance", () => {
 
   it("applies a reversible routine edit in its original real tool turn without any approval reader or form", async () => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("settings", { action: "change", reason: "Retry transient failures", changes: [
       { key: "run.retry.maxRetries", layer: "session", op: "set", value: 3 },
     ] })], { stopReason: "toolUse" }), fauxAssistantMessage("Finished")]);
@@ -707,7 +695,6 @@ describe("typed changes and exact native acceptance", () => {
 
   it.each([false, true])("refuses an own-session SDK edit before a card or write (dryRun=%s)", async dryRun => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const home = await f.registry.acquire(f.home.sessionId), before = home.snapshot().thinkingLevel;
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("settings", { action: "change", dryRun, reason: "Less thinking", changes: [
       { key: "model.thinking[role=chat]", layer: "session", op: "set", value: "low" },
@@ -723,7 +710,6 @@ describe("typed changes and exact native acceptance", () => {
 
   it("a mixed valid/refused dry run fails the whole bundle just like its live call", async () => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const changes = [{ key: "run.retry.maxRetries", layer: "session", op: "set", value: 3 }, { key: "model.thinking[role=chat]", layer: "session", op: "set", value: "low" }];
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("settings", { action: "change", dryRun: true, reason: "Mixed preview", changes }, { id: "mixed-dry" })], { stopReason: "toolUse" }), fauxAssistantMessage("Noted"),
       fauxAssistantMessage([fauxToolCall("settings", { action: "change", reason: "Mixed live", changes }, { id: "mixed-live" })], { stopReason: "toolUse" }), fauxAssistantMessage("Noted")]);
@@ -896,7 +882,6 @@ describe("package update through the registered settings tool", () => {
         return installedPath ? JSON.parse(await readFile(join(installedPath, "package.json"), "utf8")).version as string : undefined;
       };
       expect(await installedVersion()).toBe("1.0.0");
-      await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
 
       const home = await f.registry.acquire(f.home.sessionId);
       f.faux.setResponses([
@@ -953,7 +938,6 @@ describe("package update through the registered settings tool", () => {
       const existing = JSON.parse(await readFile(settingsPath, "utf8").catch(() => "{}"));
       await writeFile(settingsPath, JSON.stringify({ ...existing, packages: [source] }));
       await installConfiguredPackage(f.agentDir, f.cwd, source);
-      await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
 
       const home = await f.registry.acquire(f.home.sessionId);
       f.faux.setResponses([

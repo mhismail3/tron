@@ -6,7 +6,6 @@ import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import { disposeFixtures, fixture } from "../../../../test-support/home-task-fixture.js";
 import { displayOwnerOf, homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { answerChangeCard, maintainerChange } from "../../../../test-support/native-change.js";
-import { setHomeMemoryModels } from "../../../../test-support/settings-dependencies.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { workspaceModule } from "../../../workspace/workspace-module.js";
 import { ProfileStore } from "../../../modules/home/profile-store.js";
@@ -28,7 +27,6 @@ async function setup() {
     sessions: f.registry, home: homeOwnerOf(f.registry), receipts: new CommandReceiptStore(f.tronHome), broadcast: () => {},
   } as unknown as GatewayServiceDependencies);
   const model = f.faux.getModel();
-  await setHomeMemoryModels(f.registry, [{ provider: model.provider, id: model.id }]);
   const home = await f.registry.acquire(f.home.sessionId);
   let learned = 0;
   const learn = async (texts: readonly string[]) => {

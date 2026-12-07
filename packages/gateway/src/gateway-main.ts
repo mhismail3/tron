@@ -274,19 +274,6 @@ const homeComposition: HomeComposition = {
   }),
   tronHome: config.tronHome, agentDir: config.agentDir, trust, notifications, machineId: config.machineId,
   homeDiagnostic: diagnostic => logHomeDiagnostic(logger, diagnostic),
-  homeMemoryDiagnostic: (record) => {
-    if (record.event === "home.memory-ingest") {
-      logger.log("warning", "Home memory could not ingest committed entries", {
-        event: "home.memory-ingest", source: "home", reason: record.reason,
-      });
-      return;
-    }
-    logger.log(record.level, "Tron Home memory diagnostic", {
-      event: record.event, source: "home",
-      ...(record.reason === undefined ? {} : { reason: record.reason }),
-      ...(record.counts === undefined ? {} : { counts: record.counts }),
-    });
-  },
   homeRequestDiagnostic: (record) => {
     if (record.event === "response-timing") {
       logger.log("info", "Tron Home response timing", {

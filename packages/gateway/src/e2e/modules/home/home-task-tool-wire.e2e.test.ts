@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import { setHomeMemoryModels } from "../../../../test-support/settings-dependencies.js";
 import type { AddressInfo } from "node:net";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -94,7 +93,6 @@ describe("Home's task tool on the wire (#961)", () => {
       models: [{ id: MODEL_ID, name: "Home (local wire)", reasoning: false, input: ["text"], contextWindow: 1_000_000, maxTokens: 4_096 }],
     } } });
     const home = await f.registry.acquire(f.home.sessionId);
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     await home.setModel(PROVIDER, MODEL_ID);
 
     const homeCalls = async (name: string, input: Record<string, unknown>) => {

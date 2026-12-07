@@ -2,7 +2,6 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { afterEach, expect, it, vi } from "vitest";
 import { disposeFixtures, fixture } from "../../../../test-support/home-task-fixture.js";
-import { setHomeMemoryModels } from "../../../../test-support/settings-dependencies.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 
 const limits = vi.hoisted(() => ({ entries: 100 }));
@@ -15,7 +14,6 @@ afterEach(async () => { vi.restoreAllMocks(); await disposeFixtures(); });
 
 it("keeps the canonical admission fence when an exact chapter-limit Stop cannot join", async () => {
   const f = await fixture();
-  await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
   const slot = await f.registry.acquire(f.home.sessionId);
   f.faux.setResponses([fauxAssistantMessage("canonical baseline")]);
   await slot.prompt("initialize canonical fence evidence");

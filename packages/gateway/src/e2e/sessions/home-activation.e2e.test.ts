@@ -241,7 +241,6 @@ async function openRegistry(f: Fixture): Promise<void> {
     broadcast: (sessionId, topic, payload) => f.server?.broadcastSession(sessionId, topic, payload as never),
     sessionSummaryChanged: () => {},
     sessionListChanged: () => {},
-    homeMemorySummarizer: () => f.summarizer,
     homeRequestDiagnostic: (record) => f.requestRecords.push(record),
     capabilityDiagnostic: record => f.capabilityRecords.push(record),
     homeMemoryDiagnostic: (record) => f.memoryDiagnostics.push(record),

@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { lstat, stat } from "node:fs/promises";
 import { readCanonicalSession } from "../../kernel/session/canonical-reader.js";
 import { GatewayError } from "../../errors.js";
-import { createQueueSummarizer } from "../../episodic/episodic-compactor.js";
 import type { ModelQueueOwner } from "../../providers/model-queue.js";
 import { HOME_SESSION_PROFILE_NAME, homeSessionProfile, type HomeSessionProfileServices } from "./home-session-profile.js";
 import type { GatewayHost, ModuleDescriptor, RunSettledPolicy, SessionContext } from "../../kernel/host/module-host.js";
@@ -11,7 +10,6 @@ import { createTronHomeExtension } from "./tron-home-extension.js";
 import { historyTool } from "../../history/history-tool.js";
 import type { HistoryStore } from "../../history/history-store.js";
 import type { WebResearchTransport } from "../../workspace/web-research.js";
-import type { HomeMemoryToolAccess } from "./home-memory.js";
 import { HomeProfileItems, type HomeProfileChangeAccess } from "./home-profile.js";
 import type { SettingsChangePath } from "../../kernel/settings/settings-change.js";
 import type { SettingsModel } from "../../kernel/settings/settings-model.js";
@@ -30,10 +28,8 @@ import { dispatchWithWorkerChoice, homeTaskPolicy, homeTaskModelQueues, type Hom
 import type { TrustService } from "../../kernel/resources/trust-service.js";
 import type { HomeTaskDiagnostic, HomeTaskDispatchRequest, HomeTaskHandle } from "./home-task-dispatcher.js";
 import type { HomeOwnerOptions } from "./home-owner.js";
-import type { HomeMemoryDiagnostic } from "./home-memory.js";
 import type { HomeRequestRecord } from "./home-request-policy.js";
 import type { NotificationService } from "../../notifications/notification-service.js";
-import type { EpisodicSummarizer } from "../../episodic/episodic-contract.js";
 import type { SessionOperations } from "../../kernel/session/runtime-registry.js";
 import type { ModelRuntime } from "../../kernel/pi/coding-agent.js";
 import type { TronWorkspace } from "../../workspace/tron-workspace.js";
@@ -50,7 +46,6 @@ interface HomeModuleServices {
   inputAdmission: InputAdmissionPolicy;
   profile: HomeSessionProfileServices;
   appendGuard: HomeAppendGuardServices;
-  memory(sessionId: string): HomeMemoryToolAccess | undefined;
   delegate(sessionId: string, request: HomeTaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange): Promise<HomeTaskHandle>;
   task(sessionId: string, request: unknown, confirm?: ConfirmChange): Promise<unknown>;
   profileChanges(session: SessionContext): HomeProfileChangeAccess | undefined;
@@ -73,11 +68,9 @@ export interface HomeComposition {
   notifications?: NotificationService | undefined;
   machineId?: string | undefined;
   homeDiagnostic?: HomeDiagnostic | undefined;
-  homeMemoryDiagnostic?: ((record: HomeMemoryDiagnostic) => void) | undefined;
   homeRequestDiagnostic?: ((record: HomeRequestRecord) => void) | undefined;
   homeTaskDiagnostic?: ((record: HomeTaskDiagnostic) => void) | undefined;
   modelQueue?: ModelQueueOwner | undefined;
-  homeMemorySummarizer?: (() => EpisodicSummarizer) | undefined;
   homeWebTransport?: WebResearchTransport | undefined;
   hostMemory?: HomeTaskPolicyInputs["hostMemory"];
 }
@@ -93,7 +86,6 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
       modelQueueOf: (role, scope) => sessions.modelQueueOf(role, scope),
       hostMemory: composition.hostMemory,
     };
-    const memoryModels = () => sessions.modelQueueOf("background", "home");
     owner = new HomeOwner({
       tronHome: composition.tronHome, agentDir: composition.agentDir, trust: composition.trust,
       ...(composition.triggerSources ? { triggerSources: composition.triggerSources } : {}),
@@ -173,14 +165,7 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
         },
       }, runtimes: sessions,
       ...(composition.homeDiagnostic ? { diagnostic: composition.homeDiagnostic } : {}),
-      workspace, memoryModels, taskPolicy: homeTaskPolicy(taskInputs, composition.trust),
-      memorySummarizer: composition.homeMemorySummarizer ?? (() => {
-        const queue = composition.modelQueue;
-        if (!queue) throw new GatewayError("unsupported", "Home memory needs the Gateway model runtime");
-        return createQueueSummarizer({ complete: async (role, request, attribution, signal) =>
-          queue.complete(role, request, attribution, signal, await memoryModels()) });
-      }),
-      ...(composition.homeMemoryDiagnostic ? { memoryDiagnostic: composition.homeMemoryDiagnostic } : {}),
+      workspace, taskPolicy: homeTaskPolicy(taskInputs, composition.trust),
       ...(composition.homeRequestDiagnostic ? { requestDiagnostic: composition.homeRequestDiagnostic } : {}),
       ...(composition.notifications ? { notifications: composition.notifications } : {}),
       ...(composition.machineId ? { machineId: composition.machineId } : {}),
@@ -244,7 +229,6 @@ function homeModuleServices(owner: HomeOwner, platform: HomeComposition, session
       quiescent: sessionId => owner.chapterQuiescent(sessionId),
       idle: (sessionId, by) => owner.noteHomeIdle(sessionId, by),
     },
-    memory: sessionId => owner.memoryToolsFor(sessionId),
     task: (sessionId, request, confirm) => owner.taskTool(sessionId, request, confirm),
     profileChanges: session => homeProfileChanges(session, platform.settings()?.changes, platform.knowledge,
       () => activation(session.sessionId()) === "user"),
@@ -298,14 +282,14 @@ export function createHomeModules(owners: () => HomeModuleOwners): { home: Modul
 function createHomeModule(services: () => HomeModuleServices, started: (host: GatewayHost) => void): ModuleDescriptor {
   return {
     name: "tron-home",
-    purpose: "Adds Home's operating context, registers Home's memory tools and keeps Home out of prompt-cache warming.",
-    tools: ["zoom", "date", "memory_search", "delegate", "task", "profile"], commands: [], dependsOn: [workspaceModule],
+    purpose: "Adds Home's operating context, registers Home's tools and keeps Home out of prompt-cache warming.",
+    tools: ["delegate", "task", "profile"], commands: [], dependsOn: [workspaceModule],
     start: host => { started(host); return { profiles: [homeSessionProfile(() => services().profile)], hooks: {
       profileDecision: (sessionId, cwd) => { const name = services().profile.decision(sessionId, cwd); return name === "unnamed" ? "unrecorded" : name; },
       runSettled: () => services().runSettled, sessionLineage: () => services().lineage, kernelLifecycle: () => services().lifecycle, taskLedger: () => services().taskLedger, requestPolicy: () => services().requestPolicy,
       inputAdmission: () => services().inputAdmission, appendGuard: homeAppendGuardHook(() => services().appendGuard) }, extension: session => {
       const owners = services();
-      return createTronHomeExtension(() => owners.memory(session.sessionId()),
+      return createTronHomeExtension(
         (request, signal, confirm) => owners.delegate(session.sessionId(), request, signal, confirm),
         (request, confirm) => owners.task(session.sessionId(), request, confirm),
         () => owners.knowledge, () => owners.profileChanges(session), session.requestChange);

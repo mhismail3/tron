@@ -2733,19 +2733,14 @@ export interface HomeChapterContents {
   userMessages: number;
   homeReplies: number;
   tasksDelegated: number;
-  /**
-   * At most 8 useful recent merged memory summaries, each at most 1000 characters
-   * with its lines kept (markdown). Empty when Home's memory is not open.
-   */
-  topics: string[];
 }
 export function decodeHomeChapterContents(v: unknown, p = "$"): HomeChapterContents {
   const o = obj(v, p);
-  only(o, p, ["firstAt","lastAt","userMessages","homeReplies","tasksDelegated","topics"]);
-  return { ...(own(o, "firstAt") === undefined ? {} : { firstAt: str(own(o, "firstAt"), p + ".firstAt") }), ...(own(o, "lastAt") === undefined ? {} : { lastAt: str(own(o, "lastAt"), p + ".lastAt") }), userMessages: int(own(o, "userMessages"), p + ".userMessages"), homeReplies: int(own(o, "homeReplies"), p + ".homeReplies"), tasksDelegated: int(own(o, "tasksDelegated"), p + ".tasksDelegated"), topics: seq(own(o, "topics"), p + ".topics", (x, q) => str(x, q)) };
+  only(o, p, ["firstAt","lastAt","userMessages","homeReplies","tasksDelegated"]);
+  return { ...(own(o, "firstAt") === undefined ? {} : { firstAt: str(own(o, "firstAt"), p + ".firstAt") }), ...(own(o, "lastAt") === undefined ? {} : { lastAt: str(own(o, "lastAt"), p + ".lastAt") }), userMessages: int(own(o, "userMessages"), p + ".userMessages"), homeReplies: int(own(o, "homeReplies"), p + ".homeReplies"), tasksDelegated: int(own(o, "tasksDelegated"), p + ".tasksDelegated") };
 }
 export function encodeHomeChapterContents(v: HomeChapterContents): string {
-  return "{" + ((v.firstAt === undefined ? "" : ',"firstAt":' + JSON.stringify(v.firstAt)) + (v.lastAt === undefined ? "" : ',"lastAt":' + JSON.stringify(v.lastAt)) + ',"userMessages":' + encNum(v.userMessages) + ',"homeReplies":' + encNum(v.homeReplies) + ',"tasksDelegated":' + encNum(v.tasksDelegated) + ',"topics":' + "[" + v.topics.map((x) => JSON.stringify(x)).join(",") + "]").slice(1) + "}";
+  return "{" + ((v.firstAt === undefined ? "" : ',"firstAt":' + JSON.stringify(v.firstAt)) + (v.lastAt === undefined ? "" : ',"lastAt":' + JSON.stringify(v.lastAt)) + ',"userMessages":' + encNum(v.userMessages) + ',"homeReplies":' + encNum(v.homeReplies) + ',"tasksDelegated":' + encNum(v.tasksDelegated)).slice(1) + "}";
 }
 /**
  * One ledger chapter as `home.chapterList` answers it. Sealed chapters carry
@@ -2765,7 +2760,7 @@ export interface HomeChapterSummary {
   bytes?: number;
   entries?: number;
   /**
-   * What the chapter holds, read from its canonical history and memory. Absent when the
+   * What the chapter holds, read from its canonical history. Absent when the
    * chapter's history could not be read; a chapter with no file has zero counts.
    */
   contents?: HomeChapterContents;
@@ -2806,164 +2801,6 @@ export function decodeHomeChapterList(v: unknown, p = "$"): HomeChapterList {
 }
 export function encodeHomeChapterList(v: HomeChapterList): string {
   return "{" + (',"homeId":' + JSON.stringify(v.homeId) + ',"generation":' + encNum(v.generation) + ',"enabled":' + JSON.stringify(v.enabled) + ',"limits":' + encodeHomeChapterListLimits(v.limits) + ',"chapters":' + "[" + v.chapters.map((x) => encodeHomeChapterSummary(x)).join(",") + "]").slice(1) + "}";
-}
-/** Physical canonical identity, never a projected memory line address. */
-export interface HomeMemoryEvidence { index: number; sessionId: string; entryId: string; sourceDigest: string }
-export function decodeHomeMemoryEvidence(v: unknown, p = "$"): HomeMemoryEvidence {
-  const o = obj(v, p);
-  only(o, p, ["index","sessionId","entryId","sourceDigest"]);
-  return { index: int(own(o, "index"), p + ".index"), sessionId: str(own(o, "sessionId"), p + ".sessionId"), entryId: str(own(o, "entryId"), p + ".entryId"), sourceDigest: str(own(o, "sourceDigest"), p + ".sourceDigest") };
-}
-export function encodeHomeMemoryEvidence(v: HomeMemoryEvidence): string {
-  return "{" + (',"index":' + encNum(v.index) + ',"sessionId":' + JSON.stringify(v.sessionId) + ',"entryId":' + JSON.stringify(v.entryId) + ',"sourceDigest":' + JSON.stringify(v.sourceDigest)).slice(1) + "}";
-}
-export type HomeMemoryItemKind = "user" | "talk" | "echo" | "event";
-const HomeMemoryItemKindValues: ReadonlyArray<unknown> = ["user", "talk", "echo", "event"];
-export function decodeHomeMemoryItemKind(v: unknown, p = "$"): HomeMemoryItemKind { if (!HomeMemoryItemKindValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeMemoryItemKind; }
-export function encodeHomeMemoryItemKind(v: HomeMemoryItemKind): string { return JSON.stringify(v); }
-export type HomeMemoryItemAttribution = "user" | "assistant" | "tool" | "event";
-const HomeMemoryItemAttributionValues: ReadonlyArray<unknown> = ["user", "assistant", "tool", "event"];
-export function decodeHomeMemoryItemAttribution(v: unknown, p = "$"): HomeMemoryItemAttribution { if (!HomeMemoryItemAttributionValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeMemoryItemAttribution; }
-export function encodeHomeMemoryItemAttribution(v: HomeMemoryItemAttribution): string { return JSON.stringify(v); }
-export type HomeMemoryItemDisplayKind = "message" | "tool-call" | "tool-result";
-const HomeMemoryItemDisplayKindValues: ReadonlyArray<unknown> = ["message", "tool-call", "tool-result"];
-export function decodeHomeMemoryItemDisplayKind(v: unknown, p = "$"): HomeMemoryItemDisplayKind { if (!HomeMemoryItemDisplayKindValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeMemoryItemDisplayKind; }
-export function encodeHomeMemoryItemDisplayKind(v: HomeMemoryItemDisplayKind): string { return JSON.stringify(v); }
-export type HomeMemoryItemDisplayStatus = "ok" | "error";
-const HomeMemoryItemDisplayStatusValues: ReadonlyArray<unknown> = ["ok", "error"];
-export function decodeHomeMemoryItemDisplayStatus(v: unknown, p = "$"): HomeMemoryItemDisplayStatus { if (!HomeMemoryItemDisplayStatusValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeMemoryItemDisplayStatus; }
-export function encodeHomeMemoryItemDisplayStatus(v: HomeMemoryItemDisplayStatus): string { return JSON.stringify(v); }
-/** Browser-only facts from the digest-verified canonical entry, never parsed from model prose. */
-export interface HomeMemoryItemDisplay {
-  kind: HomeMemoryItemDisplayKind;
-  toolName?: string;
-  target?: string;
-  toolCount?: number;
-  status?: HomeMemoryItemDisplayStatus;
-}
-export function decodeHomeMemoryItemDisplay(v: unknown, p = "$"): HomeMemoryItemDisplay {
-  const o = obj(v, p);
-  only(o, p, ["kind","toolName","target","toolCount","status"]);
-  return { kind: decodeHomeMemoryItemDisplayKind(own(o, "kind"), p + ".kind"), ...(own(o, "toolName") === undefined ? {} : { toolName: str(own(o, "toolName"), p + ".toolName") }), ...(own(o, "target") === undefined ? {} : { target: str(own(o, "target"), p + ".target") }), ...(own(o, "toolCount") === undefined ? {} : { toolCount: int(own(o, "toolCount"), p + ".toolCount") }), ...(own(o, "status") === undefined ? {} : { status: decodeHomeMemoryItemDisplayStatus(own(o, "status"), p + ".status") }) };
-}
-export function encodeHomeMemoryItemDisplay(v: HomeMemoryItemDisplay): string {
-  return "{" + (',"kind":' + encodeHomeMemoryItemDisplayKind(v.kind) + (v.toolName === undefined ? "" : ',"toolName":' + JSON.stringify(v.toolName)) + (v.target === undefined ? "" : ',"target":' + JSON.stringify(v.target)) + (v.toolCount === undefined ? "" : ',"toolCount":' + encNum(v.toolCount)) + (v.status === undefined ? "" : ',"status":' + encodeHomeMemoryItemDisplayStatus(v.status))).slice(1) + "}";
-}
-export type HomeMemoryItemProjectionFormat = "memory-projection";
-const HomeMemoryItemProjectionFormatValues: ReadonlyArray<unknown> = ["memory-projection"];
-export function decodeHomeMemoryItemProjectionFormat(v: unknown, p = "$"): HomeMemoryItemProjectionFormat { if (!HomeMemoryItemProjectionFormatValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeMemoryItemProjectionFormat; }
-export function encodeHomeMemoryItemProjectionFormat(v: HomeMemoryItemProjectionFormat): string { return JSON.stringify(v); }
-export interface HomeMemoryItemProjection { format: HomeMemoryItemProjectionFormat; text: string; omitted: boolean; omissions: string[] }
-export function decodeHomeMemoryItemProjection(v: unknown, p = "$"): HomeMemoryItemProjection {
-  const o = obj(v, p);
-  only(o, p, ["format","text","omitted","omissions"]);
-  return { format: decodeHomeMemoryItemProjectionFormat(own(o, "format"), p + ".format"), text: str(own(o, "text"), p + ".text"), omitted: bool(own(o, "omitted"), p + ".omitted"), omissions: seq(own(o, "omissions"), p + ".omissions", (x, q) => str(x, q)) };
-}
-export function encodeHomeMemoryItemProjection(v: HomeMemoryItemProjection): string {
-  return "{" + (',"format":' + encodeHomeMemoryItemProjectionFormat(v.format) + ',"text":' + JSON.stringify(v.text) + ',"omitted":' + JSON.stringify(v.omitted) + ',"omissions":' + "[" + v.omissions.map((x) => JSON.stringify(x)).join(",") + "]").slice(1) + "}";
-}
-export type HomeMemoryItemSummaryFormat = "memory-summary";
-const HomeMemoryItemSummaryFormatValues: ReadonlyArray<unknown> = ["memory-summary"];
-export function decodeHomeMemoryItemSummaryFormat(v: unknown, p = "$"): HomeMemoryItemSummaryFormat { if (!HomeMemoryItemSummaryFormatValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeMemoryItemSummaryFormat; }
-export function encodeHomeMemoryItemSummaryFormat(v: HomeMemoryItemSummaryFormat): string { return JSON.stringify(v); }
-/** A leaf summary, not canonical evidence; null while unbuilt/invalidated. */
-export interface HomeMemoryItemSummary { format: HomeMemoryItemSummaryFormat; text: string; truncated: boolean }
-export function decodeHomeMemoryItemSummary(v: unknown, p = "$"): HomeMemoryItemSummary {
-  const o = obj(v, p);
-  only(o, p, ["format","text","truncated"]);
-  return { format: decodeHomeMemoryItemSummaryFormat(own(o, "format"), p + ".format"), text: str(own(o, "text"), p + ".text"), truncated: bool(own(o, "truncated"), p + ".truncated") };
-}
-export function encodeHomeMemoryItemSummary(v: HomeMemoryItemSummary): string {
-  return "{" + (',"format":' + encodeHomeMemoryItemSummaryFormat(v.format) + ',"text":' + JSON.stringify(v.text) + ',"truncated":' + JSON.stringify(v.truncated)).slice(1) + "}";
-}
-export interface HomeMemoryItem {
-  index: number;
-  kind: HomeMemoryItemKind;
-  attribution: HomeMemoryItemAttribution;
-  timestamp?: string;
-  evidence: HomeMemoryEvidence;
-  /** Browser-only facts from the digest-verified canonical entry, never parsed from model prose. */
-  display?: HomeMemoryItemDisplay;
-  projection: HomeMemoryItemProjection;
-  /** A leaf summary, not canonical evidence; null while unbuilt/invalidated. */
-  summary: HomeMemoryItemSummary | null;
-}
-export function decodeHomeMemoryItem(v: unknown, p = "$"): HomeMemoryItem {
-  const o = obj(v, p);
-  only(o, p, ["index","kind","attribution","timestamp","evidence","display","projection","summary"]);
-  return { index: int(own(o, "index"), p + ".index"), kind: decodeHomeMemoryItemKind(own(o, "kind"), p + ".kind"), attribution: decodeHomeMemoryItemAttribution(own(o, "attribution"), p + ".attribution"), ...(own(o, "timestamp") === undefined ? {} : { timestamp: str(own(o, "timestamp"), p + ".timestamp") }), evidence: decodeHomeMemoryEvidence(own(o, "evidence"), p + ".evidence"), ...(own(o, "display") === undefined ? {} : { display: decodeHomeMemoryItemDisplay(own(o, "display"), p + ".display") }), projection: decodeHomeMemoryItemProjection(own(o, "projection"), p + ".projection"), summary: (own(o, "summary") === null ? null : decodeHomeMemoryItemSummary(own(o, "summary"), p + ".summary")) };
-}
-export function encodeHomeMemoryItem(v: HomeMemoryItem): string {
-  return "{" + (',"index":' + encNum(v.index) + ',"kind":' + encodeHomeMemoryItemKind(v.kind) + ',"attribution":' + encodeHomeMemoryItemAttribution(v.attribution) + (v.timestamp === undefined ? "" : ',"timestamp":' + JSON.stringify(v.timestamp)) + ',"evidence":' + encodeHomeMemoryEvidence(v.evidence) + (v.display === undefined ? "" : ',"display":' + encodeHomeMemoryItemDisplay(v.display)) + ',"projection":' + encodeHomeMemoryItemProjection(v.projection) + ',"summary":' + (v.summary === null ? "null" : encodeHomeMemoryItemSummary(v.summary))).slice(1) + "}";
-}
-/**
- * One range in Home's rendered memory view. Leaf messages carry the same
- * bounded projection/evidence object as the independent evidence read.
- */
-export interface HomeMemoryViewLine {
-  /** Exact member of the live tree view, not a child opened by filtering or zoom. */
-  inCurrentView: boolean;
-  /** Oldest leaf of the contiguous individual-message tail, when older summaries exist. */
-  startsIndividualMessages: boolean;
-  start: number;
-  span: number;
-  text: string | null;
-  truncated: boolean;
-  kind?: HomeMemoryItemKind;
-  firstAt?: string;
-  lastAt?: string;
-  item?: HomeMemoryItem;
-}
-export function decodeHomeMemoryViewLine(v: unknown, p = "$"): HomeMemoryViewLine {
-  const o = obj(v, p);
-  only(o, p, ["inCurrentView","startsIndividualMessages","start","span","text","truncated","kind","firstAt","lastAt","item"]);
-  return { inCurrentView: bool(own(o, "inCurrentView"), p + ".inCurrentView"), startsIndividualMessages: bool(own(o, "startsIndividualMessages"), p + ".startsIndividualMessages"), start: int(own(o, "start"), p + ".start"), span: int(own(o, "span"), p + ".span"), text: (own(o, "text") === null ? null : str(own(o, "text"), p + ".text")), truncated: bool(own(o, "truncated"), p + ".truncated"), ...(own(o, "kind") === undefined ? {} : { kind: decodeHomeMemoryItemKind(own(o, "kind"), p + ".kind") }), ...(own(o, "firstAt") === undefined ? {} : { firstAt: str(own(o, "firstAt"), p + ".firstAt") }), ...(own(o, "lastAt") === undefined ? {} : { lastAt: str(own(o, "lastAt"), p + ".lastAt") }), ...(own(o, "item") === undefined ? {} : { item: decodeHomeMemoryItem(own(o, "item"), p + ".item") }) };
-}
-export function encodeHomeMemoryViewLine(v: HomeMemoryViewLine): string {
-  return "{" + (',"inCurrentView":' + JSON.stringify(v.inCurrentView) + ',"startsIndividualMessages":' + JSON.stringify(v.startsIndividualMessages) + ',"start":' + encNum(v.start) + ',"span":' + encNum(v.span) + ',"text":' + (v.text === null ? "null" : JSON.stringify(v.text)) + ',"truncated":' + JSON.stringify(v.truncated) + (v.kind === undefined ? "" : ',"kind":' + encodeHomeMemoryItemKind(v.kind)) + (v.firstAt === undefined ? "" : ',"firstAt":' + JSON.stringify(v.firstAt)) + (v.lastAt === undefined ? "" : ',"lastAt":' + JSON.stringify(v.lastAt)) + (v.item === undefined ? "" : ',"item":' + encodeHomeMemoryItem(v.item))).slice(1) + "}";
-}
-/** home.memory.view: at most 50 lines and 128 KiB encoded JSON. */
-export interface HomeMemoryView {
-  homeId: string;
-  revision: string;
-  totalMessages: number;
-  lines: HomeMemoryViewLine[];
-  nextCursor?: string;
-}
-export function decodeHomeMemoryView(v: unknown, p = "$"): HomeMemoryView {
-  const o = obj(v, p);
-  only(o, p, ["homeId","revision","totalMessages","lines","nextCursor"]);
-  return { homeId: str(own(o, "homeId"), p + ".homeId"), revision: str(own(o, "revision"), p + ".revision"), totalMessages: int(own(o, "totalMessages"), p + ".totalMessages"), lines: seq(own(o, "lines"), p + ".lines", (x, q) => decodeHomeMemoryViewLine(x, q)), ...(own(o, "nextCursor") === undefined ? {} : { nextCursor: str(own(o, "nextCursor"), p + ".nextCursor") }) };
-}
-export function encodeHomeMemoryView(v: HomeMemoryView): string {
-  return "{" + (',"homeId":' + JSON.stringify(v.homeId) + ',"revision":' + JSON.stringify(v.revision) + ',"totalMessages":' + encNum(v.totalMessages) + ',"lines":' + "[" + v.lines.map((x) => encodeHomeMemoryViewLine(x)).join(",") + "]" + (v.nextCursor === undefined ? "" : ',"nextCursor":' + JSON.stringify(v.nextCursor))).slice(1) + "}";
-}
-export type HomeMemoryEvidencePageFormat = "canonical-history";
-const HomeMemoryEvidencePageFormatValues: ReadonlyArray<unknown> = ["canonical-history"];
-export function decodeHomeMemoryEvidencePageFormat(v: unknown, p = "$"): HomeMemoryEvidencePageFormat { if (!HomeMemoryEvidencePageFormatValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeMemoryEvidencePageFormat; }
-export function encodeHomeMemoryEvidencePageFormat(v: HomeMemoryEvidencePageFormat): string { return JSON.stringify(v); }
-/**
- * home.memory.evidence: the shared history owner's bounded content rendering.
- * Not raw JSONL or attachment bytes. Off-branch/context-edited originals remain
- * canonical facts; their projected exclusions do not erase the source.
- */
-export interface HomeMemoryEvidencePage {
-  format: HomeMemoryEvidencePageFormat;
-  evidence: HomeMemoryEvidence;
-  text: string;
-  offset: number;
-  nextOffset?: number;
-  previousOffset?: number;
-  totalCharacters: number;
-  metadata: { [key: string]: JsonValue };
-}
-export function decodeHomeMemoryEvidencePage(v: unknown, p = "$"): HomeMemoryEvidencePage {
-  const o = obj(v, p);
-  only(o, p, ["format","evidence","text","offset","nextOffset","previousOffset","totalCharacters","metadata"]);
-  return { format: decodeHomeMemoryEvidencePageFormat(own(o, "format"), p + ".format"), evidence: decodeHomeMemoryEvidence(own(o, "evidence"), p + ".evidence"), text: str(own(o, "text"), p + ".text"), offset: int(own(o, "offset"), p + ".offset"), ...(own(o, "nextOffset") === undefined ? {} : { nextOffset: int(own(o, "nextOffset"), p + ".nextOffset") }), ...(own(o, "previousOffset") === undefined ? {} : { previousOffset: int(own(o, "previousOffset"), p + ".previousOffset") }), totalCharacters: int(own(o, "totalCharacters"), p + ".totalCharacters"), metadata: dict(own(o, "metadata"), p + ".metadata", (x, q) => decodeJsonValue(x, q)) };
-}
-export function encodeHomeMemoryEvidencePage(v: HomeMemoryEvidencePage): string {
-  return "{" + (',"format":' + encodeHomeMemoryEvidencePageFormat(v.format) + ',"evidence":' + encodeHomeMemoryEvidence(v.evidence) + ',"text":' + JSON.stringify(v.text) + ',"offset":' + encNum(v.offset) + (v.nextOffset === undefined ? "" : ',"nextOffset":' + encNum(v.nextOffset)) + (v.previousOffset === undefined ? "" : ',"previousOffset":' + encNum(v.previousOffset)) + ',"totalCharacters":' + encNum(v.totalCharacters) + ',"metadata":' + encDict(v.metadata, (x) => encodeJsonValue(x))).slice(1) + "}";
 }
 export type HomeOpenLogicalSessionId = "home";
 const HomeOpenLogicalSessionIdValues: ReadonlyArray<unknown> = ["home"];
@@ -3035,9 +2872,9 @@ export function decodeHomeStatusWorkers(v: unknown, p = "$"): HomeStatusWorkers 
 export function encodeHomeStatusWorkers(v: HomeStatusWorkers): string {
   return "{" + (',"running":' + encNum(v.running)).slice(1) + "}";
 }
-/** Derived from the durable designation, runtime presence, memory and current/last activation. */
-export type HomeStatusPhase = "unavailable" | "undesignated" | "disabled" | "missing-session" | "rollover-pending" | "blocked" | "paused" | "active" | "ready";
-const HomeStatusPhaseValues: ReadonlyArray<unknown> = ["unavailable", "undesignated", "disabled", "missing-session", "rollover-pending", "blocked", "paused", "active", "ready"];
+/** Derived from the durable designation, runtime presence and current/last activation. */
+export type HomeStatusPhase = "unavailable" | "undesignated" | "disabled" | "missing-session" | "rollover-pending" | "active" | "ready";
+const HomeStatusPhaseValues: ReadonlyArray<unknown> = ["unavailable", "undesignated", "disabled", "missing-session", "rollover-pending", "active", "ready"];
 export function decodeHomeStatusPhase(v: unknown, p = "$"): HomeStatusPhase { if (!HomeStatusPhaseValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeStatusPhase; }
 export function encodeHomeStatusPhase(v: HomeStatusPhase): string { return JSON.stringify(v); }
 export type HomeContextBreakdownActivationState = "running" | "settled";
@@ -3069,7 +2906,7 @@ export interface HomeContextSection {
   id: HomeContextSectionId;
   tokens: number;
   /**
-   * The section's own unit: profile notes, memory summary lines, chapter entries or
+   * The section's own unit: profile notes, recent-window turns, chapter entries or
    * task results. Absent for instructions and input.
    */
   count?: number;
@@ -3095,7 +2932,7 @@ export function encodeHomeContextBreakdown(v: HomeContextBreakdown): string {
 /**
  * `home.context`: the bounded request context of Home's current or last
  * activation, and nothing else. It carries no message body: the activation's
- * start entry is named by id, the memory view only by its line and byte counts,
+ * start entry is named by id, the recent-conversation window only by its line and byte counts,
  * and the refusal only by its reason and detail. A caller that needs the
  * conversation reads the transcript, and the view text never leaves the request
  * that carried it.
@@ -3149,8 +2986,8 @@ export function decodeHomeStatusReadiness(v: unknown, p = "$"): HomeStatusReadin
 export function encodeHomeStatusReadiness(v: HomeStatusReadiness): string {
   return "{" + (',"ready":' + JSON.stringify(v.ready) + ',"gaps":' + "[" + v.gaps.map((x) => JSON.stringify(x)).join(",") + "]").slice(1) + "}";
 }
-export type HomeStatusRecoveryAction = "inspect-record" | "designate" | "configure-memory" | "resume-memory" | "none";
-const HomeStatusRecoveryActionValues: ReadonlyArray<unknown> = ["inspect-record", "designate", "configure-memory", "resume-memory", "none"];
+export type HomeStatusRecoveryAction = "inspect-record" | "designate" | "none";
+const HomeStatusRecoveryActionValues: ReadonlyArray<unknown> = ["inspect-record", "designate", "none"];
 export function decodeHomeStatusRecoveryAction(v: unknown, p = "$"): HomeStatusRecoveryAction { if (!HomeStatusRecoveryActionValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeStatusRecoveryAction; }
 export function encodeHomeStatusRecoveryAction(v: HomeStatusRecoveryAction): string { return JSON.stringify(v); }
 export interface HomeStatusRecovery { action: HomeStatusRecoveryAction; reason?: string }
@@ -3175,153 +3012,6 @@ export function decodeHomeStatusChapter(v: unknown, p = "$"): HomeStatusChapter 
 export function encodeHomeStatusChapter(v: HomeStatusChapter): string {
   return "{" + (',"count":' + encNum(v.count) + (v.currentBytes === undefined ? "" : ',"currentBytes":' + encNum(v.currentBytes)) + (v.currentEntries === undefined ? "" : ',"currentEntries":' + encNum(v.currentEntries)) + ',"recoveryDecision":' + encodeHomeStatusChapterRecoveryDecision(v.recoveryDecision)).slice(1) + "}";
 }
-export interface HomeMemoryStatusEpisodicNodesByLevelItem { level: number; count: number }
-export function decodeHomeMemoryStatusEpisodicNodesByLevelItem(v: unknown, p = "$"): HomeMemoryStatusEpisodicNodesByLevelItem {
-  const o = obj(v, p);
-  only(o, p, ["level","count"]);
-  return { level: num(own(o, "level"), p + ".level"), count: num(own(o, "count"), p + ".count") };
-}
-export function encodeHomeMemoryStatusEpisodicNodesByLevelItem(v: HomeMemoryStatusEpisodicNodesByLevelItem): string {
-  return "{" + (',"level":' + encNum(v.level) + ',"count":' + encNum(v.count)).slice(1) + "}";
-}
-export interface HomeMemoryStatusEpisodicNodes { total: number; free: number; summary: number; byLevel: HomeMemoryStatusEpisodicNodesByLevelItem[] }
-export function decodeHomeMemoryStatusEpisodicNodes(v: unknown, p = "$"): HomeMemoryStatusEpisodicNodes {
-  const o = obj(v, p);
-  only(o, p, ["total","free","summary","byLevel"]);
-  return { total: num(own(o, "total"), p + ".total"), free: num(own(o, "free"), p + ".free"), summary: num(own(o, "summary"), p + ".summary"), byLevel: seq(own(o, "byLevel"), p + ".byLevel", (x, q) => decodeHomeMemoryStatusEpisodicNodesByLevelItem(x, q)) };
-}
-export function encodeHomeMemoryStatusEpisodicNodes(v: HomeMemoryStatusEpisodicNodes): string {
-  return "{" + (',"total":' + encNum(v.total) + ',"free":' + encNum(v.free) + ',"summary":' + encNum(v.summary) + ',"byLevel":' + "[" + v.byLevel.map((x) => encodeHomeMemoryStatusEpisodicNodesByLevelItem(x)).join(",") + "]").slice(1) + "}";
-}
-export interface HomeMemoryStatusEpisodicViewPartsItem {
-  address: string;
-  start: number;
-  messages: number;
-  bytes: number;
-  built: boolean;
-}
-export function decodeHomeMemoryStatusEpisodicViewPartsItem(v: unknown, p = "$"): HomeMemoryStatusEpisodicViewPartsItem {
-  const o = obj(v, p);
-  only(o, p, ["address","start","messages","bytes","built"]);
-  return { address: str(own(o, "address"), p + ".address"), start: num(own(o, "start"), p + ".start"), messages: num(own(o, "messages"), p + ".messages"), bytes: num(own(o, "bytes"), p + ".bytes"), built: bool(own(o, "built"), p + ".built") };
-}
-export function encodeHomeMemoryStatusEpisodicViewPartsItem(v: HomeMemoryStatusEpisodicViewPartsItem): string {
-  return "{" + (',"address":' + JSON.stringify(v.address) + ',"start":' + encNum(v.start) + ',"messages":' + encNum(v.messages) + ',"bytes":' + encNum(v.bytes) + ',"built":' + JSON.stringify(v.built)).slice(1) + "}";
-}
-export interface HomeMemoryStatusEpisodicView {
-  parts: HomeMemoryStatusEpisodicViewPartsItem[];
-  truncatedParts: number;
-  bytes: number;
-  budgetBytes: number;
-  built: number;
-  unbuilt: number;
-}
-export function decodeHomeMemoryStatusEpisodicView(v: unknown, p = "$"): HomeMemoryStatusEpisodicView {
-  const o = obj(v, p);
-  only(o, p, ["parts","truncatedParts","bytes","budgetBytes","built","unbuilt"]);
-  return { parts: seq(own(o, "parts"), p + ".parts", (x, q) => decodeHomeMemoryStatusEpisodicViewPartsItem(x, q)), truncatedParts: num(own(o, "truncatedParts"), p + ".truncatedParts"), bytes: num(own(o, "bytes"), p + ".bytes"), budgetBytes: num(own(o, "budgetBytes"), p + ".budgetBytes"), built: int(own(o, "built"), p + ".built"), unbuilt: int(own(o, "unbuilt"), p + ".unbuilt") };
-}
-export function encodeHomeMemoryStatusEpisodicView(v: HomeMemoryStatusEpisodicView): string {
-  return "{" + (',"parts":' + "[" + v.parts.map((x) => encodeHomeMemoryStatusEpisodicViewPartsItem(x)).join(",") + "]" + ',"truncatedParts":' + encNum(v.truncatedParts) + ',"bytes":' + encNum(v.bytes) + ',"budgetBytes":' + encNum(v.budgetBytes) + ',"built":' + encNum(v.built) + ',"unbuilt":' + encNum(v.unbuilt)).slice(1) + "}";
-}
-export interface HomeMemoryStatusEpisodicCoverage { admitted: number; summarized: number }
-export function decodeHomeMemoryStatusEpisodicCoverage(v: unknown, p = "$"): HomeMemoryStatusEpisodicCoverage {
-  const o = obj(v, p);
-  only(o, p, ["admitted","summarized"]);
-  return { admitted: num(own(o, "admitted"), p + ".admitted"), summarized: num(own(o, "summarized"), p + ".summarized") };
-}
-export function encodeHomeMemoryStatusEpisodicCoverage(v: HomeMemoryStatusEpisodicCoverage): string {
-  return "{" + (',"admitted":' + encNum(v.admitted) + ',"summarized":' + encNum(v.summarized)).slice(1) + "}";
-}
-export interface HomeMemoryStatusEpisodicPump { busy: number }
-export function decodeHomeMemoryStatusEpisodicPump(v: unknown, p = "$"): HomeMemoryStatusEpisodicPump {
-  const o = obj(v, p);
-  only(o, p, ["busy"]);
-  return { busy: num(own(o, "busy"), p + ".busy") };
-}
-export function encodeHomeMemoryStatusEpisodicPump(v: HomeMemoryStatusEpisodicPump): string {
-  return "{" + (',"busy":' + encNum(v.busy)).slice(1) + "}";
-}
-export interface HomeMemoryStatusEpisodicBlocked { reason: string; detail?: string }
-export function decodeHomeMemoryStatusEpisodicBlocked(v: unknown, p = "$"): HomeMemoryStatusEpisodicBlocked {
-  const o = obj(v, p);
-  only(o, p, ["reason","detail"]);
-  return { reason: str(own(o, "reason"), p + ".reason"), ...(own(o, "detail") === undefined ? {} : { detail: str(own(o, "detail"), p + ".detail") }) };
-}
-export function encodeHomeMemoryStatusEpisodicBlocked(v: HomeMemoryStatusEpisodicBlocked): string {
-  return "{" + (',"reason":' + JSON.stringify(v.reason) + (v.detail === undefined ? "" : ',"detail":' + JSON.stringify(v.detail))).slice(1) + "}";
-}
-export interface HomeMemoryStatusEpisodicTokensSinceOpen { input: number; output: number; cacheRead: number; cacheWrite: number }
-export function decodeHomeMemoryStatusEpisodicTokensSinceOpen(v: unknown, p = "$"): HomeMemoryStatusEpisodicTokensSinceOpen {
-  const o = obj(v, p);
-  only(o, p, ["input","output","cacheRead","cacheWrite"]);
-  return { input: num(own(o, "input"), p + ".input"), output: num(own(o, "output"), p + ".output"), cacheRead: num(own(o, "cacheRead"), p + ".cacheRead"), cacheWrite: num(own(o, "cacheWrite"), p + ".cacheWrite") };
-}
-export function encodeHomeMemoryStatusEpisodicTokensSinceOpen(v: HomeMemoryStatusEpisodicTokensSinceOpen): string {
-  return "{" + (',"input":' + encNum(v.input) + ',"output":' + encNum(v.output) + ',"cacheRead":' + encNum(v.cacheRead) + ',"cacheWrite":' + encNum(v.cacheWrite)).slice(1) + "}";
-}
-/** Spend, reported and never a ceiling (#493). */
-export interface HomeMemoryStatusEpisodicTokens { used: number; sinceOpen: HomeMemoryStatusEpisodicTokensSinceOpen }
-export function decodeHomeMemoryStatusEpisodicTokens(v: unknown, p = "$"): HomeMemoryStatusEpisodicTokens {
-  const o = obj(v, p);
-  only(o, p, ["used","sinceOpen"]);
-  return { used: num(own(o, "used"), p + ".used"), sinceOpen: decodeHomeMemoryStatusEpisodicTokensSinceOpen(own(o, "sinceOpen"), p + ".sinceOpen") };
-}
-export function encodeHomeMemoryStatusEpisodicTokens(v: HomeMemoryStatusEpisodicTokens): string {
-  return "{" + (',"used":' + encNum(v.used) + ',"sinceOpen":' + encodeHomeMemoryStatusEpisodicTokensSinceOpen(v.sinceOpen)).slice(1) + "}";
-}
-export interface HomeMemoryStatusEpisodic {
-  sourceSessionId: string;
-  generation: number;
-  messages: number;
-  nodes: HomeMemoryStatusEpisodicNodes;
-  view: HomeMemoryStatusEpisodicView;
-  coverage: HomeMemoryStatusEpisodicCoverage;
-  pump: HomeMemoryStatusEpisodicPump;
-  blocked: HomeMemoryStatusEpisodicBlocked | null;
-  /** Spend, reported and never a ceiling (#493). */
-  tokens: HomeMemoryStatusEpisodicTokens;
-}
-export function decodeHomeMemoryStatusEpisodic(v: unknown, p = "$"): HomeMemoryStatusEpisodic {
-  const o = obj(v, p);
-  only(o, p, ["sourceSessionId","generation","messages","nodes","view","coverage","pump","blocked","tokens"]);
-  return { sourceSessionId: str(own(o, "sourceSessionId"), p + ".sourceSessionId"), generation: num(own(o, "generation"), p + ".generation"), messages: int(own(o, "messages"), p + ".messages"), nodes: decodeHomeMemoryStatusEpisodicNodes(own(o, "nodes"), p + ".nodes"), view: decodeHomeMemoryStatusEpisodicView(own(o, "view"), p + ".view"), coverage: decodeHomeMemoryStatusEpisodicCoverage(own(o, "coverage"), p + ".coverage"), pump: decodeHomeMemoryStatusEpisodicPump(own(o, "pump"), p + ".pump"), blocked: (own(o, "blocked") === null ? null : decodeHomeMemoryStatusEpisodicBlocked(own(o, "blocked"), p + ".blocked")), tokens: decodeHomeMemoryStatusEpisodicTokens(own(o, "tokens"), p + ".tokens") };
-}
-export function encodeHomeMemoryStatusEpisodic(v: HomeMemoryStatusEpisodic): string {
-  return "{" + (',"sourceSessionId":' + JSON.stringify(v.sourceSessionId) + ',"generation":' + encNum(v.generation) + ',"messages":' + encNum(v.messages) + ',"nodes":' + encodeHomeMemoryStatusEpisodicNodes(v.nodes) + ',"view":' + encodeHomeMemoryStatusEpisodicView(v.view) + ',"coverage":' + encodeHomeMemoryStatusEpisodicCoverage(v.coverage) + ',"pump":' + encodeHomeMemoryStatusEpisodicPump(v.pump) + ',"blocked":' + (v.blocked === null ? "null" : encodeHomeMemoryStatusEpisodicBlocked(v.blocked)) + ',"tokens":' + encodeHomeMemoryStatusEpisodicTokens(v.tokens)).slice(1) + "}";
-}
-/**
- * `home.status`'s memory part. `configured` is the record's decision, `open` is
- * whether the memory's store is serving, `episodic` is the memory owner's own
- * bounded status (view sizes, coverage, pump, blocked state, token spend) and is
- * absent until that store is open, and `blocked` is the block's reason, reported
- * even when the store is not open.
- */
-export interface HomeMemoryStatus {
-  /** Durable operator suspension. Independent of a compactor/source block. */
-  paused?: boolean;
-  configured: boolean;
-  open: boolean;
-  /** The background model queue the memory summarizes with, `provider/id` in order. */
-  models?: string[];
-  /**
-   * Tokens this memory has spent over its life, read from its persisted state;
-   * present whenever a store exists, open or not, because a restart restores it.
-   * Reported, never a ceiling: the memory regulates its own spend (#493).
-   */
-  spentTokens?: number;
-  episodic?: HomeMemoryStatusEpisodic;
-  blocked?: string;
-  reason?: string;
-}
-export function decodeHomeMemoryStatus(v: unknown, p = "$"): HomeMemoryStatus {
-  const o = obj(v, p);
-  only(o, p, ["paused","configured","open","models","spentTokens","episodic","blocked","reason"]);
-  return { ...(own(o, "paused") === undefined ? {} : { paused: bool(own(o, "paused"), p + ".paused") }), configured: bool(own(o, "configured"), p + ".configured"), open: bool(own(o, "open"), p + ".open"), ...(own(o, "models") === undefined ? {} : { models: seq(own(o, "models"), p + ".models", (x, q) => str(x, q)) }), ...(own(o, "spentTokens") === undefined ? {} : { spentTokens: int(own(o, "spentTokens"), p + ".spentTokens") }), ...(own(o, "episodic") === undefined ? {} : { episodic: decodeHomeMemoryStatusEpisodic(own(o, "episodic"), p + ".episodic") }), ...(own(o, "blocked") === undefined ? {} : { blocked: str(own(o, "blocked"), p + ".blocked") }), ...(own(o, "reason") === undefined ? {} : { reason: str(own(o, "reason"), p + ".reason") }) };
-}
-export function encodeHomeMemoryStatus(v: HomeMemoryStatus): string {
-  return "{" + ((v.paused === undefined ? "" : ',"paused":' + JSON.stringify(v.paused)) + ',"configured":' + JSON.stringify(v.configured) + ',"open":' + JSON.stringify(v.open) + (v.models === undefined ? "" : ',"models":' + "[" + v.models.map((x) => JSON.stringify(x)).join(",") + "]") + (v.spentTokens === undefined ? "" : ',"spentTokens":' + encNum(v.spentTokens)) + (v.episodic === undefined ? "" : ',"episodic":' + encodeHomeMemoryStatusEpisodic(v.episodic)) + (v.blocked === undefined ? "" : ',"blocked":' + JSON.stringify(v.blocked)) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason))).slice(1) + "}";
-}
 /**
  * `home.status`: the one bounded Home projection. It is a read and performs no
  * inference. `available` is false only when a stored record exists but cannot be
@@ -3339,9 +3029,9 @@ export interface HomeStatus {
   hostPressure: HomeStatusHostPressure;
   /** Home workers running (or launching) now; there is no running cap (#1023). */
   workers: HomeStatusWorkers;
-  /** Derived from the durable designation, runtime presence, memory and current/last activation. */
+  /** Derived from the durable designation, runtime presence and current/last activation. */
   phase: HomeStatusPhase;
-  /** Current or last activation evidence; never includes message or memory-view bodies. */
+  /** Current or last activation evidence; never includes message or window bodies. */
   activation: HomeContextProjection;
   readiness: HomeStatusReadiness;
   recovery: HomeStatusRecovery;
@@ -3367,20 +3057,14 @@ export interface HomeStatus {
    * interaction (a pending ask_user question). Absent on an undesignated Home.
    */
   waitingForUser?: boolean;
-  /**
-   * Home's memory, once a record names one. There are no memory defaults
-   * (decision D4), so a Home whose memory is unconfigured refuses its
-   * activations until the memory model is set (`model.ref[role=memory]`).
-   */
-  memory: HomeMemoryStatus;
 }
 export function decodeHomeStatus(v: unknown, p = "$"): HomeStatus {
   const o = obj(v, p);
-  only(o, p, ["taskRecovery","hostPressure","workers","phase","activation","readiness","recovery","available","reason","enabled","homeId","sessionId","openSessionId","bindingRevision","generation","routeGeneration","chapter","live","sessionPresent","waitingForUser","memory"]);
-  return { taskRecovery: decodeHomeStatusTaskRecovery(own(o, "taskRecovery"), p + ".taskRecovery"), hostPressure: decodeHomeStatusHostPressure(own(o, "hostPressure"), p + ".hostPressure"), workers: decodeHomeStatusWorkers(own(o, "workers"), p + ".workers"), phase: decodeHomeStatusPhase(own(o, "phase"), p + ".phase"), activation: decodeHomeContextProjection(own(o, "activation"), p + ".activation"), readiness: decodeHomeStatusReadiness(own(o, "readiness"), p + ".readiness"), recovery: decodeHomeStatusRecovery(own(o, "recovery"), p + ".recovery"), available: bool(own(o, "available"), p + ".available"), ...(own(o, "reason") === undefined ? {} : { reason: str(own(o, "reason"), p + ".reason") }), enabled: bool(own(o, "enabled"), p + ".enabled"), ...(own(o, "homeId") === undefined ? {} : { homeId: str(own(o, "homeId"), p + ".homeId") }), ...(own(o, "sessionId") === undefined ? {} : { sessionId: str(own(o, "sessionId"), p + ".sessionId") }), ...(own(o, "openSessionId") === undefined ? {} : { openSessionId: str(own(o, "openSessionId"), p + ".openSessionId") }), ...(own(o, "bindingRevision") === undefined ? {} : { bindingRevision: num(own(o, "bindingRevision"), p + ".bindingRevision") }), ...(own(o, "generation") === undefined ? {} : { generation: int(own(o, "generation"), p + ".generation") }), ...(own(o, "routeGeneration") === undefined ? {} : { routeGeneration: int(own(o, "routeGeneration"), p + ".routeGeneration") }), ...(own(o, "chapter") === undefined ? {} : { chapter: decodeHomeStatusChapter(own(o, "chapter"), p + ".chapter") }), live: bool(own(o, "live"), p + ".live"), sessionPresent: bool(own(o, "sessionPresent"), p + ".sessionPresent"), ...(own(o, "waitingForUser") === undefined ? {} : { waitingForUser: bool(own(o, "waitingForUser"), p + ".waitingForUser") }), memory: decodeHomeMemoryStatus(own(o, "memory"), p + ".memory") };
+  only(o, p, ["taskRecovery","hostPressure","workers","phase","activation","readiness","recovery","available","reason","enabled","homeId","sessionId","openSessionId","bindingRevision","generation","routeGeneration","chapter","live","sessionPresent","waitingForUser"]);
+  return { taskRecovery: decodeHomeStatusTaskRecovery(own(o, "taskRecovery"), p + ".taskRecovery"), hostPressure: decodeHomeStatusHostPressure(own(o, "hostPressure"), p + ".hostPressure"), workers: decodeHomeStatusWorkers(own(o, "workers"), p + ".workers"), phase: decodeHomeStatusPhase(own(o, "phase"), p + ".phase"), activation: decodeHomeContextProjection(own(o, "activation"), p + ".activation"), readiness: decodeHomeStatusReadiness(own(o, "readiness"), p + ".readiness"), recovery: decodeHomeStatusRecovery(own(o, "recovery"), p + ".recovery"), available: bool(own(o, "available"), p + ".available"), ...(own(o, "reason") === undefined ? {} : { reason: str(own(o, "reason"), p + ".reason") }), enabled: bool(own(o, "enabled"), p + ".enabled"), ...(own(o, "homeId") === undefined ? {} : { homeId: str(own(o, "homeId"), p + ".homeId") }), ...(own(o, "sessionId") === undefined ? {} : { sessionId: str(own(o, "sessionId"), p + ".sessionId") }), ...(own(o, "openSessionId") === undefined ? {} : { openSessionId: str(own(o, "openSessionId"), p + ".openSessionId") }), ...(own(o, "bindingRevision") === undefined ? {} : { bindingRevision: num(own(o, "bindingRevision"), p + ".bindingRevision") }), ...(own(o, "generation") === undefined ? {} : { generation: int(own(o, "generation"), p + ".generation") }), ...(own(o, "routeGeneration") === undefined ? {} : { routeGeneration: int(own(o, "routeGeneration"), p + ".routeGeneration") }), ...(own(o, "chapter") === undefined ? {} : { chapter: decodeHomeStatusChapter(own(o, "chapter"), p + ".chapter") }), live: bool(own(o, "live"), p + ".live"), sessionPresent: bool(own(o, "sessionPresent"), p + ".sessionPresent"), ...(own(o, "waitingForUser") === undefined ? {} : { waitingForUser: bool(own(o, "waitingForUser"), p + ".waitingForUser") }) };
 }
 export function encodeHomeStatus(v: HomeStatus): string {
-  return "{" + (',"taskRecovery":' + encodeHomeStatusTaskRecovery(v.taskRecovery) + ',"hostPressure":' + encodeHomeStatusHostPressure(v.hostPressure) + ',"workers":' + encodeHomeStatusWorkers(v.workers) + ',"phase":' + encodeHomeStatusPhase(v.phase) + ',"activation":' + encodeHomeContextProjection(v.activation) + ',"readiness":' + encodeHomeStatusReadiness(v.readiness) + ',"recovery":' + encodeHomeStatusRecovery(v.recovery) + ',"available":' + JSON.stringify(v.available) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason)) + ',"enabled":' + JSON.stringify(v.enabled) + (v.homeId === undefined ? "" : ',"homeId":' + JSON.stringify(v.homeId)) + (v.sessionId === undefined ? "" : ',"sessionId":' + JSON.stringify(v.sessionId)) + (v.openSessionId === undefined ? "" : ',"openSessionId":' + JSON.stringify(v.openSessionId)) + (v.bindingRevision === undefined ? "" : ',"bindingRevision":' + encNum(v.bindingRevision)) + (v.generation === undefined ? "" : ',"generation":' + encNum(v.generation)) + (v.routeGeneration === undefined ? "" : ',"routeGeneration":' + encNum(v.routeGeneration)) + (v.chapter === undefined ? "" : ',"chapter":' + encodeHomeStatusChapter(v.chapter)) + ',"live":' + JSON.stringify(v.live) + ',"sessionPresent":' + JSON.stringify(v.sessionPresent) + (v.waitingForUser === undefined ? "" : ',"waitingForUser":' + JSON.stringify(v.waitingForUser)) + ',"memory":' + encodeHomeMemoryStatus(v.memory)).slice(1) + "}";
+  return "{" + (',"taskRecovery":' + encodeHomeStatusTaskRecovery(v.taskRecovery) + ',"hostPressure":' + encodeHomeStatusHostPressure(v.hostPressure) + ',"workers":' + encodeHomeStatusWorkers(v.workers) + ',"phase":' + encodeHomeStatusPhase(v.phase) + ',"activation":' + encodeHomeContextProjection(v.activation) + ',"readiness":' + encodeHomeStatusReadiness(v.readiness) + ',"recovery":' + encodeHomeStatusRecovery(v.recovery) + ',"available":' + JSON.stringify(v.available) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason)) + ',"enabled":' + JSON.stringify(v.enabled) + (v.homeId === undefined ? "" : ',"homeId":' + JSON.stringify(v.homeId)) + (v.sessionId === undefined ? "" : ',"sessionId":' + JSON.stringify(v.sessionId)) + (v.openSessionId === undefined ? "" : ',"openSessionId":' + JSON.stringify(v.openSessionId)) + (v.bindingRevision === undefined ? "" : ',"bindingRevision":' + encNum(v.bindingRevision)) + (v.generation === undefined ? "" : ',"generation":' + encNum(v.generation)) + (v.routeGeneration === undefined ? "" : ',"routeGeneration":' + encNum(v.routeGeneration)) + (v.chapter === undefined ? "" : ',"chapter":' + encodeHomeStatusChapter(v.chapter)) + ',"live":' + JSON.stringify(v.live) + ',"sessionPresent":' + JSON.stringify(v.sessionPresent) + (v.waitingForUser === undefined ? "" : ',"waitingForUser":' + JSON.stringify(v.waitingForUser))).slice(1) + "}";
 }
 export interface HomeDesignation { homeId: string; sessionId: string; generation: number }
 export function decodeHomeDesignation(v: unknown, p = "$"): HomeDesignation {

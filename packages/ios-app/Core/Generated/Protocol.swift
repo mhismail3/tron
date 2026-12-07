@@ -6491,14 +6491,12 @@ package struct HomeChapterContents: Hashable, Sendable {
   package var userMessages: Int
   package var homeReplies: Int
   package var tasksDelegated: Int
-  package var topics: [String]
-  package init(firstAt: String? = nil, lastAt: String? = nil, userMessages: Int, homeReplies: Int, tasksDelegated: Int, topics: [String]) {
+  package init(firstAt: String? = nil, lastAt: String? = nil, userMessages: Int, homeReplies: Int, tasksDelegated: Int) {
     self.firstAt = firstAt
     self.lastAt = lastAt
     self.userMessages = userMessages
     self.homeReplies = homeReplies
     self.tasksDelegated = tasksDelegated
-    self.topics = topics
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeChapterContents {
     let o = try wObj(v, p)
@@ -6507,8 +6505,7 @@ package struct HomeChapterContents: Hashable, Sendable {
     let f_userMessages: Int = wAbsent(o.value("userMessages")) ? 0 : try wInt(o.value("userMessages")!, p + ".userMessages", nat: false)
     let f_homeReplies: Int = wAbsent(o.value("homeReplies")) ? 0 : try wInt(o.value("homeReplies")!, p + ".homeReplies", nat: false)
     let f_tasksDelegated: Int = wAbsent(o.value("tasksDelegated")) ? 0 : try wInt(o.value("tasksDelegated")!, p + ".tasksDelegated", nat: false)
-    let f_topics: [String] = wAbsent(o.value("topics")) ? [] : try wSeq(o.value("topics")!, p + ".topics") { x, q in try wStr(x, q) }
-    return HomeChapterContents(firstAt: f_firstAt, lastAt: f_lastAt, userMessages: f_userMessages, homeReplies: f_homeReplies, tasksDelegated: f_tasksDelegated, topics: f_topics)
+    return HomeChapterContents(firstAt: f_firstAt, lastAt: f_lastAt, userMessages: f_userMessages, homeReplies: f_homeReplies, tasksDelegated: f_tasksDelegated)
   }
   package func encode() -> String {
     var s = ""
@@ -6517,7 +6514,6 @@ package struct HomeChapterContents: Hashable, Sendable {
     s += ",\"userMessages\":" + String(self.userMessages)
     s += ",\"homeReplies\":" + String(self.homeReplies)
     s += ",\"tasksDelegated\":" + String(self.tasksDelegated)
-    s += ",\"topics\":" + "[" + self.topics.map { wEscape($0) }.joined(separator: ",") + "]"
     return "{" + String(s.dropFirst()) + "}"
   }
 }
@@ -6633,415 +6629,6 @@ package struct HomeChapterList: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
-package struct HomeMemoryEvidence: Hashable, Sendable {
-  package var index: Int
-  package var sessionId: String
-  package var entryId: String
-  package var sourceDigest: String
-  package init(index: Int, sessionId: String, entryId: String, sourceDigest: String) {
-    self.index = index
-    self.sessionId = sessionId
-    self.entryId = entryId
-    self.sourceDigest = sourceDigest
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryEvidence {
-    let o = try wObj(v, p)
-    let f_index: Int = wAbsent(o.value("index")) ? 0 : try wInt(o.value("index")!, p + ".index", nat: false)
-    let f_sessionId: String = wAbsent(o.value("sessionId")) ? "" : try wStr(o.value("sessionId")!, p + ".sessionId")
-    let f_entryId: String = wAbsent(o.value("entryId")) ? "" : try wStr(o.value("entryId")!, p + ".entryId")
-    let f_sourceDigest: String = wAbsent(o.value("sourceDigest")) ? "" : try wStr(o.value("sourceDigest")!, p + ".sourceDigest")
-    return HomeMemoryEvidence(index: f_index, sessionId: f_sessionId, entryId: f_entryId, sourceDigest: f_sourceDigest)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"index\":" + String(self.index)
-    s += ",\"sessionId\":" + wEscape(self.sessionId)
-    s += ",\"entryId\":" + wEscape(self.entryId)
-    s += ",\"sourceDigest\":" + wEscape(self.sourceDigest)
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package enum HomeMemoryItemKind: String, CaseIterable, Hashable, Sendable {
-  case user = "user"
-  case talk = "talk"
-  case echo = "echo"
-  case event = "event"
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryItemKind {
-    switch v {
-    case .string("user"): return .user
-    case .string("talk"): return .talk
-    case .string("echo"): return .echo
-    case .string("event"): return .event
-    default: throw WireError(path: p, message: "unknown value")
-    }
-  }
-  package func encode() -> String {
-    switch self {
-    case .user: return "\"user\""
-    case .talk: return "\"talk\""
-    case .echo: return "\"echo\""
-    case .event: return "\"event\""
-    }
-  }
-}
-package enum HomeMemoryItemAttribution: String, CaseIterable, Hashable, Sendable {
-  case user = "user"
-  case assistant = "assistant"
-  case tool = "tool"
-  case event = "event"
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryItemAttribution {
-    switch v {
-    case .string("user"): return .user
-    case .string("assistant"): return .assistant
-    case .string("tool"): return .tool
-    case .string("event"): return .event
-    default: throw WireError(path: p, message: "unknown value")
-    }
-  }
-  package func encode() -> String {
-    switch self {
-    case .user: return "\"user\""
-    case .assistant: return "\"assistant\""
-    case .tool: return "\"tool\""
-    case .event: return "\"event\""
-    }
-  }
-}
-package enum HomeMemoryItemDisplayKind: String, CaseIterable, Hashable, Sendable {
-  case message = "message"
-  case toolCall = "tool-call"
-  case toolResult = "tool-result"
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryItemDisplayKind {
-    switch v {
-    case .string("message"): return .message
-    case .string("tool-call"): return .toolCall
-    case .string("tool-result"): return .toolResult
-    default: throw WireError(path: p, message: "unknown value")
-    }
-  }
-  package func encode() -> String {
-    switch self {
-    case .message: return "\"message\""
-    case .toolCall: return "\"tool-call\""
-    case .toolResult: return "\"tool-result\""
-    }
-  }
-}
-package enum HomeMemoryItemDisplayStatus: String, CaseIterable, Hashable, Sendable {
-  case ok = "ok"
-  case error = "error"
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryItemDisplayStatus {
-    switch v {
-    case .string("ok"): return .ok
-    case .string("error"): return .error
-    default: throw WireError(path: p, message: "unknown value")
-    }
-  }
-  package func encode() -> String {
-    switch self {
-    case .ok: return "\"ok\""
-    case .error: return "\"error\""
-    }
-  }
-}
-package struct HomeMemoryItemDisplay: Hashable, Sendable {
-  package var kind: HomeMemoryItemDisplayKind
-  package var toolName: String?
-  package var target: String?
-  package var toolCount: Int?
-  package var status: HomeMemoryItemDisplayStatus?
-  package init(kind: HomeMemoryItemDisplayKind, toolName: String? = nil, target: String? = nil, toolCount: Int? = nil, status: HomeMemoryItemDisplayStatus? = nil) {
-    self.kind = kind
-    self.toolName = toolName
-    self.target = target
-    self.toolCount = toolCount
-    self.status = status
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryItemDisplay {
-    let o = try wObj(v, p)
-    let f_kind: HomeMemoryItemDisplayKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try HomeMemoryItemDisplayKind.decode(o.value("kind")!, p + ".kind")
-    let f_toolName: String? = wAbsent(o.value("toolName")) ? nil : try wStr(o.value("toolName")!, p + ".toolName")
-    let f_target: String? = wAbsent(o.value("target")) ? nil : try wStr(o.value("target")!, p + ".target")
-    let f_toolCount: Int? = wAbsent(o.value("toolCount")) ? nil : try wInt(o.value("toolCount")!, p + ".toolCount", nat: false)
-    let f_status: HomeMemoryItemDisplayStatus? = wAbsent(o.value("status")) ? nil : try HomeMemoryItemDisplayStatus.decode(o.value("status")!, p + ".status")
-    return HomeMemoryItemDisplay(kind: f_kind, toolName: f_toolName, target: f_target, toolCount: f_toolCount, status: f_status)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"kind\":" + self.kind.encode()
-    s += (self.toolName == nil ? "" : ",\"toolName\":" + wEscape(self.toolName!))
-    s += (self.target == nil ? "" : ",\"target\":" + wEscape(self.target!))
-    s += (self.toolCount == nil ? "" : ",\"toolCount\":" + String(self.toolCount!))
-    s += (self.status == nil ? "" : ",\"status\":" + self.status!.encode())
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package enum HomeMemoryItemProjectionFormat: String, CaseIterable, Hashable, Sendable {
-  case memoryProjection = "memory-projection"
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryItemProjectionFormat {
-    switch v {
-    case .string("memory-projection"): return .memoryProjection
-    default: throw WireError(path: p, message: "unknown value")
-    }
-  }
-  package func encode() -> String {
-    switch self {
-    case .memoryProjection: return "\"memory-projection\""
-    }
-  }
-}
-package struct HomeMemoryItemProjection: Hashable, Sendable {
-  package var format: HomeMemoryItemProjectionFormat
-  package var text: String
-  package var omitted: Bool
-  package var omissions: [String]
-  package init(format: HomeMemoryItemProjectionFormat, text: String, omitted: Bool, omissions: [String]) {
-    self.format = format
-    self.text = text
-    self.omitted = omitted
-    self.omissions = omissions
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryItemProjection {
-    let o = try wObj(v, p)
-    let f_format: HomeMemoryItemProjectionFormat = wAbsent(o.value("format")) ? .memoryProjection : try HomeMemoryItemProjectionFormat.decode(o.value("format")!, p + ".format")
-    let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
-    let f_omitted: Bool = wAbsent(o.value("omitted")) ? false : try wBool(o.value("omitted")!, p + ".omitted")
-    let f_omissions: [String] = wAbsent(o.value("omissions")) ? [] : try wSeq(o.value("omissions")!, p + ".omissions") { x, q in try wStr(x, q) }
-    return HomeMemoryItemProjection(format: f_format, text: f_text, omitted: f_omitted, omissions: f_omissions)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"format\":" + self.format.encode()
-    s += ",\"text\":" + wEscape(self.text)
-    s += ",\"omitted\":" + (self.omitted ? "true" : "false")
-    s += ",\"omissions\":" + "[" + self.omissions.map { wEscape($0) }.joined(separator: ",") + "]"
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package enum HomeMemoryItemSummaryFormat: String, CaseIterable, Hashable, Sendable {
-  case memorySummary = "memory-summary"
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryItemSummaryFormat {
-    switch v {
-    case .string("memory-summary"): return .memorySummary
-    default: throw WireError(path: p, message: "unknown value")
-    }
-  }
-  package func encode() -> String {
-    switch self {
-    case .memorySummary: return "\"memory-summary\""
-    }
-  }
-}
-package struct HomeMemoryItemSummary: Hashable, Sendable {
-  package var format: HomeMemoryItemSummaryFormat
-  package var text: String
-  package var truncated: Bool
-  package init(format: HomeMemoryItemSummaryFormat, text: String, truncated: Bool) {
-    self.format = format
-    self.text = text
-    self.truncated = truncated
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryItemSummary {
-    let o = try wObj(v, p)
-    let f_format: HomeMemoryItemSummaryFormat = wAbsent(o.value("format")) ? .memorySummary : try HomeMemoryItemSummaryFormat.decode(o.value("format")!, p + ".format")
-    let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
-    let f_truncated: Bool = wAbsent(o.value("truncated")) ? false : try wBool(o.value("truncated")!, p + ".truncated")
-    return HomeMemoryItemSummary(format: f_format, text: f_text, truncated: f_truncated)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"format\":" + self.format.encode()
-    s += ",\"text\":" + wEscape(self.text)
-    s += ",\"truncated\":" + (self.truncated ? "true" : "false")
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryItem: Hashable, Sendable {
-  package var index: Int
-  package var kind: HomeMemoryItemKind
-  package var attribution: HomeMemoryItemAttribution
-  package var timestamp: String?
-  package var evidence: HomeMemoryEvidence
-  package var display: HomeMemoryItemDisplay?
-  package var projection: HomeMemoryItemProjection
-  package var summary: Nullable<HomeMemoryItemSummary>
-  package init(index: Int, kind: HomeMemoryItemKind, attribution: HomeMemoryItemAttribution, timestamp: String? = nil, evidence: HomeMemoryEvidence, display: HomeMemoryItemDisplay? = nil, projection: HomeMemoryItemProjection, summary: Nullable<HomeMemoryItemSummary>) {
-    self.index = index
-    self.kind = kind
-    self.attribution = attribution
-    self.timestamp = timestamp
-    self.evidence = evidence
-    self.display = display
-    self.projection = projection
-    self.summary = summary
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryItem {
-    let o = try wObj(v, p)
-    let f_index: Int = wAbsent(o.value("index")) ? 0 : try wInt(o.value("index")!, p + ".index", nat: false)
-    let f_kind: HomeMemoryItemKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try HomeMemoryItemKind.decode(o.value("kind")!, p + ".kind")
-    let f_attribution: HomeMemoryItemAttribution = wAbsent(o.value("attribution")) ? try wMissing(p + ".attribution") : try HomeMemoryItemAttribution.decode(o.value("attribution")!, p + ".attribution")
-    let f_timestamp: String? = wAbsent(o.value("timestamp")) ? nil : try wStr(o.value("timestamp")!, p + ".timestamp")
-    let f_evidence: HomeMemoryEvidence = wAbsent(o.value("evidence")) ? try HomeMemoryEvidence.decode(.object(WireObject([])), p + ".evidence") : try HomeMemoryEvidence.decode(o.value("evidence")!, p + ".evidence")
-    let f_display: HomeMemoryItemDisplay? = wAbsent(o.value("display")) ? nil : try HomeMemoryItemDisplay.decode(o.value("display")!, p + ".display")
-    let f_projection: HomeMemoryItemProjection = wAbsent(o.value("projection")) ? try HomeMemoryItemProjection.decode(.object(WireObject([])), p + ".projection") : try HomeMemoryItemProjection.decode(o.value("projection")!, p + ".projection")
-    let f_summary: Nullable<HomeMemoryItemSummary> = o.value("summary") == nil ? .null : try wNullable(o.value("summary")!) { x in try HomeMemoryItemSummary.decode(x, p + ".summary") }
-    return HomeMemoryItem(index: f_index, kind: f_kind, attribution: f_attribution, timestamp: f_timestamp, evidence: f_evidence, display: f_display, projection: f_projection, summary: f_summary)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"index\":" + String(self.index)
-    s += ",\"kind\":" + self.kind.encode()
-    s += ",\"attribution\":" + self.attribution.encode()
-    s += (self.timestamp == nil ? "" : ",\"timestamp\":" + wEscape(self.timestamp!))
-    s += ",\"evidence\":" + self.evidence.encode()
-    s += (self.display == nil ? "" : ",\"display\":" + self.display!.encode())
-    s += ",\"projection\":" + self.projection.encode()
-    s += ",\"summary\":" + self.summary.encode { $0.encode() }
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryViewLine: Hashable, Sendable {
-  package var inCurrentView: Bool
-  package var startsIndividualMessages: Bool
-  package var start: Int
-  package var span: Int
-  package var text: Nullable<String>
-  package var truncated: Bool
-  package var kind: HomeMemoryItemKind?
-  package var firstAt: String?
-  package var lastAt: String?
-  package var item: HomeMemoryItem?
-  package init(inCurrentView: Bool, startsIndividualMessages: Bool, start: Int, span: Int, text: Nullable<String>, truncated: Bool, kind: HomeMemoryItemKind? = nil, firstAt: String? = nil, lastAt: String? = nil, item: HomeMemoryItem? = nil) {
-    self.inCurrentView = inCurrentView
-    self.startsIndividualMessages = startsIndividualMessages
-    self.start = start
-    self.span = span
-    self.text = text
-    self.truncated = truncated
-    self.kind = kind
-    self.firstAt = firstAt
-    self.lastAt = lastAt
-    self.item = item
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryViewLine {
-    let o = try wObj(v, p)
-    let f_inCurrentView: Bool = wAbsent(o.value("inCurrentView")) ? false : try wBool(o.value("inCurrentView")!, p + ".inCurrentView")
-    let f_startsIndividualMessages: Bool = wAbsent(o.value("startsIndividualMessages")) ? false : try wBool(o.value("startsIndividualMessages")!, p + ".startsIndividualMessages")
-    let f_start: Int = wAbsent(o.value("start")) ? 0 : try wInt(o.value("start")!, p + ".start", nat: false)
-    let f_span: Int = wAbsent(o.value("span")) ? 0 : try wInt(o.value("span")!, p + ".span", nat: false)
-    let f_text: Nullable<String> = o.value("text") == nil ? .null : try wNullable(o.value("text")!) { x in try wStr(x, p + ".text") }
-    let f_truncated: Bool = wAbsent(o.value("truncated")) ? false : try wBool(o.value("truncated")!, p + ".truncated")
-    let f_kind: HomeMemoryItemKind? = wAbsent(o.value("kind")) ? nil : try HomeMemoryItemKind.decode(o.value("kind")!, p + ".kind")
-    let f_firstAt: String? = wAbsent(o.value("firstAt")) ? nil : try wStr(o.value("firstAt")!, p + ".firstAt")
-    let f_lastAt: String? = wAbsent(o.value("lastAt")) ? nil : try wStr(o.value("lastAt")!, p + ".lastAt")
-    let f_item: HomeMemoryItem? = wAbsent(o.value("item")) ? nil : try HomeMemoryItem.decode(o.value("item")!, p + ".item")
-    return HomeMemoryViewLine(inCurrentView: f_inCurrentView, startsIndividualMessages: f_startsIndividualMessages, start: f_start, span: f_span, text: f_text, truncated: f_truncated, kind: f_kind, firstAt: f_firstAt, lastAt: f_lastAt, item: f_item)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"inCurrentView\":" + (self.inCurrentView ? "true" : "false")
-    s += ",\"startsIndividualMessages\":" + (self.startsIndividualMessages ? "true" : "false")
-    s += ",\"start\":" + String(self.start)
-    s += ",\"span\":" + String(self.span)
-    s += ",\"text\":" + self.text.encode { wEscape($0) }
-    s += ",\"truncated\":" + (self.truncated ? "true" : "false")
-    s += (self.kind == nil ? "" : ",\"kind\":" + self.kind!.encode())
-    s += (self.firstAt == nil ? "" : ",\"firstAt\":" + wEscape(self.firstAt!))
-    s += (self.lastAt == nil ? "" : ",\"lastAt\":" + wEscape(self.lastAt!))
-    s += (self.item == nil ? "" : ",\"item\":" + self.item!.encode())
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryView: Hashable, Sendable {
-  package var homeId: String
-  package var revision: String
-  package var totalMessages: Int
-  package var lines: [HomeMemoryViewLine]
-  package var nextCursor: String?
-  package init(homeId: String, revision: String, totalMessages: Int, lines: [HomeMemoryViewLine], nextCursor: String? = nil) {
-    self.homeId = homeId
-    self.revision = revision
-    self.totalMessages = totalMessages
-    self.lines = lines
-    self.nextCursor = nextCursor
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryView {
-    let o = try wObj(v, p)
-    let f_homeId: String = wAbsent(o.value("homeId")) ? "" : try wStr(o.value("homeId")!, p + ".homeId")
-    let f_revision: String = wAbsent(o.value("revision")) ? "" : try wStr(o.value("revision")!, p + ".revision")
-    let f_totalMessages: Int = wAbsent(o.value("totalMessages")) ? 0 : try wInt(o.value("totalMessages")!, p + ".totalMessages", nat: false)
-    let f_lines: [HomeMemoryViewLine] = wAbsent(o.value("lines")) ? [] : try wSeq(o.value("lines")!, p + ".lines") { x, q in try HomeMemoryViewLine.decode(x, q) }
-    let f_nextCursor: String? = wAbsent(o.value("nextCursor")) ? nil : try wStr(o.value("nextCursor")!, p + ".nextCursor")
-    return HomeMemoryView(homeId: f_homeId, revision: f_revision, totalMessages: f_totalMessages, lines: f_lines, nextCursor: f_nextCursor)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"homeId\":" + wEscape(self.homeId)
-    s += ",\"revision\":" + wEscape(self.revision)
-    s += ",\"totalMessages\":" + String(self.totalMessages)
-    s += ",\"lines\":" + "[" + self.lines.map { $0.encode() }.joined(separator: ",") + "]"
-    s += (self.nextCursor == nil ? "" : ",\"nextCursor\":" + wEscape(self.nextCursor!))
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package enum HomeMemoryEvidencePageFormat: String, CaseIterable, Hashable, Sendable {
-  case canonicalHistory = "canonical-history"
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryEvidencePageFormat {
-    switch v {
-    case .string("canonical-history"): return .canonicalHistory
-    default: throw WireError(path: p, message: "unknown value")
-    }
-  }
-  package func encode() -> String {
-    switch self {
-    case .canonicalHistory: return "\"canonical-history\""
-    }
-  }
-}
-package struct HomeMemoryEvidencePage: Hashable, Sendable {
-  package var format: HomeMemoryEvidencePageFormat
-  package var evidence: HomeMemoryEvidence
-  package var text: String
-  package var offset: Int
-  package var nextOffset: Int?
-  package var previousOffset: Int?
-  package var totalCharacters: Int
-  package var metadata: WireMap<JsonValue>
-  package init(format: HomeMemoryEvidencePageFormat, evidence: HomeMemoryEvidence, text: String, offset: Int, nextOffset: Int? = nil, previousOffset: Int? = nil, totalCharacters: Int, metadata: WireMap<JsonValue>) {
-    self.format = format
-    self.evidence = evidence
-    self.text = text
-    self.offset = offset
-    self.nextOffset = nextOffset
-    self.previousOffset = previousOffset
-    self.totalCharacters = totalCharacters
-    self.metadata = metadata
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryEvidencePage {
-    let o = try wObj(v, p)
-    let f_format: HomeMemoryEvidencePageFormat = wAbsent(o.value("format")) ? .canonicalHistory : try HomeMemoryEvidencePageFormat.decode(o.value("format")!, p + ".format")
-    let f_evidence: HomeMemoryEvidence = wAbsent(o.value("evidence")) ? try HomeMemoryEvidence.decode(.object(WireObject([])), p + ".evidence") : try HomeMemoryEvidence.decode(o.value("evidence")!, p + ".evidence")
-    let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
-    let f_offset: Int = wAbsent(o.value("offset")) ? 0 : try wInt(o.value("offset")!, p + ".offset", nat: false)
-    let f_nextOffset: Int? = wAbsent(o.value("nextOffset")) ? nil : try wInt(o.value("nextOffset")!, p + ".nextOffset", nat: false)
-    let f_previousOffset: Int? = wAbsent(o.value("previousOffset")) ? nil : try wInt(o.value("previousOffset")!, p + ".previousOffset", nat: false)
-    let f_totalCharacters: Int = wAbsent(o.value("totalCharacters")) ? 0 : try wInt(o.value("totalCharacters")!, p + ".totalCharacters", nat: false)
-    let f_metadata: WireMap<JsonValue> = wAbsent(o.value("metadata")) ? WireMap([]) : try wDict(o.value("metadata")!, p + ".metadata") { x, q in try JsonValue.decode(x, q) }
-    return HomeMemoryEvidencePage(format: f_format, evidence: f_evidence, text: f_text, offset: f_offset, nextOffset: f_nextOffset, previousOffset: f_previousOffset, totalCharacters: f_totalCharacters, metadata: f_metadata)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"format\":" + self.format.encode()
-    s += ",\"evidence\":" + self.evidence.encode()
-    s += ",\"text\":" + wEscape(self.text)
-    s += ",\"offset\":" + String(self.offset)
-    s += (self.nextOffset == nil ? "" : ",\"nextOffset\":" + String(self.nextOffset!))
-    s += (self.previousOffset == nil ? "" : ",\"previousOffset\":" + String(self.previousOffset!))
-    s += ",\"totalCharacters\":" + String(self.totalCharacters)
-    s += ",\"metadata\":" + self.metadata.encode { $0.encode() }
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
 package indirect enum HomeStatusTaskRecovery: Hashable, Sendable {
   case availableTrue
   case availableFalse(reason: String)
@@ -7138,8 +6725,6 @@ package enum HomeStatusPhase: String, CaseIterable, Hashable, Sendable {
   case disabled = "disabled"
   case missingSession = "missing-session"
   case rolloverPending = "rollover-pending"
-  case blocked = "blocked"
-  case paused = "paused"
   case active = "active"
   case ready = "ready"
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeStatusPhase {
@@ -7149,8 +6734,6 @@ package enum HomeStatusPhase: String, CaseIterable, Hashable, Sendable {
     case .string("disabled"): return .disabled
     case .string("missing-session"): return .missingSession
     case .string("rollover-pending"): return .rolloverPending
-    case .string("blocked"): return .blocked
-    case .string("paused"): return .paused
     case .string("active"): return .active
     case .string("ready"): return .ready
     default: throw WireError(path: p, message: "unknown value")
@@ -7163,8 +6746,6 @@ package enum HomeStatusPhase: String, CaseIterable, Hashable, Sendable {
     case .disabled: return "\"disabled\""
     case .missingSession: return "\"missing-session\""
     case .rolloverPending: return "\"rollover-pending\""
-    case .blocked: return "\"blocked\""
-    case .paused: return "\"paused\""
     case .active: return "\"active\""
     case .ready: return "\"ready\""
     }
@@ -7374,15 +6955,11 @@ package struct HomeStatusReadiness: Hashable, Sendable {
 package enum HomeStatusRecoveryAction: String, CaseIterable, Hashable, Sendable {
   case inspectRecord = "inspect-record"
   case designate = "designate"
-  case configureMemory = "configure-memory"
-  case resumeMemory = "resume-memory"
   case none = "none"
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeStatusRecoveryAction {
     switch v {
     case .string("inspect-record"): return .inspectRecord
     case .string("designate"): return .designate
-    case .string("configure-memory"): return .configureMemory
-    case .string("resume-memory"): return .resumeMemory
     case .string("none"): return .none
     default: throw WireError(path: p, message: "unknown value")
     }
@@ -7391,8 +6968,6 @@ package enum HomeStatusRecoveryAction: String, CaseIterable, Hashable, Sendable 
     switch self {
     case .inspectRecord: return "\"inspect-record\""
     case .designate: return "\"designate\""
-    case .configureMemory: return "\"configure-memory\""
-    case .resumeMemory: return "\"resume-memory\""
     case .none: return "\"none\""
     }
   }
@@ -7465,318 +7040,6 @@ package struct HomeStatusChapter: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
-package struct HomeMemoryStatusEpisodicNodesByLevelItem: Hashable, Sendable {
-  package var level: Double
-  package var count: Double
-  package init(level: Double, count: Double) {
-    self.level = level
-    self.count = count
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryStatusEpisodicNodesByLevelItem {
-    let o = try wObj(v, p)
-    let f_level: Double = wAbsent(o.value("level")) ? 0 : try wNum(o.value("level")!, p + ".level")
-    let f_count: Double = wAbsent(o.value("count")) ? 0 : try wNum(o.value("count")!, p + ".count")
-    return HomeMemoryStatusEpisodicNodesByLevelItem(level: f_level, count: f_count)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"level\":" + wFormat(self.level)
-    s += ",\"count\":" + wFormat(self.count)
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryStatusEpisodicNodes: Hashable, Sendable {
-  package var total: Double
-  package var free: Double
-  package var summary: Double
-  package var byLevel: [HomeMemoryStatusEpisodicNodesByLevelItem]
-  package init(total: Double, free: Double, summary: Double, byLevel: [HomeMemoryStatusEpisodicNodesByLevelItem]) {
-    self.total = total
-    self.free = free
-    self.summary = summary
-    self.byLevel = byLevel
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryStatusEpisodicNodes {
-    let o = try wObj(v, p)
-    let f_total: Double = wAbsent(o.value("total")) ? 0 : try wNum(o.value("total")!, p + ".total")
-    let f_free: Double = wAbsent(o.value("free")) ? 0 : try wNum(o.value("free")!, p + ".free")
-    let f_summary: Double = wAbsent(o.value("summary")) ? 0 : try wNum(o.value("summary")!, p + ".summary")
-    let f_byLevel: [HomeMemoryStatusEpisodicNodesByLevelItem] = wAbsent(o.value("byLevel")) ? [] : try wSeq(o.value("byLevel")!, p + ".byLevel") { x, q in try HomeMemoryStatusEpisodicNodesByLevelItem.decode(x, q) }
-    return HomeMemoryStatusEpisodicNodes(total: f_total, free: f_free, summary: f_summary, byLevel: f_byLevel)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"total\":" + wFormat(self.total)
-    s += ",\"free\":" + wFormat(self.free)
-    s += ",\"summary\":" + wFormat(self.summary)
-    s += ",\"byLevel\":" + "[" + self.byLevel.map { $0.encode() }.joined(separator: ",") + "]"
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryStatusEpisodicViewPartsItem: Hashable, Sendable {
-  package var address: String
-  package var start: Double
-  package var messages: Double
-  package var bytes: Double
-  package var built: Bool
-  package init(address: String, start: Double, messages: Double, bytes: Double, built: Bool) {
-    self.address = address
-    self.start = start
-    self.messages = messages
-    self.bytes = bytes
-    self.built = built
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryStatusEpisodicViewPartsItem {
-    let o = try wObj(v, p)
-    let f_address: String = wAbsent(o.value("address")) ? "" : try wStr(o.value("address")!, p + ".address")
-    let f_start: Double = wAbsent(o.value("start")) ? 0 : try wNum(o.value("start")!, p + ".start")
-    let f_messages: Double = wAbsent(o.value("messages")) ? 0 : try wNum(o.value("messages")!, p + ".messages")
-    let f_bytes: Double = wAbsent(o.value("bytes")) ? 0 : try wNum(o.value("bytes")!, p + ".bytes")
-    let f_built: Bool = wAbsent(o.value("built")) ? false : try wBool(o.value("built")!, p + ".built")
-    return HomeMemoryStatusEpisodicViewPartsItem(address: f_address, start: f_start, messages: f_messages, bytes: f_bytes, built: f_built)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"address\":" + wEscape(self.address)
-    s += ",\"start\":" + wFormat(self.start)
-    s += ",\"messages\":" + wFormat(self.messages)
-    s += ",\"bytes\":" + wFormat(self.bytes)
-    s += ",\"built\":" + (self.built ? "true" : "false")
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryStatusEpisodicView: Hashable, Sendable {
-  package var parts: [HomeMemoryStatusEpisodicViewPartsItem]
-  package var truncatedParts: Double
-  package var bytes: Double
-  package var budgetBytes: Double
-  package var built: Int
-  package var unbuilt: Int
-  package init(parts: [HomeMemoryStatusEpisodicViewPartsItem], truncatedParts: Double, bytes: Double, budgetBytes: Double, built: Int, unbuilt: Int) {
-    self.parts = parts
-    self.truncatedParts = truncatedParts
-    self.bytes = bytes
-    self.budgetBytes = budgetBytes
-    self.built = built
-    self.unbuilt = unbuilt
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryStatusEpisodicView {
-    let o = try wObj(v, p)
-    let f_parts: [HomeMemoryStatusEpisodicViewPartsItem] = wAbsent(o.value("parts")) ? [] : try wSeq(o.value("parts")!, p + ".parts") { x, q in try HomeMemoryStatusEpisodicViewPartsItem.decode(x, q) }
-    let f_truncatedParts: Double = wAbsent(o.value("truncatedParts")) ? 0 : try wNum(o.value("truncatedParts")!, p + ".truncatedParts")
-    let f_bytes: Double = wAbsent(o.value("bytes")) ? 0 : try wNum(o.value("bytes")!, p + ".bytes")
-    let f_budgetBytes: Double = wAbsent(o.value("budgetBytes")) ? 0 : try wNum(o.value("budgetBytes")!, p + ".budgetBytes")
-    let f_built: Int = wAbsent(o.value("built")) ? 0 : try wInt(o.value("built")!, p + ".built", nat: false)
-    let f_unbuilt: Int = wAbsent(o.value("unbuilt")) ? 0 : try wInt(o.value("unbuilt")!, p + ".unbuilt", nat: false)
-    return HomeMemoryStatusEpisodicView(parts: f_parts, truncatedParts: f_truncatedParts, bytes: f_bytes, budgetBytes: f_budgetBytes, built: f_built, unbuilt: f_unbuilt)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"parts\":" + "[" + self.parts.map { $0.encode() }.joined(separator: ",") + "]"
-    s += ",\"truncatedParts\":" + wFormat(self.truncatedParts)
-    s += ",\"bytes\":" + wFormat(self.bytes)
-    s += ",\"budgetBytes\":" + wFormat(self.budgetBytes)
-    s += ",\"built\":" + String(self.built)
-    s += ",\"unbuilt\":" + String(self.unbuilt)
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryStatusEpisodicCoverage: Hashable, Sendable {
-  package var admitted: Double
-  package var summarized: Double
-  package init(admitted: Double, summarized: Double) {
-    self.admitted = admitted
-    self.summarized = summarized
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryStatusEpisodicCoverage {
-    let o = try wObj(v, p)
-    let f_admitted: Double = wAbsent(o.value("admitted")) ? 0 : try wNum(o.value("admitted")!, p + ".admitted")
-    let f_summarized: Double = wAbsent(o.value("summarized")) ? 0 : try wNum(o.value("summarized")!, p + ".summarized")
-    return HomeMemoryStatusEpisodicCoverage(admitted: f_admitted, summarized: f_summarized)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"admitted\":" + wFormat(self.admitted)
-    s += ",\"summarized\":" + wFormat(self.summarized)
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryStatusEpisodicPump: Hashable, Sendable {
-  package var busy: Double
-  package init(busy: Double) {
-    self.busy = busy
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryStatusEpisodicPump {
-    let o = try wObj(v, p)
-    let f_busy: Double = wAbsent(o.value("busy")) ? 0 : try wNum(o.value("busy")!, p + ".busy")
-    return HomeMemoryStatusEpisodicPump(busy: f_busy)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"busy\":" + wFormat(self.busy)
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryStatusEpisodicBlocked: Hashable, Sendable {
-  package var reason: String
-  package var detail: String?
-  package init(reason: String, detail: String? = nil) {
-    self.reason = reason
-    self.detail = detail
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryStatusEpisodicBlocked {
-    let o = try wObj(v, p)
-    let f_reason: String = wAbsent(o.value("reason")) ? "" : try wStr(o.value("reason")!, p + ".reason")
-    let f_detail: String? = wAbsent(o.value("detail")) ? nil : try wStr(o.value("detail")!, p + ".detail")
-    return HomeMemoryStatusEpisodicBlocked(reason: f_reason, detail: f_detail)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"reason\":" + wEscape(self.reason)
-    s += (self.detail == nil ? "" : ",\"detail\":" + wEscape(self.detail!))
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryStatusEpisodicTokensSinceOpen: Hashable, Sendable {
-  package var input: Double
-  package var output: Double
-  package var cacheRead: Double
-  package var cacheWrite: Double
-  package init(input: Double, output: Double, cacheRead: Double, cacheWrite: Double) {
-    self.input = input
-    self.output = output
-    self.cacheRead = cacheRead
-    self.cacheWrite = cacheWrite
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryStatusEpisodicTokensSinceOpen {
-    let o = try wObj(v, p)
-    let f_input: Double = wAbsent(o.value("input")) ? 0 : try wNum(o.value("input")!, p + ".input")
-    let f_output: Double = wAbsent(o.value("output")) ? 0 : try wNum(o.value("output")!, p + ".output")
-    let f_cacheRead: Double = wAbsent(o.value("cacheRead")) ? 0 : try wNum(o.value("cacheRead")!, p + ".cacheRead")
-    let f_cacheWrite: Double = wAbsent(o.value("cacheWrite")) ? 0 : try wNum(o.value("cacheWrite")!, p + ".cacheWrite")
-    return HomeMemoryStatusEpisodicTokensSinceOpen(input: f_input, output: f_output, cacheRead: f_cacheRead, cacheWrite: f_cacheWrite)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"input\":" + wFormat(self.input)
-    s += ",\"output\":" + wFormat(self.output)
-    s += ",\"cacheRead\":" + wFormat(self.cacheRead)
-    s += ",\"cacheWrite\":" + wFormat(self.cacheWrite)
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryStatusEpisodicTokens: Hashable, Sendable {
-  package var used: Double
-  package var sinceOpen: HomeMemoryStatusEpisodicTokensSinceOpen
-  package init(used: Double, sinceOpen: HomeMemoryStatusEpisodicTokensSinceOpen) {
-    self.used = used
-    self.sinceOpen = sinceOpen
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryStatusEpisodicTokens {
-    let o = try wObj(v, p)
-    let f_used: Double = wAbsent(o.value("used")) ? 0 : try wNum(o.value("used")!, p + ".used")
-    let f_sinceOpen: HomeMemoryStatusEpisodicTokensSinceOpen = wAbsent(o.value("sinceOpen")) ? try HomeMemoryStatusEpisodicTokensSinceOpen.decode(.object(WireObject([])), p + ".sinceOpen") : try HomeMemoryStatusEpisodicTokensSinceOpen.decode(o.value("sinceOpen")!, p + ".sinceOpen")
-    return HomeMemoryStatusEpisodicTokens(used: f_used, sinceOpen: f_sinceOpen)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"used\":" + wFormat(self.used)
-    s += ",\"sinceOpen\":" + self.sinceOpen.encode()
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryStatusEpisodic: Hashable, Sendable {
-  package var sourceSessionId: String
-  package var generation: Double
-  package var messages: Int
-  package var nodes: HomeMemoryStatusEpisodicNodes
-  package var view: HomeMemoryStatusEpisodicView
-  package var coverage: HomeMemoryStatusEpisodicCoverage
-  package var pump: HomeMemoryStatusEpisodicPump
-  package var blocked: Nullable<HomeMemoryStatusEpisodicBlocked>
-  package var tokens: HomeMemoryStatusEpisodicTokens
-  package init(sourceSessionId: String, generation: Double, messages: Int, nodes: HomeMemoryStatusEpisodicNodes, view: HomeMemoryStatusEpisodicView, coverage: HomeMemoryStatusEpisodicCoverage, pump: HomeMemoryStatusEpisodicPump, blocked: Nullable<HomeMemoryStatusEpisodicBlocked>, tokens: HomeMemoryStatusEpisodicTokens) {
-    self.sourceSessionId = sourceSessionId
-    self.generation = generation
-    self.messages = messages
-    self.nodes = nodes
-    self.view = view
-    self.coverage = coverage
-    self.pump = pump
-    self.blocked = blocked
-    self.tokens = tokens
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryStatusEpisodic {
-    let o = try wObj(v, p)
-    let f_sourceSessionId: String = wAbsent(o.value("sourceSessionId")) ? "" : try wStr(o.value("sourceSessionId")!, p + ".sourceSessionId")
-    let f_generation: Double = wAbsent(o.value("generation")) ? 0 : try wNum(o.value("generation")!, p + ".generation")
-    let f_messages: Int = wAbsent(o.value("messages")) ? 0 : try wInt(o.value("messages")!, p + ".messages", nat: false)
-    let f_nodes: HomeMemoryStatusEpisodicNodes = wAbsent(o.value("nodes")) ? try HomeMemoryStatusEpisodicNodes.decode(.object(WireObject([])), p + ".nodes") : try HomeMemoryStatusEpisodicNodes.decode(o.value("nodes")!, p + ".nodes")
-    let f_view: HomeMemoryStatusEpisodicView = wAbsent(o.value("view")) ? try HomeMemoryStatusEpisodicView.decode(.object(WireObject([])), p + ".view") : try HomeMemoryStatusEpisodicView.decode(o.value("view")!, p + ".view")
-    let f_coverage: HomeMemoryStatusEpisodicCoverage = wAbsent(o.value("coverage")) ? try HomeMemoryStatusEpisodicCoverage.decode(.object(WireObject([])), p + ".coverage") : try HomeMemoryStatusEpisodicCoverage.decode(o.value("coverage")!, p + ".coverage")
-    let f_pump: HomeMemoryStatusEpisodicPump = wAbsent(o.value("pump")) ? try HomeMemoryStatusEpisodicPump.decode(.object(WireObject([])), p + ".pump") : try HomeMemoryStatusEpisodicPump.decode(o.value("pump")!, p + ".pump")
-    let f_blocked: Nullable<HomeMemoryStatusEpisodicBlocked> = o.value("blocked") == nil ? .null : try wNullable(o.value("blocked")!) { x in try HomeMemoryStatusEpisodicBlocked.decode(x, p + ".blocked") }
-    let f_tokens: HomeMemoryStatusEpisodicTokens = wAbsent(o.value("tokens")) ? try HomeMemoryStatusEpisodicTokens.decode(.object(WireObject([])), p + ".tokens") : try HomeMemoryStatusEpisodicTokens.decode(o.value("tokens")!, p + ".tokens")
-    return HomeMemoryStatusEpisodic(sourceSessionId: f_sourceSessionId, generation: f_generation, messages: f_messages, nodes: f_nodes, view: f_view, coverage: f_coverage, pump: f_pump, blocked: f_blocked, tokens: f_tokens)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"sourceSessionId\":" + wEscape(self.sourceSessionId)
-    s += ",\"generation\":" + wFormat(self.generation)
-    s += ",\"messages\":" + String(self.messages)
-    s += ",\"nodes\":" + self.nodes.encode()
-    s += ",\"view\":" + self.view.encode()
-    s += ",\"coverage\":" + self.coverage.encode()
-    s += ",\"pump\":" + self.pump.encode()
-    s += ",\"blocked\":" + self.blocked.encode { $0.encode() }
-    s += ",\"tokens\":" + self.tokens.encode()
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeMemoryStatus: Hashable, Sendable {
-  package var paused: Bool?
-  package var configured: Bool
-  package var `open`: Bool
-  package var models: [String]?
-  package var spentTokens: Int?
-  package var episodic: HomeMemoryStatusEpisodic?
-  package var blocked: String?
-  package var reason: String?
-  package init(paused: Bool? = nil, configured: Bool, open: Bool, models: [String]? = nil, spentTokens: Int? = nil, episodic: HomeMemoryStatusEpisodic? = nil, blocked: String? = nil, reason: String? = nil) {
-    self.paused = paused
-    self.configured = configured
-    self.`open` = `open`
-    self.models = models
-    self.spentTokens = spentTokens
-    self.episodic = episodic
-    self.blocked = blocked
-    self.reason = reason
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeMemoryStatus {
-    let o = try wObj(v, p)
-    let f_paused: Bool? = wAbsent(o.value("paused")) ? nil : try wBool(o.value("paused")!, p + ".paused")
-    let f_configured: Bool = wAbsent(o.value("configured")) ? false : try wBool(o.value("configured")!, p + ".configured")
-    let f_open: Bool = wAbsent(o.value("open")) ? false : try wBool(o.value("open")!, p + ".open")
-    let f_models: [String]? = wAbsent(o.value("models")) ? nil : try wSeq(o.value("models")!, p + ".models") { x, q in try wStr(x, q) }
-    let f_spentTokens: Int? = wAbsent(o.value("spentTokens")) ? nil : try wInt(o.value("spentTokens")!, p + ".spentTokens", nat: false)
-    let f_episodic: HomeMemoryStatusEpisodic? = wAbsent(o.value("episodic")) ? nil : try HomeMemoryStatusEpisodic.decode(o.value("episodic")!, p + ".episodic")
-    let f_blocked: String? = wAbsent(o.value("blocked")) ? nil : try wStr(o.value("blocked")!, p + ".blocked")
-    let f_reason: String? = wAbsent(o.value("reason")) ? nil : try wStr(o.value("reason")!, p + ".reason")
-    return HomeMemoryStatus(paused: f_paused, configured: f_configured, open: f_open, models: f_models, spentTokens: f_spentTokens, episodic: f_episodic, blocked: f_blocked, reason: f_reason)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += (self.paused == nil ? "" : ",\"paused\":" + (self.paused! ? "true" : "false"))
-    s += ",\"configured\":" + (self.configured ? "true" : "false")
-    s += ",\"open\":" + (self.`open` ? "true" : "false")
-    s += (self.models == nil ? "" : ",\"models\":" + "[" + self.models!.map { wEscape($0) }.joined(separator: ",") + "]")
-    s += (self.spentTokens == nil ? "" : ",\"spentTokens\":" + String(self.spentTokens!))
-    s += (self.episodic == nil ? "" : ",\"episodic\":" + self.episodic!.encode())
-    s += (self.blocked == nil ? "" : ",\"blocked\":" + wEscape(self.blocked!))
-    s += (self.reason == nil ? "" : ",\"reason\":" + wEscape(self.reason!))
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
 package struct HomeStatus: Hashable, Sendable {
   package var taskRecovery: HomeStatusTaskRecovery
   package var hostPressure: HomeStatusHostPressure
@@ -7798,8 +7061,7 @@ package struct HomeStatus: Hashable, Sendable {
   package var live: Bool
   package var sessionPresent: Bool
   package var waitingForUser: Bool?
-  package var memory: HomeMemoryStatus
-  package init(taskRecovery: HomeStatusTaskRecovery, hostPressure: HomeStatusHostPressure, workers: HomeStatusWorkers, phase: HomeStatusPhase, activation: HomeContextProjection, readiness: HomeStatusReadiness, recovery: HomeStatusRecovery, available: Bool, reason: String? = nil, enabled: Bool, homeId: String? = nil, sessionId: String? = nil, openSessionId: String? = nil, bindingRevision: Double? = nil, generation: Int? = nil, routeGeneration: Int? = nil, chapter: HomeStatusChapter? = nil, live: Bool, sessionPresent: Bool, waitingForUser: Bool? = nil, memory: HomeMemoryStatus) {
+  package init(taskRecovery: HomeStatusTaskRecovery, hostPressure: HomeStatusHostPressure, workers: HomeStatusWorkers, phase: HomeStatusPhase, activation: HomeContextProjection, readiness: HomeStatusReadiness, recovery: HomeStatusRecovery, available: Bool, reason: String? = nil, enabled: Bool, homeId: String? = nil, sessionId: String? = nil, openSessionId: String? = nil, bindingRevision: Double? = nil, generation: Int? = nil, routeGeneration: Int? = nil, chapter: HomeStatusChapter? = nil, live: Bool, sessionPresent: Bool, waitingForUser: Bool? = nil) {
     self.taskRecovery = taskRecovery
     self.hostPressure = hostPressure
     self.workers = workers
@@ -7820,7 +7082,6 @@ package struct HomeStatus: Hashable, Sendable {
     self.live = live
     self.sessionPresent = sessionPresent
     self.waitingForUser = waitingForUser
-    self.memory = memory
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeStatus {
     let o = try wObj(v, p)
@@ -7844,8 +7105,7 @@ package struct HomeStatus: Hashable, Sendable {
     let f_live: Bool = wAbsent(o.value("live")) ? false : try wBool(o.value("live")!, p + ".live")
     let f_sessionPresent: Bool = wAbsent(o.value("sessionPresent")) ? false : try wBool(o.value("sessionPresent")!, p + ".sessionPresent")
     let f_waitingForUser: Bool? = wAbsent(o.value("waitingForUser")) ? nil : try wBool(o.value("waitingForUser")!, p + ".waitingForUser")
-    let f_memory: HomeMemoryStatus = wAbsent(o.value("memory")) ? try HomeMemoryStatus.decode(.object(WireObject([])), p + ".memory") : try HomeMemoryStatus.decode(o.value("memory")!, p + ".memory")
-    return HomeStatus(taskRecovery: f_taskRecovery, hostPressure: f_hostPressure, workers: f_workers, phase: f_phase, activation: f_activation, readiness: f_readiness, recovery: f_recovery, available: f_available, reason: f_reason, enabled: f_enabled, homeId: f_homeId, sessionId: f_sessionId, openSessionId: f_openSessionId, bindingRevision: f_bindingRevision, generation: f_generation, routeGeneration: f_routeGeneration, chapter: f_chapter, live: f_live, sessionPresent: f_sessionPresent, waitingForUser: f_waitingForUser, memory: f_memory)
+    return HomeStatus(taskRecovery: f_taskRecovery, hostPressure: f_hostPressure, workers: f_workers, phase: f_phase, activation: f_activation, readiness: f_readiness, recovery: f_recovery, available: f_available, reason: f_reason, enabled: f_enabled, homeId: f_homeId, sessionId: f_sessionId, openSessionId: f_openSessionId, bindingRevision: f_bindingRevision, generation: f_generation, routeGeneration: f_routeGeneration, chapter: f_chapter, live: f_live, sessionPresent: f_sessionPresent, waitingForUser: f_waitingForUser)
   }
   package func encode() -> String {
     var s = ""
@@ -7869,7 +7129,6 @@ package struct HomeStatus: Hashable, Sendable {
     s += ",\"live\":" + (self.live ? "true" : "false")
     s += ",\"sessionPresent\":" + (self.sessionPresent ? "true" : "false")
     s += (self.waitingForUser == nil ? "" : ",\"waitingForUser\":" + (self.waitingForUser! ? "true" : "false"))
-    s += ",\"memory\":" + self.memory.encode()
     return "{" + String(s.dropFirst()) + "}"
   }
 }

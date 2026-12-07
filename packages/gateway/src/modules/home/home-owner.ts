@@ -17,31 +17,20 @@ import { HomeTaskAuthorization } from "./home-task-authorization.js";
 import { HomeTaskDispatcher, successorTaskId, type HomeTaskDiagnostic, type HomeTaskDispatchRequest, type HomeTaskGrantApproval, type HomeTaskResumeRequest } from "./home-task-dispatcher.js";
 import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 import type { HomeTaskSubagents } from "../../kernel/delegation/task-subagents.js";
-import { HOME_CHAPTER_TOPIC_COUNT, HOME_CHAPTER_TOPIC_LIST_CHARACTERS, HomeChapterContentsReader, homeChapterTopic } from "./home-chapter-contents.js";
+import { HomeChapterContentsReader } from "./home-chapter-contents.js";
+import { projectTranscript } from "./task-transcript-projection.js";
 import { chmod, mkdir, open, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { HomeChapterList, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeMemoryStatus, HomeOpen, HomeStatus, ModelRef, HomeMemoryView, HomeMemoryEvidence, HomeMemoryEvidencePage } from "../../protocol/types.js";
+import type { HomeChapterList, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, ModelRef } from "../../protocol/types.js";
 import { readHomeProfileIndex } from "./home-profile.js";
-import { type SessionEntry } from "../../kernel/pi/coding-agent.js";
-import { historyEntry } from "../../kernel/projection/history.js";
-import type { EpisodicMemory } from "../../episodic/episodic-memory.js";
-import { homeMemoryRevisionChanged, homeMemorySourceUnavailable, homeMemoryToolDisplay, type HomeMemoryViewRequest } from "../../episodic/home-memory-browser.js";
 import { GatewayError } from "../../errors.js";
 import type { TrustService } from "../../kernel/resources/trust-service.js";
-import { projectBranch } from "../../episodic/episodic-projection.js";
-import { HOME_MAX_CHAPTERS, EPISODIC_DEFAULTS, type EpisodicSummarizer } from "../../episodic/episodic-contract.js";
-import { EpisodicMemoryError } from "../../errors.js";
-import { EpisodicSourceChangedError } from "../../kernel/session/canonical-reader.js";
-import { HomeSourceProofs, readCanonicalHomeDeltas, readCanonicalHomeIndex, readCanonicalHomeEvidence, type HomeSourceChapter, type HomeSourceSnapshot } from "../../episodic/home-source.js";
+
 import type { TronWorkspace } from "../../workspace/tron-workspace.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { durablePublishBoundedJson, isDurablePublicationUncertain, syncDurably } from "../../foundation/durable-json.js";
 import { boundedString, boundedTimestamp } from "../../foundation/json.js";
 import { readSecureJson, SecureJsonFileError } from "../../foundation/secure-json.js";
-import {
-  HomeMemory, homeMemoryToolUnavailable,
-  type HomeMemoryDiagnostic, type HomeMemoryToolAccess, type HomeMemoryToolResult,
-} from "./home-memory.js";
 import { HomeMemoryRefusal, HomeRequestPolicy, type HomeRequestRecord } from "./home-request-policy.js";
 import { HOME_HARD_BYTES, HOME_HARD_ENTRIES, HOME_SOFT_BYTES, HOME_SOFT_ENTRIES, unsealedHomeChapterState, type HomeChapterState } from "./home-chapter-state.js";
 import type { HomeDiagnostic, HomeDiagnosticRecord } from "./home-diagnostic.js";
@@ -51,6 +40,7 @@ import type { ProfileStore } from "./profile-store.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 const VERSION = 2;
 const MAXIMUM_RECORD_BYTES = 16 * 1_024 * 1_024;
+const HOME_MAX_CHAPTERS = 100_000;
 const HOME_POLICY_REVISION = 3;
 
 export interface HomeChapter {
@@ -77,7 +67,6 @@ export interface HomeRecord {
   enabled: boolean;
   createdAt: string;
   updatedAt: string;
-  memory?: { paused?: true };
 }
 
 type HomeSessionProfile = "home" | "ordinary" | "unnamed";
@@ -100,9 +89,6 @@ export interface HomeOwnerOptions {
   runtimes: SessionOperations;
   diagnostic?: HomeDiagnostic;
   workspace: TronWorkspace;
-  memoryModels: () => Promise<readonly string[]>;
-  memorySummarizer: () => EpisodicSummarizer;
-  memoryDiagnostic?: (record: HomeMemoryDiagnostic) => void;
   requestDiagnostic?: (record: HomeRequestRecord) => void;
   taskPolicy: HomeTaskPolicy;
   notifications?: NotificationService;
@@ -128,7 +114,6 @@ export class HomeOwner {
   private workspacePath: string;
   private readonly mutex = new AsyncMutex();
   private readonly recordMutex = new AsyncMutex();
-  private memory: { sessionId: string; owner: HomeMemory; proofs: HomeSourceProofs } | undefined;
   private readonly policies = new Map<string, HomeRequestPolicy>();
   private readonly chapterContents = new HomeChapterContentsReader();
   private designating = false;
@@ -141,7 +126,6 @@ export class HomeOwner {
   private wakeRequested = false;
   private wakeDrain: Promise<void> | undefined;
   private disposed = false;
-  private retiredMemory: Promise<unknown> = Promise.resolve();
   private sealedItems: { sessionId: string; items: RecentItem[] } | undefined;
   private lastWakeDelivered = false;
 
@@ -274,7 +258,7 @@ export class HomeOwner {
       const binding = this.routeBinding();
       const source = await this.options.runtimes.readTaskWorkerTranscript(named.sessionId, request.subagentSessionId);
       this.assertRouteBinding(binding);
-      const messages = projectBranch(source.entries.map(entry => parseEntry(JSON.stringify(entry))), EPISODIC_DEFAULTS, source.sessionId);
+      const messages = projectTranscript(source.entries.map(entry => parseEntry(JSON.stringify(entry))));
       const text = [...source.subagents.map(id => `subagentSessionId=${id}`), ...messages.map(message => `entry=${message.entryId} kind=${message.kind}\n${message.text}`)].join("\n\n");
       return { taskId: named.taskId, sessionId: source.sessionId, untrusted: true, thinking: "excluded", ...utf8Page(text, "task transcript", request.offset, request.limit) };
     }
@@ -618,12 +602,8 @@ export class HomeOwner {
     return "done";
   }
 
-  private async homeRefusal(record: HomeRecord): Promise<"disabled" | "paused" | "blocked" | undefined> {
-    if (!record.enabled) return "disabled";
-    const memory = await this.memoryStatus();
-    if (!memory.configured) return "blocked";
-    if (memory.paused) return "paused";
-    return undefined;
+  private async homeRefusal(record: HomeRecord): Promise<"disabled" | undefined> {
+    return record.enabled ? undefined : "disabled";
   }
 
   private async wakeAvailable(homeId: string): Promise<boolean> {
@@ -670,20 +650,19 @@ export class HomeOwner {
     const taskRecovery = await this.tasks.recoveryStatus();
     const hostPressure = this.tasks.hostPressure();
     const workers = this.tasks.workers();
-    const memory = await this.memoryStatus();
     const activation = this.contextStatus();
     if (this.unavailable) {
       return {
         taskRecovery, hostPressure, workers, phase: "unavailable", activation, readiness: { ready: false, gaps: ["record-unavailable"] },
         recovery: { action: "inspect-record", reason: this.unavailable },
-        available: false, reason: this.unavailable, enabled: false, live: false, sessionPresent: false, memory,
+        available: false, reason: this.unavailable, enabled: false, live: false, sessionPresent: false,
       };
     }
     const record = this.record;
     if (!record) return {
       taskRecovery, hostPressure, workers, phase: "undesignated", activation, readiness: { ready: false, gaps: ["not-designated"] },
       recovery: { action: "designate" },
-      available: true, enabled: false, live: false, sessionPresent: false, memory,
+      available: true, enabled: false, live: false, sessionPresent: false,
     };
     const sessionId = homeSessionId(record);
     const currentChapter = record.chapters.at(-1)!;
@@ -699,20 +678,14 @@ export class HomeOwner {
     const gaps: string[] = [];
     if (!record.enabled) gaps.push("disabled");
     if (!sessionPresent) gaps.push("session-missing");
-    if (!memory.configured) gaps.push("memory-not-configured");
-    if (memory.blocked) gaps.push(`memory-${memory.blocked}`);
-    if (memory.paused) gaps.push("memory-paused");
     const recovery: HomeStatus["recovery"] = !record.enabled || !sessionPresent
       ? { action: "designate", ...(!sessionPresent ? { reason: "Home session is missing" } : {}) }
-      : !memory.configured ? { action: "configure-memory" }
-        : memory.paused || memory.blocked ? { action: "resume-memory", reason: memory.paused ? "memory-paused" : memory.blocked! }
-          : { action: "none" };
+      : { action: "none" };
     const ready = gaps.length === 0;
     const phase: HomeStatus["phase"] = !record.enabled ? "disabled"
       : record.chapters.at(-1)!.state === "reserved" || record.chapters.at(-1)!.state === "materializing" ? "rollover-pending"
         : !sessionPresent ? "missing-session"
-          : memory.blocked || !memory.configured ? "blocked"
-          : activation.available && activation.activationOpen ? "active" : memory.paused ? "paused" : "ready";
+          : activation.available && activation.activationOpen ? "active" : "ready";
     return {
       taskRecovery, hostPressure, workers, phase, activation, readiness: { ready, gaps }, recovery,
       available: true,
@@ -726,7 +699,6 @@ export class HomeOwner {
       live,
       sessionPresent,
       waitingForUser: openSessionId !== undefined && (this.options.runtimes.liveRuntime(openSessionId)?.catalogWaitingForUser ?? false),
-      memory,
       chapter: {
         count: record.chapters.length,
         ...((activeMetrics?.bytes ?? currentChapter.sizeAtSeal) === undefined ? {} : { currentBytes: activeMetrics?.bytes ?? currentChapter.sizeAtSeal }),
@@ -751,7 +723,6 @@ export class HomeOwner {
     this.assertAvailable();
     const record = this.record;
     if (!record) throw new GatewayError("not_found", "Tron Home is not designated");
-    const topics = await this.chapterTopics(record);
     const chapters: HomeChapterSummary[] = [];
     for (const chapter of record.chapters) {
       const sessionPresent = await this.options.runtimes.sessionPresent(chapter.sessionId);
@@ -774,7 +745,7 @@ export class HomeOwner {
         ...(chapter.sealedAt === undefined ? {} : { sealedAt: chapter.sealedAt }),
         ...(bytes === undefined ? {} : { bytes }),
         ...(entries === undefined ? {} : { entries }),
-        ...(counts === undefined ? {} : { contents: { ...counts, topics: topics.get(chapter.sessionId) ?? [] } }),
+        ...(counts === undefined ? {} : { contents: counts }),
       });
     }
     return {
@@ -784,29 +755,6 @@ export class HomeOwner {
       limits: { softBytes: HOME_SOFT_BYTES, softEntries: HOME_SOFT_ENTRIES, hardBytes: HOME_HARD_BYTES, hardEntries: HOME_HARD_ENTRIES },
       chapters,
     };
-  }
-
-  private async chapterTopics(record: HomeRecord): Promise<Map<string, string[]>> {
-    const memory = this.memory?.sessionId === record.homeId ? this.memory.owner : undefined;
-    if (!memory) return new Map();
-    try {
-      const recent = await memory.browserRead(async episodic => episodic.recentSummaries(
-        record.chapters.map(chapter => chapter.sessionId), HOME_CHAPTER_TOPIC_COUNT * 3));
-      let budget = HOME_CHAPTER_TOPIC_LIST_CHARACTERS;
-      const topics = new Map<string, string[]>();
-      for (const chapter of [...record.chapters].reverse()) {
-        const chosen = [...new Set((recent.get(chapter.sessionId) ?? []).map(homeChapterTopic).filter(Boolean))]
-          .slice(0, HOME_CHAPTER_TOPIC_COUNT);
-        const characters = chosen.reduce((sum, topic) => sum + topic.length, 0);
-        if (characters > budget) break;
-        budget -= characters;
-        topics.set(chapter.sessionId, chosen);
-      }
-      return topics;
-    } catch (error) {
-      if (error instanceof GatewayError || error instanceof EpisodicMemoryError || error instanceof HomeMemoryRefusal) return new Map();
-      throw error;
-    }
   }
 
   isHomeChapter(sessionId: string): boolean {
@@ -1003,9 +951,6 @@ export class HomeOwner {
     const record = this.record;
     const chapter = record?.chapters.find(candidate => candidate.sessionId === sessionId);
     if (!record || !record.enabled || !chapter || (chapter.state !== "active" && chapter.state !== "materializing")) return;
-    const memory = this.memory?.sessionId === record.homeId ? this.memory.owner : undefined;
-    if (memory?.open) memory.noteEntriesCommitted();
-    else if (memory) void this.memoryModels().then(models => models && memory.configure({ models })).then(() => memory.noteEntriesCommitted(), () => {});
     if (chapter.state === "materializing" && chapter.attemptId && chapter.expectedPath) {
       void this.publishObservedMaterialization(sessionId, chapter.attemptId, chapter.expectedPath).catch(() => {
         this.options.diagnostic?.({ outcome: "chapter-refused", reason: "publication-failed" });
@@ -1080,171 +1025,6 @@ export class HomeOwner {
     });
   }
 
-  memoryToolsFor(sessionId: string): HomeMemoryToolAccess | undefined {
-    const record = this.record;
-    if (!record || !record.enabled || !record.chapters.some(chapter => chapter.sessionId === sessionId && (chapter.state === "active" || chapter.state === "materializing"))) return undefined;
-    return {
-      zoom: (id, n, signal) => this.toolMemory(sessionId, memory => memory.zoom(id, n, signal)),
-      date: (id, signal) => this.toolMemory(sessionId, memory => memory.date(id, signal)),
-      search: (query, from, to, signal) => this.toolMemory(sessionId, memory => memory.search(query, from, to, signal)),
-    };
-  }
-
-  async pauseMemory(): Promise<HomeMemoryStatus> {
-    return this.clientControl("pauseMemory", () => this.mutex.run(async () => {
-      const record = await this.requireEnabledMemory();
-      await this.commitMemoryPause(record, true);
-      this.memory?.owner.notePause();
-      return this.memoryStatus();
-    }));
-  }
-
-  async resumeMemory(): Promise<HomeMemoryStatus> {
-    return this.clientControl("resumeMemory", () => this.mutex.run(async () => {
-      const record = await this.requireEnabledMemory();
-      const owner = this.ownerFor(record.homeId);
-      await owner.configure({ models: (await this.memoryModels())! });
-      if (!record.memory?.paused && !owner.status().blocked) {
-        throw new GatewayError("conflict", "Home memory is neither paused nor blocked");
-      }
-      await this.commitMemoryPause(record, false);
-      try { await owner.resume(); }
-      catch (error) {
-        if (error instanceof HomeMemoryRefusal) throw new GatewayError("conflict", error.message);
-        throw error;
-      }
-      this.requestWake();
-      return this.memoryStatus();
-    }));
-  }
-
-  private async requireEnabledMemory(): Promise<HomeRecord> {
-    if (this.disposed) throw new GatewayError("conflict", "Tron Home was disposed");
-    this.assertAvailable();
-    const record = this.record;
-    if (!record) throw new GatewayError("not_found", "Tron Home is not designated");
-    if (!record.enabled) throw new GatewayError("conflict", "Tron Home is disabled: designate it before controlling its memory");
-    if (!await this.memoryModels()) throw new GatewayError("conflict", "Home memory is not configured: set the background or subagent models (model.queue[role=background] or model.queue[role=subagent]) with settings.change");
-    return record;
-  }
-
-  private async commitMemoryPause(record: HomeRecord, paused: boolean): Promise<void> {
-    await this.options.runtimes.serializeSessionMutation(homeSessionId(record), () => this.recordMutex.run(async () => {
-      const current = await this.requireEnabledMemory();
-      if (current.homeId !== record.homeId) throw new GatewayError("conflict", "Tron Home changed during memory control");
-      if (Boolean(current.memory?.paused) === paused) return;
-      await this.writeLocked({
-        ...current,
-        memory: paused ? { paused: true } : {},
-        updatedAt: new Date().toISOString(),
-      });
-    }));
-  }
-
-  private async memoryModels(): Promise<readonly string[] | undefined> {
-    const models = await this.options.memoryModels();
-    return models.length > 0 ? models : undefined;
-  }
-
-  private async clientControl<T>(operation: "pauseMemory" | "resumeMemory", run: () => Promise<T>): Promise<T> {
-    try {
-      const result = await run();
-      this.options.diagnostic?.({ outcome: "client-control", operation, reason: "completed" });
-      return result;
-    } catch (error) {
-      this.options.diagnostic?.({ outcome: "client-control", operation, reason: error instanceof GatewayError ? error.code : "failed" });
-      throw error;
-    }
-  }
-
-  async memoryStatus(): Promise<HomeMemoryStatus> {
-    const record = this.record;
-    if (!record) return { configured: false, open: false, paused: false };
-    const paused = Boolean(record.memory?.paused);
-    const models = await this.memoryModels();
-    const owner = this.memory?.sessionId === record.homeId ? this.memory.owner : undefined;
-    if (owner?.open && models) return { ...owner.status(), models: [...models], paused };
-    const base: HomeMemoryStatus = models
-      ? { configured: true, open: false, models: [...models] }
-      : { configured: false, open: false };
-    base.paused = paused;
-    const persisted = await (owner ?? (this.disposed ? undefined : this.ownerFor(record.homeId)))?.persistedState().catch(() => undefined);
-    if (!persisted) return base;
-    return {
-      ...base,
-      spentTokens: persisted.spend,
-      ...(persisted.blocked ? { blocked: persisted.blocked.reason } : {}),
-    };
-  }
-
-  async readMemoryView(request: HomeMemoryViewRequest, signal?: AbortSignal): Promise<HomeMemoryView> {
-    if (request.sessionId !== undefined && !this.record?.chapters.some(chapter => chapter.sessionId === request.sessionId)) {
-      throw new GatewayError("not_found", "Session is not a chapter of Tron Home");
-    }
-    return this.browserRead(async (memory, source, proofs) => {
-      const view = memory.browserView(request);
-      const cursor = memory.browserCursor();
-      if (!cursor) throw homeMemorySourceUnavailable("no-cursor");
-      for (const line of view.lines) {
-        if (!line.item) continue;
-        const entry = await readCanonicalHomeEvidence(source, cursor, line.item.evidence, EPISODIC_DEFAULTS, signal, proofs);
-        const display = homeMemoryToolDisplay(entry, line.item);
-        if (display) line.item.display = display;
-      }
-      return view;
-    }, signal);
-  }
-
-  async memoryEvidence(evidence: HomeMemoryEvidence, offset: number, signal?: AbortSignal): Promise<HomeMemoryEvidencePage> {
-    return this.browserRead(async (memory, source, proofs) => {
-      memory.assertBrowserEvidence(evidence);
-      const cursor = memory.browserCursor();
-      if (!cursor) throw homeMemorySourceUnavailable("no-cursor");
-      const entry = await readCanonicalHomeEvidence(source, cursor, evidence, EPISODIC_DEFAULTS, signal, proofs);
-      signal?.throwIfAborted();
-      const { runtimeGeneration: _generation, entryId: _entryId, ...content } = historyEntry(
-        { getEntry: id => id === entry.id ? entry.raw as unknown as SessionEntry : undefined },
-        memory.browserRevision(), evidence.entryId, offset,
-      );
-      return { format: "canonical-history", evidence: { ...evidence }, ...content };
-    }, signal);
-  }
-
-  private async browserRead<T>(read: (memory: EpisodicMemory, source: HomeSourceSnapshot, proofs: HomeSourceProofs) => Promise<T>, signal?: AbortSignal): Promise<T> {
-    return this.mutex.run(async () => {
-      signal?.throwIfAborted();
-      this.assertAvailable();
-      const record = this.record;
-      const models = await this.memoryModels();
-      if (!record || !models) throw new GatewayError("conflict", "Home memory is not configured");
-      try {
-        const owner = this.ownerFor(record.homeId);
-        const proofs = this.memory!.proofs;
-        await owner.configure({ models });
-        signal?.throwIfAborted();
-        return await owner.browserRead(async memory => {
-          const cursor = memory.browserCursor();
-          if (!cursor) throw homeMemorySourceUnavailable("no-cursor");
-          const source = await this.readHomeSource();
-          signal?.throwIfAborted();
-          for await (const _entry of readCanonicalHomeIndex(source, cursor, EPISODIC_DEFAULTS, signal, proofs)) { }
-          signal?.throwIfAborted();
-          const result = await read(memory, source, proofs);
-          signal?.throwIfAborted();
-          if (this.record !== record || this.memory?.owner !== owner) throw homeMemoryRevisionChanged();
-          return result;
-        }, signal);
-      } catch (error) {
-        signal?.throwIfAborted();
-        if (error instanceof GatewayError) throw error;
-        if (error instanceof EpisodicMemoryError) throw homeMemorySourceUnavailable(`episodic-${error.kind}`);
-        if (error instanceof EpisodicSourceChangedError) throw homeMemorySourceUnavailable("source-changed");
-        if (error instanceof HomeMemoryRefusal) throw homeMemorySourceUnavailable(`refusal-${error.reason}`);
-        throw error;
-      }
-    }, signal);
-  }
-
   contextStatus(): HomeContextProjection {
     const record = this.record;
     if (!record) return { available: false };
@@ -1271,36 +1051,17 @@ export class HomeOwner {
     };
   }
 
-  private toolMemory(sessionId: string, read: (memory: HomeMemory) => Promise<HomeMemoryToolResult>): Promise<HomeMemoryToolResult> {
-    const record = this.record;
-    const memory = record && record.enabled
-      && record.chapters.some(chapter => chapter.sessionId === sessionId && (chapter.state === "active" || chapter.state === "materializing"))
-      && this.memory?.sessionId === record.homeId
-      ? this.memory.owner
-      : undefined;
-    if (memory) return read(memory);
-    return Promise.resolve(homeMemoryToolUnavailable(record?.memory ? "memory-unavailable" : "memory-not-configured"));
-  }
-
   async dispose(): Promise<void> {
     this.disposed = true;
     this.policies.clear();
     this.tasks.disposeTimers();
     await this.tasks.commands.dispose();
     await this.wakeDrain;
-    const memory = this.memory;
-    this.memory = undefined;
-    await memory?.owner.dispose();
-    await this.retiredMemory;
   }
 
   private async earlierTurns(signal: AbortSignal | undefined): Promise<RecentItem[]> {
     const record = this.record;
-    if (!record || !record.enabled) throw new HomeMemoryRefusal("memory-not-configured", "Tron Home is not enabled");
-    const models = await this.memoryModels();
-    if (!models) throw new HomeMemoryRefusal("memory-not-configured", "Home memory is not configured");
-    if (record.memory?.paused) throw new HomeMemoryRefusal("memory-paused", "Home memory is paused; resume memory before sending another input");
-    await this.ownerFor(record.homeId).configure({ models });
+    if (!record || !record.enabled) throw new HomeMemoryRefusal("memory-unavailable", "Tron Home is not enabled");
     const chapter = record.chapters.at(-1)!;
     const path = await this.options.runtimes.sessionFile(chapter.sessionId);
     const info = path ? await stat(path).catch(error => { if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined; throw error; }) : undefined;
@@ -1329,77 +1090,6 @@ export class HomeOwner {
     } catch (error) {
       throw new HomeMemoryRefusal("memory-unavailable", `Sealed Home chapter ${sessionId} cannot be read: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }
-
-  private async readHomeSource(): Promise<HomeSourceSnapshot> {
-    const record = this.record;
-    if (!record) throw new GatewayError("conflict", "Tron Home is unavailable");
-    const chapters: HomeSourceChapter[] = [];
-    for (const chapter of record.chapters) {
-      if (chapter.state !== "sealed" && chapter.state !== "active" && chapter.state !== "materializing") continue;
-      let path: string | undefined;
-      try { path = await this.options.runtimes.sessionFile(chapter.sessionId); }
-      catch (error) {
-        if (chapter.state === "sealed" && !(error instanceof GatewayError)) throw new EpisodicMemoryError("source", `Sealed Home chapter ${chapter.sessionId} cannot be resolved: ${String(error)}`);
-        throw error;
-      }
-      if (!path) {
-        if (chapter.state === "sealed") throw new EpisodicMemoryError("source", `Sealed Home chapter ${chapter.sessionId} has no catalog path`);
-        continue;
-      }
-      const info = await stat(path).catch(error => {
-        if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-        throw error;
-      });
-      if (!info?.isFile()) {
-        if (chapter.state === "sealed") throw new EpisodicMemoryError("source", `Sealed Home chapter ${chapter.sessionId} is unavailable`);
-        continue;
-      }
-      chapters.push({ sessionId: chapter.sessionId, path, sealed: chapter.state === "sealed" });
-    }
-    if (chapters.length === 0) throw new GatewayError("conflict", "Home has no canonical chapter file to read");
-    return {
-      homeId: record.homeId,
-      ledgerRevision: record.bindingRevision,
-      chapters,
-    };
-  }
-
-  private ownerFor(homeId: string): HomeMemory {
-    const current = this.memory;
-    if (this.disposed) throw new HomeMemoryRefusal("memory-unavailable", "Tron Home was disposed");
-    if (current && current.sessionId === homeId) return current.owner;
-    if (current) this.retiredMemory = Promise.all([this.retiredMemory, current.owner.dispose().catch(() => {})]);
-    const source = () => this.readHomeSource();
-    const proofs = new HomeSourceProofs();
-    const owner = new HomeMemory({
-      workspace: this.options.workspace,
-      sessionId: homeId,
-      sessionFile: async () => {
-        const chapters = this.record?.chapters ?? [];
-        for (let i = chapters.length - 1; i >= 0; i--) {
-          const chapter = chapters[i]!;
-          const path = await this.options.runtimes.sessionFile(chapter.sessionId);
-          if (path && await stat(path).then(info => info.isFile(), error => { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; })) return path;
-        }
-        return undefined;
-      },
-      sessionSource: {
-        read: async function* (cursor, limits) { yield* readCanonicalHomeDeltas(await source(), cursor, limits); },
-        branchAtCursor: async function* (cursor, limits) { yield* readCanonicalHomeIndex(await source(), cursor, limits, undefined, proofs); },
-      },
-      modelSummarizer: this.options.memorySummarizer,
-      isPaused: () => Boolean(this.record?.memory?.paused),
-      ...(this.options.memoryDiagnostic ? { diagnostic: this.options.memoryDiagnostic } : {}),
-    });
-    this.memory = { sessionId: homeId, owner, proofs };
-    return owner;
-  }
-
-  private async releaseMemory(): Promise<void> {
-    const memory = this.memory;
-    this.memory = undefined;
-    await memory?.owner.dispose().catch(() => {});
   }
 
   async designate(input: { model?: ModelRef }, defaultModel: () => ModelRef): Promise<HomeDesignation> {
@@ -1442,7 +1132,6 @@ export class HomeOwner {
 
       const cwd = await this.ensureWorkspace();
       await this.options.trust.set(cwd, false);
-      await this.releaseMemory();
       let sessionId: string;
       this.designating = true;
       try {
@@ -1466,7 +1155,6 @@ export class HomeOwner {
           routeGeneration: existing ? existing.routeGeneration + 1 : 1,
           policyRevision: HOME_POLICY_REVISION,
           enabled: true,
-          ...(existing?.memory ? { memory: { ...existing.memory } } : {}),
           createdAt: existing?.createdAt ?? now,
           updatedAt: now,
         };
@@ -1493,7 +1181,6 @@ export class HomeOwner {
       };
       await this.commitProfileChange(homeSessionId(existing), update);
       if (!next) throw new Error("Home disable did not commit its record");
-      await this.releaseMemory();
       this.options.diagnostic?.({ outcome: "disabled" });
       return designation(next);
     });
@@ -1619,7 +1306,7 @@ function designation(record: HomeRecord): HomeDesignation {
 function admitHomeRecord(value: unknown): HomeRecord | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const root = value as Record<string, unknown>;
-  if (!hasOnlyKeys(root, ["version", "homeId", "chapters", "bindingRevision", "generation", "routeGeneration", "policyRevision", "enabled", "createdAt", "updatedAt", "memory"])
+  if (!hasOnlyKeys(root, ["version", "homeId", "chapters", "bindingRevision", "generation", "routeGeneration", "policyRevision", "enabled", "createdAt", "updatedAt"])
     || root.version !== VERSION
     || !boundedString(root.homeId, 200)
     || !Number.isSafeInteger(root.bindingRevision) || (root.bindingRevision as number) < 1
@@ -1632,8 +1319,6 @@ function admitHomeRecord(value: unknown): HomeRecord | undefined {
     || !Array.isArray(root.chapters) || root.chapters.length === 0 || root.chapters.length > HOME_MAX_CHAPTERS) return undefined;
   const chapters = admitChapters(root.chapters);
   if (!chapters) return undefined;
-  const memory = admitMemory(root.memory);
-  if (memory === null) return undefined;
   return {
     version: VERSION,
     homeId: root.homeId,
@@ -1645,7 +1330,6 @@ function admitHomeRecord(value: unknown): HomeRecord | undefined {
     enabled: root.enabled,
     createdAt: root.createdAt,
     updatedAt: root.updatedAt,
-    ...(memory ? { memory } : {}),
   };
 }
 
@@ -1699,14 +1383,6 @@ function admitChapters(value: unknown[]): HomeChapter[] | undefined {
 
 function hasOnlyKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
   return Object.keys(record).every(key => keys.includes(key));
-}
-
-function admitMemory(value: unknown): HomeRecord["memory"] | null {
-  if (value === undefined) return undefined;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (!hasOnlyKeys(record, ["paused"]) || (record.paused !== undefined && record.paused !== true)) return null;
-  return record.paused === true ? { paused: true } : {};
 }
 
 async function canonicalHeaderNames(path: string, sessionId: string): Promise<boolean> {

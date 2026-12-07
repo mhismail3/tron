@@ -1,5 +1,4 @@
 import { mkdir, writeFile } from "node:fs/promises";
-import { setHomeMemoryModels } from "../../../../test-support/settings-dependencies.js";
 import { fauxAssistantMessage, fauxToolCall, type Context } from "@earendil-works/pi-ai";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { waitFor } from "../../../../test-support/wait-for.js";
@@ -39,7 +38,6 @@ async function promptHomeControl(home: RuntimeSlot, text: string, afterIdle?: ()
 describe("Home's task tool against a task-result wake (#1231, #2213)", () => {
   it("admits a control exactly once when a task-result wake wins the idle-to-prompt race (#1231)", async () => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const home = await f.registry.acquire(f.home.sessionId);
     const finishWorker = gate(), finishWake = gate();
     let wakeStarted = false;
@@ -88,7 +86,6 @@ describe("Home's task tool against a task-result wake (#1231, #2213)", () => {
 
   it("stays busy until the wake's inbox acknowledgement settles (#2213)", async () => {
     const f = await fixture();
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const home = await f.registry.acquire(f.home.sessionId);
     const finishWorker = gate(), finishWake = gate(), holdSettle = gate();
     let wakeStarted = false, settleHeld = 0;

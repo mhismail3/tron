@@ -1,28 +1,29 @@
-import { episodicDigest as digest, type EpisodicCanonicalEntry } from "../kernel/session/canonical-reader.js";
-import { asRecord } from "../foundation/json.js";
-import { redactCredentials } from "../util/credential-redaction.js";
-import { EPISODIC_CAP_CHARS, EPISODIC_CAP_TAIL_CHARS, EPISODIC_OMITTED_TEXT, type EpisodicLimits, type EpisodicMessageKind, type EpisodicSourceCursor } from "./episodic-contract.js";
-import { capText } from "./episodic-tree.js";
-import { HOME_TASK_REPORT } from "../kernel/delegation/task-report.js";
+import type { EpisodicCanonicalEntry } from "../../kernel/session/canonical-reader.js";
+import { asRecord } from "../../foundation/json.js";
+import { redactCredentials } from "../../util/credential-redaction.js";
+import { HOME_TASK_REPORT } from "../../kernel/delegation/task-report.js";
 
-export interface EpisodicSourceDelta {
-  sessionId: string;
-  projected: EpisodicProjectedMessage[];
-  cursor: EpisodicSourceCursor;
-  incremental: boolean;
-  scopeSessionId?: string;
+type TranscriptKind = "user" | "talk" | "echo" | "event";
+const CAP_CHARS = 30_000;
+const CAP_TAIL_CHARS = 4_000;
+const RECORD_CAP_CHARS = 128 * 1_024;
+const OMITTED_TEXT = "[omitted]";
+
+export interface TranscriptMessage {
+  entryId: string;
+  kind: TranscriptKind;
+  text: string;
 }
 
-export interface EpisodicProjectedMessage {
-  entryId: string;
-  sourceSessionId: string;
-  kind: EpisodicMessageKind;
-  text: string;
-  timestamp: string;
-  sourceDigest: string;
-  projectedDigest: string;
-  omissions: string[];
-  omitted: boolean;
+function capText(text: string, capChars: number, tailChars: number): { text: string; capped: boolean } {
+  if (text.length <= capChars) return { text, capped: false };
+  let tail = Math.min(tailChars, Math.max(0, capChars - 1));
+  let head = capChars - tail;
+  if (/[\uD800-\uDBFF]/u.test(text[head - 1] ?? "") && /[\uDC00-\uDFFF]/u.test(text[head] ?? "")) head -= 1;
+  if (/[\uDC00-\uDFFF]/u.test(text[text.length - tail] ?? "") && /[\uD800-\uDBFF]/u.test(text[text.length - tail - 1] ?? "")) tail -= 1;
+  const removed = text.length - head - tail;
+  const capped = `${text.slice(0, head)}\n…[truncated ${removed} characters]…\n${text.slice(text.length - tail)}`;
+  return { text: Buffer.from(capped, "utf8").toString("utf8"), capped: true };
 }
 
 function parts(content: unknown): Array<Record<string, unknown>> {
@@ -59,7 +60,7 @@ function projectAssistantContent(content: unknown, omissions: string[]): string 
     else if (part.type === "thinking") omissions.push("thinking");
     else if (part.type === "toolCall" && typeof part.name === "string") {
       const args = redactedContent(JSON.stringify(part.arguments ?? {}), omissions);
-      const capped = capText(args, EPISODIC_CAP_CHARS, EPISODIC_CAP_TAIL_CHARS);
+      const capped = capText(args, CAP_CHARS, CAP_TAIL_CHARS);
       if (capped.capped) omissions.push("capped");
       lines.push(`[call ${part.name} ${capped.text}]`);
     } else if (part.type === "image") {
@@ -71,7 +72,7 @@ function projectAssistantContent(content: unknown, omissions: string[]): string 
 }
 
 interface ProjectedContent {
-  kind: EpisodicMessageKind;
+  kind: TranscriptKind;
   text: string;
   omissions: string[];
 }
@@ -87,7 +88,7 @@ function projectEntry(entry: EpisodicCanonicalEntry, edit: Record<string, unknow
     if (role === "assistant") return { kind: "talk", text: projectAssistantContent(content, omissions), omissions };
     if (role === "toolResult") {
       const name = typeof message.toolName === "string" ? message.toolName : "unknown";
-      const capped = capText(redactedContent(projectContent(content, omissions), omissions), EPISODIC_CAP_CHARS, EPISODIC_CAP_TAIL_CHARS);
+      const capped = capText(redactedContent(projectContent(content, omissions), omissions), CAP_CHARS, CAP_TAIL_CHARS);
       if (capped.capped) omissions.push("capped");
       return { kind: "echo", text: `tool ${name}: ${capped.text}`, omissions };
     }
@@ -106,26 +107,26 @@ function projectEntry(entry: EpisodicCanonicalEntry, edit: Record<string, unknow
   return undefined;
 }
 
-export function projectBranch(branch: readonly EpisodicCanonicalEntry[], limits: EpisodicLimits, sourceSessionId: string): EpisodicProjectedMessage[] {
+export function projectTranscript(branch: readonly EpisodicCanonicalEntry[]): TranscriptMessage[] {
   const edits = new Map<string, Record<string, unknown>>();
   for (const entry of branch) {
     if (entry.type !== "context_edit" || typeof entry.raw.targetId !== "string") continue;
     edits.set(entry.raw.targetId, entry.raw);
   }
-  const projected: EpisodicProjectedMessage[] = [];
+  const projected: TranscriptMessage[] = [];
   for (const entry of branch) {
     if (entry.type === "context_edit") continue;
     const edit = edits.get(entry.id);
     const replacement = edit === undefined ? undefined : asRecord(edit.replacement);
     const omissions: string[] = [];
     let text: string;
-    let kind: EpisodicMessageKind = "user";
+    let kind: TranscriptKind = "user";
     let omitted = false;
     if (edit !== undefined && (edit.replacement === null || replacement === undefined)) {
       const base = projectEntry(entry, undefined);
       if (!base) continue;
       kind = base.kind;
-      text = EPISODIC_OMITTED_TEXT;
+      text = OMITTED_TEXT;
       omissions.push("context-edit");
       omitted = true;
     } else {
@@ -137,27 +138,17 @@ export function projectBranch(branch: readonly EpisodicCanonicalEntry[], limits:
       text = content.text;
     }
     if (text === "") {
-      text = EPISODIC_OMITTED_TEXT;
+      text = OMITTED_TEXT;
       omissions.push("empty");
       omitted = true;
     }
     text = redactedContent(text, omissions);
     if (!omitted) {
-      const capped = capText(text, limits.recordCapChars, EPISODIC_CAP_TAIL_CHARS);
+      const capped = capText(text, RECORD_CAP_CHARS, CAP_TAIL_CHARS);
       if (capped.capped) omissions.push("capped");
       text = capped.text;
     }
-    projected.push({
-      entryId: entry.id,
-      sourceSessionId,
-      kind,
-      text,
-      timestamp: entry.timestamp,
-      sourceDigest: digest(entry.line),
-      projectedDigest: digest(text),
-      omissions: [...new Set(omissions)],
-      omitted,
-    });
+    projected.push({ entryId: entry.id, kind, text });
   }
   return projected;
 }

@@ -54,8 +54,6 @@ export const DISPOSABLE_READ_METHODS: ReadonlySet<string> = new Set([
   "session.transcript",
   "session.history.list",
   "session.history.entry",
-  "home.memory.view",
-  "home.memory.evidence",
   "model.list",
   "provider.list",
   "provider.usage",
@@ -69,8 +67,6 @@ export const DISPOSABLE_READ_DEADLINES_MS: ReadonlyMap<string, number> = new Map
   ["session.transcript", DISPOSABLE_READ_DEADLINE_MS],
   ["session.history.list", DISPOSABLE_READ_DEADLINE_MS],
   ["session.history.entry", DISPOSABLE_READ_DEADLINE_MS],
-  ["home.memory.view", DISPOSABLE_READ_DEADLINE_MS],
-  ["home.memory.evidence", DISPOSABLE_READ_DEADLINE_MS],
 ]);
 const UPGRADE_SLOW_WARNING_MS = 1_000;
 const INBOUND_SILENCE_WARNING_MS = 12_000;
@@ -85,7 +81,6 @@ function diagnosticErrorCode(error: unknown): string {
 function diagnosticErrorDetails(error: unknown): { operationId?: string; ageMs?: number; cause?: string } {
   if (!(error instanceof GatewayError) || !error.details || typeof error.details !== "object" || Array.isArray(error.details)) return {};
   const details = error.details as Record<string, unknown>;
-  if (error.diagnosticReason === "home-memory-source-unavailable") return typeof details.cause === "string" ? { cause: details.cause } : {};
   if (error.diagnosticReason !== "attention-pending") return {};
   return {
     ...(typeof details.operationId === "string" ? { operationId: details.operationId } : {}),

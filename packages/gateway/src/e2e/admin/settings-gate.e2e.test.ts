@@ -6,7 +6,7 @@ import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, getCurrentTools, type ToolCall } from "@earendil-works/pi-ai";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { waitFor } from "../../../test-support/wait-for.js";
-import { settingsDependencies, setHomeMemoryModels } from "../../../test-support/settings-dependencies.js";
+import { settingsDependencies } from "../../../test-support/settings-dependencies.js";
 import { HOME_DEFAULT_TOOL_NAMES, homeToolCatalog } from "../../modules/home/home-runtime-policy.js";
 import { syntheticPng } from "../../../test-fixtures/synthetic-image.js";
 import { TrustService } from "../../kernel/resources/trust-service.js";
@@ -92,7 +92,6 @@ async function fixture(options: { reasoning?: boolean; maximumLiveRuntimes?: num
     ...(options.maximumLiveRuntimes === undefined ? {} : { maximumLiveRuntimes: options.maximumLiveRuntimes }),
     broadcast: (sessionId, topic, payload) => { runtimeEvents.push({ sessionId, topic, payload }); }, sessionSummaryChanged: () => {}, sessionListChanged: () => {},
     homeDiagnostic: event => homeDiagnostics.push(event),
-    homeMemorySummarizer: () => async () => fauxAssistantMessage("SETTINGS-GATE-LINE"),
     homeWebTransport: {
       fetcher: async () => new Response("<html><head><title>Page</title></head><body><article><p>A page body long enough to extract as readable text, repeated. A page body long enough to extract as readable text, repeated.</p></article></body></html>", { status: 200, headers: { "content-type": "text/html" } }),
       resolveHost: async () => [PUBLIC_ADDRESS],
@@ -173,7 +172,6 @@ async function fixture(options: { reasoning?: boolean; maximumLiveRuntimes?: num
   const macDocument = async () => JSON.parse(await readFile(join(agentDir, "settings.json"), "utf8")) as Record<string, unknown>;
   const designateHome = async () => {
     const designation = await homeOwnerOf(registry).designate({ model: MODEL }, () => MODEL);
-    await setHomeMemoryModels(registry, [MEMORY_MODEL]);
     return registry.acquire(designation.sessionId);
   };
   const chat = async () => {
@@ -216,7 +214,6 @@ describe("typed settings at real runtime boundaries", () => {
   it("a model picked at designation is Home's saved model and serves its next turn", async () => {
     const f = await fixture();
     const designation = await homeOwnerOf(f.registry).designate({ model: MEMORY_MODEL }, () => MODEL);
-    await setHomeMemoryModels(f.registry, [MEMORY_MODEL]);
     const home = await f.registry.acquire(designation.sessionId);
     const served: string[] = [];
     f.faux.setResponses([async (_context, _options, _state, model) => { served.push(model.id); return fauxAssistantMessage("designated model"); }]);
@@ -788,7 +785,6 @@ describe("typed settings at real runtime boundaries", () => {
     await mkdir(join(f.cwd, ".pi", "extensions"), { recursive: true });
     await writeFile(join(f.cwd, ".pi", "extensions", "third-party.ts"), THIRD_PARTY_EXTENSION);
     const { settingsChanges } = f.settings;
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     const textOf = (message: { content: unknown }) => typeof message.content === "string" ? message.content
       : (message.content as Array<{ text?: string }>).map(part => part.text ?? "").join("");
     const fetched = new Map<string, string>();
@@ -831,7 +827,6 @@ describe("typed settings at real runtime boundaries", () => {
   it("Home changes a running worker's model and thinking from its next request, with an explicit signal", async () => {
     const f = await homeTaskFixture();
     const { settingsModel, settingsChanges } = f.settings;
-    await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
     new GatewayService({ display: displayOwnerOf(f.registry),
       config: { machineId: "machine", machineGroupID: "group", machineName: "Mac", tronHome: f.tronHome, agentDir: f.agentDir },
       modelRuntime: f.gateway, trust: f.trust, settingsModel, settingsChanges, sessions: f.registry, home: homeOwnerOf(f.registry),

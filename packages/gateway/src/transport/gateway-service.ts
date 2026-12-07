@@ -9,10 +9,9 @@ import type { GatewayConfig } from "../config.js";
 import { asUncertainOutcome, GatewayError } from "../errors.js";
 import { runtimeIdentity } from "./runtime-identity.js";
 import { DeviceLogStore } from "./device-logs.js";
-import { HOME_CAPABILITY, HOME_CHAPTER_LIST_CAPABILITY, HOME_MEMORY_VIEW_CAPABILITY, HOME_PROFILE_LIST_CAPABILITY, HOME_PROFILE_EDIT_CAPABILITY } from "../protocol/capabilities.js";
+import { HOME_CAPABILITY, HOME_CHAPTER_LIST_CAPABILITY, HOME_PROFILE_LIST_CAPABILITY, HOME_PROFILE_EDIT_CAPABILITY } from "../protocol/capabilities.js";
 import type { AdministrativeDrainSnapshot, CommandDetail, GatewayLimits, GatewayRestartResponse, JsonValue, ModelPage, ModelRef, SessionCommands, SessionListPage } from "../protocol/types.js";
 import { encodeHomeTaskStatusResult } from "../protocol/types.js";
-import { admitHomeMemoryView, admitHomeMemoryEvidence } from "../episodic/home-memory-browser.js";
 import { GATEWAY_VERSION, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION } from "../version.js";
 import { PI_VERSION } from "../kernel/pi/version.js";
 import type { SettingsStoreAdapter } from "../admin/settings-model.js";
@@ -224,7 +223,7 @@ function drainInProgress(drain: AdministrativeDrainSnapshot): boolean {
 }
 
 const restartDrainMethods = new Set([
-  "system.info", "command.status", "gateway.update.config.status", "gateway.update.status", "gateway.restart", "gateway.stop", "gateway.drain.status", "mac.replace.status", "home.status", "home.context", "home.open", "home.chapterList", "home.profileList", "home.taskStatus", "home.taskList", "home.taskHistory", "home.taskPermissions", "home.stopTask", "home.memory.view", "home.memory.evidence",
+  "system.info", "command.status", "gateway.update.config.status", "gateway.update.status", "gateway.restart", "gateway.stop", "gateway.drain.status", "mac.replace.status", "home.status", "home.context", "home.open", "home.chapterList", "home.profileList", "home.taskStatus", "home.taskList", "home.taskHistory", "home.taskPermissions", "home.stopTask",
   "device.install.config.status", "device.install.status",
   "session.history.list", "session.history.entry",
   "session.list", "session.open", "session.sync", "session.close", "session.presentation.set", "session.transcript", "session.attention.read",
@@ -488,7 +487,7 @@ export class GatewayService {
         ...(this.iosDeviceInstallService.isUsable ? [IOS_DEVICE_INSTALL_CAPABILITY] : []),
         ...(this.dependencies.notifications ? ["push-notifications.v1", "notification-inbox.v1"] : []),
         ...(this.dependencies.automations?.status().ready ? [AUTOMATIONS_CAPABILITY] : []),
-        ...(this.dependencies.home ? [HOME_CAPABILITY, HOME_MEMORY_VIEW_CAPABILITY, HOME_CHAPTER_LIST_CAPABILITY] : []),
+        ...(this.dependencies.home ? [HOME_CAPABILITY, HOME_CHAPTER_LIST_CAPABILITY] : []),
         ...(this.dependencies.home && this.dependencies.knowledge ? [HOME_PROFILE_LIST_CAPABILITY, HOME_PROFILE_EDIT_CAPABILITY] : []),
       ],
     };
@@ -613,22 +612,6 @@ export class GatewayService {
           rejectUnknownFields(params, ["commandId"], method);
           return safeJson(await this.requireHome().disable());
         });
-      case "home.pauseMemory":
-        return this.mutation(client, method, params, async () => {
-          rejectUnknownFields(params, ["commandId"], method);
-          return safeJson(await this.requireHome().pauseMemory());
-        });
-      case "home.resumeMemory":
-        return this.mutation(client, method, params, async () => {
-          rejectUnknownFields(params, ["commandId"], method);
-          return safeJson(await this.requireHome().resumeMemory());
-        });
-      case "home.memory.view":
-        return safeJson(await this.requireHome().readMemoryView(admitHomeMemoryView(params), client.signal));
-      case "home.memory.evidence": {
-        const { evidence, offset } = admitHomeMemoryEvidence(params);
-        return safeJson(await this.requireHome().memoryEvidence(evidence, offset, client.signal));
-      }
       case "home.context": {
         if (Object.keys(params).length > 0) throw new GatewayError("invalid_request", "Home context accepts no parameters");
         return safeJson(this.requireHome().contextStatus());

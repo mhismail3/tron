@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join, sep } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
+import { fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 import { afterAll, vi } from "vitest";
 import { TrustService } from "../src/kernel/resources/trust-service.js";
 import { NotificationService } from "../src/notifications/notification-service.js";
@@ -90,7 +90,6 @@ export const TASK_VIRTUAL_MODEL_ID = "tron-task-router";
 export interface FixtureOptions {
   projectOptions?: Parameters<typeof createTestRegistry>[0]["projectOptions"];
   providerUsage?: Pick<ProviderUsageOwner, "read">;
-  queueSummarizer?: boolean;
   knowledge?: () => ProfileStore | undefined;
   settingsNow?: Parameters<typeof settingsDependencies>[0]["now"];
   homeDiagnostic?: import("../src/modules/home/home-diagnostic.js").HomeDiagnostic;
@@ -183,7 +182,6 @@ export async function fixture(unmanagedProvider = false, codemode = false, conte
       await writeFile(join(cwd, "schedule-effect"), "producer called");
       return { message: "schedule read", details: { status: "ok" } };
     } },
-    ...(options.queueSummarizer ? {} : { homeMemorySummarizer: () => async () => fauxAssistantMessage("bounded summary") }),
     ...(options.providerUsage ? { providerUsage: options.providerUsage } : {}),
     ...(options.delivery ? { delivery: options.delivery } : {}),
   });

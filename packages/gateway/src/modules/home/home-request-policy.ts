@@ -7,7 +7,7 @@ import {
   type ModelRuntime,
   type SessionProjection,
 } from "../../kernel/pi/coding-agent.js";
-import { markAnthropicBlocks, shortenLastMessageMark } from "../../episodic/cache-layout.js";
+import { markAnthropicBlocks, shortenLastMessageMark } from "./home-cache-marks.js";
 import { HOME_RECENT_TOKENS, projectionItems, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
 import { INPUT_TRIGGER_MESSAGE, INPUT_TRIGGER_RESUME_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
 import { HOME_TASK_RESULT_MESSAGE } from "../../kernel/receipts/invocation-receipts.js";
@@ -22,8 +22,6 @@ const HOME_RESERVE_TOKENS = 1_024;
 export type HomeRefusalReason =
   | "no-activation"
   | "system-unavailable"
-  | "memory-not-configured"
-  | "memory-paused"
   | "memory-unavailable"
   | "memory-view-failed"
   | "projection-mismatch"
@@ -37,8 +35,6 @@ export type HomeRefusalReason =
 const HOME_REFUSAL_SENTENCES: Record<HomeRefusalReason, string> = {
   "no-activation": "no Home activation is open for this provider request.",
   "system-unavailable": "Home's system prompt could not be prepared for this activation.",
-  "memory-not-configured": "Home memory is not configured for this conversation.",
-  "memory-paused": "Home memory is paused.",
   "memory-unavailable": "Home memory is unavailable for this activation.",
   "memory-view-failed": "Home memory could not build its view for this activation.",
   "projection-mismatch": "the conversation changed while this activation was prepared.",

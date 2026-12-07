@@ -39,7 +39,6 @@ export interface LogRecord {
   outcome?: string;
   code?: string;
   reason?: string;
-  operation?: "pauseMemory" | "resumeMemory";
   category?: "open" | CommandReceiptRouteCategory;
   boundary?: HomeHardBoundary;
   chapterOrdinal?: number;
@@ -87,7 +86,7 @@ export interface LogRecord {
   error?: LogError;
 }
 
-interface LogMetadata extends Pick<LogRecord, "operation" | "category" | "boundary" | "chapterOrdinal" | "crossingBytes" | "crossingEntries" | "settledBytes" | "settledEntries" | "pid"> {
+interface LogMetadata extends Pick<LogRecord, "category" | "boundary" | "chapterOrdinal" | "crossingBytes" | "crossingEntries" | "settledBytes" | "settledEntries" | "pid"> {
   event?: string;
   source?: string;
   kind?: string;
@@ -282,7 +281,6 @@ function normalizedFields(value: LogMetadata & { error?: unknown }): Omit<LogRec
     ...(typeof value.method === "string" ? { method: boundedMessage(value.method).slice(0, MAX_FIELD_CHARS) } : {}),
     ...(typeof value.outcome === "string" ? { outcome: boundedMessage(value.outcome).slice(0, 64) } : {}),
     ...(typeof value.reason === "string" ? { reason: boundedDiagnosticID(value.reason).slice(0, 64) } : {}),
-    ...(value.operation === "pauseMemory" || value.operation === "resumeMemory" ? { operation: value.operation } : {}),
     ...(value.category === "open" || value.category === "fresh" || value.category === "replay" ? { category: value.category } : {}),
     ...(value.boundary === "hard-bytes" || value.boundary === "hard-entries" ? { boundary: value.boundary } : {}),
     ...(counterField(value.chapterOrdinal) !== undefined ? { chapterOrdinal: value.chapterOrdinal } : {}),

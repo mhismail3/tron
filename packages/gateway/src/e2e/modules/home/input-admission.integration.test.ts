@@ -3,7 +3,6 @@ import type { AgentSession, SessionEntry } from "@earendil-works/pi-coding-agent
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { afterEach, expect, it, vi } from "vitest";
 import { disposeFixtures, dispatch, fixture, reportCall } from "../../../../test-support/home-task-fixture.js";
-import { setHomeMemoryModels } from "../../../../test-support/settings-dependencies.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { HOME_TASK_RESULT_MESSAGE } from "../../../modules/home/home-wake-inbox.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
@@ -13,7 +12,6 @@ afterEach(async () => { vi.restoreAllMocks(); await disposeFixtures(); });
 
 it("returns an unpersisted wake trigger to pending before terminal settlement, then delivers it once on resume", async () => {
   const f = await fixture();
-  await setHomeMemoryModels(f.registry, [{ provider: f.model.provider, id: f.model.id }]);
   const home = await f.registry.acquire(f.home.sessionId);
   f.faux.setResponses([fauxAssistantMessage("Home canonical baseline")]);
   await home.prompt("initialize the canonical Home chapter");
