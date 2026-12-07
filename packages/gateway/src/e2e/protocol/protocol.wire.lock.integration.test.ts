@@ -46,7 +46,7 @@ describe("gateway/protocol wire contract locks", () => {
     expect((accepted.frames[0] as { limits?: unknown }).limits).toEqual(limits);
   });
 
-  it("protocol 13: handshake, refusal and the method shapes clients use", async () => {
+  it("protocol 14: handshake, refusal and the method shapes clients use", async () => {
     vi.stubEnv("TRON_GATEWAY_SOURCE_REVISION", "");
     vi.stubEnv("TRON_GATEWAY_BUILD_FINGERPRINT", "");
     vi.stubEnv("TRON_GATEWAY_RUNTIME_EPOCH", "");
