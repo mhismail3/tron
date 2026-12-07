@@ -173,12 +173,10 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
 - `home.context` breaks the last request into `instructions`, `profile`, `memory`, `chapter`,
   `results`, `input` (`profile` is the static areas section plus the turn state; `input` is the newest maintainer message, or a wake's trigger result). For caching, tools and system text are byte-identical for user turns
   and wakes: everything that varies by activation (chat model and thinking, profile counts, versions, sorting offer and diagnostics) is in the
-  common turn frame (`kernel/run/turn-frame.ts`) after the newest input; the memory message ends with the view and the nonce. The view only grows between rebalances,
-  goes in four-line blocks with one Anthropic mark on the last whole block and, when the view starts with whole blocks of settled lines
-  (each line covers at least `VIEW_SETTLED_SPAN`, 64, messages), one on the last of those, so a merge among recent lines re-reads the settled
-  prefix. Within Anthropic's four marks the last-tool mark yields first, then system marks before the last system block; if both view marks
-  still do not fit, only the end-of-view mark is placed. Marks up to and including the end-of-view mark keep `long` (one-hour) retention;
-  the last-message mark, whose prefix is never read after its activation, is rewritten to the five-minute default (`shortenLastMessageMark`).
+  common turn frame (`kernel/run/turn-frame.ts`) after the newest input; the memory message ends with the recent window and the nonce. One Anthropic mark sits on the window's last block with
+  `long` (one-hour) retention, and the start of the window stays put between turns until it passes its budget, so the prefix is re-read
+  from cache; within Anthropic's four marks the last-tool mark yields first, then system marks before the last system block. The
+  last-message mark, whose prefix is never read after its activation, is rewritten to the five-minute default (`shortenLastMessageMark`).
 
 ### Maintainer decisions
 
@@ -212,12 +210,12 @@ keyed by `homeId`, reading all chapters in ledger order, so rollover, eviction a
 changes keep its store, cursors and spend.
 
 - **Summarizer** runs on `model.queue[role=background]` (else the subagent queue); with both
-  empty, activations refuse. Reply wording is never validated. Spend is reported, not capped.
+  empty, activations refuse `memory-not-configured`. Reply wording is never validated. Spend is reported, not capped.
 - **Pause** is durable in the ledger and receipted; a paused activation refuses
   `memory-paused` with zero requests and is never replayed. Started summaries still finish.
-- **Recovery.** Every activation re-arms a blocked memory once; still blocked, it refuses with
-  the reason (`memory-usage-limit` names the plan limit). `home.resumeMemory` or a different
-  background queue also clears a block. Completed summaries are never discarded.
+- **Recovery.** A blocked summarizer no longer stops activations: the recent window is read
+  from the canonical chapter files. `home.resumeMemory` or a different background queue clears
+  a block. Completed summaries are never discarded.
 - **Memory tools** (`zoom`, `date`, `memory_search`) answer from the fresh projection, never
   the source, capped at 30,000 characters; typed `unavailable` outside the enabled Home.
 
@@ -342,7 +340,7 @@ and the [built-in improvement-loop design](improvement-loop.md).
 | `home.<outcome>`; `home.client-control`; `home.route-bound` | info; `unavailable`, `refused`, failed controls warn | Designation outcomes (`designated`, `enabled`, `disabled`, `unavailable` or `refused` with a coded `reason`), pause/resume-memory owner outcome (`operation`, `reason`), route binding `category` (`fresh`, `replay`, `open`). Never IDs, paths, models or memory text |
 | `home.chapter-rollover`; `home.chapter-recovery`; `home.chapter-refused`; `home.chapter-limit-stop`; `home-chapter-limit-stop-failed` code on `session.diagnostic` | info; refusals, limit stops and the failure warn; the `session.diagnostic` code is a session event, not a log record | Rollover `reason` (soft or hard byte/entry limit) and `chapterOrdinal`; recovery `reason` (`absent`, `adopt`, `conversation-published`, `settings-from-live`, `settings-from-cold`); refusal `reason` (`hard-bytes`, `sealed-write`, `ownership-changed`, …); a running activation stopped at the hard limit with crossing and settled bytes/entries; a chapter-limit Stop that did not settle keeps its admission fence |
 | `home.activation-usage` | info | Once per activation, for its first response with a plausible usage: `estimatedTokens` (that request's figure before sending; `home.activation`'s when it is the activation's first request) and `providerTokens` (the provider's prompt count). Their ratio is the estimate's error; a ratio that stays outside 0.95–1.05 means the factors are not converging for that model. |
-| `home.activation`; `home.activation-refused`; `home.memory-ingest`; `home-memory-revision-changed` / `home-memory-source-unavailable` reason on `rpc.error` | info; refusals and failures warn | An activation's first provider request (`effectiveTokens`, `contextWindow`, view lines/bytes, `excludedMessages`, `durationMs` readiness wait); a request refused before any provider call (`reason`, bounded `detail`; `memory-usage-limit` re-arms once the limit lapses); a memory-ingest failure `reason`; a memory-browser read that lost its revision fence or could not prove its sources (coded `cause`) |
+| `home.activation`; `home.activation-refused`; `home.memory-ingest`; `home-memory-revision-changed` / `home-memory-source-unavailable` reason on `rpc.error` | info; refusals and failures warn | An activation's first provider request (`effectiveTokens`, `contextWindow`, window lines/bytes, `excludedMessages`, `durationMs` window read); a request refused before any provider call (`reason`, bounded `detail`); a memory-ingest failure `reason`; a memory-browser read that lost its revision fence or could not prove its sources (coded `cause`) |
 | `home.task.store-refused`; `home.task.authorization`; `home.task.transition`; `home.task.checkin`; `home.task.spend`; `home.task.dispatch-stage`; `home.task.producer-refused`; `home.task.report-reminder` | info; refusals and slow, timed-out, cancelled or abandoned-cleanup-failed dispatch stages warn | Keyed by `taskHash`/`operationHash`, never intent, report or path ([tasks.md](tasks.md)): task-store refusal `reason` (fenced until the next start, in `home.status.taskRecovery`); scope, grant and decision transitions; durable `pending`/`active`/`terminal` transitions with `reason`, `failureCause`, `errorCode`; check-in `attention`; deduplicated token spend; a `delegate` admission `stage` slow (≥ 5 s), timed out (60 s), cancelled or `abandon-failed` (the late resource cleanup rejected); a refused detached-capable producer (`reason: unverified-provider` identifies a missing or unreviewed pin or a tool outside the verified managed provider before launch); the single report-only continuation |
 | `home.task.control`; `home.task.runaway-stop`; `home.task.detached-work`; `home.task.subagents`; `home.taskStatus.subagentRuns`; `home.taskStatus.ownerSettlement` | info; runaway stop and detached work warn; `home.taskStatus.*` are read-only status fields | Steer, interrupt and Stop `disposition` (`accepted`, `persisted`, `refused` with a finite `reason`; interrupt `calls`); the deadline cancel-and-join outcome; detached work outliving settlement (outcome unknown); subagent `started`, `stoppedAtEnd`, `noticesUndelivered`; the exact live runs that report and Stop select; the owner-settlement proof (`null` is unproven) |
 | `home.task.inbox`; `home.wake`; `home.inbox.admission-slow`; `home-inbox-settlement-failed` and `home-input-steer-failed` codes on `session.diagnostic`; `home-worker-attention-failed` | info; refused wakes, slow admission (≥ 2 s) and failures warn | Wake-inbox transitions (`eventHash`, `state`, coded `reason`); each wake decision (`admitted`, `deferred`, `refused` with `reason`); result delivery into an activation (`delivery` `user`, `wake` or `steer`, `durationMs`); a durable terminal whose inbox settlement rejected, or a mid-turn steer that could not select or attribute its inputs (session events; an input that failed before its claim stays pending, an admitted task result settles `outcome-unknown`, a handed-out decision is offered again after the next start); a failed acknowledgement of a new worker's earlier completion |

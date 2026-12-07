@@ -24,11 +24,7 @@ export type HomeRefusalReason =
   | "system-unavailable"
   | "memory-not-configured"
   | "memory-paused"
-  | "memory-blocked"
-  | "memory-usage-limit"
   | "memory-unavailable"
-  | "memory-boundary-missing"
-  | "memory-wait-cancelled"
   | "memory-view-failed"
   | "projection-mismatch"
   | "boundary-not-found"
@@ -43,11 +39,7 @@ const HOME_REFUSAL_SENTENCES: Record<HomeRefusalReason, string> = {
   "system-unavailable": "Home's system prompt could not be prepared for this activation.",
   "memory-not-configured": "Home memory is not configured for this conversation.",
   "memory-paused": "Home memory is paused.",
-  "memory-blocked": "Home memory is blocked until its source is repaired.",
-  "memory-usage-limit": "Home memory's model has reached its usage limit; wait for the limit to reset, or choose another memory model in settings.",
   "memory-unavailable": "Home memory is unavailable for this activation.",
-  "memory-boundary-missing": "the Home memory boundary is missing from this conversation.",
-  "memory-wait-cancelled": "the wait for Home memory was cancelled.",
   "memory-view-failed": "Home memory could not build its view for this activation.",
   "projection-mismatch": "the conversation changed while this activation was prepared.",
   "boundary-not-found": "the activation's starting point is no longer in the conversation.",
@@ -96,7 +88,7 @@ export interface HomeSystemPrompt {
   turn: string;
 }
 
-export interface HomeActivationIdentity {
+interface HomeActivationIdentity {
   operationId: string;
   nonce: string;
   boundaryEntryId: string | null;
@@ -134,7 +126,7 @@ export type HomeRequestRecord =
   };
 
 interface HomeRequestPolicyOptions {
-  prepareEarlier: (activation: HomeActivationIdentity, signal: AbortSignal | undefined) => Promise<RecentItem[]>;
+  prepareEarlier: (signal: AbortSignal | undefined) => Promise<RecentItem[]>;
   prepareSystemPrompt: (base: string, activation: HomeActivationKind) => Promise<HomeSystemPrompt>;
   onRecord?: (record: HomeRequestRecord) => void;
 }
@@ -455,12 +447,12 @@ export class HomeRequestPolicy {
 
   private async memoryView(activation: ActivationState, projection: SessionProjection, boundaryIndex: number, contextWindow: number | undefined, signal: AbortSignal | undefined): Promise<HomeActivationView> {
     if (activation.viewRefusal) throw activation.viewRefusal;
-    const current = projectionItems(projection, boundaryIndex);
     activation.view ??= (async () => {
       const started = performance.now();
+      const current = projectionItems(projection, boundaryIndex);
       let earlier: RecentItem[];
       try {
-        earlier = await this.options.prepareEarlier(activationIdentity(activation), signal ? AbortSignal.any([signal, activation.cancellation.signal]) : activation.cancellation.signal);
+        earlier = await this.options.prepareEarlier(signal ? AbortSignal.any([signal, activation.cancellation.signal]) : activation.cancellation.signal);
       } catch (error) {
         throw (activation.viewRefusal = this.viewRefusal(error, activation));
       }
@@ -680,14 +672,6 @@ function messagesMatch(left: readonly AgentMessage[], right: readonly AgentMessa
     if (JSON.stringify(left[index]) !== JSON.stringify(right[index])) return false;
   }
   return true;
-}
-
-function activationIdentity(activation: ActivationState): HomeActivationIdentity {
-  return {
-    operationId: activation.operationId,
-    nonce: activation.nonce,
-    boundaryEntryId: activation.boundaryEntryId,
-  };
 }
 
 function digestLlmMessages(messages: unknown): string {

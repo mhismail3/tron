@@ -42,7 +42,7 @@ import {
   HomeMemory, homeMemoryToolUnavailable,
   type HomeMemoryDiagnostic, type HomeMemoryToolAccess, type HomeMemoryToolResult,
 } from "./home-memory.js";
-import { HomeMemoryRefusal, HomeRequestPolicy, type HomeActivationIdentity, type HomeRequestRecord } from "./home-request-policy.js";
+import { HomeMemoryRefusal, HomeRequestPolicy, type HomeRequestRecord } from "./home-request-policy.js";
 import { HOME_HARD_BYTES, HOME_HARD_ENTRIES, HOME_SOFT_BYTES, HOME_SOFT_ENTRIES, unsealedHomeChapterState, type HomeChapterState } from "./home-chapter-state.js";
 import type { HomeDiagnostic, HomeDiagnosticRecord } from "./home-diagnostic.js";
 import { admitHomeTaskToolRequest, homeSystemPrompt } from "./tron-home-extension.js";
@@ -990,7 +990,7 @@ export class HomeOwner {
     let policy = this.policies.get(sessionId);
     if (!policy) {
       policy = new HomeRequestPolicy({
-        prepareEarlier: (activation: HomeActivationIdentity, signal: AbortSignal | undefined) => this.earlierTurns(activation, signal),
+        prepareEarlier: (signal: AbortSignal | undefined) => this.earlierTurns(signal),
         prepareSystemPrompt: (base, activation) => homeSystemPrompt(base, this.options.knowledge, activation),
         ...(this.options.requestDiagnostic ? { onRecord: this.options.requestDiagnostic } : {}),
       });
@@ -1294,7 +1294,7 @@ export class HomeOwner {
     await this.retiredMemory;
   }
 
-  private async earlierTurns(_activation: HomeActivationIdentity, signal: AbortSignal | undefined): Promise<RecentItem[]> {
+  private async earlierTurns(signal: AbortSignal | undefined): Promise<RecentItem[]> {
     const record = this.record;
     if (!record || !record.enabled) throw new HomeMemoryRefusal("memory-not-configured", "Tron Home is not enabled");
     const models = await this.memoryModels();
