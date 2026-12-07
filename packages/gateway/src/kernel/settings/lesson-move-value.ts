@@ -37,15 +37,15 @@ function validateLessonMove(raw: unknown, label: string): LessonMoveValue {
     if (!/^[a-z0-9][a-z0-9-]*$/u.test(skill)) throw new GatewayError("invalid_request", `${label}.destination.skill must be a skill name`);
     target = { kind: "global-skill-description", skill };
   } else throw new GatewayError("invalid_request", `${label}.destination.kind must be global-rule or global-skill-description`);
-  const moved = text(value.text, `${label}.text`, 2_000);
   const replaces = value.replaces === undefined ? undefined : text(value.replaces, `${label}.replaces`, 2_000);
+  const moved = value.text === "" && target.kind === "global-rule" && replaces !== undefined ? "" : text(value.text, `${label}.text`, 2_000);
   if (target.kind === "global-skill-description") {
     if (moved.length > 160 || /[\r\n\u2028\u2029]/u.test(moved)) throw new GatewayError("invalid_request", `${label}.text must be one line of at most 160 characters for a skill description`);
     if (replaces === undefined) throw new GatewayError("invalid_request", `${label}.replaces must name the current skill description`);
   } else if (target.anchor !== undefined && replaces !== undefined) throw new GatewayError("invalid_request", `${label} takes an anchor or replaced text, not both`);
   const retire = object(value.retire, `${label}.retire`);
   only(retire, ["notes"], `${label}.retire`);
-  if (!Array.isArray(retire.notes) || retire.notes.length === 0 || retire.notes.length > 32) throw new GatewayError("invalid_request", `${label}.retire.notes must name 1 to 32 notes`);
+  if (!Array.isArray(retire.notes) || retire.notes.length > 32) throw new GatewayError("invalid_request", `${label}.retire.notes must name at most 32 notes`);
   const notes = retire.notes.map((note, index) => {
     const entry = object(note, `${label}.retire.notes[${index}]`);
     only(entry, ["id", "revisionId", "text"], `${label}.retire.notes[${index}]`);
@@ -63,6 +63,8 @@ export const lessonMoveType: ValueType = {
   format: value => {
     const move = value as LessonMoveValue;
     const where = move.destination.kind === "global-rule" ? "global AGENTS.md" : `skill ${move.destination.skill} description`;
-    return `${where}: ${move.text}${move.replaces ? ` (replaces: ${move.replaces})` : ""}; retires ${move.retire.notes.length} note${move.retire.notes.length === 1 ? "" : "s"}: ${move.retire.notes.map(note => JSON.stringify(note.text)).join("; ")}`;
+    const edit = move.text === "" ? `deletes: ${move.replaces}` : `${move.text}${move.replaces ? ` (replaces: ${move.replaces})` : ""}`;
+    const notes = move.retire.notes;
+    return `${where}: ${edit}${notes.length ? `; retires ${notes.length} note${notes.length === 1 ? "" : "s"}: ${notes.map(note => JSON.stringify(note.text)).join("; ")}` : ""}`;
   },
 };
