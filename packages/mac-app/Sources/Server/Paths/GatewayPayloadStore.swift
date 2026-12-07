@@ -548,8 +548,8 @@ enum GatewayPayloadValidator {
         guard let packageData = try? Data(contentsOf: packageJSON),
               packageData.count <= GatewayPayloadStore.maxPackageJSONBytes,
               let packageObject = try? JSONSerialization.jsonObject(with: packageData) as? [String: Any],
-              packageObject["version"] as? String == "11.19.1",
-              npmRuntimeTreeDigest(runtime, fileManager: fileManager) == "bebe19cb978b9506a7ab812db77398e0df78e4caea026cb52d9fdbcd4250b3d9" else { return false }
+              packageObject["version"] as? String == "11.21.3",
+              npmRuntimeTreeDigest(runtime, fileManager: fileManager) == "7cd1bb241d1892c857f8f2004c57e279d0e0abb1dc397c0aa2167a95b52b9ee7" else { return false }
         let resolvedAlias = alias.resolvingSymlinksInPath().standardizedFileURL
         let resolvedCLI = cli.resolvingSymlinksInPath().standardizedFileURL
         guard resolvedAlias == resolvedCLI,
