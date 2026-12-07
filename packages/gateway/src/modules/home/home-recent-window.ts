@@ -1,6 +1,8 @@
 import type { AgentMessage } from "../../kernel/pi/agent-core.js";
 import type { SessionProjection } from "../../kernel/pi/coding-agent.js";
 import type { EpisodicCanonicalEntry } from "../../kernel/session/canonical-reader.js";
+import type { SettingsModel } from "../../kernel/settings/settings-model.js";
+import { contextWindowLimits } from "../../providers/context-window-policy.js";
 
 export const HOME_RECENT_TOKENS = 30_000;
 export const HOME_RECENT_MARKER = "Tron Home recent conversation";
@@ -71,6 +73,16 @@ function turnsOf(items: readonly RecentItem[]): string[] {
     turns.at(-1)!.push(render(item));
   }
   return turns.map(turn => `${turn.join("\n\n")}\n\n`);
+}
+
+export async function homeContextWindow(settings: SettingsModel | undefined): Promise<number | undefined> {
+  const keys = (await settings?.resolve({ kind: "home" }, undefined, ["model.ref[role=chat]", "model.contextWindow"], { storeState: false }))?.keys;
+  const ref = keys?.find(key => key.key === "model.ref[role=chat]")?.value as { provider: string; id: string } | undefined;
+  const model = ref && settings?.owner.modelRuntime.getModel(ref.provider, ref.id);
+  const limits = model && contextWindowLimits(model);
+  if (!limits) return undefined;
+  const configured = keys?.find(key => key.key === "model.contextWindow")?.value;
+  return Math.max(limits.minimum, Math.min(limits.maximum, typeof configured === "number" ? configured : model.contextWindow));
 }
 
 export function homeRecentBudget(contextWindow: number | undefined): number {
