@@ -447,7 +447,7 @@ describe("gateway/home scenario lock", () => {
     const FIXED = { "context.images.autoResize": { value: true }, "model.contextWindow": { qualifiers: { model: MODEL }, value: 128000 } };
     const HOME_TOOLS = ["ask_user", "display", "notify", "zoom", "date", "memory_search", "delegate", "task", "profile", "decision", "web_search", "history",
       "session_import", "settings", "tool_search", "read", "write", "edit", "bash", "grep", "find", "ls", "computer"];
-    const WORKER_TOOLS = ["read", "bash", "edit", "write", "web_search", "settings", "session_import", "ask_user", "display", "computer", "push_retry", "notify", "decision", "message", "checkin", "report", "tool_search"];
+    const WORKER_TOOLS = ["read", "bash", "edit", "write", "web_search", "settings", "ask_user", "display", "computer", "notify", "decision", "message", "checkin", "report", "tool_search"];
     expect(values(homeSessionJsonl), "Home's resolved settings").toEqual({ requestPins: { "context.images.block": false }, fixed: { ...FIXED,
       "model.ref[role=chat]": { qualifiers: { role: "chat" }, value: MODEL_REF },
       "model.thinking[role=chat]": { qualifiers: { model: MODEL, role: "chat" }, value: "off" }, "tools.active": { value: HOME_TOOLS } } });
