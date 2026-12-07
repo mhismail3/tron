@@ -21,7 +21,7 @@ def layers(root: Path) -> dict[str, dict[Path, str]]:
         if path.name.endswith(".test.ts") or path == home or path in core:
             continue
         text = path.read_text()
-        if "registerTool" in text or "promptGuidelines" in text:
+        if "registerTool(" in text or "promptGuidelines: [" in text or ('executionMode: "' in text and 'label: "' in text):
             tools[path] = text
     return {"project AGENTS.md": {root / "AGENTS.md": (root / "AGENTS.md").read_text()},
             "Home rules": {home: home.read_text()}, "core": {path: path.read_text() for path in core}, "tool text": tools}
