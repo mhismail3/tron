@@ -8,7 +8,6 @@ import { HOME_SESSION_PROFILE_NAME, homeSessionProfile, type HomeSessionProfileS
 import type { GatewayHost, ModuleDescriptor, RunSettledPolicy, SessionContext } from "../../kernel/host/module-host.js";
 import { createTronHomeExtension } from "./tron-home-extension.js";
 import { historyTool } from "../../history/history-tool.js";
-import { homeContextWindow } from "./home-recent-window.js";
 import type { HistoryStore } from "../../history/history-store.js";
 import type { WebResearchTransport } from "../../workspace/web-research.js";
 import { HomeProfileItems, type HomeProfileChangeAccess } from "./home-profile.js";
@@ -157,7 +156,6 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
         },
         homeModel: async () => (await composition.settings()?.model?.resolve({ kind: "home" }, undefined, ["model.ref[role=chat]"], { storeState: false }))
           ?.keys[0]?.value as { provider: string; id: string } | undefined,
-        homeContextWindow: () => homeContextWindow(composition.settings()?.model),
         chooseHomeModel: async (sessionId, model) => {
           const changes = composition.settings()?.changes;
           if (!changes) return void await sessions.liveRuntime(sessionId)?.setModel(model.provider, model.id);

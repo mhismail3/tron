@@ -1866,10 +1866,11 @@ module Protocol {
     )
 
   /// The recent window as the next Home request would read it: `items` oldest first,
-  /// `turns` the turns they form, `tokens` the window's estimate against `budget`.
+  /// `turns` the turns they form, `tokens` the window's estimate. `budget` is the loaded
+  /// Home runtime's own request budget; absent while Home is not loaded.
   // @wire
   datatype HomeHistoryWindow = HomeHistoryWindow(
-      budget: int,
+      budget: Option<int>,
       tokens: int,
       turns: int,
       items: seq<HomeHistoryTurn>

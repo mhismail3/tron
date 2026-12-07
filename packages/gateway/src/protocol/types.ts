@@ -2818,16 +2818,17 @@ export function encodeHomeHistoryTurn(v: HomeHistoryTurn): string {
 }
 /**
  * The recent window as the next Home request would read it: `items` oldest first,
- * `turns` the turns they form, `tokens` the window's estimate against `budget`.
+ * `turns` the turns they form, `tokens` the window's estimate. `budget` is the loaded
+ * Home runtime's own request budget; absent while Home is not loaded.
  */
-export interface HomeHistoryWindow { budget: number; tokens: number; turns: number; items: HomeHistoryTurn[] }
+export interface HomeHistoryWindow { budget?: number; tokens: number; turns: number; items: HomeHistoryTurn[] }
 export function decodeHomeHistoryWindow(v: unknown, p = "$"): HomeHistoryWindow {
   const o = obj(v, p);
   only(o, p, ["budget","tokens","turns","items"]);
-  return { budget: int(own(o, "budget"), p + ".budget"), tokens: int(own(o, "tokens"), p + ".tokens"), turns: int(own(o, "turns"), p + ".turns"), items: seq(own(o, "items"), p + ".items", (x, q) => decodeHomeHistoryTurn(x, q)) };
+  return { ...(own(o, "budget") === undefined ? {} : { budget: int(own(o, "budget"), p + ".budget") }), tokens: int(own(o, "tokens"), p + ".tokens"), turns: int(own(o, "turns"), p + ".turns"), items: seq(own(o, "items"), p + ".items", (x, q) => decodeHomeHistoryTurn(x, q)) };
 }
 export function encodeHomeHistoryWindow(v: HomeHistoryWindow): string {
-  return "{" + (',"budget":' + encNum(v.budget) + ',"tokens":' + encNum(v.tokens) + ',"turns":' + encNum(v.turns) + ',"items":' + "[" + v.items.map((x) => encodeHomeHistoryTurn(x)).join(",") + "]").slice(1) + "}";
+  return "{" + ((v.budget === undefined ? "" : ',"budget":' + encNum(v.budget)) + ',"tokens":' + encNum(v.tokens) + ',"turns":' + encNum(v.turns) + ',"items":' + "[" + v.items.map((x) => encodeHomeHistoryTurn(x)).join(",") + "]").slice(1) + "}";
 }
 export type HomeHistorySourceKind = "home" | "worker" | "subagent" | "chat";
 const HomeHistorySourceKindValues: ReadonlyArray<unknown> = ["home", "worker", "subagent", "chat"];

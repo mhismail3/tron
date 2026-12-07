@@ -6678,11 +6678,11 @@ package struct HomeHistoryTurn: Hashable, Sendable {
   }
 }
 package struct HomeHistoryWindow: Hashable, Sendable {
-  package var budget: Int
+  package var budget: Int?
   package var tokens: Int
   package var turns: Int
   package var items: [HomeHistoryTurn]
-  package init(budget: Int, tokens: Int, turns: Int, items: [HomeHistoryTurn]) {
+  package init(budget: Int? = nil, tokens: Int, turns: Int, items: [HomeHistoryTurn]) {
     self.budget = budget
     self.tokens = tokens
     self.turns = turns
@@ -6690,7 +6690,7 @@ package struct HomeHistoryWindow: Hashable, Sendable {
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistoryWindow {
     let o = try wObj(v, p)
-    let f_budget: Int = wAbsent(o.value("budget")) ? 0 : try wInt(o.value("budget")!, p + ".budget", nat: false)
+    let f_budget: Int? = wAbsent(o.value("budget")) ? nil : try wInt(o.value("budget")!, p + ".budget", nat: false)
     let f_tokens: Int = wAbsent(o.value("tokens")) ? 0 : try wInt(o.value("tokens")!, p + ".tokens", nat: false)
     let f_turns: Int = wAbsent(o.value("turns")) ? 0 : try wInt(o.value("turns")!, p + ".turns", nat: false)
     let f_items: [HomeHistoryTurn] = wAbsent(o.value("items")) ? [] : try wSeq(o.value("items")!, p + ".items") { x, q in try HomeHistoryTurn.decode(x, q) }
@@ -6698,7 +6698,7 @@ package struct HomeHistoryWindow: Hashable, Sendable {
   }
   package func encode() -> String {
     var s = ""
-    s += ",\"budget\":" + String(self.budget)
+    s += (self.budget == nil ? "" : ",\"budget\":" + String(self.budget!))
     s += ",\"tokens\":" + String(self.tokens)
     s += ",\"turns\":" + String(self.turns)
     s += ",\"items\":" + "[" + self.items.map { $0.encode() }.joined(separator: ",") + "]"

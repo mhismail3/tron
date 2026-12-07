@@ -41,7 +41,7 @@ extension HomeHistory {
     static func validated(_ value: JSONValue) throws -> Self {
         let history = try value.decodeWire(Self.decode)
         let window = history.window
-        guard window.budget > 0, window.tokens >= 0, window.turns >= 0, window.turns <= window.items.count, window.items.count <= 10_000,
+        guard (window.budget ?? 1) > 0, window.tokens >= 0, window.turns >= 0, window.turns <= window.items.count, window.items.count <= 10_000,
               window.items.allSatisfy({ !$0.id.isEmpty && $0.id.utf8.count <= 200 }),
               history.search.sources.count <= 4, Set(history.search.sources.map(\.kind)).count == history.search.sources.count,
               history.search.sources.allSatisfy({ $0.sessions >= 0 && $0.messages >= 0 }) else { throw invalidHomeRead() }
@@ -64,8 +64,12 @@ enum HomeHistoryPresentation {
 
     static func row(_ history: HomeHistory) -> String {
         let turns = history.window.turns == 1 ? "1 turn" : "\(history.window.turns.formatted()) turns"
-        return "\(turns) in context · \(history.window.tokens.formatted()) of \(history.window.budget.formatted()) tokens · "
+        return "\(turns) in context · \(tokens(history.window)) · "
             + "\(searchable(history).formatted()) searchable messages"
+    }
+
+    static func tokens(_ window: HomeHistoryWindow) -> String {
+        window.budget.map { "\(window.tokens.formatted()) of \($0.formatted()) tokens" } ?? "\(window.tokens.formatted()) tokens"
     }
 
     static func speaker(_ speaker: HomeHistorySpeaker) -> String {

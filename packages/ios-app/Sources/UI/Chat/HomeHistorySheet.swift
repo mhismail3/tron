@@ -17,9 +17,11 @@ extension HomeSheet {
     private func historyContext(_ window: HomeHistoryWindow) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("\(window.tokens.formatted()) of \(window.budget.formatted()) tokens")
+                Text(HomeHistoryPresentation.tokens(window))
                     .font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
-                ProgressView(value: Double(min(window.tokens, window.budget)), total: Double(window.budget)).tint(accent)
+                if let budget = window.budget {
+                    ProgressView(value: Double(min(window.tokens, budget)), total: Double(budget)).tint(accent)
+                }
                 Text(window.turns == 1 ? "1 turn, read word for word on every request" : "\(window.turns.formatted()) turns, read word for word on every request")
                     .font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronTextSecondary)
                 if let oldest = window.items.first {

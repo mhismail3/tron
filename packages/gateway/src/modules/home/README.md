@@ -281,8 +281,8 @@ stale refusal and Undo for both destinations, and a note-free deletion with Undo
   `home-profile-edit.v1` (profile ones need the Profile owner); shapes in `packages/core/wire/Protocol.dfy` (generated into `src/protocol/types.ts`), capability strings in `src/protocol/capabilities.ts`.
 - Reads: `home.status` (phase, readiness, recovery, chapter, `openSessionId`, `live`, `waitingForUser`,
   `taskRecovery`, `paused`; derived, never stored), `home.context`, `home.open`, `home.chapterList`
-  (ledger, metrics, derived `contents`), `home.history` (the recent window as the next request reads it, with the budget the Home model's context window gives, read from settings and model metadata without loading
-  the Home runtime; the one read
+  (ledger, metrics, derived `contents`), `home.history` (the recent window as the next request reads it, with the loaded Home runtime's own request budget (absent while Home is not loaded; the turns are then cut at
+  the 30,000-token cap); it never loads the runtime; the one read
   that returns window text; and the
   history index's message counts by home, worker, subagent and chat sessions), `home.profileList`, `home.taskList`, `home.taskStatus`, `home.taskHistory`,
   `home.taskPermissions`. List/permissions task-store refusals are a typed `conflict` (reason code only).
