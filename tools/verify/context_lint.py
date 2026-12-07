@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuse model-visible rule text that names a missing skill or says one rule in two context layers (tools/verify/README.md)."""
+"""Refuse model-visible rule text that names a missing skill, says one rule in two context layers or outgrows its byte budget (tools/verify/README.md)."""
 from __future__ import annotations
 
 import json
@@ -36,6 +36,45 @@ def sentences(path: Path, text: str):
                 yield words, sentence
 
 
+IMPORT = re.compile(r"^\s*(?:import\b|\}\s*from\b|export\b[^\"`\n]*\bfrom\b)[^\n]*$", re.M)
+WRITE = "python3 tools/verify/context_lint.py --write-budgets"
+
+
+def size(path: Path, text: str) -> int:
+    if path.suffix == ".md":
+        return len(text.encode())
+    return sum(n for a, b in STRING.findall(IMPORT.sub("", text)) if (n := len((a or b).encode())) >= 20)
+
+
+def sizes(every: dict[str, dict[Path, str]], root: Path) -> dict[str, int]:
+    return {str(path.relative_to(root)): size(path, text) for files in every.values() for path, text in files.items()}
+
+
+def budget_problems(root: Path, every: dict[str, dict[Path, str]]) -> list[str]:
+    found = []
+    budgets = json.loads((root / "tools/verify/context-budgets.json").read_text())
+    measured = sizes(every, root)
+    for name, bytes_ in measured.items():
+        if name not in budgets:
+            found.append(f"{name}: model-visible text with no budget; run {WRITE} and have the new entry reviewed on the diff")
+        elif bytes_ != budgets[name]:
+            print(f"context: {name} {budgets[name]} -> {bytes_} bytes ({(bytes_ - budgets[name]) * 0.37:+.0f} tokens per request)")
+            if bytes_ > budgets[name]:
+                found.append(f"{name}: {bytes_} bytes is over its budget of {budgets[name]}; remove text, or raise the budget "
+                             "only on the maintainer's instruction-change decision")
+            else:
+                found.append(f"{name}: {bytes_} bytes is under its budget of {budgets[name]}; run {WRITE} in the same change")
+    found += [f"{name}: budgeted but no longer a context layer file; run {WRITE}" for name in sorted(set(budgets) - set(measured))]
+    return found
+
+
+def write_budgets(root: Path) -> None:
+    path = root / "tools/verify/context-budgets.json"
+    budgets = json.loads(path.read_text())
+    kept = {name: min(budgets.get(name, bytes_), bytes_) for name, bytes_ in sizes(layers(root), root).items()}
+    path.write_text(json.dumps(kept, indent=2, sort_keys=True) + "\n")
+
+
 def at_base(root: Path, base: str | None, name: str):
     if base is None:
         return None
@@ -48,6 +87,7 @@ def problems(root: Path, base: str | None = None) -> list[str]:
     known = {path.name for path in (root / ".agents/skills").iterdir() if path.is_dir()}
     known |= set((root / "tools/verify/context-lint-globals.txt").read_text().split())
     every = layers(root)
+    found += budget_problems(root, every)
     docs = [*sorted((root / "packages/gateway/docs").glob("*.md")), *sorted((root / "docs").glob("*.md"))]
     for path, text in [*((p, t) for files in every.values() for p, t in files.items()), *((p, p.read_text()) for p in docs)]:
         for name in SKILL.findall(text):
@@ -75,6 +115,9 @@ def problems(root: Path, base: str | None = None) -> list[str]:
 
 if __name__ == "__main__":
     arguments = sys.argv[1:]
+    if arguments == ["--write-budgets"]:
+        write_budgets(Path(__file__).resolve().parents[2])
+        arguments = []
     found = problems(Path(__file__).resolve().parents[2], arguments[1] if arguments[:1] == ["--base"] else None)
     for problem in found:
         print(f"context lint: {problem}", file=sys.stderr)
