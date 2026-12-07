@@ -233,10 +233,12 @@ class ContextLintTests(unittest.TestCase):
     def test_profile_notes_stating_agent_rules_are_listed(self) -> None:
         root = Path(tempfile.mkdtemp(prefix='context-profile-'))
         self.addCleanup(shutil.rmtree, root)
-        note = lambda id_, title, retired=False: {'kind': 'note', 'id': id_, 'content': {'title': title, **({'retired': True} if retired else {})}}
+        note = lambda id_, title, retired=False, supersedes=None: {'kind': 'note', 'id': id_, 'relations': [{'type': 'supersedes', 'recordId': supersedes}] if supersedes else [],
+                                                                    'content': {'title': title, **({'retired': True} if retired else {})}}
         profile = root / 'Profile.json'
         profile.write_text(json.dumps({'sections': {'engineering': {'notes': [note('a', 'Workers clean up their own build artifacts.'),
-            note('b', 'Home approves golden updates itself.', retired=True)]}, 'resources': {'notes': [note('c', 'The Mac mini has 16 GB.')]}}}))
+            note('b', 'Home approves golden updates itself.', retired=True), note('d', 'Workers may run three simulators.'),
+            note('e', 'One heavy job per host.', supersedes='d')]}, 'resources': {'notes': [note('c', 'The Mac mini has 16 GB.')]}}}))
         self.assertEqual(context_lint.profile_rules(profile), ['a: Workers clean up their own build artifacts.'])
 
     def test_the_baseline_cannot_grow_past_the_base(self) -> None:

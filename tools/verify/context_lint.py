@@ -128,13 +128,14 @@ def profile_rules(path: Path) -> list[str]:
                 walk(item)
 
     walk(json.loads(path.read_text())["sections"])
-    return [f"{note['id']}: {note['content']['title']}" for note in notes
-            if not note["content"].get("retired") and AGENT_RULE.search(note["content"]["title"])]
+    superseded = {relation["recordId"] for note in notes for relation in note.get("relations", []) if relation["type"] == "supersedes"}
+    return [f"{note['id']}: {note['content']['title']}" for note in notes if not note["content"].get("retired")
+            and note["id"] not in superseded and AGENT_RULE.search(note["content"]["title"])]
 
 
 if __name__ == "__main__":
     arguments = sys.argv[1:]
-    if arguments[:1] == ["--profile"]:
+    if arguments[:1] == ["--profile"] and len(arguments) == 2:
         print("\n".join(profile_rules(Path(arguments[1]))))
         sys.exit(0)
     if arguments == ["--write-budgets"]:
