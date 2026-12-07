@@ -2,7 +2,7 @@ import type { Decision, DecisionCategory, DecisionMetrics, DecisionMetricsRow } 
 import { ONE_OFF } from "./decision-admission.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const NEVER_LEARNED: ReadonlySet<DecisionCategory> = new Set(["taste", "spend", "publish", "delete", "delivery", "access", "personal"]);
+const NEVER_LEARNED: ReadonlySet<DecisionCategory> = new Set(["taste", "spend", "publish", "delete", "delivery", "access", "personal", "rule"]);
 
 const queue = (item: Decision) => item.kind === "choice" || item.kind === "action";
 const took = (item: Decision) => item.state === "answered" && item.answer?.optionId === item.recommended && !item.answer.text;
