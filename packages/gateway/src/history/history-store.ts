@@ -377,34 +377,36 @@ export class HistoryStore {
   }
 
   private async dropSource(sourceId: number): Promise<boolean> {
-    this.counts.delete(sourceId);
-    this.sql("UPDATE source SET dev = -1 WHERE id = ?").run(sourceId);
-    for (;;) {
-      if (this.closing) return false;
-      const rows = this.sql(`SELECT id, doc FROM message WHERE source = ? LIMIT ${DROP_BATCH}`).all(sourceId) as Array<{ id: number; doc: number }>;
-      if (rows.length === 0) break;
-      const slice = performance.now();
-      this.database.exec("BEGIN");
-      try {
-        for (const row of rows) {
-          this.sql("DELETE FROM message WHERE id = ?").run(row.id);
-          const doc = this.sql("UPDATE doc SET refs = refs - 1 WHERE id = ? RETURNING refs, folded").get(row.doc) as { refs: number; folded: string };
-          if (doc.refs <= 0) {
-            this.sql("INSERT INTO doc_fts(doc_fts, rowid, folded) VALUES('delete', ?, ?)").run(row.doc, doc.folded);
-            this.sql("DELETE FROM doc WHERE id = ?").run(row.doc);
+    try {
+      this.sql("UPDATE source SET dev = -1 WHERE id = ?").run(sourceId);
+      for (;;) {
+        if (this.closing) return false;
+        const rows = this.sql(`SELECT id, doc FROM message WHERE source = ? LIMIT ${DROP_BATCH}`).all(sourceId) as Array<{ id: number; doc: number }>;
+        if (rows.length === 0) break;
+        const slice = performance.now();
+        this.database.exec("BEGIN");
+        try {
+          for (const row of rows) {
+            this.sql("DELETE FROM message WHERE id = ?").run(row.id);
+            const doc = this.sql("UPDATE doc SET refs = refs - 1 WHERE id = ? RETURNING refs, folded").get(row.doc) as { refs: number; folded: string };
+            if (doc.refs <= 0) {
+              this.sql("INSERT INTO doc_fts(doc_fts, rowid, folded) VALUES('delete', ?, ?)").run(row.doc, doc.folded);
+              this.sql("DELETE FROM doc WHERE id = ?").run(row.doc);
+            }
+            if (performance.now() - slice >= SLICE_MS) break;
           }
-          if (performance.now() - slice >= SLICE_MS) break;
+          this.database.exec("COMMIT");
+        } catch (error) {
+          this.database.exec("ROLLBACK");
+          throw error;
         }
-        this.database.exec("COMMIT");
-      } catch (error) {
-        this.database.exec("ROLLBACK");
-        this.count(sourceId);
-        throw error;
+        await yieldToEventLoop();
       }
-      await yieldToEventLoop();
+      this.sql("DELETE FROM source WHERE id = ?").run(sourceId);
+      return true;
+    } finally {
+      this.count(sourceId);
     }
-    this.sql("DELETE FROM source WHERE id = ?").run(sourceId);
-    return true;
   }
 
   async find(query: string, options: { before?: string; limit?: number } = {}): Promise<{ total: number; capped: boolean; hits: HistoryHit[] }> {

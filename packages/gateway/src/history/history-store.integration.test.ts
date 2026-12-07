@@ -30,7 +30,7 @@ it("history mirror: incremental equals rebuild across append, torn tail, truncat
   const rows = async (store: HistoryStore) => (await store.find("e", { limit: 20 })).total;
   const rebuilt = async () => {
     await rm(db, { force: true }); await rm(`${db}-wal`, { force: true }); await rm(`${db}-shm`, { force: true });
-    const fresh = await open(); await fresh.refresh(); const count = await rows(fresh); await fresh.close(); return count;
+    const fresh = await open(); await fresh.refresh(); const count = [await rows(fresh), await fresh.stats()]; await fresh.close(); return count;
   };
 
   let store = await open();
@@ -84,18 +84,18 @@ it("history mirror: incremental equals rebuild across append, torn tail, truncat
   await writeFile(chapter, torn.slice(0, torn.lastIndexOf('{"type":"message","id":"torn')) + message("e4", "e3", "assistant", "parked as you said", 4) + "\n");
   await store.refresh();
   expect((await store.find("parked as you said")).total, "a torn tail waits for its line").toBe(1);
-  expect(await rows(store), "incremental equals rebuild after append").toBe(await rebuilt());
+  expect([await rows(store), await store.stats()], "incremental equals rebuild after append, counts included").toEqual(await rebuilt());
 
   const firstLines = (await readFile(chapter, "utf8")).split("\n").slice(0, 3).join("\n") + "\n";
   await truncate(chapter, Buffer.byteLength(firstLines));
   expect(await store.refresh(), "a truncated file is re-indexed").toMatchObject({ reindexed: 1 });
   expect((await store.find("park this")).total, "rows past the truncation are gone").toBe(0);
-  expect(await rows(store), "incremental equals rebuild after truncation").toBe(await rebuilt());
+  expect([await rows(store), await store.stats()], "incremental equals rebuild after truncation, counts included").toEqual(await rebuilt());
 
   await rm(chat);
   expect(await store.refresh(), "a deleted session is dropped").toMatchObject({ deleted: 1 });
   expect((await store.find("D3")).total, "a deleted session's text is not searchable").toBe(0);
-  expect(await rows(store), "incremental equals rebuild after deletion").toBe(await rebuilt());
+  expect([await rows(store), await store.stats()], "incremental equals rebuild after deletion, counts included").toEqual(await rebuilt());
   await store.close();
 
   await writeFile(db, Buffer.alloc(8192, 7));

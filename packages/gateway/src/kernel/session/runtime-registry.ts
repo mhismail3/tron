@@ -3130,9 +3130,10 @@ export class RuntimeRegistry implements SessionOperations {
     if (live) return live;
     await this.awaitFirstCatalogCut();
     const indexed = () => {
-      if (this.indexAmbiguousSessionIds().has(sessionId)) return undefined;
-      const row = this.sessionCatalog.rows().find((candidate) => candidate.id === sessionId);
-      return row ? resolve(row.path) : undefined;
+      const claimants = this.sessionCatalog.rowsWithId(sessionId);
+      const slot = this.slots.get(sessionId);
+      if (claimants.length !== 1 || (slot && !slot.isDisposed && slot.persistedSessionFile === undefined)) return undefined;
+      return resolve(claimants[0]!.path);
     };
     const found = indexed();
     if (found) return found;
@@ -3304,13 +3305,8 @@ export class RuntimeRegistry implements SessionOperations {
   }
 
   async sessionPresent(sessionId: string): Promise<boolean> {
-    if (this.slots.has(sessionId)) return true;
-    try {
-      return (await this.catalogMembership(sessionId)).entry !== undefined
-        || this.unprovenSessionRefusal(sessionId) !== undefined;
-    } catch {
-      return true;
-    }
+    if (this.slots.has(sessionId) || !this.sessionCatalog.hasCompleteCut()) return true;
+    return this.sessionFile(sessionId).then(path => path !== undefined, () => true);
   }
 
   activeSessionIds(): string[] {
