@@ -27,7 +27,7 @@ afterEach(async () => { try {
     vi.restoreAllMocks();
   }
 } });
-const options = { automations: true, home: { memorySummarizer: () => async () => fauxAssistantMessage("Memory summary.") } };
+const options = { automations: true, home: true as const };
 
 it("real Gateway: retains each Home automation firing while paused, batches on resume and never redelivers after recovery", async () => {
   let gateway = await startLockGateway("automation-home", options);

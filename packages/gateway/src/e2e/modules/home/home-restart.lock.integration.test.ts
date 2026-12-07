@@ -86,7 +86,7 @@ describe("gateway/home contention, publication and restart lock", () => {
         case "home-wake": return fauxAssistantMessage("The restart task ended without a report.");
       }
     };
-    const home = { memorySummarizer: () => async () => fauxAssistantMessage("Lock memory summary.") };
+    const home = true as const;
     const diagnosticRoot = await mkdtemp(join(tmpdir(), "tron-home-errors-"));
     owned.push(() => rm(diagnosticRoot, { recursive: true, force: true }));
     const diagnosticPath = join(diagnosticRoot, "gateway.jsonl");

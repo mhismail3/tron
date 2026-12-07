@@ -64,7 +64,7 @@ afterEach(async () => {
   }
 });
 
-const options = { automations: true, home: { memorySummarizer: () => async () => fauxAssistantMessage("Memory summary.") },
+const options = { automations: true, home: true as const,
   notifications: async (root: string) => {
     const owner = new NotificationService(new NotificationGrantStore(root), new PushRelayClient("https://relay.lock.invalid", async () => {
       throw new Error("Tool admission must not send a push");

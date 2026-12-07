@@ -120,7 +120,7 @@ async function fixture() {
     replaceRuntimeForProfile: async (_id: string, commit: () => Promise<void>) => commit(),
     noteSessionListChanged: () => {},
     liveRuntime: () => undefined,
-  } as never, agentDir: "/nonexistent-agent-dir", memoryModels: async () => [], memorySummarizer: () => async () => { throw new Error("unused"); } });
+  } as never, agentDir: "/nonexistent-agent-dir" });
   await owner.initialize();
   const flushConversation = () => {
     manager.appendThinkingLevelChange("off");

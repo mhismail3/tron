@@ -18,7 +18,7 @@ type ToolResult = { isError?: boolean; details: Record<string, any> };
 it("a Home schedule runNow leaves no drain blocker, and the intentional stop completes once the run settles", async () => {
   const gateway = await startLockGateway("schedule-run-now-stop-drain", {
     automations: true, lifecycleRequests: true,
-    home: { memorySummarizer: () => async () => fauxAssistantMessage("Summary.") },
+    home: true as const,
   });
   gateways.push(gateway);
   const phone = await gateway.connect("phone");
