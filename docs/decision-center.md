@@ -451,8 +451,7 @@ and say why.":
 - `checkin`: drop `needsAttention` and `waitFor.home`; add "`{decision: id}` parks until that
   decision is answered, withdrawn or expires".
 - `report`: outcomes are `progress | final`.
-- `decision`: the table in §2 as text, ending "Agents never answer the maintainer's
-  decisions; only his device can."
+- `decision`: the table in §2 as text.
 
 **Skills.**
 
