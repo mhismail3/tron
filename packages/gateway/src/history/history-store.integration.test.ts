@@ -41,7 +41,7 @@ it("history mirror: incremental equals rebuild across append, torn tail, truncat
   await writeFile(run, [header("aaaaaaaa-0000-4000-8000-000000000003", "/x/proj"), message("s1", null, "user", "child brief", 1), message("s2", "s1", "assistant", "child answer", 2)].join("\n") + "\n");
   await writeFile(worker, [header("aaaaaaaa-0000-4000-8000-000000000004", "/x/proj"), message("w1", null, "user", "[from: tron-home; kind: brief; authority: task]\nwork", 3)].join("\n") + "\n");
   await store.refresh();
-  expect(store.stats(), "searchable messages are counted by where they came from").toEqual([
+  expect(await store.stats(), "searchable messages are counted by where they came from").toEqual([
     { kind: "home", sessions: 1, messages: 2, firstAt: "2026-12-01T00:01:00.000Z", lastAt: "2026-12-01T00:02:00.000Z" },
     { kind: "worker", sessions: 1, messages: 1, firstAt: "2026-12-01T00:03:00.000Z", lastAt: "2026-12-01T00:03:00.000Z" },
     { kind: "subagent", sessions: 1, messages: 2, firstAt: "2026-12-01T00:01:00.000Z", lastAt: "2026-12-01T00:02:00.000Z" },

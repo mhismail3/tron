@@ -1056,7 +1056,7 @@ export class HomeOwner {
     return {
       window: { ...(contextWindow ? { budget } : {}), tokens: window.tokens, turns: window.turns, items: window.items.map(item => ({
         id: item.id, speaker: item.speaker, text: item.text, ...(Number.isFinite(item.at) ? { at: new Date(item.at).toISOString() } : {}) })) },
-      search: store ? { status: store.built ? "ready" : "building", sources: store.stats() } : { status: "unavailable", sources: [] },
+      search: store ? { status: store.built ? "ready" : "building", sources: await store.stats() } : { status: "unavailable", sources: [] },
     };
   }
 
