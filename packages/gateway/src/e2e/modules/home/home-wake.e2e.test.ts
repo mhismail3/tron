@@ -7,7 +7,6 @@ import { BlobStore } from "../../../sessions/blob-store.js";
 import { projectTranscriptPage } from "../../../kernel/projection/projection.js";
 import { disposeFixtures, dispatch, fixture, reportCall } from "../../../../test-support/home-task-fixture.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
-import type { GatewayError } from "../../../errors.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
 import { CONTEXT_DELIVERY_RECEIPT_TYPE } from "../../../kernel/receipts/delivery-tags.js";

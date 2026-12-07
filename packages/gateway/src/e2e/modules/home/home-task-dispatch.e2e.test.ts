@@ -376,7 +376,7 @@ describe("Home task bounded backlogs", () => {
     const home = await f.registry.acquire(f.home.sessionId);
     const batches: string[][] = [];
     let firstRequest = ""; let firstBatchRequest = "";
-    const collect = (context: unknown, maintainer: boolean) => {
+    const collect = (context: unknown) => {
       const request = JSON.stringify((context as { messages: Array<{ content?: unknown }> }).messages
         .filter(message => !JSON.stringify(message.content ?? "").includes(HOME_RECENT_MARKER)));
       const batch = tasks.filter((_task, index) => request.includes(String(index).repeat(1000))).map(task => task.taskId);
@@ -384,10 +384,10 @@ describe("Home task bounded backlogs", () => {
       if (batch.length > 0 && !firstBatchRequest) firstBatchRequest = request;
       return fauxAssistantMessage("Reviewed results");
     };
-    const wake: FauxResponseFactory = context => collect(context, false);
+    const wake: FauxResponseFactory = context => collect(context);
     f.faux.setResponses([(context) => {
       firstRequest = JSON.stringify(context);
-      return collect(context, true);
+      return collect(context);
     }, wake, wake, wake, wake, wake, wake]);
     await home.prompt("u".repeat(19000));
     await waitFor(() => batches.flat().length === tasks.length, "backlog delivered by bounded activations").catch(error => {

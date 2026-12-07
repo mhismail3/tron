@@ -53,7 +53,6 @@ vi.mock("../../modules/home/home-session-recovery.js", async importOriginal => {
 import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
 import { TrustService } from "../../kernel/resources/trust-service.js";
 import { EPISODIC_DEFAULTS, type EpisodicSummarizer } from "../../episodic/episodic-contract.js";
-import { EpisodicMemory } from "../../episodic/episodic-memory.js";
 import { createQueueSummarizer } from "../../episodic/episodic-compactor.js";
 import { ModelQueueOwner } from "../../providers/model-queue.js";
 import { ProviderUsageOwner } from "../../providers/provider-usage.js";
@@ -61,8 +60,8 @@ import * as homeSource from "../../episodic/home-source.js";
 import type { HomeRecord } from "../../modules/home/home-owner.js";
 import { HOME_RECENT_MARKER } from "../../modules/home/home-recent-window.js";
 import { scanReservedHomeSession } from "../../modules/home/home-session-recovery.js";
-import { HOME_NONCE_MARKER, type HomeRequestRecord } from "../../modules/home/home-request-policy.js";
-import type { HomeContextProjection, HomeMemoryStatus, HomeStatus, HomeMemoryView, HomeMemoryEvidencePage } from "../../protocol/types.js";
+import type { HomeRequestRecord } from "../../modules/home/home-request-policy.js";
+import type { HomeContextProjection, HomeStatus, HomeMemoryView, HomeMemoryEvidencePage } from "../../protocol/types.js";
 import { DEFAULT_MAX_UPLOAD_BYTES, type GatewayConfig } from "../../config.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { INLINE_IMAGE_BASE64_LIMIT_BYTES } from "../../kernel/resources/prompt-bounds.js";
@@ -88,8 +87,6 @@ const VIRTUAL_MODEL_ID = "router";
 const MODEL = { provider: PROVIDER, id: MODEL_ID };
 const OTHER_MODEL = { provider: PROVIDER, id: OTHER_MODEL_ID };
 const SUMMARY_MARKER = "HOME-SUMMARY";
-const USAGE_LIMIT_ERROR = "429 You have hit your ChatGPT usage limit (usage_limit_reached). Try again in 3 days.";
-const USAGE_LIMIT_RESET_MS = 3 * 86_400_000;
 const FILLER = "these are earlier home words ".repeat(40);
 const REPORT_PATH = "test-results/home-activation/report.json";
 
