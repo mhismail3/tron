@@ -34,24 +34,8 @@ export function renderSkills(skills: ReadonlyArray<{ name: string; description: 
   return skillsIndex(skills, tool === "bash" ? "bash" : "read").text;
 }
 
-const DOCS = [
-  ["extensions", "extensions"], ["themes", "themes"], ["skills", "skills"], ["prompt-templates", "prompt templates"], ["tui", "TUI components"],
-  ["keybindings", "keybindings"], ["sdk", "SDK integrations"], ["custom-provider", "custom providers"], ["models", "adding models"],
-  ["packages", "packages"], ["environment-variables", "environment variables"], ["mcp", "MCP servers"],
-  ["codemode", "codemode scripts and non-LLM models such as classifiers and image models"],
-] as const;
-
 export function docsIndex(paths: { readme: string; docs: string; examples: string }): string {
-  const items = [
-    { id: "readme", description: "Main documentation", locator: paths.readme },
-    { id: "docs", description: "Additional docs", locator: paths.docs },
-    { id: "examples", description: "Examples (extensions, custom tools, SDK)", locator: paths.examples },
-    ...DOCS.map(([id, description]) => ({ id, description, locator: `${paths.docs}/${id}.md` })),
-  ];
-  return ["Pi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):",
-    renderIndex({ name: "docs", open: "read", kind: "data", budget: 4_096, items }).text,
-    "When reading pi docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory",
-    "Before implementing harness changes, read the relevant docs and examples in full, following related cross-references."].join("\n");
+  return `Pi harness documentation (only for questions about the harness itself, its SDK, extensions, themes, skills or TUI): read ${paths.readme}; it links the rest, which resolve under ${paths.docs} and ${paths.examples}. Before implementing harness changes, read the relevant docs and examples in full.`;
 }
 
 export function mcpServersIndex(servers: ReadonlyArray<{ namespace: string; reach: "codemode" | "tool_search"; summary: string }>, intro: string): string | undefined {
