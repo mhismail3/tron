@@ -35,8 +35,8 @@ moving its product copy or changing prompt timing.
   path and availability, and active-tool guidance. It does not change `cwd`, load
   workspace contents or write JSONL. It is inline, so native `pi-subagents` children
   do not load it.
-- **Browser preference.** Core context names `agent_browser` only while that tool
-  is active. Desktop-only and tool-less requests do not advertise it.
+- **Browser preference.** The `agent_browser` section states the browser rule; core
+  context adds on-screen and web-versus-`computer` guidance only for active tools.
 - **Delegation handoff.** `tron-core` registers the bounded (4 KiB UTF-8)
   `[Tron handoff]` for its session through the managed provider's
   `child-task-context` API. The provider delivers it once at the start of every
