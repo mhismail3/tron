@@ -612,7 +612,7 @@ export class HomeOwner {
 
   private async wakeAvailable(homeId: string): Promise<boolean> {
     const record = this.record;
-    return record?.homeId === homeId && (await this.homeRefusal(record)) === undefined;
+    return !this.unavailable && record?.homeId === homeId && (await this.homeRefusal(record)) === undefined;
   }
 
   async redeliverTaskResult(taskId: string, expected: { homeId: string; routeGeneration: number }): Promise<{ accepted: true }> {

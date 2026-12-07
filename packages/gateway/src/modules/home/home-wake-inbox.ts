@@ -180,7 +180,8 @@ export class WakeInboxOwner {
       for await (const task of this.actionable()) {
         if (task.homeId !== route.homeId || task.wake?.state !== "pending") continue;
         if (task.wake.routeGeneration !== route.routeGeneration) {
-          await this.change(task, current => ({ ...current, state: "blocked" }), "route-replaced");
+          const blocked = await this.change(task, current => ({ ...current, state: "blocked" }), "route-replaced");
+          if (blocked.wake!.push !== "decided") await this.pushTask(blocked);
         } else candidates.push(task);
       }
       candidates.sort(deliveryOrder);

@@ -293,4 +293,6 @@ The terminal task and its wake event share one fsynced record. Events move `pend
   makes the event `outcome-unknown`; Stop before append returns it to `pending`. Events bind
   `{ homeId, routeGeneration }`; `home.redeliverTaskResult` re-stamps one unadmitted event.
 - Push: at most one per result (the wake reply, one waiting notice, or the task-finished notice
-  for a paused Home; none when a user drained it). The inbox, not push, is the guarantee.
+  when Home is paused, disabled or unavailable, or when a route replacement blocks the result
+  until `home.redeliverTaskResult`; none when a user drained it). Every settled result therefore
+  reaches the maintainer by a Home wake or a push; the inbox, not push, holds the result.

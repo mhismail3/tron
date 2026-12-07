@@ -326,6 +326,19 @@ describe("Home wakes on its own task results (#749)", () => {
     expect(f.notifications.filter(isWakePush)).toHaveLength(0);
   }, 30_000);
 
+  it("pushes a result while Home is unavailable but its record is retained", async () => {
+    const f = await fixture();
+    await configure(f);
+    const hold = gate();
+    f.faux.setResponses([async () => { await hold.wait; return fauxAssistantMessage([reportCall("ru", "Unavailable result")], { stopReason: "toolUse" }); }]);
+    const run = await dispatch(f, "task-unavailable");
+    (homeOwnerOf(f.registry) as unknown as { unavailable?: string }).unavailable = "Home ledger publication is being reconciled";
+    hold.open();
+    const task = await run.completion;
+    await waitFor(async () => (await settledTask(f, "task-unavailable")).wake?.push === "decided", "task-finished push decided");
+    expect(f.notifications.filter(input => input.sourceId === task.wake!.eventId)).toHaveLength(1);
+  });
+
   it("wakes exactly once after a restart that finds pending results", async () => {
     const f = await fixture();
     await configure(f);

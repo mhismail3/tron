@@ -174,6 +174,7 @@ describe("Wake inbox frozen-owner crash cuts", () => {
     await f.owner.admit({ ...f.route, routeGeneration: 2 }, "replacement", "user", f.append, async () => ({ signal: new AbortController().signal, tokens: 128000, freshTokens: 128000, bytes: 1000000, entries: 1000 }));
     expect((await f.store.read("task"))?.wake?.state).toBe("blocked");
     expect(f.entries).toHaveLength(0);
+    expect(f.pushes).toHaveLength(1);
     await f.owner.redeliver("task", { ...f.route, routeGeneration: 2 });
     await f.owner.admit({ ...f.route, routeGeneration: 2 }, "activation", "user", f.append, async () => ({ signal: new AbortController().signal, tokens: 128000, freshTokens: 128000, bytes: 1000000, entries: 1000 })); f.receipt();
     await expect(f.owner.settle(f.route, "activation")).rejects.toThrow(/route/i);
