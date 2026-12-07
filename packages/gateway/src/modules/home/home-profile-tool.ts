@@ -6,29 +6,9 @@ import { nativeChangeConfirmer, type NativeChangeRequest } from "../../kernel/ho
 import type { ProfileStore } from "./profile-store.js";
 import { profilePath } from "./profile-placement.js";
 import { profileIndex } from "./home-profile-hierarchy.js";
-import { HOME_PROFILE_ACTIONS, HOME_PROFILE_KINDS, PROFILE_TEXT_MAX, PROFILE_REASON_MAX, readHomeProfileIndex, type HomeProfileAction, type HomeProfileKind, type HomeProfileSaved, type HomeProfileRequest, type HomeProfileChangeAccess } from "./home-profile.js";
+import { HOME_PROFILE_KINDS, PROFILE_TEXT_MAX, PROFILE_REASON_MAX, readHomeProfileIndex, type HomeProfileAction, type HomeProfileKind, type HomeProfileSaved, type HomeProfileRequest, type HomeProfileChangeAccess } from "./home-profile.js";
 // oxlint-disable-next-line no-control-regex -- refuses controls and line separators in one-line profile text
 const SINGLE_LINE = /[\u0000-\u001f\u007f\u2028\u2029]/;
-
-const PROFILE_PARAMETERS = Type.Object({
-  action: Type.Union([...HOME_PROFILE_ACTIONS, "read" as const, "reorganize" as const, "retry" as const, "defer" as const].map((action) => Type.Literal(action)), { description: "read an explicit file or the metadata index; learn, refine, supersede or retire an item." }),
-  path: Type.Optional(Type.String({ minLength: 1, maxLength: 131, description: "Explicit personal path or inferred holding bucket; read prior for historical organization. No path reads the metadata index. New notes default to inferred/review." })),
-  offset: Type.Optional(Type.Integer({ minimum: 0, maximum: 10_000, description: "Metadata-index offset; record pages use cursor." })),
-  includeInactive: Type.Optional(Type.Boolean({ description: "Explicitly include retired and superseded content; omitted reads active notes only." })),
-  cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 512, description: "Opaque query-bound continuation returned by a record page. Restart if the snapshot changes." })),
-  version: Type.Optional(Type.String({ minLength: 64, maxLength: 64, pattern: "^[a-f0-9]{64}$", description: "defer: exact arrival version from the current metadata index. Receipt-backed Not now applies only on a maintainer turn." })),
-  sensitive: Type.Optional(Type.Boolean({ description: "learn: declare sensitive personal information. Never infer it: text must be verbatim in this maintainer message and must wait unsorted for review." })),
-  kind: Type.Optional(Type.Union(HOME_PROFILE_KINDS.map((kind) => Type.Literal(kind)), { description: "learn and supersede: the item's kind. refine: a new kind, when it changes." })),
-  corrects: Type.Optional(Type.Object({ id: Type.String({ minLength: 16, maxLength: 80 }), revisionId: Type.String({ minLength: 16, maxLength: 80 }) }, { additionalProperties: false, description: "correction: exact wrong claim. Home never invents a claim or confirmation." })),
-  text: Type.Optional(Type.String({ minLength: 1, maxLength: PROFILE_TEXT_MAX, description: "learn, refine and supersede: one line of the item's text, as the maintainer states it." })),
-  id: Type.Optional(Type.String({ minLength: 1, maxLength: 200, description: "Exact Profile note ID; read requires its revisionId. Also used by refine, supersede and retire." })),
-  revisionId: Type.Optional(Type.String({ minLength: 16, maxLength: 80, description: "read: the current head revision or an exact wrong-claim revision linked by a current Correction. Other historical revisions are unavailable." })),
-  contentOffset: Type.Optional(Type.Integer({ minimum: 0, maximum: 2_097_152, description: "read with id/revisionId: UTF-16 character offset into canonical record JSON, continued only with nextOffset." })),
-  assignments: Type.Optional(Type.Array(Type.Object({ id: Type.String({ minLength: 1, maxLength: 200 }), expectedRevision: Type.String({ minLength: 16, maxLength: 80 }), path: Type.String({ minLength: 1, maxLength: 131 }) }, { additionalProperties: false }), { minItems: 1, maxItems: 500, description: "Explicit exact-revision destinations. reorganize names only the selected notes. Placement only: text, authority and correction claims stay unchanged." })),
-  commandId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "retry: the ORIGINAL operation command returned with retry_required; never a new operation identity." })),
-  proposal: Type.Optional(Type.Object({ pattern: Type.String({ minLength: 1, maxLength: 64 }), why: Type.String({ minLength: 1, maxLength: 280 }) }, { additionalProperties: false, description: "learn standing-decision only: the Decision Center pattern this rule answers and why, from decision metrics ruleCandidates. Its card arrives in the Decision Center as a rule item." })),
-  reason: Type.Optional(Type.String({ minLength: 1, maxLength: PROFILE_REASON_MAX, description: "Why the change is made. Required for retire; recorded in the ledger." })),
-}, { additionalProperties: false });
 
 type HomeProfileToolDetails =
   | HomeProfileSaved
@@ -62,23 +42,48 @@ type ProfileRequest = {
   reason?: string;
 };
 
-const ACTION_FIELDS: Record<ProfileToolAction, { required: Array<keyof ProfileRequest>; allowed: Array<keyof ProfileRequest> }> = {
-  read: { required: [], allowed: ["path", "offset", "cursor", "includeInactive", "id", "revisionId", "contentOffset"] },
-  defer: { required: ["version"], allowed: ["version"] },
-  reorganize: { required: ["assignments", "reason"], allowed: ["assignments", "reason"] },
-  retry: { required: ["commandId"], allowed: ["commandId"] },
-  learn: { required: ["kind", "text"], allowed: ["kind", "text", "path", "corrects", "sensitive", "proposal"] },
-  refine: { required: ["id"], allowed: ["id", "text", "kind", "reason"] },
-  supersede: { required: ["id", "kind", "text"], allowed: ["id", "kind", "text", "reason"] },
-  retire: { required: ["id", "reason"], allowed: ["id", "reason"] },
-};
+const ACTION_FIELDS = {
+  learn: { required: ["kind", "text"], allowed: ["kind", "text", "path", "corrects", "sensitive", "proposal"],
+    effect: "save a durable statement, cited from his message, as a note inferred until he confirms it; sensitive=true only with his verbatim words" },
+  refine: { required: ["id"], allowed: ["id", "text", "kind", "reason"], effect: "change a note's text or kind, after his tap on the exact card" },
+  supersede: { required: ["id", "kind", "text"], allowed: ["id", "kind", "text", "reason"], effect: "replace a note with a new one, after his tap on the exact card" },
+  retire: { required: ["id", "reason"], allowed: ["id", "reason"], effect: "retire a note; only your own unconfirmed notes skip his tap" },
+  read: { required: [], allowed: ["path", "offset", "cursor", "includeInactive", "id", "revisionId", "contentOffset"],
+    effect: "the area index, an explicit path, or an exact note revision; decide relevance yourself, since no note text is inserted automatically" },
+  reorganize: { required: ["assignments", "reason"], allowed: ["assignments", "reason"], effect: "move up to 8 notes to new paths; placement only, never splitting or promoting them" },
+  retry: { required: ["commandId"], allowed: ["commandId"], effect: "repeat an unacknowledged change with its original commandId" },
+  defer: { required: ["version"], allowed: ["version"], effect: "record Not now for the sorting offer, on a maintainer turn" },
+} as const satisfies Record<ProfileToolAction, { required: ReadonlyArray<keyof ProfileRequest>; allowed: ReadonlyArray<keyof ProfileRequest>; effect: string }>;
+
+const PROFILE_PARAMETERS = Type.Object({
+  action: Type.Union((Object.keys(ACTION_FIELDS) as ProfileToolAction[]).map((action) => Type.Literal(action)), { description: "read an explicit file or the metadata index; learn, refine, supersede or retire an item." }),
+  path: Type.Optional(Type.String({ minLength: 1, maxLength: 131, description: "Explicit personal path or inferred holding bucket; read prior for historical organization. No path reads the metadata index. New notes default to inferred/review." })),
+  offset: Type.Optional(Type.Integer({ minimum: 0, maximum: 10_000, description: "Metadata-index offset; record pages use cursor." })),
+  includeInactive: Type.Optional(Type.Boolean({ description: "Explicitly include retired and superseded content; omitted reads active notes only." })),
+  cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 512, description: "Opaque query-bound continuation returned by a record page. Restart if the snapshot changes." })),
+  version: Type.Optional(Type.String({ minLength: 64, maxLength: 64, pattern: "^[a-f0-9]{64}$", description: "defer: exact arrival version from the current metadata index. Receipt-backed Not now applies only on a maintainer turn." })),
+  sensitive: Type.Optional(Type.Boolean({ description: "learn: declare sensitive personal information. Never infer it: text must be verbatim in this maintainer message and must wait unsorted for review." })),
+  kind: Type.Optional(Type.Union(HOME_PROFILE_KINDS.map((kind) => Type.Literal(kind)), { description: "learn and supersede: the item's kind. refine: a new kind, when it changes." })),
+  corrects: Type.Optional(Type.Object({ id: Type.String({ minLength: 16, maxLength: 80 }), revisionId: Type.String({ minLength: 16, maxLength: 80 }) }, { additionalProperties: false, description: "correction: exact wrong claim. Home never invents a claim or confirmation." })),
+  text: Type.Optional(Type.String({ minLength: 1, maxLength: PROFILE_TEXT_MAX, description: "learn, refine and supersede: one line of the item's text, as the maintainer states it." })),
+  id: Type.Optional(Type.String({ minLength: 1, maxLength: 200, description: "Exact Profile note ID; read requires its revisionId. Also used by refine, supersede and retire." })),
+  revisionId: Type.Optional(Type.String({ minLength: 16, maxLength: 80, description: "read: the current head revision or an exact wrong-claim revision linked by a current Correction. Other historical revisions are unavailable." })),
+  contentOffset: Type.Optional(Type.Integer({ minimum: 0, maximum: 2_097_152, description: "read with id/revisionId: UTF-16 character offset into canonical record JSON, continued only with nextOffset." })),
+  assignments: Type.Optional(Type.Array(Type.Object({ id: Type.String({ minLength: 1, maxLength: 200 }), expectedRevision: Type.String({ minLength: 16, maxLength: 80 }), path: Type.String({ minLength: 1, maxLength: 131 }) }, { additionalProperties: false }), { minItems: 1, maxItems: 500, description: "Explicit exact-revision destinations. reorganize names only the selected notes. Placement only: text, authority and correction claims stay unchanged." })),
+  commandId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "retry: the ORIGINAL operation command returned with retry_required; never a new operation identity." })),
+  proposal: Type.Optional(Type.Object({ pattern: Type.String({ minLength: 1, maxLength: 64 }), why: Type.String({ minLength: 1, maxLength: 280 }) }, { additionalProperties: false, description: "learn standing-decision only: the Decision Center pattern this rule answers and why, from decision metrics ruleCandidates. Its card arrives in the Decision Center as a rule item." })),
+  reason: Type.Optional(Type.String({ minLength: 1, maxLength: PROFILE_REASON_MAX, description: "Why the change is made. Required for retire; recorded in the ledger." })),
+}, { additionalProperties: false });
+
+const PROFILE_DESCRIPTION = ["Read and change the maintainer's Profile.",
+  ...Object.entries(ACTION_FIELDS).map(([action, spec]) => `${action}: ${spec.effect}.`)].join(" ");
 
 export function homeProfileTool(access: () => HomeProfileChangeAccess | undefined, knowledge: () => ProfileStore | undefined, requestChange: NativeChangeRequest): ToolDefinition<TSchema, HomeProfileToolDetails> {
   return {
     name: "profile",
     annotations: { openWorldHint: false },
     label: "Profile",
-    description: "Read explicit paths, inspect provenance and confirmation, and decide relevance yourself. New notes go unsorted unless the maintainer supplies a destination. Corrections link the wrong claim and stay in Corrections. At the START of a maintainer turn, offer sorting at 8 unsorted notes, at most 8 per batch. Follow the activation’s Sorting offer state; no timers/polling or background-completion suggestions. Not now suppresses offers until a NEW note, not an edit, move, restart or time passing. Do not split or promote notes merely to sort them. Read the seven-area personal profile index, an explicit path, inferred holding notes or prior organization. Home decides relevance and worker brief content; no note text is automatically inserted. Learn/refine/supersede/retire only durable statements with evidence. Explicit reorganize assigns only placement with a backed-up, logged, undoable group and no additional tap; content, confirmation and authority stay unchanged. retry uses its original command after an unacknowledged result. Use defer with the exact index arrival version for receipt-backed Not now, only on a maintainer turn. Declare sensitive capture with sensitive=true: never infer it, quote this maintainer message verbatim, and keep it unsorted for exact review. Home writes remain inferred, never binding by inference. Existing explicit standing/safety rules retain their authority; confirmation and provenance must not be silently weakened.",
+    description: PROFILE_DESCRIPTION,
     parameters: PROFILE_PARAMETERS,
     executionMode: "sequential",
     execute: async (toolCallId, parameters, signal, _update, context) => {
@@ -205,7 +210,7 @@ function refused(action: ProfileToolAction, reason: string) {
 }
 
 function validateRequest(request: ProfileRequest): string | undefined {
-  const fields = ACTION_FIELDS[request.action];
+  const fields: { required: ReadonlyArray<keyof ProfileRequest>; allowed: ReadonlyArray<keyof ProfileRequest> } | undefined = ACTION_FIELDS[request.action];
   if (!fields) return "unknown profile action";
   if (request.path !== undefined && !(request.action === "read" && ["prior", "inferred"].includes(request.path))) {
     try { profilePath(request.path); } catch (error) { return error instanceof Error ? error.message : String(error); }

@@ -37,6 +37,7 @@ import { ProgressLiveness } from "../../kernel/delegation/progress-liveness.js";
 import { TaskCommandSweep, type HeavyProcessKind, type TaskCommandDiagnostic } from "./task-command-sweep.js";
 import { homeTaskNeedsAttention } from "./home-task-lineage.js";
 import { readHomeTaskHistory } from "./home-task-history.js";
+import { rowActions, type HomeTaskRowAction } from "./tron-home-extension.js";
 
 interface ListFlight { result: Promise<HomeTaskPage>; readers: number; controller: AbortController }
 
@@ -95,7 +96,7 @@ interface HomeTaskControlRow {
   heavy?: true;
   lastEntryAt?: string;
   runningTool?: HomeTaskRunningTool;
-  actions: Array<"status" | "report" | "steer" | "interrupt" | "stop" | "resume" | "rename">;
+  actions: Array<"status" | "report" | HomeTaskRowAction>;
 }
 interface HomeTaskRunningTool { name: string; startedAt: string }
 interface LiveOperation {
@@ -996,8 +997,7 @@ export class HomeTaskDispatcher {
   async controlRow(task: HomeTaskRecord, continuedAs?: string): Promise<HomeTaskControlRow> {
     const state: HomeTaskControlRow["state"] = task.lifecycle === "active" ? "running" : task.lifecycle === "terminal" ? "settled" : "starting";
     const actions: HomeTaskControlRow["actions"] = continuedAs ? ["status", "report"]
-      : state === "running" ? ["status", "steer", "interrupt", "stop", "rename"]
-      : state === "settled" ? ["status", "report", ...(task.sessionId ? ["resume" as const, "rename" as const] : [])] : ["status"];
+      : ["status", ...(state === "settled" ? ["report" as const] : []), ...rowActions(state === "running" ? ["running"] : state === "settled" && task.sessionId ? ["settled with a session"] : [])];
     const evidence = task.terminalEvidence;
     return { taskId: task.taskId, title: (await this.display(task)).title, state, outcome: evidence?.outcome ?? null,
       ...(evidence ? { reason: evidence.reason } : {}), ...(evidence?.failureCause ? { failureCause: evidence.failureCause } : {}), ...(evidence?.detail ? { detail: evidence.detail } : {}),

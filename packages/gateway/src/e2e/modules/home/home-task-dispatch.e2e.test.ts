@@ -1483,9 +1483,6 @@ describe("Home task production dispatch", () => {
     expect(await readFile(home.sessionFile!, "utf8")).not.toContain("FULL_REPORT_TAIL");
     const worker = await f.registry.acquire(run.sessionId);
     expect(await readFile(worker.sessionFile!, "utf8")).toContain(fullReport);
-    expect(instructions).toMatch(/settled result wakes Home/);
-    expect(instructions).toMatch(/advisory push|task-finished push/);
-    expect(instructions).toContain("do not assume task success from admission");
     expect(instructions).not.toContain("not yet delivered into Home");
     expect(f.notifications.filter(input => input.sourceId === eventId)).toHaveLength(0);
     expect(f.notifications.filter(input => input.sourceId.startsWith("home-wake:"))).toHaveLength(0);
