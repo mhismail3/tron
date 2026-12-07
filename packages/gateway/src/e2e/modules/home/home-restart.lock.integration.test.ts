@@ -28,7 +28,6 @@ function stabilize(value: TraceValue, key = ""): TraceValue {
   if (Array.isArray(value)) return value.map((item) => stabilize(item, key));
   if (value !== null && typeof value === "object") {
     if (key === "error" && (value as { code?: unknown }).code === "internal") return { ...value, message: "<internal error message>" };
-    if (key === "episodic") return Object.fromEntries(Object.keys(value).map((name) => [name, "<memory>"]));
     if (key === "hostPressure") return Object.fromEntries(Object.keys(value).map((name) => [name, "<host>"]));
     return Object.fromEntries(Object.entries(value).map(([name, child]) => [name, stabilize(child, name)]));
   }

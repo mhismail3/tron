@@ -9,7 +9,7 @@ it("workspace-state-paths: initialize, mark features, admission and availability
   onTestFinished(() => rm(join(home, ".."), { recursive: true, force: true }));
   const state = join(home, "state", "workspace-state");
   const root = join(home, "workspace");
-  const features: TronWorkspaceFeature[] = ["profile", "episodic", "home-tasks"];
+  const features: TronWorkspaceFeature[] = ["profile", "home-tasks"];
   const opened: TronWorkspace[] = [];
   onTestFinished(async () => { for (const workspace of opened) await workspace.dispose().catch(() => {}); });
   const open = () => {
@@ -35,7 +35,7 @@ it("workspace-state-paths: initialize, mark features, admission and availability
   expect(await availability(first), "initialize a fresh home").toEqual({ describe: available, causes: [] });
   expect(await markers(), "initialization writes only the shared record").toEqual({ "initialized.json": v1 });
   expect(await TronWorkspace.describeExisting(home), "describe the existing workspace").toEqual(available);
-  expect(await initialized(first.workspace), "no feature is initialized").toEqual({ profile: false, episodic: false, "home-tasks": false });
+  expect(await initialized(first.workspace), "no feature is initialized").toEqual({ profile: false, "home-tasks": false });
 
   await expect(first.workspace.markFeatureInitialized("home-tasks")).resolves.toBeUndefined();
   expect(await markers()).toEqual({ "home-tasks-initialized.json": v1, "initialized.json": v1 });
@@ -44,11 +44,11 @@ it("workspace-state-paths: initialize, mark features, admission and availability
   await expect(first.workspace.markFeatureInitialized("profile")).resolves.toBeUndefined();
   expect(await markers(), "Profile writes its separate feature record")
     .toEqual({ "home-tasks-initialized.json": v1, "initialized.json": v1, "profile-initialized.json": v1 });
-  expect(await Promise.all([first.workspace.markFeatureInitialized("episodic"), first.workspace.markFeatureInitialized("episodic")]), "mark episodic twice at once")
+  expect(await Promise.all([first.workspace.markFeatureInitialized("home-tasks"), first.workspace.markFeatureInitialized("home-tasks")]), "mark home-tasks twice at once")
     .toEqual([undefined, undefined]);
-  const marked = { "episodic-initialized.json": v1, "home-tasks-initialized.json": v1, "initialized.json": v1, "profile-initialized.json": v1 };
+  const marked = { "home-tasks-initialized.json": v1, "initialized.json": v1, "profile-initialized.json": v1 };
   expect(await markers()).toEqual(marked);
-  expect(await initialized(first.workspace), "marked features are initialized").toEqual({ profile: true, episodic: true, "home-tasks": true });
+  expect(await initialized(first.workspace), "marked features are initialized").toEqual({ profile: true, "home-tasks": true });
   expect(await availability(open()), "a second owner of the same home is unavailable")
     .toEqual({ describe: unavailable("owned_elsewhere"), causes: ["owned-elsewhere"] });
 
@@ -71,16 +71,16 @@ it("workspace-state-paths: initialize, mark features, admission and availability
   expect(await markers(), "files-root checks write no marker").toEqual(marked);
 
   const marker = (name: string, value: unknown) => writeFile(join(state, name), JSON.stringify(value), { mode: 0o600 });
-  const invalidEpisodic = "refused: episodic: invalid initialization record";
-  const episodic: Array<[unknown, unknown]> = [[{ version: 1 }, true], [{ version: 1, extra: 1 }, invalidEpisodic], [{ version: 2 }, invalidEpisodic],
-    [[{ version: 1 }], invalidEpisodic], [null, invalidEpisodic], [{}, invalidEpisodic]];
-  for (const [value, expected] of episodic) {
-    await marker("episodic-initialized.json", value);
-    expect(await first.workspace.featureInitialized("episodic").catch((error: Error) => `refused: ${error.message}`), `hand-written feature marker ${JSON.stringify(value)}`).toBe(expected);
+  const invalidFeature = "refused: home-tasks: invalid initialization record";
+  const invalidMarkers: Array<[unknown, unknown]> = [[{ version: 1 }, true], [{ version: 1, extra: 1 }, invalidFeature], [{ version: 2 }, invalidFeature],
+    [[{ version: 1 }], invalidFeature], [null, invalidFeature], [{}, invalidFeature]];
+  for (const [value, expected] of invalidMarkers) {
+    await marker("home-tasks-initialized.json", value);
+    expect(await first.workspace.featureInitialized("home-tasks").catch((error: Error) => `refused: ${error.message}`), `hand-written feature marker ${JSON.stringify(value)}`).toBe(expected);
   }
-  await expect(first.workspace.markFeatureInitialized("episodic"), "marking over an invalid feature marker").rejects.toThrow(expect.objectContaining({ message: "episodic: invalid initialization record" }));
-  const withEpisodic = { ...marked, "episodic-initialized.json": {} };
-  expect(await markers(), "the invalid marker is not overwritten").toEqual(withEpisodic);
+  await expect(first.workspace.markFeatureInitialized("home-tasks"), "marking over an invalid feature marker").rejects.toThrow(expect.objectContaining({ message: "home-tasks: invalid initialization record" }));
+  const withInvalid = { ...marked, "home-tasks-initialized.json": {} };
+  expect(await markers(), "the invalid marker is not overwritten").toEqual(withInvalid);
   await first.workspace.dispose();
   expect(await first.workspace.describe(), "dispose closes the workspace").toEqual(unavailable("closed"));
   await expect(first.workspace.dispose(), "dispose again").resolves.toBeUndefined();
@@ -113,5 +113,5 @@ it("workspace-state-paths: initialize, mark features, admission and availability
   expect(await availability(open()), "a removed root is lost data, not a fresh install").toEqual({ describe: unavailable("unavailable"), causes: ["missing-root"] });
   await writeFile(root, "", { mode: 0o700 });
   expect(await availability(open()), "a regular file in place of the root is unsafe").toEqual({ describe: unavailable("unavailable"), causes: ["unsafe-directory"] });
-  expect(await markers(), "no unavailable owner rewrote a marker").toEqual(withEpisodic);
+  expect(await markers(), "no unavailable owner rewrote a marker").toEqual(withInvalid);
 });

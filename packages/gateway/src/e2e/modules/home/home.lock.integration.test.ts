@@ -67,7 +67,7 @@ const HOME_EXTENSIONS = [
   "<inline:tron-notify> | tools push_retry,notify",
   "<inline:tron-computer> | tools computer,chrome | on session_shutdown×1,before_agent_start×1,agent_end×1",
   "<inline:tron-decisions> | tools decision",
-  "<inline:tron-home> | tools zoom,date,memory_search,profile,delegate,task | on cache_warming_decision×1,before_provider_request×1",
+  "<inline:tron-home> | tools profile,delegate,task | on cache_warming_decision×1,before_provider_request×1",
   "<inline:tron-home-research> | tools history",
   "<inline:tron-web-research> | tools web_search | on session_start×1,session_shutdown×1",
   "<inline:tron-tool-search> | tools tool_search",
@@ -198,10 +198,6 @@ describe("gateway/home scenario lock", () => {
     expect(decodeHomeTaskStatusResult(task.result), "home.taskStatus sends exactly HomeTaskStatusResult").toEqual(task.result);
     const workerSessionId = task.result.sessionId as string;
     await gateway.settled(workerSessionId);
-    await waitFor(async () => {
-      const episodic = (await owner.memoryStatus()).episodic;
-      return episodic && episodic.pump.busy === 0 && episodic.view.unbuilt === 0 && episodic.coverage.summarized === episodic.coverage.admitted;
-    }, "Home memory to finish summarizing the activations");
     expect((await phone.request("home.taskList", {})).ok).toBe(true);
     expect((await phone.request("home.status", {})).ok).toBe(true);
     const context = await phone.request("home.context", {});
@@ -228,7 +224,7 @@ describe("gateway/home scenario lock", () => {
       available: true, deviceRegistered: true, enabledDeviceCount: 1, pendingCount: 0, registered: true, relayOrigin: RELAY_ORIGIN, requiresGrantRotation: false } });
     expect(answers[1], "status before designation: no Home, designate is the recovery").toEqual({ error: null, ok: true, result: {
       activation: { available: false }, available: true, enabled: false, hostPressure: HOST, live: false,
-      memory: { configured: false, open: false, paused: false }, phase: "undesignated", readiness: { gaps: ["not-designated"], ready: false },
+      paused: false, phase: "undesignated", readiness: { gaps: ["not-designated"], ready: false },
       recovery: { action: "designate" }, sessionPresent: false, taskRecovery: { available: true }, workers: { running: 0 } } });
     expect(answers[2], "the designation").toEqual({ error: null, ok: true, result: { generation: 1, homeId: "<id>", sessionId: "<id>" } });
     expect(answers[3], "the memory queue change applies at Home's session layer without a tap").toEqual({ error: null, ok: true, result: {
@@ -240,9 +236,9 @@ describe("gateway/home scenario lock", () => {
     expect(answers[4], "the chapter opens active").toEqual({ error: null, ok: true,
       result: { bindingRevision: 1, chapterState: "active", generation: 1, homeId: "<id>", logicalSessionId: "home", sessionId: "<id>" } });
     expect(answers[6], "the sync").toEqual({ error: null, ok: true, result: { synchronized: true } });
-    expect(answers[7], "status once designated: ready, live, memory configured and closed").toEqual({ error: null, ok: true, result: {
+    expect(answers[7], "status once designated: ready and live").toEqual({ error: null, ok: true, result: {
       activation: { available: false }, available: true, bindingRevision: 1, chapter: { count: 1, currentBytes: 0, currentEntries: 7, recoveryDecision: "none" },
-      enabled: true, generation: 1, homeId: "<id>", hostPressure: HOST, live: true, memory: { configured: true, models: [MODEL], open: false, paused: false },
+      enabled: true, generation: 1, homeId: "<id>", hostPressure: HOST, live: true, paused: false,
       openSessionId: "<id>", phase: "ready", readiness: { gaps: [], ready: true }, recovery: { action: "none" }, routeGeneration: 1, sessionId: "<id>",
       sessionPresent: true, taskRecovery: { available: true }, waitingForUser: false, workers: { running: 0 } } });
     expect(answers[8], "the prompt's admission names Home's logical session").toEqual({ error: null, ok: true,
@@ -269,15 +265,10 @@ describe("gateway/home scenario lock", () => {
       breakdown: { activation: { kind: "wake", startedAt: "<timestamp>", state: "settled" }, contextWindow: 128000, effectiveTokens: "<size>", sections: [
         { id: "<id>", tokens: "<size>" }, { count: 0, id: "<id>", tokens: "<size>" }, { count: 1, id: "<id>", tokens: "<size>" },
         { count: 0, id: "<id>", tokens: 0 }, { count: 0, id: "<id>", tokens: 0 }, { id: "<id>", tokens: "<size>" }] } };
-    expect(answers[11], "status after the wake: the chapter grew, memory summarized all six messages").toEqual({ error: null, ok: true, result: {
+    expect(answers[11], "status after the wake: the chapter grew").toEqual({ error: null, ok: true, result: {
       activation: CONTEXT, available: true, bindingRevision: 1, chapter: { count: 1, currentBytes: "<size>", currentEntries: 23, recoveryDecision: "none" },
       enabled: true, generation: 1, homeId: "<id>", hostPressure: HOST, live: true,
-      memory: { configured: true, models: [MODEL], open: true, paused: false, spentTokens: 0, episodic: {
-        blocked: null, coverage: { admitted: 6, summarized: 6 }, generation: 0, messages: 6, pump: { busy: 0 }, sourceSessionId: "<id>",
-        nodes: { byLevel: [{ count: 6, level: 0 }, { count: 3, level: 1 }, { count: 1, level: 2 }], free: 10, summary: 0, total: 10 },
-        tokens: { sinceOpen: { cacheRead: 0, cacheWrite: 0, input: 0, output: 0 }, used: 0 },
-        view: { budgetBytes: 128000, built: 6, bytes: "<size>", truncatedParts: 0, unbuilt: 0,
-          parts: [0, 1, 2, 3, 4, 5].map((start) => ({ address: `${start}+1`, built: true, bytes: "<size>", messages: 1, start })) } } },
+      paused: false,
       openSessionId: "<id>", phase: "ready", readiness: { gaps: [], ready: true }, recovery: { action: "none" }, routeGeneration: 1, sessionId: "<id>",
       sessionPresent: true, taskRecovery: { available: true }, waitingForUser: false, workers: { running: 0 } } });
     expect(answers[12], "home.context").toEqual({ error: null, ok: true, result: CONTEXT });
@@ -445,7 +436,7 @@ describe("gateway/home scenario lock", () => {
         requestPins: Object.fromEntries(Object.entries(data.requestPins).map(([key, entry]: [string, any]) => [key, entry.value])) };
     };
     const FIXED = { "context.images.autoResize": { value: true }, "model.contextWindow": { qualifiers: { model: MODEL }, value: 128000 } };
-    const HOME_TOOLS = ["ask_user", "display", "notify", "zoom", "date", "memory_search", "delegate", "task", "profile", "decision", "web_search", "history",
+    const HOME_TOOLS = ["ask_user", "display", "notify", "delegate", "task", "profile", "decision", "web_search", "history",
       "session_import", "settings", "tool_search", "read", "write", "edit", "bash", "grep", "find", "ls", "computer"];
     const WORKER_TOOLS = ["read", "bash", "edit", "write", "web_search", "settings", "session_import", "ask_user", "display", "computer", "push_retry", "notify", "decision", "message", "checkin", "report", "tool_search"];
     expect(values(homeSessionJsonl), "Home's resolved settings").toEqual({ requestPins: { "context.images.block": false }, fixed: { ...FIXED,
