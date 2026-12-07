@@ -541,7 +541,7 @@ describe("Home task bounded backlogs", () => {
     await waitForTaskAcknowledgement(f, task.taskId);
     expect(await owner.taskResult(task.taskId)).toMatchObject({ wake: { state: "acknowledged" } });
     await rm(path);
-    await expect((owner as any).memoryView({ operationId: "lost", nonce: "lost", boundaryEntryId: null }, undefined)).rejects.toThrow();
+    await expect((owner as any).earlierTurns({ operationId: "lost", nonce: "lost", boundaryEntryId: null }, undefined)).rejects.toThrow();
     let providers = 0;
     f.faux.setResponses([() => { providers++; return fauxAssistantMessage("Must not see provider"); }]);
     await home.prompt("After data loss"); await waitFor(() => home.snapshot().configurationBlocker === null, "canonical loss refuses before provider");
@@ -559,8 +559,8 @@ describe("Home task bounded backlogs", () => {
     const policy = owner.requestPolicyFor(f.home.sessionId)!;
     let entered = false; let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
-    const view = (policy as any).options.prepareMemoryView;
-    const barrier = vi.spyOn((policy as any).options, "prepareMemoryView").mockImplementation(async (activation: any, signal: any) => {
+    const view = (policy as any).options.prepareEarlier;
+    const barrier = vi.spyOn((policy as any).options, "prepareEarlier").mockImplementation(async (activation: any, signal: any) => {
       entered = true;
       await new Promise<void>((resolve, reject) => {
         const abort = () => { signal?.removeEventListener("abort", abort); reject(new HomeMemoryRefusal("memory-wait-cancelled", "the activation's wait for the Home memory was cancelled")); };

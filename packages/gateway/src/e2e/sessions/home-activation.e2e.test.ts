@@ -59,7 +59,7 @@ import { ModelQueueOwner } from "../../providers/model-queue.js";
 import { ProviderUsageOwner } from "../../providers/provider-usage.js";
 import * as homeSource from "../../episodic/home-source.js";
 import type { HomeRecord } from "../../modules/home/home-owner.js";
-import { HOME_MEMORY_VIEW_MARKER } from "../../modules/home/home-memory.js";
+import { HOME_RECENT_MARKER } from "../../modules/home/home-recent-window.js";
 import { scanReservedHomeSession } from "../../modules/home/home-session-recovery.js";
 import { HOME_NONCE_MARKER, type HomeRequestRecord } from "../../modules/home/home-request-policy.js";
 import type { HomeContextProjection, HomeMemoryStatus, HomeStatus, HomeMemoryView, HomeMemoryEvidencePage } from "../../protocol/types.js";
@@ -179,7 +179,7 @@ function record(context: { messages: Array<{ role: string; content?: unknown }> 
   const json = (messages: unknown) => JSON.stringify(messages, (key, value) => key === "timestamp" ? 0 : value);
   const texts = (message: { content?: unknown }) => Array.isArray(message.content)
     ? (message.content as Array<{ type?: string; text?: string }>).filter((part) => part.type === "text").map((part) => part.text ?? "") : [];
-  const memory = context.messages.find((message) => texts(message)[0]?.startsWith(HOME_MEMORY_VIEW_MARKER));
+  const memory = context.messages.find((message) => texts(message)[0]?.startsWith(HOME_RECENT_MARKER));
   return {
     roles: context.messages.map((message) => message.role),
     blob: json(context.messages),
@@ -1987,7 +1987,7 @@ describe("Tron Home activations end to end", () => {
       priorReplyWasSummarized: second.blob.includes(SUMMARY_MARKER),
       viewFrozenAcrossToolLoop: viewOf(second) !== "" && viewOf(second) === viewOf(third),
       activationCarriedNoPriorCanonicalMessages: second.roles.filter((role) => role === "user").length === 2,
-      transcriptHasNoViewText: !jsonl.includes(HOME_MEMORY_VIEW_MARKER) && !jsonl.includes(SUMMARY_MARKER) && !jsonl.includes(HOME_NONCE_MARKER),
+      transcriptHasNoViewText: !jsonl.includes(HOME_RECENT_MARKER) && !jsonl.includes(SUMMARY_MARKER) && !jsonl.includes(HOME_NONCE_MARKER),
       memory: {
         configured: memory.configured,
         open: memory.open,
