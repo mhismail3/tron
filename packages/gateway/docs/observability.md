@@ -145,7 +145,7 @@ has one:
 
 | Rows | README |
 | --- | --- |
-| Gateway process lifecycle, `episodic`, `client`, `integrations` | [gateway/foundation](../src/README.md#signals) |
+| Gateway process lifecycle, `client`, `integrations` | [gateway/foundation](../src/README.md#signals) |
 | Session catalog, search, delegation and extension activity | [gateway/run](../src/sessions/README.md#signals) |
 | Pi SDK and managed-provider updater scripts | [Gateway package](../README.md#signals) |
 | Mac app, launcher, payload build, deploy and Mac replacement | [Mac package](../../mac-app/README.md#signals) |

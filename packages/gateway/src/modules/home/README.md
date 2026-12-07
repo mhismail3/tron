@@ -1,7 +1,6 @@
 # gateway/home
 
-Profile reading/sorting mechanics belong to `home-profile-tool.ts`, memory expansion to
-`home-memory-tools.ts`, and task inspection/control mechanics to the task description in
+Profile reading/sorting mechanics belong to `home-profile-tool.ts`, and task inspection/control mechanics to the task description in
 `tron-home-extension.ts`. Home's role text keeps purpose, authority and safety limits;
 these tool descriptions carry their parameters and operational steps.
 
@@ -9,7 +8,7 @@ these tool descriptions carry their parameters and operational steps.
 
 Tron Home: one opt-in persistent conversation per Gateway installation (`~/.tron` and
 `~/.tron-dev` each own one), split into physical chapters, with its own runtime profile,
-request seam, episodic memory, learned profile and delegated tasks. Ordinary sessions are
+request seam, recent-conversation window, learned profile and delegated tasks. Ordinary sessions are
 unaffected by every rule here.
 
 ## Owns
@@ -29,7 +28,7 @@ Native change cards wait in the requesting turn and consume the paired tap throu
   scheduler), `home-chapter-state.ts`, `home-chapter-contents.ts`, `home-session-*.ts`.
 - **Profile and seam:** `home-session-profile.ts` (recipe), `home-runtime-policy.ts`, `home-request-policy.ts`,
   `home-module.ts` (request/input/append/settled hooks), `home-input-admission.ts` (inbox budget/diagnostic), `tron-home-extension.ts` (tools/context/cache).
-- **Memory, research, profile:** `home-memory*.ts`, `home-profile.ts`; history search is `../../history/`.
+- **Memory, research, profile:** `home-recent-window.ts`, `home-cache-marks.ts`, `home-profile.ts`; history search is `../../history/`.
 - **Task policy:** `home-task-worker-choice.ts` owns Home queue
   roles and authenticated model/thinking admission over canonical native reads.
 - **Tasks and wake inbox:** `home-task-*.ts`, `home-wake-inbox.ts`; contract in
@@ -187,8 +186,8 @@ What the maintainer owes or must decide lives only in the Decision Center
 
 `kernel/host/input-admission.ts` defines the source attribution, route and inbox ports.
 Each producer owns its durable outbox; Home owns eligibility, bounded input admission
-and one single-flight wake, sharing busy, disabled, paused and blocked gates with task
-results. Explicit memory resume reconsiders waiting sources. A maintainer activation
+and one single-flight wake, sharing busy, disabled and paused gates with task
+results. An explicit resume reconsiders waiting sources. A maintainer activation
 may also consume pending context without granting it maintainer authority.
 
 Automations bind Home identity and route generation, snapshot each firing and supply
@@ -205,19 +204,12 @@ See [Automations](../../automations/README.md) for queue, cancellation and settl
 
 ### Memory
 
-HomeOwner owns one `EpisodicMemory` ([gateway/episodic](../../episodic/README.md))
-keyed by `homeId`, reading all chapters in ledger order, so rollover, eviction and profile
-changes keep its store, cursors and spend.
+Home's memory is its canonical chapter files: each request carries the recent-conversation
+window (Activation, above) and `history` reaches everything older. Nothing summarizes.
 
-- **Summarizer** runs on `model.queue[role=background]` (else the subagent queue); with both
-  empty, activations refuse `memory-not-configured`. Reply wording is never validated. Spend is reported, not capped.
-- **Pause** is durable in the ledger and receipted; a paused activation refuses
-  `memory-paused` with zero requests and is never replayed. Started summaries still finish.
-- **Recovery.** A blocked summarizer no longer stops activations: the recent window is read
-  from the canonical chapter files. `home.resumeMemory` or a different background queue clears
-  a block. Completed summaries are never discarded.
-- **Memory tools** (`zoom`, `date`, `memory_search`) answer from the fresh projection, never
-  the source, capped at 30,000 characters; typed `unavailable` outside the enabled Home.
+- **Pause** is durable in the ledger (`memory.paused`) and receipted (`home.pauseMemory`,
+  `home.resumeMemory`); a paused Home refuses activations `memory-paused` with zero requests,
+  holds wakes, and never replays input. `home.status.paused` reports it.
 
 ### Tools and profile
 
@@ -285,20 +277,17 @@ stale refusal and Undo for both destinations, and a note-free deletion with Undo
 
 ### RPCs and clients
 
-- Capabilities `home.v1`, `home-memory-view.v1`, `home-chapter-list.v1`, `home-profile-list.v1`,
+- Capabilities `home.v1`, `home-chapter-list.v1`, `home-profile-list.v1`,
   `home-profile-edit.v1` (profile ones need the Profile owner); shapes in `packages/core/wire/Protocol.dfy` (generated into `src/protocol/types.ts`), capability strings in `src/protocol/capabilities.ts`.
 - Reads: `home.status` (phase, readiness, recovery, chapter, `openSessionId`, `live`, `waitingForUser`,
-  `taskRecovery`, memory counters; derived, never stored), `home.context`, `home.open`, `home.chapterList`
-  (ledger, metrics, derived `contents`), `home.profileList`, `home.taskList`, `home.taskStatus`, `home.taskHistory`,
+  `taskRecovery`, `paused`; derived, never stored), `home.context`, `home.open`, `home.chapterList`
+  (ledger, metrics, derived `contents`), `home.history` (the recent window as the next request reads it, with the loaded Home runtime's own request budget (absent while Home is not loaded; the turns are then cut at
+  the 30,000-token cap); it never loads the runtime; the one read
+  that returns window text; and the
+  history index's message counts by home, worker, subagent and chat sessions), `home.profileList`, `home.taskList`, `home.taskStatus`, `home.taskHistory`,
   `home.taskPermissions`. List/permissions task-store refusals are a typed `conflict` (reason code only).
 - Receipted: `home.prompt`, `home.designate`, `home.disable`, `home.pauseMemory`,
   `home.resumeMemory`, `home.profileChange`, `home.reconfirmPermissions`, task controls.
-- **Memory browser.** `home.memory.view` (newest-first lines, `part`, `sessionId` filter,
-  revision-bound cursors) and `home.memory.evidence` (canonical text pages ≤ 24,000 chars)
-  are disposable reads that never admit compactor calls or prompts. Each read proves the
-  frozen cut through cached per-chapter proofs (`HomeSourceProofs`); nothing partial returns.
-  Browser items carry optional canonical-derived display facts (tool name, short target, call count,
-  status); these are disposable client labels, never a persisted or model-facing memory schema.
   Page admission reserves their bounded byte budget before canonical enrichment.
 - **Clients.** iOS and `tron-chat` (`/home`: `HOME_USAGE`) open `openSessionId`, send `home.prompt`.
 
@@ -341,7 +330,7 @@ and the [built-in improvement-loop design](improvement-loop.md).
 | `home.<outcome>`; `home.client-control`; `home.route-bound` | info; `unavailable`, `refused`, failed controls warn | Designation outcomes (`designated`, `enabled`, `disabled`, `unavailable` or `refused` with a coded `reason`), pause/resume-memory owner outcome (`operation`, `reason`), route binding `category` (`fresh`, `replay`, `open`). Never IDs, paths, models or memory text |
 | `home.chapter-rollover`; `home.chapter-recovery`; `home.chapter-refused`; `home.chapter-limit-stop`; `home-chapter-limit-stop-failed` code on `session.diagnostic` | info; refusals, limit stops and the failure warn; the `session.diagnostic` code is a session event, not a log record | Rollover `reason` (soft or hard byte/entry limit) and `chapterOrdinal`; recovery `reason` (`absent`, `adopt`, `conversation-published`, `settings-from-live`, `settings-from-cold`); refusal `reason` (`hard-bytes`, `sealed-write`, `ownership-changed`, …); a running activation stopped at the hard limit with crossing and settled bytes/entries; a chapter-limit Stop that did not settle keeps its admission fence |
 | `home.activation-usage` | info | Once per activation, for its first response with a plausible usage: `estimatedTokens` (that request's figure before sending; `home.activation`'s when it is the activation's first request) and `providerTokens` (the provider's prompt count). Their ratio is the estimate's error; a ratio that stays outside 0.95–1.05 means the factors are not converging for that model. |
-| `home.activation`; `home.activation-refused`; `home.memory-ingest`; `home-memory-revision-changed` / `home-memory-source-unavailable` reason on `rpc.error` | info; refusals and failures warn | An activation's first provider request (`effectiveTokens`, `contextWindow`, window lines/bytes, `excludedMessages`, `durationMs` window read); a request refused before any provider call (`reason`, bounded `detail`); a memory-ingest failure `reason`; a memory-browser read that lost its revision fence or could not prove its sources (coded `cause`) |
+| `home.activation`; `home.activation-refused` | info; refusals and failures warn | An activation's first provider request (`effectiveTokens`, `contextWindow`, window lines/bytes, `excludedMessages`, `durationMs` window read); a request refused before any provider call (`reason`, bounded `detail`) |
 | `home.task.store-refused`; `home.task.authorization`; `home.task.transition`; `home.task.checkin`; `home.task.spend`; `home.task.dispatch-stage`; `home.task.producer-refused`; `home.task.report-reminder` | info; refusals and slow, timed-out, cancelled or abandoned-cleanup-failed dispatch stages warn | Keyed by `taskHash`/`operationHash`, never intent, report or path ([tasks.md](tasks.md)): task-store refusal `reason` (fenced until the next start, in `home.status.taskRecovery`); scope, grant and decision transitions; durable `pending`/`active`/`terminal` transitions with `reason`, `failureCause`, `errorCode`; check-in `attention`; deduplicated token spend; a `delegate` admission `stage` slow (≥ 5 s), timed out (60 s), cancelled or `abandon-failed` (the late resource cleanup rejected); a refused detached-capable producer (`reason: unverified-provider` identifies a missing or unreviewed pin or a tool outside the verified managed provider before launch); the single report-only continuation |
 | `home.task.control`; `home.task.runaway-stop`; `home.task.detached-work`; `home.task.subagents`; `home.taskStatus.subagentRuns`; `home.taskStatus.ownerSettlement` | info; runaway stop and detached work warn; `home.taskStatus.*` are read-only status fields | Steer, interrupt and Stop `disposition` (`accepted`, `persisted`, `refused` with a finite `reason`; interrupt `calls`); the deadline cancel-and-join outcome; detached work outliving settlement (outcome unknown); subagent `started`, `stoppedAtEnd`, `noticesUndelivered`; the exact live runs that report and Stop select; the owner-settlement proof (`null` is unproven) |
 | `home.task.inbox`; `home.wake`; `home.inbox.admission-slow`; `home-inbox-settlement-failed` and `home-input-steer-failed` codes on `session.diagnostic`; `home-worker-attention-failed` | info; refused wakes, slow admission (≥ 2 s) and failures warn | Wake-inbox transitions (`eventHash`, `state`, coded `reason`); each wake decision (`admitted`, `deferred`, `refused` with `reason`); result delivery into an activation (`delivery` `user`, `wake` or `steer`, `durationMs`); a durable terminal whose inbox settlement rejected, or a mid-turn steer that could not select or attribute its inputs (session events; an input that failed before its claim stays pending, an admitted task result settles `outcome-unknown`, a handed-out decision is offered again after the next start); a failed acknowledgement of a new worker's earlier completion |
@@ -371,6 +360,6 @@ The `src/e2e/modules/home/input-admission.integration.test.ts` journey locks unp
 
 ## Not here
 
-Episodic memory internals ([gateway/episodic](../../episodic/README.md)), settings
+Settings
 keys ([settings-model.md](../../../docs/settings-model.md)), Profile, RuntimeSlot and the
 generic session lifecycle ([Gateway README](../../../README.md)).

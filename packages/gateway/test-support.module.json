@@ -13,7 +13,6 @@
     "test-support/attention-recovery-hold-preload.mjs",
     "test-support/catalog-metadata-crash-child.ts",
     "test-support/catalog-metadata-fixture.ts",
-    "test-support/episodic-chapter-source.ts",
     "test-support/fixture-process-owner.mjs",
     "test-support/fs-events.ts",
     "test-support/gateway-lock-harness.ts",

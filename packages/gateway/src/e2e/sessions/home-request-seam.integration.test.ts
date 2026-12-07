@@ -3,7 +3,6 @@ import { createTestRegistry, homeOwnerOf } from "../../../test-support/gateway-r
 import type { RunPersistence } from "../../kernel/run/run-persistence.js";
 import type { SettingsChangePath } from "../../kernel/settings/settings-change.js";
 import { existsSync } from "node:fs";
-import { setHomeMemoryModels } from "../../../test-support/settings-dependencies.js";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -15,17 +14,15 @@ import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-work
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { TrustService } from "../../kernel/resources/trust-service.js";
 import type { SessionSnapshot } from "../../protocol/types.js";
-import type { EpisodicSummarizer } from "../../episodic/episodic-contract.js";
 import { HOME_RECENT_MARKER, HOME_RECENT_TOKENS } from "../../modules/home/home-recent-window.js";
 import type { HomeRecord } from "../../modules/home/home-owner.js";
 import { HOME_NONCE_MARKER, type HomeRefusalReason, type HomeRequestRecord } from "../../modules/home/home-request-policy.js";
 import { ModuleHost } from "../../kernel/host/module-host.js";
 import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
+import { settingsDependencies } from "../../../test-support/settings-dependencies.js";
 
 const PROVIDER = "tron-home-seam";
 const MODEL_ID = "fixture";
-const MEMORY_MODEL = { provider: PROVIDER, id: MODEL_ID };
-const SUMMARY_MARKER = "HOME-SUMMARY";
 const FILLER = "these are earlier home words ".repeat(40);
 const REPORT_PATH = "test-results/home-activation/seam-report.json";
 const cases: Array<Record<string, unknown>> = [];
@@ -63,31 +60,12 @@ function outsideView(request: CapturedRequest): string {
   return view === "" ? request.blob : request.blob.replace(view, "");
 }
 
-interface CompactorState {
-  calls: number;
-  entered: number;
-  gate: Promise<void> | undefined;
-  release: (() => void) | undefined;
-}
-
-function deterministicSummarizer(state: CompactorState): EpisodicSummarizer {
-  return async (request) => {
-    state.calls += 1;
-    state.entered += 1;
-    if (request.turns.length === 1 && state.gate) await state.gate;
-    return fauxAssistantMessage(`${SUMMARY_MARKER} ${state.calls} ${"s".repeat(64)}`);
-  };
-}
-
 interface FixtureOptions {
   home?: boolean;
   extension?: ExtensionFactory;
-  memory?: boolean;
-  summarizer?: EpisodicSummarizer;
   settings?: Record<string, unknown>;
   retryBaseDelayMs?: number;
   contextWindow?: number;
-  heldSummarizer?: boolean;
 }
 
 interface CapturedDiagnostic {
@@ -117,11 +95,6 @@ async function homeFixture(label: string, options: FixtureOptions = {}) {
     ...(options.retryBaseDelayMs === undefined ? {} : { retry: { enabled: true, maxRetries: 3, baseDelayMs: options.retryBaseDelayMs } }),
     ...(options.settings ?? {}),
   }));
-  const compactor: CompactorState = { calls: 0, entered: 0, gate: undefined, release: undefined };
-  if (options.heldSummarizer) {
-    compactor.gate = new Promise<void>((resolve) => { compactor.release = resolve; });
-  }
-  const summarizer = options.summarizer ?? deterministicSummarizer(compactor);
   const faux = fauxProvider({
     provider: PROVIDER,
     models: [{ id: MODEL_ID, reasoning: true, ...(options.contextWindow === undefined ? {} : { contextWindow: options.contextWindow }) }],
@@ -147,16 +120,13 @@ async function homeFixture(label: string, options: FixtureOptions = {}) {
     sessionListChanged: () => {},
     compactionDiagnostic: (diagnostic) => diagnostics.push(diagnostic as unknown as CapturedDiagnostic),
     homeRequestDiagnostic: (record) => { requestRecords.push(record); },
-    homeMemorySummarizer: () => summarizer,
   });
   await registry.initialize();
   const modelRef = { provider: PROVIDER, id: MODEL_ID };
   let homeSessionId: string | undefined;
   if (options.home) {
     homeSessionId = (await homeOwnerOf(registry).designate({ model: modelRef }, () => modelRef)).sessionId;
-    if (options.memory) {
-      await setHomeMemoryModels(registry, [MEMORY_MODEL]);
-    }
+    settingsDependencies({ agentDir, tronHome, trust, modelRuntime: runtime, registry, home: () => homeOwnerOf(registry) });
   }
   const slot = homeSessionId ? await registry.acquire(homeSessionId) : await registry.create(cwd);
   if (!homeSessionId) await slot.setModel(PROVIDER, MODEL_ID);
@@ -167,11 +137,10 @@ async function homeFixture(label: string, options: FixtureOptions = {}) {
     return fauxAssistantMessage(blob);
   };
   return {
-    root, agentDir, cwd, tronHome, registry, slot, session, faux, requests, snapshots, diagnostics, compactor,
+    root, agentDir, cwd, tronHome, registry, slot, session, faux, requests, snapshots, diagnostics,
     homeSessionId,
     policy: () => homeSessionId === undefined ? undefined : homeOwnerOf(registry).requestPolicyFor(homeSessionId),
     refusals: () => requestRecords.flatMap(record => record.event === "refused" ? [record] : []),
-    memoryStatus: async () => await homeOwnerOf(registry).memoryStatus(),
     response,
     extra: async (name: string, cwd?: string) => {
       const extraCwd = cwd ?? join(root, name);
@@ -390,7 +359,6 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
       broadcast: () => {},
       sessionSummaryChanged: () => {},
       sessionListChanged: () => {},
-      homeMemorySummarizer: () => async () => "summary",
     });
     disposals.push(() => coldRegistry.dispose());
     await coldRegistry.initialize();
@@ -459,7 +427,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("refuses a sealed first activation before the SDK first flush can materialize a file", async () => {
-    const item = await open("sealed-first-flush", { home: true, memory: true });
+    const item = await open("sealed-first-flush", { home: true });
     item.faux.setResponses([item.response("unexpected sealed mutation response")]);
     sealChapterState(item);
     const manager = item.session.sessionManager;
@@ -550,7 +518,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C21 image conversion follows live session settings without rebuilding", async () => {
-    const item = await open("c21", { home: true, memory: true, settings: { images: { blockImages: true, autoResize: false } } });
+    const item = await open("c21", { home: true, settings: { images: { blockImages: true, autoResize: false } } });
     const image = { type: "image" as const, mimeType: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" };
     item.faux.setResponses([item.response("blocked image response"), item.response("visible image response")]);
     for (const blocked of [true, false]) {
@@ -572,7 +540,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C22 arbitrary message mutation after context conversion is refused", async () => {
-    const item = await open("c22", { home: true, memory: true });
+    const item = await open("c22", { home: true });
     item.faux.setResponses([item.response("prior activation response")]);
     await item.slot.prompt(longInput("C22 prior input"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
@@ -605,7 +573,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C23 default image handling matches an ordinary session for both block states", async () => {
-    const item = await open("c23", { home: true, memory: true });
+    const item = await open("c23", { home: true });
     const ordinary = await item.extra("ordinary");
     const image = { type: "image" as const, mimeType: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" };
     const cases = [] as Array<Record<string, unknown>>;
@@ -671,7 +639,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C2 exclusion, frozen view, tool loop and persistence", async () => {
-    const item = await open("c2", { home: true, memory: true });
+    const item = await open("c2", { home: true });
     item.faux.setResponses([item.response("prior activation response")]);
     await item.slot.prompt(longInput("C2 first activation input"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
@@ -686,28 +654,24 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     const toolStepRequest = item.requests[2]!;
     const jsonl = await item.jsonl();
     const entries = await item.entries();
-    const memoryStatus = await item.memoryStatus();
     const row = {
       providerRequests: item.requests.length,
       roleSequences: item.requests.map((request) => request.roles),
       priorTextOnlyInView: viewOf(activationRequest).includes("C2 first activation input") && !outsideView(activationRequest).includes("C2 first activation input"),
       activationContainsOwnInput: activationRequest.blob.includes("C2 second activation input"),
       activationContainsMemory: activationRequest.blob.includes(HOME_RECENT_MARKER),
-      activationContainsSummary: activationRequest.blob.includes(SUMMARY_MARKER),
       toolStepContainsToolCall: toolStepRequest.blob.includes("\"toolCall\""),
       toolStepContainsToolResult: toolStepRequest.roles.includes("toolResult"),
       viewFrozenAcrossSteps: viewOf(activationRequest) !== "" && viewOf(activationRequest) === viewOf(toolStepRequest),
       nonceAbsentFromJsonl: !jsonl.includes(HOME_NONCE_MARKER),
       viewAbsentFromJsonl: !jsonl.includes(HOME_RECENT_MARKER),
       canonicalEntryCount: entries.length,
-      memory: { configured: memoryStatus.configured, open: memoryStatus.open, messages: memoryStatus.episodic?.messages ?? 0, blocked: memoryStatus.blocked ?? null },
       transformIdentities,
     };
     item.record("C2", row);
     expect(row.priorTextOnlyInView).toBe(true);
     expect(row.activationContainsOwnInput).toBe(true);
     expect(row.activationContainsMemory).toBe(true);
-    expect(row.activationContainsSummary).toBe(false);
     expect(row.toolStepContainsToolCall).toBe(true);
     expect(row.toolStepContainsToolResult).toBe(true);
     expect(row.viewFrozenAcrossSteps).toBe(true);
@@ -715,7 +679,6 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     expect(row.viewAbsentFromJsonl).toBe(true);
     expect(transformIdentities.length).toBeGreaterThan(0);
     expect(transformIdentities.every((identity) => identity === false)).toBe(true);
-    expect(row.memory.messages).toBeGreaterThanOrEqual(2);
   }, 30_000);
 
   it.each([true, false])("keeps bound Home identity and path immutable when enabled=%s", async enabled => {
@@ -775,7 +738,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C3 steering during the activation keeps the earlier tool exchange", async () => {
-    const item = await open("c3", { home: true, memory: true });
+    const item = await open("c3", { home: true });
     item.faux.setResponses([item.response("prior activation response")]);
     await item.slot.prompt(longInput("C3 first activation input"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
@@ -815,7 +778,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C4 a follow-up queued during the run joins the same activation", async () => {
-    const item = await open("c4", { home: true, memory: true });
+    const item = await open("c4", { home: true });
     item.faux.setResponses([item.response("prior activation response")]);
     await item.slot.prompt(longInput("C4 first activation input"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
@@ -854,7 +817,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C14 ownership transfer closes the activation before the slot goes idle", async () => {
-    const item = await open("c14", { home: true, memory: true });
+    const item = await open("c14", { home: true });
     item.faux.setResponses([item.response("prior activation response")]);
     await item.slot.prompt(longInput("C14 first activation input"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
@@ -902,7 +865,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C5 SDK auto-retry keeps the activation cut", async () => {
-    const item = await open("c5", { home: true, memory: true, retryBaseDelayMs: 1 });
+    const item = await open("c5", { home: true, retryBaseDelayMs: 1 });
     item.faux.setResponses([item.response("prior activation response")]);
     await item.slot.prompt(longInput("C5 first activation input"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
@@ -929,59 +892,8 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     expect(row.viewFrozenAcrossRetry).toBe(true);
   }, 30_000);
 
-  it("C7 a blocked summarizer no longer stops Home: the request carries the recent window", async () => {
-    const item = await open("c7", {
-      home: true,
-      memory: true,
-      summarizer: async () => fauxAssistantMessage("", { stopReason: "error", errorMessage: "invalid_request_error: unsupported message" }),
-    });
-    item.faux.setResponses([item.response("first activation response")]);
-    await item.slot.prompt(longInput("C7 first activation input"));
-    await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
-    await waitUntil(async () => (await item.memoryStatus()).blocked !== undefined);
-    item.faux.setResponses([item.response("second activation response")]);
-    await item.slot.prompt(longInput("C7 activation input"));
-    await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
-    const sent = item.requests.at(-1)!;
-    const row = {
-      providerRequests: item.faux.state.callCount,
-      policyRefusals: item.refusals().map((entry) => entry.reason),
-      priorTurnInView: viewOf(sent).includes("C7 first activation input") && viewOf(sent).includes("first activation response"),
-      memoryBlocked: (await item.memoryStatus()).blocked ?? null,
-    };
-    item.record("C7", row);
-    expect(row.memoryBlocked).toBe("permanent-failure");
-    expect(row.policyRefusals).toEqual([]);
-    expect(row.providerRequests).toBe(2);
-    expect(row.priorTurnInView).toBe(true);
-  }, 30_000);
-
-  it("C7b an unconfigured memory fails closed with zero provider requests", async () => {
-    const item = await open("c7b", { home: true });
-    item.faux.setResponses([async (context) => { item.requests.push(record(context)); return fauxAssistantMessage("must never be produced"); }]);
-    await item.slot.prompt(longInput("C7b activation input")).then(
-      () => ({ rejected: false, message: "" }),
-      (error: unknown) => ({ rejected: true, message: error instanceof Error ? `${error.name}: ${error.message}` : String(error) }),
-    );
-    await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
-    const row = {
-      providerRequests: item.faux.state.callCount,
-      refusalReason: item.refusals().at(-1)?.reason ?? null,
-      refusalDetail: item.refusals().at(-1)?.detail ?? null,
-      canonicalErrorMessages: (await item.entries())
-        .filter((entry) => (entry as { type?: string }).type === "message")
-        .map((entry) => (entry as { message?: { stopReason?: string; errorMessage?: string } }).message?.errorMessage)
-        .filter((value) => typeof value === "string"),
-      memoryStatus: await item.memoryStatus(),
-    };
-    item.record("C7b", row);
-    expect(row.providerRequests).toBe(0);
-    expect(row.refusalReason).toBe("memory-not-configured");
-    expect(row.memoryStatus).toEqual({ configured: false, open: false, paused: false });
-  }, 30_000);
-
-  it("C8 defense in depth: either wrapper alone still fails closed", async () => {
-    const guarded = await open("c8a", { home: true, memory: true });
+  it("C8 defense in depth: the stream guard alone still fails closed", async () => {
+    const guarded = await open("c8a", { home: true });
     guarded.faux.setResponses([async (context) => { guarded.requests.push(record(context)); return fauxAssistantMessage("unexpected"); }]);
     const policy = guarded.policy()!;
     let innerStreamCalls = 0;
@@ -996,32 +908,20 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
       guardOutcome = error instanceof Error ? error.message : String(error);
     }
     policy.settle("c8a");
-    const unconfigured = await open("c8b", { home: true });
-    unconfigured.faux.setResponses([async (context) => { unconfigured.requests.push(record(context)); return fauxAssistantMessage("unexpected"); }]);
-    const unconfiguredPolicy = unconfigured.policy()!;
-    unconfiguredPolicy.admit("c8b", unconfigured.session.sessionManager.getLeafId() ?? null);
-    const prepared = unconfiguredPolicy.wrapPrepareRequest(unconfigured.session, undefined);
-    const projection = unconfigured.session.sessionManager.buildSessionProjection();
-    const wrapperOutcome = await Promise.resolve(
-      prepared({ context: { messages: projection.messages }, model: unconfigured.faux.getModel(), thinkingLevel: "off" }),
-    ).then(() => "accepted", (error: unknown) => error instanceof Error ? error.message : String(error));
     const row = {
       guardOutcome,
       guardInnerStreamCalls: innerStreamCalls,
       guardRefusal: guarded.refusals().at(-1)?.reason ?? null,
-      wrapperOutcome,
-      wrapperRefusal: unconfigured.refusals().at(-1)?.reason ?? null,
-      providerRequests: guarded.faux.state.callCount + unconfigured.faux.state.callCount,
+      providerRequests: guarded.faux.state.callCount,
     };
     guarded.record("C8", row);
     expect(row.guardRefusal).toBe("stream-nonce");
     expect(row.guardInnerStreamCalls).toBe(0);
-    expect(row.wrapperRefusal).toBe("memory-not-configured");
     expect(row.providerRequests).toBe(0);
   }, 30_000);
 
   it("C9 an un-admitted turn is refused", async () => {
-    const item = await open("c9", { home: true, memory: true });
+    const item = await open("c9", { home: true });
     item.faux.setResponses([item.response("prior activation response")]);
     await item.slot.prompt(longInput("C9 first activation input"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
@@ -1047,7 +947,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C11 inertness: an ordinary session in a Home registry has no seam", async () => {
-    const item = await open("c11", { home: true, memory: true });
+    const item = await open("c11", { home: true });
     const ordinary = await item.extra("ordinary");
     item.faux.setResponses([item.response("first activation response"), item.response("second activation response")]);
     await ordinary.slot.prompt("C11 first activation input");
@@ -1067,7 +967,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C12 accounting: an oversized activation never reaches the provider", async () => {
-    const item = await open("c12", { home: true, memory: true, contextWindow: 120 });
+    const item = await open("c12", { home: true, contextWindow: 120 });
     item.faux.setResponses([async (context) => { item.requests.push(record(context)); return fauxAssistantMessage("unexpected"); }]);
     const outcome = await item.slot.prompt(longInput("C12 activation input")).then(
       () => "accepted",
@@ -1091,7 +991,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C13 a runtime reload keeps both wrappers installed", async () => {
-    const item = await open("c13", { home: true, memory: true });
+    const item = await open("c13", { home: true });
     item.faux.setResponses([item.response("prior activation response")]);
     await item.slot.prompt(longInput("C13 first activation input"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
@@ -1118,7 +1018,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
 
   it("C16 a real SDK context handler mutation is refused before streaming", async () => {
     let contextCalls = 0;
-    const item = await open("c16", { home: true, memory: true, extension: (pi) => {
+    const item = await open("c16", { home: true, extension: (pi) => {
       pi.on("context", (event) => {
         contextCalls += 1;
         return { messages: [...event.messages, { role: "user", content: "INJECTED-BY-CONTEXT-HANDLER", timestamp: 0 }] };
@@ -1136,7 +1036,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
 
   it("C17 a real stream consumes the SDK context pass exactly once", async () => {
     let contextCalls = 0;
-    const item = await open("c17", { home: true, memory: true, extension: (pi) => {
+    const item = await open("c17", { home: true, extension: (pi) => {
       pi.on("context", () => { contextCalls += 1; });
     } });
     const stream = item.session.agent.streamFunction;
@@ -1169,7 +1069,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("Home structurally omits MCP because Pi 1.0.4 non-MCP allowlists do not exclude it", async () => {
-    const item = await open("mcp", { home: true, memory: true });
+    const item = await open("mcp", { home: true });
     const ordinary = await item.extra("ordinary-mcp");
     const homeExtensions = item.session.resourceLoader.getExtensions().extensions.map((extension) => extension.path);
     const context = await ordinary.slot.context() as unknown as { extensions: Array<{ name: string }> };
@@ -1182,30 +1082,30 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   it("D3 assistant tool call is durable before the SDK executes the tool", async () => {
     let persisted: unknown[] = [];
     let toolCalls = 0;
-    const item = await open("d3", { home: true, memory: true, extension: (pi) => {
+    const item = await open("d3", { home: true, extension: (pi) => {
       pi.on("tool_call", async (_event, ctx) => {
         toolCalls += 1;
         persisted = await readEntries(ctx.sessionManager.getSessionFile());
       });
     } });
     item.faux.setResponses([
-      async () => fauxAssistantMessage(fauxToolCall("date", { id: 0 })),
-      item.response("after date"),
+      async () => fauxAssistantMessage(fauxToolCall("read", { path: "note.txt" })),
+      item.response("after read"),
     ]);
-    await item.slot.prompt("D3 use date");
+    await item.slot.prompt("D3 use read");
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
     const messages = (persisted as Array<{ message?: { role: string; content: unknown } }>).flatMap((entry) => entry.message ?? []);
     item.record("D3", { toolCalls, rolesAtToolCall: messages.map((m) => m.role) });
     expect(toolCalls).toBe(1);
     expect(messages.at(-1)?.role).toBe("assistant");
-    expect(JSON.stringify(messages.at(-1)?.content)).toContain('"name":"date"');
+    expect(JSON.stringify(messages.at(-1)?.content)).toContain('"name":"read"');
     expect(messages.some((m) => m.role === "toolResult")).toBe(false);
   }, 30_000);
 
   it("usage measures canonical history rather than Home's reduced request", async () => {
     let tokens = 0;
     let request = "";
-    const item = await open("usage", { home: true, memory: true, extension: (pi) => {
+    const item = await open("usage", { home: true, extension: (pi) => {
       pi.on("context", (event, ctx) => {
         tokens = ctx.getContextUsage()?.tokens ?? 0;
         request = JSON.stringify(event.messages);
@@ -1223,7 +1123,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C18 the recent window drops earlier tool results and old turns, never the in-flight turn", async () => {
-    const item = await open("c18", { home: true, memory: true, contextWindow: 1_000_000 });
+    const item = await open("c18", { home: true, contextWindow: 1_000_000 });
     const big = (marker: string) => `${marker} ${"y".repeat(HOME_RECENT_TOKENS * 4)}`;
     item.faux.setResponses([item.response("old turn reply")]);
     await item.slot.prompt(big("C18-OLD-TURN"));
@@ -1267,15 +1167,76 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     expect(row.oldTurnDropped).toBe(true);
     expect(row.viewTokens).toBeLessThanOrEqual(HOME_RECENT_TOKENS);
     expect(row.viewNamesHistory).toBe(true);
+    const history = await homeOwnerOf(item.registry).historyView();
+    const read = history.window.items.map(entry => entry.text).join("\n");
+    expect(history.window.budget).toBe(HOME_RECENT_TOKENS);
+    expect(history.window.tokens).toBeGreaterThan(0);
+    expect(history.window.tokens).toBeLessThanOrEqual(HOME_RECENT_TOKENS);
+    expect(read).toContain("C18 previous turn input");
+    expect(read).toContain("current turn done");
+    expect(read).not.toContain("C18-OLD-TURN");
+    expect(read).not.toContain("note contents");
+    expect(history.window.items[0]).toMatchObject({ speaker: "maintainer", at: expect.any(String) });
+    expect(history.window.turns).toBe(history.window.items.filter(entry => entry.speaker !== "home").length);
+    item.faux.setResponses([async (context) => { item.requests.push(record(context)); return fauxAssistantMessage("next reply"); }]);
+    await item.slot.prompt("C18 next input");
+    await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
+    const next = viewOf(item.requests.at(-1)!);
+    let at = -1;
+    for (const entry of history.window.items) {
+      const found = next.indexOf(JSON.stringify(entry.text).slice(1, -1), at + 1);
+      expect(found, `History item ${entry.id} is in the next request's window, in order`).toBeGreaterThan(at);
+      at = found;
+    }
+    expect((next.match(/\[[0-9T:-]+Z (maintainer|home|event)\]/gu) ?? []).length, "the next request reads exactly History's items").toBe(history.window.items.length);
+    const small = await open("c18-budget", { home: true, contextWindow: 40_000 });
+    expect((await homeOwnerOf(small.registry).historyView()).window.budget, "History reports the model's budget before any request").toBe(10_000);
+    small.faux.setResponses([small.response("small window reply")]);
+    await small.slot.prompt("C18 small window input");
+    await waitUntil(() => small.slot.snapshot().configurationBlocker === null);
+    expect((await homeOwnerOf(small.registry).historyView()).window.budget, "History reports the budget the request used").toBe(10_000);
+    await small.registry.dispose();
+    const restart = async (item: typeof small) => {
+      const coldRuntime = await ModelRuntime.create({ authPath: join(item.root, "auth.json"), modelsPath: null, refreshOnCreate: false });
+      coldRuntime.registerNativeProvider(item.faux.provider);
+      const trust = new TrustService(item.agentDir);
+      const cold = await createTestRegistry({ agentDir: item.agentDir, tronHome: item.tronHome, idleRuntimeMs: 60_000,
+        modelRuntimeFactory: async () => coldRuntime, trust,
+        broadcast: () => {}, sessionSummaryChanged: () => {}, sessionListChanged: () => {} });
+      disposals.push(() => cold.dispose());
+      await cold.initialize();
+      return cold;
+    };
+    const cold = await restart(small);
+    const restarted = await homeOwnerOf(cold).historyView();
+    expect(restarted.window.budget, "a cold Home has no request budget to show").toBeUndefined();
+    expect(restarted.window.items.map(entry => entry.text)).toContain("small window reply");
+    expect(cold.liveRuntime(small.homeSessionId!), "a History read does not load the Home runtime").toBeUndefined();
+    const tuned = await open("c18-budget-request", { home: true, contextWindow: 1_000_000,
+      settings: { modelContextWindows: { [`${PROVIDER}/${MODEL_ID}`]: 40_000 }, compaction: { enabled: false, reserveTokens: 60_000, keepRecentTokens: 13_000 } } });
+    tuned.faux.setResponses([tuned.response("tuned reply")]);
+    await tuned.slot.prompt("C18 tuned input");
+    await waitUntil(() => tuned.slot.snapshot().configurationBlocker === null);
+    const used = tuned.slot.snapshot().contextWindowPolicy?.effective;
+    expect(used, "the request's window is bounded by compaction headroom").toBe(74_024);
+    expect((await homeOwnerOf(tuned.registry).historyView()).window.budget, "History shows the request's own budget").toBe(Math.floor(74_024 / 4));
+    await tuned.registry.dispose();
+    const tunedCold = await restart(tuned);
+    expect((await homeOwnerOf(tunedCold).historyView()).window.budget, "a cold Home has no request budget to show").toBeUndefined();
+    expect(tunedCold.liveRuntime(tuned.homeSessionId!), "a History read does not load the Home runtime").toBeUndefined();
+    const fresh = await open("c18-budget-fresh", { home: true, contextWindow: 40_000 });
+    await fresh.registry.dispose();
+    const freshCold = await restart(fresh);
+    const unwritten = await homeOwnerOf(freshCold).historyView();
+    expect(unwritten.window.budget, "a cold Home before its first message has no request budget to show").toBeUndefined();
+    expect(freshCold.liveRuntime(fresh.homeSessionId!), "a History read does not load the Home runtime").toBeUndefined();
   }, 30_000);
 
-  it("C19 refuses a request that is not the projection without spending the memory wait", async () => {
-    const item = await open("c19", { home: true, memory: true, heldSummarizer: true });
+  it("C19 refuses a request that is not the projection", async () => {
+    const item = await open("c19", { home: true });
     item.faux.setResponses([item.response("C19 prior reply")]);
     await item.slot.prompt(longInput("C19 prior activation"));
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
-    await waitUntil(() => item.compactor.entered > 0);
-    const enteredBefore = item.compactor.entered;
 
     const policy = item.policy()!;
     policy.admit("c19", item.session.sessionManager.getLeafId() ?? null, item.session.systemPrompt, "user");
@@ -1288,25 +1249,21 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     const row = {
       outcome,
       refusalReason: item.refusals().at(-1)?.reason ?? null,
-      enteredDuringRefusal: item.compactor.entered - enteredBefore,
     };
     policy.settle("c19");
-    item.compactor.release?.();
     item.record("C19", row);
     expect(row.outcome).toContain("refused");
     expect(row.refusalReason).toBe("projection-mismatch");
-    expect(row.enteredDuringRefusal).toBe(0);
   }, 15_000);
 
   it("ordinary negative control: designating Home leaves an ordinary session byte-identical", async () => {
-    const item = await open("negative-control", { home: false, memory: false });
+    const item = await open("negative-control", { home: false });
     const before = await item.extra("ordinary", item.cwd);
     item.faux.setResponses([item.response("before home")]);
     await before.slot.prompt("negative control input");
     await waitUntil(() => before.slot.snapshot().configurationBlocker === null);
     const modelRef = { provider: PROVIDER, id: MODEL_ID };
     await homeOwnerOf(item.registry).designate({ model: modelRef }, () => modelRef);
-    await setHomeMemoryModels(item.registry, [MEMORY_MODEL]);
     const requestsBefore = [...item.requests];
     item.requests.length = 0;
     const after = await item.extra("ordinary", item.cwd);
@@ -1333,7 +1290,7 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   }, 30_000);
 
   it("C6 an overflow error on Home never starts compaction", async () => {
-    const item = await open("c6", { home: true, memory: true, settings: { compaction: { enabled: true, reserveTokens: 4_096, keepRecentTokens: 0 } } });
+    const item = await open("c6", { home: true, settings: { compaction: { enabled: true, reserveTokens: 4_096, keepRecentTokens: 0 } } });
     item.faux.setResponses([
       async (context) => { item.requests.push(record(context)); return fauxAssistantMessage("", { stopReason: "error", errorMessage: "context_length_exceeded" }); },
       async (context) => { item.requests.push(record(context)); return fauxAssistantMessage("must never be produced"); },
@@ -1360,7 +1317,6 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   it("C10 an ordinary session compacts while a Home session in the same registry does not", async () => {
     const item = await open("c10", {
       home: true,
-      memory: true,
       settings: { compaction: { enabled: true, reserveTokens: 120_000, keepRecentTokens: 0, instructions: "Retain the API contract" } },
     });
     const ordinary = await item.extra("ordinary");
@@ -1407,7 +1363,6 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
   it("C15 manual compaction on a Home session is refused, never repaired", async () => {
     const item = await open("c15", {
       home: true,
-      memory: true,
       settings: { compaction: { enabled: true, reserveTokens: 120_000, keepRecentTokens: 0, instructions: "Retain the API contract" } },
     });
     item.faux.setResponses([item.response("Prior work ".repeat(400)), item.response("must never be produced")]);

@@ -28,6 +28,9 @@ that can be deleted at any time and is rebuilt from the files.
   a steer the maintainer sent to a worker (`kernel/delegation/worker-control.ts` wraps it as
   `from: maintainer`): it ranks with worker text, not first. Whether such steers should rank as
   his words is open.
+- `stats()`: searchable messages, sessions and date span per kind of session (home, worker: a
+  session holding a `tron-home` envelope, subagent: a `run-N/session.jsonl`, chat), cached until a
+  refresh changes the index; `home.history` serves it.
 - `history-tool.ts`: the Home `history` tool (find, read). Its description is the
   only agent-facing guidance for history.
 

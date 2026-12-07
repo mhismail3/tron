@@ -1,8 +1,6 @@
 import { LessonMoves } from "../src/modules/home/lesson-moves.js";
 import { TEST_SETTINGS_SCHEMA } from "./settings-schema.js";
 import { randomUUID } from "node:crypto";
-import { createQueueSummarizer } from "../src/episodic/episodic-compactor.js";
-import { ModelQueueOwner } from "../src/providers/model-queue.js";
 import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { SettingsStoreAdapter } from "../src/admin/settings-model.js";
 import { McpAdminService } from "../src/admin/mcp-admin-service.js";
@@ -74,17 +72,3 @@ export async function setModelQueue(input: {
     { actor: { kind: "ui", id: "fixture" }, commandId: randomUUID() });
 }
 
-export async function setHomeMemoryModels(registry: RuntimeRegistry,
-  models: readonly (string | { provider: string; id: string })[]): Promise<void> {
-  const internals = registry as unknown as {
-    options: { agentDir: string; tronHome: string; trust: TrustService; gatewayModelRuntime?: ModelRuntime };
-    dependencies(): { createModelRuntime(): Promise<ModelRuntime> };
-  };
-  const options = internals.options;
-  const modelRuntime = options.gatewayModelRuntime ?? await internals.dependencies().createModelRuntime();
-  await setModelQueue({ registry, agentDir: options.agentDir, tronHome: options.tronHome, trust: options.trust, modelRuntime }, "background", models);
-}
-
-export function singleModelSummarizer(runtime: ModelRuntime, model: { provider: string; id: string }, tronHome: string) {
-  return createQueueSummarizer(new ModelQueueOwner({ tronHome, runtime, usage: { read: async () => ({ providers: [] }) }, queue: async () => [`${model.provider}/${model.id}`] }));
-}

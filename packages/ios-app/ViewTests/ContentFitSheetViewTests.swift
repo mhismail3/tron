@@ -79,15 +79,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await openManageHome(app)
             try await assertEvenInset(app, "manage-home")
         }
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
-            try await openManageHome(app)
-            try await app.activate("home-manage-memory-browser")
-            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
-            try await app.activate("home-memory-row-39")
-            try await app.activate("home-memory-info")
-            try await app.until("the technical details") { app.navigationTitle("Technical details") != nil }
-            try await assertEvenInset(app, "memory-technical-details")
-        }
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
             try await app.activate("decision-dashboard-row")
             try await app.until("Decisions opens") { app.element("decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001") != nil }
@@ -603,14 +594,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("the Disable Home toolbar control") { app.element("home-manage-disable") != nil }
             try await assertNested(app, "manage-home-disable-confirmation") { try await app.activate("home-manage-disable") }
         }
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-browser-loading"]) { app in
-            try await openManageHome(app)
-            try await app.activate("home-manage-memory-browser")
-            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
-            try await app.waitForTopSheetToSettle()
-            XCTAssertLessThan(sheetFrame(app).minY, 120, "the memory list is a full-height parent")
-            try await assertNested(app, "memory-item-over-large-list") { try await app.activate("home-memory-row-39") }
-        }
     }
 
     func testCoveredSheetsMatchTheFrontSheetsHeightAndBottomEdge() async throws {
@@ -645,38 +628,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             let back = card(parent)
             XCTAssertEqual(back.minY, own.minY, accuracy: 0.5, "the uncovered card shrinks back to its own height: \(back) vs \(own)")
             XCTAssertEqual(back.width, own.width, accuracy: 0.5, "the uncovered card returns to its own width: \(back) vs \(own)")
-        }
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-browser-loading"]) { app in
-            try await openManageHome(app)
-            try await app.activate("home-manage-memory-browser")
-            try await app.until("the memory list loads") { app.element("home-memory-row-39") != nil }
-            try await app.waitForTopSheetToSettle()
-            let parent = try XCTUnwrap(sheetChain(app).last)
-            @MainActor func card(_ controller: UIViewController) -> CGRect {
-                let view = controller.view.superview!
-                let layer = view.layer.presentation() ?? view.layer
-                return layer.convert(layer.bounds, to: nil)
-            }
-            let own = card(parent)
-            let depth = sheetChain(app).count
-            try await app.activate("home-memory-row-39")
-            try await app.until("the memory item over the list") { sheetChain(app).count == depth + 1 }
-            try await app.waitForTopSheetToSettle()
-            for _ in 0..<30 { await MountedFixture.nextFrame() }
-            let front = card(sheetChain(app)[depth])
-            let covered = card(parent)
-            let log = "own \(own) covered \(covered) front \(front)"
-            XCTAssertGreaterThan(front.minY, own.minY + 12, "the sheet over it is shorter than the covered sheet: \(log)")
-            XCTAssertEqual(covered.maxY, front.maxY, accuracy: 0.5, "the covered card shrinks to the front sheet's bottom, no dark body below it: \(log)")
-            XCTAssertEqual(covered.minY, front.minY - 12, accuracy: 0.5, "only the 12 pt band shows above the front sheet: \(log)")
-            XCTAssertEqual(covered.width, front.width - 20, accuracy: 0.5, "the covered card keeps the deck's 10 pt side inset: \(log)")
-            _ = sheetChain(app).last?.presentingViewController?.dismiss(animated: true)
-            try await app.until("the memory item closes") { sheetChain(app).count == depth }
-            try await app.waitForTopSheetToSettle()
-            for _ in 0..<30 { await MountedFixture.nextFrame() }
-            let back = card(parent)
-            XCTAssertEqual(back.minY, own.minY, accuracy: 0.5, "the uncovered card grows back to its own height: \(back) vs \(own)")
-            XCTAssertEqual(back.maxY, own.maxY, accuracy: 0.5, "the uncovered card grows back to its own height: \(back) vs \(own)")
         }
     }
 
@@ -1308,46 +1259,50 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testMemorySubsheetOpensAtTheHeightItLoadsInto() async throws {
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-browser-loading"]) { app in
-            try await openManageHome(app)
-            UIView.setAnimationsEnabled(true)
-            try await app.activate("home-manage-memory-browser")
-            var loadingAtOpen = false
-            var loadedAt: Int?
-            let trace = try await SheetTrace.record(app, frames: 420, ready: { app.element("home-sheet-done-memory") != nil }) { index in
-                if index == 0 { loadingAtOpen = app.element("sheet-loading") != nil }
-                if index == 20 { capture(app, "memory-loading") }
-                if loadedAt == nil, app.element("home-memory-row-39") != nil { loadedAt = index; capture(app, "memory-loaded") }
+    func testHistoryShowsWhatHomeReadsNowItsChaptersAndWhatItCanSearch() async throws {
+        for dark in [false, true] {
+            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"] + (dark ? ["-home-dark"] : [])) { app in
+                let look = dark ? "dark" : "light"
+                try await openManageHome(app)
+                let row = try XCTUnwrap(app.element("home-manage-history"), "Manage Home has one History row\n\(app.tree())")
+                XCTAssertNil(app.element("home-manage-chapters"), "The Chapters row is gone")
+                XCTAssertTrue(row.accessibilityLabel?.contains("3 turns in context · 2,140 of 30,000 tokens · 1,234,567 searchable messages") == true,
+                              "The row face is driven by home.history: \(row.accessibilityLabel ?? "")")
+                try await settledCapture(app, "manage-home-\(look)")
+                try await app.activate("home-manage-history")
+                try await app.until("History opens on what Home reads now") { app.element("home-history-turn-0") != nil }
+                XCTAssertNotNil(app.navigationTitle("History"), "The sheet is titled History")
+                XCTAssertNotNil(app.element("Oldest included turn: You"), "The oldest included turn is named\n\(app.tree())")
+                try await settledCapture(app, "history-context-\(look)")
+                try await app.activate("home-history-turn-1")
+                try await app.until("a turn opens word for word") { app.element("home-reading-text") != nil }
+                XCTAssertTrue(MountedFixture.elements(in: app.window).contains { $0.accessibilityLabel?.contains("the restore command is in the card") == true },
+                              "The reader shows the verbatim turn\n\(app.tree())")
+                try await app.activate("Done")
+                try await app.until("the reader closes") { app.element("home-reading-text") == nil }
+                try await app.activate("Chapters")
+                try await app.until("the chapter list") { app.element("home-chapter-2") != nil }
+                try await settledCapture(app, "history-chapters-\(look)")
+                try await app.activate("home-chapter-1")
+                try await app.until("chapter detail") { app.element("home-chapter-detail") != nil }
+                try await settledCapture(app, "history-chapter-detail-\(look)")
+                try await app.activate("home-sheet-done-chapter")
+                try await app.until("chapter detail closes") { app.element("home-chapter-detail") == nil }
+                try await app.activate("Search")
+                try await app.until("the searchable history") { app.element("home-history-source-worker") != nil }
+                for kind in ["home", "worker", "subagent", "chat"] {
+                    XCTAssertNotNil(app.element("home-history-source-\(kind)"), "\(kind) sessions are counted")
+                }
+                XCTAssertNotNil(app.element("Index ready"), "The index status shows\n\(app.tree())")
+                try await settledCapture(app, "history-search-\(look)")
             }
-            XCTAssertTrue(loadingAtOpen, "The memory sheet opens while its first page is still loading\n\(app.tree())")
-            let loaded = try XCTUnwrap(loadedAt, "The first memory page arrives during the trace\n\(trace)")
-            XCTAssertEqual(trace.samples[loaded].minY, trace.final.minY, accuracy: 0.5,
-                           "The sheet already stands at its loaded height when the first page arrives\n\(trace)")
-            trace.assertStill("The memory sheet opens once, at the height it loads into", against: app)
         }
     }
 
-    func testMemorySubsheetLoadsOnceWhileHomeIsLive() async throws {
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-live-session"]) { app in
-            try await openManageHome(app)
-            try await app.activate("home-manage-memory-browser")
-            try await app.until("the memory sheet") { app.element("home-sheet-done-memory") != nil }
-            let startRevision = fixtureCount(app, "fixture.home-session-revision", "home-session-revision:")
-            for _ in 0..<240 { await MountedFixture.nextFrame() }
-            XCTAssertGreaterThan(fixtureCount(app, "fixture.home-session-revision", "home-session-revision:"), startRevision + 3,
-                                 "Home's session stays live while the memory sheet is open")
-            XCTAssertEqual(fixtureCount(app, "fixture.home-read-counts", "home.memory.view.first="), 1,
-                           "An open memory sheet reads its first page once; live Home events never reload it")
-            XCTAssertNotNil(app.element("home-memory-row-39"), "The first page stays on screen\n\(app.tree())")
-            XCTAssertNil(app.element("sheet-loading"), "The sheet is not loading again")
-        }
-    }
-
-    private func fixtureCount(_ app: MountedFixture, _ id: String, _ prefix: String) -> Int {
-        let label = app.element(id, in: app.window)?.accessibilityLabel ?? ""
-        guard let range = label.range(of: prefix) else { return -1 }
-        return Int(label[range.upperBound...].prefix { $0.isNumber }) ?? -1
+    private func settledCapture(_ app: MountedFixture, _ name: String) async throws {
+        try await app.waitForTopSheetToSettle()
+        for _ in 0..<30 { await MountedFixture.nextFrame() }
+        capture(app, name)
     }
 
     private func openManageHome(_ app: MountedFixture) async throws {

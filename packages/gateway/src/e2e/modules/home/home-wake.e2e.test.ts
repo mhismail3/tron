@@ -1,11 +1,10 @@
 import { fauxAssistantMessage, fauxToolCall, getCurrentSystemPrompt, getCurrentTools, type FauxResponseFactory } from "@earendil-works/pi-ai";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { setHomeMemoryModels } from "../../../../test-support/settings-dependencies.js";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { BlobStore } from "../../../sessions/blob-store.js";
 import { projectTranscriptPage } from "../../../kernel/projection/projection.js";
-import { disposeFixtures, dispatch, fixture, reportCall } from "../../../../test-support/home-task-fixture.js";
+import { disposeFixtures, dispatch, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import type { AgentSession } from "@earendil-works/pi-coding-agent";
@@ -39,8 +38,7 @@ function gate() {
   return { wait, open };
 }
 async function configure(f: Fixture): Promise<void> {
-  const model = f.faux.getModel();
-  await setHomeMemoryModels(f.registry, [{ provider: model.provider, id: model.id }]);
+  await releaseHome(f.registry);
 }
 async function settledTask(f: Fixture, taskId: string) {
   return (await homeOwnerOf(f.registry).taskResult(taskId));
@@ -360,7 +358,7 @@ describe("Home wakes on its own task results (#749)", () => {
     const run = await dispatch(f, "task-race");
     await run.completion;
     const home = await f.registry.acquire(f.home.sessionId);
-    await home.prompt("racing input");
+    await home.prompt("racing input", [], home.snapshot().operation ? "followUp" : undefined);
     await waitAcknowledged(f, "task-race");
     await waitFor(() => home.snapshot().operation === undefined && home.snapshot().configurationBlocker === null, "race settled");
     const entries = home.canonicalSessionEntries() as Entry[];

@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { resolveBindHost } from "../config.js";
 import { resolveTronHome } from "../tron-home.js";
-import type { ContentPart, HomeContextProjection, HomeDesignation, HomeMemoryStatus, HomeOpen, HomeStatus, HomeTaskStatusResult, JsonValue, SessionSnapshot, SessionTranscriptDelta, TranscriptItem } from "../protocol/types.js";
+import type { ContentPart, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, HomeTaskStatusResult, JsonValue, SessionSnapshot, SessionTranscriptDelta, TranscriptItem } from "../protocol/types.js";
 import { applyTranscriptDelta } from "../protocol/transcript-delta.js";
 import { GatewayClientError, GatewayProtocolClient } from "./gateway-client.js";
 import { readLocalCredential } from "./local-credential.js";
@@ -178,7 +178,7 @@ async function listSessions(
 }
 
 const HOME_COMMANDS = [
-  "/home [status]", "/home designate [provider/id]", "/home disable", "/home memory <provider/id>...", "/home resume", "/home context",
+  "/home [status]", "/home designate [provider/id]", "/home disable", "/home context",
   "/home reconfirm-permissions", "/home permissions", "/home revoke-scope <id>", "/home revoke-grant <id>",
   "/home task <id>",
   "/home steer <id> <text>", "/home interrupt <id> [text]", "/home stop <id>", "/home redeliver <id>",
@@ -205,8 +205,6 @@ export type HomeCommand =
   | { kind: "stop-task"; taskId: string }
   | { kind: "steer-task"; taskId: string; text: string }
   | { kind: "interrupt-task"; taskId: string; text?: string }
-  | { kind: "memory"; models: string[] }
-  | { kind: "resume" }
   | { kind: "context" }
   | { kind: "usage" };
 
@@ -226,16 +224,10 @@ function parseHomeCommand(input: string): HomeCommand | undefined {
     if (task[1] === "interrupt") return { kind: "interrupt-task", taskId: task[2]!, ...(task[3]?.trim() ? { text: task[3] } : {}) };
     if (task[1] !== "steer" && !task[3]) return { kind: task[1] === "stop" ? "stop-task" : "task", taskId: task[2]! };
   }
-  if (input === "/home resume") return { kind: "resume" };
   if (input === "/home context") return { kind: "context" };
   if (input === "/home designate") return { kind: "designate" };
   if (input.startsWith("/home designate ")) {
     return { kind: "designate", model: parseHomeModelArgument(input.slice("/home designate ".length).trim()) };
-  }
-  if (input === "/home memory" || input.startsWith("/home memory ")) {
-    const arguments_ = input.slice("/home memory".length).trim().split(/\s+/u).filter((part) => part !== "");
-    if (arguments_.length === 0) return { kind: "usage" };
-    return { kind: "memory", models: arguments_.map(argument => { const model = parseHomeModelArgument(argument); return `${model.provider}/${model.id}`; }) };
   }
   return { kind: "usage" };
 }
@@ -247,7 +239,7 @@ function describeHomeStatus(status: HomeStatus): string {
       : `Home is designated: session ${status.sessionId}, generation ${status.generation}, ${status.live ? "runtime live" : "runtime not loaded"}${status.sessionPresent ? "" : ", session missing"}.`;
   const gaps = status.readiness.gaps.length ? status.readiness.gaps.join(", ") : "none";
   const recovery = status.recovery.reason ? `${status.recovery.action} (${status.recovery.reason})` : status.recovery.action;
-  return `${designation} Phase: ${status.phase}. Readiness: ${status.readiness.ready ? "ready" : `not ready; ${gaps}`}. ${describeHomeMemory(status.memory)} ${describeHomeContext(status.activation)} Recovery: ${recovery}.`;
+  return `${designation} Phase: ${status.phase}. Readiness: ${status.readiness.ready ? "ready" : `not ready; ${gaps}`}. ${describeHomeContext(status.activation)} Recovery: ${recovery}.`;
 }
 
 async function homeStatusCommand(client: Pick<GatewayProtocolClient, "request">): Promise<string> {
@@ -262,50 +254,17 @@ function parseHomeModelArgument(argument: string): { provider: string; id: strin
   return { provider, id };
 }
 
-function describeHomeMemory(memory: HomeMemoryStatus): string {
-  if (!memory.configured) {
-    return `Home memory is not configured${memory.reason ? `: ${memory.reason}` : ""}. /home memory <provider/id>... sets its background models.`;
-  }
-  const model = memory.models?.length ? `models ${memory.models.join(" → ")}` : "no recorded models";
-  const spend = memory.spentTokens === undefined ? "" : `, ${memory.spentTokens} tokens spent`;
-  const open = memory.open ? "open" : "not open yet (it opens at the first activation)";
-  const blocked = memory.blocked ? `, blocked: ${memory.blocked}` : "";
-  const episodic = memory.episodic;
-  const progress = episodic
-    ? `, ${episodic.coverage.admitted} admitted, ${episodic.coverage.summarized} summarized, ${episodic.view.unbuilt} unbuilt view parts, pump busy: ${episodic.pump.busy}`
-    : "";
-  const reason = memory.reason ? `, degraded: ${memory.reason}` : "";
-  return `Home memory: ${model}${spend}, ${open}${blocked}${progress}${reason}.`;
-}
-
 function describeHomeContext(context: HomeContextProjection): string {
   if (!context.available) return "Home has no activation to report yet.";
   const start = context.activationStartEntryId ?? "the start of the conversation";
   const state = context.activationOpen ? "open" : "settled";
   const sizes = context.viewLines === undefined
     ? context.lastRefusalReason ? "it was refused before it prepared a request" : "it is awaiting request preparation"
-    : `${context.viewLines} view lines (${context.viewBytes} bytes), about ${context.effectiveTokens} tokens of a ${context.contextWindow}-token window`;
+    : `${context.viewLines} window lines (${context.viewBytes} bytes), about ${context.effectiveTokens} tokens of a ${context.contextWindow}-token window`;
   const refusal = context.lastRefusalReason
     ? `, last refusal ${context.lastRefusalReason}${context.lastRefusalDetail ? `: ${context.lastRefusalDetail}` : ""}`
     : "";
   return `Home activation (${state}), started after ${start}: ${sizes}${refusal}.`;
-}
-
-export async function configureHomeMemory(
-  client: Pick<GatewayProtocolClient, "request">,
-  models: string[],
-): Promise<string> {
-  await client.request("settings.change", {
-    commandId: randomUUID(), target: { kind: "home" },
-    changes: [{ key: "model.queue[role=background]", layer: "session", op: "set", value: models }],
-  });
-  const status = await client.request("home.status", {}) as unknown as HomeStatus;
-  return describeHomeMemory(status.memory);
-}
-
-async function resumeHomeMemory(client: Pick<GatewayProtocolClient, "request">): Promise<string> {
-  const result = await client.request("home.resumeMemory", { commandId: randomUUID() }) as unknown as HomeMemoryStatus;
-  return describeHomeMemory(result);
 }
 
 async function homeContextCommand(client: Pick<GatewayProtocolClient, "request">): Promise<string> {
@@ -349,8 +308,6 @@ async function runHomeCommand(client: Pick<GatewayProtocolClient, "request">, co
   try {
     if (command.kind === "status") process.stdout.write(`${await homeStatusCommand(client)}\n`);
     else if (command.kind === "designate") process.stdout.write(`${await designateHome(client, command.model)}\n`);
-    else if (command.kind === "memory") process.stdout.write(`${await configureHomeMemory(client, command.models)}\n`);
-    else if (command.kind === "resume") process.stdout.write(`${await resumeHomeMemory(client)}\n`);
     else if (command.kind === "context") process.stdout.write(`${await homeContextCommand(client)}\n`);
     else if (command.kind === "permissions") process.stdout.write(`${JSON.stringify(await client.request("home.taskPermissions", {}), null, 2)}\n`);
     else if (command.kind === "revoke-scope" || command.kind === "revoke-grant") {

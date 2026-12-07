@@ -1,13 +1,11 @@
 import { displayOwnerOf, createTestRegistry, homeOwnerOf } from "../../../test-support/gateway-registry.js";
 import { persistedLogRecords } from "../../../test-support/persisted-logs.js";
 import { settingsDependencies } from "../../../test-support/settings-dependencies.js";
-import { homeMemoryChange } from "../../../test-support/session-settings-change.js";
 import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import { once } from "node:events";
-import WebSocket from "ws";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -52,19 +50,14 @@ vi.mock("../../modules/home/home-session-recovery.js", async importOriginal => {
 });
 import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
 import { TrustService } from "../../kernel/resources/trust-service.js";
-import { EPISODIC_DEFAULTS, type EpisodicSummarizer } from "../../episodic/episodic-contract.js";
-import { createQueueSummarizer } from "../../episodic/episodic-compactor.js";
-import { ModelQueueOwner } from "../../providers/model-queue.js";
-import { ProviderUsageOwner } from "../../providers/provider-usage.js";
-import * as homeSource from "../../episodic/home-source.js";
 import type { HomeRecord } from "../../modules/home/home-owner.js";
 import { HOME_RECENT_MARKER } from "../../modules/home/home-recent-window.js";
 import { scanReservedHomeSession } from "../../modules/home/home-session-recovery.js";
 import type { HomeRequestRecord } from "../../modules/home/home-request-policy.js";
-import type { HomeContextProjection, HomeStatus, HomeMemoryView, HomeMemoryEvidencePage } from "../../protocol/types.js";
+import type { HomeContextProjection, HomeStatus } from "../../protocol/types.js";
 import { DEFAULT_MAX_UPLOAD_BYTES, type GatewayConfig } from "../../config.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
-import { INLINE_IMAGE_BASE64_LIMIT_BYTES } from "../../kernel/resources/prompt-bounds.js";
+import { CANONICAL_SOURCE_MAX_LINE_BYTES, INLINE_IMAGE_BASE64_LIMIT_BYTES } from "../../kernel/resources/prompt-bounds.js";
 import { UploadStore } from "../../machine/upload-store.js";
 import { DeviceStore } from "../../security/device-store.js";
 import { GatewayServer } from "../../transport/server.js";
@@ -81,12 +74,10 @@ const MODEL_ID = "chat";
 const OTHER_MODEL_ID = "chat-2";
 const MEMORY_PROVIDER = "tron-home-e2e-memory";
 const MEMORY_MODEL_ID = "compactor";
-const MEMORY_MODEL = { provider: MEMORY_PROVIDER, id: MEMORY_MODEL_ID };
 const OTHER_MEMORY_MODEL = { provider: MEMORY_PROVIDER, id: "compactor-2" };
 const VIRTUAL_MODEL_ID = "router";
 const MODEL = { provider: PROVIDER, id: MODEL_ID };
 const OTHER_MODEL = { provider: PROVIDER, id: OTHER_MODEL_ID };
-const SUMMARY_MARKER = "HOME-SUMMARY";
 const FILLER = "these are earlier home words ".repeat(40);
 const REPORT_PATH = "test-results/home-activation/report.json";
 
@@ -102,38 +93,6 @@ const client = {
   isLocal: false,
   unsubscribe: () => {},
 } as unknown as ClientContext;
-
-interface CompactorState {
-  calls: number;
-  entered: number;
-  gate: Promise<void> | undefined;
-  release: (() => void) | undefined;
-  failing: boolean;
-  runawayUsage?: number;
-}
-
-const COMPACTOR_USAGE = {
-  input: 64, output: 16, cacheRead: 0, cacheWrite: 0, totalTokens: 80,
-  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-};
-
-function deterministicSummarizer(state: CompactorState): EpisodicSummarizer {
-  return async (request) => {
-    state.calls += 1;
-    state.entered += 1;
-    if (request.turns.length === 1 && state.gate) {
-      await Promise.race([
-        state.gate,
-        new Promise((_resolve, reject) => request.signal.addEventListener("abort", () => reject(new Error("the compactor call was aborted")), { once: true })),
-      ]);
-    }
-    if (state.failing) return fauxAssistantMessage("", { stopReason: "error", errorMessage: "invalid_request_error: unsupported message" });
-    const line = `${SUMMARY_MARKER} ${state.calls} ${"s".repeat(64)}`;
-    return { ...await fauxAssistantMessage(line), usage: state.runawayUsage
-      ? { ...COMPACTOR_USAGE, totalTokens: state.runawayUsage }
-      : COMPACTOR_USAGE };
-  };
-}
 
 async function prepareThresholdFixture(f: Awaited<ReturnType<typeof fixture>>, slot: RuntimeSlot, text: string): Promise<void> {
   const owner = homeOwnerOf(f.registry);
@@ -219,12 +178,8 @@ interface Fixture {
   uploads?: UploadStore;
   receipts: CommandReceiptStore;
   server?: GatewayServer;
-  compactor: CompactorState;
-  summarizer: EpisodicSummarizer;
-  memoryFaux: FauxProviderHandle;
   requestRecords: HomeRequestRecord[];
   capabilityRecords: Array<{ name: string; count: 1; status: string; latencyBucket: string }>;
-  memoryDiagnostics: Array<{ event: string; reason?: string }>;
   homeDiagnostics: Array<Record<string, unknown>>;
   homeLogger: GatewayLogger;
   openChatProvider: () => FauxProviderHandle;
@@ -241,10 +196,8 @@ async function openRegistry(f: Fixture): Promise<void> {
     broadcast: (sessionId, topic, payload) => f.server?.broadcastSession(sessionId, topic, payload as never),
     sessionSummaryChanged: () => {},
     sessionListChanged: () => {},
-    homeMemorySummarizer: () => f.summarizer,
     homeRequestDiagnostic: (record) => f.requestRecords.push(record),
     capabilityDiagnostic: record => f.capabilityRecords.push(record),
-    homeMemoryDiagnostic: (record) => f.memoryDiagnostics.push(record),
     homeDiagnostic: (record) => { f.homeDiagnostics.push(record); logHomeDiagnostic(f.homeLogger, record); },
   });
   registries.push(registry);
@@ -271,7 +224,7 @@ async function openRegistry(f: Fixture): Promise<void> {
   f.receipts = receipts;
 }
 
-async function fixture(label: string, options: { summarizer?: EpisodicSummarizer; memoryQueueClock?: { now: number }; memoryQueue?: readonly string[]; virtualModel?: boolean; contextWindow?: number; aliasedRoot?: boolean; realUploads?: boolean } = {}): Promise<Fixture> {
+async function fixture(label: string, options: { virtualModel?: boolean; contextWindow?: number; aliasedRoot?: boolean; realUploads?: boolean } = {}): Promise<Fixture> {
   const root = await mkdtemp(join(tmpdir(), `tron-home-e2e-${label}-`));
   roots.push(root);
   const agentDir = join(root, "agent");
@@ -300,19 +253,9 @@ async function fixture(label: string, options: { summarizer?: EpisodicSummarizer
       route: () => ({ model: runtime.getModel(MEMORY_PROVIDER, MEMORY_MODEL_ID)!, thinkingLevel: "off" }),
     });
   }
-  const compactor: CompactorState = { calls: 0, entered: 0, gate: undefined, release: undefined, failing: false };
-  const memoryQueue = options.memoryQueueClock && new ModelQueueOwner({
-    tronHome,
-    runtime,
-    usage: new ProviderUsageOwner(),
-    queue: async () => options.memoryQueue ?? [`${MEMORY_PROVIDER}/${MEMORY_MODEL_ID}`],
-    now: () => options.memoryQueueClock!.now,
-  });
   const f: Fixture = {
-    root, agentDir, tronHome, faux, runtime, compactor, memoryFaux,
-    summarizer: options.summarizer ?? (memoryQueue ? createQueueSummarizer(memoryQueue) : deterministicSummarizer(compactor)),
+    root, agentDir, tronHome, faux, runtime,
     requestRecords: [], capabilityRecords: [],
-    memoryDiagnostics: [],
     homeDiagnostics: [],
     homeLogger: new GatewayLogger(join(root, "home-signals.jsonl")),
     registry: undefined!, service: undefined!, receipts: undefined!,
@@ -324,10 +267,6 @@ async function fixture(label: string, options: { summarizer?: EpisodicSummarizer
   return f;
 }
 
-function refusalRecords(f: Fixture): Array<Extract<HomeRequestRecord, { event: "refused" }>> {
-  return f.requestRecords.filter((record): record is Extract<HomeRequestRecord, { event: "refused" }> => record.event === "refused");
-}
-const refusedReasons = (f: Fixture): string[] => refusalRecords(f).map(record => record.reason);
 const activationOpen = (f: Fixture): boolean => { const context = homeOwnerOf(f.registry).contextStatus(); return context.available && context.activationOpen; };
 
 async function restart(f: Fixture): Promise<void> {
@@ -344,18 +283,8 @@ async function restart(f: Fixture): Promise<void> {
   await f.registry.catalog("all");
 }
 
-async function designateHome(
-  f: Fixture,
-  commandId: string,
-  options: { configure?: boolean } = {},
-): Promise<Awaited<ReturnType<RuntimeRegistry["acquire"]>>> {
+async function designateHome(f: Fixture, commandId: string): Promise<Awaited<ReturnType<RuntimeRegistry["acquire"]>>> {
   await f.service.invoke(client, "home.designate", { commandId, model: MODEL });
-  if (options.configure !== false) {
-    await f.service.invoke(client, "settings.change", homeMemoryChange({
-      commandId: `${commandId}-memory`,
-      model: MEMORY_MODEL,
-    }));
-  }
   const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
   return await f.registry.acquire(status.sessionId!);
 }
@@ -395,26 +324,6 @@ async function sessionJsonl(slot: Awaited<ReturnType<RuntimeRegistry["acquire"]>
   return slot.sessionFile ? await readFile(slot.sessionFile, "utf8").catch(() => "") : "";
 }
 
-function memoryStatePath(f: Fixture, homeId: string): string {
-  return join(f.tronHome, "workspace", "state", "episodic", homeId, "state.json");
-}
-
-async function homeMemoryStateId(f: Fixture): Promise<string> {
-  return (JSON.parse(await readFile(join(f.tronHome, "state", "home", "home.json"), "utf8")) as HomeRecord).homeId;
-}
-
-async function readMemoryState(f: Fixture, sessionId: string): Promise<Record<string, unknown> | undefined> {
-  try {
-    return JSON.parse(await readFile(memoryStatePath(f, sessionId), "utf8")) as Record<string, unknown>;
-  } catch {
-    return undefined;
-  }
-}
-
-async function writeMemoryState(f: Fixture, sessionId: string, state: Record<string, unknown>): Promise<void> {
-  await writeFile(memoryStatePath(f, sessionId), `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
-}
-
 async function canonicalMessages(slot: Awaited<ReturnType<RuntimeRegistry["acquire"]>>): Promise<Array<Record<string, unknown>>> {
   const jsonl = await sessionJsonl(slot);
   return jsonl.trimEnd().split("\n").filter((line) => line !== "").map((line) => JSON.parse(line) as Record<string, never>)
@@ -430,8 +339,8 @@ describe("Tron Home activations end to end", () => {
     f.registry.subscribe("health-audience", slot.id);
     const secret = "HEALTH_PRIVATE_CONTENT_SENTINEL";
     f.faux.setResponses([
-      fauxAssistantMessage(fauxToolCall("memory_search", { query: secret })),
-      fauxAssistantMessage(fauxToolCall("date", { id: "invalid" })),
+      fauxAssistantMessage(fauxToolCall("history", { action: "find", query: secret })),
+      fauxAssistantMessage(fauxToolCall("history", { action: "invalid" })),
       fauxAssistantMessage(fauxToolCall("read", { path: `${secret}/missing.txt` })),
       fauxAssistantMessage(fauxToolCall("unregistered_capability", {})),
       fauxAssistantMessage(`visible ${secret}`),
@@ -1392,380 +1301,6 @@ describe("Tron Home activations end to end", () => {
     expect(beforeRequests).toHaveLength(1);
   });
 
-  describe("memory browser contract", () => {
-    async function browserFixture(label: string) {
-      const f = await fixture(`browser-${label}`);
-      disposals.push(async () => { f.service.dispose(); await f.receipts.dispose(); await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-      const old = await designateHome(f, `browser-${label}-designate`);
-      f.faux.setResponses([fauxAssistantMessage("first chapter reply")]);
-      await old.prompt("first chapter fact");
-      await waitUntil(() => !old.isBusy);
-      await f.service.invoke(client, "home.pauseMemory", { commandId: `browser-${label}-pause` });
-      const owner = homeOwnerOf(f.registry) as unknown as {
-        options: { sessions: { chapterMetrics?: (id: string) => Promise<{ bytes: number; entries: number; quiescent: boolean }> } };
-        chapterQuiescent(id: string): Promise<void>;
-      };
-      const metrics = owner.options.sessions.chapterMetrics!;
-      owner.options.sessions.chapterMetrics = async () => ({ bytes: 24 * 1_024 * 1_024 + 1, entries: 3, quiescent: true });
-      try { await owner.chapterQuiescent(old.id); } finally { owner.options.sessions.chapterMetrics = metrics; }
-      await f.service.invoke(client, "home.prompt", { commandId: `browser-${label}-next`, text: "second chapter fact" });
-      const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-      const current = await f.registry.acquire(status.sessionId!);
-      await waitUntil(async () => !current.isBusy &&
-        (await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus).chapter?.recoveryDecision === "none");
-      const canonical = `head Bearer fixture-token-123456789 ${"💡canonical body ".repeat(4000)} tail`;
-      const entryId = current.sessionManager.appendMessage({ role: "toolResult", toolCallId: "browser-call", toolName: "read",
-        content: [{ type: "text", text: canonical }], isError: false, timestamp: Date.now() });
-      return { f, old, current, canonical, entryId };
-    }
-    const page = async (f: Fixture, params: Record<string, unknown> = {}) =>
-      await f.service.invoke(client, "home.memory.view", params) as unknown as HomeMemoryView;
-    const memoryItems = (view: HomeMemoryView) => view.lines.flatMap(line => line.item ? [line.item] : []);
-
-    it("serves safe canonical tool display without relabelling edited plain replies", async () => {
-      const { f, current, entryId } = await browserFixture("tool-display");
-      const plainId = current.sessionManager.appendMessage(fauxAssistantMessage("Ordinary reply, not a tool call"));
-      const callId = current.sessionManager.appendMessage({ ...fauxAssistantMessage(""), content: [
-        { type: "toolCall", id: "display-read", name: "read", arguments: { path: "/workspace/private/one.ts" } },
-        { type: "toolCall", id: "display-second", name: "bash", arguments: { command: "arbitrary command text must not be a label" } },
-      ] });
-      const items = memoryItems(await page(f, { limit: 50 }));
-      expect(items.find(item => item.evidence.entryId === callId)?.display).toEqual({
-        kind: "tool-call", toolName: "read", target: "one.ts", toolCount: 2,
-      });
-      expect(items.find(item => item.evidence.entryId === entryId)?.display).toEqual({ kind: "tool-result", toolName: "read", status: "ok" });
-      expect(items.find(item => item.evidence.entryId === plainId)?.display).toBeUndefined();
-      current.sessionManager.appendContextEdit(plainId, { content: [{ type: "text", text: "Edited plain reply" }] });
-      current.sessionManager.appendContextEdit(callId, { content: [{ type: "text", text: "Edited tool-call projection" }] });
-      current.sessionManager.appendContextEdit(entryId, { content: [{ type: "text", text: "Edited result" }] });
-      const beforeRead = await readFile(current.sessionFile!, "utf8");
-      const edited = memoryItems(await page(f, { limit: 50 }));
-      expect(edited.find(item => item.evidence.entryId === plainId)?.display).toBeUndefined();
-      expect(edited.find(item => item.evidence.entryId === callId)?.display).toEqual({ kind: "tool-call" });
-      expect(edited.find(item => item.evidence.entryId === entryId)?.display).toEqual({ kind: "tool-result" });
-      expect(await readFile(current.sessionFile!, "utf8")).toBe(beforeRead);
-      current.sessionManager.appendContextEdit(callId, null);
-      const omitted = memoryItems(await page(f, { limit: 50 })).find(item => item.evidence.entryId === callId)!;
-      expect(omitted.projection.omitted).toBe(true); expect(omitted.display).toBeUndefined();
-      report.cases.push({ case: "memory-browser-tool-display", canonicalRoleClassification: true, editedFactsSuppressed: true });
-    });
-
-    it("bounds and replays pages across chapters, separating projection from exact canonical evidence", async () => {
-      const { f, old, current, canonical, entryId } = await browserFixture("pages");
-      const before = [await readFile(old.sessionFile!, "utf8"), await readFile(current.sessionFile!, "utf8")];
-      const first = await page(f, { limit: 2 });
-      expect(first.nextCursor).toBeDefined();
-      const continuationBeforeRestart = await page(f, { limit: 2, cursor: first.nextCursor });
-      const items = [...memoryItems(first)];
-      let next = first.nextCursor;
-      for (let step = 0; next && step < 30; step += 1) {
-        const result = await page(f, { limit: 2, cursor: next });
-        expect(await page(f, { limit: 2, cursor: next })).toEqual(result);
-        expect(result.lines.length).toBeLessThanOrEqual(2);
-        expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(128 * 1024);
-        expect(result.revision).toBe(first.revision);
-        items.push(...memoryItems(result)); next = result.nextCursor;
-      }
-      expect(next).toBeUndefined();
-      expect(new Set(items.map(item => item.index)).size).toBe(items.length);
-      expect(items).toHaveLength(first.totalMessages);
-      expect(new Set(items.map(item => item.evidence.sessionId))).toEqual(new Set([old.id, current.id]));
-      const projected = items.find(item => item.evidence.entryId === entryId)!;
-      expect(projected).toMatchObject({ kind: "echo", attribution: "tool", projection: { format: "memory-projection" } });
-      expect(projected.display).toEqual({ kind: "tool-result", toolName: "read", status: "ok" });
-      expect(projected.timestamp).toEqual(expect.any(String));
-      expect(projected.projection.omissions).toEqual(expect.arrayContaining(["credentials", "capped", "browser-cap"]));
-      expect(projected.projection.text).not.toContain("fixture-token");
-      expect(projected.projection.text.length).toBeLessThanOrEqual(4096);
-      let exact = "";
-      let offset = 0;
-      for (let step = 0; step < 30; step += 1) {
-        const evidence = await f.service.invoke(client, "home.memory.evidence", { evidence: projected.evidence, offset }) as unknown as HomeMemoryEvidencePage;
-        expect(evidence.format).toBe("canonical-history");
-        expect(evidence.evidence).toEqual(projected.evidence);
-        expect(evidence.text.length).toBeLessThanOrEqual(24 * 1024);
-        exact += evidence.text;
-        if (evidence.nextOffset === undefined) break;
-        offset = evidence.nextOffset;
-      }
-      expect(exact).toBe(canonical);
-      await expect(f.service.invoke(client, "home.memory.evidence", { evidence: projected.evidence, offset: canonical.length + 1 })).rejects.toMatchObject({ code: "invalid_request" });
-      await expect(page(f, { limit: 1, cursor: first.nextCursor })).rejects.toMatchObject({ code: "invalid_request" });
-      const outOfRange = Buffer.from(JSON.stringify({ revision: first.revision, offset: first.totalMessages + 1, limit: 2 })).toString("base64url");
-      await expect(page(f, { limit: 2, cursor: outOfRange })).rejects.toMatchObject({ code: "conflict" });
-      for (const invalid of [ { ...projected.evidence, sessionId: old.id }, { ...projected.evidence, entryId: "missing" },
-        { ...projected.evidence, sourceDigest: "0".repeat(64) } ]) {
-        await expect(f.service.invoke(client, "home.memory.evidence", { evidence: invalid })).rejects.toMatchObject({ code: "conflict" });
-      }
-      expect([await readFile(old.sessionFile!, "utf8"), await readFile(current.sessionFile!, "utf8")]).toEqual(before);
-      await restart(f);
-      expect(await page(f, { limit: 2 })).toEqual(first);
-      expect(await page(f, { limit: 2, cursor: first.nextCursor })).toEqual(continuationBeforeRestart);
-      report.cases.push({ case: "memory-browser-pages-and-evidence", chapters: 2, items: items.length,
-        projectionOmissions: projected.projection.omissions, exactCharacters: exact.length, canonicalUnchanged: true });
-    });
-
-    it("invalidates continuation on append and context edit, and refuses partial source failure", async () => {
-      const { f, current, entryId } = await browserFixture("invalidation");
-      const first = await page(f, { limit: 1 });
-      current.sessionManager.appendContextEdit(entryId, { content: [{ type: "text", text: "edited projection" }] });
-      await expect(page(f, { limit: 1, cursor: first.nextCursor })).rejects.toMatchObject({ code: "conflict", details: { reason: "home-memory-revision-changed" } });
-      const edited = await page(f, { limit: 50 });
-      const item = memoryItems(edited).find(candidate => candidate.evidence.entryId === entryId)!;
-      expect(item.projection.text).toContain("edited projection");
-      expect(item.projection.omissions).toContain("context-edit");
-      const continued = await page(f, { limit: 1 });
-      current.sessionManager.appendMessage({ role: "user", content: "new appended evidence", timestamp: Date.now() });
-      await expect(page(f, { limit: 1, cursor: continued.nextCursor })).rejects.toMatchObject({ code: "conflict" });
-      current.sessionManager.appendContextEdit(entryId, null);
-      const omitted = memoryItems(await page(f, { limit: 50 })).find(candidate => candidate.evidence.entryId === entryId)!;
-      expect(omitted).toMatchObject({ index: item.index, projection: { omitted: true, text: "[omitted]" } });
-      expect(omitted.projection.omissions).toContain("context-edit");
-      const evidence = await f.service.invoke(client, "home.memory.evidence", { evidence: item.evidence }) as unknown as HomeMemoryEvidencePage;
-      expect(evidence.text).toContain("fixture-token");
-      await rm(current.sessionFile!);
-      for (const [method, params] of [["home.memory.view", {}], ["home.memory.evidence", { evidence: memoryItems(first)[0]!.evidence }]] as const) {
-        const error = await f.service.invoke(client, method, params).then(() => undefined, error => error);
-        expect(error).toMatchObject({ code: "busy", diagnosticReason: "home-memory-source-unavailable" });
-        expect(error.details).toEqual({ reason: "home-memory-source-unavailable", cause: expect.stringMatching(/^[a-z-]+$/u) });
-        expect(error.message).not.toContain(".jsonl");
-      }
-      report.cases.push({ case: "memory-browser-revision-and-source-failure", editsInvalidate: true, appendInvalidates: true, partialSuccess: false });
-    });
-
-    it("revises evidence identity and date when canonical bytes change without changing projected text", async () => {
-      const { f, current, entryId, canonical } = await browserFixture("canonical-revision");
-      await f.service.invoke(client, "home.resumeMemory", { commandId: "browser-canonical-build" });
-      await waitUntil(async () => {
-        const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-        return status.memory.episodic?.pump.busy === 0 && status.memory.episodic?.view.unbuilt === 0;
-      });
-      await f.service.invoke(client, "home.pauseMemory", { commandId: "browser-canonical-freeze" });
-      const calls = f.compactor.calls;
-      const first = await page(f, { limit: 50 });
-      const original = memoryItems(first).find(item => item.evidence.entryId === entryId)!;
-      expect(original.summary).not.toBeNull();
-      const lines = (await readFile(current.sessionFile!, "utf8")).trimEnd().split("\n");
-      const timestamp = "2024-01-01T12:00:00.000Z";
-      await writeFile(current.sessionFile!, lines.map(line => {
-        const entry = JSON.parse(line);
-        return entry.id === entryId ? JSON.stringify({ ...entry, timestamp }) : line;
-      }).join("\n") + "\n");
-      const revised = await page(f, { limit: 50 });
-      const updated = memoryItems(revised).find(item => item.evidence.entryId === entryId)!;
-      expect(updated.projection.text).toBe(original.projection.text);
-      expect(updated.timestamp).toBe(timestamp);
-      expect(updated.evidence.sourceDigest).not.toBe(original.evidence.sourceDigest);
-      expect(revised.revision).not.toBe(first.revision);
-      await expect(f.service.invoke(client, "home.memory.evidence", { evidence: original.evidence })).rejects.toMatchObject({ code: "conflict" });
-      expect((await f.service.invoke(client, "home.memory.evidence", { evidence: updated.evidence }) as unknown as HomeMemoryEvidencePage).metadata.timestamp).toBe(timestamp);
-      current.sessionManager.appendContextEdit(entryId, { content: [{ type: "text", text: canonical }] });
-      const sameTextEdited = memoryItems(await page(f, { limit: 50 })).find(item => item.evidence.entryId === entryId)!;
-      expect(sameTextEdited.projection.text).toBe(updated.projection.text);
-      expect(sameTextEdited.projection.omissions).toContain("context-edit");
-      expect(sameTextEdited.summary).toEqual(original.summary);
-      await f.service.invoke(client, "home.resumeMemory", { commandId: "browser-canonical-resume" });
-      await waitUntil(async () => {
-        const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-        return status.memory.episodic?.pump.busy === 0 && status.memory.episodic?.view.unbuilt === 0;
-      });
-      expect(f.compactor.calls).toBe(calls);
-      report.cases.push({ case: "memory-browser-canonical-only-revision", updatedDateAndDigest: true, sameTextEditAttributed: true, summaryRetained: true });
-    });
-
-    it("enforces encoded byte bounds without losing rows containing JSON escapes", async () => {
-      const { f, current } = await browserFixture("byte-bound");
-      for (let index = 0; index < 60; index += 1) {
-        current.sessionManager.appendMessage({ role: "user", content: `row ${index}: ${"\u0001".repeat(5000)}`, timestamp: Date.now() });
-      }
-      let result = await page(f, { limit: 50 });
-      const count = result.totalMessages;
-      const indexes = new Set<number>();
-      let byteLimited = false;
-      for (let step = 0; step < 100; step += 1) {
-        expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(128 * 1024);
-        expect(result.lines.length).toBeLessThanOrEqual(50);
-        for (const item of result.lines) { expect(indexes.has(item.start)).toBe(false); indexes.add(item.start); }
-        if (!result.nextCursor) break;
-        byteLimited ||= result.lines.length < 50;
-        result = await page(f, { limit: 50, cursor: result.nextCursor });
-      }
-      expect(result.nextCursor).toBeUndefined();
-      expect(indexes.size).toBe(count);
-      expect(byteLimited).toBe(true);
-      report.cases.push({ case: "memory-browser-byte-bound", rows: count, escapedText: true, byteLimited });
-    });
-
-    it("invalidates placeholders when summaries settle without replaying a prompt", async () => {
-      const { f } = await browserFixture("summaries");
-      f.compactor.gate = new Promise<void>(resolve => { f.compactor.release = resolve; });
-      try {
-        const initial = await page(f, { limit: 1 });
-        await f.service.invoke(client, "home.resumeMemory", { commandId: "browser-summaries-resume" });
-        await waitUntil(async () => {
-          const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-          const memory = status.memory.episodic;
-          return f.compactor.entered > 0 && memory !== undefined
-            && memory.coverage.summarized + memory.pump.busy === memory.coverage.admitted;
-        });
-        const pending = await page(f, { limit: 1 });
-        f.compactor.release?.();
-        await waitUntil(async () => {
-          const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-          return status.memory.episodic?.pump.busy === 0 && status.memory.episodic?.view.unbuilt === 0;
-        });
-        await expect(page(f, { limit: 1, cursor: pending.nextCursor })).rejects.toMatchObject({ code: "conflict" });
-        const built = await page(f, { limit: 50 });
-        expect(built.revision).not.toBe(initial.revision);
-        expect(built.lines.some(line => line.item?.summary?.text.includes(SUMMARY_MARKER))).toBe(true);
-        expect(built.lines.map(line => line.start)).toEqual([...built.lines.map(line => line.start)].sort((a, b) => b - a));
-        const children = await page(f, { part: { start: 0, span: 2 } });
-        expect(children.lines.map(line => [line.start, line.span])).toEqual([[0, 1], [1, 1]]);
-        expect(children.lines.every(line => line.item !== undefined)).toBe(true);
-        await expect(page(f, { part: { start: 1, span: 2 } })).rejects.toMatchObject({ code: "invalid_request" });
-        await expect(page(f, { part: { start: 0, span: 3 } })).rejects.toMatchObject({ code: "invalid_request" });
-        expect(f.faux.state.callCount).toBe(1);
-        report.cases.push({ case: "memory-browser-summary-settlement", revisionChanged: true, providerReplay: false });
-      } finally { f.compactor.release?.(); }
-    });
-
-    it("refuses publication when a summary settles during canonical proof, and retires cancelled reads", async () => {
-      const { f } = await browserFixture("read-fence");
-      f.compactor.gate = new Promise<void>(resolve => { f.compactor.release = resolve; });
-      await f.service.invoke(client, "home.resumeMemory", { commandId: "browser-read-fence-resume" });
-      await waitUntil(() => f.compactor.entered > 0);
-      let releaseProof!: () => void;
-      const gate = new Promise<void>(resolve => { releaseProof = resolve; });
-      const original = homeSource.readCanonicalHomeIndex;
-      let entered = false;
-      const spy = vi.spyOn(homeSource, "readCanonicalHomeIndex").mockImplementation(async function* (...args) {
-        yield* original(...args);
-        entered = true;
-        await gate;
-      });
-      const reading = page(f, { limit: 1 }).then(value => ({ value, error: undefined }), error => ({ value: undefined, error }));
-      try {
-        await waitUntil(() => entered);
-        const queuedController = new AbortController();
-        const queued = f.service.invoke({ ...client, signal: queuedController.signal }, "home.memory.view", {})
-          .then(() => undefined, error => error);
-        queuedController.abort();
-        expect(await awaitsWithin(queued, "cancelled queued browser read")).toBeDefined();
-        f.compactor.release?.();
-        await waitUntil(async () => {
-          const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-          return status.memory.episodic?.pump.busy === 0;
-        });
-        releaseProof();
-        expect((await reading).error).toMatchObject({ code: "conflict", diagnosticReason: "home-memory-revision-changed" });
-      } finally { releaseProof(); f.compactor.release?.(); await reading; spy.mockRestore(); }
-      const controller = new AbortController();
-      controller.abort();
-      await expect(f.service.invoke({ ...client, signal: controller.signal }, "home.memory.view", {})).rejects.toBeDefined();
-      expect((await page(f)).lines.length).toBeGreaterThan(0);
-      report.cases.push({ case: "memory-browser-read-fence", stalePublication: false, cancelledReadRetired: true });
-    });
-
-    it("reads a disabled Home after restart without starting compactor or chat work", async () => {
-      const f = await fixture("browser-disabled");
-      disposals.push(async () => { f.service.dispose(); await f.receipts.dispose(); await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-      const slot = await designateHome(f, "browser-disabled-designate");
-      f.faux.setResponses([fauxAssistantMessage("baseline reply")]);
-      await slot.prompt("baseline input");
-      await waitUntil(() => !slot.isBusy);
-      await f.service.invoke(client, "home.disable", { commandId: "browser-disabled-disable" });
-      slot.sessionManager.appendMessage({ role: "user", content: "unbuilt input ".repeat(500), timestamp: Date.now() });
-      await restart(f);
-      const calls = f.compactor.calls;
-      const result = await page(f, { limit: 50 });
-      await new Promise<void>(resolve => setImmediate(resolve));
-      expect(f.compactor.calls).toBe(calls);
-      expect(f.faux.state.callCount).toBe(1);
-      expect(memoryItems(result).some(item => item.projection.text.includes("unbuilt input") && item.summary === null)).toBe(true);
-      const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-      expect(status).toMatchObject({ enabled: false, memory: { episodic: { pump: { busy: 0 } } } });
-      report.cases.push({ case: "memory-browser-disabled-restart", noCompactorAdmission: true, noChatReplay: true });
-    });
-
-    it("cancels both real browser RPCs over the wire and logs only coded evidence failures", async () => {
-      const { f } = await browserFixture("wire-cancel");
-      const first = await page(f);
-      const devices = new DeviceStore(join(f.root, "browser-device"), "browser-fixture");
-      await devices.initialize();
-      const enrollment = await devices.ensureEnrollment();
-      const paired = await devices.pair(enrollment.code, "browser fixture");
-      const records: Array<Record<string, unknown>> = [];
-      const server = new GatewayServer({ display: displayOwnerOf(f.registry),
-        host: "127.0.0.1", port: 0, maxFrameBytes: 1024 * 1024,
-        devices, sessions: f.registry, service: f.service, uploads: {} as never,
-        auth: { detachClient: () => {}, cancelOwner: () => {} } as never,
-        logger: { log: (_level: string, _message: string, fields: Record<string, unknown>) => { records.push(fields); } } as never,
-        disposableReadDeadlinesMs: new Map(),
-      });
-      const releases: Array<() => void> = [];
-      let socket: WebSocket | undefined;
-      disposals.push(async () => { for (const release of releases) release(); socket?.terminate(); await server.close(); });
-      await server.listen();
-      const port = (server as unknown as { server: { address(): { port: number } } }).server.address().port;
-      socket = new WebSocket(`ws://127.0.0.1:${port}/v1/socket`, { headers: { authorization: `Bearer ${paired.token}` } });
-      const frames: Array<Record<string, any>> = [];
-      socket.on("message", raw => { frames.push(JSON.parse(raw.toString())); });
-      await awaitsWithin(once(socket, "open"), "browser wire connection");
-      socket.send(JSON.stringify({ type: "hello", protocolVersion: (f.service.info() as unknown as { protocolVersion: number }).protocolVersion }));
-      await waitUntil(() => frames.some(frame => frame.type === "hello"));
-      const original = homeSource.readCanonicalHomeIndex;
-      let started = 0;
-      const spy = vi.spyOn(homeSource, "readCanonicalHomeIndex").mockImplementation(async function* (...args) {
-        yield* original(...args);
-        const signal = args[3]!;
-        await new Promise<void>((resolve, reject) => {
-          releases.push(resolve);
-          const aborted = () => { signal.removeEventListener("abort", aborted); reject(signal.reason); };
-          signal.addEventListener("abort", aborted, { once: true });
-          releases[releases.length - 1] = () => { signal.removeEventListener("abort", aborted); resolve(); };
-          started += 1;
-        });
-      });
-      try {
-        for (const [index, method] of ["home.memory.view", "home.memory.evidence"].entries()) {
-          const id = `browser-cancel-${index}`;
-          socket.send(JSON.stringify({ type: "request", id, method,
-            params: method === "home.memory.view" ? {} : { evidence: memoryItems(first)[0]!.evidence } }));
-          await waitUntil(() => started === index + 1);
-          socket.send(JSON.stringify({ type: "cancel", id }));
-          await waitUntil(() => records.some(record => record.event === "rpc.cancelled" && record.requestID === id));
-          expect(frames.some(frame => frame.id === id)).toBe(false);
-        }
-      } finally { for (const release of releases) release(); spy.mockRestore(); }
-      const wrong = { ...memoryItems(first)[0]!.evidence, sourceDigest: "0".repeat(64) };
-      socket.send(JSON.stringify({ type: "request", id: "wrong-evidence", method: "home.memory.evidence", params: { evidence: wrong } }));
-      await waitUntil(() => frames.some(frame => frame.id === "wrong-evidence"));
-      expect(frames.find(frame => frame.id === "wrong-evidence")!.error).toMatchObject({ code: "conflict" });
-      expect(records.find(record => record.event === "rpc.error" && record.requestID === "wrong-evidence"))
-        .toMatchObject({ method: "home.memory.evidence", reason: "home-memory-revision-changed" });
-      const logged = JSON.stringify(records);
-      expect(logged).not.toContain(wrong.entryId);
-      expect(logged).not.toContain(wrong.sourceDigest);
-      expect(logged).not.toContain("first chapter fact");
-      report.cases.push({ case: "memory-browser-wire-cancel-and-diagnostic", methodsCancelled: 2, payloadLogged: false });
-    });
-
-    it("rejects malformed bounds, continuation and evidence identity at RPC admission", async () => {
-      const f = await fixture("browser-malformed");
-      disposals.push(async () => { f.service.dispose(); await f.receipts.dispose(); await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-      for (const params of [{ limit: 0 }, { limit: 51 }, { limit: 1.5 }, { limit: "2" }, { cursor: "invalid" },
-        { cursor: "x".repeat(1025) }, { limit: 2, unknown: true },
-        { part: { start: 1, span: 2 } }, { part: { start: 0, span: 3 } }, { part: { start: 0, span: 2 }, cursor: "x" }]) {
-        await expect(f.service.invoke(client, "home.memory.view", params)).rejects.toMatchObject({ code: "invalid_request" });
-      }
-      for (const params of [{}, { evidence: {} }, { evidence: { index: -1 } }, { evidence: null },
-        { evidence: {}, offset: -1 }, { evidence: {}, offset: 0.5 }, { evidence: {}, extra: true }]) {
-        await expect(f.service.invoke(client, "home.memory.evidence", params)).rejects.toMatchObject({ code: "invalid_request" });
-      }
-      report.cases.push({ case: "memory-browser-malformed-input", rejected: 14 });
-    });
-  });
-
   it("keeps every request bounded while the full history grows to several model windows", async () => {
     const WINDOW = 64_000;
     const f = await fixture("windows", { contextWindow: WINDOW });
@@ -1805,7 +1340,6 @@ describe("Tron Home activations end to end", () => {
     async function pausedFixture(label: string) {
       const f = await fixture(`pause-${label}`);
       disposals.push(async () => {
-        f.compactor.release?.();
         f.service.dispose();
         await f.receipts.dispose();
         await f.registry.dispose();
@@ -1825,13 +1359,12 @@ describe("Tron Home activations end to end", () => {
       await pause(f);
       expect(await f.service.invoke(client, "home.status", {})).toMatchObject({
         phase: "paused", readiness: { ready: false, gaps: ["memory-paused"] },
-        recovery: { action: "resume-memory" }, memory: { paused: true },
+        recovery: { action: "resume-memory" }, paused: true,
       });
-      await f.service.invoke(client, "settings.change", homeMemoryChange({ commandId: "pause-configure", model: OTHER_MEMORY_MODEL }));
       await homeOwnerOf(f.registry).disable();
       await homeOwnerOf(f.registry).designate({}, () => MODEL);
       await restart(f);
-      expect(await f.service.invoke(client, "home.status", {})).toMatchObject({ memory: { paused: true, open: false } });
+      expect(await f.service.invoke(client, "home.status", {})).toMatchObject({ paused: true });
       const reopened = await f.registry.acquire(slot.id);
       f.faux.setResponses([fauxAssistantMessage("must not be dispatched")]);
       await f.service.invoke(client, "home.prompt", { commandId: "pause-input", text: "pause input retained and explicitly refused" });
@@ -1840,20 +1373,12 @@ describe("Tron Home activations end to end", () => {
       expect(await sessionJsonl(reopened)).toContain("pause input retained and explicitly refused");
       expect(homeOwnerOf(f.registry).contextStatus()).toMatchObject({ lastRefusalReason: "memory-paused" });
       await resume(f);
-      expect(await f.service.invoke(client, "home.status", {})).toMatchObject({ memory: { paused: false } });
+      expect(await f.service.invoke(client, "home.status", {})).toMatchObject({ paused: false });
       expect(f.faux.state.callCount).toBe(1);
       const record = JSON.parse(await readFile(join(f.tronHome, "state", "home", "home.json"), "utf8"));
       expect(record.memory.paused).toBeUndefined();
       report.cases.push({ case: "pause-idle-restart-input", inputRetained: true, explicitRefusal: true, automaticReplay: false });
     }, 60_000);
-
-    it("resumes an idle pause before any canonical file exists", async () => {
-      const { f } = await pausedFixture("no-source");
-      await pause(f);
-      await expect(resume(f)).resolves.toMatchObject({ configured: true, open: false, paused: false });
-      expect(f.compactor.calls).toBe(0);
-      report.cases.push({ case: "pause-no-source", resumedWithoutStore: true });
-    });
 
     it("lets an activation with a frozen view finish its tool loop while paused", async () => {
       const { f, slot } = await pausedFixture("active");
@@ -1896,7 +1421,7 @@ describe("Tron Home activations end to end", () => {
       finally { fault.mockRestore(); }
       await restart(f);
       expect(await f.receipts.status(client.identity, "home.pauseMemory", "pause-command")).toMatchObject({ status: "pending" });
-      expect(await f.service.invoke(client, "home.status", {})).toMatchObject({ memory: { paused: boundary === "after-effect" } });
+      expect(await f.service.invoke(client, "home.status", {})).toMatchObject({ paused: boundary === "after-effect" });
       await expect(pause(f)).rejects.toMatchObject({ code: "conflict", details: { outcomeUnknown: true } });
       report.cases.push({ case: "pause-receipt-crash-cut", boundary, receipt: "pending", effectObserved: boundary === "after-effect" });
     }, 60_000);
@@ -1907,54 +1432,16 @@ describe("Tron Home activations end to end", () => {
       await expect(pause(f)).resolves.toEqual(accepted);
       await resume(f);
       await expect(pause(f)).resolves.toEqual(accepted);
-      expect(await f.service.invoke(client, "home.status", {})).toMatchObject({ memory: { paused: false } });
+      expect(await f.service.invoke(client, "home.status", {})).toMatchObject({ paused: false });
       await expect(resume(f, "resume-not-stopped")).rejects.toMatchObject({ code: "conflict" });
       const signals = persistedLogRecords(join(f.root, "home-signals.jsonl"), 100).filter(row => row.event === "home.client-control");
       expect(signals.filter(row => row.operation === "pauseMemory")).toHaveLength(1);
       expect(signals.filter(row => row.operation === "resumeMemory")).toHaveLength(2);
       expect(signals.some(row => row.level === "warning" && row.reason === "conflict")).toBe(true);
       expect(JSON.stringify(signals)).not.toContain("pause-command");
-      expect(JSON.stringify(signals)).not.toContain(MEMORY_MODEL_ID);
       report.cases.push({ case: "pause-receipt-replay-signal", effectRepeated: false, sanitizedSignals: signals.length });
     }, 60_000);
   });
-
-  it("treats a Stop during that wait as a refusal, with the input left unanswered", async () => {
-    const f = await fixture("stop");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-stop");
-    f.compactor.gate = new Promise<void>((resolve) => { f.compactor.release = resolve; });
-    f.faux.setResponses([responsesOf(f, requests)("stop activation one reply")]);
-    await slot.prompt(longInput("stop activation one"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(() => f.compactor.entered > 0);
-    const requestsBefore = requests.length;
-    f.faux.setResponses([responsesOf(f, requests)("must never be produced")]);
-    const second = slot.prompt(longInput("stop activation two")).then(() => "resolved", (error: unknown) => error instanceof Error ? `${error.name}: ${error.message}` : String(error));
-    await waitUntil(async () => (await canonicalMessages(slot)).some((message) => JSON.stringify(message).includes("stop activation two")));
-    await slot.abort("agent");
-    const outcome = await second;
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const messages = await canonicalMessages(slot);
-    const row = {
-      outcome,
-      providerRequestsOfStoppedActivation: requests.length - requestsBefore,
-      inputStayedInLog: messages.some((message) => JSON.stringify(message).includes("stop activation two")),
-      answeredAfterInput: messages.some((message, index) => message.role === "assistant"
-        && message.stopReason === "stop"
-        && messages.slice(0, index).some((earlier) => JSON.stringify(earlier).includes("stop activation two"))),
-      refusalReasons: refusedReasons(f),
-      canonicalRoles: messages.map((message) => message.role),
-      slotPhase: slot.snapshot().phase,
-    };
-    report.cases.push({ case: "stop", ...row });
-    f.compactor.release?.();
-    expect(row.providerRequestsOfStoppedActivation).toBe(0);
-    expect(row.inputStayedInLog).toBe(true);
-    expect(row.answeredAfterInput).toBe(false);
-    expect(row.slotPhase).toBe("idle");
-  }, 60_000);
 
   it("revokes a Stop-admitted input that Pi has not appended: no canonical entry, no answer", async () => {
     const f = await fixture("stop-before-append");
@@ -1996,7 +1483,7 @@ describe("Tron Home activations end to end", () => {
     }
   }, 60_000);
 
-  it("serves Home memory after a prompt whose canonical line exceeds 16 MiB", async () => {
+  it("keeps serving Home after a prompt whose canonical line exceeds 16 MiB", async () => {
     const f = await fixture("large-line", { realUploads: true });
     disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
     const requests: CapturedRequest[] = [];
@@ -2013,19 +1500,14 @@ describe("Tron Home activations end to end", () => {
     f.faux.setResponses([responsesOf(f, requests)("second reply after the large line")]);
     await f.service.invoke(client, "home.prompt", { commandId: "large-line-command-two", text: "Still remember this?" });
     await waitUntil(() => slot.snapshot().phase === "idle", 60_000);
-    const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
     const row = {
       lineBytes: Buffer.byteLength(imageLine),
-      maximumLineBytes: EPISODIC_DEFAULTS.maxSourceLineBytes,
+      maximumLineBytes: CANONICAL_SOURCE_MAX_LINE_BYTES,
       providerRequests: requests.length,
-      memoryOpen: status.memory?.open ?? false,
-      memoryBlocked: status.memory?.blocked ?? null,
     };
     report.cases.push({ case: "large-canonical-line", ...row });
     expect(row.lineBytes).toBeGreaterThan(16 * 1_048_576);
     expect(row.lineBytes).toBeLessThanOrEqual(row.maximumLineBytes);
-    expect(row.memoryBlocked).toBeNull();
-    expect(row.memoryOpen).toBe(true);
     expect(row.providerRequests).toBe(2);
   }, 120_000);
 
@@ -2046,69 +1528,18 @@ describe("Tron Home activations end to end", () => {
     f.faux.setResponses([responsesOf(f, requests)("second reply after the shrunk photo")]);
     await f.service.invoke(client, "home.prompt", { commandId: "inline-limit-command-two", text: "Still remember this?" });
     await waitUntil(() => slot.snapshot().phase === "idle", 60_000);
-    const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
     const row = {
       inputBase64Bytes: Math.ceil(photo.length / 3) * 4,
       imageBase64Bytes: persisted?.data?.length ?? -1,
       inlineLimitBytes: INLINE_IMAGE_BASE64_LIMIT_BYTES,
       lineBytes: Buffer.byteLength(imageLine),
-      maximumLineBytes: EPISODIC_DEFAULTS.maxSourceLineBytes,
-      memoryOpen: status.memory?.open ?? false,
-      memoryBlocked: status.memory?.blocked ?? null,
+      maximumLineBytes: CANONICAL_SOURCE_MAX_LINE_BYTES,
     };
     report.cases.push({ case: "pi-inline-limit-shrink", ...row });
     expect(row.imageBase64Bytes).toBeGreaterThan(0);
     expect(row.imageBase64Bytes).toBeLessThanOrEqual(row.inlineLimitBytes);
     expect(row.lineBytes).toBeLessThanOrEqual(row.maximumLineBytes);
-    expect(row.memoryBlocked).toBeNull();
-    expect(row.memoryOpen).toBe(true);
   }, 120_000);
-
-  it("refuses an unconfigured memory, then serves the next activation once configured", async () => {
-    const f = await fixture("configure");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-configure", { configure: false });
-    const unconfigured = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    expect(unconfigured).toMatchObject({
-      phase: "blocked", readiness: { ready: false, gaps: ["memory-not-configured"] },
-      recovery: { action: "configure-memory" }, activation: { available: false },
-    });
-    f.faux.setResponses([responsesOf(f, requests)("must never be produced")]);
-    await slot.prompt(longInput("unconfigured activation input"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const refused = await canonicalMessages(slot);
-    const refusals = refusedReasons(f);
-    const context = await f.service.invoke(client, "home.context", {}) as unknown as HomeContextProjection;
-
-    await f.service.invoke(client, "settings.change", homeMemoryChange({
-      commandId: "e2e-configure-memory",
-      model: MEMORY_MODEL,
-    }));
-    f.faux.setResponses([responsesOf(f, requests)("configured activation response")]);
-    await slot.prompt(longInput("configured activation input"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    expect(status).toMatchObject({ phase: "ready", readiness: { ready: true, gaps: [] }, recovery: { action: "none" }, activation: { available: true, activationOpen: false } });
-    const row = {
-      unconfiguredMemory: unconfigured.memory,
-      providerRequestsWhileUnconfigured: requests.filter((request) => request.outside.includes("unconfigured activation input")).length,
-      refusalReasons: refusals,
-      refusalEntry: refused.findLast((message) => message.stopReason === "error")?.errorMessage ?? null,
-      contextWhileUnconfigured: context,
-      configuredProviderRequests: requests.filter((request) => request.blob.includes("configured activation input")).length,
-      configured: status.memory,
-    };
-    report.cases.push({ case: "configure", ...row });
-    expect(row.unconfiguredMemory).toEqual({ configured: false, open: false, paused: false });
-    expect(row.providerRequestsWhileUnconfigured).toBe(0);
-    expect(row.refusalReasons).toContain("memory-not-configured");
-    expect(context.available).toBe(true);
-    expect(context.available ? context.lastRefusalReason : undefined).toBe("memory-not-configured");
-    expect(row.configuredProviderRequests).toBe(1);
-    expect(row.configured.configured).toBe(true);
-    expect(row.configured.open).toBe(true);
-  }, 60_000);
 
   it.each(["rollover", "failed-sync", "handled-input"] as const)("owns exact Home attachments in a real terminal child: %s", async mode => {
     const f = await fixture(`terminal-attachments-${mode}`);
@@ -2420,7 +1851,8 @@ describe("Tron Home activations end to end", () => {
 
   it("shows Gateway refusals in the terminal and keeps its prompt after invalid input", async () => {
     const f = await fixture("terminal-subprocess");
-    const slot = await designateHome(f, "e2e-terminal-subprocess", { configure: false });
+    const slot = await designateHome(f, "e2e-terminal-subprocess");
+    await f.service.invoke(client, "home.pauseMemory", { commandId: "terminal-pause" });
     const devices = new DeviceStore(f.tronHome, "fixture-terminal-machine");
     await devices.initialize();
     const uploads = {
@@ -2491,15 +1923,15 @@ describe("Tron Home activations end to end", () => {
     try {
       await waitUntil(() => stdout.includes(`Attached to Tron session ${slot.id}`), 20_000);
       terminal.stdin.write("refusal one\n");
-      await waitUntil(() => (stdout.match(/Home memory is not configured/gu)?.length ?? 0) >= 1, 10_000).catch(() => { throw new Error(`missing first refusal; stdout=${scrub(stdout)} stderr=${scrub(stderr)}`); });
+      await waitUntil(() => (stdout.match(/Home request refused \(memory-paused\)/gu)?.length ?? 0) >= 1, 10_000).catch(() => { throw new Error(`missing first refusal; stdout=${scrub(stdout)} stderr=${scrub(stderr)}`); });
       await waitUntil(() => (stdout.match(/you>/gu)?.length ?? 0) >= 2, 10_000);
       const syncsBefore = stderr.match(/Tron synchronized/gu)?.length ?? 0;
       terminal.stdin.write("refusal two\n");
       await waitUntil(() => (stderr.match(/Tron synchronized/gu)?.length ?? 0) > syncsBefore, 10_000);
-      await waitUntil(() => (stdout.match(/Home memory is not configured/gu)?.length ?? 0) >= 2, 2_000).catch(() => { throw new Error(`missing second refusal; stdout=${scrub(stdout)} stderr=${scrub(stderr)}`); });
+      await waitUntil(() => (stdout.match(/Home request refused \(memory-paused\)/gu)?.length ?? 0) >= 2, 2_000).catch(() => { throw new Error(`missing second refusal; stdout=${scrub(stdout)} stderr=${scrub(stderr)}`); });
       releaseSecondResponse();
       slot.publishConfiguration();
-      const repeatedRefusalCount = stdout.match(/Home memory is not configured/gu)?.length ?? 0;
+      const repeatedRefusalCount = stdout.match(/Home request refused \(memory-paused\)/gu)?.length ?? 0;
       await waitUntil(() => (stdout.match(/you>/gu)?.length ?? 0) >= 3, 10_000);
       terminal.stdin.write("/home memory anthropic\n");
       await waitUntil(() => stderr.includes("Usage: /home"), 10_000).catch(() => { throw new Error(`missing usage; stdout=${scrub(stdout)} stderr=${scrub(stderr)}`); });
@@ -2508,18 +1940,15 @@ describe("Tron Home activations end to end", () => {
       await waitUntil(() => (stderr.match(/Usage: \/home/gu)?.length ?? 0) >= 2, 10_000);
       await waitUntil(() => (stdout.match(/you>/gu)?.length ?? 0) >= 5, 10_000);
       terminal.stdin.write("/home status\n");
-      await waitUntil(() => stdout.includes("configure-memory"), 10_000).catch(() => { throw new Error(`missing status; stdout=${scrub(stdout)} stderr=${scrub(stderr)}`); });
+      await waitUntil(() => stdout.includes("resume-memory"), 10_000).catch(() => { throw new Error(`missing status; stdout=${scrub(stdout)} stderr=${scrub(stderr)}`); });
       await waitUntil(() => (stdout.match(/you>/gu)?.length ?? 0) >= 6, 10_000);
-      await f.service.invoke(client, "settings.change", homeMemoryChange({ commandId: "terminal-configure-memory", model: MEMORY_MODEL }));
+      await f.service.invoke(client, "home.resumeMemory", { commandId: "terminal-resume" });
       const requests: CapturedRequest[] = [];
       f.faux.setResponses([responsesOf(f, requests)("TERMINAL-STREAMED-REPLY")]);
       terminal.stdin.write("ordinary reply\n");
       await waitUntil(() => (stdout.match(/TERMINAL-STREAMED-REPLY/gu)?.length ?? 0) >= 1, 10_000);
       await waitUntil(() => (stdout.match(/you>/gu)?.length ?? 0) >= 7, 10_000);
       expect(stdout.match(/TERMINAL-STREAMED-REPLY/gu)).toHaveLength(1);
-      terminal.stdin.write("/home status\n");
-      await waitUntil(() => stdout.includes("pump busy:") || stdout.includes("summarized"), 10_000).catch(() => { throw new Error(`missing configured memory detail; stdout=${scrub(stdout)} stderr=${scrub(stderr)}`); });
-      await waitUntil(() => (stdout.match(/you>/gu)?.length ?? 0) >= 8, 10_000);
       terminal.stdin.write("/quit\n");
       await waitUntil(() => methods.includes("session.close:completed"), 5_000);
       await server.close();
@@ -2534,7 +1963,7 @@ describe("Tron Home activations end to end", () => {
       await server.close();
       serverClosed = true;
       f.server = undefined;
-      const refusalCount = stdout.match(/Home memory is not configured/gu)?.length ?? 0;
+      const refusalCount = stdout.match(/Home request refused \(memory-paused\)/gu)?.length ?? 0;
       const artifact = {
         exitCode: code,
         signal,
@@ -2543,9 +1972,8 @@ describe("Tron Home activations end to end", () => {
         assertions: {
           refusalCount, repeatedRefusalCount,
           malformedUsage: (stderr.match(/Usage: \/home/gu)?.length ?? 0) >= 2 && stderr.includes("provider/id"),
-          statusReturned: stdout.includes("configure-memory"),
+          statusReturned: stdout.includes("resume-memory"),
           streamedReplyOnce: stdout.match(/TERMINAL-STREAMED-REPLY/gu)?.length === 1,
-          configuredMemoryDetail: stdout.includes("summarized") || stdout.includes("pump busy:"),
         },
       };
       await mkdir(join(process.cwd(), "test-results", "terminal-chat-home"), { recursive: true });
@@ -2559,7 +1987,6 @@ describe("Tron Home activations end to end", () => {
       expect(artifact.assertions.malformedUsage).toBe(true);
       expect(artifact.assertions.statusReturned).toBe(true);
       expect(artifact.assertions.streamedReplyOnce).toBe(true);
-      expect(artifact.assertions.configuredMemoryDetail).toBe(true);
       report.cases.push({ case: "terminal-subprocess", exitCode: code, repeatedRefusalCount: artifact.assertions.repeatedRefusalCount, malformedUsage: artifact.assertions.malformedUsage, statusReturned: artifact.assertions.statusReturned, streamedReplyOnce: artifact.assertions.streamedReplyOnce, configuredMemoryDetail: artifact.assertions.configuredMemoryDetail });
     } finally {
       releaseSecondResponse();
@@ -2573,114 +2000,12 @@ describe("Tron Home activations end to end", () => {
     }
   }, 90_000);
 
-  it("keeps the memory configuration across disable, re-enable and a fresh-session designation", async () => {
-    const f = await fixture("lifecycle");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-lifecycle");
-    f.faux.setResponses([responsesOf(f, requests)(longInput("lifecycle reply one"))]);
-    await slot.prompt(longInput("lifecycle activation one"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(async () => ((await homeOwnerOf(f.registry).memoryStatus()).spentTokens ?? 0) > 0);
-    const spentOnFirstSession = (await homeOwnerOf(f.registry).memoryStatus()).spentTokens ?? 0;
-
-    const disabled = await f.service.invoke(client, "home.disable", { commandId: "e2e-lifecycle-disable" });
-    const afterDisable = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    expect(afterDisable).toMatchObject({ phase: "disabled", readiness: { ready: false, gaps: ["disabled"] }, recovery: { action: "designate" } });
-    const reEnabled = await f.service.invoke(client, "home.designate", { commandId: "e2e-lifecycle-enable", model: MODEL });
-    f.faux.setResponses([responsesOf(f, requests)(longInput("lifecycle reply two"))]);
-    const sameSession = await f.registry.acquire((reEnabled as unknown as { sessionId: string }).sessionId);
-    await sameSession.prompt(longInput("lifecycle activation two"));
-    await waitUntil(() => sameSession.snapshot().configurationBlocker === null);
-    const afterEnable = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    expect(afterEnable).toMatchObject({ phase: "ready", readiness: { ready: true, gaps: [] }, recovery: { action: "none" } });
-
-    await f.service.invoke(client, "session.delete", { commandId: "e2e-lifecycle-delete", sessionId: sameSession.id });
-    await waitUntil(async () => (await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus).sessionPresent === false);
-    expect(await f.service.invoke(client, "home.status", {})).toMatchObject({
-      phase: "missing-session", readiness: { ready: false, gaps: ["session-missing"] },
-      recovery: { action: "designate", reason: "Home session is missing" },
-    });
-    const reDesignated = await f.service.invoke(client, "home.designate", { commandId: "e2e-lifecycle-fresh", model: MODEL }) as unknown as { sessionId: string };
-    const fresh = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    const row = {
-      disabled: (disabled as unknown as { generation: number }).generation,
-      configuredWhileDisabled: afterDisable.memory.configured,
-      spendWhileDisabled: afterDisable.memory.spentTokens,
-      spentOnFirstSession,
-      reEnabledSessionSame: reDesignated !== undefined && afterEnable.sessionId === sameSession.id,
-      modelAfterEnable: afterEnable.memory.models,
-      newSessionDiffers: reDesignated.sessionId !== sameSession.id,
-      configuredOnNewSession: fresh.memory.configured,
-      modelOnNewSession: fresh.memory.models,
-      spendOnNewSession: fresh.memory.spentTokens ?? 0,
-    };
-    report.cases.push({ case: "lifecycle", ...row });
-    expect(row.configuredWhileDisabled).toBe(true);
-    expect(row.spendWhileDisabled).toBeGreaterThanOrEqual(0);
-    expect(row.modelAfterEnable).toEqual([`${MEMORY_MODEL.provider}/${MEMORY_MODEL.id}`]);
-    expect(row.newSessionDiffers).toBe(true);
-    expect(row.configuredOnNewSession).toBe(true);
-    expect(row.modelOnNewSession).toEqual([`${MEMORY_MODEL.provider}/${MEMORY_MODEL.id}`]);
-    expect(row.spendOnNewSession).toBeGreaterThanOrEqual(row.spentOnFirstSession);
-    expect(row.spentOnFirstSession).toBeGreaterThan(0);
-
-    const freshSlot = await f.registry.acquire(reDesignated.sessionId);
-    f.faux.setResponses([responsesOf(f, requests)(longInput("lifecycle reply three"))]);
-    await freshSlot.prompt(longInput("lifecycle activation three"));
-    await waitUntil(() => freshSlot.snapshot().configurationBlocker === null);
-    const context = await f.service.invoke(client, "home.context", {}) as unknown as { lastRefusalReason?: string; lastRefusalDetail?: string };
-    expect(context.lastRefusalReason, context.lastRefusalDetail).toBe("memory-unavailable");
-    expect(context.lastRefusalDetail).toContain("Sealed Home chapter");
-    report.cases.push({ case: "missing-sealed-source-refused", reason: context.lastRefusalReason });
-  }, 120_000);
-
-  it("configures the memory while an activation waits without opening the store twice", async () => {
-    const f = await fixture("configure-race");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-race");
-    f.compactor.gate = new Promise<void>((resolve) => { f.compactor.release = resolve; });
-    f.faux.setResponses([responsesOf(f, requests)(longInput("race reply one"))]);
-    await slot.prompt(longInput("race activation one"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(() => f.compactor.entered > 0);
-    f.faux.setResponses([responsesOf(f, requests)("race reply two")]);
-    const second = slot.prompt(longInput("race activation two"));
-    await waitUntil(() => activationOpen(f));
-    const configured = await f.service.invoke(client, "settings.change", homeMemoryChange({
-      commandId: "e2e-configure-race", model: OTHER_MEMORY_MODEL,
-    })).then(() => "accepted", (error: unknown) => (error as { message?: string }).message ?? "failed");
-    f.compactor.release?.();
-    await second.catch(() => undefined);
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    f.faux.setResponses([responsesOf(f, requests)(longInput("race reply three"))]);
-    await slot.prompt(longInput("race activation three"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    const refusals = refusalRecords(f);
-    const row = {
-      configured,
-      open: status.memory.open,
-      models: status.memory.models,
-      thirdActivationServed: requests.some((request) => request.blob.includes("race activation three")),
-      alreadyOpenRefusal: refusals.some((entry) => entry.reason === "memory-view-failed" && entry.detail.includes("already open")),
-      ingestRecords: f.memoryDiagnostics.filter((record) => record.event === "home.memory-ingest").length,
-    };
-    report.cases.push({ case: "configure-race", ...row });
-    expect(row.configured).toBe("accepted");
-    expect(row.open).toBe(true);
-    expect(row.models).toEqual([`${OTHER_MEMORY_MODEL.provider}/${OTHER_MEMORY_MODEL.id}`]);
-    expect(row.thirdActivationServed).toBe(true);
-    expect(row.alreadyOpenRefusal).toBe(false);
-    expect(row.ingestRecords).toBe(0);
-  }, 90_000);
-
   it("reports a refusal through home.context before any request was prepared", async () => {
     const f = await fixture("context-refusal");
     disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
     const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-context", { configure: false });
+    const slot = await designateHome(f, "e2e-designate-context");
+    await f.service.invoke(client, "home.pauseMemory", { commandId: "context-pause" });
     f.faux.setResponses([responsesOf(f, requests)("must never be produced")]);
     await slot.prompt(longInput("context refusal input"));
     await waitUntil(() => slot.snapshot().configurationBlocker === null);
@@ -2691,162 +2016,12 @@ describe("Tron Home activations end to end", () => {
     if (context.available) {
       expect(typeof context.activationStartEntryId).toBe("string");
       expect(context.activationOpen).toBe(false);
-      expect(context.lastRefusalReason).toBe("memory-not-configured");
+      expect(context.lastRefusalReason).toBe("memory-paused");
       expect(context.viewLines).toBeUndefined();
       expect(context.viewBytes).toBeUndefined();
       expect(context.effectiveTokens).toBeUndefined();
       expect(context.contextWindow).toBeUndefined();
     }
   }, 60_000);
-
-  it("reports the persisted block and spend while the store is closed", async () => {
-    const f = await fixture("status-persisted");
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    const requests: CapturedRequest[] = [];
-    const slot = await designateHome(f, "e2e-designate-status");
-    f.faux.setResponses([responsesOf(f, requests)(longInput("status reply"))]);
-    await slot.prompt(longInput("status activation"));
-    await waitUntil(() => slot.snapshot().configurationBlocker === null);
-    await waitUntil(async () => ((await homeOwnerOf(f.registry).memoryStatus()).episodic?.tokens.used ?? 0) > 0);
-
-    await restart(f);
-    const memoryId = await homeMemoryStateId(f);
-    const persisted = await readMemoryState(f, memoryId);
-    expect(persisted).toBeDefined();
-    const closed = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    await writeMemoryState(f, memoryId, { ...persisted!, blocked: { reason: "source-unavailable", detail: "canonical session is unreadable" } });
-    const blocked = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    const row = {
-      openWhenClosed: closed.memory.open,
-      spentTokensWhenClosed: closed.memory.spentTokens,
-      persistedSpend: persisted!.spend,
-      blockedWhenClosed: blocked.memory.blocked,
-      blockedReasonLeakedPath: JSON.stringify({ ...blocked.memory, models: undefined }).includes("/"),
-    };
-    report.cases.push({ case: "status-persisted", ...row });
-    expect(row.openWhenClosed).toBe(false);
-    expect(row.persistedSpend).toBeGreaterThan(0);
-    expect(row.spentTokensWhenClosed).toBe(row.persistedSpend);
-    expect(row.blockedWhenClosed).toBe("source-unavailable");
-    expect(row.blockedReasonLeakedPath).toBe(false);
-  }, 90_000);
-
-  it("admits a memory configuration only of physical models, with no budget", async () => {
-    const f = await fixture("configure-validation", { virtualModel: true });
-    disposals.push(async () => { await f.registry.dispose(); await rm(f.root, { recursive: true, force: true }); });
-    await f.service.invoke(client, "home.designate", { commandId: "e2e-designate-validation", model: MODEL });
-    const attempt = (params: Record<string, unknown>): Promise<string> => f.service.invoke(client, "settings.change", homeMemoryChange(params))
-      .then(() => "accepted", (error: unknown) => (error as { code?: string }).code ?? "failed");
-    const outcomes = {
-      unregisteredModel: await attempt({ commandId: "configure-validation-1", model: { provider: MEMORY_PROVIDER, id: "missing" } }),
-      virtualModel: await attempt({ commandId: "configure-validation-2", model: { provider: MEMORY_PROVIDER, id: VIRTUAL_MODEL_ID } }),
-      tokenBudget: await attempt({ commandId: "configure-validation-3", model: MEMORY_MODEL, tokenBudget: 1_000 }),
-      unknownField: await attempt({ commandId: "configure-validation-4", model: MEMORY_MODEL, extra: true }),
-      missingModel: await attempt({ commandId: "configure-validation-5" }),
-    };
-    const status = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    const accepted = await f.service.invoke(client, "settings.change", homeMemoryChange({ commandId: "configure-validation-6", model: MEMORY_MODEL }))
-      .then(() => "accepted", (error: unknown) => (error as { code?: string }).code ?? "failed");
-    const after = await f.service.invoke(client, "home.status", {}) as unknown as HomeStatus;
-    report.cases.push({ case: "configure-validation", outcomes, memoryAfterRefusals: status.memory, accepted, memoryAfterAccept: after.memory });
-    expect(outcomes).toEqual({
-      unregisteredModel: "not_found",
-      virtualModel: "invalid_request",
-      tokenBudget: "invalid_request",
-      unknownField: "invalid_request",
-      missingModel: "invalid_request",
-    });
-    expect(status.memory).toEqual({ configured: false, open: false, paused: false });
-    expect(accepted).toBe("accepted");
-    expect(after.memory).toEqual({ configured: true, open: false, models: [`${MEMORY_MODEL.provider}/${MEMORY_MODEL.id}`], paused: false });
-  }, 60_000);
-
-  it("keeps the exact summarized view and navigable source across a Gateway socket restart", async () => {
-    const f = await fixture("memory-continuity");
-    let server: GatewayServer | undefined;
-    let socket: WebSocket | undefined;
-    disposals.push(async () => {
-      socket?.terminate();
-      await server?.close();
-      f.service.dispose();
-      await f.receipts.dispose();
-      await f.registry.dispose();
-      await rm(f.root, { recursive: true, force: true });
-    });
-    const slot = await designateHome(f, "continuity-designate");
-    const devices = new DeviceStore(join(f.root, "continuity-devices"), "continuity-fixture");
-    await devices.initialize();
-    const enrollment = await devices.ensureEnrollment();
-    const paired = await devices.pair(enrollment.code, "continuity fixture");
-    let sequence = 0;
-    const connect = async () => {
-      server = new GatewayServer({ display: displayOwnerOf(f.registry),
-        host: "127.0.0.1", port: 0, maxFrameBytes: 1024 * 1024,
-        devices, sessions: f.registry, service: f.service, uploads: {} as never,
-        auth: { detachClient: () => {}, cancelOwner: () => {} } as never,
-        logger: { log: () => {} } as never,
-      });
-      await server.listen();
-      const port = (server as unknown as { server: { address(): { port: number } } }).server.address().port;
-      socket = new WebSocket(`ws://127.0.0.1:${port}/v1/socket`, { headers: { authorization: `Bearer ${paired.token}` } });
-      const frames: Array<Record<string, unknown>> = [];
-      socket.on("message", raw => { frames.push(JSON.parse(raw.toString())); });
-      await awaitsWithin(once(socket, "open"), "continuity socket open");
-      socket.send(JSON.stringify({ type: "hello", protocolVersion: (f.service.info() as unknown as { protocolVersion: number }).protocolVersion }));
-      await waitUntil(() => frames.some(frame => frame.type === "hello"));
-      return async (method: string, params: Record<string, unknown>) => {
-        const id = `continuity-${++sequence}`;
-        socket!.send(JSON.stringify({ type: "request", id, method, params }));
-        await waitUntil(() => frames.some(frame => frame.id === id));
-        const frame = frames.find(frame => frame.id === id)!;
-        expect(frame.error).toBeUndefined();
-        return frame.result;
-      };
-    };
-    const requests: CapturedRequest[] = [];
-    let rpc = await connect();
-    f.faux.setResponses([responsesOf(f, requests)(longInput("continuity first reply"))]);
-    await rpc("home.prompt", { commandId: "continuity-first", text: longInput("CONTINUITY-ANCHOR") });
-    await waitUntil(() => requests.length === 1 && slot.snapshot().configurationBlocker === null);
-    await waitUntil(async () => ((await homeOwnerOf(f.registry).memoryStatus()).episodic?.coverage.summarized ?? 0) >= 2);
-    f.faux.setResponses([
-      async (context) => { requests.push(record(context)); return fauxAssistantMessage(fauxToolCall("zoom", { id: 0, n: 1 })); },
-      async (context) => { requests.push(record(context)); return fauxAssistantMessage(fauxToolCall("memory_search", { query: "CONTINUITY-ANCHOR" })); },
-      responsesOf(f, requests)("continuity tools complete"),
-    ]);
-    await rpc("home.prompt", { commandId: "continuity-tools", text: "Navigate to the earlier anchor" });
-    await waitUntil(() => requests.length === 4 && slot.snapshot().configurationBlocker === null);
-    const results = (await canonicalMessages(slot)).filter(message => message.role === "toolResult");
-    for (const name of ["zoom", "memory_search"]) {
-      const result = results.find(message => message.toolName === name);
-      expect(result).toBeDefined();
-      expect(result!.isError).not.toBe(true);
-      expect(JSON.stringify(result!.content)).toContain("CONTINUITY-ANCHOR");
-    }
-    await waitUntil(async () => {
-      const memory = (await homeOwnerOf(f.registry).memoryStatus()).episodic;
-      const admitted = (await canonicalMessages(slot)).filter(message => message.role !== "system").length;
-      return memory !== undefined && memory.coverage.admitted === admitted && memory.pump.busy === 0 && memory.view.unbuilt === 0;
-    });
-    const before = await rpc("home.memory.view", { limit: 50 }) as HomeMemoryView;
-    const chapters = await rpc("home.chapterList", {});
-    const calls = f.compactor.calls;
-    expect(calls).toBeGreaterThan(0);
-    expect(JSON.stringify(before)).toContain(SUMMARY_MARKER);
-    socket!.terminate();
-    await server!.close();
-    await restart(f);
-    rpc = await connect();
-    const after = await rpc("home.memory.view", { limit: 50 });
-    expect(after).toEqual(before);
-    expect(await rpc("home.chapterList", {})).toEqual(chapters);
-    expect(f.compactor.calls).toBe(calls);
-    const navigation = homeOwnerOf(f.registry).memoryToolsFor(slot.id)!;
-    expect(await navigation.zoom(0, 1)).toMatchObject({ outcome: "ok" });
-    expect((await navigation.search("CONTINUITY-ANCHOR")).text).toContain("CONTINUITY-ANCHOR");
-    expect(f.faux.state.callCount).toBe(4);
-    report.cases.push({ case: "socket-memory-continuity", viewBefore: before, viewAfter: after,
-      compactorCalls: calls, chatCalls: f.faux.state.callCount, chapterListUnchanged: true });
-  });
 
 });

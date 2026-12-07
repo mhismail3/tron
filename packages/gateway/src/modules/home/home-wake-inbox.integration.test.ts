@@ -4,7 +4,7 @@ import { join } from "node:path";
 import fc from "fast-check";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { freezeHomeLedgerWriter } from "../../../test-support/home-ledger-crash-frozen-owner.js";
-import { EPISODIC_DEFAULTS } from "../../episodic/episodic-contract.js";
+import { CANONICAL_SOURCE_MAX_LINE_BYTES } from "../../kernel/resources/prompt-bounds.js";
 import { EpisodicMemoryError } from "../../errors.js";
 import { makeContextDeliveryReceipt } from "../../kernel/receipts/context-delivery-receipts.js";
 import { makeInvocationReceipt } from "../../kernel/receipts/invocation-receipts.js";
@@ -118,7 +118,7 @@ describe("Wake inbox frozen-owner crash cuts", () => {
     const f = await fixture();
     await f.owner.admit(f.route, "activation", "user", f.append, async () => ({ signal: new AbortController().signal, tokens: 128000, freshTokens: 128000, bytes: 1000000, entries: 1000 }));
     f.receipt();
-    vi.spyOn(f.options, "evidence").mockRejectedValueOnce(new EpisodicMemoryError("source", `Canonical session line exceeds ${EPISODIC_DEFAULTS.maxSourceLineBytes} bytes`));
+    vi.spyOn(f.options, "evidence").mockRejectedValueOnce(new EpisodicMemoryError("source", `Canonical session line exceeds ${CANONICAL_SOURCE_MAX_LINE_BYTES} bytes`));
     await expect(f.owner.settle(f.route, "activation")).resolves.toBeUndefined();
     expect((await f.store.read("task"))?.wake?.state).toBe("outcome-unknown");
     await expect(f.reopen().recover(f.route)).resolves.toBeUndefined();

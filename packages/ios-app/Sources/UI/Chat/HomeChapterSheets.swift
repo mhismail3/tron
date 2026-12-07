@@ -17,35 +17,9 @@ extension HomeSheet {
     func chapterDetail(_ chapter: HomeChapterSummary, limits: HomeChapterListLimits) -> some View {
         TronSettingsSections(alignment: .leading, spacing: 18) {
             chapterHeader(chapter, limits: limits)
-            if let contents = chapter.contents {
-                if !contents.topics.isEmpty {
-                    TronSettingsGroup("Topics", accent: accent) {
-                        VStack(spacing: 0) {
-                            ForEach(Array(contents.topics.enumerated()), id: \.offset) { index, topic in
-                                if index > 0 { divider() }
-                                Button { reading = HomeTextReading(id: "topic-\(index)", title: "Topic", text: topic) } label: {
-                                    TronSettingsRow(icon: nil, title: HomeChapterPresentation.topicPreview(topic), accent: accent,
-                                                    titleFont: TronTypography.sans(size: TronTypography.sizeBody))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityIdentifier("home-chapter-topic-\(index)")
-                            }
-                        }
-                    }
-                    .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("home-chapter-topics")
-                }
-            }
             TronGlassCard(accent: accent) {
                 VStack(spacing: 0) {
-                    Button { present(.memory(sessionID: chapter.sessionId, chapterOrdinal: chapter.ordinal)) } label: {
-                        TronSettingsRow(icon: "brain", title: "Browse memory",
-                                        subtitle: "What Home remembers from this chapter", accent: accent)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("home-chapter-browse-memory")
                     if chapter.state == .sealed, chapter.sessionPresent, let onOpenSession {
-                        divider()
                         Button { onOpenSession(chapter.sessionId) } label: {
                             TronSettingsRow(icon: "book.pages", title: "Open chapter transcript",
                                             subtitle: "Read-only; sealed history refuses changes", accent: accent)
@@ -119,7 +93,6 @@ extension HomeChapterPresentation {
         return TronListRowContent(
             title: "Chapter \(chapter.ordinal)",
             status: TronListStatus(text: stateLabel(chapter.state), tone: accent, live: chapter.state == .active),
-            subtext: contents?.topics.first.map { topicPreview($0) },
             tags: tags, timestamp: shortRange(chapter))
     }
 

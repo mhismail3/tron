@@ -43,9 +43,6 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     { kind: "list", title: "Answers", items: "details.answers", item: { title: "{item.key}", detail: "{item.value.selected|join} {item.value.other}" } },
     { kind: "keyValue", rows: [{ label: "Cancelled", value: "{details.cancelled|yes}" }] },
   ] },
-  zoom: { title: "Line {args.id}+{args.n}", body: [{ kind: "markdown", text: "{output}" }] },
-  date: { title: "Message {args.id}", summary: "{details.date.at}", body: [{ kind: "code", text: "{output}" }] },
-  memory_search: { title: "“{args.query}”", summary: "{details.search.matches} matches · {details.search.shown} shown", body: [{ kind: "code", title: "Results", text: "{output}" }] },
   checkin: { title: "{args.step}", body: [{ kind: "keyValue", rows: [
     { label: "Done", value: "{args.done}" }, { label: "Next", value: "{args.next}" }, { label: "Blocked", value: "{args.blocker}" },
     { label: "Branch", value: "{args.refs.branch}" }, { label: "Commit", value: "{args.refs.commit}" }, { label: "Issue", value: "{args.refs.issue}" },

@@ -3,7 +3,6 @@ import { createTestRegistry, homeOwnerOf } from "../../../test-support/gateway-r
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
-import { setHomeMemoryModels } from "../../../test-support/settings-dependencies.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
@@ -148,7 +147,6 @@ async function fixture(
     broadcast: () => {},
     sessionSummaryChanged: () => {},
     sessionListChanged: () => {},
-    homeMemorySummarizer: () => async () => fauxAssistantMessage("HOME-RESEARCH-LINE"),
     homeRequestDiagnostic: (record) => requestRecords.push(record),
     homeWebTransport: transport ?? web.transport,
   });
@@ -164,7 +162,6 @@ async function fixture(
   indexes.push(history);
 
   const designation = await homeOwnerOf(registry).designate({ model: MODEL }, () => MODEL);
-  await setHomeMemoryModels(registry, [MEMORY_MODEL]);
   const slot = await registry.acquire(designation.sessionId);
   return {
     root, agentDir, tronHome, project, faux, runtime, trust, registry,

@@ -84,7 +84,7 @@ const THINKING = [
 const MODEL_QUEUE_LABELS = {
   worker: { label: "Worker models", help: "The models Home's task workers run, in order. Empty uses Home's own model." },
   subagent: { label: "Subagent models", help: "The models subagents fall back through, in order. Empty keeps each agent's own model." },
-  background: { label: "Background models", help: "The models for memory and Knowledge calls, in order. Empty uses the subagent models." },
+  background: { label: "Background models", help: "The models for Knowledge calls, in order. Empty uses the subagent models." },
 } as const;
 const QUEUE = [
   { value: "all", label: "All at once", detail: "Every waiting message is delivered together" },

@@ -2,8 +2,6 @@ import type { ExtensionFactory } from "../../kernel/pi/coding-agent.js";
 import { StringEnum, Type } from "../../kernel/pi/ai.js";
 import { GatewayError } from "../../errors.js";
 import type { HomeTaskDispatchRequest, HomeTaskHandle } from "./home-task-dispatcher.js";
-import type { HomeMemoryToolAccess } from "./home-memory.js";
-import { homeMemoryTools } from "./home-memory-tools.js";
 import { homeProfileTurnState, type HomeProfileChangeAccess } from "./home-profile.js";
 import { PROFILE_AREAS_SECTION } from "./home-profile-hierarchy.js";
 import { homeProfileTool } from "./home-profile-tool.js";
@@ -128,13 +126,12 @@ export async function homeSystemPrompt(base: string, knowledge: () => ProfileSto
   return { instructions: `${base}\n\n${HOME_OPERATING_CONTEXT}`, profile: PROFILE_AREAS_SECTION, profileNotes: profile.notes, turn: profile.text };
 }
 
-export function createTronHomeExtension(memoryTools: () => HomeMemoryToolAccess | undefined,
+export function createTronHomeExtension(
   delegate: (request: HomeTaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) => Promise<HomeTaskHandle>,
   task: (request: unknown, confirm?: ConfirmChange) => Promise<unknown>,
   knowledge: () => ProfileStore | undefined,
   profileChanges: () => HomeProfileChangeAccess | undefined, requestChange: NativeChangeRequest): ExtensionFactory {
   return (pi) => {
-    for (const tool of homeMemoryTools(memoryTools)) pi.registerTool(tool);
     pi.registerTool(homeProfileTool(profileChanges, knowledge, requestChange));
     pi.registerTool({ name: "delegate", label: "Delegate", annotations: { openWorldHint: false }, description: "Dispatch finite work once in a trusted project. Optional model and thinking override the typed Home worker profile field by field and require a short reason. Returns admission identity, not success; results are stored separately.",
       parameters: Type.Object({ taskId: Type.String({ minLength: 1, maxLength: 160 }), title: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "A short name for the work, at most 80 characters. It becomes the worker session's name." })),

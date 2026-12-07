@@ -7,8 +7,8 @@ import {
   type ModelRuntime,
   type SessionProjection,
 } from "../../kernel/pi/coding-agent.js";
-import { markAnthropicBlocks, shortenLastMessageMark } from "../../episodic/cache-layout.js";
-import { HOME_RECENT_TOKENS, projectionItems, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
+import { markAnthropicBlocks, shortenLastMessageMark } from "./home-cache-marks.js";
+import { homeRecentBudget, projectionItems, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
 import { INPUT_TRIGGER_MESSAGE, INPUT_TRIGGER_RESUME_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
 import { HOME_TASK_RESULT_MESSAGE } from "../../kernel/receipts/invocation-receipts.js";
 import type { HomeContextSection } from "../../protocol/types.js";
@@ -22,10 +22,10 @@ const HOME_RESERVE_TOKENS = 1_024;
 export type HomeRefusalReason =
   | "no-activation"
   | "system-unavailable"
-  | "memory-not-configured"
   | "memory-paused"
   | "memory-unavailable"
   | "memory-view-failed"
+  | "stopped"
   | "projection-mismatch"
   | "boundary-not-found"
   | "context-overflow"
@@ -37,10 +37,10 @@ export type HomeRefusalReason =
 const HOME_REFUSAL_SENTENCES: Record<HomeRefusalReason, string> = {
   "no-activation": "no Home activation is open for this provider request.",
   "system-unavailable": "Home's system prompt could not be prepared for this activation.",
-  "memory-not-configured": "Home memory is not configured for this conversation.",
-  "memory-paused": "Home memory is paused.",
+  "memory-paused": "Home is paused.",
   "memory-unavailable": "Home memory is unavailable for this activation.",
   "memory-view-failed": "Home memory could not build its view for this activation.",
+  "stopped": "the maintainer stopped this activation before it was sent.",
   "projection-mismatch": "the conversation changed while this activation was prepared.",
   "boundary-not-found": "the activation's starting point is no longer in the conversation.",
   "context-overflow": "this message and its context exceed the model's window.",
@@ -191,6 +191,8 @@ export class HomeRequestPolicy {
   private recentStart: string | undefined;
 
   readonly responseTiming: HomeResponseTiming;
+
+  get recentWindowStart(): string | undefined { return this.recentStart; }
 
   constructor(private readonly options: HomeRequestPolicyOptions) {
     this.responseTiming = new HomeResponseTiming(sample => options.onRecord?.(sample));
@@ -456,7 +458,7 @@ export class HomeRequestPolicy {
       } catch (error) {
         throw (activation.viewRefusal = this.viewRefusal(error, activation));
       }
-      const window = selectRecentWindow([...earlier, ...current], this.recentStart, Math.min(HOME_RECENT_TOKENS, Math.floor((contextWindow || HOME_RECENT_TOKENS * 4) / 4)));
+      const window = selectRecentWindow([...earlier, ...current], this.recentStart, homeRecentBudget(contextWindow));
       this.recentStart = window.startId;
       return { text: window.pieces.join(""), pieces: window.pieces, turns: window.turns, waitedMs: Math.round(performance.now() - started) };
     })();
@@ -473,6 +475,7 @@ export class HomeRequestPolicy {
   private viewRefusal(error: unknown, activation: ActivationState): HomeRequestPolicyError {
     const detail = error instanceof Error ? error.message : String(error);
     if (error instanceof HomeMemoryRefusal) return this.refuse(error.reason, detail, activation);
+    if (activation.cancellation.signal.aborted) return this.refuse("stopped", detail, activation);
     return this.refuse("memory-view-failed", detail, activation);
   }
 

@@ -2,82 +2,8 @@ import Foundation
 import Observation
 import TronMobileCore
 
-extension HomeMemoryEvidence {
-    var valid: Bool {
-        index >= 0 && [sessionId, entryId].allSatisfy { !$0.isEmpty && $0.utf8.count <= 200 }
-            && Self.isDigest(sourceDigest)
-    }
-
-    static func isDigest(_ value: String) -> Bool {
-        value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
-    }
-}
-
-extension HomeMemoryItem: Identifiable {
-    package var id: Int { index }
-    var valid: Bool {
-        let expected: HomeMemoryItemAttribution = switch kind { case .user: .user; case .talk: .assistant; case .echo: .tool; case .event: .event }
-        return evidence.valid && evidence.index == index && attribution == expected
-            && projection.text.utf16.count <= 4096
-            && (summary.value.map { $0.text.utf16.count <= 4096 } ?? true)
-    }
-}
-
-extension HomeMemoryViewLine: Identifiable {
-    package var id: String { "\(start)+\(span)" }
-    var isSummary: Bool { span > 1 }
-    var valid: Bool {
-        start >= 0 && span >= 1 && span & (span - 1) == 0 && start % span == 0
-            && (!startsIndividualMessages || (inCurrentView && span == 1 && start > 0))
-            && (text.value?.utf16.count ?? 0) <= 4096
-            && [firstAt ?? "", lastAt ?? ""].allSatisfy { $0.utf8.count <= 64 }
-            && (span == 1 ? item.map { $0.valid && $0.index == start && $0.kind == kind } == true : item == nil && kind == nil)
-    }
-}
-
-extension HomeMemoryView {
-    struct Continuation: Hashable, Sendable {
-        let cursor: String
-        let revision: String
-        let homeId: String
-    }
-
-    static func validated(_ value: JSONValue, continuation: Continuation?, part: HomeMemoryViewLine? = nil) throws -> Self {
-        let data = try JSONEncoder.gateway.encode(value)
-        let view = try value.decodeWire(Self.decode)
-        guard data.count <= 128 * 1024, !view.homeId.isEmpty, view.homeId.utf8.count <= 200,
-              HomeMemoryEvidence.isDigest(view.revision), view.totalMessages >= 0, view.lines.count <= 50,
-              view.lines.allSatisfy(\.valid),
-              view.nextCursor.map({ !$0.isEmpty && $0.utf8.count <= 1024 && !view.lines.isEmpty }) ?? true else {
-            throw invalidHomeRead()
-        }
-        if let continuation {
-            guard view.homeId == continuation.homeId, view.revision == continuation.revision,
-                  view.nextCursor != continuation.cursor else { throw invalidHomeRead() }
-        }
-        if let part {
-            let half = part.span / 2
-            guard view.nextCursor == nil, view.lines.map(\.start) == [part.start, part.start + half],
-                  view.lines.allSatisfy({ $0.span == half }) else { throw invalidHomeRead() }
-        } else {
-            guard zip(view.lines, view.lines.dropFirst()).allSatisfy({ $0.start >= $1.start + $1.span }) else { throw invalidHomeRead() }
-        }
-        return view
-    }
-}
-
-extension HomeMemoryEvidencePage {
-    static func validated(_ value: JSONValue, evidence identity: HomeMemoryEvidence, offset requestedOffset: Int) throws -> Self {
-        let page = try value.decodeWire(Self.decode)
-        guard identity.valid, page.evidence == identity,
-              page.offset == requestedOffset, page.offset >= 0,
-              page.text.utf16.count <= 24_000, page.totalCharacters >= page.offset,
-              page.text.utf16.count <= page.totalCharacters - page.offset else { throw invalidHomeRead() }
-        let end = page.offset + page.text.utf16.count
-        guard (end < page.totalCharacters ? page.nextOffset == end && end > page.offset : page.nextOffset == nil),
-              page.previousOffset.map({ $0 >= 0 && $0 < page.offset }) ?? (page.offset == 0) else { throw invalidHomeRead() }
-        return page
-    }
+func isHomeDigest(_ value: String) -> Bool {
+    value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
 }
 
 extension HomeChapterSummary: Identifiable {
@@ -93,7 +19,6 @@ extension HomeChapterSummary: Identifiable {
 extension HomeChapterContents {
     var valid: Bool {
         [userMessages, homeReplies, tasksDelegated].allSatisfy { $0 >= 0 }
-            && topics.count <= 8 && topics.allSatisfy { $0.count <= 1000 }
     }
 }
 
@@ -109,6 +34,67 @@ extension HomeChapterList {
             throw invalidHomeRead()
         }
         return list
+    }
+}
+
+extension HomeHistory {
+    static func validated(_ value: JSONValue) throws -> Self {
+        let history = try value.decodeWire(Self.decode)
+        let window = history.window
+        guard (window.budget ?? 1) > 0, window.tokens >= 0, window.turns >= 0, window.turns <= window.items.count, window.items.count <= 10_000,
+              window.items.allSatisfy({ !$0.id.isEmpty && $0.id.utf8.count <= 200 }),
+              history.search.sources.count <= 4, Set(history.search.sources.map(\.kind)).count == history.search.sources.count,
+              history.search.sources.allSatisfy({ $0.sessions >= 0 && $0.messages >= 0 }) else { throw invalidHomeRead() }
+        return history
+    }
+}
+
+extension HomeHistorySource: Identifiable {
+    package var id: String { kind.rawValue }
+}
+
+enum HomeHistoryTab: String, CaseIterable {
+    case context = "In context"
+    case chapters = "Chapters"
+    case search = "Search"
+}
+
+enum HomeHistoryPresentation {
+    static func searchable(_ history: HomeHistory) -> Int { history.search.sources.reduce(0) { $0 + $1.messages } }
+
+    static func row(_ history: HomeHistory) -> String {
+        let turns = history.window.turns == 1 ? "1 turn" : "\(history.window.turns.formatted()) turns"
+        return "\(turns) in context · \(tokens(history.window)) · "
+            + "\(searchable(history).formatted()) searchable messages"
+    }
+
+    static func tokens(_ window: HomeHistoryWindow) -> String {
+        window.budget.map { "\(window.tokens.formatted()) of \($0.formatted()) tokens" } ?? "\(window.tokens.formatted()) tokens"
+    }
+
+    static func speaker(_ speaker: HomeHistorySpeaker) -> String {
+        switch speaker {
+        case .maintainer: "You"
+        case .home: "Home"
+        case .event: "Event"
+        }
+    }
+
+    static func kind(_ kind: HomeHistorySourceKind) -> (title: String, icon: String) {
+        switch kind {
+        case .home: ("Home", "house")
+        case .worker: ("Task workers", "checklist")
+        case .subagent: ("Subagents", "person.2")
+        case .chat: ("Chats", "bubble.left.and.bubble.right")
+        }
+    }
+
+    static func status(_ status: HomeHistorySearchStatus) -> String {
+        switch status {
+        case .ready: "Index ready"
+        case .building: "Index building"
+        case .unavailable: "Index unavailable"
+        }
     }
 }
 
@@ -140,7 +126,7 @@ extension HomeContextProjection {
 struct HomeManageDTO: Equatable, Sendable {
     let status: HomeStatus
     let context: HomeContextProjection
-    let chapters: HomeChapterList
+    let history: HomeHistory
     let tasks: HomeTaskPage?
     var profile: HomeProfileList? = nil
 }
@@ -199,11 +185,6 @@ enum HomeChapterPresentation {
         }
     }
 
-    static func softPercent(_ chapter: HomeChapterSummary, limits: HomeChapterListLimits) -> Int? {
-        guard let bytes = chapter.bytes, let entries = chapter.entries else { return nil }
-        return max(ratio(bytes, limits.softBytes), ratio(entries, limits.softEntries))
-    }
-
     static func limitPercent(_ chapter: HomeChapterSummary, limits: HomeChapterListLimits) -> Int? {
         guard let bytes = chapter.bytes, let entries = chapter.entries else { return nil }
         let soft = max(ratio(bytes, limits.softBytes), ratio(entries, limits.softEntries))
@@ -259,21 +240,16 @@ enum HomeSheetReadQuery: Hashable, Sendable {
     case manage
     case tasks(String?, filter: HomeTaskFilter = .open), task(String), permissions
     case taskHistory(String, cursor: String?)
-    case chapters
+    case history
     case profile
-    case memory(sessionID: String?, continuation: HomeMemoryView.Continuation?)
-    case memoryPart(sessionID: String?, HomeMemoryViewLine)
-    case evidence(HomeMemoryEvidence, offset: Int)
 }
 
 enum HomeSheetContent {
     case manage(HomeManageDTO)
     case tasks(HomeTaskPage?, HomeStatus), task(HomeTaskStatusResult?, HomeStatus), permissions(HomeTaskPermissionsDTO?, HomeStatus)
     case taskHistory(HomeTaskHistoryPage)
-    case chapters(HomeChapterList)
+    case history(HomeHistory, HomeChapterList)
     case profile(HomeProfileList)
-    case memory(HomeMemoryView)
-    case evidence(HomeMemoryEvidencePage)
 }
 
 @MainActor @Observable

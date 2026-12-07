@@ -49,7 +49,7 @@ lists in composition order, because four owners observe session removal today
 | `profileDecision` | sync `(sessionId, cwd) → name \| "unrecorded"`; `unrecorded` uses the creation profile given to K1 `create`, once | `homeProfile` + `explicitHomeSessionId` (`runtime-slot.ts:607`, `:997`, `:2199-2205`, cleared `:2273`) | Home |
 | `requestPolicy` | per runtime: `admit`, `deliveryHeadroom`, `settle`, `cancel`, `transferOperation`, `contextEvidence`, `wrapStream` (innermost), `wrapTransformContext`, `wrapPrepareRequest` (outermost) | `HomeRequestPolicy` (`modules/home/home-request-policy.ts:313-521`); calls `runtime-slot.ts:8826`, `:8844`, `:9390`, settle ×4, transfer ×2, wraps `:2551-2568` | Home |
 | `inputAdmission` | async in the lane before SDK admission; may return a wake trigger; `release`, `settle` | `homeInboxAdmission` (`:8833-8858`), `homeInboxRelease` (`:8274`), `homeInboxSettlement` (`:4111`), `admitHomeWake` (`:8230-8320`) | Home |
-| `appendGuard` | sync around each canonical append (throw refuses); `committed` observer queued in a microtask; `admission(metrics)` sync after admission awaits | write guard body (`:1022-1029`), `homeChapterState`, `homeChapterAdmission` (`:11063-11117`), `homeMemory.entriesCommitted` (`:7173`) | Home |
+| `appendGuard` | sync around each canonical append (throw refuses); `committed` observer queued in a microtask; `admission(metrics)` sync after admission awaits | write guard body (`:1022-1029`), `homeChapterState`, `homeChapterAdmission` (`:11063-11117`) | Home |
 | `runSettled` | `quiescent` (awaited), `idle` (sync) | `homeQuiescent` (`:4487`), `homeIdle` (`:8322`) | Home |
 | `runTerminal` | async, best-effort; skipped for task workers | `notifyAgentTerminal` (`:3752-3779`); failure → `session.diagnostic terminal-notification-failed` | notifications |
 | `interactionRequired` | detached; presence sampled at admission | `userInputRequired` (`:1058-1074`) | notifications |
@@ -101,7 +101,7 @@ Profile settings layer is K6 behavior, not a reach-in.
 | `jev` (built per runtime, `:2293`) | `tron-core` builds it from `SessionContext.modelRuntime` |
 | `managedSubagents`, `delegatedArtifactRoot`, `validateTaskMarker`, `homeTaskDiagnostic`, `ownedTurns.waitingTask`, `homeTaskSettings` | K5 |
 | `modelQueue` (`tron-model-queue`, `:2349-2360`) | providers module extension using `SessionContext.delegation` |
-| `homeTask`, `homeDelegate`, `homeMemoryTools`, `homeProfileChanges` | Home's extension closures |
+| `homeTask`, `homeDelegate`, `homeProfileChanges` | Home's extension closures |
 | `homeModel`, `homeModelChanged`, `homeChapterState`, `homeMaterializationAuthority` (`:971`), `homeLimitStop` (`:972`), `homeWakeTrigger` (`:974`), hooks `homeChapterRefused/LimitStopped` (`:462-471`) | Home state behind `profileDecision`, `appendGuard`, `inputAdmission`; Home reports its own diagnostics |
 | hook `assistantResponseCompleted` (`:471`; registry `:1307-1318`) | K7 attention, reading K5 `isTaskWorker` instead of `homeTaskWorkers` |
 

@@ -2,27 +2,11 @@ import { createHash } from "node:crypto";
 import { open, stat } from "node:fs/promises";
 import type { HomeChapterContents } from "../../protocol/types.js";
 
-export const HOME_CHAPTER_TOPIC_COUNT = 8;
-const HOME_CHAPTER_TOPIC_CHARACTERS = 1000;
-export const HOME_CHAPTER_TOPIC_LIST_CHARACTERS = 96_000;
-
 const CHUNK_BYTES = 1024 * 1024;
 const PREFIX_WINDOW_BYTES = 4096;
 const NEWLINE = 0x0a;
 
-export function homeChapterTopic(summary: string): string {
-  const text = summary.split("\n")
-    .filter(line => !/^(?:echo|event):/u.test(line.trim()))
-    .map(line => line.trimEnd().replace(/^(\s*)(?:user|talk|summary):\s*/u, "$1"))
-    .join("\n").replace(/\n{3,}/gu, "\n\n").trim();
-  if (!text || /^\[call\b/iu.test(text)) return "";
-  if ([...text].length <= HOME_CHAPTER_TOPIC_CHARACTERS) return text;
-  const prefix = [...text].slice(0, HOME_CHAPTER_TOPIC_CHARACTERS - 1).join("");
-  const boundary = Math.max(prefix.lastIndexOf(" "), prefix.lastIndexOf("\n"));
-  return boundary > 0 ? `${prefix.slice(0, boundary).replace(/[\s,;:.–-]+$/u, "")}…` : "";
-}
-
-type HomeChapterCounts = Omit<HomeChapterContents, "topics">;
+type HomeChapterCounts = HomeChapterContents;
 
 interface CachedChapter {
   path: string;

@@ -126,12 +126,9 @@ and before worker controls, reading canonical fixed settings and the worker fact
   invalid counters stay null. Replies containing only zeros are conservatively unknown:
   the SDK also initializes omitted usage to zero. Thrown calls have unknown counters. No prompts, responses, credentials, headers,
   arbitrary provider error text or cost estimates are stored. No ledger data is exported,
-  sent to providers or exposed through wire/UI. Home supplies the source session as the
-  caller and marks `summarizer`; other direct queue callers supply their explicit owner.
+  sent to providers or exposed through wire/UI. Direct queue callers supply their explicit owner.
   Hidden SDK retries and crash-interrupted calls are not separate rows. A completion
-  that outlives its summarizer wait still records when it settles while Gateway lives.
-  Existing episodic lifetime spend is unchanged and is not a second per-call ledger;
-  it is neither summed with these rows nor expected to equal a retained-window total.
+  that outlives its caller's wait still records when it settles while Gateway lives.
 - **Model recency.** The provider descriptor owns `RecentModelStore`, `model.recent`
   and the `modelUsed` hook. Only admitted user-input runs record usage; preference
   writes stay off the run path, failures diagnose, and shutdown drains writes before

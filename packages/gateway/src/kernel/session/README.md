@@ -14,8 +14,7 @@ It never opens the SDK's repairing/migrating SessionManager.
   file-wide evidence with ordered parents and a matching final snapshot. An
   `appendStable` read also accepts the same inode grown by an append, returning
   the prefix that existed at open after a second read proves those bytes unchanged.
-- Prefix and line digests are the shared SHA-256 rules used by Home's incremental
-  source. That source's cursors and message projection remain Episodic-owned.
+- Prefix and line digests are the shared SHA-256 rules used by Home's canonical reads.
 
 All variants retain their own open/close, header, byte-bound and error contracts.
 `errors.ts` supplies the shared refusal class; K4 `prompt-bounds.ts` supplies the
@@ -29,6 +28,5 @@ these readers and the catalog files still under `sessions/`.
 ## Verify
 
 ```bash
-scripts/tron test gateway src/episodic/home-source.e2e.test.ts \
-  src/episodic/episodic-memory.e2e.test.ts
+scripts/tron test gateway src/e2e/modules/home/home-task-dispatch.e2e.test.ts
 ```

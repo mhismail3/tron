@@ -33,7 +33,6 @@ import type { AutomationHomeTrigger } from "../src/automations/automation-home-t
 import { AutomationStore } from "../src/automations/automation-store.js";
 import { GatewayScheduleToolOperations } from "../src/automations/automation-tool-operations.js";
 import { homeWorkspaceDirectory } from "../src/modules/home/home-owner.js";
-import type { EpisodicSummarizer } from "../src/episodic/episodic-contract.js";
 import { CommandReceiptStore } from "../src/transport/command-receipts.js";
 import { GatewayService, type GatewayServiceDependencies } from "../src/transport/gateway-service.js";
 import { GatewayServer } from "../src/transport/server.js";
@@ -53,7 +52,7 @@ export interface LockGatewayOptions {
   readonly notifications?: (tronHome: string) => NotificationService | Promise<NotificationService>;
   readonly automations?: boolean;
   readonly knowledge?: boolean;
-  readonly home?: { readonly memorySummarizer: () => EpisodicSummarizer };
+  readonly home?: true;
   readonly maximumLiveRuntimes?: number;
   readonly lifecycleRequests?: boolean;
   readonly root?: string;
@@ -208,7 +207,7 @@ export async function startLockGateway(name: string, options: LockGatewayOptions
     sessionListChanged: () => server?.notifySessionListChanged(),
     systemStatusChanged: (status) => server?.broadcast("system.status", status as never),
     sessionRekeyed: (previous, next) => server?.rekeySession(previous, next),
-    ...(options.home ? { gatewayModelRuntime: modelRuntime, homeMemorySummarizer: options.home.memorySummarizer } : {}),
+    ...(options.home ? { gatewayModelRuntime: modelRuntime } : {}),
   });
   await registry.initialize();
   await (registry as unknown as { sessionCatalog: { whenPublished(): Promise<void> } }).sessionCatalog.whenPublished();

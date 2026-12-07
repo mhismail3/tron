@@ -23,11 +23,7 @@ struct HomePinnedRow: View {
         case .undesignated: return "Set up your Home session"
         case .disabled: return "Disabled · Tap to re-enable"
         case .missingSession: return "Session missing · Tap to restore"
-        case .blocked:
-            let explanation = status.memory.blocked ?? status.memory.reason
-                ?? status.recovery.reason ?? status.readiness.gaps.first
-            return explanation.map { "Blocked · \($0)" } ?? "Blocked · Open chat to inspect"
-        case .paused: return "Memory paused · Open chat to resume"
+        case .paused: return "Paused · Open Manage Home to resume"
         case .rolloverPending: return "Recovery needed · Chapter transition pending"
         case .active: return "Working"
         case .ready: return "Ready"
@@ -46,7 +42,6 @@ struct HomePinnedRow: View {
             case .active: return "Working"
             case .paused: return "Paused"
             case .rolloverPending: return "Recovery needed"
-            case .blocked: return "Blocked"
             default: return "Ready"
             }
         case .unavailable: return status == nil && !isStatusUnavailable ? "Loading" : "Unavailable"

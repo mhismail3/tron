@@ -27,13 +27,3 @@ export function sessionSettingChange(setting: SessionSetting, params: Record<str
 export function changedRevision(result: unknown): number | undefined {
   return (result as { changes?: Array<{ revision?: number }> } | undefined)?.changes?.[0]?.revision;
 }
-
-export function homeMemoryChange(params: Record<string, unknown>): Record<string, unknown> {
-  const { commandId, model, ...rest } = params;
-  const ref = model as { provider: string; id: string } | undefined;
-  return {
-    commandId, target: { kind: "home" },
-    changes: [{ key: "model.queue[role=background]", layer: "session", op: "set", ...(ref === undefined ? {} : { value: [`${ref.provider}/${ref.id}`] }) }],
-    ...rest,
-  };
-}

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { fauxAssistantMessage, fauxToolCall, getCurrentSystemPrompt, getSystemMessageText, type TranscriptContext } from "@earendil-works/pi-ai";
-import { disposeFixtures, fixture, reportCall, TASK_REASONING_MODEL_ID } from "../../../test-support/home-task-fixture.js";
+import { disposeFixtures, fixture, reportCall, TASK_REASONING_MODEL_ID, releaseHome } from "../../../test-support/home-task-fixture.js";
 import { setModelQueue } from "../../../test-support/settings-dependencies.js";
 import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
 import { waitFor } from "../../../test-support/wait-for.js";
@@ -577,7 +577,7 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
     const f = await setup();
     const taskId = `three-layer-${mode}-worker`;
     await f.project({ defaultProvider: f.model.provider, defaultModel: f.model.id });
-    await setModelQueue(f.dependencies, "background", [f.model]);
+    await releaseHome(f.registry);
     await setModelQueue(f.dependencies, "worker", [{ provider: f.model.provider, id: TASK_REASONING_MODEL_ID }]);
     const observed: string[] = [];
     const workerTurn = (context: TranscriptContext) => context.messages.some(message => message.role === "system"
@@ -609,7 +609,7 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
     const taskId = `three-layer-${mode}-worker-thinking`;
     const reasoning = { provider: f.model.provider, id: TASK_REASONING_MODEL_ID };
     await f.project({ defaultProvider: reasoning.provider, defaultModel: reasoning.id, defaultThinkingLevel: "low" });
-    await setModelQueue(f.dependencies, "background", [f.model]);
+    await releaseHome(f.registry);
     await setModelQueue(f.dependencies, "worker", [reasoning]);
     await f.service.invoke(f.client, "settings.change", { commandId: randomUUID(), target: { kind: "home" },
       changes: [{ key: "model.thinking[role=worker]", layer: "session", op: "set", value: "high" }] });

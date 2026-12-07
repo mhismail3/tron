@@ -1,7 +1,7 @@
 import type { RuntimeSlot } from "../../kernel/run/runtime-slot.js";
 
 export const HOME_TOOL_NAMES: readonly string[] = [
-  "ask_user", "display", "notify", "zoom", "date", "memory_search", "delegate", "task", "schedule", "profile", "decision",
+  "ask_user", "display", "notify", "delegate", "task", "schedule", "profile", "decision",
   "web_search", "history", "session_import", "settings", "projects", "tool_search",
   "read", "write", "edit", "bash", "grep", "find", "ls", "computer", "chrome", "agent_browser",
 ];

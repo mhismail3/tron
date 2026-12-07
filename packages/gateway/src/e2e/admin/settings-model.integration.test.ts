@@ -48,6 +48,7 @@ import { layoutMarkersBackup, migrateLayoutMarkers } from "../../admin/layout-ma
 import { migrateWorkflowStatus, workflowStatusBackup } from "../../admin/workflow-status-migration.js";
 import { decisionsV1Backup, migrateDecisionsV1 } from "../../admin/decisions-v1-migration.js";
 import { decisionPatternsBackup, migrateDecisionPatterns } from "../../admin/decision-patterns-migration.js";
+import { homeSummaryMemoryBackup, migrateHomeSummaryMemory } from "../../admin/home-summary-memory-migration.js";
 import { DecisionStore } from "../../modules/decisions/decision-store.js";
 
 const ARTIFACT = join(dirname(new URL(import.meta.url).pathname), "../../../test-results/settings-resolve.json");
@@ -686,6 +687,44 @@ describe("decision-patterns migration", () => {
     expect(await migrateDecisionPatterns(home)).toBeUndefined();
     execFileSync("/bin/sh", ["-c", migrated!.restore]);
     for (const [index] of records.entries()) expect(await readFile(path(index))).toEqual(before[index]);
+  });
+});
+
+describe("home summary memory migration", () => {
+  it("moves the retired summary store and its marker into the backup once, keeps everything else and restores byte-exact", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-home-summary-memory-"));
+    roots.push(home);
+    const put = async (path: string, text: string) => {
+      await mkdir(dirname(join(home, path)), { recursive: true, mode: 0o700 });
+      await writeFile(join(home, path), text);
+    };
+    await put("workspace/state/episodic/home-1/nodes.jsonl", "{\"index\":0}\n");
+    await put("workspace/state/episodic/home-1/state.json", "{\"version\":2}\n");
+    await put("state/workspace-state/episodic-initialized.json", "{\"version\":1}\n");
+    await put("state/workspace-state/profile-initialized.json", "{\"version\":1}\n");
+    await put("workspace/state/x-library/keep.json", "{}\n");
+    const ledger = JSON.stringify({ version: 2, homeId: "home-1", enabled: true, memory: { paused: true } });
+    await put("state/home/home.json", ledger);
+    const migrated = await migrateHomeSummaryMemory(home);
+    expect(migrated).toMatchObject({ backup: homeSummaryMemoryBackup(home), files: 2 });
+    expect(await readFile(join(home, "state/home/home.json"), "utf8")).toBe(ledger);
+    await expect(readFile(join(home, "workspace/state/episodic/home-1/nodes.jsonl"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(readFile(join(home, "state/workspace-state/episodic-initialized.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(home, "state/workspace-state/profile-initialized.json"), "utf8")).toBe("{\"version\":1}\n");
+    expect(await readFile(join(home, "workspace/state/x-library/keep.json"), "utf8")).toBe("{}\n");
+    expect(await readFile(join(homeSummaryMemoryBackup(home), "files/workspace/state/episodic/home-1/state.json"), "utf8")).toBe("{\"version\":2}\n");
+    expect(await migrateHomeSummaryMemory(home)).toBeUndefined();
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    expect(await readFile(join(home, "workspace/state/episodic/home-1/nodes.jsonl"), "utf8")).toBe("{\"index\":0}\n");
+    expect(await readFile(join(home, "state/workspace-state/episodic-initialized.json"), "utf8")).toBe("{\"version\":1}\n");
+    expect(await readFile(join(home, "state/home/home.json"), "utf8")).toBe(ledger);
+    await mkdir(join(homeSummaryMemoryBackup(home), "files/state/workspace-state"), { recursive: true });
+    await chmod(join(homeSummaryMemoryBackup(home), "files/state/workspace-state"), 0o500);
+    try { await expect(migrateHomeSummaryMemory(home)).rejects.toThrow(); }
+    finally { await chmod(join(homeSummaryMemoryBackup(home), "files/state/workspace-state"), 0o700); }
+    await expect(readFile(join(homeSummaryMemoryBackup(home), "files/workspace/state/episodic/home-1/nodes.jsonl"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(home, "workspace/state/episodic/home-1/nodes.jsonl"), "utf8")).toBe("{\"index\":0}\n");
+    expect(await readFile(join(home, "state/workspace-state/episodic-initialized.json"), "utf8")).toBe("{\"version\":1}\n");
   });
 });
 

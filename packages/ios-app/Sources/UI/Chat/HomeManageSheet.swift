@@ -6,7 +6,7 @@ extension HomeSheet {
         switch status.phase {
         case .ready, .active: .tronEmerald
         case .paused, .disabled, .undesignated: .tronSlate
-        case .blocked, .rolloverPending, .missingSession, .unavailable: .tronError
+        case .rolloverPending, .missingSession, .unavailable: .tronError
         }
     }
 
@@ -33,15 +33,11 @@ extension HomeSheet {
                 navigationRow(icon: "person.text.rectangle",
                               subtitle: read.map { HomeManageRowPresentation.profile($0.profile) },
                               loading: read == nil, destination: .profile, id: "home-manage-profile")
-                divider()
-                navigationRow(icon: "brain",
-                              subtitle: status.map { HomeStatusLinePresentation.memory($0, unresolvedCommand: unresolved) },
-                              loading: read == nil, destination: .memory(sessionID: nil, chapterOrdinal: nil), id: "home-manage-memory-browser")
                 if read == nil || status?.chapter != nil {
                     divider()
-                    navigationRow(icon: "book",
-                                  subtitle: read.map { HomeManageRowPresentation.chapters($0.chapters) },
-                                  loading: read == nil, destination: .chapters, id: "home-manage-chapters")
+                    navigationRow(icon: "clock.arrow.circlepath",
+                                  subtitle: read.map { HomeHistoryPresentation.row($0.history) },
+                                  loading: read == nil, destination: .history, id: "home-manage-history")
                 }
                 divider()
                 navigationRow(icon: "checklist",
@@ -66,10 +62,9 @@ extension HomeSheet {
             controlButton("arrow.clockwise", label: "Check completion", id: "home-manage-check-completion") { checkControlCompletion() }
                 .disabled(mutating)
         } else {
-            let resumes = status.memory.paused == true || status.memory.blocked != nil
-            let memory: HomeManagePendingControl.Kind = resumes ? .resume : .pause
-            controlButton(memory.icon, label: memory.confirmTitle, id: "home-manage-\(memory.rawValue)") { confirmControl(memory) }
-                .disabled(mutating || (!resumes && !status.memory.configured))
+            let control: HomeManagePendingControl.Kind = status.paused ? .resume : .pause
+            controlButton(control.icon, label: control.confirmTitle, id: "home-manage-\(control.rawValue)") { confirmControl(control) }
+                .disabled(mutating)
             controlButton("house.slash", label: "Disable Home", role: .destructive, id: "home-manage-disable") { confirmControl(.disable) }
                 .disabled(mutating)
         }
@@ -186,8 +181,8 @@ struct HomeManagePendingControl: Identifiable {
 
         var confirmTitle: String {
             switch self {
-            case .pause: "Pause memory"
-            case .resume: "Resume memory"
+            case .pause: "Pause Home"
+            case .resume: "Resume Home"
             case .disable: "Disable Home"
             }
         }

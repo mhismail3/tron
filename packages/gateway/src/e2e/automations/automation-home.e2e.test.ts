@@ -27,7 +27,7 @@ afterEach(async () => { try {
     vi.restoreAllMocks();
   }
 } });
-const options = { automations: true, home: { memorySummarizer: () => async () => fauxAssistantMessage("Memory summary.") } };
+const options = { automations: true, home: true as const };
 
 it("real Gateway: retains each Home automation firing while paused, batches on resume and never redelivers after recovery", async () => {
   let gateway = await startLockGateway("automation-home", options);
@@ -399,7 +399,7 @@ it("real Gateway: restart releases every claimed-but-unappended firing even whil
   await writeFile(recordPath, JSON.stringify(record));
   gateway = await recoverCrashCut(root);
   const recovered = await gateway.connect("recovered-unappended");
-  expect((await recovered.request("home.status", {})).result.memory.paused).toBe(true);
+  expect((await recovered.request("home.status", {})).result.paused).toBe(true);
   for (const runId of runIds.slice().reverse()) {
     const cancelled = await recovered.request("automation.run.cancel", { commandId: gateway.commandId(), automationId: automation.id, runId });
     expect(cancelled.ok, JSON.stringify(cancelled)).toBe(true);

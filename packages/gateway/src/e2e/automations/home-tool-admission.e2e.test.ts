@@ -64,7 +64,7 @@ afterEach(async () => {
   }
 });
 
-const options = { automations: true, home: { memorySummarizer: () => async () => fauxAssistantMessage("Memory summary.") },
+const options = { automations: true, home: true as const,
   notifications: async (root: string) => {
     const owner = new NotificationService(new NotificationGrantStore(root), new PushRelayClient("https://relay.lock.invalid", async () => {
       throw new Error("Tool admission must not send a push");
@@ -74,7 +74,7 @@ const options = { automations: true, home: { memorySummarizer: () => async () =>
     return owner;
   },
 };
-const originalTools = ["ask_user", "display", "notify", "zoom", "date", "memory_search", "history",
+const originalTools = ["ask_user", "display", "notify", "history",
   "session_import", "delegate", "web_search", "settings", "task", "profile"];
 const userTools = [...originalTools, "read", "grep", "find", "ls", "schedule", "decision", "tool_search", "write", "edit", "bash", "computer"].sort();
 

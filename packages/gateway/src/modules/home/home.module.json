@@ -6,7 +6,6 @@
   "dependsOn": [
     "gateway/admin",
     "gateway/delegation",
-    "gateway/episodic",
     "gateway/extensions",
     "gateway/host",
     "gateway/notifications",

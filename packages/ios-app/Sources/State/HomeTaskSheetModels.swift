@@ -3,7 +3,7 @@ import TronMobileCore
 
 extension HomeTaskSummarySpend {
     var valid: Bool {
-        HomeMemoryEvidence.isDigest(sourceDigest) && safeHomeCount(inputTokens) && safeHomeCount(outputTokens)
+        isHomeDigest(sourceDigest) && safeHomeCount(inputTokens) && safeHomeCount(outputTokens)
             && (cacheReadTokens == nil) == (cacheWriteTokens == nil)
             && [cacheReadTokens, cacheWriteTokens].compactMap { $0 }.allSatisfy(safeHomeCount)
     }
