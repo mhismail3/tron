@@ -17,7 +17,7 @@
   "packages/gateway/src/modules/decisions/module.ts": 336,
   "packages/gateway/src/modules/home/home-module.ts": 524,
   "packages/gateway/src/modules/home/home-profile-tool.ts": 5037,
-  "packages/gateway/src/modules/home/tron-home-extension.ts": 8676,
+  "packages/gateway/src/modules/home/tron-home-extension.ts": 7633,
   "packages/gateway/src/modules/iphone/iphone-extension.ts": 2482,
   "packages/gateway/src/modules/projects/module.ts": 670,
   "packages/gateway/src/modules/session-import/session-import-module.ts": 841,
