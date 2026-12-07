@@ -35,6 +35,20 @@ it("history mirror: incremental equals rebuild across append, torn tail, truncat
 
   let store = await open();
   expect(await store.refresh(), "first pass reads both files").toMatchObject({ files: 2, reindexed: 0, deleted: 0 });
+  const run = join(root, "sessions", "--proj--", "parent", "child", "run-0", "session.jsonl");
+  const worker = join(root, "sessions", "--proj--", "2026-12-01T00-00-00-000Z_aaaaaaaa-0000-4000-8000-000000000004.jsonl");
+  await mkdir(join(run, ".."), { recursive: true });
+  await writeFile(run, [header("aaaaaaaa-0000-4000-8000-000000000003", "/x/proj"), message("s1", null, "user", "child brief", 1), message("s2", "s1", "assistant", "child answer", 2)].join("\n") + "\n");
+  await writeFile(worker, [header("aaaaaaaa-0000-4000-8000-000000000004", "/x/proj"), message("w1", null, "user", "[from: tron-home; kind: brief; authority: task]\nwork", 3)].join("\n") + "\n");
+  await store.refresh();
+  expect(store.stats(), "searchable messages are counted by where they came from").toEqual([
+    { kind: "home", sessions: 1, messages: 2, firstAt: "2026-12-01T00:01:00.000Z", lastAt: "2026-12-01T00:02:00.000Z" },
+    { kind: "worker", sessions: 1, messages: 1, firstAt: "2026-12-01T00:03:00.000Z", lastAt: "2026-12-01T00:03:00.000Z" },
+    { kind: "subagent", sessions: 1, messages: 2, firstAt: "2026-12-01T00:01:00.000Z", lastAt: "2026-12-01T00:02:00.000Z" },
+    { kind: "chat", sessions: 1, messages: 1, firstAt: "2026-12-01T00:01:00.000Z", lastAt: "2026-12-01T00:01:00.000Z" },
+  ]);
+  await rm(join(root, "sessions", "--proj--"), { recursive: true });
+  await store.refresh();
   expect((await store.find("832 gb")).hits.map(hit => hit.origin), "case-insensitive phrase finds the maintainer's words").toEqual(["maintainer"]);
   expect((await store.find("école")).total, "accents and case fold").toBe(1);
   expect((await store.find("数据")).total, "two-character CJK search").toBe(1);

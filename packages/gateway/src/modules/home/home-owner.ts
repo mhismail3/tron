@@ -4,7 +4,8 @@ import type { ImageContent } from "../../kernel/pi/ai.js";
 import { utf8Page } from "../../kernel/host/utf8-page.js";
 import { isWakeEvidence, WakeInboxOwner, type HomeWakeEvidence, type HomeWakeEvidenceScope, type HomeWakeRoute, type HomeWakeTrigger } from "./home-wake-inbox.js";
 import { parseEntry, readCanonicalSession, visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
-import { canonicalItems, type RecentItem } from "./home-recent-window.js";
+import { canonicalItems, HOME_RECENT_TOKENS, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
+import type { HistoryStore } from "../../history/history-store.js";
 import { createHash } from "node:crypto";
 import type { NotificationService } from "../../notifications/notification-service.js";
 import { randomUUID } from "node:crypto";
@@ -21,7 +22,7 @@ import { HomeChapterContentsReader } from "./home-chapter-contents.js";
 import { projectTranscript } from "./task-transcript-projection.js";
 import { chmod, mkdir, open, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { HomeChapterList, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, ModelRef } from "../../protocol/types.js";
+import type { HomeChapterList, HomeHistory, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, ModelRef } from "../../protocol/types.js";
 import { readHomeProfileIndex } from "./home-profile.js";
 import { GatewayError } from "../../errors.js";
 import type { TrustService } from "../../kernel/resources/trust-service.js";
@@ -100,6 +101,7 @@ export interface HomeOwnerOptions {
   decisionWait?: (decisionId: string, taskId: string) => "open" | "closed" | "foreign";
   decisionWaitChanged?: (decisionId: string) => void;
   delivery?: HomeDelivery;
+  history?: () => HistoryStore | undefined;
 }
 
 export interface HomeDeliveryPlan { startable?: boolean; path: string; reason: string; revision: string; running?: string; migrations?: string[]; iphoneBuild?: { id: string; page: string } | null }
@@ -1028,6 +1030,30 @@ export class HomeOwner {
       this.options.diagnostic?.({ outcome: "chapter-recovery", reason: "conversation-published" });
       return true;
     });
+  }
+
+  async historyView(): Promise<HomeHistory> {
+    this.assertAvailable();
+    const record = this.record;
+    if (!record) throw new GatewayError("not_found", "Tron Home is not designated");
+    const chapter = record.chapters.at(-1)!;
+    const previous = record.chapters.find(candidate => candidate.ordinal === chapter.ordinal - 1 && candidate.state === "sealed");
+    const path = await this.options.runtimes.sessionFile(chapter.sessionId);
+    let items: RecentItem[];
+    try {
+      const current = path && await stat(path).then(() => true, () => false)
+        ? canonicalItems((await readCanonicalSession({ path, sessionId: chapter.sessionId })).branch) : [];
+      items = [...previous ? await this.sealedChapterItems(previous.sessionId) : [], ...current];
+    } catch (error) {
+      throw new GatewayError("conflict", `Home history cannot be read: ${error instanceof Error ? error.message : String(error)}`, true);
+    }
+    const window = selectRecentWindow(items, this.policies.get(homeSessionId(record))?.recentWindowStart);
+    const store = this.options.history?.();
+    return {
+      window: { budget: HOME_RECENT_TOKENS, tokens: window.tokens, turns: window.turns, items: window.items.map(item => ({
+        id: item.id, speaker: item.speaker, text: item.text, ...(Number.isFinite(item.at) ? { at: new Date(item.at).toISOString() } : {}) })) },
+      search: store ? { status: store.built ? "ready" : "building", sources: store.stats() } : { status: "unavailable", sources: [] },
+    };
   }
 
   contextStatus(): HomeContextProjection {

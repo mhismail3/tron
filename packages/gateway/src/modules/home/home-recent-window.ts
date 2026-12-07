@@ -19,6 +19,8 @@ export interface RecentItem {
 export interface RecentWindow {
   pieces: string[];
   turns: number;
+  tokens: number;
+  items: RecentItem[];
   startId: string | undefined;
 }
 
@@ -93,6 +95,8 @@ export function selectRecentWindow(items: readonly RecentItem[], previousStart: 
   return {
     pieces: [`${HEADER}\n\n`, ...(window.length > 0 ? window : [`${turns.length === 0 ? EMPTY : OVER}\n`])],
     turns: window.length,
+    tokens: window.reduce((sum, turn) => sum + tokens(turn), 0),
+    items: from < starts.length ? items.slice(starts[from]) : [],
     startId: from < starts.length ? items[starts[from]!]!.id : undefined,
   };
 }

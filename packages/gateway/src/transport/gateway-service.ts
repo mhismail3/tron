@@ -223,7 +223,7 @@ function drainInProgress(drain: AdministrativeDrainSnapshot): boolean {
 }
 
 const restartDrainMethods = new Set([
-  "system.info", "command.status", "gateway.update.config.status", "gateway.update.status", "gateway.restart", "gateway.stop", "gateway.drain.status", "mac.replace.status", "home.status", "home.context", "home.open", "home.chapterList", "home.profileList", "home.taskStatus", "home.taskList", "home.taskHistory", "home.taskPermissions", "home.stopTask",
+  "system.info", "command.status", "gateway.update.config.status", "gateway.update.status", "gateway.restart", "gateway.stop", "gateway.drain.status", "mac.replace.status", "home.status", "home.context", "home.open", "home.chapterList", "home.history", "home.profileList", "home.taskStatus", "home.taskList", "home.taskHistory", "home.taskPermissions", "home.stopTask",
   "device.install.config.status", "device.install.status",
   "session.history.list", "session.history.entry",
   "session.list", "session.open", "session.sync", "session.close", "session.presentation.set", "session.transcript", "session.attention.read",
@@ -513,6 +513,10 @@ export class GatewayService {
       case "home.chapterList": {
         if (Object.keys(params).length > 0) throw new GatewayError("invalid_request", "Home chapter list accepts no parameters");
         return safeJson(await this.requireHome().chapterList());
+      }
+      case "home.history": {
+        if (Object.keys(params).length > 0) throw new GatewayError("invalid_request", "Home history accepts no parameters");
+        return safeJson(await this.requireHome().historyView());
       }
       case "home.profileList": {
         if (Object.keys(params).length > 0) throw new GatewayError("invalid_request", "Home profile list accepts no parameters");

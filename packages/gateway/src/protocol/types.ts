@@ -2802,6 +2802,79 @@ export function decodeHomeChapterList(v: unknown, p = "$"): HomeChapterList {
 export function encodeHomeChapterList(v: HomeChapterList): string {
   return "{" + (',"homeId":' + JSON.stringify(v.homeId) + ',"generation":' + encNum(v.generation) + ',"enabled":' + JSON.stringify(v.enabled) + ',"limits":' + encodeHomeChapterListLimits(v.limits) + ',"chapters":' + "[" + v.chapters.map((x) => encodeHomeChapterSummary(x)).join(",") + "]").slice(1) + "}";
 }
+export type HomeHistorySpeaker = "maintainer" | "home" | "event";
+const HomeHistorySpeakerValues: ReadonlyArray<unknown> = ["maintainer", "home", "event"];
+export function decodeHomeHistorySpeaker(v: unknown, p = "$"): HomeHistorySpeaker { if (!HomeHistorySpeakerValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeHistorySpeaker; }
+export function encodeHomeHistorySpeaker(v: HomeHistorySpeaker): string { return JSON.stringify(v); }
+/** One message of Home's recent window, word for word, as Home reads it on each request. */
+export interface HomeHistoryTurn { id: string; at?: string; speaker: HomeHistorySpeaker; text: string }
+export function decodeHomeHistoryTurn(v: unknown, p = "$"): HomeHistoryTurn {
+  const o = obj(v, p);
+  only(o, p, ["id","at","speaker","text"]);
+  return { id: str(own(o, "id"), p + ".id"), ...(own(o, "at") === undefined ? {} : { at: str(own(o, "at"), p + ".at") }), speaker: decodeHomeHistorySpeaker(own(o, "speaker"), p + ".speaker"), text: str(own(o, "text"), p + ".text") };
+}
+export function encodeHomeHistoryTurn(v: HomeHistoryTurn): string {
+  return "{" + (',"id":' + JSON.stringify(v.id) + (v.at === undefined ? "" : ',"at":' + JSON.stringify(v.at)) + ',"speaker":' + encodeHomeHistorySpeaker(v.speaker) + ',"text":' + JSON.stringify(v.text)).slice(1) + "}";
+}
+/**
+ * The recent window as the next Home request would read it: `items` oldest first,
+ * `turns` the turns they form, `tokens` the window's estimate against `budget`.
+ */
+export interface HomeHistoryWindow { budget: number; tokens: number; turns: number; items: HomeHistoryTurn[] }
+export function decodeHomeHistoryWindow(v: unknown, p = "$"): HomeHistoryWindow {
+  const o = obj(v, p);
+  only(o, p, ["budget","tokens","turns","items"]);
+  return { budget: int(own(o, "budget"), p + ".budget"), tokens: int(own(o, "tokens"), p + ".tokens"), turns: int(own(o, "turns"), p + ".turns"), items: seq(own(o, "items"), p + ".items", (x, q) => decodeHomeHistoryTurn(x, q)) };
+}
+export function encodeHomeHistoryWindow(v: HomeHistoryWindow): string {
+  return "{" + (',"budget":' + encNum(v.budget) + ',"tokens":' + encNum(v.tokens) + ',"turns":' + encNum(v.turns) + ',"items":' + "[" + v.items.map((x) => encodeHomeHistoryTurn(x)).join(",") + "]").slice(1) + "}";
+}
+export type HomeHistorySourceKind = "home" | "worker" | "subagent" | "chat";
+const HomeHistorySourceKindValues: ReadonlyArray<unknown> = ["home", "worker", "subagent", "chat"];
+export function decodeHomeHistorySourceKind(v: unknown, p = "$"): HomeHistorySourceKind { if (!HomeHistorySourceKindValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeHistorySourceKind; }
+export function encodeHomeHistorySourceKind(v: HomeHistorySourceKind): string { return JSON.stringify(v); }
+/** Searchable messages of one kind of session in the history index. */
+export interface HomeHistorySource {
+  kind: HomeHistorySourceKind;
+  sessions: number;
+  messages: number;
+  firstAt?: string;
+  lastAt?: string;
+}
+export function decodeHomeHistorySource(v: unknown, p = "$"): HomeHistorySource {
+  const o = obj(v, p);
+  only(o, p, ["kind","sessions","messages","firstAt","lastAt"]);
+  return { kind: decodeHomeHistorySourceKind(own(o, "kind"), p + ".kind"), sessions: int(own(o, "sessions"), p + ".sessions"), messages: int(own(o, "messages"), p + ".messages"), ...(own(o, "firstAt") === undefined ? {} : { firstAt: str(own(o, "firstAt"), p + ".firstAt") }), ...(own(o, "lastAt") === undefined ? {} : { lastAt: str(own(o, "lastAt"), p + ".lastAt") }) };
+}
+export function encodeHomeHistorySource(v: HomeHistorySource): string {
+  return "{" + (',"kind":' + encodeHomeHistorySourceKind(v.kind) + ',"sessions":' + encNum(v.sessions) + ',"messages":' + encNum(v.messages) + (v.firstAt === undefined ? "" : ',"firstAt":' + JSON.stringify(v.firstAt)) + (v.lastAt === undefined ? "" : ',"lastAt":' + JSON.stringify(v.lastAt))).slice(1) + "}";
+}
+export type HomeHistorySearchStatus = "ready" | "building" | "unavailable";
+const HomeHistorySearchStatusValues: ReadonlyArray<unknown> = ["ready", "building", "unavailable"];
+export function decodeHomeHistorySearchStatus(v: unknown, p = "$"): HomeHistorySearchStatus { if (!HomeHistorySearchStatusValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeHistorySearchStatus; }
+export function encodeHomeHistorySearchStatus(v: HomeHistorySearchStatus): string { return JSON.stringify(v); }
+export interface HomeHistorySearch { status: HomeHistorySearchStatus; sources: HomeHistorySource[] }
+export function decodeHomeHistorySearch(v: unknown, p = "$"): HomeHistorySearch {
+  const o = obj(v, p);
+  only(o, p, ["status","sources"]);
+  return { status: decodeHomeHistorySearchStatus(own(o, "status"), p + ".status"), sources: seq(own(o, "sources"), p + ".sources", (x, q) => decodeHomeHistorySource(x, q)) };
+}
+export function encodeHomeHistorySearch(v: HomeHistorySearch): string {
+  return "{" + (',"status":' + encodeHomeHistorySearchStatus(v.status) + ',"sources":' + "[" + v.sources.map((x) => encodeHomeHistorySource(x)).join(",") + "]").slice(1) + "}";
+}
+/**
+ * `home.history`: what Home reads now (its recent window) and what `history` can
+ * search (the index's counts by kind of session).
+ */
+export interface HomeHistory { window: HomeHistoryWindow; search: HomeHistorySearch }
+export function decodeHomeHistory(v: unknown, p = "$"): HomeHistory {
+  const o = obj(v, p);
+  only(o, p, ["window","search"]);
+  return { window: decodeHomeHistoryWindow(own(o, "window"), p + ".window"), search: decodeHomeHistorySearch(own(o, "search"), p + ".search") };
+}
+export function encodeHomeHistory(v: HomeHistory): string {
+  return "{" + (',"window":' + encodeHomeHistoryWindow(v.window) + ',"search":' + encodeHomeHistorySearch(v.search)).slice(1) + "}";
+}
 export type HomeOpenLogicalSessionId = "home";
 const HomeOpenLogicalSessionIdValues: ReadonlyArray<unknown> = ["home"];
 export function decodeHomeOpenLogicalSessionId(v: unknown, p = "$"): HomeOpenLogicalSessionId { if (!HomeOpenLogicalSessionIdValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as HomeOpenLogicalSessionId; }

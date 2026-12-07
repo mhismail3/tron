@@ -1259,6 +1259,46 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
+    func testHistoryShowsWhatHomeReadsNowItsChaptersAndWhatItCanSearch() async throws {
+        for dark in [false, true] {
+            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"] + (dark ? ["-home-dark"] : [])) { app in
+                let look = dark ? "dark" : "light"
+                try await openManageHome(app)
+                let row = try XCTUnwrap(app.element("home-manage-history"), "Manage Home has one History row\n\(app.tree())")
+                XCTAssertNil(app.element("home-manage-chapters"), "The Chapters row is gone")
+                XCTAssertTrue(row.accessibilityLabel?.contains("3 turns in context · 2,140 of 30,000 tokens · 1,234,567 searchable messages") == true,
+                              "The row face is driven by home.history: \(row.accessibilityLabel ?? "")")
+                capture(app, "manage-home-\(look)")
+                try await app.activate("home-manage-history")
+                try await app.until("History opens on what Home reads now") { app.element("home-history-turn-0") != nil }
+                XCTAssertNotNil(app.navigationTitle("History"), "The sheet is titled History")
+                XCTAssertNotNil(app.element("Oldest included turn: You"), "The oldest included turn is named\n\(app.tree())")
+                capture(app, "history-context-\(look)")
+                try await app.activate("home-history-turn-1")
+                try await app.until("a turn opens word for word") { app.element("home-reading-text") != nil }
+                XCTAssertTrue(MountedFixture.elements(in: app.window).contains { $0.accessibilityLabel?.contains("the restore command is in the card") == true },
+                              "The reader shows the verbatim turn\n\(app.tree())")
+                try await app.activate("Done")
+                try await app.until("the reader closes") { app.element("home-reading-text") == nil }
+                try await app.activate("Chapters")
+                try await app.until("the chapter list") { app.element("home-chapter-2") != nil }
+                capture(app, "history-chapters-\(look)")
+                try await app.activate("home-chapter-1")
+                try await app.until("chapter detail") { app.element("home-chapter-detail") != nil }
+                capture(app, "history-chapter-detail-\(look)")
+                try await app.activate("home-sheet-done-chapter")
+                try await app.until("chapter detail closes") { app.element("home-chapter-detail") == nil }
+                try await app.activate("Search")
+                try await app.until("the searchable history") { app.element("home-history-source-worker") != nil }
+                for kind in ["home", "worker", "subagent", "chat"] {
+                    XCTAssertNotNil(app.element("home-history-source-\(kind)"), "\(kind) sessions are counted")
+                }
+                XCTAssertNotNil(app.element("Index ready"), "The index status shows\n\(app.tree())")
+                capture(app, "history-search-\(look)")
+            }
+        }
+    }
+
     private func openManageHome(_ app: MountedFixture) async throws {
         try await app.activate("home-pinned-row")
         try await app.activate("session-context-button")

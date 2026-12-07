@@ -6629,6 +6629,197 @@ package struct HomeChapterList: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package enum HomeHistorySpeaker: String, CaseIterable, Hashable, Sendable {
+  case maintainer = "maintainer"
+  case home = "home"
+  case event = "event"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistorySpeaker {
+    switch v {
+    case .string("maintainer"): return .maintainer
+    case .string("home"): return .home
+    case .string("event"): return .event
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .maintainer: return "\"maintainer\""
+    case .home: return "\"home\""
+    case .event: return "\"event\""
+    }
+  }
+}
+package struct HomeHistoryTurn: Hashable, Sendable {
+  package var id: String
+  package var at: String?
+  package var speaker: HomeHistorySpeaker
+  package var text: String
+  package init(id: String, at: String? = nil, speaker: HomeHistorySpeaker, text: String) {
+    self.id = id
+    self.at = at
+    self.speaker = speaker
+    self.text = text
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistoryTurn {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_at: String? = wAbsent(o.value("at")) ? nil : try wStr(o.value("at")!, p + ".at")
+    let f_speaker: HomeHistorySpeaker = wAbsent(o.value("speaker")) ? try wMissing(p + ".speaker") : try HomeHistorySpeaker.decode(o.value("speaker")!, p + ".speaker")
+    let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+    return HomeHistoryTurn(id: f_id, at: f_at, speaker: f_speaker, text: f_text)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += (self.at == nil ? "" : ",\"at\":" + wEscape(self.at!))
+    s += ",\"speaker\":" + self.speaker.encode()
+    s += ",\"text\":" + wEscape(self.text)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct HomeHistoryWindow: Hashable, Sendable {
+  package var budget: Int
+  package var tokens: Int
+  package var turns: Int
+  package var items: [HomeHistoryTurn]
+  package init(budget: Int, tokens: Int, turns: Int, items: [HomeHistoryTurn]) {
+    self.budget = budget
+    self.tokens = tokens
+    self.turns = turns
+    self.items = items
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistoryWindow {
+    let o = try wObj(v, p)
+    let f_budget: Int = wAbsent(o.value("budget")) ? 0 : try wInt(o.value("budget")!, p + ".budget", nat: false)
+    let f_tokens: Int = wAbsent(o.value("tokens")) ? 0 : try wInt(o.value("tokens")!, p + ".tokens", nat: false)
+    let f_turns: Int = wAbsent(o.value("turns")) ? 0 : try wInt(o.value("turns")!, p + ".turns", nat: false)
+    let f_items: [HomeHistoryTurn] = wAbsent(o.value("items")) ? [] : try wSeq(o.value("items")!, p + ".items") { x, q in try HomeHistoryTurn.decode(x, q) }
+    return HomeHistoryWindow(budget: f_budget, tokens: f_tokens, turns: f_turns, items: f_items)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"budget\":" + String(self.budget)
+    s += ",\"tokens\":" + String(self.tokens)
+    s += ",\"turns\":" + String(self.turns)
+    s += ",\"items\":" + "[" + self.items.map { $0.encode() }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum HomeHistorySourceKind: String, CaseIterable, Hashable, Sendable {
+  case home = "home"
+  case worker = "worker"
+  case subagent = "subagent"
+  case chat = "chat"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistorySourceKind {
+    switch v {
+    case .string("home"): return .home
+    case .string("worker"): return .worker
+    case .string("subagent"): return .subagent
+    case .string("chat"): return .chat
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .home: return "\"home\""
+    case .worker: return "\"worker\""
+    case .subagent: return "\"subagent\""
+    case .chat: return "\"chat\""
+    }
+  }
+}
+package struct HomeHistorySource: Hashable, Sendable {
+  package var kind: HomeHistorySourceKind
+  package var sessions: Int
+  package var messages: Int
+  package var firstAt: String?
+  package var lastAt: String?
+  package init(kind: HomeHistorySourceKind, sessions: Int, messages: Int, firstAt: String? = nil, lastAt: String? = nil) {
+    self.kind = kind
+    self.sessions = sessions
+    self.messages = messages
+    self.firstAt = firstAt
+    self.lastAt = lastAt
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistorySource {
+    let o = try wObj(v, p)
+    let f_kind: HomeHistorySourceKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try HomeHistorySourceKind.decode(o.value("kind")!, p + ".kind")
+    let f_sessions: Int = wAbsent(o.value("sessions")) ? 0 : try wInt(o.value("sessions")!, p + ".sessions", nat: false)
+    let f_messages: Int = wAbsent(o.value("messages")) ? 0 : try wInt(o.value("messages")!, p + ".messages", nat: false)
+    let f_firstAt: String? = wAbsent(o.value("firstAt")) ? nil : try wStr(o.value("firstAt")!, p + ".firstAt")
+    let f_lastAt: String? = wAbsent(o.value("lastAt")) ? nil : try wStr(o.value("lastAt")!, p + ".lastAt")
+    return HomeHistorySource(kind: f_kind, sessions: f_sessions, messages: f_messages, firstAt: f_firstAt, lastAt: f_lastAt)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"kind\":" + self.kind.encode()
+    s += ",\"sessions\":" + String(self.sessions)
+    s += ",\"messages\":" + String(self.messages)
+    s += (self.firstAt == nil ? "" : ",\"firstAt\":" + wEscape(self.firstAt!))
+    s += (self.lastAt == nil ? "" : ",\"lastAt\":" + wEscape(self.lastAt!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package enum HomeHistorySearchStatus: String, CaseIterable, Hashable, Sendable {
+  case ready = "ready"
+  case building = "building"
+  case unavailable = "unavailable"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistorySearchStatus {
+    switch v {
+    case .string("ready"): return .ready
+    case .string("building"): return .building
+    case .string("unavailable"): return .unavailable
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .ready: return "\"ready\""
+    case .building: return "\"building\""
+    case .unavailable: return "\"unavailable\""
+    }
+  }
+}
+package struct HomeHistorySearch: Hashable, Sendable {
+  package var status: HomeHistorySearchStatus
+  package var sources: [HomeHistorySource]
+  package init(status: HomeHistorySearchStatus, sources: [HomeHistorySource]) {
+    self.status = status
+    self.sources = sources
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistorySearch {
+    let o = try wObj(v, p)
+    let f_status: HomeHistorySearchStatus = wAbsent(o.value("status")) ? try wMissing(p + ".status") : try HomeHistorySearchStatus.decode(o.value("status")!, p + ".status")
+    let f_sources: [HomeHistorySource] = wAbsent(o.value("sources")) ? [] : try wSeq(o.value("sources")!, p + ".sources") { x, q in try HomeHistorySource.decode(x, q) }
+    return HomeHistorySearch(status: f_status, sources: f_sources)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"status\":" + self.status.encode()
+    s += ",\"sources\":" + "[" + self.sources.map { $0.encode() }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct HomeHistory: Hashable, Sendable {
+  package var window: HomeHistoryWindow
+  package var search: HomeHistorySearch
+  package init(window: HomeHistoryWindow, search: HomeHistorySearch) {
+    self.window = window
+    self.search = search
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistory {
+    let o = try wObj(v, p)
+    let f_window: HomeHistoryWindow = wAbsent(o.value("window")) ? try HomeHistoryWindow.decode(.object(WireObject([])), p + ".window") : try HomeHistoryWindow.decode(o.value("window")!, p + ".window")
+    let f_search: HomeHistorySearch = wAbsent(o.value("search")) ? try wMissing(p + ".search") : try HomeHistorySearch.decode(o.value("search")!, p + ".search")
+    return HomeHistory(window: f_window, search: f_search)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"window\":" + self.window.encode()
+    s += ",\"search\":" + self.search.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package indirect enum HomeStatusTaskRecovery: Hashable, Sendable {
   case availableTrue
   case availableFalse(reason: String)

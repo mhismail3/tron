@@ -192,6 +192,8 @@ export class HomeRequestPolicy {
 
   readonly responseTiming: HomeResponseTiming;
 
+  get recentWindowStart(): string | undefined { return this.recentStart; }
+
   constructor(private readonly options: HomeRequestPolicyOptions) {
     this.responseTiming = new HomeResponseTiming(sample => options.onRecord?.(sample));
   }

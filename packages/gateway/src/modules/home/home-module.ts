@@ -75,7 +75,7 @@ export interface HomeComposition {
   hostMemory?: HomeTaskPolicyInputs["hostMemory"];
 }
 
-function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeComposition, native: () => SessionOperations): () => HomeOwner {
+function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeComposition, native: () => SessionOperations, history: () => HistoryStore | undefined): () => HomeOwner {
   let owner: HomeOwner | undefined;
   return () => {
     if (owner) return owner;
@@ -87,7 +87,7 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
       hostMemory: composition.hostMemory,
     };
     owner = new HomeOwner({
-      tronHome: composition.tronHome, agentDir: composition.agentDir, trust: composition.trust,
+      tronHome: composition.tronHome, agentDir: composition.agentDir, trust: composition.trust, history,
       ...(composition.triggerSources ? { triggerSources: composition.triggerSources } : {}),
       ...(composition.decisionWait ? { decisionWait: composition.decisionWait } : {}),
       ...(composition.decisionWaitChanged ? { decisionWaitChanged: composition.decisionWaitChanged } : {}),
@@ -275,7 +275,7 @@ export function createHomeModules(owners: () => HomeModuleOwners): { home: Modul
     return { ...homeModuleServices(homeOwner(), current.composition, current.sessions), history: current.history };
   };
   return { owner: homeOwner, research: createHomeResearchModule(services), home: createHomeModule(services, host => {
-    owner = homeOwnerFactory(host.contract(workspaceModule), () => owners().composition, () => owners().sessions);
+    owner = homeOwnerFactory(host.contract(workspaceModule), () => owners().composition, () => owners().sessions, () => owners().history());
   }) };
 }
 

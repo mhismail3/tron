@@ -42,6 +42,14 @@ export interface HistoryMessage {
   text: string;
 }
 
+export interface HistorySourceCount {
+  kind: "home" | "worker" | "subagent" | "chat";
+  sessions: number;
+  messages: number;
+  firstAt?: string;
+  lastAt?: string;
+}
+
 export interface HistoryRefresh {
   files: number;
   bytes: number;
@@ -183,6 +191,25 @@ export class HistoryStore {
   private refreshing: Promise<HistoryRefresh> | undefined;
   private closing = false;
 
+  private counted: HistorySourceCount[] | undefined;
+
+  stats(): HistorySourceCount[] {
+    if (this.counted) return this.counted;
+    const kinds: HistorySourceCount[] = (["home", "worker", "subagent", "chat"] as const).map(kind => ({ kind, sessions: 0, messages: 0 }));
+    const rows = this.sql(`SELECT s.path, s.scope, g.n, g.first, g.last, g.worker FROM (SELECT source, count(*) AS n, min(NULLIF(ts, '')) AS first,
+      max(NULLIF(ts, '')) AS last, max(origin = 'tron-home') AS worker FROM message GROUP BY source) g JOIN source s ON s.id = g.source`).all() as
+      Array<{ path: string; scope: string; n: number; first: string | null; last: string | null; worker: number }>;
+    for (const row of rows) {
+      const kind = row.scope === "home" ? kinds[0]! : /\/run-\d+\/session\.jsonl$/u.test(row.path) ? kinds[2]! : row.worker ? kinds[1]! : kinds[3]!;
+      kind.sessions += 1;
+      kind.messages += row.n;
+      if (row.first && (!kind.firstAt || row.first < kind.firstAt)) kind.firstAt = row.first;
+      if (row.last && (!kind.lastAt || row.last > kind.lastAt)) kind.lastAt = row.last;
+    }
+    this.counted = kinds;
+    return kinds;
+  }
+
   get built(): boolean {
     return (this.sql("SELECT value FROM meta WHERE key = 'built'").get() as { value?: string } | undefined)?.value === "1";
   }
@@ -209,6 +236,7 @@ export class HistoryStore {
       result.deleted += 1;
     }
     this.sql("INSERT OR REPLACE INTO meta(key, value) VALUES('built', '1')").run();
+    if (result.files || result.deleted || result.reindexed) this.counted = undefined;
     return result;
   }
 

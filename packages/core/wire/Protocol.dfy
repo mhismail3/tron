@@ -9,7 +9,7 @@
 // here is a wire change (AGENTS.md "Architecture invariants": iOS, Gateway and Mac ship in lockstep). The
 // iOS app decodes the datatypes `@swift` names and every datatype they reach.
 // @swift HomeStatus HomeContextProjection HomeTaskPage HomeTaskStatusResult HomeTaskHistoryPage
-// @swift HomeChapterList HomeProfileList
+// @swift HomeChapterList HomeProfileList HomeHistory
 // @swift AdministrativeDrainSnapshot GatewayRestartResponse
 // @swift SessionCommands CommandDetail ModelPage
 // @swift SessionPhase SessionSummaryUpdate SessionListPage SessionTranscriptDeltaCut
@@ -1851,6 +1851,58 @@ module Protocol {
       enabled: bool,
       limits: HomeChapterListLimits,
       chapters: seq<HomeChapterSummary>
+    )
+
+  // @wire enum
+  datatype HomeHistorySpeaker = maintainer | home | event
+
+  /// One message of Home's recent window, word for word, as Home reads it on each request.
+  // @wire
+  datatype HomeHistoryTurn = HomeHistoryTurn(
+      id: string,
+      at: Option<string>,
+      speaker: HomeHistorySpeaker,
+      text: string
+    )
+
+  /// The recent window as the next Home request would read it: `items` oldest first,
+  /// `turns` the turns they form, `tokens` the window's estimate against `budget`.
+  // @wire
+  datatype HomeHistoryWindow = HomeHistoryWindow(
+      budget: int,
+      tokens: int,
+      turns: int,
+      items: seq<HomeHistoryTurn>
+    )
+
+  // @wire enum
+  datatype HomeHistorySourceKind = home | worker | subagent | chat
+
+  /// Searchable messages of one kind of session in the history index.
+  // @wire
+  datatype HomeHistorySource = HomeHistorySource(
+      kind: HomeHistorySourceKind,
+      sessions: int,
+      messages: int,
+      firstAt: Option<string>,
+      lastAt: Option<string>
+    )
+
+  // @wire enum
+  datatype HomeHistorySearchStatus = ready | building | unavailable
+
+  // @wire
+  datatype HomeHistorySearch = HomeHistorySearch(
+      status: HomeHistorySearchStatus,
+      sources: seq<HomeHistorySource>
+    )
+
+  /// `home.history`: what Home reads now (its recent window) and what `history` can
+  /// search (the index's counts by kind of session).
+  // @wire
+  datatype HomeHistory = HomeHistory(
+      window: HomeHistoryWindow,
+      search: HomeHistorySearch
     )
 
   // @wire enum

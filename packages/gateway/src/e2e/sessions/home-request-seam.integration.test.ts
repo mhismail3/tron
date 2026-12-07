@@ -1167,6 +1167,17 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     expect(row.oldTurnDropped).toBe(true);
     expect(row.viewTokens).toBeLessThanOrEqual(HOME_RECENT_TOKENS);
     expect(row.viewNamesHistory).toBe(true);
+    const history = await homeOwnerOf(item.registry).historyView();
+    const read = history.window.items.map(entry => entry.text).join("\n");
+    expect(history.window.budget).toBe(HOME_RECENT_TOKENS);
+    expect(history.window.tokens).toBeGreaterThan(0);
+    expect(history.window.tokens).toBeLessThanOrEqual(HOME_RECENT_TOKENS);
+    expect(read).toContain("C18 previous turn input");
+    expect(read).toContain("current turn done");
+    expect(read).not.toContain("C18-OLD-TURN");
+    expect(read).not.toContain("note contents");
+    expect(history.window.items[0]).toMatchObject({ speaker: "maintainer", at: expect.any(String) });
+    expect(history.window.turns).toBe(history.window.items.filter(entry => entry.speaker !== "home").length);
   }, 30_000);
 
   it("C19 refuses a request that is not the projection", async () => {
