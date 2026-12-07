@@ -25,8 +25,6 @@ enum GatewayDisposableReadPolicy {
         "session.transcript",
         "session.history.list",
         "session.history.entry",
-        "home.memory.view",
-        "home.memory.evidence",
         "model.list",
         "provider.list",
         "provider.usage"

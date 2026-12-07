@@ -3968,18 +3968,6 @@ extension AppModel {
             return .chapters(try await readChapterList())
         case .profile:
             return .profile(try HomeProfileList.validated(try await read("home.profileList")))
-        case .memory(let sessionID, let continuation):
-            var values: [String: JSONValue] = ["limit": .number(20)]
-            if let continuation { values["cursor"] = .string(continuation.cursor) }
-            if let sessionID { values["sessionId"] = .string(sessionID) }
-            return .memory(try HomeMemoryView.validated(try await read("home.memory.view", .object(values)), continuation: continuation))
-        case .memoryPart(let sessionID, let line):
-            var values: [String: JSONValue] = ["part": .object(["start": .number(Double(line.start)), "span": .number(Double(line.span))])]
-            if let sessionID { values["sessionId"] = .string(sessionID) }
-            return .memory(try HomeMemoryView.validated(try await read("home.memory.view", .object(values)), continuation: nil, part: line))
-        case .evidence(let source, let offset):
-            let params = JSONValue.object(["evidence": try JSONValue.wire(source.encode()), "offset": .number(Double(offset))])
-            return .evidence(try HomeMemoryEvidencePage.validated(try await read("home.memory.evidence", params), evidence: source, offset: offset))
         }
     }
 

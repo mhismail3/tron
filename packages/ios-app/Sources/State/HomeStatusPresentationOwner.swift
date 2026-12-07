@@ -36,12 +36,8 @@ extension HomeStatus {
               status.readiness.gaps.count <= 128,
               status.readiness.gaps.allSatisfy({ $0.utf8.count <= 256 }),
               status.generation.map({ $0 >= 0 }) ?? true,
-              status.memory.spentTokens.map({ $0 >= 0 }) ?? true,
-              status.memory.episodic.map({ $0.messages >= 0 && $0.view.built >= 0 && $0.view.unbuilt >= 0
-                  && $0.view.built <= $0.messages && $0.view.unbuilt <= $0.messages - $0.view.built }) ?? true,
-              (status.memory.models ?? []).count <= 8 && (status.memory.models ?? []).allSatisfy({ !$0.isEmpty && $0.utf8.count <= 421 }),
               status.chapter.map({ $0.count > 0 && ($0.currentBytes ?? 0) >= 0 && ($0.currentEntries ?? 0) >= 0 }) ?? true,
-              ([status.reason, status.recovery.reason, status.memory.blocked, status.memory.reason] + activationTexts)
+              ([status.reason, status.recovery.reason] + activationTexts)
                 .compactMap({ $0 }).allSatisfy({ $0.utf8.count <= 1_024 }),
               [status.homeId, status.sessionId, status.openSessionId, activationStart]
                 .compactMap({ $0 }).allSatisfy({ $0.utf8.count <= 512 }),
@@ -83,22 +79,10 @@ enum HomeStatusLinePresentation {
         case .ready: "Ready"
         case .active: "Working"
         case .paused: "Paused"
-        case .blocked: status.memory.configured ? "Memory blocked" : "Memory setup needed"
         case .rolloverPending, .missingSession, .unavailable: "Recovery needed"
         case .disabled: "Disabled"
         case .undesignated: "Not set up"
         }
-    }
-
-    static func memory(_ status: HomeStatus, unresolvedCommand: Bool) -> String {
-        if unresolvedCommand { return "Home change unresolved" }
-        if status.memory.paused == true { return "Paused" }
-        if let blocked = status.memory.blocked { return "Blocked · \(blocked)" }
-        if !status.memory.configured { return "Choose background models" }
-        guard status.memory.open else { return "Configured" }
-        guard let memory = status.memory.episodic else { return "Available" }
-        let lines = memory.view.built + memory.view.unbuilt
-        return "\(memory.messages.formatted()) \(memory.messages == 1 ? "message" : "messages") · \(lines.formatted()) \(lines == 1 ? "line" : "lines") in view"
     }
 }
 
@@ -147,7 +131,7 @@ enum HomePinnedRowPolicy {
             return .designate
         case .unavailable:
             return .unavailable
-        case .ready, .active, .blocked, .paused, .rolloverPending:
+        case .ready, .active, .paused, .rolloverPending:
             guard status.enabled, let sessionID = status.openSessionId, !sessionID.isEmpty else { return .unavailable }
             return .open(sessionID: sessionID)
         }

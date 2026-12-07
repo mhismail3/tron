@@ -67,7 +67,6 @@ struct HostedHomeDashboardFixture: View {
         let gateway = HostedHomeShellGateway(initialState: initialState,
             phase: arguments.first(where: { $0.hasPrefix("-home-phase-") })?.replacingOccurrences(of: "-home-phase-", with: ""),
             delayed: arguments.contains("-home-control-delayed"),
-            browserState: arguments.first(where: { $0.hasPrefix("-home-browser-") })?.replacingOccurrences(of: "-home-browser-", with: ""),
             emptyContext: arguments.contains("-home-context-empty"),
             sheetState: arguments.first(where: { $0.hasPrefix("-home-sheet-") })?.replacingOccurrences(of: "-home-sheet-", with: ""))
         self.gateway = gateway
@@ -258,13 +257,9 @@ private actor HostedHomeShellGateway {
     private var abortCount = 0
     private var phase: String
     private var paused = false
-    private var configured = true
     private let delayed: Bool
-    private let browserState: String?
     private let emptyContext: Bool
     private let sheetState: String?
-    private var browserReads = 0
-    private var refusedMemoryPage = false
     private var refusedTaskPage = false
     private var taskListReads = 0
     private var taskStatusReads = 0
@@ -315,15 +310,13 @@ private actor HostedHomeShellGateway {
     private var profileItems: [HostedProfileItem] = HostedHomeToolFixture.profileItems
     private var profileUndo: [String: (before: [HostedProfileItem], after: [HostedProfileItem])] = [:]
     private var profileChangeCount = 0
-    init(initialState: String, phase: String? = nil, delayed: Bool = false, browserState: String? = nil, emptyContext: Bool = false, sheetState: String? = nil) {
+    init(initialState: String, phase: String? = nil, delayed: Bool = false, emptyContext: Bool = false, sheetState: String? = nil) {
         self.sheetState = sheetState
-        self.browserState = browserState
         self.emptyContext = emptyContext
         self.initialState = initialState
         designated = initialState == "ready" || initialState == "rollover"
         self.phase = phase ?? "ready"
         paused = phase == "paused"
-        configured = phase != "unconfigured"
         self.delayed = delayed
     }
     func statusCount() -> Int { homeStatusCount }
@@ -342,25 +335,13 @@ private actor HostedHomeShellGateway {
                          "activationStarted": .bool(true), "sessionPresent": .bool(true),
                          "bytes": .number(25_165_824), "entries": .number(50_001),
                          "contents": .object(["firstAt": .string(isoAgo(40 * 86_400)), "lastAt": .string(isoAgo(10 * 86_400)),
-                             "userMessages": .number(412), "homeReplies": .number(409), "tasksDelegated": .number(7),
-                             "topics": .array([
-                                 .string("""
-                                     Planned the spring garden: raised beds along the south fence and **Thursday reviews**, with a watering plan Home keeps current through the season.
-                                     - Order mulch and `drip-line` fittings
-                                     - Ask the neighbour about the *shared* compost bin
-                                     """),
-                                 .string("Booked the Lisbon trip for May and asked Home to watch for fare drops."),
-                                 .string("Reviewed the kitchen renovation quote and asked for a second countertop bid."),
-                                 .string("Settled the quarterly budget and moved savings into the travel fund."),
-                                 .string("Finished the settings model epic and delivered its report."),
-                             ])])]),
+                             "userMessages": .number(412), "homeReplies": .number(409), "tasksDelegated": .number(7)])]),
                 .object(["sessionId": .string("home-session"), "ordinal": .number(2), "state": .string("active"),
                          "createdAt": .string(isoAgo(3 * 86_400)), "activationStarted": .bool(true),
                          "sessionPresent": .bool(true),
                          "bytes": .number(480), "entries": .number(12),
                          "contents": .object(["firstAt": .string(isoAgo(3 * 86_400)), "lastAt": .string(isoAgo(3 * 60)),
-                             "userMessages": .number(6), "homeReplies": .number(6), "tasksDelegated": .number(1),
-                             "topics": .array([.string("Garden redesign")])])]),
+                             "userMessages": .number(6), "homeReplies": .number(6), "tasksDelegated": .number(1)])]),
             ]),
         ])
     }
@@ -384,7 +365,7 @@ private actor HostedHomeShellGateway {
     private var onHomeRead: (@MainActor @Sendable (String) -> Void)?
     func observeHomeReads(_ observer: @escaping @MainActor @Sendable (String) -> Void) { onHomeRead = observer }
     func homeReadSummary() -> String {
-        ["home.status", "home.context", "home.chapterList", "home.memory.view", "home.memory.view.first", "home.taskList", "home.taskStatus", "home.taskPermissions"]
+        ["home.status", "home.context", "home.chapterList", "home.taskList", "home.taskStatus", "home.taskPermissions"]
             .map { "\($0)=\(homeReads[$0, default: 0])" }.joined(separator: ",")
     }
 
@@ -441,7 +422,6 @@ private actor HostedHomeShellGateway {
         await ForegroundSheetProbe.record("rpc", method, params: params)
         if method.hasPrefix("home.") {
             homeReads[method, default: 0] += 1
-            if method == "home.memory.view", params["cursor"] == nil, params["part"] == nil { homeReads["home.memory.view.first", default: 0] += 1 }
             if let onHomeRead { await onHomeRead(homeReadSummary()) }
         }
         switch method {
@@ -552,28 +532,6 @@ private actor HostedHomeShellGateway {
             return (try await heldSheetRead { chapterListFixture() }, nil)
         case "home.context":
             return (try await heldSheetRead { contextProjection() }, nil)
-        case "home.memory.view":
-            browserReads += 1
-            if browserState == "loading", browserReads == 1 { try? await Task.sleep(for: .seconds(4)) }
-            if browserState == "error", browserReads == 1 {
-                return (nil, .object(["code": .string("busy"), "message": .string("Canonical source unavailable"), "retryable": .bool(true)]))
-            }
-            if browserState == "paging", params["cursor"] != nil, !refusedMemoryPage {
-                refusedMemoryPage = true
-                return (nil, .object(["code": .string("busy"), "message": .string("Older memory temporarily unavailable"), "retryable": .bool(true)]))
-            }
-            return (memoryView(params, empty: browserState == "empty"), nil)
-        case "home.memory.evidence":
-            let offset = params["offset"]?.intValue ?? 0
-            let first = "Canonical original, not the memory projection"
-            let second = "Canonical continuation"
-            let text = offset == 0 ? first : second
-            var result: [String: JSONValue] = ["format": .string("canonical-history"), "evidence": params["evidence"] ?? evidence(),
-                "text": .string(text), "offset": .number(Double(offset)),
-                "totalCharacters": .number(Double(first.utf16.count + second.utf16.count)), "metadata": .object(["role": .string("user")])]
-            if offset == 0 { result["nextOffset"] = .number(Double(first.utf16.count)) }
-            else { result["previousOffset"] = .number(0) }
-            return (.object(result), nil)
         case "home.prompt":
             if let resources = params["resourceInvocations"]?.arrayValue, !resources.isEmpty {
                 let names = resources.compactMap { $0.objectValue }.map {
@@ -634,7 +592,7 @@ private actor HostedHomeShellGateway {
             if method == "home.disable" { designated = false; phase = "disabled" }
             let result = method == "settings.change"
                 ? fixtureSettingsChangeResult(key: "model.queue[role=background]")
-                : JSONValue.object(["configured": .bool(configured), "open": .bool(true), "paused": .bool(paused)])
+                : JSONValue.object(["paused": .bool(paused)])
             return (result, nil)
         case "session.abort":
             if params["sessionId"]?.stringValue == "home-session", params["operationId"]?.stringValue == "home-operation",
@@ -703,7 +661,7 @@ private actor HostedHomeShellGateway {
 
     private var settingsModelOverridden = true
     private var homeTools = HostedHomeShellGateway.defaultHomeTools
-    private static let defaultHomeTools = ["ask_user", "display", "notify", "zoom", "date", "memory_search", "delegate", "task", "profile",
+    private static let defaultHomeTools = ["ask_user", "display", "notify", "delegate", "task", "profile",
                              "web_search", "web_fetch", "history", "knowledge", "read_file", "settings"]
     private func homeSettingsResolution() -> JSONValue {
         let modelValue: JSONValue = .object(["provider": .string("anthropic"), "id": .string(settingsModelOverridden ? "claude-opus-5-5" : "claude-haiku-5-5")])
@@ -861,10 +819,6 @@ private actor HostedHomeShellGateway {
     private func isoAgo(_ seconds: TimeInterval) -> String {
         ISO8601DateFormatter().string(from: Date.now.addingTimeInterval(-seconds))
     }
-    private func evidence(index: Int = 0, sessionID: String = "home-chapter-sealed") -> JSONValue {
-        .object(["index": .number(Double(index)), "sessionId": .string(sessionID), "entryId": .string("source-entry"),
-                 "sourceDigest": .string(String(repeating: "a", count: 64))])
-    }
     private var homeSnapshot: SessionSnapshot?
     func advanceLiveHomeSession() -> SessionSnapshot? {
         guard var snapshot = homeSnapshot else { return nil }
@@ -873,108 +827,6 @@ private actor HostedHomeShellGateway {
         homeSnapshot = snapshot
         return snapshot
     }
-    private static let memoryTotal = 40
-    private static let memorySealedEnd = 32
-    private static let memoryViewParts: [(start: Int, span: Int)] =
-        [(0, 16), (16, 8), (24, 4), (28, 4), (32, 2)] + (34..<40).map { ($0, 1) }
-    private static let memoryMessages: [(kind: String, text: String)] = [
-        ("user", "Move the garden planning to Thursday reviews."),
-        ("talk", "Scheduled the **garden review** for Thursday at `10:00`."),
-        ("echo", "Created calendar event: Garden review, Thursday 10:00."),
-        ("event", "Task result: settings model epic #758 finished."),
-        ("user", "Email me the Thursday summary."),
-        ("talk", "Will email the summary Thursday morning."),
-    ]
-
-    private func memoryMessage(_ index: Int) -> (kind: String, text: String) {
-        guard HostedLaunch.arguments.contains("-memory-redesign") else {
-            return Self.memoryMessages[index % Self.memoryMessages.count]
-        }
-        switch index {
-        case 37: return ("talk", "[call read_file {\"path\":\"/workspace/tron/episodic-contract.ts\"}]")
-        case 38: return ("echo", "tool read_file: /workspace/tron/episodic-contract.ts lines 1–347 of 347\nimport { Memory } from './memory.js';\n\n/**\n * Canonical memory contract.\n * Preserve source identity.\n */\nexport interface MemoryRecord {\n  index: number;\n  text: string;\n}")
-        case 35: return ("talk", "I reviewed the **memory contract** and found that the canonical transcript preserves the original tool output.\n\nThe memory browser should explain the action without exposing raw output in its rows.")
-        default: return Self.memoryMessages[index % Self.memoryMessages.count]
-        }
-    }
-
-    private func memoryItem(_ index: Int) -> JSONValue {
-        let message = memoryMessage(index)
-        let attribution = ["user": "user", "talk": "assistant", "echo": "tool", "event": "event"][message.kind]!
-        let session = index < Self.memorySealedEnd ? "home-chapter-sealed" : "home-session"
-        let redesign = HostedLaunch.arguments.contains("-memory-redesign")
-        let summaryText = redesign && [35, 37, 38].contains(index)
-            ? "Reviewed the memory contract and preserved the canonical source identity." : message.kind + ": " + message.text
-        let summary: JSONValue = !redesign && index % 6 == 1 ? .null : .object(["format": .string("memory-summary"),
-            "text": .string(summaryText), "truncated": .bool(false)])
-        let display: JSONValue = .object(["kind": .string(index == 37 ? "tool-call" : index == 38 ? "tool-result" : "message"),
-            "toolName": .string("read_file"), "target": .string("episodic-contract.ts"), "toolCount": .number(1),
-            "status": .string("ok")])
-        return .object([
-            "display": redesign ? display : .object(["kind": .string("message")]),
-            "index": .number(Double(index)), "kind": .string(message.kind), "attribution": .string(attribution),
-            "timestamp": .string(memoryTime(index)), "evidence": evidence(index: index, sessionID: session),
-            "projection": .object(["format": .string("memory-projection"), "text": .string(message.text),
-                "omitted": .bool(false), "omissions": .array(redesign && [35, 38].contains(index) ? [.string("browser-cap")] : [])]),
-            "summary": summary,
-        ])
-    }
-
-    private func memoryTime(_ index: Int) -> String { isoAgo(Double(Self.memoryTotal - index) * 3 * 3_600) }
-
-    private func memorySummaryText(start: Int, span: Int) -> String {
-        switch (start, span) {
-        case (0, 16): "Planned the spring garden: moved reviews to Thursdays, chose raised beds for the south fence, and set a weekly email summary."
-        case (16, 8): "Booked the Lisbon trip for May, compared two hotels near Alfama and asked Home to watch for fare drops."
-        case (24, 4): "Reviewed the kitchen renovation quote and asked for a second bid on the countertops."
-        case (28, 4): "Closed out chapter 1: settings model epic #758 finished and its report was delivered."
-        case (32, 2): "Started chapter 2 by asking for the Thursday garden review and a reminder to order mulch."
-        default: "Messages \(start + 1)–\(start + span): garden planning, travel and renovation follow-ups."
-        }
-    }
-
-    private func memoryLine(start: Int, span: Int) -> JSONValue {
-        var line: [String: JSONValue] = ["start": .number(Double(start)), "span": .number(Double(span)),
-            "truncated": .bool(false), "firstAt": .string(memoryTime(start)), "lastAt": .string(memoryTime(start + span - 1)),
-            "inCurrentView": .bool(Self.memoryViewParts.contains { $0.start == start && $0.span == span }),
-            "startsIndividualMessages": .bool(start == 34 && span == 1)]
-        if span == 1 {
-            let message = memoryMessage(start)
-            line["text"] = .string(message.text); line["kind"] = .string(message.kind); line["item"] = memoryItem(start)
-        } else {
-            line["text"] = .string(memorySummaryText(start: start, span: span))
-        }
-        return .object(line)
-    }
-
-    private func memoryView(_ params: [String: JSONValue], empty: Bool) -> JSONValue {
-        let revision = JSONValue.string(String(repeating: "a", count: 64))
-        if HostedLaunch.arguments.contains("-memory-position-regression") {
-            let scoped = params["sessionId"]?.stringValue == "home-chapter-sealed"
-            let count = scoped ? 32 : 40
-            let lines = (0..<count).reversed().map { memoryLine(start: 7424 + $0 * 8, span: 8) }
-            return .object(["homeId": .string("home-fixture"), "revision": revision,
-                "totalMessages": .number(Double(scoped ? 256 : 7744)), "lines": .array(lines)])
-        }
-        func view(_ lines: [JSONValue], next: String? = nil) -> JSONValue {
-            var result: [String: JSONValue] = ["homeId": .string("home-fixture"), "revision": revision,
-                "totalMessages": .number(Double(empty ? 0 : Self.memoryTotal)), "lines": .array(empty ? [] : lines)]
-            if let next, !empty { result["nextCursor"] = .string(next) }
-            return .object(result)
-        }
-        if let part = params["part"]?.objectValue, let start = part["start"]?.intValue, let span = part["span"]?.intValue {
-            return view([memoryLine(start: start, span: span / 2), memoryLine(start: start + span / 2, span: span / 2)])
-        }
-        let range = switch params["sessionId"]?.stringValue {
-        case "home-chapter-sealed": 0..<Self.memorySealedEnd
-        case "home-session": Self.memorySealedEnd..<Self.memoryTotal
-        default: 0..<Self.memoryTotal
-        }
-        let lines = Self.memoryViewParts.filter { range.contains($0.start) }.reversed().map { memoryLine(start: $0.start, span: $0.span) }
-        guard params["sessionId"] == nil, lines.count > 10 else { return view(Array(lines)) }
-        return params["cursor"] == nil ? view(Array(lines.prefix(10)), next: "fixture-next") : view(Array(lines.dropFirst(10)))
-    }
-
     private func contextProjection() -> JSONValue {
         if emptyContext { return .object(["available": .bool(false)]) }
         return .object(["available": .bool(true), "activationStartEntryId": .string("activation-entry"), "activationOpen": .bool(true),
@@ -985,7 +837,7 @@ private actor HostedHomeShellGateway {
                 "sections": .array([
                     .object(["id": .string("instructions"), "tokens": .number(8_000)]),
                     .object(["id": .string("profile"), "tokens": .number(1_200), "count": .number(3)]),
-                    .object(["id": .string("memory"), "tokens": .number(20_000), "count": .number(260)]),
+                    .object(["id": .string("memory"), "tokens": .number(20_000), "count": .number(26)]),
                     .object(["id": .string("chapter"), "tokens": .number(1_500), "count": .number(12)]),
                     .object(["id": .string("results"), "tokens": .number(0), "count": .number(0)]),
                     .object(["id": .string("input"), "tokens": .number(100)]),
@@ -1013,14 +865,12 @@ private actor HostedHomeShellGateway {
             "recovery": .object(["action": .string(materialized ? "none" : "designate")]),
             "available": .bool(true), "enabled": .bool(true), "homeId": .string("home-fixture"),
             "sessionId": .string("home-successor"), "openSessionId": .string(materialized ? "home-successor" : "home-session"),
-            "generation": .number(1), "live": .bool(false), "sessionPresent": .bool(materialized),
-            "memory": .object(["configured": .bool(true), "open": .bool(true), "paused": .bool(false),
-                "spentTokens": .number(42), "model": .null])])
+            "generation": .number(1), "live": .bool(false), "sessionPresent": .bool(materialized), "paused": .bool(false)])
     }
 
     private func homeStatus() -> JSONValue {
         if initialState == "rollover" { return rolloverStatus() }
-        let phase = designated ? (phase == "unconfigured" ? "blocked" : phase) : self.phase == "disabled" || initialState == "disabled" ? "disabled"
+        let phase = designated ? phase : self.phase == "disabled" || initialState == "disabled" ? "disabled"
             : initialState == "missing-session" ? "missing-session" : "undesignated"
         let sessionPresent = designated || initialState == "disabled" || phase == "disabled"
         let enabled = designated || initialState == "missing-session"
@@ -1039,12 +889,7 @@ private actor HostedHomeShellGateway {
             "waitingForUser": .bool(HostedLaunch.arguments.contains("-home-waiting") || (HostedLaunch.arguments.contains("-home-status-cycle") && homeStatusCount % 3 == 0)),
             "model": designated ? .object(["provider": .string("anthropic"), "id": .string("claude-opus-5-5")]) : .null,
             "chapter": designated ? .object(["count": .number(2), "currentBytes": .number(480),
-                "currentEntries": .number(12), "recoveryDecision": .string("none")]) : .null,
-            "memory": .object(["configured": .bool(configured), "open": .bool(true), "paused": .bool(paused),
-                "blocked": phase == "blocked" && configured ? .string("source-unavailable") : .null,
-                "episodic": .object(["messages": .number(Double(Self.memoryTotal)),
-                    "view": .object(["built": .number(Double(Self.memoryViewParts.count)), "unbuilt": .number(0)])]),
-                "spentTokens": .number(10_000_000), "models": .array((configuredModels.isEmpty && configured ? ["anthropic/claude-haiku-5-5"] : configuredModels).map(JSONValue.string))])])
+                "currentEntries": .number(12), "recoveryDecision": .string("none")]) : .null, "paused": .bool(paused)])
     }
 }
 

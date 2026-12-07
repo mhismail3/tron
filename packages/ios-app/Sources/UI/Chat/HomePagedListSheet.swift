@@ -29,22 +29,16 @@ struct HomePagedListSheet: View {
     }
     private var active: Bool { PresentationPublicationPolicy.allows(ambient: activity, coordinator: coordinator, token: token) }
     private var accent: Color { theme?.accent ?? .tronPrimary }
-    private var isMemory: Bool { if case .memory = destination { return true }; return false }
     private var isHistory: Bool { if case .taskHistory = destination { true } else { false } }
     private var isTaskList: Bool { if case .tasks = destination { true } else { false } }
-    private var identifier: String { isMemory ? "home-memory" : isHistory ? "home-task-history" : "home-tasks" }
+    private var identifier: String { isHistory ? "home-task-history" : "home-tasks" }
     private var canAct: Bool { active && identity != nil && store.identity == identity }
-    private var memoryFilter: String? { if case .memory(let sessionID, _) = destination { return sessionID }; return nil }
 
-    private var memoryPages: [HomeMemoryView] { store.pages.compactMap { if case .memory(let page) = $0.page { page } else { nil } } }
     private var taskPages: [HomeTaskPage] { store.pages.compactMap { if case .tasks(let page?, _) = $0.page { page } else { nil } } }
     private var historyPages: [HomeTaskHistoryPage] { store.pages.compactMap { if case .taskHistory(let page) = $0.page { page } else { nil } } }
     private var taskStatus: HomeStatus? { if case .tasks(_, let status) = store.pages.first?.page { status } else { nil } }
 
     private var next: HomeSheetReadQuery? {
-        if let memory = memoryPages.last, let cursor = memory.nextCursor {
-            return .memory(sessionID: memoryFilter, continuation: .init(cursor: cursor, revision: memory.revision, homeId: memory.homeId))
-        }
         if case .taskHistory(let id) = destination, let cursor = historyPages.last?.nextCursor { return .taskHistory(id, cursor: cursor) }
         if isTaskList, let cursor = taskPages.last?.nextCursor { return .tasks(cursor, filter: filter) }
         return nil
@@ -54,13 +48,11 @@ struct HomePagedListSheet: View {
         if let error = store.error, store.failed != .reset { return .failed(error) }
         if store.loading { return .loading }
         guard store.hasPage, next == nil else { return .idle }
-        if isMemory { return memoryRows.isEmpty ? .idle : .end("Oldest memory") }
         if isHistory { return historyRows.isEmpty ? .idle : .end("First operation") }
         guard let first = taskRows.last?.row else { return .idle }
         return .end("First task · \(TronListTime.short(milliseconds: first.createdAt))")
     }
 
-    private struct MemoryRow: Identifiable { let line: HomeMemoryViewLine; let position: Int; var id: String { line.id } }
     private struct HistoryRow: Identifiable { let item: HomeTaskHistoryItem; let position: Int; var id: String { item.id } }
     private var historyRows: [HistoryRow] {
         var seen = Set<String>()
@@ -68,11 +60,6 @@ struct HomePagedListSheet: View {
     }
     private struct TaskRow: Identifiable { let row: HomeTaskSummary; let position: Int; var id: String { row.id } }
 
-    private var memoryRows: [MemoryRow] {
-        var seen = Set<String>()
-        return memoryPages.flatMap(\.lines).filter { seen.insert($0.id).inserted }.enumerated()
-            .map { MemoryRow(line: $1, position: $0 + 1) }
-    }
     private var taskRows: [TaskRow] {
         var seen = Set<String>()
         return taskPages.flatMap(\.items).filter { seen.insert($0.id).inserted }.enumerated().map { TaskRow(row: $1, position: $0 + 1) }
@@ -86,12 +73,7 @@ struct HomePagedListSheet: View {
                 if store.hasPage, isEmpty {
                     TronFeedEmptyState(identifier: "\(identifier)-viewport") { captions } placeholder: { placeholders }
                 } else if store.hasPage {
-                    if isMemory {
-                        TronFeed(items: memoryRows, identifier: "\(identifier)-viewport", ordinal: \.position,
-                                 total: memoryRows.count, totalIsExact: next == nil, tail: tail, loadMore: loadMore, retry: retry) {
-                            header
-                        } row: { memoryRow($0.line) }
-                    } else if isHistory {
+                    if isHistory {
                         TronFeed(items: historyRows, identifier: "\(identifier)-viewport", ordinal: \.position,
                                  total: historyPages.first?.total, tail: tail, loadMore: loadMore, retry: retry) {
                             header
@@ -160,17 +142,12 @@ struct HomePagedListSheet: View {
     }
 
     @ViewBuilder private var captions: some View {
-        TronSettingsCaption(isMemory
-            ? "Newest first. View line marks the current memory view at this read, not a past activation. Older messages remain in coarser summaries."
-            : isHistory ? "Newest first across every resume. States describe each operation now, not its phase at check-in time."
+        TronSettingsCaption(isHistory ? "Newest first across every resume. States describe each operation now, not its phase at check-in time."
             : "Newest first. \(filter == .open ? "In progress and needs attention." : filter == .finished ? "Finished work." : "All work.") Open a task for its brief, worker and history.").containerValue(\.tronSettingsSection, false)
-        if case .memory(.some, let ordinal) = destination {
-            TronSettingsCaption(ordinal.map { "Chapter \($0) only" } ?? "This chapter only").containerValue(\.tronSettingsSection, false)
-        }
     }
 
     private var isEmpty: Bool {
-        store.error == nil && !store.loading && next == nil && (isMemory ? memoryRows.isEmpty : isHistory ? historyRows.isEmpty : taskRows.isEmpty)
+        store.error == nil && !store.loading && next == nil && (isHistory ? historyRows.isEmpty : taskRows.isEmpty)
     }
 
     @ViewBuilder private var header: some View {
@@ -188,53 +165,10 @@ struct HomePagedListSheet: View {
         if let status = taskStatus, !status.available || status.taskRecovery != .availableTrue {
             TronPlaceholderState(title: "Task recovery needed", detail: status.taskRecovery.refusalReason ?? status.reason ?? "Task recovery is unavailable on this Gateway.", icon: "exclamationmark.triangle")
         }
-        if isMemory, memoryRows.isEmpty {
-            TronPlaceholderState(title: "No memory yet", detail: "Memory appears after Home admits conversation history.", icon: "brain")
-        }
         if isTaskList, taskRows.isEmpty, taskStatus?.admitsTaskReads != false {
             TronPlaceholderState(title: "No tasks", detail: filter == .open ? "No work is in progress or needs attention. Finished work is in the filter." : "No tasks in this filter.", icon: "checklist")
         }
         if isHistory, historyRows.isEmpty { TronPlaceholderState(title: "No check-ins", detail: "No progress history is available for this task.", icon: "clock.arrow.circlepath") }
-    }
-
-    private func memoryRow(_ line: HomeMemoryViewLine) -> some View {
-        VStack(spacing: TronListMetrics.headerGap) {
-        TronFeedCard {
-            TronListButton(HomeMemoryPresentation.rowContent(line, showsResolution: store.identity == identity),
-                           identifier: line.isSummary ? "home-memory-summary-\(line.start)-\(line.span)" : "home-memory-row-\(line.start)") {
-                guard canAct else { return }
-                if let item = line.item { child = .memoryItem(item) }
-                else { child = .memorySummary(line, sessionID: memoryFilter) }
-            }
-        }
-        .tronListMarker(.container)
-        .tronListMarkers("home-memory-card-\(line.start)")
-        .imageScale(.small)
-        if line.startsIndividualMessages, store.identity == identity {
-            VStack(spacing: TronListMetrics.lineGap) {
-                HStack(spacing: TronListMetrics.headerGap) {
-                    TronListDivider(inset: 0)
-                    Text("Newer messages are shown individually")
-                        .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.center)
-                        .layoutPriority(1)
-                        .tronListMarker(.title)
-                    TronListDivider(inset: 0)
-                }
-                Text("Older messages are folded into summaries.")
-                    .font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronTextSecondary)
-                    .multilineTextAlignment(.center)
-                    .tronListMarker(.subtext)
-            }
-            .padding(.horizontal, TronListMetrics.horizontalPadding)
-            .padding(.vertical, TronListMetrics.headerGap)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("home-memory-resolution-boundary")
-            .tronListMarkers("home-memory-boundary")
-        }
-        }
     }
 
     private func taskRow(_ row: HomeTaskSummary) -> some View {
@@ -289,33 +223,6 @@ struct HomePagedListSheet: View {
     private func retry() {
         guard active, !store.loading, let identity else { return }
         Task { await load(store.failed ?? .reset, identity: identity) }
-    }
-}
-
-extension HomeMemoryPresentation {
-    static func kind(_ line: HomeMemoryViewLine) -> (icon: String, tone: Color, label: String) {
-        guard let item = line.item else { return ("square.stack.3d.up", .tronPrimary, "Summary") }
-        if item.isToolActivity {
-            let icon = item.display?.toolName.flatMap { ToolDetailPresentation.sheetTitleIcon(for: $0) } ?? "wrench.adjustable"
-            return (icon, .tronPrimary, item.kind == .echo ? "Tool result" : "Tool call")
-        }
-        return switch item.attribution {
-        case .user: ("person", .tronPrimary, "You")
-        case .assistant: ("text.bubble", .tronPrimary, "Home")
-        case .tool: ("wrench.adjustable", .tronPrimary, "Tool")
-        case .event: ("bolt", .tronPrimary, "Result")
-        }
-    }
-
-    static func rowContent(_ line: HomeMemoryViewLine, showsResolution: Bool = true, now: Date = .now) -> TronListRowContent {
-        let kind = kind(line)
-        return TronListRowContent(
-            leading: .icon(kind.icon, kind.tone), title: line.item?.isToolActivity == true ? text(line) : SessionHistoryPreview.plain(text(line)),
-            preview: line.item?.isToolActivity != true,
-            status: showsResolution && line.inCurrentView && line.isSummary
-                ? TronListStatus(text: "View line", tone: .tronPrimary) : nil,
-            tags: [TronListTag(text: line.isSummary ? title(line) : kind.label)],
-            timestamp: line.isSummary ? HomeSheetTime.range(line.firstAt, line.lastAt) : TronListTime.short(iso: line.firstAt, now: now))
     }
 }
 
