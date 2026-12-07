@@ -269,10 +269,11 @@ time.
    note's text.
 2. Refuses a stale anchor or replaced text. A skill description must name its current value in
    `replaces`, compared against Pi's parsed frontmatter.
-3. Edits the global `AGENTS.md` (after an exact anchor line, in place of exact text, or appended) or a global
-   skill's `description:` line. The description is written JSON-quoted and must round-trip through
+3. Edits the global `AGENTS.md` (after an exact anchor line, in place of exact text, deleting exact text when
+   `text` is empty, or appended) or a global skill's `description:` line. The description is written JSON-quoted and must round-trip through
    `parseFrontmatter`.
-4. Retires the notes through `HomeProfileItems`.
+4. Retires the notes through `HomeProfileItems`. A move may retire none: an approved rule edit with no
+   Profile source uses the same card, backup and Undo.
 5. Records the file's prior bytes and the notes' prior and moved values in `state/home/lessons.json`.
 
 Any failure after the file write restores the file and any notes already retired.
@@ -280,7 +281,7 @@ Any failure after the file write restores the file and any notes already retired
 **Undo**, through `settings.undo`, refuses if the destination or a retired note changed since the move. It
 then restores the file bytes and the notes. If restoring the notes fails part-way, Undo puts back the moved
 file and re-retires the notes. `home-lesson-move.e2e.test.ts` proves propose, card, apply,
-stale refusal and Undo for both destinations.
+stale refusal and Undo for both destinations, and a note-free deletion with Undo (in the skill case).
 
 ### RPCs and clients
 
