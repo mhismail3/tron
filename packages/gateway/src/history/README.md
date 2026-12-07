@@ -33,9 +33,10 @@ that can be deleted at any time and is rebuilt from the files.
   counts read once per process in 20 ms slices and kept current by every insert and drop;
   `home.history` serves it.
 - Index work runs on the Gateway's event loop in slices of about 20 ms: dropping a source deletes
-  its messages and orphaned texts row by row in 20 ms transactions (FTS secure-delete per text) and
-  `find` resolves its hits one indexed lookup at a time. One SQLite statement is not divisible, so a
-  cold re-index of a large source can still hold the loop for up to about a second (#2840).
+  its messages and orphaned texts row by row in 20 ms transactions (FTS secure-delete per text),
+  recounting the source if a transaction rolls back, and `find` resolves its hits one indexed lookup
+  at a time. One SQLite statement is not divisible: a query under three characters scans every text
+  once, and a cold re-index of a large source can still hold the loop for up to about a second (#2840).
 - `history-tool.ts`: the Home `history` tool (find, read). Its description is the
   only agent-facing guidance for history.
 

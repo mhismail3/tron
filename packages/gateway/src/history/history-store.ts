@@ -207,7 +207,7 @@ export class HistoryStore {
         this.count(id);
         if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
       }
-    })();
+    })().catch((error: unknown) => { this.counting = undefined; throw error; });
     return this.counting;
   }
 
@@ -398,6 +398,7 @@ export class HistoryStore {
         this.database.exec("COMMIT");
       } catch (error) {
         this.database.exec("ROLLBACK");
+        this.count(sourceId);
         throw error;
       }
       await yieldToEventLoop();
