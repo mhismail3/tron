@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import io
 import json
-import shutil
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -190,7 +190,6 @@ class GateTests(unittest.TestCase):
         self.assertEqual((result.returncode, result.stderr.strip()), (2, 'usage: scripts/tron gate [--check]'))
 
 
-
 class ContextLintTests(unittest.TestCase):
     RULE = "Read the decision list before you post, and keep working while the maintainer answers it."
 
@@ -217,6 +216,17 @@ class ContextLintTests(unittest.TestCase):
         self.assertEqual(len(found), 2)
         self.assertIn('names the resource-stewardship skill, which does not exist', found[0])
         self.assertIn('one rule in two layers', found[1])
+
+    def test_the_baseline_cannot_grow_past_the_base(self) -> None:
+        root = self.tree('Opens a plain card for the next weekly review.', 'Lists the open items in the queue for today.')
+        git(root, 'init', '--quiet')
+        for key, value in (('user.email', 'gate@test.invalid'), ('user.name', 'gate')):
+            git(root, 'config', key, value)
+        git(root, 'add', '-A')
+        git(root, 'commit', '--quiet', '-m', 'base')
+        (root / 'tools/verify/context-lint-baseline.json').write_text(json.dumps(['a | b']))
+        found = context_lint.problems(root, 'HEAD')
+        self.assertTrue(any('grew past HEAD' in problem for problem in found))
 
 
 if __name__ == '__main__':

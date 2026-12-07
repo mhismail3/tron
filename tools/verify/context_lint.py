@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -21,7 +22,7 @@ def layers(root: Path) -> dict[str, dict[Path, str]]:
         if path.name.endswith(".test.ts") or path == home or path in core:
             continue
         text = path.read_text()
-        if "registerTool(" in text or "promptGuidelines: [" in text or ('executionMode: "' in text and 'label: "' in text):
+        if "registerTool(" in text or "promptGuidelines: [" in text or re.search(r'executionMode: "(?:sequential|parallel)"', text):
             tools[path] = text
     return {"project AGENTS.md": {root / "AGENTS.md": (root / "AGENTS.md").read_text()},
             "Home rules": {home: home.read_text()}, "core": {path: path.read_text() for path in core}, "tool text": tools}
@@ -35,7 +36,14 @@ def sentences(path: Path, text: str):
                 yield words, sentence
 
 
-def problems(root: Path) -> list[str]:
+def at_base(root: Path, base: str | None, name: str):
+    if base is None:
+        return None
+    shown = subprocess.run(["git", "show", f"{base}:{name}"], cwd=root, capture_output=True, text=True)
+    return json.loads(shown.stdout) if shown.returncode == 0 else None
+
+
+def problems(root: Path, base: str | None = None) -> list[str]:
     found = []
     known = {path.name for path in (root / ".agents/skills").iterdir() if path.is_dir()}
     known |= set((root / "tools/verify/context-lint-globals.txt").read_text().split())
@@ -48,6 +56,10 @@ def problems(root: Path) -> list[str]:
     items = [(layer, path, words, sentence) for layer, files in every.items() for path, text in files.items()
              for words, sentence in sentences(path, text)]
     known_pairs = set(json.loads((root / "tools/verify/context-lint-baseline.json").read_text()))
+    bound = at_base(root, base, "tools/verify/context-lint-baseline.json")
+    if bound is not None:
+        found += [f"context-lint-baseline.json grew past {base}; remove the duplicate instead: {pair[:120]}"
+                  for pair in sorted(known_pairs - set(bound))]
     pairs = set()
     for index, (layer, path, words, sentence) in enumerate(items):
         for other, other_path, other_words, other_sentence in items[index + 1:]:
@@ -62,7 +74,8 @@ def problems(root: Path) -> list[str]:
 
 
 if __name__ == "__main__":
-    found = problems(Path(__file__).resolve().parents[2])
+    arguments = sys.argv[1:]
+    found = problems(Path(__file__).resolve().parents[2], arguments[1] if arguments[:1] == ["--base"] else None)
     for problem in found:
         print(f"context lint: {problem}", file=sys.stderr)
     sys.exit(1 if found else 0)
