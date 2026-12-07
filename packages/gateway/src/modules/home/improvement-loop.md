@@ -121,7 +121,7 @@ Proposed slice-2 brief discipline:
 - Check the draft for contradictory requirements: full-before vs affected-before,
   LOC quotas, repeated test-text permission requests, legacy/compat bridges.
 - Resolve conflicts using canonical maintainer evidence/active revisions; do not resurrect
-  retired guidance or infer a ruling from the summarizer's paraphrase.
+  retired guidance or infer a ruling from a paraphrase.
 
 This requires a brief/prompt change and dedicated tests, **not included in slice 1**.
 It addresses standing-decision application drift.
