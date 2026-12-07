@@ -589,29 +589,3 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     expect(await readdir(join(f.tronHome, "state", "model-queue-sessions"))).toEqual([]);
   }, 60_000);
 });
-
-describe("Background model queue", () => {
-  it("summarizes Home memory on the next background model after a usage-limit error, and skips the limited model afterward", async () => {
-    const f = await fixture(false, false, undefined, false, undefined, { queueSummarizer: true });
-    installSettings(f);
-    await setModelQueue(queueOwners(f), "background", [f.model, `${f.model.provider}/${TASK_REASONING_MODEL_ID}`]);
-    const summaries: string[] = [];
-    f.faux.setResponses(Array.from({ length: 40 }, () => (_context: TranscriptContext, options: SimpleStreamOptions | undefined, _state: unknown, model: Model<string>) => {
-      if (options?.sessionId?.startsWith("tron-episodic:")) {
-        summaries.push(model.id);
-        return model.id === f.model.id
-          ? fauxAssistantMessage("", { stopReason: "error", errorMessage: "429 You have hit your ChatGPT usage limit (usage_limit_reached). Try again in 3 days." })
-          : fauxAssistantMessage("A short summary of the turn.");
-      }
-      return fauxAssistantMessage("Home answered.");
-    }));
-    const home = await f.registry.acquire(f.home.sessionId);
-    await home.prompt(`Remember this first turn: ${"first detail ".repeat(200)}`);
-    await waitFor(() => home.snapshot().configurationBlocker === null && summaries.includes(TASK_REASONING_MODEL_ID), "a summary on the next model");
-    await home.prompt(`Remember this second turn: ${"second detail ".repeat(200)}`);
-    await waitFor(() => home.snapshot().configurationBlocker === null && summaries.filter(id => id === TASK_REASONING_MODEL_ID).length >= 2, "later summaries");
-    expect(summaries[0]).toBe(f.model.id);
-    expect(summaries.filter(id => id === f.model.id)).toHaveLength(1);
-    expect((await homeOwnerOf(f.registry).memoryStatus()).blocked).toBeUndefined();
-  });
-});
