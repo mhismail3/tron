@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""The gate updates main only after every check passes inside its deadline, and refuses everything else."""
+"""The gate updates main only after every check passes inside its deadline, and refuses everything else; its context lint refuses rule text naming a missing skill or saying one rule in two layers."""
 from __future__ import annotations
 
 import io
 import json
+import shutil
 import os
 from pathlib import Path
 import subprocess
@@ -190,23 +191,21 @@ class GateTests(unittest.TestCase):
 
 
 
-
 class ContextLintTests(unittest.TestCase):
     RULE = "Read the decision list before you post, and keep working while the maintainer answers it."
 
     def tree(self, core: str, tool: str) -> Path:
         root = Path(tempfile.mkdtemp(prefix='context-lint-'))
-        self.addCleanup(subprocess.run, ['rm', '-rf', str(root)])
+        self.addCleanup(shutil.rmtree, root)
         for path, text in (('AGENTS.md', 'Charter.\n'), ('tools/verify/context-lint-globals.txt', 'host-resources\n'),
                            ('packages/gateway/src/modules/home/tron-home-extension.ts', 'export const H = "Home rules text here.";\n'),
                            ('packages/gateway/src/kernel/host/tron-context.ts', f'export const C = "{core}";\n'),
                            ('packages/gateway/src/workspace/tron-core-extension.ts', 'export const E = 1;\n'),
-                           ('packages/gateway/src/modules/x/tool.ts', f'pi.registerTool({{ description: "{tool}" }});\n')):
+                           ('packages/gateway/src/modules/x/tool.ts', f'pi.registerTool({{ label: "Notify", annotations: {{ openWorldHint: false }}, description: "{tool}" }});\n')):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text(text)
         (root / '.agents/skills/tron-work').mkdir(parents=True)
-        (root / 'packages/gateway/docs').mkdir(parents=True)
-        (root / 'docs').mkdir()
+        (root / 'tools/verify/context-lint-baseline.json').write_text('[]')
         return root
 
     def test_distinct_rules_and_known_skills_pass(self) -> None:

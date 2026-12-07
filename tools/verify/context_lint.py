@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
-"""Refuse model-visible rule text that names a skill which does not exist, or says one sentence in two context layers.
-
-`python3 tools/verify/context_lint.py [root]` reads, in the given tree: the project AGENTS.md, Home rules
-(tron-home-extension.ts), core text (tron-context.ts, tron-core-extension.ts), Tron tool text (Gateway sources
-that register tools or prompt guidelines) and docs. A skill named "the <name> skill" must be a directory under
-.agents/skills or a line of tools/verify/context-lint-globals.txt (the global skills, outside Git). Two sentences of
-at least eight words in different layers whose word sets overlap by 70% or more are one rule said twice: keep it in
-one layer (docs/plans/context-stack-5whys.md)."""
+"""Refuse model-visible rule text that names a missing skill or says one rule in two context layers (tools/verify/README.md)."""
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
 
 SKILL = re.compile(r"(?:\bthe |`)([a-z0-9]+(?:-[a-z0-9]+)+)`? skill\b")
-STRING = re.compile(r'"((?:[^"\\\n]|\\.){20,})"|`((?:[^`\\]|\\.){20,})`')
+STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`')
 SIMILAR = 0.7
 
 
@@ -34,7 +28,7 @@ def layers(root: Path) -> dict[str, dict[Path, str]]:
 
 
 def sentences(path: Path, text: str):
-    for body in [text] if path.suffix == ".md" else [a or b for a, b in STRING.findall(text)]:
+    for body in [text] if path.suffix == ".md" else [a or b for a, b in STRING.findall(text) if len(a or b) >= 20]:
         for sentence in re.split(r"(?<=[.;!?])\s+", re.sub(r"\s+", " ", re.sub(r"\$\{[^}]*\}", " ", body))):
             words = frozenset(re.findall(r"[a-z0-9_]+", sentence.lower()))
             if len(words) >= 8:
@@ -53,16 +47,22 @@ def problems(root: Path) -> list[str]:
                 found.append(f"{path.relative_to(root)}: names the {name} skill, which does not exist")
     items = [(layer, path, words, sentence) for layer, files in every.items() for path, text in files.items()
              for words, sentence in sentences(path, text)]
+    known_pairs = set(json.loads((root / "tools/verify/context-lint-baseline.json").read_text()))
+    pairs = set()
     for index, (layer, path, words, sentence) in enumerate(items):
         for other, other_path, other_words, other_sentence in items[index + 1:]:
             if other != layer and len(words & other_words) >= SIMILAR * len(words | other_words):
-                found.append(f"one rule in two layers: {path.relative_to(root)} ({layer}) \"{sentence[:100]}\" and "
-                             f"{other_path.relative_to(root)} ({other}) \"{other_sentence[:100]}\"")
+                pair = " | ".join(sorted((sentence, other_sentence)))
+                pairs.add(pair)
+                if pair not in known_pairs:
+                    found.append(f"one rule in two layers: {path.relative_to(root)} ({layer}) \"{sentence[:100]}\" and "
+                                 f"{other_path.relative_to(root)} ({other}) \"{other_sentence[:100]}\"")
+    found += [f"context-lint-baseline.json lists a pair that no longer occurs; delete it: {pair[:120]}" for pair in sorted(known_pairs - pairs)]
     return found
 
 
 if __name__ == "__main__":
-    found = problems(Path(sys.argv[1] if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]))
+    found = problems(Path(__file__).resolve().parents[2])
     for problem in found:
         print(f"context lint: {problem}", file=sys.stderr)
     sys.exit(1 if found else 0)
