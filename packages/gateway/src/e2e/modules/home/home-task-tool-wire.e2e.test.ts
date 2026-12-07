@@ -125,7 +125,6 @@ describe("Home's task tool on the wire (#961)", () => {
     expect(schema.properties.action!.enum).toEqual(["list", "status", "report", "transcript", "metrics", "steer", "interrupt", "stop", "resume", "rename", "checkpoint"]);
     expect(schema.required).toEqual(["action"]);
     for (const [field, property] of Object.entries(schema.properties)) expect(property.description, field).toBeTruthy();
-    expect(definition.description).toMatch(/stop \{taskId\}/u);
     const settingsDefinition = wire.requests[0]!.tools!.find(tool => tool.name === "settings")!;
     const settingsSchema = settingsDefinition.input_schema as { properties: Record<string, { description?: string; enum?: string[] }>; required: string[] };
     expect(Object.keys(settingsSchema.properties).sort()).toEqual(["action", "actor", "changeId", "changes", "cursor", "dryRun", "key", "keys", "layer", "limit", "reason", "section", "source", "status", "taskId", "version"]);

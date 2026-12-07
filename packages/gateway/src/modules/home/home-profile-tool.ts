@@ -62,23 +62,28 @@ type ProfileRequest = {
   reason?: string;
 };
 
-const ACTION_FIELDS: Record<ProfileToolAction, { required: Array<keyof ProfileRequest>; allowed: Array<keyof ProfileRequest> }> = {
-  read: { required: [], allowed: ["path", "offset", "cursor", "includeInactive", "id", "revisionId", "contentOffset"] },
-  defer: { required: ["version"], allowed: ["version"] },
-  reorganize: { required: ["assignments", "reason"], allowed: ["assignments", "reason"] },
-  retry: { required: ["commandId"], allowed: ["commandId"] },
-  learn: { required: ["kind", "text"], allowed: ["kind", "text", "path", "corrects", "sensitive", "proposal"] },
-  refine: { required: ["id"], allowed: ["id", "text", "kind", "reason"] },
-  supersede: { required: ["id", "kind", "text"], allowed: ["id", "kind", "text", "reason"] },
-  retire: { required: ["id", "reason"], allowed: ["id", "reason"] },
-};
+const ACTION_FIELDS = {
+  read: { required: [], allowed: ["path", "offset", "cursor", "includeInactive", "id", "revisionId", "contentOffset"],
+    effect: "the area index, an explicit path, or an exact note revision; decide relevance yourself, since no note text is inserted automatically" },
+  learn: { required: ["kind", "text"], allowed: ["kind", "text", "path", "corrects", "sensitive", "proposal"],
+    effect: "save a note, inferred until he confirms it; sensitive=true only with his verbatim words" },
+  refine: { required: ["id"], allowed: ["id", "text", "kind", "reason"], effect: "change a note's text or kind, after his tap on the exact card" },
+  supersede: { required: ["id", "kind", "text"], allowed: ["id", "kind", "text", "reason"], effect: "replace a note with a new one, after his tap on the exact card" },
+  retire: { required: ["id", "reason"], allowed: ["id", "reason"], effect: "retire a note; only your own unconfirmed notes skip his tap" },
+  reorganize: { required: ["assignments", "reason"], allowed: ["assignments", "reason"], effect: "move up to 8 notes to new paths; placement only" },
+  retry: { required: ["commandId"], allowed: ["commandId"], effect: "repeat an unacknowledged change with its original commandId" },
+  defer: { required: ["version"], allowed: ["version"], effect: "record Not now for the sorting offer, on a maintainer turn" },
+} as const satisfies Record<ProfileToolAction, { required: ReadonlyArray<keyof ProfileRequest>; allowed: ReadonlyArray<keyof ProfileRequest>; effect: string }>;
+
+const PROFILE_DESCRIPTION = ["Read and change the maintainer's Profile.",
+  ...Object.entries(ACTION_FIELDS).map(([action, spec]) => `${action}: ${spec.effect}.`)].join(" ");
 
 export function homeProfileTool(access: () => HomeProfileChangeAccess | undefined, knowledge: () => ProfileStore | undefined, requestChange: NativeChangeRequest): ToolDefinition<TSchema, HomeProfileToolDetails> {
   return {
     name: "profile",
     annotations: { openWorldHint: false },
     label: "Profile",
-    description: "Read explicit paths, inspect provenance and confirmation, and decide relevance yourself. New notes go unsorted unless the maintainer supplies a destination. Corrections link the wrong claim and stay in Corrections. At the START of a maintainer turn, offer sorting at 8 unsorted notes, at most 8 per batch. Follow the activation’s Sorting offer state; no timers/polling or background-completion suggestions. Not now suppresses offers until a NEW note, not an edit, move, restart or time passing. Do not split or promote notes merely to sort them. Read the seven-area personal profile index, an explicit path, inferred holding notes or prior organization. Home decides relevance and worker brief content; no note text is automatically inserted. Learn/refine/supersede/retire only durable statements with evidence. Explicit reorganize assigns only placement with a backed-up, logged, undoable group and no additional tap; content, confirmation and authority stay unchanged. retry uses its original command after an unacknowledged result. Use defer with the exact index arrival version for receipt-backed Not now, only on a maintainer turn. Declare sensitive capture with sensitive=true: never infer it, quote this maintainer message verbatim, and keep it unsorted for exact review. Home writes remain inferred, never binding by inference. Existing explicit standing/safety rules retain their authority; confirmation and provenance must not be silently weakened.",
+    description: PROFILE_DESCRIPTION,
     parameters: PROFILE_PARAMETERS,
     executionMode: "sequential",
     execute: async (toolCallId, parameters, signal, _update, context) => {
@@ -205,7 +210,7 @@ function refused(action: ProfileToolAction, reason: string) {
 }
 
 function validateRequest(request: ProfileRequest): string | undefined {
-  const fields = ACTION_FIELDS[request.action];
+  const fields: { required: ReadonlyArray<keyof ProfileRequest>; allowed: ReadonlyArray<keyof ProfileRequest> } | undefined = ACTION_FIELDS[request.action];
   if (!fields) return "unknown profile action";
   if (request.path !== undefined && !(request.action === "read" && ["prior", "inferred"].includes(request.path))) {
     try { profilePath(request.path); } catch (error) { return error instanceof Error ? error.message : String(error); }

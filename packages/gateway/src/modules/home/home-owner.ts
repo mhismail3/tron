@@ -301,7 +301,8 @@ export class HomeOwner {
         const { interrupted } = await this.tasks.interrupt({ taskId: task.taskId, operationId, ...(request.text === undefined ? {} : { text: request.text }) }, "tron-home");
         return { accepted: true, action, taskId: task.taskId, sessionId: task.sessionId, operationId, interrupted, ...resolved };
       }
-      else await this.stopTask({ taskId: task.taskId, operationId });
+      else if (action === "stop") await this.stopTask({ taskId: task.taskId, operationId });
+      else return action satisfies never;
     } catch (error) {
       if (!(error instanceof GatewayError)) throw error;
       const after = await this.tasks.store.read(task.taskId).catch(() => undefined);
