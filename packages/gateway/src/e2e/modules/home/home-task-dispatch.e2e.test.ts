@@ -118,7 +118,6 @@ describe("Home task authorization RPC", () => {
     return { f, rpc, list, scope, service };
   }
   async function delegateTurn(f: Awaited<ReturnType<typeof fixture>>, rpcService: GatewayService, taskId: string, card?: boolean) {
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     const home = await f.registry.acquire(f.home.sessionId);
     await waitFor(() => !home.isBusy && home.snapshot().configurationBlocker === null || undefined, "Home idle before delegation");
@@ -342,7 +341,6 @@ describe("Home task authorization RPC", () => {
 
 async function firstHomeRequestTokens(prompt: string): Promise<number> {
   const f = await fixture(undefined, false, 1_000_000);
-  const model = f.faux.getModel();
   await releaseHome(f.registry);
   const home = await f.registry.acquire(f.home.sessionId);
   let tokens = 0;
@@ -363,7 +361,6 @@ describe("Home task bounded backlogs", () => {
   it("delivers a backlog across bounded activations exactly once in order without context-overflow", async () => {
     const window = await firstHomeRequestTokens("u".repeat(19000)) + Math.ceil(19000 / 4) + ONE_RESULT_MARGIN;
     const f = await fixture(undefined, false, window);
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     const tasks = [];
     await homeOwnerOf(f.registry).pauseMemory();
@@ -460,7 +457,7 @@ describe("Home task bounded backlogs", () => {
 
   it("delivers a never-fit report by reference before its successor and reads immutable bounded pages", async () => {
     const window = await firstHomeRequestTokens("Review") + REFERENCE_INBOX_MARGIN;
-    const f = await fixture(undefined, false, window); const model = f.faux.getModel();
+    const f = await fixture(undefined, false, window);
     const owner = homeOwnerOf(f.registry);
     await releaseHome(f.registry);
     await owner.pauseMemory();
@@ -553,7 +550,7 @@ describe("Home task bounded backlogs", () => {
   });
 
   it("Stop cancels the activation-owned envelope memory wait without admitting results or provider work", async () => {
-    const f = await fixture(); const owner = homeOwnerOf(f.registry); const model = f.faux.getModel();
+    const f = await fixture(); const owner = homeOwnerOf(f.registry);
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
     const task = await (await dispatch(f)).completion;
     vi.spyOn(owner as any, "requestWake").mockImplementation(() => {});
@@ -774,7 +771,6 @@ describe("Home task cold reconciliation", () => {
 
   it("admits a real Home prompt during a task-recovery refusal without stranding work or blocking disable", async () => {
     const f = await fixture();
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     const before = await f.registry.acquire(f.home.sessionId);
     f.faux.setResponses([fauxAssistantMessage("Home started before the refusal")]);
@@ -802,7 +798,6 @@ describe("Home task cold reconciliation", () => {
 
   it("logs a failed inbox settlement after its terminal receipt and still settles the operation's work", async () => {
     const f = await fixture();
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     const home = await f.registry.acquire(f.home.sessionId);
     f.faux.setResponses([fauxAssistantMessage("Home started")]);
@@ -823,7 +818,6 @@ describe("Home task cold reconciliation", () => {
 
   it("retires an uncertain Home runtime only after its in-flight operation settles", async () => {
     const f = await fixture();
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     const home = await f.registry.acquire(f.home.sessionId);
     f.faux.setResponses([fauxAssistantMessage("Home started")]);
@@ -854,7 +848,6 @@ describe("Home task cold reconciliation", () => {
     const f = await fixture();
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
     const run = await dispatch(f); await run.completion;
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     const before = await f.registry.acquire(f.home.sessionId);
     f.faux.setResponses([fauxAssistantMessage("Home started before restart")]);
@@ -874,7 +867,6 @@ describe("Home task cold reconciliation", () => {
 
   it("settles a delivery whose canonical proof cannot be read as outcome-unknown, and later Home prompts still work", async () => {
     const f = await fixture();
-    const model = f.faux.getModel();
     const home = await f.registry.acquire(f.home.sessionId);
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
     const run = await dispatch(f); await run.completion;
@@ -1442,7 +1434,6 @@ describe("Home task production dispatch", () => {
 
   it("wakes Home on a settled result: the wake consumes the immutable report and sends one push for itself", async () => {
     const f = await fixture();
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     const eventsBeforeWake = f.events.length;
     const fullReport = `Verified result ${"λ".repeat(24000)} FULL_REPORT_TAIL`;
@@ -1507,7 +1498,7 @@ describe("Home task production dispatch", () => {
   }, 20_000);
 
   it("refuses inbox acknowledgement until canonical message and terminal receipt are durably synced", async () => {
-    const f = await fixture(); const owner = homeOwnerOf(f.registry); const model = f.faux.getModel();
+    const f = await fixture(); const owner = homeOwnerOf(f.registry);
     await releaseHome(f.registry);
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
     const task = await (await dispatch(f)).completion;
@@ -1550,7 +1541,6 @@ describe("Home task production dispatch", () => {
     }
     const after = (await homeOwnerOf(f.registry).status()) as any;
     expect(after.routeGeneration).toBe(before.routeGeneration);
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("task", { action: "status", taskId: task.taskId })], { stopReason: "toolUse" }), fauxAssistantMessage("consumed once")]);
     const home = await f.registry.acquire(f.home.sessionId);
@@ -1621,7 +1611,7 @@ describe("Home task production dispatch", () => {
 
   it("keeps the sealed predecessor openable while a rollover is pending, and routes attachments through home.prompt", async () => {
     const f = await fixture();
-    const owner = homeOwnerOf(f.registry); const model = f.faux.getModel();
+    const owner = homeOwnerOf(f.registry);
     await releaseHome(f.registry);
     const predecessor = f.home.sessionId;
     const home = await f.registry.acquire(predecessor);
@@ -1656,7 +1646,6 @@ describe("Home task production dispatch", () => {
 
   it("wires Home's real task tool to exact-operation shared steering", async () => {
     const f = await fixture();
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     let release!: () => void;
     let entered = false;
@@ -2077,7 +2066,6 @@ describe("Home task production dispatch", () => {
   it("keeps a failed worker admission from poisoning the unbound chat", async () => {
     const f = await fixture();
     f.faux.setResponses(Array.from({ length: 8 }, () => fauxAssistantMessage("refusal acknowledged")));
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     await f.registry.acquire(f.home.sessionId);
     let worker: Awaited<ReturnType<typeof f.registry.create>> | undefined;
@@ -2107,7 +2095,6 @@ describe("Home task production dispatch", () => {
     const owner = homeOwnerOf(f.registry);
     f.faux.setResponses(Array.from({ length: 16 }, () => (context: unknown) => JSON.stringify(context).includes("This is a finite Home task")
       ? fauxAssistantMessage([reportCall("seed-retirement")], { stopReason: "toolUse" }) : fauxAssistantMessage("acknowledged")));
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     await f.registry.acquire(f.home.sessionId);
     const seed = await dispatch(f, "worker-retirement-seed");
@@ -2266,7 +2253,6 @@ describe("Home task production dispatch", () => {
 
   it("dispatches through Home's real delegate tool, not an unwired internal API", async () => {
     const f = await fixture();
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     let homeCalls = 0;
     const response = (context: unknown) => {
@@ -2288,7 +2274,6 @@ describe("Home task production dispatch", () => {
   }, 20_000);
   it.each(["authorize", "restore-epoch", "create-worker"] as const)("Stop ends a Home turn held in delegate dispatch at %s and settles the task", async stage => {
     const f = await fixture();
-    const model = f.faux.getModel();
     await releaseHome(f.registry);
     const tasks = (homeOwnerOf(f.registry) as any).tasks;
     let entered = false; let release!: () => void;

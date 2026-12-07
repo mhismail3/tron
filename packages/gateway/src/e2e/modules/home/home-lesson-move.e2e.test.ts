@@ -26,7 +26,6 @@ async function setup() {
     modelRuntime: f.gateway, trust: f.trust, settingsModel: f.settings.settingsModel, settingsChanges: f.settings.settingsChanges,
     sessions: f.registry, home: homeOwnerOf(f.registry), receipts: new CommandReceiptStore(f.tronHome), broadcast: () => {},
   } as unknown as GatewayServiceDependencies);
-  const model = f.faux.getModel();
   await releaseHome(f.registry);
   const home = await f.registry.acquire(f.home.sessionId);
   let learned = 0;

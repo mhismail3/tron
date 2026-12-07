@@ -6,7 +6,6 @@ import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import { once } from "node:events";
-import WebSocket from "ws";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -51,8 +50,6 @@ vi.mock("../../modules/home/home-session-recovery.js", async importOriginal => {
 });
 import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
 import { TrustService } from "../../kernel/resources/trust-service.js";
-import { ModelQueueOwner } from "../../providers/model-queue.js";
-import { ProviderUsageOwner } from "../../providers/provider-usage.js";
 import type { HomeRecord } from "../../modules/home/home-owner.js";
 import { HOME_RECENT_MARKER } from "../../modules/home/home-recent-window.js";
 import { scanReservedHomeSession } from "../../modules/home/home-session-recovery.js";
@@ -77,7 +74,6 @@ const MODEL_ID = "chat";
 const OTHER_MODEL_ID = "chat-2";
 const MEMORY_PROVIDER = "tron-home-e2e-memory";
 const MEMORY_MODEL_ID = "compactor";
-const MEMORY_MODEL = { provider: MEMORY_PROVIDER, id: MEMORY_MODEL_ID };
 const OTHER_MEMORY_MODEL = { provider: MEMORY_PROVIDER, id: "compactor-2" };
 const VIRTUAL_MODEL_ID = "router";
 const MODEL = { provider: PROVIDER, id: MODEL_ID };
@@ -274,7 +270,6 @@ async function fixture(label: string, options: { virtualModel?: boolean; context
 function refusalRecords(f: Fixture): Array<Extract<HomeRequestRecord, { event: "refused" }>> {
   return f.requestRecords.filter((record): record is Extract<HomeRequestRecord, { event: "refused" }> => record.event === "refused");
 }
-const refusedReasons = (f: Fixture): string[] => refusalRecords(f).map(record => record.reason);
 const activationOpen = (f: Fixture): boolean => { const context = homeOwnerOf(f.registry).contextStatus(); return context.available && context.activationOpen; };
 
 async function restart(f: Fixture): Promise<void> {

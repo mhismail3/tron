@@ -38,7 +38,6 @@ function gate() {
   return { wait, open };
 }
 async function configure(f: Fixture): Promise<void> {
-  const model = f.faux.getModel();
   await releaseHome(f.registry);
 }
 async function settledTask(f: Fixture, taskId: string) {

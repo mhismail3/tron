@@ -2,7 +2,6 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { fauxAssistantMessage } from "@earendil-works/pi-ai";
 import { afterEach, expect, it, vi } from "vitest";
 import { disposeFixtures, fixture, releaseHome } from "../../../../test-support/home-task-fixture.js";
-import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
 
 const limits = vi.hoisted(() => ({ entries: 100 }));
