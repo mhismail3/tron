@@ -1190,10 +1190,22 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     }
     expect((next.match(/\[[0-9T:-]+Z (maintainer|home|event)\]/gu) ?? []).length, "the next request reads exactly History's items").toBe(history.window.items.length);
     const small = await open("c18-budget", { home: true, contextWindow: 40_000 });
+    expect((await homeOwnerOf(small.registry).historyView()).window.budget, "History reports the model's budget before any request").toBe(10_000);
     small.faux.setResponses([small.response("small window reply")]);
     await small.slot.prompt("C18 small window input");
     await waitUntil(() => small.slot.snapshot().configurationBlocker === null);
     expect((await homeOwnerOf(small.registry).historyView()).window.budget, "History reports the budget the request used").toBe(10_000);
+    await small.registry.dispose();
+    const coldRuntime = await ModelRuntime.create({ authPath: join(small.root, "auth.json"), modelsPath: null, refreshOnCreate: false });
+    coldRuntime.registerNativeProvider(small.faux.provider);
+    const cold = await createTestRegistry({ agentDir: small.agentDir, tronHome: small.tronHome, idleRuntimeMs: 60_000,
+      modelRuntimeFactory: async () => coldRuntime, trust: new TrustService(small.agentDir),
+      broadcast: () => {}, sessionSummaryChanged: () => {}, sessionListChanged: () => {} });
+    disposals.push(() => cold.dispose());
+    await cold.initialize();
+    const restarted = await homeOwnerOf(cold).historyView();
+    expect(restarted.window.budget, "History reports the model's budget after a restart, before any request").toBe(10_000);
+    expect(restarted.window.items.map(entry => entry.text)).toContain("small window reply");
   }, 30_000);
 
   it("C19 refuses a request that is not the projection", async () => {

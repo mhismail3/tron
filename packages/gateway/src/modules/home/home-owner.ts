@@ -4,7 +4,7 @@ import type { ImageContent } from "../../kernel/pi/ai.js";
 import { utf8Page } from "../../kernel/host/utf8-page.js";
 import { isWakeEvidence, WakeInboxOwner, type HomeWakeEvidence, type HomeWakeEvidenceScope, type HomeWakeRoute, type HomeWakeTrigger } from "./home-wake-inbox.js";
 import { parseEntry, readCanonicalSession, visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
-import { canonicalItems, HOME_RECENT_TOKENS, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
+import { canonicalItems, homeRecentBudget, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
 import type { HistoryStore } from "../../history/history-store.js";
 import { createHash } from "node:crypto";
 import type { NotificationService } from "../../notifications/notification-service.js";
@@ -1047,11 +1047,13 @@ export class HomeOwner {
     } catch (error) {
       throw new GatewayError("conflict", `Home history cannot be read: ${error instanceof Error ? error.message : String(error)}`, true);
     }
-    const recent = this.policies.get(homeSessionId(record))?.recentWindow ?? { start: undefined, budget: HOME_RECENT_TOKENS };
-    const window = selectRecentWindow(items, recent.start, recent.budget);
+    const slot = path ? await this.options.runtimes.acquire(chapter.sessionId) : this.options.runtimes.liveRuntime(chapter.sessionId);
+    const snapshot = slot?.snapshot();
+    const budget = homeRecentBudget(snapshot?.contextWindowPolicy?.effective ?? snapshot?.contextUsage?.contextWindow);
+    const window = selectRecentWindow(items, this.policies.get(homeSessionId(record))?.recentWindowStart, budget);
     const store = this.options.history?.();
     return {
-      window: { budget: recent.budget, tokens: window.tokens, turns: window.turns, items: window.items.map(item => ({
+      window: { budget, tokens: window.tokens, turns: window.turns, items: window.items.map(item => ({
         id: item.id, speaker: item.speaker, text: item.text, ...(Number.isFinite(item.at) ? { at: new Date(item.at).toISOString() } : {}) })) },
       search: store ? { status: store.built ? "ready" : "building", sources: store.stats() } : { status: "unavailable", sources: [] },
     };

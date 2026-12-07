@@ -73,6 +73,10 @@ function turnsOf(items: readonly RecentItem[]): string[] {
   return turns.map(turn => `${turn.join("\n\n")}\n\n`);
 }
 
+export function homeRecentBudget(contextWindow: number | undefined): number {
+  return Math.min(HOME_RECENT_TOKENS, Math.floor((contextWindow || HOME_RECENT_TOKENS * 4) / 4));
+}
+
 function tokens(text: string): number {
   return Math.ceil(text.length / 4);
 }

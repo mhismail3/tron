@@ -8,7 +8,7 @@ import {
   type SessionProjection,
 } from "../../kernel/pi/coding-agent.js";
 import { markAnthropicBlocks, shortenLastMessageMark } from "./home-cache-marks.js";
-import { HOME_RECENT_TOKENS, projectionItems, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
+import { homeRecentBudget, projectionItems, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
 import { INPUT_TRIGGER_MESSAGE, INPUT_TRIGGER_RESUME_MESSAGE } from "../../kernel/receipts/delivery-tags.js";
 import { HOME_TASK_RESULT_MESSAGE } from "../../kernel/receipts/invocation-receipts.js";
 import type { HomeContextSection } from "../../protocol/types.js";
@@ -189,11 +189,10 @@ export class HomeRequestPolicy {
   private readonly transformIdentities: boolean[] = [];
   private readonly calibration = new HomeTokenCalibration();
   private recentStart: string | undefined;
-  private recentBudget = HOME_RECENT_TOKENS;
 
   readonly responseTiming: HomeResponseTiming;
 
-  get recentWindow(): { start: string | undefined; budget: number } { return { start: this.recentStart, budget: this.recentBudget }; }
+  get recentWindowStart(): string | undefined { return this.recentStart; }
 
   constructor(private readonly options: HomeRequestPolicyOptions) {
     this.responseTiming = new HomeResponseTiming(sample => options.onRecord?.(sample));
@@ -459,8 +458,7 @@ export class HomeRequestPolicy {
       } catch (error) {
         throw (activation.viewRefusal = this.viewRefusal(error, activation));
       }
-      this.recentBudget = Math.min(HOME_RECENT_TOKENS, Math.floor((contextWindow || HOME_RECENT_TOKENS * 4) / 4));
-      const window = selectRecentWindow([...earlier, ...current], this.recentStart, this.recentBudget);
+      const window = selectRecentWindow([...earlier, ...current], this.recentStart, homeRecentBudget(contextWindow));
       this.recentStart = window.startId;
       return { text: window.pieces.join(""), pieces: window.pieces, turns: window.turns, waitedMs: Math.round(performance.now() - started) };
     })();
