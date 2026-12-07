@@ -267,9 +267,6 @@ async function fixture(label: string, options: { virtualModel?: boolean; context
   return f;
 }
 
-function refusalRecords(f: Fixture): Array<Extract<HomeRequestRecord, { event: "refused" }>> {
-  return f.requestRecords.filter((record): record is Extract<HomeRequestRecord, { event: "refused" }> => record.event === "refused");
-}
 const activationOpen = (f: Fixture): boolean => { const context = homeOwnerOf(f.registry).contextStatus(); return context.available && context.activationOpen; };
 
 async function restart(f: Fixture): Promise<void> {
