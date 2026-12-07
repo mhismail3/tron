@@ -59,9 +59,8 @@ export function createTronAskUserExtension(absent: () => boolean): ExtensionFact
       annotations: { openWorldHint: false },
       label: "Ask User",
       description: "Ask the user one bounded set of questions and wait for one atomic answer in Tron.",
-      promptSnippet: "Ask the user for a bounded set of choices when a decision is required.",
+      promptSnippet: "Ask a bounded conversational question in a chat the user is viewing.",
       promptGuidelines: [
-        "Use ask_user only when the user's answer is required to continue; do not use it for ordinary conversational questions.",
         "Provide two to four concrete options per question and keep the form to eight questions or fewer.",
         "Put any command, URL, path, ID or other text the user may need to copy in a normal assistant message before asking (or in the question's context as a fenced code block), not only in the question sentence.",
       ],
