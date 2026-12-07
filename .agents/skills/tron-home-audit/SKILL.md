@@ -61,8 +61,7 @@ For every cohort, distinguish:
 
 - Home orchestration calls;
 - task worker calls;
-- task-owned child calls (check whether worker totals already include them);
-- episodic summarizer calls, including corrections/retries and free nodes.
+- task-owned child calls (check whether worker totals already include them).
 
 Do not add inclusive task totals to the same child usage again. Persisted usage
 is not necessarily a complete ledger of provider attempts: label whether a row
@@ -97,28 +96,23 @@ proxy and cannot prove expiration.
 
 Behavior review uses bounded examples with canonical entry references: unnecessary
 questions, correct preference use, delegation/model choice, useful reports,
-search/zoom success, task result settlement, wake chains, Stop/deadline behavior,
+history/search success, task result settlement, wake chains, Stop/deadline behavior,
 and recovery. Count opportunities as well as failures. A successful launch does
 not prove completion, and a completed task does not prove a useful result.
 
-Memory review records source count/bytes, node counts by level, free versus paid
-builds, correction/retry counts, backlog, view bytes/parts/levels, merge events,
-and zoom use where available. Check sampled summaries against exact sources for
-speaker attribution, invented completion, injection contamination, omitted durable
-decisions and lost discoverability. Unused higher-level nodes in a young view
-are not by themselves dead work: parents prepare future merges.
+Memory review records the recent-window size per activation, turns dropped from it,
+and `history` use where available. Check sampled answers about earlier turns against
+the canonical chapter files for speaker attribution, invented completion and
+omitted durable decisions.
 
 ## 4. Diagnose cache misses at the real boundary
 
 Trace current owners, rather than assuming the recipe was implemented:
 
-- `home/home-memory.ts`: view construction and content-block boundaries;
+- `home/home-recent-window.ts`: recent-window selection and content-block boundaries;
 - `home/home-request-policy.ts`: activation framing, nonce placement, marks, TTL;
 - `home/tron-home-extension.ts` and `home/home-profile.ts`: system/profile changes;
-- `episodic/episodic-tree.ts` and `episodic/episodic-memory.ts`: merge order,
-  batching, readiness, scheduling and restart reconstruction;
-- `episodic/episodic-compactor.ts` and `episodic/cache-layout.ts`: summarizer
-  context, correction loop and provider markings;
+- `home/home-cache-marks.ts`: provider cache markings;
 - pinned provider adapter and owning wire-level integration/E2E journeys.
 
 For two consecutive activations, compare actual final provider payloads when

@@ -28,7 +28,7 @@ Native change cards wait in the requesting turn and consume the paired tap throu
   scheduler), `home-chapter-state.ts`, `home-chapter-contents.ts`, `home-session-*.ts`.
 - **Profile and seam:** `home-session-profile.ts` (recipe), `home-runtime-policy.ts`, `home-request-policy.ts`,
   `home-module.ts` (request/input/append/settled hooks), `home-input-admission.ts` (inbox budget/diagnostic), `tron-home-extension.ts` (tools/context/cache).
-- **Memory, research, profile:** `home-memory*.ts`, `home-profile.ts`; history search is `../../history/`.
+- **Memory, research, profile:** `home-recent-window.ts`, `home-cache-marks.ts`, `home-profile.ts`; history search is `../../history/`.
 - **Task policy:** `home-task-worker-choice.ts` owns Home queue
   roles and authenticated model/thinking admission over canonical native reads.
 - **Tasks and wake inbox:** `home-task-*.ts`, `home-wake-inbox.ts`; contract in

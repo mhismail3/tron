@@ -119,17 +119,11 @@
       "timeout-literal": 2
     },
     "src/e2e/sessions/home-activation.e2e.test.ts": {
-      "timeout-literal": 21
-    },
-    "src/e2e/sessions/home-memory-browser-scale.e2e.test.ts": {
-      "timeout-literal": 2
-    },
-    "src/e2e/sessions/home-memory-tools.e2e.test.ts": {
-      "timeout-literal": 12
+      "timeout-literal": 15
     },
     "src/e2e/sessions/home-request-seam.integration.test.ts": {
       "sleep": 1,
-      "timeout-literal": 33
+      "timeout-literal": 31
     },
     "src/e2e/sessions/home-research-tools.integration.test.ts": {
       "timeout-literal": 10
@@ -180,12 +174,6 @@
     "src/e2e/transport/session-archive.integration.test.ts": {
       "sleep": 2,
       "timeout-literal": 8
-    },
-    "src/episodic/episodic-memory-recovery.integration.test.ts": {
-      "timeout-literal": 8
-    },
-    "src/episodic/episodic-memory.e2e.test.ts": {
-      "timeout-literal": 9
     },
     "src/kernel/delegation/managed-subagents.install.integration.test.ts": {
       "timeout-literal": 1

@@ -1069,7 +1069,7 @@ SNAPSHOT_KEPT = ('agent/sessions/project/session.jsonl', 'agent/settings.json', 
                  'state/devices.json', 'state/home/home.json', 'state/settings/observed.json', 'state/subagents/run/status.json',
                  'state/unregistered/only-copy', 'state/machine-group-id', 'state/mac/wizard-state.json',
                  'state/mac/.onboarded', 'internal/unregistered-file', 'workspace/files/report/REPORT.md',
-                 'workspace/state/episodic/memory.json', 'backup-20200101/only-copy', 'state/mac-terminal/ssh_host_ed25519_key',
+                 'workspace/state/notes/memory.json', 'backup-20200101/only-copy', 'state/mac-terminal/ssh_host_ed25519_key',
                  *SNAPSHOT_LEGACY_UNKNOWN)
 SNAPSHOT_SKIPPED = ('agent/npm/node_modules/package/index.js', 'agent/run-history.jsonl', 'agent/.tron-gateway-runtime.lock.lock/stale',
                     'state/local-auth.json', 'cache/session-search.sqlite', 'state/payloads/stable/current.json',

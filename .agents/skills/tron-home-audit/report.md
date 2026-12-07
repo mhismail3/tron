@@ -28,7 +28,7 @@ State whether this is a full audit or a focused slice.
 | Tasks admitted / settled / useful accepted results | | | |
 | Questions / opportunities requiring clarification | | | |
 | Profile changes / preference opportunities followed | | | |
-| Search and zoom attempts / successes | | | |
+| History and search attempts / successes | | | |
 | Stop, deadline, wake and result-delivery failures | | | |
 
 Include a few source-linked examples, not a full transcript. Define a useful
@@ -36,7 +36,7 @@ result or unnecessary question before assigning a count; label judgment samples.
 
 ## Usage and timing
 
-One row per owner cohort (Home, worker, child, summarizer), provider/model,
+One row per owner cohort (Home, worker, child), provider/model,
 deployment interval and request position (first/later/all). Do not add overlapping
 rows. Report:
 
@@ -50,10 +50,9 @@ named endpoints are captured; identify cold, warm and unknown cache cases.
 
 ## Memory quality and cost
 
-Catalog size, paid/free nodes by level, view bytes/parts/levels, backlog,
-corrections/retries, merge frequency, context sizes and observed zoom use.
-Sample provenance/faithfulness against source; count reviewed samples and failures.
-State unavailable measurements and do not infer node usefulness from level alone.
+Recent-window size per activation, turns dropped from it and observed `history` use.
+Sample recalled facts against the canonical chapter files; count reviewed samples and
+failures. State unavailable measurements.
 
 ## Cache diagnosis and design comparison
 
