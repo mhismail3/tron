@@ -1986,8 +1986,8 @@ module Protocol {
   /// activation, and nothing else. It carries no message body: the activation's
   /// start entry is named by id, the recent-conversation window only by its line and byte counts,
   /// and the refusal only by its reason and detail. A caller that needs the
-  /// conversation reads the transcript, and the view text never leaves the request
-  /// that carried it.
+  /// conversation reads the transcript or `home.history`, which alone returns the
+  /// recent window's text.
   // @wire tag=available
   datatype HomeContextProjection =
     | {:wire false} AvailableFalse

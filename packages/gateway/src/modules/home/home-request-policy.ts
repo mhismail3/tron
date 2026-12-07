@@ -189,10 +189,11 @@ export class HomeRequestPolicy {
   private readonly transformIdentities: boolean[] = [];
   private readonly calibration = new HomeTokenCalibration();
   private recentStart: string | undefined;
+  private recentBudget = HOME_RECENT_TOKENS;
 
   readonly responseTiming: HomeResponseTiming;
 
-  get recentWindowStart(): string | undefined { return this.recentStart; }
+  get recentWindow(): { start: string | undefined; budget: number } { return { start: this.recentStart, budget: this.recentBudget }; }
 
   constructor(private readonly options: HomeRequestPolicyOptions) {
     this.responseTiming = new HomeResponseTiming(sample => options.onRecord?.(sample));
@@ -458,7 +459,8 @@ export class HomeRequestPolicy {
       } catch (error) {
         throw (activation.viewRefusal = this.viewRefusal(error, activation));
       }
-      const window = selectRecentWindow([...earlier, ...current], this.recentStart, Math.min(HOME_RECENT_TOKENS, Math.floor((contextWindow || HOME_RECENT_TOKENS * 4) / 4)));
+      this.recentBudget = Math.min(HOME_RECENT_TOKENS, Math.floor((contextWindow || HOME_RECENT_TOKENS * 4) / 4));
+      const window = selectRecentWindow([...earlier, ...current], this.recentStart, this.recentBudget);
       this.recentStart = window.startId;
       return { text: window.pieces.join(""), pieces: window.pieces, turns: window.turns, waitedMs: Math.round(performance.now() - started) };
     })();

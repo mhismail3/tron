@@ -1178,6 +1178,22 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     expect(read).not.toContain("note contents");
     expect(history.window.items[0]).toMatchObject({ speaker: "maintainer", at: expect.any(String) });
     expect(history.window.turns).toBe(history.window.items.filter(entry => entry.speaker !== "home").length);
+    item.faux.setResponses([async (context) => { item.requests.push(record(context)); return fauxAssistantMessage("next reply"); }]);
+    await item.slot.prompt("C18 next input");
+    await waitUntil(() => item.slot.snapshot().configurationBlocker === null);
+    const next = viewOf(item.requests.at(-1)!);
+    let at = -1;
+    for (const entry of history.window.items) {
+      const found = next.indexOf(JSON.stringify(entry.text).slice(1, -1), at + 1);
+      expect(found, `History item ${entry.id} is in the next request's window, in order`).toBeGreaterThan(at);
+      at = found;
+    }
+    expect((next.match(/\[[0-9T:-]+Z (maintainer|home|event)\]/gu) ?? []).length, "the next request reads exactly History's items").toBe(history.window.items.length);
+    const small = await open("c18-budget", { home: true, contextWindow: 40_000 });
+    small.faux.setResponses([small.response("small window reply")]);
+    await small.slot.prompt("C18 small window input");
+    await waitUntil(() => small.slot.snapshot().configurationBlocker === null);
+    expect((await homeOwnerOf(small.registry).historyView()).window.budget, "History reports the budget the request used").toBe(10_000);
   }, 30_000);
 
   it("C19 refuses a request that is not the projection", async () => {

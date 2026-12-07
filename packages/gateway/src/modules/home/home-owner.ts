@@ -1047,10 +1047,11 @@ export class HomeOwner {
     } catch (error) {
       throw new GatewayError("conflict", `Home history cannot be read: ${error instanceof Error ? error.message : String(error)}`, true);
     }
-    const window = selectRecentWindow(items, this.policies.get(homeSessionId(record))?.recentWindowStart);
+    const recent = this.policies.get(homeSessionId(record))?.recentWindow ?? { start: undefined, budget: HOME_RECENT_TOKENS };
+    const window = selectRecentWindow(items, recent.start, recent.budget);
     const store = this.options.history?.();
     return {
-      window: { budget: HOME_RECENT_TOKENS, tokens: window.tokens, turns: window.turns, items: window.items.map(item => ({
+      window: { budget: recent.budget, tokens: window.tokens, turns: window.turns, items: window.items.map(item => ({
         id: item.id, speaker: item.speaker, text: item.text, ...(Number.isFinite(item.at) ? { at: new Date(item.at).toISOString() } : {}) })) },
       search: store ? { status: store.built ? "ready" : "building", sources: store.stats() } : { status: "unavailable", sources: [] },
     };
