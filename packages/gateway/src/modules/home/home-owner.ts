@@ -76,6 +76,7 @@ type HomeSessionProfile = "home" | "ordinary" | "unnamed";
 export interface HomeSessionPort {
   createHomeSession(cwd: string): Promise<string>;
   homeModel(): Promise<ModelRef | undefined>;
+  homeContextWindow(): Promise<number | undefined>;
   chooseHomeModel(sessionId: string, model: ModelRef): Promise<void>;
   chapterMetrics(sessionId: string): Promise<{ bytes: number; entries: number; quiescent: boolean }>;
   hasConversation(sessionId: string, expectedPath: string): Promise<boolean>;
@@ -1047,9 +1048,7 @@ export class HomeOwner {
     } catch (error) {
       throw new GatewayError("conflict", `Home history cannot be read: ${error instanceof Error ? error.message : String(error)}`, true);
     }
-    const slot = path ? await this.options.runtimes.acquire(chapter.sessionId) : this.options.runtimes.liveRuntime(chapter.sessionId);
-    const snapshot = slot?.snapshot();
-    const budget = homeRecentBudget(snapshot?.contextWindowPolicy?.effective ?? snapshot?.contextUsage?.contextWindow);
+    const budget = homeRecentBudget(await this.options.sessions.homeContextWindow());
     const window = selectRecentWindow(items, this.policies.get(homeSessionId(record))?.recentWindowStart, budget);
     const store = this.options.history?.();
     return {

@@ -4,6 +4,7 @@ import { lstat, stat } from "node:fs/promises";
 import { readCanonicalSession } from "../../kernel/session/canonical-reader.js";
 import { GatewayError } from "../../errors.js";
 import type { ModelQueueOwner } from "../../providers/model-queue.js";
+import { contextWindowLimits } from "../../providers/context-window-policy.js";
 import { HOME_SESSION_PROFILE_NAME, homeSessionProfile, type HomeSessionProfileServices } from "./home-session-profile.js";
 import type { GatewayHost, ModuleDescriptor, RunSettledPolicy, SessionContext } from "../../kernel/host/module-host.js";
 import { createTronHomeExtension } from "./tron-home-extension.js";
@@ -156,6 +157,16 @@ function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeCompositio
         },
         homeModel: async () => (await composition.settings()?.model?.resolve({ kind: "home" }, undefined, ["model.ref[role=chat]"], { storeState: false }))
           ?.keys[0]?.value as { provider: string; id: string } | undefined,
+        homeContextWindow: async () => {
+          const settings = composition.settings()?.model;
+          const keys = (await settings?.resolve({ kind: "home" }, undefined, ["model.ref[role=chat]", "model.contextWindow"], { storeState: false }))?.keys;
+          const ref = keys?.find(key => key.key === "model.ref[role=chat]")?.value as { provider: string; id: string } | undefined;
+          const model = ref && settings?.owner.modelRuntime.getModel(ref.provider, ref.id);
+          const limits = model && contextWindowLimits(model);
+          if (!limits) return undefined;
+          const configured = keys?.find(key => key.key === "model.contextWindow")?.value;
+          return Math.max(limits.minimum, Math.min(limits.maximum, typeof configured === "number" ? configured : model.contextWindow));
+        },
         chooseHomeModel: async (sessionId, model) => {
           const changes = composition.settings()?.changes;
           if (!changes) return void await sessions.liveRuntime(sessionId)?.setModel(model.provider, model.id);

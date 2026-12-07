@@ -108,8 +108,10 @@ async function homeFixture(label: string, options: FixtureOptions = {}) {
   const diagnostics: CapturedDiagnostic[] = [];
   const snapshots: SessionSnapshot[] = [];
   const requestRecords: HomeRequestRecord[] = [];
+  let settings: ReturnType<typeof settingsDependencies> | undefined;
   const registry = await createTestRegistry({ agentDir,
     tronHome,
+    settings: () => settings && { model: settings.settingsModel, changes: settings.settingsChanges },
     idleRuntimeMs: 60_000,
     modelRuntimeFactory: async () => runtime,
     trust,
@@ -126,7 +128,7 @@ async function homeFixture(label: string, options: FixtureOptions = {}) {
   let homeSessionId: string | undefined;
   if (options.home) {
     homeSessionId = (await homeOwnerOf(registry).designate({ model: modelRef }, () => modelRef)).sessionId;
-    settingsDependencies({ agentDir, tronHome, trust, modelRuntime: runtime, registry, home: () => homeOwnerOf(registry) });
+    settings = settingsDependencies({ agentDir, tronHome, trust, modelRuntime: runtime, registry, home: () => homeOwnerOf(registry) });
   }
   const slot = homeSessionId ? await registry.acquire(homeSessionId) : await registry.create(cwd);
   if (!homeSessionId) await slot.setModel(PROVIDER, MODEL_ID);
@@ -1196,16 +1198,31 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     await waitUntil(() => small.slot.snapshot().configurationBlocker === null);
     expect((await homeOwnerOf(small.registry).historyView()).window.budget, "History reports the budget the request used").toBe(10_000);
     await small.registry.dispose();
-    const coldRuntime = await ModelRuntime.create({ authPath: join(small.root, "auth.json"), modelsPath: null, refreshOnCreate: false });
-    coldRuntime.registerNativeProvider(small.faux.provider);
-    const cold = await createTestRegistry({ agentDir: small.agentDir, tronHome: small.tronHome, idleRuntimeMs: 60_000,
-      modelRuntimeFactory: async () => coldRuntime, trust: new TrustService(small.agentDir),
-      broadcast: () => {}, sessionSummaryChanged: () => {}, sessionListChanged: () => {} });
-    disposals.push(() => cold.dispose());
-    await cold.initialize();
+    const restart = async (item: typeof small) => {
+      const coldRuntime = await ModelRuntime.create({ authPath: join(item.root, "auth.json"), modelsPath: null, refreshOnCreate: false });
+      coldRuntime.registerNativeProvider(item.faux.provider);
+      const trust = new TrustService(item.agentDir);
+      let coldSettings: ReturnType<typeof settingsDependencies> | undefined;
+      const cold = await createTestRegistry({ agentDir: item.agentDir, tronHome: item.tronHome, idleRuntimeMs: 60_000,
+        settings: () => coldSettings && { model: coldSettings.settingsModel, changes: coldSettings.settingsChanges },
+        modelRuntimeFactory: async () => coldRuntime, trust,
+        broadcast: () => {}, sessionSummaryChanged: () => {}, sessionListChanged: () => {} });
+      disposals.push(() => cold.dispose());
+      await cold.initialize();
+      coldSettings = settingsDependencies({ agentDir: item.agentDir, tronHome: item.tronHome, trust, modelRuntime: coldRuntime, registry: cold, home: () => homeOwnerOf(cold) });
+      return cold;
+    };
+    const cold = await restart(small);
     const restarted = await homeOwnerOf(cold).historyView();
     expect(restarted.window.budget, "History reports the model's budget after a restart, before any request").toBe(10_000);
     expect(restarted.window.items.map(entry => entry.text)).toContain("small window reply");
+    expect(cold.liveRuntime(small.homeSessionId!), "a History read does not load the Home runtime").toBeUndefined();
+    const fresh = await open("c18-budget-fresh", { home: true, contextWindow: 40_000 });
+    await fresh.registry.dispose();
+    const freshCold = await restart(fresh);
+    const unwritten = await homeOwnerOf(freshCold).historyView();
+    expect(unwritten.window.budget, "History reports the model's budget after a restart before Home's first message").toBe(10_000);
+    expect(freshCold.liveRuntime(fresh.homeSessionId!), "a History read does not load the Home runtime").toBeUndefined();
   }, 30_000);
 
   it("C19 refuses a request that is not the projection", async () => {
