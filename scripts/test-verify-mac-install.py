@@ -24,6 +24,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "test-results/mac-verify/report.json"
 PROTOCOL = json.loads((ROOT / "config/GatewayProtocol.json").read_text())
+NPM_VERSION = next(line.split("=", 1)[1] for line in (ROOT / "config/ci-toolchain.env").read_text().splitlines() if line.startswith("TRON_NODE_NPM_VERSION="))
 
 SERVER = r"""
 const fs = require('node:fs');
@@ -168,7 +169,7 @@ class VerifierJourney(unittest.TestCase):
             for architecture in ("arm64", "x64"):
                 executable(payload / f"runtime/node-{architecture}", f"#!{sys.executable}\nimport json,os,pathlib,sys\nif os.environ.get('VERIFY_URL'):\n from urllib.parse import urlsplit,urlunsplit\n u=urlsplit(os.environ['VERIFY_URL']);ports=json.loads(pathlib.Path(os.environ['FIXTURE_PORTS']).read_text());mode=pathlib.Path(os.environ['FIXTURE_MODE']).read_text().strip()\n key='stable' if u.port==9847 else ('wrong' if mode=='wrong-first' else 'tls') if u.hostname=='::1' else 'debug'\n os.environ['VERIFY_URL']=urlunsplit((u.scheme,('['+u.hostname+']' if ':' in u.hostname else u.hostname)+':'+str(ports[key]),u.path,'',''))\nos.execv({node!r},[{node!r},*sys.argv[1:]])\n")
                 executable(payload / f"runtime/npm-{architecture}/bin/npm-cli.js", "#!/bin/sh\nexit 0\n")
-                document(payload / f"runtime/npm-{architecture}/package.json", {"version": "11.19.1"})
+                document(payload / f"runtime/npm-{architecture}/package.json", {"version": NPM_VERSION})
                 aliases = payload / f"runtime/bin-{architecture}"
                 aliases.mkdir()
                 (aliases / "node").symlink_to(f"../node-{architecture}")
