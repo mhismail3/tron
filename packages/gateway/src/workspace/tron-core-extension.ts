@@ -18,7 +18,6 @@ export function tronContext(workspace: TronWorkspaceDescriptor, cwd: string, too
   if (tools.includes("agent_browser")) lines.push("Use agent_browser for browser work; prefer it to browser shell commands or one-off workarounds.");
   if (tools.includes("computer")) lines.push("Web work never uses computer: do web pages, including signed-in sites, with agent_browser in a Tron-owned browser. computer is for native apps and system dialogs.");
   if (tools.includes("ask_user")) lines.push("Use ask_user only for a conversational question in a chat the user is viewing; decisions and approvals go to the Decision Center.");
-  if (tools.includes("notify")) lines.push("Use notify for useful attention requests; queued delivery is not proof the user received it.");
   return lines.join("\n");
 }
 
