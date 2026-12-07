@@ -81,10 +81,12 @@ export function createTronNotifyExtension(input: {
   observed: () => boolean;
   enqueue: TronNotificationEnqueue;
   requestChange: NativeChangeRequest;
+  deferRetry: boolean;
 }): ExtensionFactory {
   return (pi) => {
     pi.registerTool({
       name: "push_retry",
+      ...(input.deferRetry ? { exposure: "deferred" as const } : {}),
       annotations: { openWorldHint: false },
       label: "Retry push",
       description: "Ask the user to retry this Mac's push registration on the iPhone that approves the exact native card. Nothing runs without that tap; only the iPhone that approves it retries.",
