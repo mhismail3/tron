@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuse model-visible rule text that names a missing skill, says one rule in two context layers or outgrows its byte budget (tools/verify/README.md)."""
+"""Refuse model-visible rule text that names a missing skill, says one rule in two context layers or outgrows its byte budget; --profile lists Profile notes that state agent rules (tools/verify/README.md)."""
 from __future__ import annotations
 
 import json
@@ -11,6 +11,7 @@ from pathlib import Path
 SKILL = re.compile(r"(?:\bthe |`)([a-z0-9]+(?:-[a-z0-9]+)+)`? skill\b")
 STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`')
 SIMILAR = 0.7
+AGENT_RULE = re.compile(r"\b(?:Home|Tron|[Ww]orkers?|[Ss]ubagents?|[Aa]gents?)\b")
 
 
 def layers(root: Path) -> dict[str, dict[Path, str]]:
@@ -113,8 +114,30 @@ def problems(root: Path, base: str | None = None) -> list[str]:
     return found
 
 
+def profile_rules(path: Path) -> list[str]:
+    notes = []
+
+    def walk(value) -> None:
+        if isinstance(value, dict):
+            if value.get("kind") == "note":
+                notes.append(value)
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(json.loads(path.read_text())["sections"])
+    superseded = {relation["recordId"] for note in notes for relation in note.get("relations", []) if relation["type"] == "supersedes"}
+    return [f"{note['id']}: {note['content']['title']}" for note in notes if not note["content"].get("retired")
+            and note["id"] not in superseded and AGENT_RULE.search(note["content"]["title"])]
+
+
 if __name__ == "__main__":
     arguments = sys.argv[1:]
+    if arguments[:1] == ["--profile"] and len(arguments) == 2:
+        print("\n".join(profile_rules(Path(arguments[1]))))
+        sys.exit(0)
     if arguments == ["--write-budgets"]:
         write_budgets(Path(__file__).resolve().parents[2])
         arguments = []
