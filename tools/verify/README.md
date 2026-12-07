@@ -12,7 +12,7 @@ linked worktree shares, and a second gate refuses at once, naming the holder's P
 `test-results/gate/<time>-<id>/` (one log per check and `result.json` with outcome, SHAs and per-step
 seconds).
 
-Checks: the privacy guard, the shrink-only determinism baseline (no new `.skip`/`.only`/sleeps/snapshot oracles), `scripts/tron ownership`, the protocol contract, generated wire freshness (`proof wire --protocol --check`), documentation and agent
+Checks: the privacy guard, the shrink-only determinism baseline (no new `.skip`/`.only`/sleeps/snapshot oracles), the context lint (`context_lint.py`: rule text names no missing skill and says no rule in two layers of project AGENTS.md, Home rules, core and tool text; global skill names in `context-lint-globals.txt`), `scripts/tron ownership`, the protocol contract, generated wire freshness (`proof wire --protocol --check`), documentation and agent
 policy (skill catalog, platform guards, exact dependency pins), no added code comments, the gate's own tests, the Cua driver asset and iOS artifact
 validator refusal controls (`scripts/test-cua-assets.sh`, `scripts/test-ios-artifact-validator.sh`),
 Gateway production and test-support typecheck, oxlint, and the fixed Gateway suite named in

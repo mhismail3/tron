@@ -17,6 +17,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gate  # noqa: E402
+import context_lint  # noqa: E402
 
 
 def git(cwd: Path, *arguments: str) -> str:
@@ -186,6 +187,37 @@ class GateTests(unittest.TestCase):
         result = subprocess.run([str(Path(__file__).resolve().parents[3] / 'scripts/tron'), 'gate', '--nope'],
                                 capture_output=True, text=True, timeout=10)
         self.assertEqual((result.returncode, result.stderr.strip()), (2, 'usage: scripts/tron gate [--check]'))
+
+
+
+
+class ContextLintTests(unittest.TestCase):
+    RULE = "Read the decision list before you post, and keep working while the maintainer answers it."
+
+    def tree(self, core: str, tool: str) -> Path:
+        root = Path(tempfile.mkdtemp(prefix='context-lint-'))
+        self.addCleanup(subprocess.run, ['rm', '-rf', str(root)])
+        for path, text in (('AGENTS.md', 'Charter.\n'), ('tools/verify/context-lint-globals.txt', 'host-resources\n'),
+                           ('packages/gateway/src/modules/home/tron-home-extension.ts', 'export const H = "Home rules text here.";\n'),
+                           ('packages/gateway/src/kernel/host/tron-context.ts', f'export const C = "{core}";\n'),
+                           ('packages/gateway/src/workspace/tron-core-extension.ts', 'export const E = 1;\n'),
+                           ('packages/gateway/src/modules/x/tool.ts', f'pi.registerTool({{ description: "{tool}" }});\n')):
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text)
+        (root / '.agents/skills/tron-work').mkdir(parents=True)
+        (root / 'packages/gateway/docs').mkdir(parents=True)
+        (root / 'docs').mkdir()
+        return root
+
+    def test_distinct_rules_and_known_skills_pass(self) -> None:
+        self.assertEqual(context_lint.problems(self.tree('Read the host-resources skill before heavy work starts on this machine.',
+                                                         'Opens a card with options and a recommendation for later review.')), [])
+
+    def test_a_missing_skill_and_one_rule_in_two_layers_refuse(self) -> None:
+        found = context_lint.problems(self.tree(f'Read the resource-stewardship skill first. {self.RULE}', self.RULE))
+        self.assertEqual(len(found), 2)
+        self.assertIn('names the resource-stewardship skill, which does not exist', found[0])
+        self.assertIn('one rule in two layers', found[1])
 
 
 if __name__ == '__main__':
