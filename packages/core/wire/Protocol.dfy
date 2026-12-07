@@ -1896,7 +1896,7 @@ module Protocol {
 
   /// Derived from the durable designation, runtime presence and current/last activation.
   // @wire enum
-  datatype HomeStatusPhase = unavailable | undesignated | disabled | {:wire "missing-session"} missingSession | {:wire "rollover-pending"} rolloverPending | active | ready
+  datatype HomeStatusPhase = unavailable | undesignated | disabled | {:wire "missing-session"} missingSession | {:wire "rollover-pending"} rolloverPending | paused | active | ready
 
   // @wire enum
   datatype HomeContextBreakdownActivationState = running | settled
@@ -1963,7 +1963,7 @@ module Protocol {
   datatype HomeStatusReadiness = HomeStatusReadiness(ready: bool, gaps: seq<string>)
 
   // @wire enum
-  datatype HomeStatusRecoveryAction = {:wire "inspect-record"} inspectRecord | designate | none
+  datatype HomeStatusRecoveryAction = {:wire "inspect-record"} inspectRecord | designate | {:wire "resume-memory"} resumeMemory | none
 
   // @wire
   datatype HomeStatusRecovery = HomeStatusRecovery(action: HomeStatusRecoveryAction, reason: Option<string>)
@@ -2016,7 +2016,9 @@ module Protocol {
       sessionPresent: bool,
       /// True while Home's live openable chapter is blocked on a semantic user
       /// interaction (a pending ask_user question). Absent on an undesignated Home.
-      waitingForUser: Option<bool>
+      waitingForUser: Option<bool>,
+      /// The maintainer's pause: while true Home admits no activation and holds its wakes.
+      paused: bool
     )
 
   // @wire

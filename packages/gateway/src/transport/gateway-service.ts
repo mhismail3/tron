@@ -612,6 +612,16 @@ export class GatewayService {
           rejectUnknownFields(params, ["commandId"], method);
           return safeJson(await this.requireHome().disable());
         });
+      case "home.pauseMemory":
+        return this.mutation(client, method, params, async () => {
+          rejectUnknownFields(params, ["commandId"], method);
+          return safeJson(await this.requireHome().pauseMemory());
+        });
+      case "home.resumeMemory":
+        return this.mutation(client, method, params, async () => {
+          rejectUnknownFields(params, ["commandId"], method);
+          return safeJson(await this.requireHome().resumeMemory());
+        });
       case "home.context": {
         if (Object.keys(params).length > 0) throw new GatewayError("invalid_request", "Home context accepts no parameters");
         return safeJson(this.requireHome().contextStatus());

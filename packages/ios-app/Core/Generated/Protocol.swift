@@ -6725,6 +6725,7 @@ package enum HomeStatusPhase: String, CaseIterable, Hashable, Sendable {
   case disabled = "disabled"
   case missingSession = "missing-session"
   case rolloverPending = "rollover-pending"
+  case paused = "paused"
   case active = "active"
   case ready = "ready"
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeStatusPhase {
@@ -6734,6 +6735,7 @@ package enum HomeStatusPhase: String, CaseIterable, Hashable, Sendable {
     case .string("disabled"): return .disabled
     case .string("missing-session"): return .missingSession
     case .string("rollover-pending"): return .rolloverPending
+    case .string("paused"): return .paused
     case .string("active"): return .active
     case .string("ready"): return .ready
     default: throw WireError(path: p, message: "unknown value")
@@ -6746,6 +6748,7 @@ package enum HomeStatusPhase: String, CaseIterable, Hashable, Sendable {
     case .disabled: return "\"disabled\""
     case .missingSession: return "\"missing-session\""
     case .rolloverPending: return "\"rollover-pending\""
+    case .paused: return "\"paused\""
     case .active: return "\"active\""
     case .ready: return "\"ready\""
     }
@@ -6955,11 +6958,13 @@ package struct HomeStatusReadiness: Hashable, Sendable {
 package enum HomeStatusRecoveryAction: String, CaseIterable, Hashable, Sendable {
   case inspectRecord = "inspect-record"
   case designate = "designate"
+  case resumeMemory = "resume-memory"
   case none = "none"
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeStatusRecoveryAction {
     switch v {
     case .string("inspect-record"): return .inspectRecord
     case .string("designate"): return .designate
+    case .string("resume-memory"): return .resumeMemory
     case .string("none"): return .none
     default: throw WireError(path: p, message: "unknown value")
     }
@@ -6968,6 +6973,7 @@ package enum HomeStatusRecoveryAction: String, CaseIterable, Hashable, Sendable 
     switch self {
     case .inspectRecord: return "\"inspect-record\""
     case .designate: return "\"designate\""
+    case .resumeMemory: return "\"resume-memory\""
     case .none: return "\"none\""
     }
   }
@@ -7061,7 +7067,8 @@ package struct HomeStatus: Hashable, Sendable {
   package var live: Bool
   package var sessionPresent: Bool
   package var waitingForUser: Bool?
-  package init(taskRecovery: HomeStatusTaskRecovery, hostPressure: HomeStatusHostPressure, workers: HomeStatusWorkers, phase: HomeStatusPhase, activation: HomeContextProjection, readiness: HomeStatusReadiness, recovery: HomeStatusRecovery, available: Bool, reason: String? = nil, enabled: Bool, homeId: String? = nil, sessionId: String? = nil, openSessionId: String? = nil, bindingRevision: Double? = nil, generation: Int? = nil, routeGeneration: Int? = nil, chapter: HomeStatusChapter? = nil, live: Bool, sessionPresent: Bool, waitingForUser: Bool? = nil) {
+  package var paused: Bool
+  package init(taskRecovery: HomeStatusTaskRecovery, hostPressure: HomeStatusHostPressure, workers: HomeStatusWorkers, phase: HomeStatusPhase, activation: HomeContextProjection, readiness: HomeStatusReadiness, recovery: HomeStatusRecovery, available: Bool, reason: String? = nil, enabled: Bool, homeId: String? = nil, sessionId: String? = nil, openSessionId: String? = nil, bindingRevision: Double? = nil, generation: Int? = nil, routeGeneration: Int? = nil, chapter: HomeStatusChapter? = nil, live: Bool, sessionPresent: Bool, waitingForUser: Bool? = nil, paused: Bool) {
     self.taskRecovery = taskRecovery
     self.hostPressure = hostPressure
     self.workers = workers
@@ -7082,6 +7089,7 @@ package struct HomeStatus: Hashable, Sendable {
     self.live = live
     self.sessionPresent = sessionPresent
     self.waitingForUser = waitingForUser
+    self.paused = paused
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeStatus {
     let o = try wObj(v, p)
@@ -7105,7 +7113,8 @@ package struct HomeStatus: Hashable, Sendable {
     let f_live: Bool = wAbsent(o.value("live")) ? false : try wBool(o.value("live")!, p + ".live")
     let f_sessionPresent: Bool = wAbsent(o.value("sessionPresent")) ? false : try wBool(o.value("sessionPresent")!, p + ".sessionPresent")
     let f_waitingForUser: Bool? = wAbsent(o.value("waitingForUser")) ? nil : try wBool(o.value("waitingForUser")!, p + ".waitingForUser")
-    return HomeStatus(taskRecovery: f_taskRecovery, hostPressure: f_hostPressure, workers: f_workers, phase: f_phase, activation: f_activation, readiness: f_readiness, recovery: f_recovery, available: f_available, reason: f_reason, enabled: f_enabled, homeId: f_homeId, sessionId: f_sessionId, openSessionId: f_openSessionId, bindingRevision: f_bindingRevision, generation: f_generation, routeGeneration: f_routeGeneration, chapter: f_chapter, live: f_live, sessionPresent: f_sessionPresent, waitingForUser: f_waitingForUser)
+    let f_paused: Bool = wAbsent(o.value("paused")) ? false : try wBool(o.value("paused")!, p + ".paused")
+    return HomeStatus(taskRecovery: f_taskRecovery, hostPressure: f_hostPressure, workers: f_workers, phase: f_phase, activation: f_activation, readiness: f_readiness, recovery: f_recovery, available: f_available, reason: f_reason, enabled: f_enabled, homeId: f_homeId, sessionId: f_sessionId, openSessionId: f_openSessionId, bindingRevision: f_bindingRevision, generation: f_generation, routeGeneration: f_routeGeneration, chapter: f_chapter, live: f_live, sessionPresent: f_sessionPresent, waitingForUser: f_waitingForUser, paused: f_paused)
   }
   package func encode() -> String {
     var s = ""
@@ -7129,6 +7138,7 @@ package struct HomeStatus: Hashable, Sendable {
     s += ",\"live\":" + (self.live ? "true" : "false")
     s += ",\"sessionPresent\":" + (self.sessionPresent ? "true" : "false")
     s += (self.waitingForUser == nil ? "" : ",\"waitingForUser\":" + (self.waitingForUser! ? "true" : "false"))
+    s += ",\"paused\":" + (self.paused ? "true" : "false")
     return "{" + String(s.dropFirst()) + "}"
   }
 }

@@ -22,6 +22,7 @@ const HOME_RESERVE_TOKENS = 1_024;
 export type HomeRefusalReason =
   | "no-activation"
   | "system-unavailable"
+  | "memory-paused"
   | "memory-unavailable"
   | "memory-view-failed"
   | "projection-mismatch"
@@ -35,6 +36,7 @@ export type HomeRefusalReason =
 const HOME_REFUSAL_SENTENCES: Record<HomeRefusalReason, string> = {
   "no-activation": "no Home activation is open for this provider request.",
   "system-unavailable": "Home's system prompt could not be prepared for this activation.",
+  "memory-paused": "Home is paused.",
   "memory-unavailable": "Home memory is unavailable for this activation.",
   "memory-view-failed": "Home memory could not build its view for this activation.",
   "projection-mismatch": "the conversation changed while this activation was prepared.",

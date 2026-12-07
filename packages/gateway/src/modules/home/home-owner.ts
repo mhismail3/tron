@@ -67,6 +67,7 @@ export interface HomeRecord {
   enabled: boolean;
   createdAt: string;
   updatedAt: string;
+  memory?: { paused?: true };
 }
 
 type HomeSessionProfile = "home" | "ordinary" | "unnamed";
@@ -602,8 +603,9 @@ export class HomeOwner {
     return "done";
   }
 
-  private async homeRefusal(record: HomeRecord): Promise<"disabled" | undefined> {
-    return record.enabled ? undefined : "disabled";
+  private async homeRefusal(record: HomeRecord): Promise<"disabled" | "paused" | undefined> {
+    if (!record.enabled) return "disabled";
+    return record.memory?.paused ? "paused" : undefined;
   }
 
   private async wakeAvailable(homeId: string): Promise<boolean> {
@@ -655,14 +657,14 @@ export class HomeOwner {
       return {
         taskRecovery, hostPressure, workers, phase: "unavailable", activation, readiness: { ready: false, gaps: ["record-unavailable"] },
         recovery: { action: "inspect-record", reason: this.unavailable },
-        available: false, reason: this.unavailable, enabled: false, live: false, sessionPresent: false,
+        available: false, reason: this.unavailable, enabled: false, live: false, sessionPresent: false, paused: false,
       };
     }
     const record = this.record;
     if (!record) return {
       taskRecovery, hostPressure, workers, phase: "undesignated", activation, readiness: { ready: false, gaps: ["not-designated"] },
       recovery: { action: "designate" },
-      available: true, enabled: false, live: false, sessionPresent: false,
+      available: true, enabled: false, live: false, sessionPresent: false, paused: false,
     };
     const sessionId = homeSessionId(record);
     const currentChapter = record.chapters.at(-1)!;
@@ -678,14 +680,16 @@ export class HomeOwner {
     const gaps: string[] = [];
     if (!record.enabled) gaps.push("disabled");
     if (!sessionPresent) gaps.push("session-missing");
+    const paused = Boolean(record.memory?.paused);
+    if (paused) gaps.push("memory-paused");
     const recovery: HomeStatus["recovery"] = !record.enabled || !sessionPresent
       ? { action: "designate", ...(!sessionPresent ? { reason: "Home session is missing" } : {}) }
-      : { action: "none" };
+      : paused ? { action: "resume-memory", reason: "memory-paused" } : { action: "none" };
     const ready = gaps.length === 0;
     const phase: HomeStatus["phase"] = !record.enabled ? "disabled"
       : record.chapters.at(-1)!.state === "reserved" || record.chapters.at(-1)!.state === "materializing" ? "rollover-pending"
         : !sessionPresent ? "missing-session"
-          : activation.available && activation.activationOpen ? "active" : "ready";
+          : activation.available && activation.activationOpen ? "active" : paused ? "paused" : "ready";
     return {
       taskRecovery, hostPressure, workers, phase, activation, readiness: { ready, gaps }, recovery,
       available: true,
@@ -699,6 +703,7 @@ export class HomeOwner {
       live,
       sessionPresent,
       waitingForUser: openSessionId !== undefined && (this.options.runtimes.liveRuntime(openSessionId)?.catalogWaitingForUser ?? false),
+      paused,
       chapter: {
         count: record.chapters.length,
         ...((activeMetrics?.bytes ?? currentChapter.sizeAtSeal) === undefined ? {} : { currentBytes: activeMetrics?.bytes ?? currentChapter.sizeAtSeal }),
@@ -1059,9 +1064,56 @@ export class HomeOwner {
     await this.wakeDrain;
   }
 
+  async pauseMemory(): Promise<{ paused: boolean }> {
+    return this.clientControl("pauseMemory", () => this.mutex.run(async () => {
+      await this.commitMemoryPause(await this.requireEnabled(), true);
+      return { paused: true };
+    }));
+  }
+
+  async resumeMemory(): Promise<{ paused: boolean }> {
+    return this.clientControl("resumeMemory", () => this.mutex.run(async () => {
+      const record = await this.requireEnabled();
+      if (!record.memory?.paused) throw new GatewayError("conflict", "Home is not paused");
+      await this.commitMemoryPause(record, false);
+      this.requestWake();
+      return { paused: false };
+    }));
+  }
+
+  private async requireEnabled(): Promise<HomeRecord> {
+    if (this.disposed) throw new GatewayError("conflict", "Tron Home was disposed");
+    this.assertAvailable();
+    const record = this.record;
+    if (!record) throw new GatewayError("not_found", "Tron Home is not designated");
+    if (!record.enabled) throw new GatewayError("conflict", "Tron Home is disabled: designate it before pausing or resuming it");
+    return record;
+  }
+
+  private async commitMemoryPause(record: HomeRecord, paused: boolean): Promise<void> {
+    await this.options.runtimes.serializeSessionMutation(homeSessionId(record), () => this.recordMutex.run(async () => {
+      const current = await this.requireEnabled();
+      if (current.homeId !== record.homeId) throw new GatewayError("conflict", "Tron Home changed during its pause");
+      if (Boolean(current.memory?.paused) === paused) return;
+      await this.writeLocked({ ...current, memory: paused ? { paused: true } : {}, updatedAt: new Date().toISOString() });
+    }));
+  }
+
+  private async clientControl<T>(operation: "pauseMemory" | "resumeMemory", run: () => Promise<T>): Promise<T> {
+    try {
+      const result = await run();
+      this.options.diagnostic?.({ outcome: "client-control", operation, reason: "completed" });
+      return result;
+    } catch (error) {
+      this.options.diagnostic?.({ outcome: "client-control", operation, reason: error instanceof GatewayError ? error.code : "failed" });
+      throw error;
+    }
+  }
+
   private async earlierTurns(signal: AbortSignal | undefined): Promise<RecentItem[]> {
     const record = this.record;
     if (!record || !record.enabled) throw new HomeMemoryRefusal("memory-unavailable", "Tron Home is not enabled");
+    if (record.memory?.paused) throw new HomeMemoryRefusal("memory-paused", "Home is paused; resume it before sending another input");
     const chapter = record.chapters.at(-1)!;
     const path = await this.options.runtimes.sessionFile(chapter.sessionId);
     const info = path ? await stat(path).catch(error => { if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined; throw error; }) : undefined;
@@ -1155,6 +1207,7 @@ export class HomeOwner {
           routeGeneration: existing ? existing.routeGeneration + 1 : 1,
           policyRevision: HOME_POLICY_REVISION,
           enabled: true,
+          ...(existing?.memory ? { memory: { ...existing.memory } } : {}),
           createdAt: existing?.createdAt ?? now,
           updatedAt: now,
         };
@@ -1306,7 +1359,7 @@ function designation(record: HomeRecord): HomeDesignation {
 function admitHomeRecord(value: unknown): HomeRecord | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const root = value as Record<string, unknown>;
-  if (!hasOnlyKeys(root, ["version", "homeId", "chapters", "bindingRevision", "generation", "routeGeneration", "policyRevision", "enabled", "createdAt", "updatedAt"])
+  if (!hasOnlyKeys(root, ["version", "homeId", "chapters", "bindingRevision", "generation", "routeGeneration", "policyRevision", "enabled", "createdAt", "updatedAt", "memory"])
     || root.version !== VERSION
     || !boundedString(root.homeId, 200)
     || !Number.isSafeInteger(root.bindingRevision) || (root.bindingRevision as number) < 1
@@ -1319,6 +1372,8 @@ function admitHomeRecord(value: unknown): HomeRecord | undefined {
     || !Array.isArray(root.chapters) || root.chapters.length === 0 || root.chapters.length > HOME_MAX_CHAPTERS) return undefined;
   const chapters = admitChapters(root.chapters);
   if (!chapters) return undefined;
+  const memory = admitMemory(root.memory);
+  if (memory === null) return undefined;
   return {
     version: VERSION,
     homeId: root.homeId,
@@ -1330,7 +1385,16 @@ function admitHomeRecord(value: unknown): HomeRecord | undefined {
     enabled: root.enabled,
     createdAt: root.createdAt,
     updatedAt: root.updatedAt,
+    ...(memory ? { memory } : {}),
   };
+}
+
+function admitMemory(value: unknown): HomeRecord["memory"] | null {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (!hasOnlyKeys(record, ["paused"]) || (record.paused !== undefined && record.paused !== true)) return null;
+  return record.paused === true ? { paused: true } : {};
 }
 
 function admitChapters(value: unknown[]): HomeChapter[] | undefined {

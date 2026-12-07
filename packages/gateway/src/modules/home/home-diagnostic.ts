@@ -1,9 +1,11 @@
+import type { GatewayErrorCode } from "../../errors.js";
 import type { ModuleLog } from "../../kernel/host/module-host.js";
 import type { CommandReceiptRouteCategory } from "../../protocol/types.js";
 import type { ReservedHomeSessionScan } from "./home-session-recovery.js";
 
 export type HomeHardBoundary = "hard-bytes" | "hard-entries";
 export type HomeDiagnosticRecord =
+  | { outcome: "client-control"; operation: "pauseMemory" | "resumeMemory"; reason: "completed" | "failed" | GatewayErrorCode }
   | { outcome: "designated" | "enabled" | "disabled" }
   | { outcome: "refused"; reason: "session-busy" | "model-change-requires-session-set-model" }
   | { outcome: "unavailable"; reason: "unreadable" | "unsupported-record" | "owner-fenced" | "publication-retirement-failed" }
@@ -17,13 +19,14 @@ export type HomeDiagnosticRecord =
 export type HomeDiagnostic = (diagnostic: HomeDiagnosticRecord) => void;
 
 export function logHomeDiagnostic(logger: ModuleLog, diagnostic: HomeDiagnosticRecord): void {
-  const level = diagnostic.outcome === "unavailable" || diagnostic.outcome === "refused"
+  const level = (diagnostic.outcome === "client-control" && diagnostic.reason !== "completed") || diagnostic.outcome === "unavailable" || diagnostic.outcome === "refused"
     || diagnostic.outcome === "chapter-refused" || diagnostic.outcome === "chapter-limit-stop"
     || (diagnostic.outcome === "wake" && diagnostic.decision === "refused") ? "warning" : "info";
   logger.log(level, `Tron Home ${diagnostic.outcome}`, {
     event: `home.${diagnostic.outcome}`, source: "home",
     ...("reason" in diagnostic ? { reason: diagnostic.reason } : {}),
     ...("chapterOrdinal" in diagnostic ? { chapterOrdinal: diagnostic.chapterOrdinal } : {}),
+    ...(diagnostic.outcome === "client-control" ? { operation: diagnostic.operation } : {}),
     ...(diagnostic.outcome === "route-bound" ? { category: diagnostic.category } : {}),
     ...(diagnostic.outcome === "wake" ? { decision: diagnostic.decision } : {}),
     ...(diagnostic.outcome === "chapter-limit-stop" ? {
