@@ -337,7 +337,8 @@ final class GatewayLifecycleCoordinator {
         }
     }
 
-    func enteredBackground() {
+    @discardableResult
+    func enteredBackground() -> Task<Void, Never>? {
         recorder.endEpisode(.background)
         foregroundReconciliationGeneration &+= 1
         let task = foregroundReconciliationTask
@@ -364,7 +365,7 @@ final class GatewayLifecycleCoordinator {
         connectionID = nil
         activatedConnectionID = nil
         sceneIsBackgrounded = true
-        guard phase.admitsWork else { return }
+        guard phase.admitsWork else { return nil }
         let previousRetirement = backgroundRetirementTask
         let retirement = Task { @MainActor [weak self] in
             await previousRetirement?.value
@@ -372,6 +373,7 @@ final class GatewayLifecycleCoordinator {
             await self.client.retireForBackground()
         }
         backgroundRetirementTask = retirement
+        return retirement
     }
 
     func pair(_ invitation: PairingInvitation, selectingProfile: Bool = true) async throws {

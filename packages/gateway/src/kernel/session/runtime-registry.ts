@@ -36,6 +36,9 @@ import { SessionAttentionStore, type SessionAttentionProjection } from "../proje
 import { SessionArchiveStore } from "../../sessions/session-archive-store.js";
 import {
   SessionPresentationPresenceRegistry,
+  type PresencePurpose,
+  type SessionPresence,
+  type SessionPresenceRecord,
   type SessionPresentationPresenceProjection,
 } from "../projection/session-presentation-presence.js";
 import { QueuedWorkGate } from "../../util/queued-work-gate.js";
@@ -406,7 +409,7 @@ export class RuntimeRegistry implements SessionOperations {
   private readonly processActivityRecency = new ProcessActivityRecency();
   private readonly attention: SessionAttentionStore;
   private readonly archive: SessionArchiveStore;
-  private readonly presentationPresence = new SessionPresentationPresenceRegistry();
+  private readonly presentationPresence = new SessionPresentationPresenceRegistry(record => this.options.presenceRecord?.(record));
   private readonly catalogMetadataIndex: CatalogMetadataIndex;
   private readonly sessionCatalog: SessionCatalog;
   private interrupted = new Set<string>();
@@ -475,6 +478,7 @@ export class RuntimeRegistry implements SessionOperations {
       sessionClosed?: (sessionId: string) => void;
       persistenceDiagnostic?: (sessionId: string, code: string) => void;
       runtimeLifecycleRecord?: (record: RuntimeLifecycleRecord) => void;
+      presenceRecord?: (record: SessionPresenceRecord) => void;
       capacityShedRecord?: (record: CapacityShedRecord) => void;
       heapSample?: () => HeapSample;
       archiveDiagnostic?: (diagnostic: ArchiveDiagnostic) => void;
@@ -1215,7 +1219,7 @@ export class RuntimeRegistry implements SessionOperations {
       ...(this.options.requestRecord ? { requestRecord: this.options.requestRecord } : {}),
       ...(this.options.capabilityDiagnostic ? { capabilityDiagnostic: this.options.capabilityDiagnostic } : {}),
       ...(this.options.codemodeDiagnostic ? { codemodeDiagnostic: this.options.codemodeDiagnostic } : {}),
-      isSessionPresented: (sessionId: string) => this.isSessionPresented(sessionId),
+      sessionPresence: (sessionId: string, purpose: PresencePurpose) => this.sessionPresence(sessionId, purpose),
       sessionAudience: (sessionId: string) => this.subscribers.get(sessionId)?.size ?? 0,
       ...(this.options.resources ? { resources: this.options.resources } : {}),
       beforeRunAdmission: (sessionId: string) => this.beforeRunAdmission(sessionId),
@@ -3012,23 +3016,23 @@ export class RuntimeRegistry implements SessionOperations {
     });
   }
 
-  isSessionPresented(sessionId: string): boolean {
-    return this.presentationPresence.isVisible(sessionId);
+  sessionPresence(sessionId: string, purpose: PresencePurpose): SessionPresence {
+    return this.presentationPresence.presence(sessionId, purpose);
   }
 
   unsubscribe(clientId: string, sessionId: string): void {
     const clients = this.subscribers.get(sessionId);
     clients?.delete(clientId);
     if (clients?.size === 0) this.subscribers.delete(sessionId);
-    this.presentationPresence.remove(clientId, sessionId);
+    this.presentationPresence.remove(clientId, "closed", sessionId);
   }
 
-  unsubscribeClient(clientId: string): void {
+  unsubscribeClient(clientId: string, reason: "closed" | "dropped"): void {
     for (const [sessionId, clients] of this.subscribers) {
       clients.delete(clientId);
       if (clients.size === 0) this.subscribers.delete(sessionId);
     }
-    this.presentationPresence.remove(clientId);
+    this.presentationPresence.remove(clientId, reason);
   }
 
   isSubscribed(clientId: string, sessionId: string): boolean {

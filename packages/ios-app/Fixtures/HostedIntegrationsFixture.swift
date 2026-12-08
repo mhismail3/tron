@@ -350,6 +350,7 @@ actor HostedIntegrationsSocket: GatewaySocketConnection {
         if !inbound.isEmpty { return inbound.removeFirst() }
         return try await withCheckedThrowingContinuation { receivers.append($0) }
     }
+    func leave() async { await close() }
     func close() async { closed = true; let pending = receivers; receivers.removeAll(); pending.forEach { $0.resume(throwing: CancellationError()) } }
     func loseNetworkConnection() {
         closed = true
@@ -448,6 +449,7 @@ private actor HostedRecoveryFailedSocket: GatewaySocketConnection {
         return try await withCheckedThrowingContinuation { receiver = $0 }
     }
     func ping() async throws {}
+    func leave() async { await close() }
     func close() async {
         closed = true
         receiver?.resume(throwing: CancellationError())
@@ -566,6 +568,7 @@ private actor HostedSecondaryUnavailableSocket: GatewaySocketConnection {
     func send(_ data: Data) async throws { throw URLError(.cannotConnectToHost) }
     func receive() async throws -> Data { throw URLError(.cannotConnectToHost) }
     func ping() async throws { throw URLError(.cannotConnectToHost) }
+    func leave() async { await close() }
     func close() async {}
 }
 #endif

@@ -1,5 +1,6 @@
 import type { ModuleDescriptor } from "../kernel/host/module-host.js";
 import type { NotificationService } from "./notification-service.js";
+import { observesSession } from "../kernel/projection/session-presentation-presence.js";
 import { createTronNotifyExtension, notifyTronAgentTerminal } from "./tron-notify-extension.js";
 
 interface NotifyModuleServices { notifications: NotificationService | undefined; machineId: string | undefined }
@@ -31,7 +32,7 @@ export function createNotifyModule(services: () => NotifyModuleServices): Module
         const { notifications, machineId } = services();
         if (!notifications) return undefined;
         return createTronNotifyExtension({
-          sessionId: session.sessionId, sessionTitle: session.title, observed: session.presented,
+          sessionId: session.sessionId, sessionTitle: session.title, observed: () => observesSession(session.presence("notify")),
           ...(machineId ? { machineId } : {}), enqueue: input => notifications.enqueue(input),
           requestChange: session.requestChange, deferRetry: session.workerTaskId() !== undefined,
         });

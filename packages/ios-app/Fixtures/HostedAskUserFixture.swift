@@ -447,6 +447,7 @@ private actor HostedAskUserSocket: GatewaySocketConnection {
         return try await withCheckedThrowingContinuation { receivers.append($0) }
     }
 
+    func leave() async { await close() }
     func close() async {
         closed = true
         let pending = receivers

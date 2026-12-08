@@ -144,6 +144,7 @@ import { projectAgentInstructions, type AgentInstructions } from "../../sessions
 import { injectedText } from "../host/injected-text.js";
 import type { ToolDisplayProjection, ToolReferences } from "../projection/tool-result.js";
 import { trustedExtensionOriginKind } from "../projection/extension-origin.js";
+import { observesSession, type PresencePurpose, type SessionPresence } from "../projection/session-presentation-presence.js";
 import { DirectBashProcessOwner } from "./direct-bash-process-owner.js";
 import type { ContextPolicy, ModuleHost, SessionContext } from "../host/module-host.js";
 import { projectHookRegistrations } from "../projection/hook-projection.js";
@@ -234,7 +235,7 @@ export interface RuntimeSlotDependencies {
   extensionActivityRecency: ExtensionActivityRecency;
   processActivityRecency: ProcessActivityRecency;
   workRegistry: GatewayWorkRegistry;
-  isSessionPresented: (sessionId: string) => boolean;
+  sessionPresence: (sessionId: string, purpose: PresencePurpose) => SessionPresence;
   sessionAudience: (sessionId: string) => number;
   resources?: ResourceRecorder;
   extensionArtifactWarning?: (warning: { reason: ExtensionArtifactRejectionReason; owner: string }) => void;
@@ -446,7 +447,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       (interaction) => {
         const interactionRequired = this.dependencies.modules.policy("interactionRequired")?.();
         if (!interactionRequired) return;
-        const observed = this.dependencies.isSessionPresented(this.id);
+        const observed = observesSession(this.dependencies.sessionPresence(this.id, "input"));
         return interactionRequired({ sessionId: this.id, interactionId: interaction.id, observed });
       },
       (interaction, outcome, decision) => {
@@ -1197,7 +1198,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           requireChildTaskContext: this.dependencies.managedSubagents.requireChildTaskContext.bind(this.dependencies.managedSubagents),
         } : {}),
         title: () => this.notificationTitle(),
-        presented: () => this.dependencies.isSessionPresented(this.id),
+        presence: purpose => this.dependencies.sessionPresence(this.id, purpose),
         contextPolicy: () => contextPolicy,
         compaction: {
           policy: () => compactionPolicy,

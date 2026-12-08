@@ -132,6 +132,7 @@ actor ScriptedGatewaySocket: GatewaySocketConnection {
         }
     }
 
+    func leave() async { await close() }
     func close() async {
         closeInvocations += 1
         resumeSatisfiedWaiters(&closeInvocationWaiters, observedCount: closeInvocations)

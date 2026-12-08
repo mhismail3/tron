@@ -434,6 +434,7 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
         if !pending.isEmpty { return pending.removeFirst() }
         return try await withCheckedThrowingContinuation { receiver = $0 }
     }
+    func leave() async { await close() }
     func close() async {
         closed = true
         releasedModelReceipts = 0

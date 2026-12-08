@@ -346,6 +346,7 @@ private actor HostedSettingsSocket: GatewaySocketConnection {
         return try await withCheckedThrowingContinuation { receiver = $0 }
     }
 
+    func leave() async { await close() }
     func close() async { closed = true; receiver?.resume(throwing: CancellationError()); receiver = nil }
 }
 #endif

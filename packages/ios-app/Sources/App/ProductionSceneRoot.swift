@@ -186,6 +186,9 @@ struct ProductionSceneRoot: View {
         pushDelegate.onRegistrationFailure = { [pushNotifications = owner.pushNotifications] in
             pushNotifications.receiveRegistrationFailure()
         }
+        pushDelegate.admitsForegroundNotification = { [model = owner.model] sessionID in
+            model.admitsForegroundNotification(sessionID: sessionID)
+        }
         pushDelegate.installNotificationTapHandler { [model = owner.model] tap in
             model.requestPushNavigation(tap)
         }

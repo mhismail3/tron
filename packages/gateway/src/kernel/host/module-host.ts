@@ -7,6 +7,7 @@ import type { AgentSession, ExtensionFactory, ModelRuntime, SessionEntry, Settin
 import type { FixedSetting, SettingsToolAccess } from "../settings/tool-contract.js";
 import type { ContextWindowPolicy, ExtensionInteraction, ModelRef, JsonValue, TronModuleSummary } from "../../protocol/types.js";
 import type { ToolResultProjection } from "../projection/tool-result.js";
+import type { PresencePurpose, SessionPresence } from "../projection/session-presentation-presence.js";
 import type { RequestPolicyHook } from "./request-policy.js";
 import type { InputAdmissionPolicy } from "./input-admission.js";
 import { ORDINARY_SESSION_PROFILE, type SessionProfile } from "./session-profile.js";
@@ -93,7 +94,7 @@ export interface SessionContext {
 
   profile(): SessionProfile;
   title(): string;
-  presented(): boolean;
+  presence(purpose: PresencePurpose): SessionPresence;
   joinTerminalReceiptWrites(): Promise<void>;
   settings(): SettingsToolAccess | undefined;
   requestChange: import("./native-change.js").NativeChangeRequest;
