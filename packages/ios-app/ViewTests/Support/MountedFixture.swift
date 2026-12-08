@@ -92,7 +92,7 @@ final class MountedFixture {
             target = element(key)
             return target.map { !$0.accessibilityTraits.contains(.notEnabled) } ?? false
         }
-        if let control = target as? UIControl, !control.accessibilityActivate() {
+        if let control = target as? UIControl {
             control.sendActions(for: .primaryActionTriggered)
             return
         }
