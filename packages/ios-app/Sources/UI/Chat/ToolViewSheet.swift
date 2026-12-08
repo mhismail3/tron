@@ -88,6 +88,7 @@ struct ToolViewBlockView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .modifier(TronSheetLastSurfaceClearance(radius: 12))
                 .tronScrollSurface(accent: accent, cornerRadius: 12, tintOpacity: 0.06)
             }
         case let .table(title, columns, cells):

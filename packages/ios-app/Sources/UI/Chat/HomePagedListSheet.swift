@@ -123,12 +123,11 @@ struct HomePagedListSheet: View {
             }
             .task(id: LoadKey(identity: identity, active: active)) {
                 guard active, let identity else { store.suspend(); return }
-                var request = store.request(for: identity) ?? .refresh(0)
                 while !Task.isCancelled {
-                    await load(request, identity: identity)
-                    guard store.hasPage else { return }
+                    if let request = store.request(for: identity) ?? (store.pages.count == 1 ? .refresh(0) : nil) {
+                        await load(request, identity: identity)
+                    }
                     do { try await Task.sleep(for: .seconds(5)) } catch { return }
-                    request = .refresh(0)
                 }
             }
             .onChange(of: active) { _, active in if !active { store.suspend() } }

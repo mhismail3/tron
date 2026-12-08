@@ -143,7 +143,7 @@ extension View {
 
     func tronSheetSearch<Scope: Hashable, Results: View>(
         text: Binding<String>, isPresented: Binding<Bool>, prompt: String, scope: Binding<Scope>,
-        scopes: [TronSheetSearchScope<Scope>], placement: ToolbarItemPlacement = .topBarTrailing,
+        scopes: [TronSheetSearchScope<Scope>], placement: ToolbarItemPlacement,
         @ViewBuilder results: () -> Results
     ) -> some View {
         modifier(TronSheetSearchModifier(text: text, isPresented: isPresented, prompt: prompt,

@@ -210,7 +210,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   that inset; the floating card's own 8 pt margin plus the inset clears the home indicator. Because that
   concentric corner is wider than the card's own radius, tables apply
   `TronSheetLastSurfaceClearance`: on the iPhone stage, in a fitted sheet, a `TronMetadataTable`, tool-view
-  table or flat text block whose bottom is the content's bottom adds
+  table, terminal or flat text block whose bottom is the content's bottom adds
   `(stage radius − inset − card radius)·(1 − 1/√2)` below its last row, so dense table text clears the
   corner. Row containers, cards and fields take no clearance: their row padding already clears it.
   Feeds and their loading, empty and error states take the same `tronSheetContentInsets`, so a
@@ -357,9 +357,10 @@ selected primary theme; semantic statuses keep their colors.
   names the active chapter's soft-limit share: the larger of bytes/24 MiB and entries/50,000.
   Reads are revisioned snapshots, labelled as such, read once per open: live Home session events never
   reload an open feed. Home Tasks (no Reload) re-reads its first page every 5 s while the sheet is
-  active, the same cadence as the Home status and delegation polls; loaded later pages stay. Each
-  Chapters card shows the opening of the chapter's first maintainer message (its first
-  `home.chapterEvents` page), its message and task counts as tags and its date range.
+  active and only that page is loaded, the same cadence as the Home status and delegation polls; after
+  a failed read it retries on the same cadence. Each
+  Chapters card shows the opening of the chapter's first maintainer message (else its first message)
+  from its first `home.chapterEvents` page, read again after a failure when the sheet is next active, its message and task counts as tags and its date range.
 - Technical detail uses `TronMetadataTable` for metadata and JSON (field, short type, trailing code
   preview; stacked at accessibility sizes); the raw JSON reader is one selectable, wrapping,
   vertically scrolling sheet, never a horizontal viewport.

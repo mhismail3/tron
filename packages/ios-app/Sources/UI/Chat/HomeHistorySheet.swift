@@ -228,7 +228,7 @@ struct HomeHistoryBrowser: View {
                              identifier: "home-chapter-\(chapter.ordinal)") {
                     child = .chapter(chapter)
                 }
-                .task(id: chapter.sessionId) { await loadOpening(chapter) }
+                .task(id: "\(chapter.sessionId)|\(active)") { await loadOpening(chapter) }
             }
         }
     }
@@ -302,15 +302,11 @@ struct HomeHistoryBrowser: View {
 
     private func loadOpening(_ chapter: HomeChapterSummary) async {
         guard openings[chapter.sessionId] == nil, active, let admission else { return }
-        do {
-            let read = try await model.readHomeSheet(.chapterEvents(chapter.ordinal, before: 10), identity: admission, isCurrent: { active })
-            guard !Task.isCancelled, case .chapterEvents(let page) = read else { return }
-            let first = page.events.first { $0.actor == .you } ?? page.events.first
-            openings[chapter.sessionId] = first.map { HomeChapterPresentation.topicPreview($0.text, limit: 240) } ?? ""
-        } catch is CancellationError {
-        } catch {
-            openings[chapter.sessionId] = ""
-        }
+        guard case .chapterEvents(let page)? = try? await model.readHomeSheet(.chapterEvents(chapter.ordinal, before: 10),
+                                                                            identity: admission, isCurrent: { active }),
+              !Task.isCancelled else { return }
+        let first = page.events.first { $0.actor == .you } ?? page.events.first
+        openings[chapter.sessionId] = first.map { HomeChapterPresentation.topicPreview($0.text, limit: 240) } ?? ""
     }
 
     private func loadMore() {
