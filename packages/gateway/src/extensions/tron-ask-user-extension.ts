@@ -34,7 +34,7 @@ type ToolRenderTheme = Parameters<NonNullable<ToolDefinition["renderCall"]>>[1];
 type ToolRenderResult = Parameters<NonNullable<ToolDefinition["renderResult"]>>[0];
 type ToolRenderOptions = Parameters<NonNullable<ToolDefinition["renderResult"]>>[1];
 const AGENT_ABORTED_TEXT = "Agent aborted (goal cancelled, context compacted, or session switched). Do not assume an answer; do not retry ask_user — propagate the abort, or wait for new instructions if the decision is still required.";
-const MAINTAINER_ABSENT_TEXT = "Absent: the maintainer is not viewing Home and gave no answer. Take the reversible option, record the choice and why, and continue; Approvals-list items still wait for their native card.";
+const MAINTAINER_ABSENT_TEXT = "Absent: the maintainer is not viewing Home or gave no answer. Take the reversible option, record the choice and why, and continue; Approvals-list items still wait for their native card.";
 const RECENT_PRESENCE_FORM_WAIT_MS = 10 * 60_000;
 const USER_CANCELLED_TEXT = "User cancelled. Do not assume an answer or continue the task — wait for new instructions or re-ask with refined options if the decision is still required.";
 
