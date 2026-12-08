@@ -121,7 +121,7 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   [Projects](../projects/README.md) owns tap-gated lifecycle actions. Shared Pi file/search/shell tools allow direct
   work. Every activation, maintainer turn or wake, admits the same tools; approval boundaries stay with their owners.
   Home's current recipe owns model, thinking and tools on creation/reconstruction and every request; chapter choices are records, never overrides.
-  `projects` and `chrome` are deferred: Home's default tools (`HOME_DEFAULT_TOOL_NAMES`) omit them and include `tool_search`, which loads them on
+  `projects`, `session_import` and `chrome` are deferred: Home's default tools (`HOME_DEFAULT_TOOL_NAMES`) omit them and include `tool_search`, which loads them on
   demand; per-request recipe application keeps deferred tools `tool_search` loaded, and a new runtime starts without them.
   Rollover carries only directional authorization ceilings (e.g. images blocked until approved) and the explicit chapter window.
   Settings counts enabled tools; every producer-owned input is a wake. A maintainer steer or follow-up delivered into a running wake makes that activation a maintainer turn from its next request; queued producer input never upgrades one.

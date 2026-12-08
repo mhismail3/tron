@@ -46,7 +46,7 @@ export async function render() {
   const home = await homeSystemPrompt("", () => undefined, "user");
   let worker = "";
   createHomeTaskWorkerExtension({})({ on(name, handler) {
-    if (name === "before_agent_start") worker = handler({ systemPrompt: "" }).systemPrompt;
+    if (name === "before_agent_start") { const event = { systemPromptOptions: { sections: {} } }; handler(event); worker = event.systemPromptOptions.sections.task; }
   } });
   const workspace = { root: "/workspace", available: true };
   const project = await readFile(resolve(root, "AGENTS.md"), "utf8");
