@@ -8,7 +8,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
 ## Owns
 
 - Shell and dashboard: `SessionShellView` (`SessionShellProfileRouteOwner`), session rows and
-  swipe actions, `ArchivedSessionsSection`, `SessionTitleSearch`, `HomePinnedRow`, `HomeUsageSummaryCard`,
+  swipe actions, `ArchivedSessionsSection`, `SessionTitleSearch`, `HomeUsageSummaryCard`,
   `ArtifactsSheet` (an Apps section first: a static list of native in-app tools, today only the
   Lip Reading Lab in `LipLab/`, with the `apps.iphone` icon; then `artifacts.list`: a `TronFeed` with a Tools section by last update and Reports
   grouped by day; a row opens the page in the in-app WebKit viewer, its menu and the viewer's
@@ -33,11 +33,15 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   an immutable session ID to every prompt, mutation, extension response, terminal operation and
   secondary read; dashboard rows never become a subscription fallback.
 - **Dashboard.** Rows are profile-qualified and only user sessions (subagent backing sessions
-  stay hidden). Active rows first, held by `activeSince`; settled rows by `updatedAt`. Ten per
-  workspace by default (Settings › Appearance › **Chats per project**, 1–100). Swipes:
+  stay hidden). Active rows first, held by `activeSince`; settled rows by `updatedAt`. The
+  dashboard shows usage, Home's In Progress and Recently Completed workers, then Other Sessions;
+  each capped section's View All opens its full list in a sheet. The Other Sessions sheet's
+  leading toolbar button toggles Recent and By Project (folders per project and server, ten per
+  folder by default, Settings › Appearance › **Chats per project**, 1–100), remembered on this
+  iPhone (`dashboard.otherSessions.layout.v1`). Swipes:
   Archive/Unarchive (gray, `session-archive.v1`), Rename (emerald), Mark Read/Unread (gray), Delete
   (red, no destructive role); every one confirms through the shared sheet and nothing is staged
-  locally. **Archived (N)** appears after every workspace only for a non-zero count, reads
+  locally. **Archived (N)** appears at the bottom of the dashboard only for a non-zero count, reads
   `archived: "only"` pages per server, and scrolls the list only for the user's own expansion.
   A newer archive authority retires an in-flight pass and starts a fresh first-page pass; a
   continuation refused as `invalid_request` is not retried, and that server restarts from page
@@ -197,7 +201,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `containerCornerInsets`; the navigation bar stays hidden on the chat route, so the previous screen's
   bar state never moves it during an interactive back swipe (`InteractivePopGestureEnabler` keeps the
   edge gesture). UI tests find it as `chat.top-bar`.
-- **Home.** The pinned row routes the `openSessionId` from `home.status`; Home's composer sends
+- **Home.** The floating Home button routes the `openSessionId` from `home.status`; Home's composer sends
   `home.prompt` and follows a successor chapter carrying the unsent draft. A chat claiming Home reads
   **Home** in its top bar: its ring opens Manage Home, its gear opens Settings, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
   and read through `HomeSheetReadOwner`; Tasks follow the Gateway

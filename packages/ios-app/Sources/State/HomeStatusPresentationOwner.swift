@@ -65,15 +65,6 @@ enum HomeChatRouteKey: Equatable, Sendable {
 }
 
 enum HomeStatusLinePresentation {
-    static func workers(_ status: HomeStatus) -> String {
-        let count = status.workers.running
-        return "\(count.formatted()) \(count == 1 ? "worker" : "workers") running"
-    }
-
-    static func host(_ status: HomeStatus) -> String {
-        "Host \(status.hostPressure.level.rawValue) · \(workers(status))"
-    }
-
     static func state(_ status: HomeStatus) -> String {
         switch status.phase {
         case .ready: "Ready"
@@ -105,18 +96,18 @@ enum HomeManageRowPresentation {
     }
 }
 
-enum HomePinnedRowAction: Equatable {
+enum HomeOpenAction: Equatable {
     case checkReceipt
     case designate
     case open(sessionID: String)
     case unavailable
 }
 
-enum HomePinnedRowPolicy {
+enum HomeOpenPolicy {
     static func action(
         for status: HomeStatus?,
         hasUnresolvedCommand: Bool = false
-    ) -> HomePinnedRowAction {
+    ) -> HomeOpenAction {
         if hasUnresolvedCommand { return .checkReceipt }
         guard let status else { return .unavailable }
         switch status.phase {

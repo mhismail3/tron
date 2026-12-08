@@ -102,7 +102,7 @@ final class DecisionCenterUITests: XCTestCase {
         for dark in [false, true] {
             let app = launch([], dark: dark)
             defer { app.terminate() }
-            let home = app.buttons["home-pinned-row"]
+            let home = app.buttons["dashboard.menu"]
             XCTAssertTrue(home.waitForExistence(timeout: 30), app.debugDescription)
             home.tap()
             let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Decision'")).firstMatch

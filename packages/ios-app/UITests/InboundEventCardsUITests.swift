@@ -14,7 +14,7 @@ final class InboundEventCardsUITests: XCTestCase {
             app.launch()
             defer { app.terminate() }
             let suffix = dark ? "dark" : "light"
-            let home = app.buttons["home-pinned-row"]
+            let home = app.buttons["dashboard.menu"]
             XCTAssertTrue(home.waitForExistence(timeout: 30), app.debugDescription)
             home.tap()
             XCTAssertTrue(app.buttons["inbound-event-inbound-models"].waitForExistence(timeout: 20), app.debugDescription)

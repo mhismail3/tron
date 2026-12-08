@@ -2865,7 +2865,7 @@ extension AppModel {
             "home.status", JSONValue.object([:]), expectedConnection: GatewayConnectionAdmission(connectionID: routeAdmission.connectionID))) : nil)
         guard lifecycle.admits(routeAdmission) else { throw CancellationError() }
         let homeSessionID: String? = if let home, [home.sessionId, home.openSessionId].contains(route.sessionID),
-            case .open(let sessionID) = HomePinnedRowPolicy.action(for: home) { sessionID } else { nil }
+            case .open(let sessionID) = HomeOpenPolicy.action(for: home) { sessionID } else { nil }
         return SessionNavigationRoute(sessionID: homeSessionID ?? route.sessionID, editorText: nil, isHome: homeSessionID != nil,
                                       gatewayProfileID: profile.id, gatewayLifecycleGeneration: routeAdmission.generation)
     }
@@ -4017,7 +4017,7 @@ extension AppModel {
               gatewayInfo != nil,
               homeStatus.isAvailable,
               homeStatus.status == status,
-              case .open(let sessionID) = HomePinnedRowPolicy.action(for: status) else {
+              case .open(let sessionID) = HomeOpenPolicy.action(for: status) else {
             throw CancellationError()
         }
         return SessionNavigationRoute(

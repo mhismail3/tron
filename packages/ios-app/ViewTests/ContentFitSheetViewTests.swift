@@ -15,7 +15,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     func testManageHomeShowsItsStructureBeforeDataAndKeepsItsHeight() async throws {
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-presentation-loading"]) { app in
-            try await app.activate("home-pinned-row")
+            try await app.activate("dashboard.menu")
             UIView.setAnimationsEnabled(true)
             try await app.activate("session-context-button")
             let structure = ["home-context-summary", "home-model-summary", "home-manage-tasks"]
@@ -123,7 +123,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     func testOnlyTheLastCardOfAFittedSheetTakesTheCornerClearance() async throws {
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-inbound-events"]) { app in
-            try await app.activate("home-pinned-row")
+            try await app.activate("dashboard.menu")
             _ = try await revealed(app, "inbound-event-inbound-updated")
             try await app.activate("inbound-event-inbound-updated")
             try await app.until("Tron updated opens") { app.button("Technical details") != nil }
@@ -214,7 +214,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await assertCardInsetUnderKeyboard(app, card: "decision-card-\(decision)", note: "decision-note-\(decision)", "decisions")
         }
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions"]) { app in
-            try await app.activate("home-pinned-row")
+            try await app.activate("dashboard.menu")
             try await app.until("the chat chip") { app.labelled("Decision") != nil }
             guard let chip = app.labelled("Decision") else { return }
             _ = chip.accessibilityActivate()
@@ -1320,7 +1320,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     private func openManageHome(_ app: MountedFixture) async throws {
-        try await app.activate("home-pinned-row")
+        try await app.activate("dashboard.menu")
         try await app.activate("session-context-button")
         try await app.until("Manage Home opens") { app.element("home-manage-state") != nil }
         try await app.waitForTopSheetToSettle()

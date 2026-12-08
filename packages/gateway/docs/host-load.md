@@ -83,7 +83,7 @@ from the busy share of all CPUs and the event-loop utilisation:
 - A window that cannot be measured reads busy CPU 0: the CPU count changed (hotplug),
   a tick counter went backwards (reset), or no tick advanced.
 - `home.status.hostPressure: { level, load1PerCpu, eventLoopUtilization, sampledAt }`,
-  shown in iOS's pinned Home row and Manage Home's shared status row alongside
+  shown in iOS Manage Home's shared status row alongside
   `workers.running` (#931). There is no queued-worker or test-admission count.
 - `host.pressure` is logged on each level transition, with `state` (the new level),
   `transition` (the previous one), and `counts.loadPerCpuPercent`,

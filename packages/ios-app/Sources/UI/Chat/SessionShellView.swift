@@ -700,7 +700,7 @@ struct SessionShellView: View {
             return
         }
         let ownsUnresolvedCommand = model.homeMutations.ownsUnresolvedCommand(profileID: profileID)
-        let action = HomePinnedRowPolicy.action(
+        let action = HomeOpenPolicy.action(
             for: model.homeStatus.status,
             hasUnresolvedCommand: ownsUnresolvedCommand
         )

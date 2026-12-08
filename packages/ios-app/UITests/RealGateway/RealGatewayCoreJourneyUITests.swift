@@ -56,7 +56,7 @@ extension RealGatewayPairAndChatUITests {
         defer { app.terminate() }
         open(fixture.invitationLink())
         completeFirstRunSetup(app, inWorkspace: fixture.workspace)
-        let home = app.buttons["home-pinned-row"]
+        let home = app.buttons["dashboard.menu"]
         XCTAssertTrue(waitForHittable(home, timeout: 90), app.debugDescription)
         home.tap()
         XCTAssertTrue(waitForEnabled(app.buttons["session-context-button"], timeout: 60), app.debugDescription)
