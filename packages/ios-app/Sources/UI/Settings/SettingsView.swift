@@ -43,13 +43,7 @@ struct SettingsView: View {
                         unreadCount: model.notificationInbox.unreadCount,
                         action: { showsNotifications = true }
                     )
-                    Button { showsMacTerminal = true } label: {
-                        Image(systemName: "apple.terminal")
-                            .font(TronTypography.sans(size: TronTypography.sizeTitle, weight: .medium))
-                            .tronToolbarAction(accent: .tronPrimary)
-                    }
-                    .accessibilityLabel("Mac Terminal")
-                    .accessibilityIdentifier("settings-mac-terminal")
+                    MacTerminalToolbarButton(id: "settings-mac-terminal") { showsMacTerminal = true }
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Settings") }
                 ToolbarItem(placement: .confirmationAction) {
@@ -70,11 +64,7 @@ struct SettingsView: View {
         ) {
             NotificationInboxView(onOpenSession: onImported)
         }
-        .tronManagedSheet(isPresented: $showsMacTerminal, identity: "settings.Mac Terminal") {
-            MacTerminalSheet()
-                .tronSettingsVisualTheme(accent: .tronPrimary)
-                .tronPresentation()
-        }
+        .macTerminalSheet(isPresented: $showsMacTerminal, identity: "settings.Mac Terminal")
         .task(id: PresentationActivityTaskID(source: model.settingsFreshness,
                                              presentationActive: presentationActivity.allowsPresentationPublication)) {
             guard presentationActivity.allowsPresentationPublication else { return }

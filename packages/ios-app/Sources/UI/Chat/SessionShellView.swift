@@ -85,7 +85,6 @@ struct SessionShellView: View {
     @State private var mountedSessionRouteToken: PresentationSurfaceToken?
     @State private var profileRouteOwner = SessionShellProfileRouteOwner()
     private var serverFilter: DashboardServerFilterState { appSettings.dashboardFilter }
-    @State private var automationPreferences = AutomationDashboardPreferencesOwner()
     @State private var openingSessionID: String?
     @State private var dashboardPresentation = DashboardPresentationSnapshot()
     @State private var dashboardPresentationIsActive = false
@@ -101,7 +100,6 @@ struct SessionShellView: View {
     init() {
         let appSettings = AppLocalBehaviorSettings.shared
         _appSettings = State(initialValue: appSettings)
-        _automationPreferences = State(initialValue: AutomationDashboardPreferencesOwner())
     }
 
     var body: some View {
@@ -149,11 +147,8 @@ struct SessionShellView: View {
                 }
                     .tronTopBlur(.sheet)
             }
-            .automationsSheet(
-                isPresented: $showingAutomations,
-                preferences: automationViewPreferencesBinding,
-                onOpenSession: openAutomationSession
-            )
+            .automationsSheet(isPresented: $showingAutomations, identity: "dashboard.automations",
+                              onOpenSession: openAutomationSession)
             .tronManagedSheet(isPresented: $showingArtifacts, identity: "dashboard.artifacts") {
                 ArtifactsSheet()
             }
@@ -263,13 +258,6 @@ struct SessionShellView: View {
             sessionDashboardScreen
         }
         .tint(Color.tronPrimary)
-    }
-
-    private var automationViewPreferencesBinding: Binding<AutomationDashboardViewPreferences> {
-        Binding(
-            get: { automationPreferences.value },
-            set: { automationPreferences.set($0) }
-        )
     }
 
     private func openAutomationSession(profileID: String, sessionID: String) {

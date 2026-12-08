@@ -39,7 +39,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   presenter (Settings sections, Manage Session) stay in an ordinary stack, because lazy eviction
   of glass cards invalidates SwiftUI's layout graph and can end a nested presenter's lifetime.
 - **Code insets.** `ToolDetailCodeBlock` uses a flat, lightly tinted inset, never Liquid Glass.
-  Memory entries and tool argument/error sheets share it, so an entry card owns the only glass
+  Tool argument/error sheets share it, so an entry card owns the only glass
   container around its monospace content.
   Inside a settings group, monospace content is a `TronSettingsCodeRow` (provider-error messages,
   review exact values), so the group stays the only container.
@@ -134,7 +134,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   usable). The pulse fades out as content fades and rises 8 points with
   `ChatMotion.transcriptViewReveal` (Reduce Motion: fade only). Owners request it only while they
   have no content, so cached or refreshed content is never hidden or replayed. A sheet whose
-  structure is known (Manage Home) lays out every card at once and renders values still loading
+  structure is known (the Home sheet) lays out every card at once and renders values still loading
   with the shared `TronLoadingPlaceholder` (the dashboard Usage skeleton) instead. Non-scroll sheets
   (media, terminal, camera) keep their own preparation surfaces.
 - **Chat details.** Tool, inbound-event and provider-error sheets draw a `tron.toolview.v1` view
@@ -319,13 +319,13 @@ selected primary theme; semantic statuses keep their colors.
 
 ## Shared lists and readers
 
-- Manage Home/Session list sheets share `Components/TronList.swift`. Every entry list (Tasks, Profile,
+- Home and Manage Session list sheets share `Components/TronList.swift`. Every entry list (Tasks, Profile,
   History, its search, Chapters, a chapter's messages, Artifacts, Session and Subagent History) is a
   column of `TronListCard`s, the Tasks look: one bordered card per entry, 8 pt apart, under a
   `TronListSectionHeader` per group (Profile area, History day). History shows each message's role
   (You, Home, Worker…) as the status pill and its kind (Decision, Task result) as a tag; a message sub
   sheet heads the text with the same card. Instructions keep a `TronListGroup`, one glass container.
-  Feeds (Memory, Tasks, Session History, Subagent History) are a
+  Feeds (Tasks, Session History, Subagent History) are a
   `TronFeed` of `TronFeedCard`s, with the next page loaded by `FeedStore` while 5 rows remain.
   A feed lays its rows out lazily, except while its content-fit sheet is fitted: a fitted feed is
   shorter than its maximum height, so its rows are laid out eagerly and its content height never depends on
@@ -337,9 +337,9 @@ selected primary theme; semantic statuses keep their colors.
   and a content-fit sheet never shows it while it is fitted. The chip is an overlay that takes no layout space; outside a content-fit sheet the feed keeps
   constant bottom safe-area room to clear it, so the chip's visibility never changes the content
   height a content-fit sheet measures. The chip labels its unit as Items; Home
-  Memory and Tasks count rows newest-first, not memory catalog addresses. Their total is the
+  Tasks count rows newest-first. Their total is the
   current scoped list's loaded row count, marked `+` (VoiceOver: “at least”) until its final
-  page; Memory's RPC message count is not a row total. The capsule keeps an elevated surface
+  page. The capsule keeps an elevated surface
   behind its glass so scrolling text cannot show through the label, and wraps at large type.
   A sheet drawn shrunk (the card scales its full-width layout by about 0.96) grows the chip's layout
   height by its measured scale so the target stays 44 screen points; unshrunk sheets are unchanged.
@@ -352,14 +352,10 @@ selected primary theme; semantic statuses keep their colors.
   (below the title when both do not fit); a row with only a title and time keeps both on one line
   (the time below at accessibility sizes). The Artifacts sheet is such a feed: a Tools section by
   last update, then Reports grouped by day, each headed by the shared `TronListSectionHeader`. Actions are in the detail and a matching long-press menu.
-  Instructions subsheet entries are `TronSettingsRow`s: centred icon, trailing source tag.
-  Manage Home's Memory subtitle counts catalog messages and current tree-view lines (built
-  plus unbuilt), not stored summary nodes or the last activation's frozen view. Chapters
+  Instructions subsheet entries are `TronSettingsRow`s: centred icon, trailing source tag. Chapters
   names the active chapter's soft-limit share: the larger of bytes/24 MiB and entries/50,000.
-  Memory summary rows tag exact current-view members; a primary-tinted divider after the
-  oldest contiguous individual message explains the resolution change, not exclusion.
   Reads are revisioned snapshots, labelled as such, read once per open: live Home session events never
-  reload an open feed; a changed memory revision refuses old cursors and Reload reads the first page.
+  reload an open feed; Reload reads the first page.
 - Technical detail uses `TronMetadataTable` for metadata and JSON (field, short type, trailing code
   preview; stacked at accessibility sizes); the raw JSON reader is one selectable, wrapping,
   vertically scrolling sheet, never a horizontal viewport.

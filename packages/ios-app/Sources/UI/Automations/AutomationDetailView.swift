@@ -148,7 +148,7 @@ struct AutomationDetailView: View {
                 automation: selection,
                 run: run,
                 automationRevision: record?.revision ?? selection.summary.revision,
-                onOpenSession: { sessionID in openExecutionSession(sessionID) },
+                onOpenSession: onOpenSession == nil ? nil : { sessionID in openExecutionSession(sessionID) },
                 onResolved: { loadRevision &+= 1 }
             )
         }
