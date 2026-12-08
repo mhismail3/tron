@@ -40,7 +40,7 @@ export interface HomeWakeEvidence {
 export interface HomeWakeEvidenceScope { sessionId: string; taskId: string; eventId: string; operationId: string }
 export interface HomeWakeDiagnostic { event: "home.task.inbox"; eventHash: string; state: HomeWakeEvent["state"]; reason: string }
 interface Options {
-  notify: (input: { sessionId: string; sourceId: string; kind: "agent_finished"; title: string; message: string; route?: { sessionId: string; machineId: string } }) => Promise<unknown>;
+  notify: (input: { sessionId: string; sourceId: string; kind: "agent_finished" | "waiting"; title: string; message: string; route?: { sessionId: string; machineId: string } }) => Promise<unknown>;
   pushSession: (homeId: string) => string | undefined;
   machineId?: string;
   result: (taskId: string) => Promise<{ task: HomeTaskRecord | undefined; title?: string; text: string; subagents: HomeTaskSubagents }>;
@@ -119,7 +119,7 @@ export class WakeInboxOwner {
 
   private async pushTask(task: HomeTaskRecord): Promise<void> {
     await this.decide([task], "push-task-finished");
-    await this.notify(task.homeId, task.wake!.eventId,
+    await this.notify(task.homeId, task.wake!.eventId, "agent_finished",
       `Task finished: ${task.terminalEvidence!.outcome}. Open Home to review the result.`);
   }
 
@@ -140,7 +140,7 @@ export class WakeInboxOwner {
       if (mode === "task") { for (const task of pending) await this.pushTask(task); return; }
       if (pending.length === 0) return;
       await this.decide(pending, "push-waiting");
-      await this.notify(homeId, `home-waiting:${pending[0]!.wake!.eventId}`,
+      await this.notify(homeId, `home-waiting:${pending[0]!.wake!.eventId}`, "waiting",
         "Home is waiting for you: finished task results are waiting in Home.");
     });
   }
@@ -311,7 +311,7 @@ export class WakeInboxOwner {
     if (finish === "finishQuiet") await this.decide(pending, "push-wake-reply");
     else if (finish === "finishWaiting") {
       await this.decide(pending, "push-waiting-uncertain");
-      await this.notify(route.homeId, `home-waiting:${pending[0]!.wake!.eventId}`, "Home is waiting for you: finished task results are waiting in Home.");
+      await this.notify(route.homeId, `home-waiting:${pending[0]!.wake!.eventId}`, "waiting", "Home is waiting for you: finished task results are waiting in Home.");
     }
     for (const before of proven) {
       const stored = await this.store.read(before.taskId);
@@ -378,11 +378,11 @@ export class WakeInboxOwner {
     for (const task of tasks) await this.change(task, wake => ({ ...wake, push: "decided" }), reason);
   }
 
-  private async notify(homeId: string, sourceId: string, message: string): Promise<void> {
+  private async notify(homeId: string, sourceId: string, kind: "agent_finished" | "waiting", message: string): Promise<void> {
     const sessionId = this.options.pushSession(homeId);
     if (!sessionId) return;
     try {
-      await this.options.notify({ sessionId, sourceId, kind: "agent_finished", title: "Home", message,
+      await this.options.notify({ sessionId, sourceId, kind, title: "Home", message,
         ...(this.options.machineId ? { route: { sessionId, machineId: this.options.machineId } } : {}) });
     } catch { }
   }

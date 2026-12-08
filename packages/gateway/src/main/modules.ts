@@ -41,6 +41,7 @@ export interface ModuleOwners extends RecentModelSignals {
   openAIModelEligibility: OpenAIModelEligibility;
   connections?: ConnectionOwner | undefined;
   scheduleToolOperations?: ScheduleToolOperations | undefined;
+  automationName?: ((automationId: string) => string | undefined) | undefined;
   history?: HistoryStore | undefined;
   maxUploadBytes: number;
   iphone?: IphoneOwners | undefined;
@@ -80,7 +81,8 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
     createNativeCaptureModule(() => owners().display, gate),
     createComputerModule(gate),
     createScheduleModule(() => owners().scheduleToolOperations),
-    createNotifyModule(() => ({ notifications: owners().home.notifications, machineId: owners().home.machineId })),
+    createNotifyModule(() => ({ notifications: owners().home.notifications, machineId: owners().home.machineId,
+      automationName: automationId => owners().automationName?.(automationId) })),
     createIphoneModule(() => owners().iphone),
     createDecisionsModule(() => ({
       changed: owners().decisionsChanged,
@@ -118,7 +120,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
           const route = home.owner().triggerRoute();
           const sessionId = route?.enabled ? route.sessionId : undefined;
           if (!notifications || !sessionId) throw new Error("Home has no enabled push route");
-          await notifications.enqueue({ sessionId, sourceId, kind: "ask", title: "Decisions", message,
+          await notifications.enqueue({ sessionId, sourceId, kind: "ask", title: "Decisions", message, interruptionLevel: "time-sensitive",
             ...(machineId ? { route: { sessionId, machineId } } : {}) });
         },
       },

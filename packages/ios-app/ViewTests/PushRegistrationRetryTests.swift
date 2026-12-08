@@ -160,7 +160,7 @@ final class PushRegistrationRetryTests: XCTestCase {
         admission: Int = 1
     ) async {
         let client = GatewayClient(socketFactory: GatewaySocketFactory { _ in UnreachableSocket() })
-        await harness.coordinator.reconcile(profile: profile, connected: true, gatewayRuntimeEpoch: epoch, client: client)
+        await harness.coordinator.reconcile(profile: profile, connected: true, gatewayRuntimeEpoch: epoch, previewsEnabled: false, client: client)
         harness.connection.current = identity(profile, epoch: epoch, admission: admission)
     }
 

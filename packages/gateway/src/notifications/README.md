@@ -34,7 +34,10 @@ document holds no policy.
 - **Terminal alerts** fire only at Pi's final `agent_settled` at idle, never for
   retries, compaction, queued follow-ups or extension continuations
   (`agent_before_settle` is the last actionable boundary). RuntimeSlot matches the
-  exact final run's canonical assistant and queues fixed outcome-specific copy; exact
+  exact final run's canonical assistant and queues its one-line outcome (`outcomeLine`: the first
+  non-empty line of the final text, or of the redacted provider error, behind a fixed prefix for
+  limited, failed and unknown; `Stopped`/`Interrupted` alone; control characters become spaces; at most
+  160 characters and 480 bytes); exact
   Gateway abort ownership wins. The dedup source is the assistant entry ID, else the
   invocation terminal receipt ID, else the operation identity. Admission follows the
   canonical terminal receipt: a receipt that exists only in memory after a failed
@@ -59,9 +62,13 @@ document holds no policy.
   set ends a lease at once; a dropped socket holds it for a 20 s reconnect grace, ended
   early by the next set for that session. Present or held at observation (latched before receipt
   I/O) means a durable `suppressed` receipt with no intent, inbox row or quota charge.
-- **Copy.** Terminal alerts carry the session title and the exact machine/session
-  route. Preview-disabled grants replace model `notify` text with fixed copy, in APNs
-  and the inbox alike.
+- **Copy.** Terminal alerts carry the session title (an automation run's: the automation's name)
+  and the exact machine/session route; titles drop the `[from: …]` relay header through
+  `userFacingPromptPreview`. Preview-disabled grants replace agent text (`explicit` and `agent_finished`) with fixed
+  copy, and every title except `ask`'s and Home's with `Tron`, in APNs and the inbox alike.
+  Notification titles carry no control characters. Home's "waiting for you" notice
+  is `waiting`. The relay threads alerts by session (`thread-id`), sends `ask` time-sensitive and
+  `waiting` passive.
 - **Inbox.** `notification.inbox.list {filter: all|unread, cursor, limit 1–50}` orders by
   `createdAt` desc then `id`, with a keyset cursor `<createdAtEpochMs>.<id>`, the
   whole-inbox `revision` and total `unreadCount`. `notification.inbox.read` (one inbox
@@ -79,7 +86,7 @@ document holds no policy.
   the existing service for these two kernel calls; it adds no persistence or retry owner.
 - **Registration.** `push.registration.upsert|remove`. Upsert derives `deviceId`
   from the connection and takes an installation ID, endpoint-scoped grant ID/secret,
-  the issuing relay origin and the preview boolean (preview defaults off); an
+  the issuing relay origin and the iPhone's Show previews boolean; an
   identical registration writes nothing. `hello`/`system.info` carry
   `pushRegistrationRevision` so a phone re-registers after rotation. A grant from
   another origin or rejected by the relay is rotated by iOS through App Attest, never

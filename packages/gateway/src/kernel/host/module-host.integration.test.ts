@@ -144,7 +144,7 @@ describe("notification-hooks", () => {
       await waitFor(async () => (await store.snapshot()).pending.length === 0, "both notification hooks to settle at the relay");
       const page = await notifications.inbox();
       expect(page.notifications).toEqual(expect.arrayContaining([
-        expect.objectContaining({ kind: "agent_finished", message: "The agent finished responding." }),
+        expect.objectContaining({ kind: "agent_finished", message: "Tron has an update. Open Tron to view it." }),
         expect.objectContaining({ kind: "ask", message: "Tron needs your input. Open Tron to respond." }),
       ]));
       expect(envelopes).toEqual(expect.arrayContaining([

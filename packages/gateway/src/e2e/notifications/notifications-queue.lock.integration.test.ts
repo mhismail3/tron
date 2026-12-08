@@ -192,21 +192,21 @@ describe("gateway/notifications delivery locks", () => {
     await waitFor(() => pushes(relay).length === 2, "the finished push");
     await waitFor(async () => (await lock.document()).pending.length === 0, "the finished push to settle");
 
-    expect(afterSecondTurn, "the second turn in the same waiting episode pushes nothing").toEqual(["200 waiting [start the background run]: The agent is waiting on 1 background task."]);
+    expect(afterSecondTurn, "the second turn in the same waiting episode pushes nothing").toEqual(["200 waiting [Tron]: Waiting on 1 background task."]);
     const title = "start the background run";
     const sent = posts(relay);
     expect(sent, "one waiting push, then one finished push, each accepted").toEqual([
-      { status: 200, id: DIGEST, envelope: envelope(sessionId, title, "waiting", "The agent is waiting on 1 background task.") },
-      { status: 200, id: DIGEST, envelope: envelope(sessionId, title, "agent_finished", "The agent finished responding.") },
+      { status: 200, id: DIGEST, envelope: envelope(sessionId, "Tron", "waiting", "Waiting on 1 background task.") },
+      { status: 200, id: DIGEST, envelope: envelope(sessionId, "Tron", "agent_finished", "Tron has an update. Open Tron to view it.") },
     ]);
     expect(sent[0]!.id, "distinct pushes go out under distinct request ids").not.toBe(sent[1]!.id);
     expect(relay.requests.every((request) => request.method === "POST"), "nothing is revoked").toBe(true);
     const document = await lock.document();
     const sessionKey = document.receipts[0]!.sessionKey;
-    const waiting = push({ sessionKey, requestId: sent[0]!.id, envelope: sent[0]!.envelope, result: "accepted_by_apns", title, kind: "waiting",
-      message: "The agent is waiting on 1 background task.", sessionId });
-    const finished = push({ sessionKey, requestId: sent[1]!.id, envelope: sent[1]!.envelope, result: "accepted_by_apns", title, kind: "agent_finished",
-      message: "The agent finished responding.", sessionId });
+    const waiting = push({ sessionKey, requestId: sent[0]!.id, envelope: sent[0]!.envelope, result: "accepted_by_apns", title: "Tron", kind: "waiting",
+      message: "Waiting on 1 background task.", sessionId });
+    const finished = push({ sessionKey, requestId: sent[1]!.id, envelope: sent[1]!.envelope, result: "accepted_by_apns", title: "Tron", kind: "agent_finished",
+      message: "Tron has an update. Open Tron to view it.", sessionId });
     expect(parsed(document), "both pushes delivered: receipts and inbox, nothing pending").toEqual({
       receipts: [waiting.receipt, finished.receipt], pending: [], revocations: [], inbox: [waiting.inbox, finished.inbox] });
     expect(sessionKey).toEqual(DIGEST);
@@ -266,7 +266,7 @@ describe("gateway/notifications delivery locks", () => {
     await waitFor(async () => (await lock.document()).pending.length === 0, "the successor push to settle");
     expect(slot.snapshot().extensionActivities?.some(activity => activity.status === "running")).toBe(true);
     expect(pushes(relay)).toEqual([
-      "200 waiting [start background work]: The agent is waiting on 1 background task.",
+      "200 waiting [Tron]: Waiting on 1 background task.",
     ]);
   }, 60_000);
 
@@ -296,7 +296,7 @@ describe("gateway/notifications delivery locks", () => {
     expect((await lock.prompt("check background work")).ok).toBe(true);
     await waitFor(() => pushes(relay).length === 1, "the next turn's waiting notification");
     expect(pushes(relay)).toEqual([
-      "200 waiting [start background work]: The agent is waiting on 1 background task.",
+      "200 waiting [Tron]: Waiting on 1 background task.",
     ]);
   }, 60_000);
 
@@ -342,9 +342,9 @@ describe("gateway/notifications delivery locks", () => {
     await waitFor(async () => (await lock.document()).pending.length === 0, "the restarted owner to deliver the queue");
     const inbox = await lock.service().inbox();
 
-    const title = "finish while the relay is down";
-    const finishedMessage = "The agent finished responding.";
-    const stoppedMessage = "The agent was stopped.";
+    const title = "Tron";
+    const finishedMessage = "Tron has an update. Open Tron to view it.";
+    const stoppedMessage = "Tron has an update. Open Tron to view it.";
     const sent = posts(relay);
     const finishedEnvelope = envelope(sessionId, title, "agent_finished", finishedMessage);
     const stoppedEnvelope = envelope(sessionId, title, "agent_finished", stoppedMessage);
@@ -425,8 +425,8 @@ describe("gateway/notifications delivery locks", () => {
     await lock.service().drain();
     const inbox = await lock.service().inbox();
 
-    const title = "finish while the relay is down";
-    const message = "The agent finished responding.";
+    const title = "Tron";
+    const message = "Tron has an update. Open Tron to view it.";
     const sent = posts(relay);
     expect(sent, "the push is attempted once and never again").toEqual([{ status: 503, id: DIGEST, envelope: envelope(sessionId, title, "agent_finished", message) }]);
     const revocations = relay.requests.filter((request) => request.method === "DELETE");

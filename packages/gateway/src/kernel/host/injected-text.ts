@@ -8,6 +8,10 @@ type Kind = "brief" | "checkin" | "task-result" | "trigger" | "steer" | "reminde
 type Authority = "none" | "task";
 export const INJECTED_TEXT_ENVELOPE = /^\[from: (tron-home|maintainer|gateway|automation|pi-subagents|worker); kind: (brief|checkin|task-result|trigger|steer|reminder|settings|subagent-notice|automation|pending|decision|message); authority: (none|task)\]\n/;
 
+export function withoutInjectedEnvelope(value: string): string {
+  return value.replace(INJECTED_TEXT_ENVELOPE, "");
+}
+
 export function injectedText<T extends Content>(body: T, from: Author, kind: Kind, authority: Authority, fullTextReference?: string): T {
   const envelope = `[from: ${from}; kind: ${kind}; authority: ${authority}]\n`;
   const content = (typeof body === "string" ? `${envelope}${body}` : [{ type: "text", text: envelope }, ...body]) as T;

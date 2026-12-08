@@ -2,6 +2,7 @@ import { PROMPT_TEXT_MAX_BYTES } from "./prompt-bounds.js";
 import type { ResourceInvocation } from "../../protocol/types.js";
 import { GatewayError } from "../../errors.js";
 import { CONTROL_CHARACTER_EXCEPT_LINE_BREAKS } from "../../foundation/control-characters.js";
+import { withoutInjectedEnvelope } from "../host/injected-text.js";
 
 export const RESOURCE_NAME_MAX_BYTES = 512;
 export const RESOURCE_ARGUMENTS_MAX_BYTES = 5_000;
@@ -76,7 +77,8 @@ function afterLeadingSkillBlocks(value: string): { resourceName: string; text: s
   return resourceName === undefined ? undefined : { resourceName, text: rest };
 }
 
-export function userFacingPromptPreview(value: string): string {
+export function userFacingPromptPreview(prompt: string): string {
+  const value = withoutInjectedEnvelope(prompt);
   const skill = projectSkillInvocation(value) ?? afterLeadingSkillBlocks(value);
   if (skill) return skill.text.trim() || friendlyResourceName(skill.resourceName);
   const command = parsePiLiteralCommand(value);

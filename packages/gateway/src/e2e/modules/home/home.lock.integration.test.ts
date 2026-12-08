@@ -464,7 +464,7 @@ describe("gateway/home scenario lock", () => {
       "each runtime's extensions in load order: tools, handlers, commands").toEqual([HOME_EXTENSIONS, WORKER_EXTENSIONS]);
 
     const PUSH = { method: "POST", path: "/v3/notifications", envelope: { expiresAt: "<timestamp>", kind: "agent_alert", machineId: "lock-machine",
-      message: "The agent finished responding.", notificationKind: "agent_finished", requestId: "<id>", sessionId: "<id>", title: "Home", version: 1 } };
+      message: "Tron has an update. Open Tron to view it.", notificationKind: "agent_finished", requestId: "<id>", sessionId: "<id>", title: "Home", version: 1 } };
     expect(normalizeTraceValue(relayRequests as unknown as TraceValue, gateway.normalization), "each Home activation pushes finished; the worker pushes nothing").toEqual([PUSH, PUSH]);
 
     const homeRoot = join(gateway.tronHome, "state", "home");

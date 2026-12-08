@@ -237,11 +237,11 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
   });
 
   it.each([
-    ["stop", "The agent finished responding.", "completed"],
-    ["length", "The agent reached its response limit.", "completed"],
-    ["error", "The agent stopped because of an error.", "failed"],
-    ["aborted", "The agent was stopped.", "interrupted"],
-    ["toolUse", "The agent stopped without a final response.", "outcomeUnknown"],
+    ["stop", "private response", "completed"],
+    ["length", "Hit the response limit: private response", "completed"],
+    ["error", "Failed: private provider detail", "failed"],
+    ["aborted", "Stopped", "interrupted"],
+    ["toolUse", "Ended without a final response: private response", "outcomeUnknown"],
   ] as const)("notifies exactly once for final %s, after its canonical terminal receipt", async (stopReason, message, lifecycle) => {
     const value = await fixture([fauxAssistantMessage("private response", { stopReason, errorMessage: "private provider detail" })]);
     await value.slot.prompt("terminal request");
@@ -318,6 +318,10 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     expect(payloads.find(item => item.sessionId === value.slot.id)?.title).toBe(previewsEnabled ? "Ordinary project title" : "Tron");
     expect(payloads.find(item => item.sessionId === home.id && item.notificationKind === "explicit")?.message)
       .toBe(previewsEnabled ? "Home update" : "Tron has an update. Open Tron to view it.");
+    expect(payloads.find(item => item.sessionId === home.id && item.notificationKind === "agent_finished")?.message)
+      .toBe(previewsEnabled ? "Home outcome" : "Tron has an update. Open Tron to view it.");
+    expect(payloads.find(item => item.sessionId === value.slot.id && item.notificationKind === "agent_finished")?.title)
+      .toBe(previewsEnabled ? "Ordinary project title" : "Tron");
     expect((await notifications.inbox()).notifications.filter(item => item.sessionId === home.id).map(item => item.title))
       .toEqual(["Home", "Home", "Home", "Home"]);
     await store.update(document => {
@@ -400,7 +404,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     const successor = await homeOwnerOf(registry).materializer.materialize(successorId);
     (successor as unknown as { sessionManager: SessionManager }).sessionManager
       .appendMessage(fauxAssistantMessage("Successor Home completion"));
-    await notifications.enqueue({ sessionId: successorId, sourceId: "successor-completion", kind: "agent_finished", message: "The agent finished responding.",
+    await notifications.enqueue({ sessionId: successorId, sourceId: "successor-completion", kind: "agent_finished", message: "Done",
       route: { sessionId: successorId, machineId: "machine-terminal-test" } });
     await notifications.enqueue({ sessionId: value.slot.id, sourceId: "unrelated-chat-update", kind: "explicit", message: "Other chat update",
       route: { sessionId: value.slot.id, machineId: "machine-terminal-test" } });
@@ -560,7 +564,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
       expect(launchActivity).toMatchObject({ mode: "asynchronous", status: "running", lifecycle: { state: "running" } });
       await waitFor(() => received.some(({ envelope }) => envelope.notificationKind === "waiting"), "the waiting notification");
       expect(received.find(({ envelope }) => envelope.notificationKind === "waiting")?.envelope).toMatchObject({
-        title: "background task", message: "The agent is waiting on 1 background task.",
+        title: "background task", message: "Waiting on 1 background task.",
       });
 
       const intermediate = value.slot.prompt("background task still pending");
@@ -602,8 +606,8 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
       expect(inbox.map(({ kind, title, message }) => ({ kind, title, message }))).toEqual([
         { kind: "ask", title: "Input needed", message: "Tron needs your input. Open Tron to respond." },
         { kind: "agent_finished", title: "Routine", message: "Finished." },
-        { kind: "agent_finished", title: "background task", message: "The agent finished responding." },
-        { kind: "waiting", title: "background task", message: "The agent is waiting on 1 background task." },
+        { kind: "agent_finished", title: "background task", message: "The background task is complete." },
+        { kind: "waiting", title: "background task", message: "Waiting on 1 background task." },
         { kind: "ask", title: "Input needed", message: "Tron needs your input. Open Tron to respond." },
       ]);
       const reportPath = process.env.TRON_NOTIFICATION_E2E_REPORT
@@ -661,7 +665,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     await value.settle();
     expect(value.faux.state.callCount).toBe(3);
     expect(value.enqueue).toHaveBeenCalledTimes(1);
-    expect(value.enqueue.mock.calls[0]![0].message).toBe("The agent stopped because of an error.");
+    expect(value.enqueue.mock.calls[0]![0].message).toBe("Failed: fetch failed");
   });
 
   it("does not mislabel a cancelled retry as exhaustion or reuse earlier success", async () => {
@@ -680,7 +684,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     await value.settle();
     expect(value.faux.state.callCount).toBe(2);
     expect(value.enqueue).toHaveBeenCalledTimes(1);
-    expect(value.enqueue.mock.calls[0]![0]).toMatchObject({ message: "The agent was stopped." });
+    expect(value.enqueue.mock.calls[0]![0]).toMatchObject({ message: "Stopped" });
     expect(value.enqueue.mock.calls[0]![0].sourceId).not.toBe(previousSource);
   });
 
@@ -703,7 +707,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     expect(value.faux.state.callCount).toBe(2);
     expect(value.sdkEvents).toEqual(["agent_start", "agent_end", "agent_start", "agent_end", "agent_settled"]);
     expect(value.enqueue).toHaveBeenCalledTimes(1);
-    expect(value.enqueue.mock.calls[0]![0].message).toBe("The agent stopped because of an error.");
+    expect(value.enqueue.mock.calls[0]![0].message).toBe("Failed: terminal failure");
     const entries = value.canonicalAtAdmission[0]!;
     const assistants = entries.filter((entry: any) => entry.type === "message" && entry.message.role === "assistant");
     const terminals = entries.filter((entry: any) => entry.type === "custom" && entry.customType === INVOCATION_RECEIPT_TYPE && entry.data.receiptKind === "terminal");
@@ -729,12 +733,12 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     await value.slot.prompt("recoverable tool request");
     await value.settle();
     expect(value.enqueue).toHaveBeenCalledTimes(1);
-    expect(value.enqueue.mock.calls[0]![0].message).toBe("The agent finished responding.");
+    expect(value.enqueue.mock.calls[0]![0].message).toBe("recovered");
     value.enqueue.mockClear();
     await value.slot.prompt("blocked tool request");
     await value.settle();
     expect(value.enqueue).toHaveBeenCalledTimes(1);
-    expect(value.enqueue.mock.calls[0]![0].message).toBe("The agent stopped without a final response.");
+    expect(value.enqueue.mock.calls[0]![0].message).toBe("Ended without a final response");
     expect(value.faux.state.callCount).toBe(3);
   });
 
@@ -743,7 +747,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     await value.slot.prompt("provider exception request");
     await value.settle();
     expect(value.enqueue).toHaveBeenCalledTimes(1);
-    expect(value.enqueue.mock.calls[0]![0].message).toBe("The agent stopped because of an error.");
+    expect(value.enqueue.mock.calls[0]![0].message).toBe("Failed: private provider exception");
   });
 
   it("waits for queued follow-up work before announcing its final failure", async () => {
@@ -763,7 +767,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     await value.settle();
     expect(value.faux.state.callCount).toBe(2);
     expect(value.enqueue).toHaveBeenCalledTimes(1);
-    expect(value.enqueue.mock.calls[0]![0].message).toBe("The agent stopped because of an error.");
+    expect(value.enqueue.mock.calls[0]![0].message).toBe("Failed");
     const terminal = value.canonicalAtAdmission[0]!.find((entry) => entry.customType === INVOCATION_RECEIPT_TYPE
       && entry.data.receiptKind === "terminal" && entry.data.operationId === queuedOperationId);
     expect(terminal?.data.lifecycle).toBe("failed");
@@ -795,7 +799,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     await waitFor(() => !value.slot.isDrainBusy, "the slot to stop draining");
     expect(value.sdkEvents).toEqual(["agent_start", "agent_end", "agent_start", "agent_end", "agent_settled"]);
     expect(value.enqueue.mock.calls, JSON.stringify(value.enqueue.mock.calls)).toHaveLength(1);
-    expect(value.enqueue.mock.calls[0]![0].message).toBe("The agent was stopped.");
+    expect(value.enqueue.mock.calls[0]![0].message).toBe("Stopped");
     const entries = value.canonicalAtAdmission[0]!;
     const assistants = entries.filter((entry: any) => entry.type === "message" && entry.message.role === "assistant");
     expect(assistants).toHaveLength(2);
@@ -861,7 +865,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     const terminal = entries.findLast((entry) => entry.customType === INVOCATION_RECEIPT_TYPE && entry.data.receiptKind === "terminal");
     expect(terminal.data.lifecycle).toBe("failed");
     expect(value.enqueue.mock.calls[0]![0]).toMatchObject({
-      sourceId: terminal.data.receiptId, message: "The agent stopped because of an error.",
+      sourceId: terminal.data.receiptId, message: "Failed",
     });
   });
 
@@ -873,7 +877,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     await waitFor(() => value.slot.snapshot().phase === "retrying", "the retrying phase");
     await value.slot.shutdown();
     expect(value.enqueue).toHaveBeenCalledTimes(1);
-    expect(value.enqueue.mock.calls[0]![0].message).toBe("The agent was interrupted before its outcome could be confirmed.");
+    expect(value.enqueue.mock.calls[0]![0].message).toBe("Interrupted");
     const terminal = value.canonicalAtAdmission[0]!.findLast((entry) => entry.customType === INVOCATION_RECEIPT_TYPE && entry.data.receiptKind === "terminal");
     expect(terminal.data.lifecycle).toBe("outcomeUnknown");
   });

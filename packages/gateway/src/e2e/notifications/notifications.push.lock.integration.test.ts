@@ -23,11 +23,11 @@ describe("gateway/notifications push lock", () => {
       method: "POST", path: "/v3/notifications", grantId: "lock-grant-0001", envelope: { version: 1, kind: "agent_alert", notificationKind,
         machineId: "lock-machine", sessionId, title, message, requestId: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u), expiresAt: ISO, ...extra } });
     expect(relayRequests, "a hidden chat pushes finished, input needed, finished, error and stopped; the presented ask and end push nothing").toEqual([
-      envelope("agent_finished", "finish the quiet run", "The agent finished responding."),
+      envelope("agent_finished", "Tron", "Tron has an update. Open Tron to view it."),
       envelope("ask", "Input needed", "Tron needs your input. Open Tron to respond.", { interruptionLevel: "time-sensitive" }),
-      envelope("agent_finished", "finish the quiet run", "The agent finished responding."),
-      envelope("agent_finished", "Renamed lock chat", "The agent stopped because of an error."),
-      envelope("agent_finished", "Renamed lock chat", "The agent was stopped."),
+      envelope("agent_finished", "Tron", "Tron has an update. Open Tron to view it."),
+      envelope("agent_finished", "Tron", "Tron has an update. Open Tron to view it."),
+      envelope("agent_finished", "Tron", "Tron has an update. Open Tron to view it."),
     ]);
     const ids = relayRequests.map((request) => (request.envelope as { requestId: string }).requestId);
     expect(new Set(ids).size, "each push has its own request id").toBe(ids.length);
@@ -40,11 +40,11 @@ describe("gateway/notifications push lock", () => {
       outcome: "accepted_by_apns", sessionId, isUnread, createdAt: ISO, updatedAt: ISO });
     expect(answer(inbox), "the inbox lists every push newest first; those before the chat was presented are read").toEqual({ ok: true, error: null, result: {
       notifications: [
-        entry("agent_finished", "Renamed lock chat", "The agent was stopped.", true),
-        entry("agent_finished", "Renamed lock chat", "The agent stopped because of an error.", true),
-        entry("agent_finished", "finish the quiet run", "The agent finished responding.", false),
+        entry("agent_finished", "Tron", "Tron has an update. Open Tron to view it.", true),
+        entry("agent_finished", "Tron", "Tron has an update. Open Tron to view it.", true),
+        entry("agent_finished", "Tron", "Tron has an update. Open Tron to view it.", false),
         entry("ask", "Input needed", "Tron needs your input. Open Tron to respond.", false),
-        entry("agent_finished", "finish the quiet run", "The agent finished responding.", false),
+        entry("agent_finished", "Tron", "Tron has an update. Open Tron to view it.", false),
       ], revision: expect.stringMatching(/^[0-9a-f]{32}$/u), unreadCount: 2 } });
     expect(workerRoles, "the task worker ran a turn and its reminder turn").toEqual(["system", "user", "assistant", "assistant"]);
     const requests = gateway.record().providerRequests;

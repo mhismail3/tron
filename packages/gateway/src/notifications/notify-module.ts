@@ -3,7 +3,11 @@ import type { NotificationService } from "./notification-service.js";
 import { core as wakePush } from "../core/home/wake-push/facade.js";
 import { createTronNotifyExtension, notifyTronAgentTerminal } from "./tron-notify-extension.js";
 
-interface NotifyModuleServices { notifications: NotificationService | undefined; machineId: string | undefined }
+interface NotifyModuleServices {
+  notifications: NotificationService | undefined;
+  machineId: string | undefined;
+  automationName: (automationId: string) => string | undefined;
+}
 
 export function createNotifyModule(services: () => NotifyModuleServices): ModuleDescriptor {
   return {
@@ -13,10 +17,11 @@ export function createNotifyModule(services: () => NotifyModuleServices): Module
       hooks: {
         sessionNotifications: () => services().notifications,
         runTerminal: () => {
-          const { notifications, machineId } = services();
+          const { notifications, machineId, automationName } = services();
           if (!notifications) return undefined;
           return input => notifyTronAgentTerminal({
             ...input,
+            automationName,
             ...(machineId ? { machineId } : {}),
             suppressAutomatic: value => notifications.suppressAutomatic(value),
             enqueue: value => notifications.enqueue(value),
