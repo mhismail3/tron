@@ -47,6 +47,7 @@ it("history mirror: incremental equals rebuild across append, torn tail, truncat
     { kind: "subagent", sessions: 1, messages: 2, firstAt: "2026-12-01T00:01:00.000Z", lastAt: "2026-12-01T00:02:00.000Z" },
     { kind: "chat", sessions: 1, messages: 1, firstAt: "2026-12-01T00:01:00.000Z", lastAt: "2026-12-01T00:01:00.000Z" },
   ]);
+  expect((await store.search("child brief")).hits.map(hit => [hit.source, hit.actor]), "a subagent's brief is never labelled as the maintainer").toEqual([["subagent", "agent"]]);
   await rm(join(root, "sessions", "--proj--"), { recursive: true });
   await store.refresh();
   expect((await store.find("832 gb")).hits.map(hit => hit.origin), "case-insensitive phrase finds the maintainer's words").toEqual(["maintainer"]);
@@ -68,6 +69,14 @@ it("history mirror: incremental equals rebuild across append, torn tail, truncat
   await store.refresh();
   expect((await store.find("worker-written title")).hits.map(hit => hit.origin), "a relayed maintainer envelope is not the maintainer's own words").toEqual(["relayed"]);
   expect((await store.find("child \"quoted\" result")).hits.map(hit => hit.origin), "array content keeps its sender and plain text").toEqual(["pi-subagents"]);
+  const spoofed = await store.search("spoofed tool approval");
+  expect(spoofed.hits.map(hit => hit.actor), "the browser never shows an envelope inside tool output as the maintainer").not.toContain("you");
+  expect((await store.search("worker-written title")).hits.map(hit => [hit.actor, hit.kind, hit.snippet.startsWith("[from:")]),
+    "an envelope becomes the actor and kind and leaves the text").toEqual([["you", "decision", false]]);
+  const page = await store.chapterEvents("aaaaaaaa-0000-4000-8000-000000000001", 1);
+  expect(page?.events.map(event => event.actor), "a chapter lists its messages, tool output left out").toEqual(["you", "home", "you", "subagent"]);
+  expect(JSON.stringify([page, await store.chapterTranscript("aaaaaaaa-0000-4000-8000-000000000001"), await store.context(page!.events[1]!.id)]),
+    "chapter pages and reads redact credentials and never return thinking").not.toMatch(/sk-abcdefghijklmnop|PRIVATE-THOUGHT-MARKER/u);
   const opened = (await store.read((await store.find("832 gb")).hits[0]!.id, { before: 0, after: 1 })).map(item => item.text).join("\n");
   expect(opened, "read redacts credentials re-read from the session file").not.toContain("sk-abcdefghijklmnop");
   expect(opened, "read never returns thinking").not.toContain("PRIVATE-THOUGHT-MARKER");

@@ -1259,42 +1259,38 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testHistoryShowsWhatHomeReadsNowItsChaptersAndWhatItCanSearch() async throws {
-        for dark in [false, true] {
-            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"] + (dark ? ["-home-dark"] : [])) { app in
+    func testHistoryBrowsesContextSearchChaptersAndTranscriptInSheets() async throws {
+        do {
+            for dark in [false, true] {
                 let look = dark ? "dark" : "light"
-                try await openManageHome(app)
-                let row = try XCTUnwrap(app.element("home-manage-history"), "Manage Home has one History row\n\(app.tree())")
-                XCTAssertNil(app.element("home-manage-chapters"), "The Chapters row is gone")
-                XCTAssertTrue(row.accessibilityLabel?.contains("3 turns in context · 2,140 of 30,000 tokens · 1,234,567 searchable messages") == true,
-                              "The row face is driven by home.history: \(row.accessibilityLabel ?? "")")
-                try await settledCapture(app, "manage-home-\(look)")
-                try await app.activate("home-manage-history")
-                try await app.until("History opens on what Home reads now") { app.element("home-history-turn-0") != nil }
-                XCTAssertNotNil(app.navigationTitle("History"), "The sheet is titled History")
-                XCTAssertNotNil(app.element("Oldest included turn: You"), "The oldest included turn is named\n\(app.tree())")
-                try await settledCapture(app, "history-context-\(look)")
-                try await app.activate("home-history-turn-1")
-                try await app.until("a turn opens word for word") { app.element("home-reading-text") != nil }
-                XCTAssertTrue(MountedFixture.elements(in: app.window).contains { $0.accessibilityLabel?.contains("the restore command is in the card") == true },
-                              "The reader shows the verbatim turn\n\(app.tree())")
-                try await app.activate("Done")
-                try await app.until("the reader closes") { app.element("home-reading-text") == nil }
-                try await app.activate("Chapters")
-                try await app.until("the chapter list") { app.element("home-chapter-2") != nil }
-                try await settledCapture(app, "history-chapters-\(look)")
-                try await app.activate("home-chapter-1")
-                try await app.until("chapter detail") { app.element("home-chapter-detail") != nil }
-                try await settledCapture(app, "history-chapter-detail-\(look)")
-                try await app.activate("home-sheet-done-chapter")
-                try await app.until("chapter detail closes") { app.element("home-chapter-detail") == nil }
-                try await app.activate("Search")
-                try await app.until("the searchable history") { app.element("home-history-source-worker") != nil }
-                for kind in ["home", "worker", "subagent", "chat"] {
-                    XCTAssertNotNil(app.element("home-history-source-\(kind)"), "\(kind) sessions are counted")
+                try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long", "-history-search-preview"]
+                                  + (dark ? ["-home-dark"] : [])) { app in
+                    try await openManageHome(app)
+                    try await app.activate("home-manage-history")
+                    try await app.until("History opens on what Home reads now") { app.element("home-history-event-e59") != nil }
+                    XCTAssertNotNil(app.element("home-history-open-search"), "Search is a toolbar icon\n\(app.tree())")
+                    XCTAssertNotNil(app.element("home-history-open-chapters"), "Chapters is a toolbar icon")
+                    try await settledCapture(app, "history-main-\(look)")
+                    try await app.activate("home-history-event-e58")
+                    try await app.until("a message opens in context") { app.element("home-history-done-message-e58") != nil }
+                    try await settledCapture(app, "history-message-\(look)")
+                    try await app.activate("home-history-done-message-e58")
+                    try await app.until("the message closes") { app.element("home-history-done-message-e58") == nil }
+                    try await app.activate("home-history-open-search")
+                    try await app.until("search results") { app.element("home-history-event-h1") != nil }
+                    try await settledCapture(app, "history-search-\(look)")
+                    try await app.activate("home-history-done-search")
+                    try await app.until("search closes") { app.element("home-history-source-chips") == nil }
+                    try await app.activate("home-history-open-chapters")
+                    try await app.until("the chapter list") { app.element("home-chapter-1") != nil }
+                    try await settledCapture(app, "history-chapters-\(look)")
+                    try await app.activate("home-chapter-1")
+                    try await app.until("the chapter's events") { app.element("home-history-chapter") != nil }
+                    try await settledCapture(app, "history-chapter-\(look)")
+                    try await app.activate("home-history-transcript")
+                    try await app.until("the transcript in a sheet") { app.element("home-chapter-transcript") != nil }
+                    try await settledCapture(app, "history-transcript-\(look)")
                 }
-                XCTAssertNotNil(app.element("Index ready"), "The index status shows\n\(app.tree())")
-                try await settledCapture(app, "history-search-\(look)")
             }
         }
     }

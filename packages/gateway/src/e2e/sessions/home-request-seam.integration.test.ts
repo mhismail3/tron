@@ -1176,8 +1176,8 @@ describe("Home request seam inside the Gateway runtime", { concurrent: false }, 
     expect(read).toContain("current turn done");
     expect(read).not.toContain("C18-OLD-TURN");
     expect(read).not.toContain("note contents");
-    expect(history.window.items[0]).toMatchObject({ speaker: "maintainer", at: expect.any(String) });
-    expect(history.window.turns).toBe(history.window.items.filter(entry => entry.speaker !== "home").length);
+    expect(history.window.items[0]).toMatchObject({ actor: "you", at: expect.any(String) });
+    expect(history.window.turns).toBe(history.window.items.filter(entry => entry.actor !== "home").length);
     item.faux.setResponses([async (context) => { item.requests.push(record(context)); return fauxAssistantMessage("next reply"); }]);
     await item.slot.prompt("C18 next input");
     await waitUntil(() => item.slot.snapshot().configurationBlocker === null);

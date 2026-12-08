@@ -6629,50 +6629,113 @@ package struct HomeChapterList: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
-package enum HomeHistorySpeaker: String, CaseIterable, Hashable, Sendable {
-  case maintainer = "maintainer"
+package enum HomeHistoryActor: String, CaseIterable, Hashable, Sendable {
+  case you = "you"
   case home = "home"
-  case event = "event"
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistorySpeaker {
+  case worker = "worker"
+  case subagent = "subagent"
+  case agent = "agent"
+  case automation = "automation"
+  case gateway = "gateway"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistoryActor {
     switch v {
-    case .string("maintainer"): return .maintainer
+    case .string("you"): return .you
     case .string("home"): return .home
-    case .string("event"): return .event
+    case .string("worker"): return .worker
+    case .string("subagent"): return .subagent
+    case .string("agent"): return .agent
+    case .string("automation"): return .automation
+    case .string("gateway"): return .gateway
     default: throw WireError(path: p, message: "unknown value")
     }
   }
   package func encode() -> String {
     switch self {
-    case .maintainer: return "\"maintainer\""
+    case .you: return "\"you\""
     case .home: return "\"home\""
-    case .event: return "\"event\""
+    case .worker: return "\"worker\""
+    case .subagent: return "\"subagent\""
+    case .agent: return "\"agent\""
+    case .automation: return "\"automation\""
+    case .gateway: return "\"gateway\""
     }
   }
 }
-package struct HomeHistoryTurn: Hashable, Sendable {
+package enum HomeHistoryEventKind: String, CaseIterable, Hashable, Sendable {
+  case brief = "brief"
+  case checkin = "checkin"
+  case taskResult = "task-result"
+  case trigger = "trigger"
+  case steer = "steer"
+  case reminder = "reminder"
+  case settings = "settings"
+  case subagentNotice = "subagent-notice"
+  case automationRun = "automation"
+  case pending = "pending"
+  case decision = "decision"
+  case message = "message"
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistoryEventKind {
+    switch v {
+    case .string("brief"): return .brief
+    case .string("checkin"): return .checkin
+    case .string("task-result"): return .taskResult
+    case .string("trigger"): return .trigger
+    case .string("steer"): return .steer
+    case .string("reminder"): return .reminder
+    case .string("settings"): return .settings
+    case .string("subagent-notice"): return .subagentNotice
+    case .string("automation"): return .automationRun
+    case .string("pending"): return .pending
+    case .string("decision"): return .decision
+    case .string("message"): return .message
+    default: throw WireError(path: p, message: "unknown value")
+    }
+  }
+  package func encode() -> String {
+    switch self {
+    case .brief: return "\"brief\""
+    case .checkin: return "\"checkin\""
+    case .taskResult: return "\"task-result\""
+    case .trigger: return "\"trigger\""
+    case .steer: return "\"steer\""
+    case .reminder: return "\"reminder\""
+    case .settings: return "\"settings\""
+    case .subagentNotice: return "\"subagent-notice\""
+    case .automationRun: return "\"automation\""
+    case .pending: return "\"pending\""
+    case .decision: return "\"decision\""
+    case .message: return "\"message\""
+    }
+  }
+}
+package struct HomeHistoryEvent: Hashable, Sendable {
   package var id: String
   package var at: String?
-  package var speaker: HomeHistorySpeaker
+  package var actor: HomeHistoryActor
+  package var kind: HomeHistoryEventKind?
   package var text: String
-  package init(id: String, at: String? = nil, speaker: HomeHistorySpeaker, text: String) {
+  package init(id: String, at: String? = nil, actor: HomeHistoryActor, kind: HomeHistoryEventKind? = nil, text: String) {
     self.id = id
     self.at = at
-    self.speaker = speaker
+    self.actor = actor
+    self.kind = kind
     self.text = text
   }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistoryTurn {
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistoryEvent {
     let o = try wObj(v, p)
     let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
     let f_at: String? = wAbsent(o.value("at")) ? nil : try wStr(o.value("at")!, p + ".at")
-    let f_speaker: HomeHistorySpeaker = wAbsent(o.value("speaker")) ? try wMissing(p + ".speaker") : try HomeHistorySpeaker.decode(o.value("speaker")!, p + ".speaker")
+    let f_actor: HomeHistoryActor = wAbsent(o.value("actor")) ? try wMissing(p + ".actor") : try HomeHistoryActor.decode(o.value("actor")!, p + ".actor")
+    let f_kind: HomeHistoryEventKind? = wAbsent(o.value("kind")) ? nil : try HomeHistoryEventKind.decode(o.value("kind")!, p + ".kind")
     let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
-    return HomeHistoryTurn(id: f_id, at: f_at, speaker: f_speaker, text: f_text)
+    return HomeHistoryEvent(id: f_id, at: f_at, actor: f_actor, kind: f_kind, text: f_text)
   }
   package func encode() -> String {
     var s = ""
     s += ",\"id\":" + wEscape(self.id)
     s += (self.at == nil ? "" : ",\"at\":" + wEscape(self.at!))
-    s += ",\"speaker\":" + self.speaker.encode()
+    s += ",\"actor\":" + self.actor.encode()
+    s += (self.kind == nil ? "" : ",\"kind\":" + self.kind!.encode())
     s += ",\"text\":" + wEscape(self.text)
     return "{" + String(s.dropFirst()) + "}"
   }
@@ -6681,8 +6744,8 @@ package struct HomeHistoryWindow: Hashable, Sendable {
   package var budget: Int?
   package var tokens: Int
   package var turns: Int
-  package var items: [HomeHistoryTurn]
-  package init(budget: Int? = nil, tokens: Int, turns: Int, items: [HomeHistoryTurn]) {
+  package var items: [HomeHistoryEvent]
+  package init(budget: Int? = nil, tokens: Int, turns: Int, items: [HomeHistoryEvent]) {
     self.budget = budget
     self.tokens = tokens
     self.turns = turns
@@ -6693,7 +6756,7 @@ package struct HomeHistoryWindow: Hashable, Sendable {
     let f_budget: Int? = wAbsent(o.value("budget")) ? nil : try wInt(o.value("budget")!, p + ".budget", nat: false)
     let f_tokens: Int = wAbsent(o.value("tokens")) ? 0 : try wInt(o.value("tokens")!, p + ".tokens", nat: false)
     let f_turns: Int = wAbsent(o.value("turns")) ? 0 : try wInt(o.value("turns")!, p + ".turns", nat: false)
-    let f_items: [HomeHistoryTurn] = wAbsent(o.value("items")) ? [] : try wSeq(o.value("items")!, p + ".items") { x, q in try HomeHistoryTurn.decode(x, q) }
+    let f_items: [HomeHistoryEvent] = wAbsent(o.value("items")) ? [] : try wSeq(o.value("items")!, p + ".items") { x, q in try HomeHistoryEvent.decode(x, q) }
     return HomeHistoryWindow(budget: f_budget, tokens: f_tokens, turns: f_turns, items: f_items)
   }
   package func encode() -> String {
@@ -6817,6 +6880,174 @@ package struct HomeHistory: Hashable, Sendable {
     var s = ""
     s += ",\"window\":" + self.window.encode()
     s += ",\"search\":" + self.search.encode()
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct HomeHistoryHit: Hashable, Sendable {
+  package var id: String
+  package var at: String?
+  package var source: HomeHistorySourceKind
+  package var actor: HomeHistoryActor
+  package var kind: HomeHistoryEventKind?
+  package var snippet: String
+  package init(id: String, at: String? = nil, source: HomeHistorySourceKind, actor: HomeHistoryActor, kind: HomeHistoryEventKind? = nil, snippet: String) {
+    self.id = id
+    self.at = at
+    self.source = source
+    self.actor = actor
+    self.kind = kind
+    self.snippet = snippet
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistoryHit {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_at: String? = wAbsent(o.value("at")) ? nil : try wStr(o.value("at")!, p + ".at")
+    let f_source: HomeHistorySourceKind = wAbsent(o.value("source")) ? try wMissing(p + ".source") : try HomeHistorySourceKind.decode(o.value("source")!, p + ".source")
+    let f_actor: HomeHistoryActor = wAbsent(o.value("actor")) ? try wMissing(p + ".actor") : try HomeHistoryActor.decode(o.value("actor")!, p + ".actor")
+    let f_kind: HomeHistoryEventKind? = wAbsent(o.value("kind")) ? nil : try HomeHistoryEventKind.decode(o.value("kind")!, p + ".kind")
+    let f_snippet: String = wAbsent(o.value("snippet")) ? "" : try wStr(o.value("snippet")!, p + ".snippet")
+    return HomeHistoryHit(id: f_id, at: f_at, source: f_source, actor: f_actor, kind: f_kind, snippet: f_snippet)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += (self.at == nil ? "" : ",\"at\":" + wEscape(self.at!))
+    s += ",\"source\":" + self.source.encode()
+    s += ",\"actor\":" + self.actor.encode()
+    s += (self.kind == nil ? "" : ",\"kind\":" + self.kind!.encode())
+    s += ",\"snippet\":" + wEscape(self.snippet)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct HomeHistorySourceTotal: Hashable, Sendable {
+  package var kind: HomeHistorySourceKind
+  package var count: Int
+  package init(kind: HomeHistorySourceKind, count: Int) {
+    self.kind = kind
+    self.count = count
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistorySourceTotal {
+    let o = try wObj(v, p)
+    let f_kind: HomeHistorySourceKind = wAbsent(o.value("kind")) ? try wMissing(p + ".kind") : try HomeHistorySourceKind.decode(o.value("kind")!, p + ".kind")
+    let f_count: Int = wAbsent(o.value("count")) ? 0 : try wInt(o.value("count")!, p + ".count", nat: false)
+    return HomeHistorySourceTotal(kind: f_kind, count: f_count)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"kind\":" + self.kind.encode()
+    s += ",\"count\":" + String(self.count)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct HomeHistorySearchPage: Hashable, Sendable {
+  package var total: Int
+  package var capped: Bool
+  package var bySource: [HomeHistorySourceTotal]
+  package var hits: [HomeHistoryHit]
+  package var nextCursor: String?
+  package init(total: Int, capped: Bool, bySource: [HomeHistorySourceTotal], hits: [HomeHistoryHit], nextCursor: String? = nil) {
+    self.total = total
+    self.capped = capped
+    self.bySource = bySource
+    self.hits = hits
+    self.nextCursor = nextCursor
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistorySearchPage {
+    let o = try wObj(v, p)
+    let f_total: Int = wAbsent(o.value("total")) ? 0 : try wInt(o.value("total")!, p + ".total", nat: false)
+    let f_capped: Bool = wAbsent(o.value("capped")) ? false : try wBool(o.value("capped")!, p + ".capped")
+    let f_bySource: [HomeHistorySourceTotal] = wAbsent(o.value("bySource")) ? [] : try wSeq(o.value("bySource")!, p + ".bySource") { x, q in try HomeHistorySourceTotal.decode(x, q) }
+    let f_hits: [HomeHistoryHit] = wAbsent(o.value("hits")) ? [] : try wSeq(o.value("hits")!, p + ".hits") { x, q in try HomeHistoryHit.decode(x, q) }
+    let f_nextCursor: String? = wAbsent(o.value("nextCursor")) ? nil : try wStr(o.value("nextCursor")!, p + ".nextCursor")
+    return HomeHistorySearchPage(total: f_total, capped: f_capped, bySource: f_bySource, hits: f_hits, nextCursor: f_nextCursor)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"total\":" + String(self.total)
+    s += ",\"capped\":" + (self.capped ? "true" : "false")
+    s += ",\"bySource\":" + "[" + self.bySource.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"hits\":" + "[" + self.hits.map { $0.encode() }.joined(separator: ",") + "]"
+    s += (self.nextCursor == nil ? "" : ",\"nextCursor\":" + wEscape(self.nextCursor!))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct HomeHistoryContext: Hashable, Sendable {
+  package var cited: String
+  package var source: HomeHistorySourceKind
+  package var events: [HomeHistoryEvent]
+  package init(cited: String, source: HomeHistorySourceKind, events: [HomeHistoryEvent]) {
+    self.cited = cited
+    self.source = source
+    self.events = events
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistoryContext {
+    let o = try wObj(v, p)
+    let f_cited: String = wAbsent(o.value("cited")) ? "" : try wStr(o.value("cited")!, p + ".cited")
+    let f_source: HomeHistorySourceKind = wAbsent(o.value("source")) ? try wMissing(p + ".source") : try HomeHistorySourceKind.decode(o.value("source")!, p + ".source")
+    let f_events: [HomeHistoryEvent] = wAbsent(o.value("events")) ? [] : try wSeq(o.value("events")!, p + ".events") { x, q in try HomeHistoryEvent.decode(x, q) }
+    return HomeHistoryContext(cited: f_cited, source: f_source, events: f_events)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"cited\":" + wEscape(self.cited)
+    s += ",\"source\":" + self.source.encode()
+    s += ",\"events\":" + "[" + self.events.map { $0.encode() }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct HomeChapterEvents: Hashable, Sendable {
+  package var ordinal: Int
+  package var total: Int
+  package var start: Int
+  package var events: [HomeHistoryEvent]
+  package init(ordinal: Int, total: Int, start: Int, events: [HomeHistoryEvent]) {
+    self.ordinal = ordinal
+    self.total = total
+    self.start = start
+    self.events = events
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeChapterEvents {
+    let o = try wObj(v, p)
+    let f_ordinal: Int = wAbsent(o.value("ordinal")) ? 0 : try wInt(o.value("ordinal")!, p + ".ordinal", nat: false)
+    let f_total: Int = wAbsent(o.value("total")) ? 0 : try wInt(o.value("total")!, p + ".total", nat: false)
+    let f_start: Int = wAbsent(o.value("start")) ? 0 : try wInt(o.value("start")!, p + ".start", nat: false)
+    let f_events: [HomeHistoryEvent] = wAbsent(o.value("events")) ? [] : try wSeq(o.value("events")!, p + ".events") { x, q in try HomeHistoryEvent.decode(x, q) }
+    return HomeChapterEvents(ordinal: f_ordinal, total: f_total, start: f_start, events: f_events)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"ordinal\":" + String(self.ordinal)
+    s += ",\"total\":" + String(self.total)
+    s += ",\"start\":" + String(self.start)
+    s += ",\"events\":" + "[" + self.events.map { $0.encode() }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct HomeChapterTranscript: Hashable, Sendable {
+  package var items: [TranscriptItem]
+  package var start: Int
+  package var end: Int
+  package var total: Int
+  package init(items: [TranscriptItem], start: Int, end: Int, total: Int) {
+    self.items = items
+    self.start = start
+    self.end = end
+    self.total = total
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeChapterTranscript {
+    let o = try wObj(v, p)
+    let f_items: [TranscriptItem] = wAbsent(o.value("items")) ? [] : try wSeq(o.value("items")!, p + ".items") { x, q in try TranscriptItem.decode(x, q) }
+    let f_start: Int = wAbsent(o.value("start")) ? 0 : try wInt(o.value("start")!, p + ".start", nat: false)
+    let f_end: Int = wAbsent(o.value("end")) ? 0 : try wInt(o.value("end")!, p + ".end", nat: false)
+    let f_total: Int = wAbsent(o.value("total")) ? 0 : try wInt(o.value("total")!, p + ".total", nat: false)
+    return HomeChapterTranscript(items: f_items, start: f_start, end: f_end, total: f_total)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"items\":" + "[" + self.items.map { $0.encode() }.joined(separator: ",") + "]"
+    s += ",\"start\":" + String(self.start)
+    s += ",\"end\":" + String(self.end)
+    s += ",\"total\":" + String(self.total)
     return "{" + String(s.dropFirst()) + "}"
   }
 }
