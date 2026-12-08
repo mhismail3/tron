@@ -126,6 +126,43 @@ describe("Wake inbox frozen-owner crash cuts", () => {
     expect(f.entries.filter(entry => entry.type === "custom_message")).toHaveLength(1);
   });
 
+  it("never republishes a result acknowledged while another stays admitted, so recovery stays available", async () => {
+    const root = await mkdtemp(join(tmpdir(), "ack-push-"));
+    const home = join(root, "tron"); await mkdir(join(home, "state"), { recursive: true, mode: 0o700 });
+    const workspace = new TronWorkspace(home); await workspace.initialize();
+    const store = new HomeTaskStore(home, workspace); await store.initialize();
+    const pushes: unknown[] = []; const entries: any[] = []; let failOnce = "";
+    const owner = new (await import("./home-wake-inbox.js")).WakeInboxOwner(store, { notify: async input => { pushes.push(input); return "queued"; }, pushSession: () => "chapter", wakeAvailable: async () => false, wake: () => {},
+      result: async id => ({ task: await store.read(id), text: "r", subagents: { started: 0, stoppedAtEnd: 0 } }),
+      evidence: async scope => { if (scope.taskId === failOnce) { failOnce = ""; throw new Error("EIO"); } return entries; } });
+    for (const id of ["a", "b"]) {
+      const base = { version: 1, taskId: id, revision: 1, homeId: "home", generation: 1, routeGeneration: 1, intent: { text: id }, intentDigest: taskIntentDigest(id), target: root,
+        grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null, stopIntent: null, spend: null, reportRef: null, terminalEvidence: null, wake: null } as HomeTaskRecord;
+      await store.put(base, null);
+      const terminal = { ...base, revision: 2, lifecycle: "terminal", terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "no-report" } } as HomeTaskRecord;
+      terminal.wake = owner.event(terminal); await store.put(terminal, 1);
+    }
+    const route = { homeId: "home", routeGeneration: 1, generation: 1, enabled: true, sessionId: "chapter" };
+    const envelope = async () => ({ signal: new AbortController().signal, tokens: 128000, freshTokens: 128000, bytes: 1000000, entries: 1000 });
+    await owner.admit(route, "activation", "wake", async message => {
+      const id = `m-${message.details.taskId}`;
+      entries.push({ type: "custom_message", id, sessionId: "chapter", customType: message.customType, details: message.details, content: message.content });
+      entries.push({ type: "custom", id: `r-${id}`, sessionId: "chapter", customType: "tron.context-delivery.v4", data: makeContextDeliveryReceipt(id, "stored", { source: "gateway:home-task", owner: { id: message.details.taskId, title: "Home task", source: "gateway:home-task" } }) });
+    }, envelope).then(async trigger => {
+      const id = `m-${trigger!.taskId}`;
+      entries.push({ type: "custom_message", id, sessionId: "chapter", customType: trigger!.message.customType, details: trigger!.message.details, content: trigger!.message.content });
+      entries.push({ type: "custom", id: `r-${id}`, sessionId: "chapter", customType: "tron.context-delivery.v4", data: makeContextDeliveryReceipt(id, "stored", { source: "gateway:home-task", owner: { id: trigger!.taskId, title: "Home task", source: "gateway:home-task" } }) });
+    });
+    entries.push({ type: "custom", id: "t", sessionId: "chapter", customType: "tron.chat-invocation.v1", data: makeInvocationReceipt({ version: 1, receiptId: "terminal:i", invocationId: "i", source: "plain", sequence: 5, createdAt: "2026-10-07T00:00:00.000Z", receiptKind: "terminal", operationId: "activation", sessionId: "chapter", lifecycle: "completed" }) });
+    failOnce = "b";
+    await owner.settle(route, "activation");
+    const a = (await store.read("a"))!;
+    expect(a.wake!.state).toBe("acknowledged");
+    await owner.publish("a");
+    expect(pushes).toHaveLength(0);
+    await workspace.dispose(); await rm(root, { recursive: true, force: true });
+  });
+
   it("keeps a delivery whose proof read fails transiently admitted, so the next activation proves and acknowledges it", async () => {
     const f = await fixture();
     await f.owner.admit(f.route, "activation", "user", f.append, async () => ({ signal: new AbortController().signal, tokens: 128000, freshTokens: 128000, bytes: 1000000, entries: 1000 }));

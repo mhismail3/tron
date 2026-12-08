@@ -109,7 +109,7 @@ export class WakeInboxOwner {
   async publish(taskId: string): Promise<void> {
     await this.mutex.run(async () => {
       const task = await this.store.read(taskId);
-      if (!task?.wake) return;
+      if (!task?.wake || task.wake.state === "acknowledged") return;
       const decided = task.wake.push === "decided";
       const publish = wakePush.PublishResult(decided, !decided && await this.options.wakeAvailable(task.homeId));
       if (publish === "publishWake") this.options.wake(task.homeId);
