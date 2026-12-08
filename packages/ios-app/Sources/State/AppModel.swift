@@ -3965,9 +3965,24 @@ extension AppModel {
             let status = try await readTaskStatus()
             return .permissions(status.admitsTaskReads ? try HomeTaskPermissionsDTO.decode(try await read("home.taskPermissions")) : nil, status)
         case .history:
-            async let historyValue = read("home.history")
-            let chapters = try await readChapterList()
-            return .history(try HomeHistory.validated(try await historyValue), chapters)
+            return .history(try HomeHistory.validated(try await read("home.history")))
+        case .chapters:
+            return .chapters(try await readChapterList())
+        case .historySearch(let query, let source, let cursor):
+            var params: [String: JSONValue] = ["query": .string(query)]
+            if let source { params["source"] = .string(source.rawValue) }
+            if let cursor { params["cursor"] = .string(cursor) }
+            return .historySearch(try HomeHistorySearchPage.validated(try await read("home.historySearch", .object(params))))
+        case .historyRead(let id):
+            return .historyContext(try HomeHistoryContext.validated(try await read("home.historyRead", .object(["id": .string(id)]))))
+        case .chapterEvents(let ordinal, let before):
+            var params: [String: JSONValue] = ["ordinal": .number(Double(ordinal))]
+            if let before { params["before"] = .number(Double(before)) }
+            return .chapterEvents(try HomeChapterEvents.validated(try await read("home.chapterEvents", .object(params))))
+        case .chapterTranscript(let ordinal, let before):
+            var params: [String: JSONValue] = ["ordinal": .number(Double(ordinal))]
+            if let before { params["before"] = .number(Double(before)) }
+            return .chapterTranscript(try HomeChapterTranscript.validated(try await read("home.chapterTranscript", .object(params))))
         case .profile:
             return .profile(try HomeProfileList.validated(try await read("home.profileList")))
         }

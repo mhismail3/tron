@@ -9,7 +9,7 @@
 // here is a wire change (AGENTS.md "Architecture invariants": iOS, Gateway and Mac ship in lockstep). The
 // iOS app decodes the datatypes `@swift` names and every datatype they reach.
 // @swift HomeStatus HomeContextProjection HomeTaskPage HomeTaskStatusResult HomeTaskHistoryPage
-// @swift HomeChapterList HomeProfileList HomeHistory
+// @swift HomeChapterList HomeProfileList HomeHistory HomeHistorySearchPage HomeHistoryContext HomeChapterEvents HomeChapterTranscript
 // @swift AdministrativeDrainSnapshot GatewayRestartResponse
 // @swift SessionCommands CommandDetail ModelPage
 // @swift SessionPhase SessionSummaryUpdate SessionListPage SessionTranscriptDeltaCut
@@ -1853,15 +1853,23 @@ module Protocol {
       chapters: seq<HomeChapterSummary>
     )
 
+  /// Who an event came from: the maintainer (his typed messages and his relayed answers), Home, a
+  /// task worker, a subagent, a chat's agent, an automation or the Gateway.
   // @wire enum
-  datatype HomeHistorySpeaker = maintainer | home | event
+  datatype HomeHistoryActor = you | home | worker | subagent | agent | automation | gateway
 
-  /// One message of Home's recent window, word for word, as Home reads it on each request.
+  /// The injected-text envelope's kind, when the event carried one; plain messages have none.
+  // @wire enum
+  datatype HomeHistoryEventKind = brief | checkin | {:wire "task-result"} taskResult | trigger | steer | reminder | settings
+    | {:wire "subagent-notice"} subagentNotice | {:wire "automation"} automationRun | pending | decision | message
+
+  /// One message of Home's history, its envelope parsed into `actor` and `kind` and stripped from `text`.
   // @wire
-  datatype HomeHistoryTurn = HomeHistoryTurn(
+  datatype HomeHistoryEvent = HomeHistoryEvent(
       id: string,
       at: Option<string>,
-      speaker: HomeHistorySpeaker,
+      actor: HomeHistoryActor,
+      kind: Option<HomeHistoryEventKind>,
       text: string
     )
 
@@ -1873,7 +1881,7 @@ module Protocol {
       budget: Option<int>,
       tokens: int,
       turns: int,
-      items: seq<HomeHistoryTurn>
+      items: seq<HomeHistoryEvent>
     )
 
   // @wire enum
@@ -1904,6 +1912,68 @@ module Protocol {
   datatype HomeHistory = HomeHistory(
       window: HomeHistoryWindow,
       search: HomeHistorySearch
+    )
+
+  /// One `home.historySearch` hit: the cited message's id (which `home.historyRead` opens), its
+  /// session kind and a snippet around the match.
+  // @wire
+  datatype HomeHistoryHit = HomeHistoryHit(
+      id: string,
+      at: Option<string>,
+      source: HomeHistorySourceKind,
+      actor: HomeHistoryActor,
+      kind: Option<HomeHistoryEventKind>,
+      snippet: string
+    )
+
+  /// Matches of one kind of session.
+  // @wire
+  datatype HomeHistorySourceTotal = HomeHistorySourceTotal(kind: HomeHistorySourceKind, count: int)
+
+  /// `home.historySearch`: one page of full-text hits, best first; `total` counts every match
+  /// up to the cap across all sources and `bySource` splits it, whatever source filters the hits;
+  /// `nextCursor` continues the same query.
+  // @wire
+  datatype HomeHistorySearchPage = HomeHistorySearchPage(
+      total: int,
+      capped: bool,
+      bySource: seq<HomeHistorySourceTotal>,
+      hits: seq<HomeHistoryHit>,
+      nextCursor: Option<string>
+    )
+
+  /// `home.historyRead`: a cited message with its neighbours in its own session, oldest first.
+  // @wire
+  datatype HomeHistoryContext = HomeHistoryContext(
+      cited: string,
+      source: HomeHistorySourceKind,
+      events: seq<HomeHistoryEvent>
+    )
+
+  /// `home.chapterEvents`: up to 500 of a chapter's messages ending before index `before` (the newest
+  /// when absent), oldest first, from `start` of `total`; texts are cut to a preview that `home.historyRead` returns whole.
+  /// `marks` sample the whole chapter evenly (at most 200) so a client can date and reach any
+  /// position without reading it.
+  // @wire
+  datatype HomeChapterEvents = HomeChapterEvents(
+      ordinal: int,
+      total: int,
+      start: int,
+      events: seq<HomeHistoryEvent>,
+      marks: seq<HomeHistoryMark>
+    )
+
+  /// A sampled position in a long event list: the event at `index` was recorded `at`.
+  // @wire
+  datatype HomeHistoryMark = HomeHistoryMark(index: int, at: string)
+
+  /// `home.chapterTranscript`: one page of a sealed chapter's transcript, read-only.
+  // @wire
+  datatype HomeChapterTranscript = HomeChapterTranscript(
+      items: seq<TranscriptItem>,
+      start: int,
+      end: int,
+      total: int
     )
 
   // @wire enum
