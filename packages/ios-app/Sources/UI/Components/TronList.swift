@@ -21,7 +21,6 @@ struct TronListRowContent: Equatable {
     var leading: TronListLeading?
     let title: String
     var preview = false
-    var monoTitle = false
     var status: TronListStatus?
     var subtext: String?
     var monoSubtext = false
@@ -134,8 +133,7 @@ struct TronListRow: View {
 
     private var titleText: some View {
         Text(content.title)
-            .font(content.monoTitle ? TronTypography.code(size: TronTypography.sizeBody3)
-                : TronTypography.sans(size: TronTypography.sizeBody, weight: content.preview ? .regular : .semibold))
+            .font(TronTypography.sans(size: TronTypography.sizeBody, weight: content.preview ? .regular : .semibold))
             .foregroundStyle(Color.tronTextPrimary)
             .lineLimit(content.preview ? 3 : timeOnTitleLine ? 1 : 2)
             .frame(maxWidth: .infinity, alignment: .leading)

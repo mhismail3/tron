@@ -24,7 +24,7 @@ NON_CODE = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"
 PRESENTATION = re.compile(r"\.\s*(sheet|fullScreenCover)\s*\(")
 SEARCH_OWNER = pathlib.PurePosixPath("UI/Theme/TronSheetSearch.swift")
 SEARCH = re.compile(r"\.\s*(searchable|searchScopes|searchSuggestions)\s*\(|\bUISearch(?:Bar|Controller|TextField)\b")
-GROUPED_LIST = re.compile(r"\.\s*(?:listStyle\s*\(\s*\.(?:insetGrouped|grouped)\b|listRowSpacing\s*\(|listSectionSpacing\s*\()")
+GROUPED_LIST = re.compile(r"\.\s*(?:listStyle\s*\(\s*(?:\.(?:insetGrouped|grouped)\b|(?:Inset)?GroupedListStyle\s*\()|listRowSpacing\s*\(|listSectionSpacing\s*\()")
 SYSTEM_CONFIRMATION = re.compile(r"\.\s*(?:alert|confirmationDialog|actionSheet)\s*\(|\b(?:Alert|ActionSheet|UIActionSheet|UIAlertController|UIAlertAction)\b")
 
 

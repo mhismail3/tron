@@ -61,7 +61,7 @@ cases = [({relative: source}, "shared Tron confirmation sheet") for relative, so
 cases += [({"UI/Probe.swift": source}, "shared sheet search") for source in
           ["view.searchable(text: $q)", "view.searchScopes ($scope) {}", "let bar = UISearchBar()"]]
 cases += [({"UI/Probe.swift": source}, "shared TronListCard") for source in
-          ["list.listStyle(.insetGrouped)", "list.listStyle( .grouped)", "list.listRowSpacing(6)", "list.listSectionSpacing(.compact)"]]
+          ["list.listStyle(.insetGrouped)", "list.listStyle( .grouped)", "list.listStyle(InsetGroupedListStyle())", "list.listRowSpacing(6)", "list.listSectionSpacing(.compact)"]]
 cases.append(({"UI/Probe.swift": "list.listStyle(.plain)"}, None))
 cases.append(({"UI/Theme/TronSheetSearch.swift": "view.searchable(text: $q).searchScopes($s) {}"}, None))
 cases += [

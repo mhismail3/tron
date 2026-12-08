@@ -379,7 +379,7 @@ enum HomeHistoryRows {
     }
 
     static func header(_ event: HomeHistoryEvent, source: HomeHistorySourceKind?) -> TronListRowContent {
-        TronListRowContent(title: event.at.flatMap(GatewayTimestamp.parse).map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Undated",
+        TronListRowContent(title: time(event, absolute: true) ?? "Undated",
                            status: role(event), tags: tags(event, source: source))
     }
 
