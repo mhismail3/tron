@@ -159,9 +159,9 @@ if (args[0] === "--batch") {
     const cfg = readJson(join(root, f)); const dir = dirname(join(root, f)); const hash = blockHash(root, cfg); const ms = readJson(join(root, cfg.report))?.summary;
     return [[cfg.report, "scripts/tron proof mutate", ms?.inputsHash === hash && ms.toolHash === tool && ms.pass === true],
       ["REVIEW.json", "an independent law review", readJson(join(dir, "REVIEW.json"))?.packetHash === hash],
-      ["LAWS.md", "scripts/tron proof packet --write", existsSync(join(dir, "LAWS.md")) && readFileSync(join(dir, "LAWS.md"), "utf8").includes(`Block hash: \`${hash}\``)
-        && readFileSync(join(dir, "LAWS.md"), "utf8").includes(cutOver(readJson(join(dir, "block.json")).shell))]]
-      .filter(([, , ok]) => !ok).map(([what, fix]) => `${cfg.block}: ${what} is not for block hash ${hash}; needs ${fix} (tools/proof/README.md)`);
+      ["LAWS.md", "scripts/tron proof packet --write", existsSync(join(dir, "LAWS.md")) && readFileSync(join(dir, "LAWS.md"), "utf8").includes(`Block hash: \`${hash}\``)],
+      ["LAWS.md", "scripts/tron proof packet --write", existsSync(join(dir, "LAWS.md")) && readFileSync(join(dir, "LAWS.md"), "utf8").includes(cutOver(readJson(join(dir, "block.json")).shell)), "does not name block.json's shell in its cut-over row"]]
+      .filter(([, , ok]) => !ok).map(([what, fix, , problem]) => `${cfg.block}: ${what} ${problem ?? `is not for block hash ${hash}`}; needs ${fix} (tools/proof/README.md)`);
   });
   if (stale.length) { console.error(stale.join("\n")); process.exit(1); }
 } else {
