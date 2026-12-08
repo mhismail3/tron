@@ -4,8 +4,9 @@ import UIKit
 import TronMobileCore
 
 struct HostedDecisionFixture {
-    static var enabled: Bool { HostedLaunch.arguments.contains("-home-decisions") }
-    private var items: [Decision] = Self.seed
+    static var enabled: Bool { HostedLaunch.arguments.contains("-home-decisions") || empty }
+    private static var empty: Bool { HostedLaunch.arguments.contains("-home-decisions-empty") }
+    private var items: [Decision] = Self.empty ? [] : Self.seed
     private var revision = 1
 
     mutating func handle(_ method: String, _ params: [String: JSONValue]) -> (JSONValue?, JSONValue?) {

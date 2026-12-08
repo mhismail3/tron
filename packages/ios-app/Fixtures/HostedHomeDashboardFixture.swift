@@ -442,6 +442,7 @@ private actor HostedHomeShellGateway {
     func lastPromptRoute() -> String { promptRoutes.last ?? "none" }
     func lastOpenedSession() -> String { openedSessions.last ?? "none" }
     func capabilities() -> [String] { foreground.capabilities((sheetState == "dashboard-workers" ? [ProviderUsageCapability.name] : []) + ["sessions.v1", "context-window.v1", "skill-prompt.v1"]
+        + (HostedHomeDashboardWorkers.archived.isEmpty ? [] : [SessionArchiveCapability.name])
         + (HostedDecisionFixture.enabled ? ["decisions.v1"] : [])) }
     private var decisions = HostedDecisionFixture()
 
@@ -509,6 +510,9 @@ private actor HostedHomeShellGateway {
             if let onHomeRead { await onHomeRead(homeReadSummary()) }
         }
         switch method {
+        case "session.list" where params["archived"]?.stringValue == "only":
+            return (.object(["sessions": .array(HostedHomeDashboardWorkers.archived.map { try! JSONValue.wire($0.encode()) }), "nextCursor": .null,
+                "listRevision": .number(1), "projectionToken": .string("home-shell-archived:1")]), nil)
         case "session.list" where HostedLaunch.arguments.contains("-home-dashboard-behavior"):
             return (dashboardPage(params), nil)
         case "session.list":
@@ -517,7 +521,8 @@ private actor HostedHomeShellGateway {
                 firstMessage: "Ordinary session", phase: .idle, summaryRevision: 1)
             let workers = sheetState == "dashboard-workers" ? HostedHomeDashboardWorkers.sessions : []
             return (.object(["sessions": .array(([row] + workers.map(\.summary)).map { try! JSONValue.wire($0.encode()) }), "nextCursor": .null,
-                "listRevision": .number(1), "projectionToken": .string("home-shell-fixture:1"), "archivedCount": .number(0)]), nil)
+                "listRevision": .number(1), "projectionToken": .string("home-shell-fixture:1"),
+                "archivedCount": .number(Double(HostedHomeDashboardWorkers.archived.count))]), nil)
         case "device.list":
             return (foreground.devices, nil)
         case "provider.list" where sheetState == "dashboard-workers":
@@ -1115,6 +1120,15 @@ enum HostedHomeDashboardWorkers {
         worker("chat-older", "Garden ideas", cwd: "/work/home", ago: 172_800, isWorker: false),
         worker("renamed-task", "Vacation ideas", cwd: "/work/travel", ago: 4_000),
     ]
+
+    static var archived: [SessionSummary] {
+        guard HostedLaunch.arguments.contains("-home-dashboard-archived") else { return [] }
+        return [("archived-trip", "Old trip budget", "/work/travel"), ("archived-notes", "Archived meeting notes", "/work/tron")]
+            .enumerated().map { index, row in
+                SessionSummary(id: row.0, name: row.1, cwd: row.2, parentSessionId: nil, createdAt: iso(900_000), updatedAt: iso(800_000 + Double(index) * 1_000),
+                               messageCount: 3, firstMessage: row.1, phase: .idle, summaryRevision: 1, archivedAt: iso(700_000 + Double(index) * 1_000))
+            }
+    }
 
     static let newWorker = worker("worker-new", "Freshly dispatched worker", cwd: "/work/tron", ago: 5, phase: .running)
 

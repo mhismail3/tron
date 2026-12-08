@@ -40,17 +40,19 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
         .tronSheetHoldsHeight(isPresented)
         .interactiveDismissDisabled(isPresented)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    isPresented = true
-                    focused = true
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(TronTypography.buttonSM)
-                        .tronToolbarAction()
+            if !isPresented {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isPresented = true
+                        focused = true
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(TronTypography.buttonSM)
+                            .tronToolbarAction()
+                    }
+                    .accessibilityLabel("Search")
+                    .accessibilityIdentifier("tron-sheet-search-button")
                 }
-                .accessibilityLabel("Search")
-                .accessibilityIdentifier("tron-sheet-search-button")
             }
         }
     }

@@ -1329,7 +1329,12 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 try await sheetSearch(app, "sessions-\(look)", query: "garden", hit: "home-completed-sheet-row-", missing: "worker-done-7") {}
             }
             try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers", "-home-dashboard-other-sessions",
-                               "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
+                               "-home-dashboard-archived", "-home-decisions-empty", "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
+                try await app.until("the dashboard with an empty Decisions row") {
+                    app.element("decision-dashboard-row")?.accessibilityLabel == "Decisions, No decisions waiting"
+                }
+                XCTAssertNil(app.element("archived-sessions-container"), "Archived lives in Other Sessions, not on the dashboard")
+                capture(app, "dashboard-\(look)")
                 try await app.activate("home-other-sessions-view-all")
                 try await app.until("Other Sessions") { app.element("home-other-sessions-layout") != nil }
                 try await app.waitForTopSheetToSettle()
@@ -1337,8 +1342,24 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                     try await app.activate("home-other-sessions-layout")
                     try await app.until("the \(layout) layout") { app.element("home-other-sessions-layout")?.accessibilityValue == layout }
                     try await app.waitForTopSheetToSettle()
-                    try await sheetSearch(app, "other-sessions-\(layout == "Recent" ? "recent" : "project")-\(look)", query: "budget",
-                                          hit: "Monthly budget", missing: "Garden ideas", remeasure: layout == "By Project") {}
+                    let slug = layout == "Recent" ? "recent" : "project"
+                    let archived = try XCTUnwrap(app.element("archived-sessions-container"), "\(layout) ends with Archived")
+                    try await app.reveal(archived)
+                    try await settledCapture(app, "other-sessions-\(slug)-archived-collapsed-\(look)")
+                    try await app.activate("archived-sessions-container")
+                    try await app.until("\(layout): archived rows") { app.element("archived-session-row-archived-trip") != nil }
+                    let row = try XCTUnwrap(app.element("archived-session-row-archived-trip"))
+                    XCTAssertEqual(Set(row.accessibilityCustomActions?.map(\.name) ?? []), ["Unarchive", "Delete"], "\(layout): unarchive and delete stay reachable")
+                    try await app.reveal(row)
+                    try await settledCapture(app, "other-sessions-\(slug)-archived-open-\(look)")
+                    try await app.activate("archived-sessions-container")
+                    try await app.until("\(layout): Archived collapses") { app.element("archived-session-row-archived-trip") == nil }
+                    try await settledCapture(app, "other-sessions-\(slug)-search-hidden-\(look)")
+                    try await sheetSearch(app, "other-sessions-\(slug)-\(look)", query: "budget",
+                                          hit: "Monthly budget", missing: "Garden ideas", remeasure: layout == "By Project") {
+                        try await app.until("\(layout): search finds archived rows too") { app.element("archived-session-row-archived-trip") != nil }
+                        XCTAssertNil(app.element("archived-session-row-archived-notes"), "\(layout): archived rows are filtered by the query")
+                    }
                     XCTAssertEqual(app.element("home-other-sessions-layout")?.accessibilityValue, layout, "search keeps the chosen layout")
                 }
             }
