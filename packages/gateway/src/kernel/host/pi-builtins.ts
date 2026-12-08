@@ -30,26 +30,25 @@ export function managedBrowserExtensions(agentDir: string, settings: Parameters<
   } : browser }];
 }
 
-export function toolSearchExtension(active: boolean): { name: string; factory: ExtensionFactory; builtin: true; replaceable: true } {
+export function toolSearchExtension(): { name: string; factory: ExtensionFactory; builtin: true; replaceable: true } {
   const register = createToolSearchExtension();
-  return { name: "tool-search", builtin: true, replaceable: true, factory: active ? (pi) => {
+  return { name: "tool-search", builtin: true, replaceable: true, factory: (pi) => {
     register(pi);
     pi.on("session_start", () => {
       const tools = pi.getActiveTools();
       if (!tools.includes("tool_search")) pi.setActiveTools([...tools, "tool_search"]);
     });
-  } : register };
+  } };
 }
 
 export function piBuiltinExtensions(
   agentDir: string,
   openMcpUrl?: (url: string) => void,
-  activeToolSearch = false,
   elicitation?: McpElicitation,
 ): Array<{ name: string; factory: ExtensionFactory; builtin: true; replaceable: true }> {
   return [
     { name: "codemode", factory: createCodemodeExtension(), builtin: true, replaceable: true },
-    toolSearchExtension(activeToolSearch),
+    toolSearchExtension(),
     {
       name: "mcp",
       factory: createMcpExtension({

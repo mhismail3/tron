@@ -34,7 +34,7 @@ export function createNotifyModule(services: () => NotifyModuleServices): Module
         return createTronNotifyExtension({
           sessionId: session.sessionId, sessionTitle: session.title, observed: () => wakePush.Observed(session.presence("notify")),
           ...(machineId ? { machineId } : {}), enqueue: input => notifications.enqueue(input),
-          requestChange: session.requestChange, deferRetry: session.workerTaskId() !== undefined,
+          requestChange: session.requestChange,
         });
       },
     }),

@@ -6,7 +6,7 @@ export const HOME_TOOL_NAMES: readonly string[] = [
   "read", "write", "edit", "bash", "grep", "find", "ls", "computer", "chrome", "agent_browser",
 ];
 
-export const HOME_DEFAULT_TOOL_NAMES: readonly string[] = HOME_TOOL_NAMES.filter(name => name !== "projects" && name !== "chrome");
+export const HOME_DEFAULT_TOOL_NAMES: readonly string[] = HOME_TOOL_NAMES.filter(name => !["projects", "chrome", "session_import"].includes(name));
 
 export function homeToolCatalog(
   runtimes: ReadonlyArray<readonly [string, Pick<RuntimeSlot, "isDisposed" | "settingsToolCatalog">]>,

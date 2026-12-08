@@ -13,7 +13,7 @@ see the Tron app's screen on his iPhone while he allows it, and let iPhone event
   the capability, and only the paired device it was sent to may answer it, once.
 - `mac-shortcuts.ts`: the Mac executor, `shortcuts list` and `shortcuts run -i -o` with a deadline.
 - `iphone-extension.ts`: the tools `iphone_shortcuts_list`, `iphone_shortcut_run` and `iphone_screen_capture` in namespace
-  `iphone`, `codemode` exposure (`deferred` where the session defers rare tools); never declared up front.
+  `iphone`, `deferred` exposure; never declared up front.
 - `device-events.ts`: the in-memory Home trigger inbox for `device.event`.
 - `module.ts`: the `device.manifest`, `device.result` and `device.event` RPCs and the capability.
 

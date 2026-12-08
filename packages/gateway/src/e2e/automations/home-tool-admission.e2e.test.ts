@@ -76,7 +76,7 @@ const options = { automations: true, home: true as const,
 };
 const originalTools = ["ask_user", "display", "notify", "history",
   "session_import", "delegate", "web_search", "settings", "task", "profile"];
-const userTools = [...originalTools, "read", "grep", "find", "ls", "schedule", "decision", "tool_search", "write", "edit", "bash", "computer"].sort();
+const userTools = [...originalTools.filter(name => name !== "session_import"), "read", "grep", "find", "ls", "schedule", "decision", "tool_search", "write", "edit", "bash", "computer"].sort();
 
 async function refusedCalls(gateway: LockGateway, sessionId: string): Promise<Array<{ tool: string | undefined; text: string }>> {
   const slot = await gateway.registry.acquire(sessionId);
@@ -220,7 +220,7 @@ it("real Gateway: settings changes apply on the next turn in the same chapter wi
     expect(prompted.ok, JSON.stringify(prompted)).toBe(true);
     expect(prompted.result.sessionId).toBe(sessionId);
     await gateway.settled(sessionId);
-    expect([...gateway.record().providerRequests.at(-1)!.tools].sort()).toEqual([...tools].sort());
+    expect([...gateway.record().providerRequests.at(-1)!.tools].sort()).toEqual([...tools, ...(tools === userTools ? ["session_import"] : [])].sort());
     const resolved = await phone.request("settings.resolve", { target: { kind: "home" }, keys: ["tools.active"] });
     expect([...resolved.result.keys[0].value].sort()).toEqual([...tools].sort());
   }

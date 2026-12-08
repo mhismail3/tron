@@ -31,7 +31,7 @@ iPhone, and whose answers wake whoever waits.
   a path's resolved form and the allowed roots.
 
 - `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics) in ordinary,
-  worker and Home sessions. Its schema states every limit, per-kind source and evidence shapes and
+  worker and Home sessions. Its schema states the field budgets and shapes (a refusal names the limits it does not show, such as the 14-day expiry and the 40-line log range), per-kind source and evidence shapes and
   which fields post requires; a post's field checks run in `prepareArguments`, before schema
   validation, and its path and source checks at execution, each refusing once with every problem. Defaults: `kind` choice, `audience` maintainer,
   a source `label` from its kind

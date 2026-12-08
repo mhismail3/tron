@@ -29,6 +29,7 @@ import {
   createAgentSessionFromServices,
   createAgentSessionRuntime,
   createAgentSessionServices,
+  createToolSearchExtension,
   type AgentSession,
   type AgentSessionEvent,
   type CreateAgentSessionRuntimeFactory,
@@ -62,7 +63,7 @@ import { setPath, type SessionSettingsSource, type SettingsModel } from "../sett
 import { SETTINGS_OUTCOME_MESSAGE, CONTEXT_DELIVERY_RECEIPT_TYPE } from "../receipts/delivery-tags.js";
 import { explicitChoice, type SettingsSignal, type SettingsInventorySource, type SettingsToolAccess, type TaskWorkerSettingsState, type FixedSetting, type LayerId } from "../settings/tool-contract.js";
 import type { Actor } from "../settings/settings-record.js";
-import { piBuiltinExtensions, managedBrowserExtensions, toolSearchExtension } from "../host/pi-builtins.js";
+import { piBuiltinExtensions, managedBrowserExtensions } from "../host/pi-builtins.js";
 import { mcpElicitation } from "../host/mcp-elicitation.js";
 import { currentMcpAuthOperationId, currentMcpAuthTarget } from "../host/extension-adapters.js";
 import type {
@@ -1192,7 +1193,6 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         fixedSettings: () => readSessionFixedSettings(this.sessionManager.getBranch()),
         workerTaskId: () => this.ownedTurns.worker?.identity.taskId,
         taskStopSignal: () => this.ownedTurns.worker && AbortSignal.any([this.ownedTurns.worker.signal, this.lifecycle.drainSignal]),
-        defersRareTools: profile.chapter || Boolean(this.ownedTurns.worker),
         turnFacts: provider => { turnFacts.push(provider); },
         ...(profile.managedSubagents && this.dependencies.managedSubagents ? {
           requireChildExtensions: this.dependencies.managedSubagents.requireChildExtensions.bind(this.dependencies.managedSubagents),
@@ -1223,7 +1223,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         (content, options, owner, messages) => this.admitSubagentWake(content, options, owner, messages));
       const extensionFactories = profile.extensions !== "ordinary"
         ? [...this.dependencies.modules.registrations(profile.extensions, sessionContext), ...managedBrowserExtensions(this.dependencies.agentDir, settingsManager, sessionContext.requireChildExtensions),
-          ...(sessionContext.defersRareTools ? [{ name: "tron-tool-search", factory: toolSearchExtension(false).factory }] : [])]
+          { name: "tron-tool-search", factory: createToolSearchExtension() }]
         : [
             ...managedBrowserExtensions(this.dependencies.agentDir, settingsManager, sessionContext.requireChildExtensions),
             ...(managedLoaderOptions?.extensionFactories ?? []),
@@ -1237,7 +1237,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
                 throw new Error("MCP authorization URL does not match the active session operation");
               }
               this.dependencies.mcpAuth.openUrl(operationId, url, this.id, target.server);
-            }, sessionContext.defersRareTools, mcpElicitation(() => !this.ownedTurns.worker
+            }, mcpElicitation(() => !this.ownedTurns.worker
               && !currentInvocationContext()?.operationId?.startsWith("automation:"))),
             ...this.dependencies.modules.registrations(this.dependencies.modules.runtimeOrder, sessionContext),
             ...(modelRuntimePolicy?.extensions(sessionContext,

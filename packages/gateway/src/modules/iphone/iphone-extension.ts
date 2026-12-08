@@ -43,11 +43,11 @@ function runReview(input: { sessionId: string; toolCallId: string; device: strin
   };
 }
 
-export function createIphoneExtension(input: { sessionId: () => string; bus: PhoneBus; requestChange: NativeChangeRequest; deferred: boolean;
+export function createIphoneExtension(input: { sessionId: () => string; bus: PhoneBus; requestChange: NativeChangeRequest;
   wake: () => Promise<string>; captured: (outcome: string) => void }): ExtensionFactory {
   return (pi) => {
     const approved = new Set<string>();
-    const exposure = input.deferred ? "deferred" as const : "codemode" as const;
+    const exposure = "deferred";
     pi.registerTool({
       name: "iphone_shortcuts_list", label: "List shortcuts", exposure, namespace: NAMESPACE,
       annotations: { readOnlyHint: true, openWorldHint: false },

@@ -87,7 +87,6 @@ export interface SessionContext {
   fixedSettings(): Readonly<Record<string, FixedSetting>>;
   workerTaskId(): string | undefined;
   taskStopSignal(): AbortSignal | undefined;
-  readonly defersRareTools: boolean;
   turnFacts(provider: () => Promise<string | undefined>): void;
   requireChildExtensions?(sessionId: string, extensions: readonly RequiredChildExtension[]): Promise<{ dispose(): void }>;
   requireChildTaskContext?(sessionId: string, taskPrefix: string): Promise<{ dispose(): void }>;
