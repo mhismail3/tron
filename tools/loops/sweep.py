@@ -204,7 +204,10 @@ def reload_failures(now: datetime) -> list[dict]:
     for segment in LOGS.glob("gateway.jsonl*"):
         for line in segment.open(errors="replace"):
             if '"session.resources-reload"' in line and '"reason":"failed"' in line:
-                record = json.loads(line)
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
                 if moment(record["timestamp"]) >= now - 7 * DAY:
                     cause = f"{record.get('stage', 'unknown stage')}/{record.get('code', 'no code')}"
                     failed[cause] = failed.get(cause, 0) + 1

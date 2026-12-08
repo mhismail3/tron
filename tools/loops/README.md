@@ -33,7 +33,7 @@ python3 tools/loops/sweep.py --context    # read-only; JSON of findings still ow
 Each finding carries `key` `context-health:<fingerprint>` (sha256 of kind, location and normalized text), `kind`,
 `where`, `text` and `measure`. Kinds: `dangling-skill` (an enabled automation prompt or global AGENTS.md names a
 skill no skills directory holds), `dangling-tool` (it names a tool that observations saw called but that neither the
-Gateway source, the installed Pi packages nor today's calls define), `duplicate` (a sentence of at least 80
+Gateway source, the installed Pi packages nor the last day's calls define), `duplicate` (a sentence of at least 80
 characters in global AGENTS.md says what a context-lint layer says), `prefix-growth` (a request kind's tools plus
 system bytes p50 grew at least 5% over the previous week), `prefix-churn` (requests that changed their session's
 prefix hash carry over 25% of the kind's cache-write tokens in 7 days), `reload-failure` (any failed

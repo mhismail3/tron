@@ -127,9 +127,9 @@ describe("Wake inbox frozen-owner crash cuts", () => {
   });
 
   it("never republishes a result acknowledged while another stays admitted, so recovery stays available", async () => {
-    const root = await mkdtemp(join(tmpdir(), "ack-push-"));
+    const root = await mkdtemp(join(tmpdir(), "ack-push-")); roots.push(root);
     const home = join(root, "tron"); await mkdir(join(home, "state"), { recursive: true, mode: 0o700 });
-    const workspace = new TronWorkspace(home); await workspace.initialize();
+    const workspace = new TronWorkspace(home); workspaces.push(workspace); await workspace.initialize();
     const store = new HomeTaskStore(home, workspace); await store.initialize();
     const pushes: unknown[] = []; const entries: any[] = []; let failOnce = "";
     const owner = new (await import("./home-wake-inbox.js")).WakeInboxOwner(store, { notify: async input => { pushes.push(input); return "queued"; }, pushSession: () => "chapter", wakeAvailable: async () => false, wake: () => {},
@@ -160,7 +160,6 @@ describe("Wake inbox frozen-owner crash cuts", () => {
     expect(a.wake!.state).toBe("acknowledged");
     await owner.publish("a");
     expect(pushes).toHaveLength(0);
-    await workspace.dispose(); await rm(root, { recursive: true, force: true });
   });
 
   it("keeps a delivery whose proof read fails transiently admitted, so the next activation proves and acknowledges it", async () => {
