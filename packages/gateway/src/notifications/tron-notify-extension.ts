@@ -5,6 +5,7 @@ import { nativeChangeConfirmer, type NativeChangeRequest } from "../kernel/host/
 import type { ChangeReview } from "../protocol/types.js";
 import type { NotificationAdmissionStatus } from "./notification-service.js";
 import type { AgentTerminalOutcome } from "../kernel/host/module-host.js";
+import { core as wakePush } from "../core/home/wake-push/facade.js";
 
 interface TronNotificationEnqueue {
   (input: {
@@ -43,11 +44,12 @@ export async function notifyTronAgentTerminal(input: {
   const waiting = (input.pendingBackgroundWork ?? 0) > 0;
   const kind = waiting ? "waiting" as const : "agent_finished" as const;
   const identity = { sessionId: input.sessionId, sourceId: input.sourceId, kind };
-  if (input.observed) {
+  const push = wakePush.CompletionPush(input.observed, waiting, input.waitingEpisode === true);
+  if (push === "suppressFinish") {
     await input.suppressAutomatic({ ...identity, kind: "agent_finished" });
     return;
   }
-  if (waiting && input.waitingEpisode) return;
+  if (push === "noFinishPush") return;
   await input.enqueue({
     ...identity,
     title: input.sessionTitle,

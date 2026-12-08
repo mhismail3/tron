@@ -12,6 +12,7 @@ import { AsyncMutex } from "../../util/async-mutex.js";
 import { stallEventId, type HomeTaskRecord, type HomeTaskStore } from "./home-task-store.js";
 import type { HomeTaskSubagents } from "../../kernel/delegation/task-subagents.js";
 import type { InboundEvent } from "../../protocol/types.js";
+import { core as wakePush } from "../../core/home/wake-push/facade.js";
 
 export { HOME_TASK_RESULT_MESSAGE };
 const HOME_TASK_PENDING_MESSAGE = "tron.home-task-pending.v1";
@@ -95,7 +96,8 @@ export class WakeInboxOwner {
   async publishStall(taskId: string): Promise<void> {
     await this.mutex.run(async () => {
       const task = await this.store.read(taskId);
-      if (task?.stall?.wake.state === "pending" && await this.options.wakeAvailable(task.homeId)) this.options.wake(task.homeId);
+      const pending = task?.stall?.wake.state === "pending";
+      if (wakePush.PublishStall(pending, pending && await this.options.wakeAvailable(task!.homeId))) this.options.wake(task!.homeId);
     });
   }
 
@@ -107,9 +109,11 @@ export class WakeInboxOwner {
   async publish(taskId: string): Promise<void> {
     await this.mutex.run(async () => {
       const task = await this.store.read(taskId);
-      if (!task?.wake || task.wake.push === "decided") return;
-      if (await this.options.wakeAvailable(task.homeId)) { this.options.wake(task.homeId); return; }
-      await this.pushTask(task);
+      if (!task?.wake) return;
+      const decided = task.wake.push === "decided";
+      const publish = wakePush.PublishResult(decided, !decided && await this.options.wakeAvailable(task.homeId));
+      if (publish === "publishWake") this.options.wake(task.homeId);
+      else if (publish === "publishPush") await this.pushTask(task);
     });
   }
 
@@ -151,7 +155,7 @@ export class WakeInboxOwner {
         if (task.wake.state === "claimed") {
           await this.change(task, current => ({ ...current, state: "pending", delivery: null }), "claim-recovered");
         } else if (task.wake.state === "pending" && task.wake.push === "pending") {
-          if (!(await this.options.wakeAvailable(task.homeId))) await this.pushTask(task);
+          if (wakePush.PublishResult(false, await this.options.wakeAvailable(task.homeId)) === "publishPush") await this.pushTask(task);
         } else if (["admitted", "terminal"].includes(task.wake.state)) {
           const proof = await this.prove(task);
           if (proof === "proven") {
@@ -303,12 +307,11 @@ export class WakeInboxOwner {
       if (["terminal", "acknowledged"].includes(task.wake.state)) replied = true;
       if (task.wake.push === "pending" && task.wake.state !== "acknowledged") pending.push(task);
     }
-    if (!open && pending.length > 0) {
-      if (replied) await this.decide(pending, "push-wake-reply");
-      else {
-        await this.decide(pending, "push-waiting-uncertain");
-        await this.notify(route.homeId, `home-waiting:${pending[0]!.wake!.eventId}`, "Home is waiting for you: finished task results are waiting in Home.");
-      }
+    const finish = wakePush.FinishPush(open, pending.length > 0, replied);
+    if (finish === "finishQuiet") await this.decide(pending, "push-wake-reply");
+    else if (finish === "finishWaiting") {
+      await this.decide(pending, "push-waiting-uncertain");
+      await this.notify(route.homeId, `home-waiting:${pending[0]!.wake!.eventId}`, "Home is waiting for you: finished task results are waiting in Home.");
     }
     for (const before of proven) {
       const stored = await this.store.read(before.taskId);
