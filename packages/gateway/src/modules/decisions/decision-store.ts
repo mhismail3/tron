@@ -148,7 +148,7 @@ export class DecisionStore {
         return { decision: await this.replace(caller, same, prepared), existing: false, replaced: same.id };
       }
       const open = this.values().filter(decision => decision.state === "open" && queueItem(decision)).length;
-      if (core.Admit(open) === "Full") refuse("conflict", `${open} decisions are open; the cap is 200`);
+      if (core.Admit(open) === "Full") refuse("conflict", `${open} decisions are open; that is the cap`);
       return { decision: (await this.write([this.compose(caller, prepared)], prepared.digest))[0]!, existing: false };
     }));
   }
