@@ -126,7 +126,7 @@ struct HomeSheet: View {
             } else if case .checkin(let item) = destination {
                 HomeTaskCheckinSheet(item: item)
             } else if case .history = destination {
-                HomeHistoryBrowser(mode: .context, profileID: profileID)
+                HomeHistoryBrowser(profileID: profileID)
             } else if destination.isTaskSurface {
                 HomeTaskSheet(destination: destination, profileID: profileID, onOpenSession: onOpenSession)
             } else {
