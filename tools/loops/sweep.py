@@ -26,15 +26,15 @@ THRESHOLDS = {
 }
 FIELDS = ("timestamp", "level", "event", "method", "outcome", "stage", "reason", "state", "transition", "durationMs", "counts")
 TITLE = "Runtime sweep: {} over threshold"
-METHOD = re.compile(r"[a-z][A-Za-z]*(?:\.[A-Za-z-]+){1,3}")
+METHOD = re.compile(r"[a-z][A-Za-z]*(?:\.[A-Za-z-]+){1,4}")
 
 
 def moment(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def iso(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
+def iso(at: datetime) -> str:
+    return at.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
 
 
 def read(since: str, through: str) -> dict[str, list[dict]]:

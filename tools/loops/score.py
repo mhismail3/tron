@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TRON = Path.home() / ".tron"
 WINDOW = timedelta(days=14)
 MINIMUM = 5
-VERDICT = re.compile(r"^[*#\s]*(ACCEPT|REJECT)\b|[Vv]erdict\W*(ACCEPT|REJECT|BLOCK|OK)\b", re.M)
+VERDICT = re.compile(r"^[*#\s]*(ACCEPT|REJECT)\b|[Vv]erdict[^\w\n]*(ACCEPT|REJECT|BLOCK|OK)\b", re.M)
 ACCEPTED = {"ACCEPT", "OK"}
 
 
