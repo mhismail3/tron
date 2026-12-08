@@ -46,26 +46,29 @@ abstract module HomeWakePushLaws {
   // its socket closed without a clean close. A lease that is not live is expired by the registry in the same call.
   // recentlyPresent is true when a visible lease of the session ended (hidden, closed, dropped after its grace,
   // replaced, expired) less than 120 s ago; a session whose runtime the registry removed (removeSession, after the
-  // runtime itself closed) keeps no leases and no recency, so it reads absent. A visible set for a session first
-  // ends that session's held leases.
+  // runtime itself closed) keeps no leases and no recency, so it reads absent. Any set for a session, visible or
+  // hidden, first ends that session's held leases. ask_user reads presence only in a Home chapter session; every
+  // other session asks it with present.
   // Assumption A2: a completion push is asked only at the final settle of a run in a session that is not a Home task
   // worker, with the machine id known; observed is Observed of the session's presence, read once per completion
   // and kept for it; waiting is whether live background work remains; sameEpisode is whether the immediately
   // preceding completion of the session claimed the same set of background identities, whether that one pushed or
-  // was suppressed (a completion with no background work clears the claim; a failed push restores the previous one).
+  // was suppressed (a completion with no background work clears the claim; a push that throws restores the previous claim, and a
+  // refused, rate-limited or unavailable enqueue keeps it).
   // An input push is asked once per admitted interaction; enabled is the input-needed push setting and observed is
   // Observed of the presence at that moment. The notify tool always enqueues and marks its row read when Observed
-  // holds. Enqueueing applies the finished and waiting settings and dedupes each source id per kind while its
+  // holds. Enqueueing applies the input-needed, finished and waiting settings and dedupes each source id per kind while its
   // receipt is retained (24 h, at most 512 receipts).
-  // Assumption A3: Home's wake scheduler runs one pass at a time. A request made while a pass runs reruns after it
-  // ends; after a pass deferred as busy the request stays flagged until the next request or idle; a pass that throws
-  // clears the flag. A pass is requested when a task result or stall event is published while Home may be woken, when
+  // Assumption A3: Home's wake scheduler runs one pass at a time. Each pass clears the request flag before it starts; a
+  // request made while a pass runs reruns after it ends, except after a pass deferred as busy, when that request
+  // stays flagged until the next request (an idle Home activation requests one only when Rewake holds); a pass that
+  // throws clears the flag. A pass is requested when a task result or stall event is published while Home may be woken, when
   // a trigger source (decision answers and expiries, worker messages and questions for Home, automations, iPhone
   // events) has input, at task recovery, after memory resumes, after a chapter rollover, after an uncertain Home
-  // record publication is retired, and when Rewake holds as a Home activation goes idle. results is whether a task
+  // record publication is retired and the record reloads, and when Rewake holds as a Home activation goes idle. results is whether a task
   // result or stall event of this Home is pending in an inbox whose recovery succeeded; triggers is whether any trigger
-  // source has wake input; refusal is unavailable when the Home session exists neither as a runtime nor on disk nor as
-  // a reserved chapter, else disabled or paused from the Home record. lastDelivered is the woke of the last pass that
+  // source has wake input; refusal is unavailable when the Home session is not a reserved chapter and the runtime
+  // registry reports it absent (it reports present when its catalog cannot prove absence), else disabled or paused from the Home record. lastDelivered is the woke of the last pass that
   // asked Home's runtime and ended, set false by a pass that was idle or refused, unchanged by a busy or thrown pass.
   // A pass does nothing while the Home owner itself is unavailable or has no record. A refused pass's results get the
   // task-finished push and an ended pass's the waiting push; each such push is decided in the task record before it
@@ -77,7 +80,7 @@ abstract module HomeWakePushLaws {
   // activation holds it. FinishPush is asked when an activation that holds results settles: open is whether one of
   // them is still admitted, undecided whether one not yet acknowledged still has an undecided push, replied whether
   // one reached the transcript as terminal or acknowledged. A result acknowledged while another stays open keeps an
-  // undecided push in its record, which nothing reads again: an acknowledged result is never pushed or delivered. A
+  // undecided push in its record; publication ignores an acknowledged result, so it is never pushed or delivered. A
   // user activation that takes results decides their pushes with none.
 
   // Elems: the items of a linked list, in order.
