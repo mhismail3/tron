@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { fauxAssistantMessage, fauxToolCall, getCurrentSystemPrompt, getCurrentTools, type SimpleStreamOptions, type TranscriptContext } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxToolCall, getCurrentSystemPrompt, getSystemMessageText, type SystemMessage, getCurrentTools, type SimpleStreamOptions, type TranscriptContext } from "@earendil-works/pi-ai";
 import { VERSION } from "@earendil-works/pi-coding-agent";
 import { afterEach, describe, expect, it } from "vitest";
 import { startLockGateway, type LockGateway } from "../../../../test-support/gateway-lock-harness.js";
@@ -100,7 +100,7 @@ function textOf(content: unknown): string {
 
 function callerOf(context: TranscriptContext): Caller {
   const messages = context.messages as Array<{ role: string; content?: unknown; toolName?: string }>;
-  if (messages.some((message) => (message.role === "user" || message.role === "system") && textOf(message.content).includes(WORKER_MARKER))) return "worker";
+  if (messages.some((message) => (message.role === "system" ? getSystemMessageText(message as SystemMessage) : message.role === "user" ? textOf(message.content) : "").includes(WORKER_MARKER))) return "worker";
   const last = droppingAnyTurnFrame(messages).at(-1);
   if (last?.role === "toolResult" && last.toolName === "delegate") return "home-delegated";
   if (last?.role === "user" && textOf(last.content).includes("Delegate the lock work")) return "home-input";

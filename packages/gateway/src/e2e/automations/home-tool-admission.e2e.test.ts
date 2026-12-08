@@ -220,7 +220,7 @@ it("real Gateway: settings changes apply on the next turn in the same chapter wi
     expect(prompted.ok, JSON.stringify(prompted)).toBe(true);
     expect(prompted.result.sessionId).toBe(sessionId);
     await gateway.settled(sessionId);
-    expect([...gateway.record().providerRequests.at(-1)!.tools].sort()).toEqual([...tools].sort());
+    expect([...gateway.record().providerRequests.at(-1)!.tools].sort()).toEqual([...tools, ...(tools === userTools ? ["session_import"] : [])].sort());
     const resolved = await phone.request("settings.resolve", { target: { kind: "home" }, keys: ["tools.active"] });
     expect([...resolved.result.keys[0].value].sort()).toEqual([...tools].sort());
   }

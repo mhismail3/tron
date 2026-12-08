@@ -566,6 +566,7 @@ describe("Tron Home research tools", () => {
       { id: "import-here", args: { path: source } },
     ];
     f.faux.setResponses([
+      fauxAssistantMessage(fauxToolCall("tool_search", { query: "session_import" }, { id: "load-import" }), { stopReason: "toolUse" }),
       ...calls.map(call => fauxAssistantMessage(fauxToolCall("session_import", call.args, { id: call.id }), { stopReason: "toolUse" })),
       fauxAssistantMessage("Done"),
     ]);
