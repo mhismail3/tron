@@ -532,7 +532,7 @@ struct SessionContextProgressButton: View {
         .disabled(!presentation.isEnabled)
         .opacity(presentation.isEnabled ? 1 : 0.56)
         .accessibilityIdentifier("session-context-button")
-        .accessibilityLabel(opensManageHome ? "Manage Home" : "Manage Session")
+        .accessibilityLabel(opensManageHome ? "Home" : "Manage Session")
         .accessibilityValue(accessibilityValue)
         .accessibilityHint(opensManageHome
             ? "Shows Home's state, context, memory and tasks"

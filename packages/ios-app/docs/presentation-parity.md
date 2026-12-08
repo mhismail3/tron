@@ -134,7 +134,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   usable). The pulse fades out as content fades and rises 8 points with
   `ChatMotion.transcriptViewReveal` (Reduce Motion: fade only). Owners request it only while they
   have no content, so cached or refreshed content is never hidden or replayed. A sheet whose
-  structure is known (Manage Home) lays out every card at once and renders values still loading
+  structure is known (the Home sheet) lays out every card at once and renders values still loading
   with the shared `TronLoadingPlaceholder` (the dashboard Usage skeleton) instead. Non-scroll sheets
   (media, terminal, camera) keep their own preparation surfaces.
 - **Chat details.** Tool, inbound-event and provider-error sheets draw a `tron.toolview.v1` view

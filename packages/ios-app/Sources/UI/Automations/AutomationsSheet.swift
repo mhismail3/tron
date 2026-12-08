@@ -10,15 +10,11 @@ struct AutomationSummarySelection: Hashable, Identifiable {
 extension View {
     func automationsSheet(
         isPresented: Binding<Bool>,
-        preferences: Binding<AutomationDashboardViewPreferences>,
+        identity: String,
         onOpenSession: @escaping @MainActor (String, String) -> Void
     ) -> some View {
-        tronManagedSheet(isPresented: isPresented, identity: "dashboard.automations") {
-            AutomationsSheet(
-                viewPreferences: preferences,
-                onOpenSession: onOpenSession,
-                onDone: { isPresented.wrappedValue = false }
-            )
+        tronManagedSheet(isPresented: isPresented, identity: identity) {
+            AutomationsSheet(onOpenSession: onOpenSession, onDone: { isPresented.wrappedValue = false })
         }
     }
 }
@@ -30,19 +26,14 @@ struct AutomationsSheet: View {
     @Environment(\.tronPresentationActivity) private var presentationActivity
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Binding private var viewPreferences: AutomationDashboardViewPreferences
+    @PresentationState private var preferences = AutomationDashboardPreferencesOwner()
     @PresentationState private var showingFilters = false
     @PresentationState private var selected: AutomationSummarySelection?
     @PresentationState private var createPresented = false
 
-    init(
-        viewPreferences: Binding<AutomationDashboardViewPreferences>,
-        onOpenSession: @escaping @MainActor (String, String) -> Void,
-        onDone: @escaping () -> Void
-    ) {
-        _viewPreferences = viewPreferences
-        self.onOpenSession = onOpenSession
-        self.onDone = onDone
+    private var viewPreferences: AutomationDashboardViewPreferences {
+        get { preferences.value }
+        nonmutating set { preferences.set(newValue) }
     }
 
     private var eligibleProfileIDs: Set<String> {

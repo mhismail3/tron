@@ -209,7 +209,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   edge gesture). UI tests find it as `chat.top-bar`.
 - **Home.** The floating Home button routes the `openSessionId` from `home.status`; Home's composer sends
   `home.prompt` and follows a successor chapter carrying the unsent draft. A chat claiming Home reads
-  **Home** in its top bar: its ring opens Manage Home, its gear opens Settings, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
+  **Home** in its top bar: its ring opens the Home sheet, its gear opens Settings, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
   and read through `HomeSheetReadOwner`; Tasks follow the Gateway
   [Home contract](../../../../gateway/src/modules/home/tasks.md). Task Stop and Steer live in the worker's chat
   (#911). `HomeContextSummaryCard` shows a native used-fraction ring, state and pressure-colored
@@ -249,11 +249,14 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
 - Dashboard row context and relative timestamps use the shared code caption typography,
   independent of the reading family, including View All.
 - Reduce Motion removes spatial motion and never hides authoritative text.
-- Pause/Resume memory and Disable Home are icon buttons leading Manage Home's toolbar
-  (`home-manage-pause`/`home-manage-resume`, `home-manage-disable`), read from the sheet's own
-  `home.manage` status; each tap presents a `TronConfirmationSheet` before the mutation. An
-  unresolved Home command replaces them with Check completion (`home-manage-check-completion`).
-- Home delegation is global (one Home per Gateway) and shows in Manage Home below its rows
+- The Home sheet (the ring's sheet, titled **Home**) leads its toolbar with the shared Mac Terminal
+  button (`home-mac-terminal`) and lists the summary card, Profile, History, Tasks, Artifacts and
+  Automations (the dashboard's own sheets), then a **Manage Home** row (`home-manage-controls`) opening
+  a subsheet with the model card, Pause/Resume memory (`home-manage-pause`/`home-manage-resume`) and
+  destructive Disable Home (`home-manage-disable`) rows, read from its own `home.manage` status; each
+  tap presents a `TronConfirmationSheet` before the mutation. An unresolved Home command replaces them
+  with Check completion (`home-manage-check-completion`).
+- Home delegation is global (one Home per Gateway) and shows in the Manage Home subsheet below its rows
   (`HomeTaskSheet(permissionsFor:)`, polled `home.taskPermissions`) only when there is something to act on:
   an active or to-be-reconfirmed scope (`home-delegation`: title "Home delegation", subtitle "All trusted
   projects", Active/Reconfirm pill and Revoke as trailing content that stacks below the labels before it

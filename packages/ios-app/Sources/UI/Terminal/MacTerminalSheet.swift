@@ -2,6 +2,31 @@ import MacTerminalSSH
 import SwiftUI
 import TronMobileCore
 
+struct MacTerminalToolbarButton: View {
+    let id: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "apple.terminal")
+                .font(TronTypography.sans(size: TronTypography.sizeTitle, weight: .medium))
+                .tronToolbarAction(accent: .tronPrimary)
+        }
+        .accessibilityLabel("Mac Terminal")
+        .accessibilityIdentifier(id)
+    }
+}
+
+extension View {
+    func macTerminalSheet(isPresented: Binding<Bool>, identity: String) -> some View {
+        tronManagedSheet(isPresented: isPresented, identity: identity) {
+            MacTerminalSheet()
+                .tronSettingsVisualTheme(accent: .tronPrimary)
+                .tronPresentation()
+        }
+    }
+}
+
 struct MacTerminalSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase

@@ -31,8 +31,8 @@ The Tron menu and the Automations sheet (list, detail, run detail, create/edit) 
   occurrence, name, ID within each group). `AutomationInventory` projects every row's strings once
   per sheet body evaluation, never while rows scroll; an equatable lazy list draws them as shared `TronListRow` feed cards
   (action icon, name with one status pill, cadence, Gateway tag, last run). Toolbar Filter opens the filter sheet, which owns
-  status, action and Gateway choices, persisted with the shell's preferences by
-  `AutomationDashboardPreferencesOwner`; a floating button adds an Automation. No search. Opening a session from an Automation, or a push
+  status, action and Gateway choices, persisted by the sheet's own
+  `AutomationDashboardPreferencesOwner` (opened from the dashboard menu or the Home sheet); a floating button adds an Automation. No search. Opening a session from an Automation, or a push
   route, dismisses the sheet first. No pull-to-refresh: `automation.changed` drives refresh while
   presented.
 - **Styling.** Automations follow the user's primary theme; only attention and failure read

@@ -3,6 +3,7 @@ import TronMobileCore
 
 enum HomeSheetDestination: Identifiable {
     case manage
+    case controls
     case history
     case profile
     case profileItem(HomeProfileListItem)
@@ -14,6 +15,7 @@ enum HomeSheetDestination: Identifiable {
     var id: String {
         switch self {
         case .manage: "manage"
+        case .controls: "controls"
         case .history: "history"
         case .profile: "profile"
         case .profileItem: "profile-item"
@@ -26,7 +28,8 @@ enum HomeSheetDestination: Identifiable {
 
     var title: String {
         switch self {
-        case .manage: "Manage Home"
+        case .manage: "Home"
+        case .controls: "Manage Home"
         case .history: "History"
         case .profile, .profileItem: "Profile"
         case .tasks, .task: "Tasks"
@@ -37,13 +40,17 @@ enum HomeSheetDestination: Identifiable {
 
     var initialQuery: HomeSheetReadQuery {
         switch self {
-        case .manage: .manage
+        case .manage, .controls: .manage
         case .history, .checkin: .history
         case .profile, .profileItem: .profile
         case .tasks: .tasks(nil)
         case .task(let id): .task(id)
         case .taskHistory(let id): .taskHistory(id, cursor: nil)
         }
+    }
+
+    var isManage: Bool {
+        switch self { case .manage, .controls: true; default: false }
     }
 
     var isTaskSurface: Bool {
@@ -100,6 +107,9 @@ struct HomeSheet: View {
     @PresentationState var profileEdit = HomeProfileEditState()
     @PresentationState var pendingControl: HomeManagePendingControl?
     @PresentationState var controlFailure: String?
+    @PresentationState var showsArtifacts = false
+    @PresentationState var showsAutomations = false
+    @PresentationState var showsMacTerminal = false
     #if HOSTED_TEST
     @Environment(\.hostedHomeActionProbe) var hostedActionProbe
     #endif
@@ -157,8 +167,8 @@ struct HomeSheet: View {
         .environment(\.tronSettingsSecondaryTextSizeAdjustment, SessionSummaryTypography.metadataSizeAdjustment)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let status = manageStatus {
-                ToolbarItemGroup(placement: .topBarLeading) { manageControls(status) }
+            if case .manage = destination {
+                ToolbarItem(placement: .topBarLeading) { MacTerminalToolbarButton(id: "home-mac-terminal") { showsMacTerminal = true } }
             }
             ToolbarItem(placement: .principal) { TronSheetTitle(title: destination.title, accent: accent) }
             ToolbarItem(placement: .confirmationAction) {
@@ -204,8 +214,9 @@ struct HomeSheet: View {
         .tronManagedSheet(item: $pendingControl, identity: { "home.\(profileID).\($0.id)-confirmation" }) { pending in
             controlConfirmation(pending)
         }
+        .homeManageSheets(self)
         #if HOSTED_TEST
-        .onAppear { if case .manage = destination { hostedActionProbe?.pause = { performControl(.pauseMemory) } } }
+        .onAppear { if case .controls = destination { hostedActionProbe?.pause = { performControl(.pauseMemory) } } }
         #endif
     }
 
@@ -228,7 +239,7 @@ struct HomeSheet: View {
     @ViewBuilder private var loadedContent: some View {
         switch owner.state {
         case .idle, .loading(_, nil):
-            if case .manage = destination { manageSheet(nil) }
+            if destination.isManage { manageSheet(nil) }
             else { TronSheetLoadingState(label: "Loading Home…", accent: accent) }
         case .failed(_, let error):
             TronPlaceholderState(title: "Home could not be read", detail: error, icon: "exclamationmark.triangle",
@@ -240,7 +251,7 @@ struct HomeSheet: View {
                 case .profile(let list): profile(list)
                 case .tasks, .task, .taskHistory, .permissions, .history, .chapters, .historySearch, .historyContext, .chapterEvents, .chapterTranscript: EmptyView()
                 }
-            } else if case .manage = destination {
+            } else if destination.isManage {
                 manageSheet(nil)
             } else {
                 TronSheetLoadingState(label: "Waiting for Home…", accent: accent)
@@ -265,7 +276,7 @@ struct HomeSheet: View {
     }
 
     private var refreshesBehindChildren: Bool {
-        switch destination { case .manage, .profile: true; default: false }
+        switch destination { case .manage, .controls, .profile: true; default: false }
     }
 
     func refreshAfterMutation() {

@@ -99,8 +99,7 @@ enum HomeHistoryPresentation {
 
     static func row(_ history: HomeHistory) -> String {
         let turns = history.window.turns == 1 ? "1 turn" : "\(history.window.turns.formatted()) turns"
-        return "\(turns) in context · \(tokens(history.window)) · "
-            + "\(searchable(history).formatted()) searchable messages"
+        return "\(turns) · \(searchable(history).formatted(.number.notation(.compactName))) messages"
     }
 
     static func tokens(_ window: HomeHistoryWindow) -> String {

@@ -11,22 +11,22 @@ extension HomeSheet {
     }
 
     func manageSheet(_ read: HomeManageDTO?) -> some View {
-        let unresolved = model.homeMutations.ownsUnresolvedCommand(profileID: profileID)
-        return TronSettingsSections(alignment: .leading, spacing: 18) {
-            if let controlFailure {
-                TronPlaceholderState(title: "Home change", detail: controlFailure, icon: "exclamationmark.triangle")
-            }
-            HomeContextSummaryCard(snapshot: sessionID.flatMap { model.sessionContextPresentation(for: $0) }, read: read)
-            if let sessionID { ManageModelConfigurationCard(sessionID: sessionID, home: true) }
-            VStack(alignment: .leading, spacing: 0) {
-                manageRows(read, unresolved: unresolved)
-                if read?.status.admitsTaskReads == true { HomeTaskSheet(permissionsFor: profileID) }
+        TronSettingsSections(alignment: .leading, spacing: 18) {
+            if case .controls = destination {
+                controlsContent(read)
+            } else {
+                HomeContextSummaryCard(snapshot: sessionID.flatMap { model.sessionContextPresentation(for: $0) }, read: read)
+                manageRows(read)
+                TronGlassCard(accent: accent) {
+                    navigationRow(icon: "slider.horizontal.3", subtitle: "Model, pause, disable and delegation",
+                                  destination: .controls, id: "home-manage-controls")
+                }
             }
         }
         .animation(.smooth(duration: 0.3), value: read)
     }
 
-    func manageRows(_ read: HomeManageDTO?, unresolved: Bool) -> some View {
+    func manageRows(_ read: HomeManageDTO?) -> some View {
         let status = read?.status
         return TronGlassCard(accent: accent) {
             VStack(spacing: 0) {
@@ -43,40 +43,51 @@ extension HomeSheet {
                 navigationRow(icon: "checklist",
                               subtitle: read.map { HomeManageRowPresentation.tasks($0.tasks, admitted: $0.status.admitsTaskReads) },
                               loading: read == nil, destination: .tasks, id: "home-manage-tasks")
+                divider()
+                row(icon: "doc.richtext", title: "Artifacts", subtitle: "Tools and reports", id: "home-manage-artifacts") {
+                    showsArtifacts = true
+                }
+                divider()
+                row(icon: "clock.badge.checkmark", title: "Automations", subtitle: "Scheduled prompts and notifications",
+                    id: "home-manage-automations") { showsAutomations = true }
             }
         }
     }
 
-    var manageStatus: HomeStatus? {
-        guard case .manage = destination else { return nil }
-        switch owner.state {
-        case .loaded(let read, .manage(let manage)), .loading(let read, .some(.manage(let manage))):
-            return read.identity.profileID == profileID && read.identity.surfaceToken == token ? manage.status : nil
-        default: return nil
+    @ViewBuilder private func controlsContent(_ read: HomeManageDTO?) -> some View {
+        if let controlFailure {
+            TronPlaceholderState(title: "Home change", detail: controlFailure, icon: "exclamationmark.triangle")
         }
+        if let sessionID { ManageModelConfigurationCard(sessionID: sessionID, home: true) }
+        TronGlassCard(accent: accent) {
+            VStack(spacing: 0) { controlRows(read?.status) }
+        }
+        if read?.status.admitsTaskReads == true { HomeTaskSheet(permissionsFor: profileID) }
     }
 
-    @ViewBuilder func manageControls(_ status: HomeStatus) -> some View {
-        let mutating = model.homeMutations.isRunning(profileID: profileID)
+    @ViewBuilder private func controlRows(_ status: HomeStatus?) -> some View {
+        let disabled = status == nil || model.homeMutations.isRunning(profileID: profileID)
         if model.homeMutations.ownsUnresolvedCommand(profileID: profileID) {
-            controlButton("arrow.clockwise", label: "Check completion", id: "home-manage-check-completion") { checkControlCompletion() }
-                .disabled(mutating)
+            row(icon: "arrow.clockwise", title: "Check completion", subtitle: "Do not repeat the change",
+                id: "home-manage-check-completion") { checkControlCompletion() }
+                .disabled(disabled)
         } else {
-            let control: HomeManagePendingControl.Kind = status.paused ? .resume : .pause
-            controlButton(control.icon, label: control.confirmTitle, id: "home-manage-\(control.rawValue)") { confirmControl(control) }
-                .disabled(mutating)
-            controlButton("house.slash", label: "Disable Home", role: .destructive, id: "home-manage-disable") { confirmControl(.disable) }
-                .disabled(mutating)
+            let control: HomeManagePendingControl.Kind = status?.paused == true ? .resume : .pause
+            row(icon: control.icon, title: control.confirmTitle, subtitle: control.subtitle, loading: status == nil,
+                id: "home-manage-\(control.rawValue)") { confirmControl(control) }
+                .disabled(disabled)
+            divider()
+            Button { confirmControl(.disable) } label: {
+                TronSettingsRow(icon: HomeManagePendingControl.Kind.disable.icon, title: HomeManagePendingControl.Kind.disable.confirmTitle,
+                                subtitle: HomeManagePendingControl.Kind.disable.subtitle,
+                                accent: .tronError, titleColor: .tronError, subtitleColor: .tronError)
+                    .tronSettingsVisualTheme(accent: .tronError)
+            }
+            .buttonStyle(.plain)
+            .disabled(disabled)
+            .accessibilityIdentifier("home-manage-disable")
+            .tronListMarkers("home-manage-disable")
         }
-    }
-
-    private func controlButton(_ icon: String, label: String, role: TronToolbarActionRole = .standard, id: String,
-                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: icon).font(TronTypography.buttonSM).tronToolbarAction(accent: accent, role: role)
-        }
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(id)
     }
 
     func controlConfirmation(_ pending: HomeManagePendingControl) -> some View {
@@ -145,8 +156,13 @@ extension HomeSheet {
 
     func navigationRow(icon: String, subtitle: String?, loading: Bool = false,
                        destination: HomeSheetDestination, id: String) -> some View {
-        Button { present(destination) } label: {
-            TronSettingsRow(icon: icon, title: destination.title, subtitle: loading ? "Loading Home details" : subtitle,
+        row(icon: icon, title: destination.title, subtitle: subtitle, loading: loading, id: id) { present(destination) }
+    }
+
+    func row(icon: String, title: String, subtitle: String?, loading: Bool = false, id: String,
+             action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            TronSettingsRow(icon: icon, title: title, subtitle: loading ? "Loading Home details" : subtitle,
                             accent: accent, subtitleIsLoading: loading) { EmptyView() }
         }
         .buttonStyle(.plain)
@@ -156,6 +172,19 @@ extension HomeSheet {
 
     func divider() -> some View {
         TronSettingsDivider(accent: accent)
+    }
+}
+
+extension View {
+    func homeManageSheets(_ sheet: HomeSheet) -> some View {
+        macTerminalSheet(isPresented: sheet.$showsMacTerminal, identity: "home.\(sheet.profileID).mac-terminal")
+            .tronManagedSheet(isPresented: sheet.$showsArtifacts, identity: "home.\(sheet.profileID).artifacts") {
+                ArtifactsSheet()
+            }
+            .automationsSheet(isPresented: sheet.$showsAutomations, identity: "home.\(sheet.profileID).automations",
+                              onOpenSession: { profileID, sessionID in
+                                  if profileID == sheet.profileID { sheet.onOpenSession?(sessionID) }
+                              })
     }
 }
 
@@ -188,6 +217,14 @@ struct HomeManagePendingControl: Identifiable {
         }
 
         var title: String { "\(confirmTitle)?" }
+
+        var subtitle: String {
+            switch self {
+            case .pause: "Block new responses"
+            case .resume: "Allow new responses"
+            case .disable: "Stop activations; keep history"
+            }
+        }
 
         var message: String {
             switch self {
