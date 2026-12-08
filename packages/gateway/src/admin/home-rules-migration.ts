@@ -1,6 +1,6 @@
 import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { durableAtomicWriteJson, durableAtomicWriteText } from "../foundation/durable-json.js";
+import { durableAtomicWriteJson, durableAtomicWriteText, isDurablePublicationUncertain } from "../foundation/durable-json.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 
 export const HOME_RULES_SEED = [
@@ -46,6 +46,7 @@ export async function migrateHomeRules(tronHome: string): Promise<{ backup: stri
     await durableAtomicWriteJson(manifest, { version: 1, files: written, restore });
     return { backup, files: written.length, restore };
   } catch (error) {
+    if (isDurablePublicationUncertain(error)) throw error;
     await Promise.all(written.map(path => rm(join(tronHome, path), { force: true })));
     throw error;
   }
