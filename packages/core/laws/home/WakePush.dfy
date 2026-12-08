@@ -3,8 +3,9 @@
 // pending task results, silent workers, decision answers, worker messages and automation messages; which push a task
 // result takes when no wake delivers it.
 // Shells, under packages/gateway/src: kernel/projection/session-presentation-presence.ts (presence),
-// extensions/tron-ask-user-extension.ts (ask_user), notifications/tron-notify-extension.ts and
-// notifications/notification-service.ts (completion and input pushes), modules/home/home-owner.ts (the wake
+// extensions/tron-ask-user-extension.ts and extensions/ask-user-module.ts (ask_user), kernel/run/run-terminal.ts,
+// notifications/tron-notify-extension.ts, notifications/notify-module.ts and notifications/notification-service.ts
+// (completion and input pushes), kernel/session/runtime-registry.ts (sessionPresent), modules/home/home-owner.ts (the wake
 // scheduler) and modules/home/home-wake-inbox.ts (result and stall publication, the wake reply's push).
 // The block refines this module. Edit a definition or a law only with a new independent review.
 abstract module HomeWakePushLaws {
@@ -45,7 +46,7 @@ abstract module HomeWakePushLaws {
   // reconnect grace after its socket dropped, whichever is sooner) is after now on the monotonic clock, dropped when
   // its socket closed without a clean close. A lease that is not live is expired by the registry in the same call.
   // recentlyPresent is true when a visible lease of the session ended (hidden, closed, dropped after its grace,
-  // replaced, expired) less than 120 s ago; a session whose runtime the registry removed (removeSession, after the
+  // replaced by another session's set, expired) less than 120 s ago; a session whose runtime the registry removed (removeSession, after the
   // runtime itself closed) keeps no leases and no recency, so it reads absent. Any set for a session, visible or
   // hidden, first ends that session's held leases. ask_user reads presence only in a Home chapter session; every
   // other session asks it with present.
@@ -68,7 +69,8 @@ abstract module HomeWakePushLaws {
   // record publication is retired and the record reloads, and when Rewake holds as a Home activation goes idle. results is whether a task
   // result or stall event of this Home is pending in an inbox whose recovery succeeded; triggers is whether any trigger
   // source has wake input; refusal is unavailable when the Home session is not a reserved chapter and the runtime
-  // registry reports it absent (it reports present when its catalog cannot prove absence), else disabled or paused from the Home record. lastDelivered is the woke of the last pass that
+  // registry reports it absent (it reports present when its catalog cannot prove absence, and absent for an id two
+  // canonical session files claim, which it refuses to open), else disabled or paused from the Home record. lastDelivered is the woke of the last pass that
   // asked Home's runtime and ended, set false by a pass that was idle or refused, unchanged by a busy or thrown pass.
   // A pass does nothing while the Home owner itself is unavailable or has no record. A refused pass's results get the
   // task-finished push and an ended pass's the waiting push; each such push is decided in the task record before it
@@ -189,8 +191,8 @@ abstract module HomeWakePushLaws {
     ensures PublishStall(pending, available) <==> pending && available
 
   // F1 finish: when an activation that took task results settles with none still admitted and some push undecided,
-  // a reply in the transcript decides them with no push and no reply sends one waiting push; otherwise nothing
-  // changes.
+  // a reply in the transcript decides them with no push and no reply sends one waiting push; otherwise undecided
+  // pushes stay as they are.
   lemma F1Finish(open: bool, undecided: bool, replied: bool)
     ensures FinishPush(open, undecided, replied)
       == if open || !undecided then finishKeep else if replied then finishQuiet else finishWaiting

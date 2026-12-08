@@ -604,7 +604,6 @@ export class NotificationService {
     title?: string;
     interruptionLevel?: "time-sensitive";
     route?: { sessionId: string; machineId: string };
-    requireAskPolicy?: boolean;
     readOnAdmission?: boolean;
   }): Promise<NotificationAdmissionStatus> {
     const message = boundedText(input.message, 512, "message");
@@ -717,7 +716,6 @@ export class NotificationService {
       message: "Tron needs your input. Open Tron to respond.",
       interruptionLevel: "time-sensitive",
       ...(input.machineId ? { route: { sessionId: input.sessionId, machineId: input.machineId } } : {}),
-      requireAskPolicy: true,
     });
   }
 
