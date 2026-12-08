@@ -47,8 +47,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   per server. Its rows open the session; Unarchive and Delete are in the row's context menu (the sheet
   is a ScrollView, so there are no swipes) and its accessibility actions, each confirmed. Sheet search
   filters loaded archived titles too, loading the first pages when a query starts.
-  The **Decisions** row always shows when the Gateway has `decisions.v1`, reading "No decisions
-  waiting" with a check seal once a read finds nothing open (no subtitle before the first read).
+  The **Decisions** row always shows when the Gateway has `decisions.v1`, with a check seal while
+  nothing is open; its subtitle reads "No decisions waiting" only once a read confirms that.
   A newer archive authority retires an in-flight pass and starts a fresh first-page pass; a
   continuation refused as `invalid_request` is not retried, and that server restarts from page
   one while retaining rows already shown.
