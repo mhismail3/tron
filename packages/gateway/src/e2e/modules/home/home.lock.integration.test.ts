@@ -469,7 +469,7 @@ describe("gateway/home scenario lock", () => {
 
     const homeRoot = join(gateway.tronHome, "state", "home");
     const taskFile = (await readdir(join(homeRoot, "tasks"))).find((name) => name.endsWith(`-${TASK_ID}.json`));
-    expect(await gateway.tree(homeRoot), "the Home store's files").toEqual(["home.json", "profile.json", "tasks/<epoch>-lock-task.json", "tasks/authorization.json"]);
+    expect(await gateway.tree(homeRoot), "the Home store's files").toEqual(["home.json", "profile.json", "rules.md", "task.md", "tasks/<epoch>-lock-task.json", "tasks/authorization.json"]);
     expect(stable(await gateway.file(join(homeRoot, "home.json"))), "the designation: one active chapter whose activation started").toEqual({ bindingRevision: 1,
       chapters: [{ activationStarted: true, createdAt: "<timestamp>", ordinal: 1, sessionId: "<id>", state: "active" }], createdAt: "<timestamp>", enabled: true,
       generation: 1, homeId: "<id>", policyRevision: 3, routeGeneration: 1, updatedAt: "<timestamp>", version: 2 });

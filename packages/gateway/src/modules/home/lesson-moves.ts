@@ -8,6 +8,7 @@ import { parseFrontmatter } from "../../kernel/pi/coding-agent.js";
 import type { LessonMoveValue } from "../../kernel/settings/lesson-move-value.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import type { HomeProfileItems } from "./home-profile.js";
+import { HOME_RULES_MAX_BYTES } from "./home-rules.js";
 
 type NoteValue = Awaited<ReturnType<HomeProfileItems["values"]>> extends Map<string, infer V> ? V : never;
 
@@ -82,7 +83,9 @@ export class LessonMoves {
   private async move(lesson: string, value: LessonMoveValue, commandId: string): Promise<void> {
     const state = await this.load();
     if (Object.hasOwn(state, lesson)) stale(`Lesson ${lesson} has already moved; undo it first`);
-    const path = value.destination.kind === "global-rule" ? join(this.agentDir, "AGENTS.md") : join(this.agentDir, "skills", value.destination.skill, "SKILL.md");
+    const path = value.destination.kind === "global-rule" ? join(this.agentDir, "AGENTS.md")
+      : value.destination.kind === "home-rules" ? join(tronHomePath(this.tronHome, "state/home"), value.destination.file)
+      : join(this.agentDir, "skills", value.destination.skill, "SKILL.md");
     const profile = this.profile();
     const ids = value.retire.notes.map(note => note.id);
     const priors = await profile.values(ids);
@@ -90,8 +93,11 @@ export class LessonMoves {
       const prior = priors.get(note.id);
       if (!prior || prior.revisionId !== note.revisionId || prior.state !== "active" || prior.text !== note.text) stale(`Note ${note.id} is no longer the active revision you read; read it again`);
     }
-    const before = await readFile(path, "utf8");
+    let before: string;
+    try { before = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(path)); }
+    catch { stale("The destination is missing or not UTF-8; fix it first"); }
     const after = edited(before, value);
+    if (value.destination.kind === "home-rules" && (after.trim() === "" || Buffer.byteLength(after) > HOME_RULES_MAX_BYTES)) stale("The edited Home rules would be empty or over 32 KiB");
     const mode = (await stat(path)).mode & 0o777;
     if (digest(await readFile(path, "utf8")) !== digest(before)) stale("The destination changed while the move was prepared; read it again");
     await durableAtomicWriteText(path, after, mode);

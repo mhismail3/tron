@@ -199,6 +199,7 @@ function homeModuleServices(owner: HomeOwner, platform: HomeComposition, session
     },
     taskLedger: {
       validateMarker: (sessionId, marker) => owner.validateTaskMarker(sessionId, marker),
+      contract: () => owner.rules.task(),
       settingsTarget: (sessionId, taskId, purpose) => owner.taskSettingsTarget(sessionId, taskId, purpose),
     },
     lineage: {

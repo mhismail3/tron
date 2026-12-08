@@ -1114,6 +1114,20 @@ describe("Home workers without a cap", () => {
   }, 60_000);
 });
 
+describe("Home task contract file", () => {
+  it("refuses to start a worker while state/home/task.md is unreadable and no good contract was read, and starts one once it is fixed", async () => {
+    const f = await fixture();
+    const contract = join(f.tronHome, "state/home/task.md");
+    const shipped = await readFile(contract, "utf8");
+    await writeFile(contract, "");
+    await expect(dispatch(f, "contract-refused")).rejects.toMatchObject({ code: "conflict" });
+    expect((await homeOwnerOf(f.registry).taskResult("contract-refused").catch(() => undefined))?.lifecycle).toBeUndefined();
+    await writeFile(contract, shipped);
+    f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
+    await (await dispatch(f, "contract-fixed")).completion;
+  });
+});
+
 describe("Home task list RPC", () => {
   it("pages durable summaries across new arrivals and refuses foreign cursors and recovery fences", async () => {
     const f = await fixture();

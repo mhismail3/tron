@@ -44,6 +44,7 @@ import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
 import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-migration.js";
+import { HOME_RULES_SEED, migrateHomeRules, TASK_CONTRACT_SEED } from "../../admin/home-rules-migration.js";
 import { layoutMarkersBackup, migrateLayoutMarkers } from "../../admin/layout-markers-migration.js";
 import { migrateWorkflowStatus, workflowStatusBackup } from "../../admin/workflow-status-migration.js";
 import { decisionsV1Backup, migrateDecisionsV1 } from "../../admin/decisions-v1-migration.js";
@@ -802,5 +803,27 @@ describe("workflow status version migration", () => {
     for (const [index, path] of paths.entries()) expect(await readFile(join(home, path))).toEqual(before[index]);
     await expect(readFile(join(workflowStatusBackup(home), "manifest.json"))).rejects.toMatchObject({ code: "ENOENT" });
     expect(await migrateWorkflowStatus(home)).toMatchObject({ files: 1 });
+  });
+});
+
+describe("home rules migration", () => {
+  it("writes the shipped Home rules and task contract once, never overwrites an edited file, and its restore removes what it wrote", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-home-rules-"));
+    roots.push(home);
+    await mkdir(join(home, "state/home"), { recursive: true });
+    await writeFile(join(home, "state/home/task.md"), "Edited contract\n");
+    const migrated = await migrateHomeRules(home);
+    expect(migrated?.files).toBe(1);
+    expect(await readFile(join(home, "state/home/rules.md"), "utf8")).toBe(`${HOME_RULES_SEED}\n`);
+    expect(await readFile(join(home, "state/home/task.md"), "utf8")).toBe("Edited contract\n");
+    await writeFile(join(home, "state/home/rules.md"), "Edited rules\n");
+    expect(await migrateHomeRules(home)).toBeUndefined();
+    expect(await readFile(join(home, "state/home/rules.md"), "utf8")).toBe("Edited rules\n");
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    await expect(readFile(join(home, "state/home/rules.md"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(home, "state/home/task.md"), "utf8")).toBe("Edited contract\n");
+    expect((await migrateHomeRules(home))?.files).toBe(1);
+    expect(await readFile(join(home, "state/home/task.md"), "utf8")).toBe("Edited contract\n");
+    expect(TASK_CONTRACT_SEED.startsWith("This is a finite Home task.")).toBe(true);
   });
 });

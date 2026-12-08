@@ -1234,6 +1234,7 @@ export class RuntimeRegistry implements SessionOperations {
       },
       settingsTargetSlot: (sessionId: string) => this.acquire(sessionId),
       validateTaskMarker: (sessionId: string, marker: unknown) => this.taskLedger().validateMarker(sessionId, marker),
+      taskContract: () => this.taskLedger().contract(),
       ...(this.options.homeTaskDiagnostic ? { homeTaskDiagnostic: this.options.homeTaskDiagnostic } : {}),
       resolveForkBoundary: (manager: SessionManager) => this.resolveForkBoundary(manager),
       ...(this.options.runtimeDisposeTimeout ? { runtimeDisposalTimedOut: this.options.runtimeDisposeTimeout } : {}),

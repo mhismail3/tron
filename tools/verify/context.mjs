@@ -42,12 +42,8 @@ export async function render() {
   const { tronContext } = await jiti.import(resolve(root, "packages/gateway/src/workspace/tron-core-extension.ts"));
   const { tronCore, tronHandoff } = await jiti.import(resolve(root, "packages/gateway/src/kernel/host/tron-context.ts"));
   const { homeSystemPrompt } = await jiti.import(resolve(root, "packages/gateway/src/modules/home/tron-home-extension.ts"));
-  const { createHomeTaskWorkerExtension } = await jiti.import(resolve(root, "packages/gateway/src/kernel/delegation/task-worker-extension.ts"));
-  const home = await homeSystemPrompt("", () => undefined, "user");
-  let worker = "";
-  createHomeTaskWorkerExtension({})({ on(name, handler) {
-    if (name === "before_agent_start") { const event = { systemPromptOptions: { sections: {} } }; handler(event); worker = event.systemPromptOptions.sections.task; }
-  } });
+  const { HOME_RULES_SEED, TASK_CONTRACT_SEED: worker } = await jiti.import(resolve(root, "packages/gateway/src/admin/home-rules-migration.ts"));
+  const home = await homeSystemPrompt("", () => undefined, "user", async () => HOME_RULES_SEED);
   const workspace = { root: "/workspace", available: true };
   const project = await readFile(resolve(root, "AGENTS.md"), "utf8");
   const core = `${tronCore(workspace)}\n\n${tronContext(workspace, "/project", ["computer", "subagent", "display", "ask_user"])}`;

@@ -13,6 +13,7 @@ import { OpenAIModelEligibility, sessionRuntimeView } from "../src/providers/ope
 import { applyHomeCacheRetention } from "../src/modules/home/home-request-policy.js";
 import { startGatewayModules, type ModuleOwners } from "../src/main/modules.js";
 import type { HistoryStore } from "../src/history/history-store.js";
+import { migrateHomeRules } from "../src/admin/home-rules-migration.js";
 import type { HomeComposition } from "../src/modules/home/home-module.js";
 import type { HomeOwner } from "../src/modules/home/home-owner.js";
 
@@ -70,6 +71,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
     ...(modelQueueDiagnostic ? { log: modelQueueDiagnostic } : {}),
   }) : undefined;
   await modelQueue?.initialize();
+  await migrateHomeRules(options.tronHome);
   const display = new DisplayOwner(new DisplayArtifactStore(options.tronHome), browserLiveViews, () => registry);
   const home: HomeComposition = {
     modelQueue, modelRuntime: gatewayModelRuntime,
