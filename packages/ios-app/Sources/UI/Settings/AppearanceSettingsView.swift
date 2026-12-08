@@ -125,10 +125,6 @@ struct AppearanceSettingsView: View {
                 .tronSettingsCaption("Text and code font choices match the established Tron experience. Terminal themes on the Mac remain independent.")
 
                 TronSettingsGroup("Dashboard", accent: .tronPrimary) {
-                    TronChoiceRow(icon: "rectangle.3.group", title: "Dashboard View",
-                                  choices: DashboardSessionSortMode.allCases.map { TronChoice(id: $0, label: $0.rawValue, detail: $0.detail) },
-                                  selected: behavior.dashboardFilter.sortMode) { behavior.dashboardFilter.setSortMode($0) }
-                    TronSettingsDivider()
                     TronSelectionSheetRow(icon: "server.rack", title: "Visible Servers",
                         value: behavior.dashboardFilter.isAllSelected ? "All servers" : "\(behavior.dashboardFilter.selectedProfileIDs.count) server\(behavior.dashboardFilter.selectedProfileIDs.count == 1 ? "" : "s")") {
                         VisibleServersSettingsView(settings: behavior)

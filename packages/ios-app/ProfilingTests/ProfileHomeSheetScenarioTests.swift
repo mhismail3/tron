@@ -63,7 +63,7 @@ final class ProfileHomeSheetRun: ProfileScenarioRun {
         ProfileAccessibility.enableAutomation()
         let fixture = try ProfileGatewayFixture()
         let run = ProfileHomeSheetRun(fixture: fixture)
-        AppLocalBehaviorSettings.shared.dashboardFilter = DashboardServerFilterState(sortMode: .home)
+        AppLocalBehaviorSettings.shared.dashboardFilter = DashboardServerFilterState()
         do {
             let listed = JSONValue.array(try run.sessions.map { try JSONValue.wire($0.encode()) })
             fixture.handle("session.list") { _ in .object(["sessions": listed, "listRevision": .number(1), "projectionToken": .string("epoch-1:1")]) }

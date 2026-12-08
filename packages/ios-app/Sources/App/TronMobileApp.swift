@@ -54,11 +54,8 @@ struct HostedFixtureRoot: View {
     }
 
     static func prepareLaunch() {
-        if !HostedLaunch.arguments.contains("-preserve-dashboard-preferences") {
-            DashboardServerFilterPreferences.save(DashboardServerFilterState(
-                sortMode: HostedLaunch.arguments.contains("-dashboard-view-home") ? .home : .projectServer
-            ))
-        }
+        DashboardServerFilterPreferences.save(DashboardServerFilterState())
+        UserDefaults.standard.removeObject(forKey: OtherSessionsLayout.key)
         UserDefaults.standard.removeObject(forKey: HomeUsageCardPreferences.hiddenProvidersKey)
     }
 

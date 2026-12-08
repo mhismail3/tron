@@ -14,7 +14,7 @@ final class DecisionCenterUITests: XCTestCase {
     func testDecisionCenterStackDetailsAndHistory() {
         continueAfterFailure = false
         for dark in [false, true] {
-            let app = launch(["-dashboard-view-home"], dark: dark)
+            let app = launch([], dark: dark)
             defer { app.terminate() }
             let suffix = dark ? "dark" : "light"
             let row = app.buttons["decision-dashboard-row"]
@@ -72,7 +72,7 @@ final class DecisionCenterUITests: XCTestCase {
 
     @MainActor
     func testATasteCardSaysItNeedsAPickAndARightSwipeNeitherAnswersNorOpensDetails() {
-        let app = launch(["-dashboard-view-home"], dark: false)
+        let app = launch([], dark: false)
         defer { app.terminate() }
         let row = app.buttons["decision-dashboard-row"]
         XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
@@ -89,7 +89,7 @@ final class DecisionCenterUITests: XCTestCase {
 
     @MainActor
     func testTheRowAppearsWhenTheDashboardMountsBeforeTheGatewayConnects() {
-        let app = launch(["-dashboard-view-home", "-home-mount-before-connect"], dark: false)
+        let app = launch(["-home-mount-before-connect"], dark: false)
         defer { app.terminate() }
         XCTAssertTrue(app.buttons["decision-dashboard-row"].waitForExistence(timeout: 20),
                       "The Decisions row loads once the Gateway connects, without opening Home: \(app.debugDescription)")
