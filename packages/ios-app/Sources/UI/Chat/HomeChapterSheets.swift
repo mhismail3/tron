@@ -1,90 +1,15 @@
 import SwiftUI
 import TronMobileCore
 
-extension HomeSheet {
-    func chapters(_ list: HomeChapterList) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TronSettingsCaption("Newest first. Sealed chapters stay readable and refuse changes.").containerValue(\.tronSettingsSection, false)
-            TronListGroup(Array(list.chapters.reversed()), identifier: "home-chapter-list") { chapter in
-                TronListButton(HomeChapterPresentation.rowContent(chapter, accent: Self.chapterAccent(chapter.state)),
-                               identifier: "home-chapter-\(chapter.ordinal)") {
-                    present(.chapter(chapter, limits: list.limits))
-                }
-            }
-        }
-    }
-
-    func chapterDetail(_ chapter: HomeChapterSummary, limits: HomeChapterListLimits) -> some View {
-        TronSettingsSections(alignment: .leading, spacing: 18) {
-            chapterHeader(chapter, limits: limits)
-            TronGlassCard(accent: accent) {
-                VStack(spacing: 0) {
-                    if chapter.state == .sealed, chapter.sessionPresent, let onOpenSession {
-                        Button { onOpenSession(chapter.sessionId) } label: {
-                            TronSettingsRow(icon: "book.pages", title: "Open chapter transcript",
-                                            subtitle: "Read-only; sealed history refuses changes", accent: accent)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("home-chapter-open-transcript")
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("home-chapter-detail")
-    }
-
-    private func chapterHeader(_ chapter: HomeChapterSummary, limits: HomeChapterListLimits) -> some View {
-        let percent = HomeChapterPresentation.limitPercent(chapter, limits: limits)
-        return VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Chapter \(chapter.ordinal)")
-                    .font(SessionSummaryTypography.headline)
-                    .foregroundStyle(Color.tronTextPrimary)
-                Spacer(minLength: 0)
-                TronStatusPill(text: HomeChapterPresentation.stateLabel(chapter.state), accent: Self.chapterAccent(chapter.state))
-            }
-            Text(HomeChapterPresentation.dateRange(chapter))
-                .font(SessionSummaryTypography.detail)
-                .foregroundStyle(Color.tronTextSecondary)
-            if let percent {
-                ProgressView(value: Double(min(percent, 100)), total: 100)
-                    .tint(accent)
-                    .accessibilityLabel("Size against the rollover limit")
-                    .accessibilityValue("\(percent) percent")
-            }
-            Text(HomeChapterPresentation.sizeLine(chapter, limits: limits))
-                .font(SessionSummaryTypography.usageValue)
-                .foregroundStyle(Color.tronTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("home-chapter-size")
-            if let contents = chapter.contents {
-                ToolChipFlowLayout(spacing: TronSpacing.sm) {
-                    ForEach(HomeChapterPresentation.contentsLines(contents).map { $0.text }, id: \.self) { stat in
-                        TronListTagPill(tag: TronListTag(text: stat))
-                    }
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("home-chapter-stats")
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: accent, tintOpacity: 0.14)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("home-chapter-header")
-    }
-
-    static func chapterAccent(_ state: HomeChapterSummaryState) -> Color {
+extension HomeChapterPresentation {
+    static func accent(_ state: HomeChapterSummaryState) -> Color {
         switch state {
         case .active: .tronEmerald
         case .sealed: .tronSlate
         case .reserved, .materializing: .tronAmber
         }
     }
-}
 
-extension HomeChapterPresentation {
     static func rowContent(_ chapter: HomeChapterSummary, accent: Color) -> TronListRowContent {
         let contents = chapter.contents
         let tags = [contents.map { "\($0.userMessages.formatted()) \($0.userMessages == 1 ? "message" : "messages")" },

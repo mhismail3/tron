@@ -52,8 +52,8 @@ const MANIFEST_KEYS = [
 ];
 const PAYLOAD_PI_CLI = "app/node_modules/.bin/pi";
 const PAYLOAD_PI_ALIAS_TARGET = "../../app/node_modules/.bin/pi";
-const PROTOCOL_VERSION = 14;
-const MIN_PROTOCOL_VERSION = 14;
+const PROTOCOL_VERSION = 15;
+const MIN_PROTOCOL_VERSION = 15;
 export const PINNED_XCODEGEN_VERSION = "2.45.3";
 export const PINNED_NPM_VERSION = "11.21.3";
 export const PINNED_NPM_TREE_SHA256 = "7cd1bb241d1892c857f8f2004c57e279d0e0abb1dc397c0aa2167a95b52b9ee7";

@@ -5,7 +5,7 @@ import { utf8Page } from "../../kernel/host/utf8-page.js";
 import { isWakeEvidence, WakeInboxOwner, type HomeWakeEvidence, type HomeWakeEvidenceScope, type HomeWakeRoute, type HomeWakeTrigger } from "./home-wake-inbox.js";
 import { parseEntry, readCanonicalSession, visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
 import { canonicalItems, homeRecentBudget, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
-import type { HistoryStore } from "../../history/history-store.js";
+import { historyEvent, type HistoryStore } from "../../history/history-store.js";
 import { createHash } from "node:crypto";
 import type { NotificationService } from "../../notifications/notification-service.js";
 import { randomUUID } from "node:crypto";
@@ -22,7 +22,7 @@ import { HomeChapterContentsReader } from "./home-chapter-contents.js";
 import { projectTranscript } from "./task-transcript-projection.js";
 import { chmod, mkdir, open, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import type { HomeChapterList, HomeHistory, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, ModelRef } from "../../protocol/types.js";
+import type { HomeChapterEvents, HomeChapterTranscript, HomeHistoryContext, HomeHistorySearchPage, HomeHistorySourceKind, HomeChapterList, HomeHistory, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, ModelRef } from "../../protocol/types.js";
 import { readHomeProfileIndex } from "./home-profile.js";
 import { GatewayError } from "../../errors.js";
 import type { TrustService } from "../../kernel/resources/trust-service.js";
@@ -1041,10 +1041,14 @@ export class HomeOwner {
     const previous = record.chapters.find(candidate => candidate.ordinal === chapter.ordinal - 1 && candidate.state === "sealed");
     const path = await this.options.runtimes.sessionFile(chapter.sessionId);
     let items: RecentItem[];
+    const sessionOf = new Map<string, string>();
     try {
       const current = path && await stat(path).then(() => true, () => false)
         ? canonicalItems((await readCanonicalSession({ path, sessionId: chapter.sessionId })).branch) : [];
-      items = [...previous ? await this.sealedChapterItems(previous.sessionId) : [], ...current];
+      const earlier = previous ? await this.sealedChapterItems(previous.sessionId) : [];
+      for (const item of earlier) sessionOf.set(item.id, previous!.sessionId);
+      for (const item of current) sessionOf.set(item.id, chapter.sessionId);
+      items = [...earlier, ...current];
     } catch (error) {
       throw new GatewayError("conflict", `Home history cannot be read: ${error instanceof Error ? error.message : String(error)}`, true);
     }
@@ -1054,10 +1058,51 @@ export class HomeOwner {
     const window = selectRecentWindow(items, this.policies.get(homeSessionId(record))?.recentWindowStart, budget);
     const store = this.options.history?.();
     return {
-      window: { ...(contextWindow ? { budget } : {}), tokens: window.tokens, turns: window.turns, items: window.items.map(item => ({
-        id: item.id, speaker: item.speaker, text: item.text, ...(Number.isFinite(item.at) ? { at: new Date(item.at).toISOString() } : {}) })) },
+      window: { ...(contextWindow ? { budget } : {}), tokens: window.tokens, turns: window.turns, items: window.items.map(item =>
+        historyEvent(`${sessionOf.get(item.id) ?? chapter.sessionId}:${item.id}`, Number.isFinite(item.at) ? new Date(item.at).toISOString() : undefined,
+          item.speaker === "maintainer" ? "you" : item.speaker === "home" ? "home" : "gateway",
+          item.speaker === "maintainer" ? "user" : item.speaker === "home" ? "assistant" : "custom", item.text)) },
       search: store ? { status: store.built ? "ready" : "building", sources: await store.stats() } : { status: "unavailable", sources: [] },
     };
+  }
+
+  private async historyIndex(): Promise<HistoryStore> {
+    this.assertAvailable();
+    const store = this.options.history?.();
+    if (!store) throw new GatewayError("unsupported", "History search is unavailable on this Gateway");
+    void store.refresh().catch(() => undefined);
+    if (!store.built) throw new GatewayError("busy", "History search is still building its index", true);
+    return store;
+  }
+
+  private chapterSession(ordinal: number): string {
+    const chapter = this.record?.chapters.find(candidate => candidate.ordinal === ordinal);
+    if (!chapter) throw new GatewayError("not_found", `Home has no chapter ${ordinal}`);
+    return chapter.sessionId;
+  }
+
+  async historySearch(query: string, options: { source?: HomeHistorySourceKind; offset?: number }): Promise<HomeHistorySearchPage> {
+    return (await this.historyIndex()).search(query, options);
+  }
+
+  async historyRead(id: string): Promise<HomeHistoryContext> {
+    const context = await (await this.historyIndex()).context(id);
+    if (!context) throw new GatewayError("not_found", "That message is not in the history index");
+    return context;
+  }
+
+  async chapterEvents(ordinal: number, before?: number): Promise<HomeChapterEvents> {
+    const store = await this.historyIndex();
+    const page = await store.chapterEvents(this.chapterSession(ordinal), ordinal, before);
+    if (!page) throw new GatewayError("not_found", `Chapter ${ordinal} is not in the history index`);
+    return page;
+  }
+
+  async chapterTranscript(ordinal: number, before?: number): Promise<HomeChapterTranscript> {
+    const store = await this.historyIndex();
+    const page = await store.chapterTranscript(this.chapterSession(ordinal), before);
+    if (!page) throw new GatewayError("not_found", `Chapter ${ordinal} is not in the history index`);
+    return page;
   }
 
   contextStatus(): HomeContextProjection {

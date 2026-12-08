@@ -35,8 +35,16 @@ that can be deleted at any time and is rebuilt from the files.
 - Index work runs on the Gateway's event loop in slices of about 20 ms: dropping a source deletes
   its messages and orphaned texts row by row in 20 ms transactions (FTS secure-delete per text),
   recounting the source from its remaining rows however the drop ends (done, failed or closed), and `find` resolves its hits one indexed lookup
-  at a time. One SQLite statement is not divisible: a query under three characters scans every text
-  once, and a cold re-index of a large source can still hold the loop for up to about a second (#2840).
+  at a time. One SQLite statement is not divisible: a cold re-index of a large source can still hold the loop for up to about a second (#2840).
+- The History sheet's reads (`search`, `context`, `chapterEvents`, `chapterTranscript`, behind
+  `home.historySearch`, `home.historyRead`, `home.chapterEvents`, `home.chapterTranscript`): bounded pages of
+  index rows (20 hits, 21 neighbours, 100 events, 50 transcript rows), each text re-read from its cited jsonl
+  line and redacted; tool calls and results are left out of chapters and neighbours. `historyEvent` turns an
+  injected-text envelope on a user or custom message into the event's actor and kind and strips it from the
+  text. `find` and `search` walk matching texts newest first (the FTS cursor, or `doc` in 8,192-id ranges for
+  1–2 character queries), yield every 20 ms, stop after 1,001 matching texts and rank those: maintainer words
+  first, then newest. Texts are walked in the order they were first indexed, so a query with more than 1,001
+  matching texts ranks the 1,001 indexed most recently, which on a full rebuild follow the directory walk, not time. A cited line over 16 MiB is not re-read, so its hit shows no text and a read drops it.
 - `history-tool.ts`: the Home `history` tool (find, read). Its description is the
   only agent-facing guidance for history.
 
@@ -44,6 +52,8 @@ that can be deleted at any time and is rebuilt from the files.
 
 `history.refreshed` (info: duration, files, bytes, re-indexed, deleted, bad lines, failed files) after the
 background refresh at start; `history.refresh-failed` and `history.index-unavailable` (warning).
+A History sheet read that holds the loop for a second or more shows as `gateway.event-loop-delay`; a slow one as an `rpc.completed`
+warning naming the method and its stages ([transport](../transport/README.md)).
 `cache/session-search.sqlite` rows stay registered to this owner so the retired index file is
 classified as rebuildable until it is deleted (#2812).
 

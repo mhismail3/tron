@@ -324,27 +324,90 @@ private actor HostedHomeShellGateway {
     func taskStatusReadCount() -> Int { taskStatusReads }
 
     func sheetReadPeakCount() -> Int { sheetReadPeak }
+    private static let historyScript: [(actor: String, kind: String?, text: String)] = [
+        ("you", nil, "Retire the summary memory, but keep a backup I can restore."),
+        ("home", nil, "Done: the backup is in files/home-memory-2026-12-07 and the restore command is in the card."),
+        ("worker", "task-result", "context-stack-s2 finished: gate green in 40.1 s, merged as 8e1f2a0."),
+        ("automation", "trigger", "Morning review: 3 decisions waiting, 2 tasks running, the Mac is quiet."),
+        ("you", "decision", "Decision answered: Approve option B — keep the scrubber."),
+        ("home", nil, "Merging now and sharing a phone build; I'll post the install link here."),
+        ("gateway", "trigger", "Version change: Gateway 0.14.2 → 0.14.3 after Replace."),
+        ("worker", "checkin", "tron-history-2840: home.history now reads the index off the event loop; next, measure on a copy."),
+        ("subagent", "subagent-notice", "Reviewer ACCEPT at 3c1d9e4: no findings; the removal pass deleted the tab enum."),
+        ("you", nil, "Show me what you read on each request."),
+        ("home", nil, "Here is the window: 2,140 of 30,000 tokens, newest at the bottom."),
+        ("worker", "message", "Simulator lane freed; heavy slot released."),
+    ]
+
+    private func historyEvent(_ index: Int, minutesAgo: Double) -> JSONValue {
+        let line = Self.historyScript[index % Self.historyScript.count]
+        var event: [String: JSONValue] = ["id": .string("e\(index)"), "actor": .string(line.actor),
+                                          "at": .string(isoAgo(minutesAgo * 60)), "text": .string(line.text)]
+        if let kind = line.kind { event["kind"] = .string(kind) }
+        return .object(event)
+    }
+
     private func historyFixture() -> JSONValue {
-        let turn = { (id: String, speaker: String, minutes: Double, text: String) -> JSONValue in
-            .object(["id": .string(id), "speaker": .string(speaker), "at": .string(self.isoAgo(minutes * 60)), "text": .string(text)])
-        }
         let source = { (kind: String, sessions: Int, messages: Int, days: Double) -> JSONValue in
             .object(["kind": .string(kind), "sessions": .number(Double(sessions)), "messages": .number(Double(messages)),
                      "firstAt": .string(self.isoAgo(days * 86_400)), "lastAt": .string(self.isoAgo(120))])
         }
+        let count = HostedLaunch.arguments.contains("-history-long") ? 60 : 4
         return .object([
-            "window": .object(["budget": .number(30_000), "tokens": .number(2_140), "turns": .number(3), "items": .array([
-                turn("t1", "maintainer", 95, "Retire the summary memory, but keep a backup I can restore."),
-                turn("t2", "home", 94, "Done: the restore command is in the card."),
-                turn("t3", "event", 40, "Task context-stack-s2 reported: gate green in 40.1 s."),
-                turn("t4", "maintainer", 3, "Show me what you read on each request."),
-            ])]),
+            "window": .object(["budget": .number(30_000), "tokens": .number(2_140), "turns": .number(3),
+                "items": .array((0..<count).map { historyEvent($0, minutesAgo: Double(count - $0) * 47) })]),
             "search": .object(["status": .string("ready"), "sources": .array([
                 source("home", 48, 55_230, 58), source("worker", 429, 158_746, 25),
                 source("subagent", 7_032, 775_366, 117), source("chat", 1_600, 245_225, 118),
             ])]),
         ])
     }
+
+    private func historySearchFixture(_ params: [String: JSONValue]) -> JSONValue {
+        let sources = ["home", "worker", "subagent", "chat"]
+        let filter = params["source"]?.stringValue
+        let hits: [JSONValue] = (0..<8).compactMap { index in
+            let line = Self.historyScript[(index * 5) % Self.historyScript.count]
+            let source = sources[index % 4]
+            guard filter == nil || filter == source else { return nil }
+            var hit: [String: JSONValue] = ["id": .string("h\(index)"), "source": .string(source), "actor": .string(line.actor),
+                                            "at": .string(isoAgo(Double(index * 9 + 1) * 3_600)), "snippet": .string(line.text)]
+            if let kind = line.kind { hit["kind"] = .string(kind) }
+            return .object(hit)
+        }
+        return .object(["total": .number(312), "capped": .bool(false), "hits": .array(hits),
+            "bySource": .array(zip(sources, [41, 188, 63, 20]).map { .object(["kind": .string($0), "count": .number(Double($1))]) })])
+    }
+
+    private func historyReadFixture(_ params: [String: JSONValue]) -> JSONValue {
+        let cited = params["id"]?.stringValue ?? "e1"
+        return .object(["cited": .string(cited), "source": .string("home"), "events": .array([
+            historyEvent(0, minutesAgo: 140), .object(["id": .string(cited), "actor": .string("home"), "at": .string(isoAgo(130 * 60)),
+                "text": .string("Done: the backup is in `files/home-memory-2026-12-07`.\n\nRestore it with:\n\n```\nscripts/tron home memory restore 2026-12-07\n```\n\nNothing else changed.")]),
+            historyEvent(2, minutesAgo: 120),
+        ])])
+    }
+
+    private func chapterEventsFixture() -> JSONValue {
+        let total = 1_240
+        let events = (0..<120).map { historyEvent($0, minutesAgo: 10 * 86_400 / 60 + Double(120 - $0) * 95) }
+        return .object(["ordinal": .number(1), "total": .number(Double(total)), "start": .number(Double(total - 120)),
+                        "events": .array(events)])
+    }
+
+    private func chapterTranscriptFixture() -> JSONValue {
+        let lines: [(String, String)] = [("user", "Retire the summary memory, but keep a backup I can restore."),
+            ("assistant", "Backing it up first, then retiring. I'll post the restore command when it's done."),
+            ("user", "Also tell me what History will look like afterwards."),
+            ("assistant", "History keeps everything searchable: Home reads its recent window word for word, and `history find` reaches the rest.")]
+        let items: [JSONValue] = lines.enumerated().map { index, line in
+            .object(["id": .string("c\(index)"), "presentationId": .string("c\(index)"), "parentId": index == 0 ? .null : .string("c\(index - 1)"),
+                     "timestamp": .string(isoAgo(Double(11 * 86_400 - index * 300))), "kind": .string("message"), "role": .string(line.0),
+                     "content": .array([.object(["id": .string("c\(index)-t"), "ordinal": .number(0), "type": .string("text"), "text": .string(line.1)])])])
+        }
+        return .object(["items": .array(items), "start": .number(0), "end": .number(4), "total": .number(4)])
+    }
+
     private func chapterListFixture() -> JSONValue {
         .object([
             "homeId": .string("home-fixture"), "generation": .number(1), "enabled": .bool(designated),
@@ -553,6 +616,14 @@ private actor HostedHomeShellGateway {
             return (try await heldSheetRead { chapterListFixture() }, nil)
         case "home.history":
             return (try await heldSheetRead { historyFixture() }, nil)
+        case "home.historySearch":
+            return (historySearchFixture(params), nil)
+        case "home.historyRead":
+            return (historyReadFixture(params), nil)
+        case "home.chapterEvents":
+            return (chapterEventsFixture(), nil)
+        case "home.chapterTranscript":
+            return (chapterTranscriptFixture(), nil)
         case "home.context":
             return (try await heldSheetRead { contextProjection() }, nil)
         case "home.prompt":

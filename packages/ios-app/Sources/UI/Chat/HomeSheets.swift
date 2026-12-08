@@ -6,7 +6,6 @@ enum HomeSheetDestination: Identifiable {
     case history
     case profile
     case profileItem(HomeProfileListItem)
-    case chapter(HomeChapterSummary, limits: HomeChapterListLimits)
     case tasks
     case task(String)
     case taskHistory(String)
@@ -16,7 +15,6 @@ enum HomeSheetDestination: Identifiable {
         switch self {
         case .manage: "manage"
         case .history: "history"
-        case .chapter: "chapter"
         case .profile: "profile"
         case .profileItem: "profile-item"
         case .tasks: "tasks"
@@ -30,7 +28,6 @@ enum HomeSheetDestination: Identifiable {
         switch self {
         case .manage: "Manage Home"
         case .history: "History"
-        case .chapter: "Chapter"
         case .profile, .profileItem: "Profile"
         case .tasks, .task: "Tasks"
         case .taskHistory: "Check-ins"
@@ -41,7 +38,7 @@ enum HomeSheetDestination: Identifiable {
     var initialQuery: HomeSheetReadQuery {
         switch self {
         case .manage: .manage
-        case .history, .chapter, .checkin: .history
+        case .history, .checkin: .history
         case .profile, .profileItem: .profile
         case .tasks: .tasks(nil)
         case .task(let id): .task(id)
@@ -54,7 +51,7 @@ enum HomeSheetDestination: Identifiable {
     }
 
     var loadsPage: Bool {
-        switch self { case .chapter, .checkin: false; default: true }
+        switch self { case .checkin: false; default: true }
     }
 }
 
@@ -97,7 +94,6 @@ struct HomeSheet: View {
     @PresentationState var request: HomeSheetRequest
     @PresentationState var childDestination: HomeSheetDestination?
     @PresentationState var reading: HomeTextReading?
-    @PresentationState var historyTab = HomeHistoryTab.context
     @Environment(\.tronSettingsVisualTheme) private var visualTheme
     @PresentationState private var returnsFromBrowsing = false
     @PresentationState private var sliderPresentation = ConfigurationSliderPresentation()
@@ -129,6 +125,8 @@ struct HomeSheet: View {
                 HomePagedListSheet(destination: destination, profileID: profileID, onOpenSession: onOpenSession)
             } else if case .checkin(let item) = destination {
                 HomeTaskCheckinSheet(item: item)
+            } else if case .history = destination {
+                HomeHistoryBrowser(mode: .context, profileID: profileID)
             } else if destination.isTaskSurface {
                 HomeTaskSheet(destination: destination, profileID: profileID, onOpenSession: onOpenSession)
             } else {
@@ -213,7 +211,6 @@ struct HomeSheet: View {
 
     @ViewBuilder private var content: some View {
         switch destination {
-        case .chapter(let chapter, let limits): chapterDetail(chapter, limits: limits)
         case .profileItem(let item): profileItemDetail(loadedProfileItem(item))
         default:
             loadedContent
@@ -240,9 +237,8 @@ struct HomeSheet: View {
             if read.identity.profileID == profileID && read.identity.surfaceToken == token {
                 switch content {
                 case .manage(let manage): manageSheet(manage)
-                case .history(let history, let chapters): historySheet(history, chapters: chapters)
                 case .profile(let list): profile(list)
-                case .tasks, .task, .taskHistory, .permissions: EmptyView()
+                case .tasks, .task, .taskHistory, .permissions, .history, .chapters, .historySearch, .historyContext, .chapterEvents, .chapterTranscript: EmptyView()
                 }
             } else if case .manage = destination {
                 manageSheet(nil)

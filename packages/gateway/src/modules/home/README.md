@@ -284,7 +284,10 @@ stale refusal and Undo for both destinations, and a note-free deletion with Undo
   (ledger, metrics, derived `contents`), `home.history` (the recent window as the next request reads it, with the loaded Home runtime's own request budget (absent while Home is not loaded; the turns are then cut at
   the 30,000-token cap); it never loads the runtime; the one read
   that returns window text; and the
-  history index's message counts by home, worker, subagent and chat sessions), `home.profileList`, `home.taskList`, `home.taskStatus`, `home.taskHistory`,
+  history index's message counts by home, worker, subagent and chat sessions; each window message is a
+  `HomeHistoryEvent` whose injected-text envelope becomes its actor and kind and leaves its text), `home.historySearch`,
+  `home.historyRead`, `home.chapterEvents` and `home.chapterTranscript` (index-backed pages the History sheet browses;
+  `gateway/history` owns them; `busy` while the index first builds), `home.profileList`, `home.taskList`, `home.taskStatus`, `home.taskHistory`,
   `home.taskPermissions`. List/permissions task-store refusals are a typed `conflict` (reason code only).
 - Receipted: `home.prompt`, `home.designate`, `home.disable`, `home.pauseMemory`,
   `home.resumeMemory`, `home.profileChange`, `home.reconfirmPermissions`, task controls.

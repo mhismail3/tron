@@ -223,7 +223,7 @@ function drainInProgress(drain: AdministrativeDrainSnapshot): boolean {
 }
 
 const restartDrainMethods = new Set([
-  "system.info", "command.status", "gateway.update.config.status", "gateway.update.status", "gateway.restart", "gateway.stop", "gateway.drain.status", "mac.replace.status", "home.status", "home.context", "home.open", "home.chapterList", "home.history", "home.profileList", "home.taskStatus", "home.taskList", "home.taskHistory", "home.taskPermissions", "home.stopTask",
+  "system.info", "command.status", "gateway.update.config.status", "gateway.update.status", "gateway.restart", "gateway.stop", "gateway.drain.status", "mac.replace.status", "home.status", "home.context", "home.open", "home.chapterList", "home.history", "home.historySearch", "home.historyRead", "home.chapterEvents", "home.chapterTranscript", "home.profileList", "home.taskStatus", "home.taskList", "home.taskHistory", "home.taskPermissions", "home.stopTask",
   "device.install.config.status", "device.install.status",
   "session.history.list", "session.history.entry",
   "session.list", "session.open", "session.sync", "session.close", "session.presentation.set", "session.transcript", "session.attention.read",
@@ -517,6 +517,24 @@ export class GatewayService {
       case "home.history": {
         if (Object.keys(params).length > 0) throw new GatewayError("invalid_request", "Home history accepts no parameters");
         return safeJson(await this.requireHome().historyView());
+      }
+      case "home.historySearch": {
+        rejectUnknownFields(params, ["query", "source", "cursor"], method);
+        return safeJson(await this.requireHome().historySearch(string(params.query, "query", { min: 1, max: 500 }), {
+          ...(params.source === undefined ? {} : { source: oneOf(params.source, "source", ["home", "worker", "subagent", "chat"] as const) }),
+          ...(params.cursor === undefined ? {} : { offset: integer(Number(string(params.cursor, "cursor", { max: 8 })), "cursor", 0, 1000) }) }));
+      }
+      case "home.historyRead": {
+        rejectUnknownFields(params, ["id"], method);
+        return safeJson(await this.requireHome().historyRead(string(params.id, "id", { max: 200 })));
+      }
+      case "home.chapterEvents":
+      case "home.chapterTranscript": {
+        rejectUnknownFields(params, ["ordinal", "before"], method);
+        const ordinal = integer(params.ordinal, "ordinal", 1, 100_000);
+        const before = params.before === undefined ? undefined : integer(params.before, "before", 0, Number.MAX_SAFE_INTEGER);
+        return safeJson(method === "home.chapterEvents" ? await this.requireHome().chapterEvents(ordinal, before)
+          : await this.requireHome().chapterTranscript(ordinal, before));
       }
       case "home.profileList": {
         if (Object.keys(params).length > 0) throw new GatewayError("invalid_request", "Home profile list accepts no parameters");

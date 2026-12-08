@@ -667,7 +667,7 @@ struct ReadOnlySubagentSessionSheet: View {
 
 }
 
-private struct ReadOnlySubagentTranscriptRow: View, Equatable {
+struct ReadOnlySubagentTranscriptRow: View, Equatable {
     let item: ChatTranscriptRenderItem
     let preparedText: ChatTextPreparationSnapshot
     let toolPayloads: ChatToolPayloadIndex
