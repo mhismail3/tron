@@ -135,6 +135,7 @@ import { inputMessageOrigin, type InputMessage, type InputTrigger } from "../hos
 import { attributePromptInput, canonicalTriggerInput } from "./context-delivery.js";
 import { EXTENSION_NOTIFICATION_RECEIPT_TYPE, extensionNotificationJSON, makeExtensionNotificationReceipt } from "../receipts/extension-notification-receipts.js";
 import { userFacingPromptPreview } from "../resources/resource-invocation.js";
+import { CONTROL_CHARACTER_RUNS } from "../../foundation/control-characters.js";
 import { type ResourceExpansionCatalog } from "../resources/resource-expansion.js";
 import { ExtensionActivityRecency } from "../../sessions/extension-activity-recency.js";
 import { ProcessActivityRecency, isActiveProcessLifecycle, type ProcessActivityExpiryFrame } from "../projection/process-activity-recency.js";
@@ -2303,7 +2304,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         ? firstUser.message.content
         : firstUser.message.content.flatMap((part) => part.type === "text" ? [part.text] : []).join(""))
       : "";
-    const title = rawName || userFacingPromptPreview(firstMessage) || "New session";
+    const title = (rawName || userFacingPromptPreview(firstMessage)).replace(CONTROL_CHARACTER_RUNS, " ").trim() || "New session";
     return boundedSummaryText([...title].slice(0, 80).join(""), 256);
   }
 

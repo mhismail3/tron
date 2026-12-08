@@ -53,6 +53,7 @@ struct PushGrant: Codable, Equatable, Sendable {
     var route: PushRoute? = nil
     var acknowledgedRuntime: String? = nil
     var acknowledgedRegistrationRevision: String? = nil
+    var acknowledgedPreviews: Bool? = nil
 }
 
 struct PushCredentialDocument: Codable, Equatable, Sendable {
@@ -404,6 +405,7 @@ final class PushNotificationCoordinator {
         let client: GatewayClient
         let runtimeIdentity: String?
         let registrationRevision: String?
+        let previewsEnabled: Bool
     }
 
     private let credentials: any PushCredentialStoring
@@ -473,6 +475,7 @@ final class PushNotificationCoordinator {
         connected: Bool,
         gatewayRuntimeEpoch: String?,
         pushRegistrationRevision: String? = nil,
+        previewsEnabled: Bool,
         client: GatewayClient
     ) async {
         admissionGeneration &+= 1
@@ -491,7 +494,8 @@ final class PushNotificationCoordinator {
             profile: profile,
             client: client,
             runtimeIdentity: runtimeIdentity,
-            registrationRevision: pushRegistrationRevision
+            registrationRevision: pushRegistrationRevision,
+            previewsEnabled: previewsEnabled
         )
         guard !credentialLoadFailed, worker != nil, appAttest.isSupported() else {
             invalidateRegistration(admission: false)
@@ -643,7 +647,8 @@ final class PushNotificationCoordinator {
             if let runtimeIdentity = admittedContext.runtimeIdentity,
                let registrationRevision = admittedContext.registrationRevision,
                grant.acknowledgedRuntime == runtimeIdentity,
-               grant.acknowledgedRegistrationRevision == registrationRevision {
+               grant.acknowledgedRegistrationRevision == registrationRevision,
+               grant.acknowledgedPreviews == admittedContext.previewsEnabled {
                 diagnostic = .complete
                 return
             }
@@ -656,7 +661,8 @@ final class PushNotificationCoordinator {
                 profileID: admittedContext.profile.id,
                 token: token,
                 runtimeIdentity: admittedContext.runtimeIdentity,
-                registrationRevision: admittedContext.registrationRevision
+                registrationRevision: admittedContext.registrationRevision,
+                previewsEnabled: admittedContext.previewsEnabled
             ) {
             case .ready:
                 diagnostic = .complete
@@ -772,7 +778,8 @@ final class PushNotificationCoordinator {
                         profileID: admittedContext.profile.id,
                         token: token,
                         runtimeIdentity: admittedContext.runtimeIdentity,
-                        registrationRevision: admittedContext.registrationRevision
+                        registrationRevision: admittedContext.registrationRevision,
+                        previewsEnabled: admittedContext.previewsEnabled
                     )
                     try validateRegistration(
                         generation: generation,
@@ -906,7 +913,8 @@ final class PushNotificationCoordinator {
         profileID: String,
         token: String,
         runtimeIdentity: String?,
-        registrationRevision: String?
+        registrationRevision: String?,
+        previewsEnabled: Bool
     ) async throws -> GrantTransferResult {
         try validateRegistration(generation: generation, profileID: profileID, token: token)
         do {
@@ -917,7 +925,7 @@ final class PushNotificationCoordinator {
                     installationId: grant.installationID,
                     grantId: grant.grantID,
                     secret: grant.grantSecret,
-                    previewsEnabled: false,
+                    previewsEnabled: previewsEnabled,
                     relayOrigin: relayOrigin
                 )
             )
@@ -931,7 +939,8 @@ final class PushNotificationCoordinator {
                 grant,
                 profileID: profileID,
                 runtimeIdentity: runtimeIdentity,
-                registrationRevision: registrationRevision
+                registrationRevision: registrationRevision,
+                previewsEnabled: previewsEnabled
             )
             return .ready
         } catch is CancellationError {
@@ -946,14 +955,17 @@ final class PushNotificationCoordinator {
         _ grant: PushGrant,
         profileID: String,
         runtimeIdentity: String?,
-        registrationRevision: String?
+        registrationRevision: String?,
+        previewsEnabled: Bool
     ) throws {
         guard var updated = document.grants[profileID],
               updated.grantID == grant.grantID,
               updated.acknowledgedRuntime != runtimeIdentity
-                || updated.acknowledgedRegistrationRevision != registrationRevision else { return }
+                || updated.acknowledgedRegistrationRevision != registrationRevision
+                || updated.acknowledgedPreviews != previewsEnabled else { return }
         updated.acknowledgedRuntime = runtimeIdentity
         updated.acknowledgedRegistrationRevision = registrationRevision
+        updated.acknowledgedPreviews = previewsEnabled
         var next = document
         next.grants[profileID] = updated
         do { try credentials.save(next) }

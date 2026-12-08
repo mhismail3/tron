@@ -24,7 +24,7 @@ parsed, so an oversized or unreadable response falls back to the HTTP status.
 
 A grant can address only its installation. The model cannot select a token,
 topic, APNs environment, badge, sound, priority, provider URL, or payload
-object. The fixed alert names `tron-notification.caf`, which the iOS target bundles as a supported 1.46-second CAF resource. The Worker maps these exact routes:
+object. The fixed alert names `tron-notification.caf`, which the iOS target bundles as a supported 1.46-second CAF resource. Alerts carrying a `sessionId` set `thread-id` to it; `waiting` alerts are `passive` unless the request names a level. Both keys are additive: an older Gateway or app still delivers, without them. The Worker maps these exact routes:
 
 | Route | App Attest app ID suffix | App Attest environment | APNs |
 | --- | --- | --- | --- |

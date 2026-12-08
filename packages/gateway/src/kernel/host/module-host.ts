@@ -20,6 +20,8 @@ export interface RunTerminalInput {
   sourceId: string;
   outcome: AgentTerminalOutcome;
   sessionTitle: string;
+  finalText?: string;
+  automationId?: string;
   observed: boolean;
   pendingBackgroundWork: number;
   waitingEpisode: boolean;

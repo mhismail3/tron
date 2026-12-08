@@ -26,7 +26,7 @@
   "packages/gateway/src/modules/iphone/iphone-extension.ts": 2482,
   "packages/gateway/src/modules/projects/module.ts": 670,
   "packages/gateway/src/modules/session-import/session-import-module.ts": 841,
-  "packages/gateway/src/notifications/tron-notify-extension.ts": 1457,
+  "packages/gateway/src/notifications/tron-notify-extension.ts": 1275,
   "packages/gateway/src/providers/jev-extension.ts": 648,
   "packages/gateway/src/workspace/tron-core-extension.ts": 2113,
   "packages/gateway/src/workspace/web-research-child.ts": 302,

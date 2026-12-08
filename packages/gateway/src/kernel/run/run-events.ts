@@ -171,7 +171,7 @@ export class RunEventsOwner {
                 this.operations.runWork.settleOperationWork(settledOperationId);
               }
               if (settledOperationId) this.operations.runAbort.abortedOperations.delete(settledOperationId);
-              if (terminalNotification) await this.operations.runTerminal.notifyAgentTerminal(terminalNotification.sourceId, terminalNotification.outcome);
+              if (terminalNotification) await this.operations.runTerminal.notifyAgentTerminal(terminalNotification.sourceId, terminalNotification.outcome, terminalNotification.facts);
             })().catch(() => {}));
             break;
           }
@@ -185,7 +185,7 @@ export class RunEventsOwner {
               this.operations.runTerminal.operationObservations.get(settledOperationId)?.observedCompletionId,
             ).then(async () => {
               this.operations.runTerminal.retireOperationObservation(settledOperationId);
-              if (terminalNotification) await this.operations.runTerminal.notifyAgentTerminal(terminalNotification.sourceId, terminalNotification.outcome);
+              if (terminalNotification) await this.operations.runTerminal.notifyAgentTerminal(terminalNotification.sourceId, terminalNotification.outcome, terminalNotification.facts);
               await this.operations.clearMarkerOwnership(settledOperationId);
             });
             this.operations.runPersistence.trackSettlementChain(markerClear.then(

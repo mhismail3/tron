@@ -6,6 +6,8 @@ import type { ChangeReview } from "../protocol/types.js";
 import type { NotificationAdmissionStatus } from "./notification-service.js";
 import type { AgentTerminalOutcome } from "../kernel/host/module-host.js";
 import { core as wakePush } from "../core/home/wake-push/facade.js";
+import { CONTROL_CHARACTER_RUNS } from "../foundation/control-characters.js";
+import { boundedSummaryText } from "../util/bounded-text.js";
 
 interface TronNotificationEnqueue {
   (input: {
@@ -19,20 +21,35 @@ interface TronNotificationEnqueue {
   }): Promise<NotificationAdmissionStatus>;
 }
 
-const terminalMessages: Record<AgentTerminalOutcome, string> = {
-  completed: "The agent finished responding.",
-  limited: "The agent reached its response limit.",
-  failed: "The agent stopped because of an error.",
-  stopped: "The agent was stopped.",
-  unknown: "The agent stopped without a final response.",
-  interrupted: "The agent was interrupted before its outcome could be confirmed.",
+const terminalPrefixes: Record<AgentTerminalOutcome, string> = {
+  completed: "",
+  limited: "Hit the response limit",
+  failed: "Failed",
+  stopped: "Stopped",
+  unknown: "Ended without a final response",
+  interrupted: "Interrupted",
 };
+const OUTCOME_LINE_CHARACTERS = 160;
+const OUTCOME_LINE_BYTES = 480;
+
+function plain(value: string): string { return value.replace(CONTROL_CHARACTER_RUNS, " ").trim(); }
+
+export function outcomeLine(outcome: AgentTerminalOutcome, finalText: string | undefined): string {
+  const line = (finalText ?? "").split("\n").map(text => plain(text).replace(/^[\s#>*_`-]+|[*_`]+$/gu, "").trim()).find(Boolean);
+  const prefix = terminalPrefixes[outcome];
+  const text = line && outcome !== "stopped" && outcome !== "interrupted" ? (prefix ? `${prefix}: ${line}` : line) : prefix || "Done";
+  const short = [...text].length > OUTCOME_LINE_CHARACTERS ? `${[...text].slice(0, OUTCOME_LINE_CHARACTERS - 1).join("")}…` : text;
+  return boundedSummaryText(short, OUTCOME_LINE_BYTES);
+}
 
 export async function notifyTronAgentTerminal(input: {
   sessionId: string;
   sourceId: string;
   outcome: AgentTerminalOutcome;
   sessionTitle: string;
+  finalText?: string;
+  automationId?: string;
+  automationName?: (automationId: string) => string | undefined;
   machineId?: string;
   observed: boolean;
   suppressAutomatic: (input: { sessionId: string; sourceId: string; kind: "agent_finished" }) => Promise<"suppressed">;
@@ -52,10 +69,10 @@ export async function notifyTronAgentTerminal(input: {
   if (push === "noFinishPush") return;
   await input.enqueue({
     ...identity,
-    title: input.sessionTitle,
+    title: plain(input.automationId && input.automationName?.(input.automationId) || "") || input.sessionTitle,
     message: waiting
-      ? `The agent is waiting on ${input.pendingBackgroundWork} background ${input.pendingBackgroundWork === 1 ? "task" : "tasks"}.`
-      : terminalMessages[input.outcome],
+      ? `Waiting on ${input.pendingBackgroundWork} background ${input.pendingBackgroundWork === 1 ? "task" : "tasks"}.`
+      : outcomeLine(input.outcome, input.finalText),
     route: { sessionId: input.sessionId, machineId: input.machineId },
   });
 }
@@ -109,8 +126,8 @@ export function createTronNotifyExtension(input: {
       name: "notify",
       annotations: { openWorldHint: false },
       label: "Notify",
-      description: "Queue a bounded notification to the user's notification-enabled Tron iPhones. Routing and delivery are controlled by Tron.",
-      promptGuidelines: ["Use notify only for useful attention requests; it is queued push delivery, not proof that the user received it."],
+      description: "Push a short notification to the user's Tron iPhones; queued, not proof of receipt.",
+      promptGuidelines: ["Each notify message states what changed and whether the user must act; send none when nothing is new."],
       parameters: Type.Object({ message: Type.String({ minLength: 1, maxLength: 512 }) }, { additionalProperties: false }),
       executionMode: "sequential",
       execute: async (toolCallId, params) => {

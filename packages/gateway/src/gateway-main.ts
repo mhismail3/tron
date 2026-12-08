@@ -315,7 +315,8 @@ const homeComposition: HomeComposition = {
   homeTaskDiagnostic,
 };
 const { modules, home, projects } = await startGatewayModules({ tronHome: config.tronHome, log: logger },
-  () => ({ registry: sessions, home: homeComposition, openAIModelEligibility, connections, scheduleToolOperations, history, maxUploadBytes: config.maxUploadBytes,
+  () => ({ registry: sessions, home: homeComposition, openAIModelEligibility, connections, scheduleToolOperations, history,
+    automationName: automationId => automations?.list().items.find(record => record.id === automationId)?.name, maxUploadBytes: config.maxUploadBytes,
     display, iphone, decisionsChanged: change => transport?.broadcast("decision.changed", change),
     recentModelsChanged: () => transport?.broadcast("models.recentChanged", {}), persistenceDiagnostic }));
 const globalProviderResources = await GlobalProviderResources.create({

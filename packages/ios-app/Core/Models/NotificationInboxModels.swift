@@ -27,16 +27,6 @@ package enum NotificationInboxOutcome: String, Codable, CaseIterable, Sendable {
     case queued
     case acceptedByAPNs = "accepted_by_apns"
     case failed, ambiguous, expired
-
-    package var label: String {
-        switch self {
-        case .queued: "Sending"
-        case .acceptedByAPNs: "Sent"
-        case .failed: "Failed"
-        case .ambiguous: "Delivery unknown"
-        case .expired: "Expired"
-        }
-    }
 }
 
 package struct GatewayNotificationInboxItem: Codable, Hashable, Identifiable, Sendable {

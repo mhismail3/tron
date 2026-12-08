@@ -22,7 +22,8 @@ providers, models, extensions, MCP servers, connected services, paired Macs and 
 
 - **Layout.** The gear opens one Settings sheet: a plain list of row containers with no section headers:
   Appearance (one sheet: Color Mode, Theme color, Text Font, Code Font, Dashboard and Subagent Activity),
-  Connections, Model Providers and MCP Servers. Every destination
+  Connections, Model Providers, MCP Servers and the Show previews switch (`AppLocalBehaviorSettings.pushPreviewsEnabled`,
+  on by default; push registration sends it, and off makes the Gateway replace agent text with fixed copy). Every destination
   uses the selected theme's `tronPrimary`; semantic statuses retain their colors. The leading toolbar holds
   Notifications and Mac Terminal (`apple.terminal`), which opens `MacTerminalSheet`.
   Home delegation lives in Manage Home (Chat README), not Settings.

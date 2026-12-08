@@ -92,6 +92,7 @@ function parseInboxCursor(value: string): InboxOrderKey {
 }
 function entryOrder(entry: NotificationInboxEntry): InboxOrderKey { return inboxOrder(entry.createdAt, entry.id); }
 
+function carriesAgentText(kind: NotificationKind): boolean { return kind === "explicit" || kind === "agent_finished"; }
 function iso(ms: number): string { return new Date(ms).toISOString(); }
 function isID(value: string): boolean { return /^[A-Za-z0-9_-]{8,160}$/u.test(value); }
 function boundedText(value: string, maximumBytes: number, field: "message" | "title"): string {
@@ -642,9 +643,9 @@ export class NotificationService {
       const intentId = randomUUID();
       const expiresAt = iso(now + INTENT_TTL_MS);
       const targets = grants.map((grant) => {
-        const exposesModelText = input.kind !== "explicit" || grant.previewsEnabled;
+        const exposesModelText = !carriesAgentText(input.kind) || grant.previewsEnabled;
         const targetMessage = exposesModelText ? message : GENERIC_MESSAGE;
-        const targetTitle = title ? (isHome || exposesModelText ? title : "Tron") : undefined;
+        const targetTitle = title ? (isHome || input.kind === "ask" || grant.previewsEnabled ? title : "Tron") : undefined;
         const requestId = notificationHash(`${intentId}\0${grant.grantId}`);
         const relayEnvelope = JSON.stringify({
           version: 1, kind: "agent_alert", notificationKind: input.kind,
@@ -667,7 +668,7 @@ export class NotificationService {
         id: intentId, dedupeKey, sessionKey, kind: input.kind, createdAt: iso(now), expiresAt, targets,
       });
       current.receipts.push(receiptFor({ dedupeKey, sessionKey, grantIds: grants.map((grant) => grant.grantId), now, result: "queued" }));
-      const inboxExposesModelText = input.kind !== "explicit" || grants.every((grant) => grant.previewsEnabled);
+      const inboxExposesModelText = !carriesAgentText(input.kind) || grants.every((grant) => grant.previewsEnabled);
       current.inbox.push({
         id: intentId,
         dedupeKey,
@@ -675,7 +676,7 @@ export class NotificationService {
         kind: input.kind,
         createdAt: iso(now),
         updatedAt: iso(now),
-        title: isHome || inboxExposesModelText ? title ?? "Tron" : "Tron",
+        title: isHome || input.kind === "ask" || grants.every((grant) => grant.previewsEnabled) ? title ?? "Tron" : "Tron",
         message: inboxExposesModelText ? message : GENERIC_MESSAGE,
         sessionId: input.sessionId,
         ...(route ? { machineId: route.machineId } : {}),

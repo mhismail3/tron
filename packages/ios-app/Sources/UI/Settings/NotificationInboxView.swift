@@ -336,8 +336,7 @@ private struct NotificationInboxHistoryView: View {
 
 enum NotificationInboxRowTitle {
     static func title(for notification: GatewayNotificationInboxItem, sessionTitle: String?) -> String {
-        if let sessionTitle { return sessionTitle }
-        return notification.title == notification.kind.label ? "Chat" : notification.title
+        notification.title == "Tron" ? sessionTitle ?? "Chat" : notification.title
     }
 }
 
@@ -412,33 +411,22 @@ private struct NotificationInboxDetailView: View {
     var body: some View {
         NavigationStack {
             ScrollView(.vertical, showsIndicators: true) {
-                VStack(alignment: .leading, spacing: TronSpacing.xl) {
-                    VStack(alignment: .leading, spacing: TronSpacing.sm) {
-                        TronTechnicalSectionLabel("Notification").containerValue(\.tronSettingsSection, false)
-                        TronGlassCard(accent: item.notification.isUnread ? .tronPrimary : .tronTextMuted) {
-                            VStack(alignment: .leading, spacing: TronSpacing.md) {
-                                Label(item.notification.title, systemImage: item.notification.kind.icon)
-                                    .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                                    .foregroundStyle(Color.tronTextPrimary)
-                                Text(item.notification.message)
-                                    .font(TronTypography.input)
-                                    .foregroundStyle(Color.tronTextSecondary)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(TronSpacing.xl)
-                        }
+                TronGlassCard(accent: item.notification.isUnread ? .tronPrimary : .tronTextMuted) {
+                    VStack(alignment: .leading, spacing: TronSpacing.md) {
+                        Label(item.notification.title, systemImage: item.notification.kind.icon)
+                            .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
+                            .foregroundStyle(Color.tronTextPrimary)
+                        Text(item.notification.message)
+                            .font(TronTypography.input)
+                            .foregroundStyle(Color.tronTextPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                        Text(formattedDate)
+                            .font(TronTypography.secondaryDescription)
+                            .foregroundStyle(Color.tronTextMuted)
                     }
-                    TronTechnicalMetadataSection(
-                        title: "Details",
-                        items: [
-                            .init(title: "Gateway", value: item.profileLabel, icon: "desktopcomputer"),
-                            .init(title: "Type", value: item.notification.kind.label, icon: "bell"),
-                            .init(title: "Status", value: item.notification.outcome.label, icon: "paperplane"),
-                            .init(title: "Received", value: formattedDate, icon: "clock"),
-                        ],
-                        accent: .tronPrimary
-                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(TronSpacing.xl)
                 }
                 .tronSheetContentInsets()
             }

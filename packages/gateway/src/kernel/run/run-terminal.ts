@@ -1,7 +1,10 @@
 import type { RunOperations } from "./run-operations.js";
 import type { AgentMessage } from "../pi/agent-core.js";
-import type { AgentTerminalOutcome } from "../host/module-host.js";
+import type { AgentTerminalOutcome, RunTerminalInput } from "../host/module-host.js";
 import { core as wakePush } from "../../core/home/wake-push/facade.js";
+import { redactProcessText } from "../projection/process-activity.js";
+
+type AgentTerminalFacts = Pick<RunTerminalInput, "finalText" | "automationId">;
 
 interface OperationObservation {
   cursor?: { entryIndex: number };
@@ -53,7 +56,7 @@ export class RunTerminalOwner {
     return observed;
   }
 
-  async notifyAgentTerminal(sourceId: string, outcome: AgentTerminalOutcome): Promise<void> {
+  async notifyAgentTerminal(sourceId: string, outcome: AgentTerminalOutcome, facts: AgentTerminalFacts = {}): Promise<void> {
     if (this.operations.ownedTurns.worker) return;
     const runTerminal = this.operations.dependencies.modules.policy("runTerminal")?.();
     if (!runTerminal) return;
@@ -69,6 +72,7 @@ export class RunTerminalOwner {
         sourceId,
         outcome,
         sessionTitle: this.operations.notificationTitle(),
+        ...facts,
         observed: this.completionObserved(sourceId),
         pendingBackgroundWork: pendingBackgroundProcesses.length,
         waitingEpisode: waitingEpisode !== "" && waitingEpisode === previousEpisode,
@@ -79,7 +83,7 @@ export class RunTerminalOwner {
     }
   }
 
-  takeAgentTerminal(operationId: string | undefined): { sourceId: string; outcome: AgentTerminalOutcome } | undefined {
+  takeAgentTerminal(operationId: string | undefined): { sourceId: string; outcome: AgentTerminalOutcome; facts: AgentTerminalFacts } | undefined {
     const run = this.notificationRun;
     this.notificationRun = undefined;
     if (!run || !operationId) return;
@@ -97,7 +101,10 @@ export class RunTerminalOwner {
       : reason === "stop" || reportCompleted ? "completed"
       : "unknown";
     this.completionObserved(sourceId);
-    return { sourceId, outcome };
+    const text = assistant?.role !== "assistant" || outcome === "stopped" ? undefined : outcome === "failed" ? assistant.errorMessage && redactProcessText(assistant.errorMessage)
+      : assistant.content.flatMap(part => part.type === "text" ? [part.text] : []).join("\n");
+    const automationId = operationId.startsWith("automation:") ? invocation?.origin.ownerId : undefined;
+    return { sourceId, outcome, facts: { ...(text ? { finalText: text.slice(0, 4096) } : {}), ...(automationId ? { automationId } : {}) } };
   }
 
 }

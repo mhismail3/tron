@@ -132,6 +132,9 @@ struct ProductionSceneRoot: View {
             .onChange(of: owner.model.profileRevision) { _, _ in
                 Task { await reconcilePushNotifications() }
             }
+            .onChange(of: AppLocalBehaviorSettings.shared.pushPreviewsEnabled) { _, _ in
+                Task { await reconcilePushNotifications() }
+            }
             .onOpenURL { url in
                 if url.scheme == "tron", url.host == "device-result" {
                     Task { _ = await owner.model.deviceHost.callback(url) }
@@ -211,6 +214,7 @@ struct ProductionSceneRoot: View {
             connected: owner.model.connectionState == .connected,
             gatewayRuntimeEpoch: owner.model.gatewayInfo?.runtimeEpoch,
             pushRegistrationRevision: owner.model.gatewayInfo?.pushRegistrationRevision,
+            previewsEnabled: AppLocalBehaviorSettings.shared.pushPreviewsEnabled,
             client: owner.model.client
         )
     }

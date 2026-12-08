@@ -18,7 +18,13 @@ final class AppLocalBehaviorSettings {
         dashboardChatsPerProjectRange.clamp(value)
     }
 
+    static let pushPreviewsEnabledKey = "pushPreviewsEnabled.v1"
+
     private let defaults: UserDefaults
+
+    var pushPreviewsEnabled: Bool {
+        didSet { defaults.set(pushPreviewsEnabled, forKey: Self.pushPreviewsEnabledKey) }
+    }
 
     var dashboardFilter: DashboardServerFilterState {
         didSet {
@@ -47,6 +53,7 @@ final class AppLocalBehaviorSettings {
     init(defaults: UserDefaults) {
         self.defaults = defaults
         dashboardFilter = DashboardServerFilterPreferences.load(from: defaults)
+        pushPreviewsEnabled = defaults.object(forKey: Self.pushPreviewsEnabledKey) as? Bool ?? true
         dashboardChatsPerProject = Self.boundedDashboardChatsPerProject(
             (defaults.object(forKey: Self.dashboardChatsPerProjectKey) as? Int)
                 ?? Self.defaultDashboardChatsPerProject
