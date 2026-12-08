@@ -77,7 +77,7 @@ describe("gateway/session-catalog project-root resources lock", () => {
     const hooks = (response: { result?: any }) => response.result.extensions.map((extension: { name: string; scope: string; source: string; origin: string;
       tools: string[]; commands: string[]; handlers: Array<{ event: string; count: number }> }) =>
       `${extension.name} ${extension.scope} ${extension.source} ${extension.origin} [${extension.tools.join(",")}] (${extension.commands.join(",")}) {${extension.handlers.map((handler) => `${handler.event}×${handler.count}`).join(",")}}`);
-    const builtins = ["builtin:codemode temporary builtin top-level [codemode] () {}", "builtin:tool-search temporary builtin top-level [tool_search] () {}",
+    const builtins = ["builtin:codemode temporary builtin top-level [codemode] () {}", "builtin:tool-search temporary builtin top-level [tool_search] () {session_start×1}",
       "builtin:mcp temporary builtin top-level [] (mcp) {session_start×1,before_agent_start×1,tool_call×1,turn_start×1,mcp_servers_change×1,session_shutdown×1}"];
     expect(hooks(hooksUntrusted)).toEqual(builtins);
     expect(hooks(hooksTrusted)).toEqual(["root-hooks.ts project auto top-level [root_project_tool] () {tool_call×1}",
