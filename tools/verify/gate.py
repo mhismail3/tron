@@ -35,6 +35,7 @@ GATEWAY_TESTS = [
     'src/e2e/modules/home/home.lock.integration.test.ts',
     'src/e2e/protocol/protocol.wire.lock.integration.test.ts',
     'src/e2e/sessions/pi-persisted-state-corpus.integration.test.ts',
+    'src/e2e/sessions/project-root-resources.lock.integration.test.ts',
     'src/e2e/sessions/run-queue.lock.integration.test.ts',
     'src/e2e/sessions/run.lock.integration.test.ts',
     'src/history/history-store.integration.test.ts',
