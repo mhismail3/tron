@@ -29,7 +29,7 @@ export function logHomeDiagnostic(logger: ModuleLog, diagnostic: HomeDiagnosticR
     ...("chapterOrdinal" in diagnostic ? { chapterOrdinal: diagnostic.chapterOrdinal } : {}),
     ...(diagnostic.outcome === "client-control" ? { operation: diagnostic.operation } : {}),
     ...(diagnostic.outcome === "route-bound" ? { category: diagnostic.category } : {}),
-    ...(diagnostic.outcome === "rules-unreadable" ? { file: diagnostic.file } : {}),
+    ...(diagnostic.outcome === "rules-unreadable" ? { code: diagnostic.file } : {}),
     ...(diagnostic.outcome === "wake" ? { decision: diagnostic.decision } : {}),
     ...(diagnostic.outcome === "chapter-limit-stop" ? {
       boundary: diagnostic.boundary, crossingBytes: diagnostic.crossingBytes,
