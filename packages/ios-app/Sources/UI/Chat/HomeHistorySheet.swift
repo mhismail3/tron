@@ -347,22 +347,6 @@ enum HomeHistoryActorStyle {
         case .gateway: "server.rack"
         }
     }
-
-    static func tint(_ actor: HomeHistoryActor) -> Double {
-        switch variant {
-        case 2: 0.24
-        case 3: actor == .you ? 0.28 : 0.05
-        default: 0.12
-        }
-    }
-
-    static var variant: Int {
-        #if HOSTED_TEST
-        HostedLaunch.arguments.compactMap { $0.hasPrefix("-history-tint-") ? Int($0.dropFirst(14)) : nil }.first ?? 1
-        #else
-        1
-        #endif
-    }
 }
 
 struct HomeHistoryEventRow: View {
@@ -426,7 +410,7 @@ struct HomeHistoryEventRow: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: tone, cornerRadius: 14, tintOpacity: HomeHistoryActorStyle.tint(event.actor), respectsSettingsTheme: false)
+        .tronGlassSurface(accent: tone, cornerRadius: 14, tintOpacity: 0.12, respectsSettingsTheme: false)
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

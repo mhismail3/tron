@@ -1260,11 +1260,11 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     func testHistoryBrowsesContextSearchChaptersAndTranscriptInSheets() async throws {
-        for variant in [1, 2, 3] {
+        do {
             for dark in [false, true] {
-                let look = "t\(variant)-\(dark ? "dark" : "light")"
-                try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long", "-history-search-preview",
-                                   "-history-tint-\(variant)"] + (dark ? ["-home-dark"] : [])) { app in
+                let look = dark ? "dark" : "light"
+                try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long", "-history-search-preview"]
+                                  + (dark ? ["-home-dark"] : [])) { app in
                     try await openManageHome(app)
                     try await app.activate("home-manage-history")
                     try await app.until("History opens on what Home reads now") { app.element("home-history-event-e59") != nil }
