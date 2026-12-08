@@ -136,6 +136,10 @@ transcript paging and session-keyed context/tree/commands.
 - **Visibility.** Once the synchronized chat is mounted on the active lineage in an active scene,
   the store renews a token-bound `session.presentation.set` lease (45 s, renewed on the ping grid).
   The Gateway uses it to commit completion read-through and suppress the completion alert.
+  The requested visibility survives a reconnect and is re-sent when the subscription
+  syncs. Backgrounding closes the socket with 1000 inside the background checkpoint, so
+  the Gateway ends presence at once. A push for the session on screen shows no banner
+  (`willPresent` backstop, logged `push.foreground-suppressed`).
 
 ## Global topics
 

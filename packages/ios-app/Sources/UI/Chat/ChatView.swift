@@ -754,16 +754,10 @@ struct ChatView: View {
         surfaceActive: Bool? = nil
     ) {
         guard let target = presentationTarget else { return }
-        let hasMountedAuthority = model.connectionState == .connected
-            && model.hasMountedSessionAuthority(target)
         model.setSessionPresentationVisible(
             target,
-            visible: ChatSessionVisibilityPolicy.isVisible(
-                sceneActive: sceneActive ?? (scenePhase == .active),
-                surfaceActive: surfaceActive
-                    ?? presentationActivity.allowsDataPublication,
-                hasMountedAuthority: hasMountedAuthority
-            )
+            visible: (sceneActive ?? (scenePhase == .active))
+                && (surfaceActive ?? presentationActivity.allowsDataPublication)
         )
     }
 

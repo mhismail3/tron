@@ -1042,7 +1042,8 @@ package actor GatewayClient {
         let retiredConnectionID = connection?.id
         await retireLiveAttempt()
         await detachConnection(
-            reason: GatewayFailure(code: "backgrounded", message: "Connection retired while the app was backgrounded.", retryable: true, details: nil)
+            reason: GatewayFailure(code: "backgrounded", message: "Connection retired while the app was backgrounded.", retryable: true, details: nil),
+            leaving: true
         )
         if let retiredConnectionID { await eventHub.reset(connectionID: retiredConnectionID) }
     }
@@ -1064,7 +1065,8 @@ package actor GatewayClient {
         await retireLiveAttempt()
         let retiredConnectionID = connection?.id
         await detachConnection(
-            reason: GatewayFailure(code: "closed", message: "Connection closed", retryable: true, details: nil)
+            reason: GatewayFailure(code: "closed", message: "Connection closed", retryable: true, details: nil),
+            leaving: true
         )
         if let retiredConnectionID { await eventHub.reset(connectionID: retiredConnectionID) }
     }
@@ -2076,7 +2078,8 @@ package actor GatewayClient {
     private func detachConnection(
         epochID: Int? = nil,
         reason: Error,
-        queueSnapshot: GatewayEventHubSnapshot? = nil
+        queueSnapshot: GatewayEventHubSnapshot? = nil,
+        leaving: Bool = false
     ) async -> Bool {
         guard let epoch = connection,
               epochID == nil || epoch.id == epochID else { return false }
@@ -2121,7 +2124,7 @@ package actor GatewayClient {
             )
             waiter.continuation.resume(throwing: error)
         }
-        await epoch.socket.close()
+        if leaving { await epoch.socket.leave() } else { await epoch.socket.close() }
         return generation == epoch.id && connection == nil
     }
 

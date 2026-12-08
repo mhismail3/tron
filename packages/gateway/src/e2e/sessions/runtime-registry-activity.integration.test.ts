@@ -172,7 +172,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     expect(Date.parse(afterHeartbeat.updatedAt)).toBeGreaterThan(Date.parse(beforeHeartbeat.updatedAt));
     expect(afterHeartbeat.activeSince).toBe(beforeHeartbeat.activeSince);
 
-    registry.unsubscribeClient("phone");
+    registry.unsubscribeClient("phone", "closed");
     expect(first.isBusy).toBe(true);
     expect(second.isBusy).toBe(true);
     let drainCompleted = false;

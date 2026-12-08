@@ -50,10 +50,12 @@ package protocol GatewaySocketConnection: Sendable {
     func ping() async throws
     func receive() async throws -> Data
     func close() async
+    func leave() async
     func metadata() async -> GatewaySocketMetadata
 }
 
 extension GatewaySocketConnection {
+    package func leave() async { await close() }
     package func metadata() async -> GatewaySocketMetadata { GatewaySocketMetadata(closeCode: nil, httpStatusCode: nil) }
 }
 
@@ -216,12 +218,16 @@ private actor URLSessionGatewaySocketConnection: GatewaySocketConnection {
         }
     }
 
-    func close() {
+    func close() { finish(.goingAway) }
+
+    func leave() { finish(.normalClosure) }
+
+    private func finish(_ code: URLSessionWebSocketTask.CloseCode) {
         activePing?.cancel()
         activePing = nil
         guard !closed else { return }
         closed = true
-        task.cancel(with: .goingAway, reason: nil)
+        task.cancel(with: code, reason: nil)
         session.finishTasksAndInvalidate()
         let retiringSession = session
         Task.detached {

@@ -233,6 +233,7 @@ export class SemanticUIBroker {
     form: ExtensionFormDescriptor;
     signal?: AbortSignal;
     timeout?: number;
+    expired?: () => void;
   }): Promise<ExtensionFormAnswer | undefined> {
     let form: ExtensionFormDescriptor;
     try {

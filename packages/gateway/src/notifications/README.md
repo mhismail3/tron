@@ -55,7 +55,9 @@ document holds no policy.
   a widening that needs the native card, turning it off is routine.
 - **Presence.** A mobile subscription or local connection may publish
   `session.presentation.set` after sync: token-bound, revisioned, one per connection,
-  visible leases expiring after 45 s. Visible at observation (latched before receipt
+  visible leases expiring after 45 s. A clean close (1000), `session.close` or a hidden
+  set ends a lease at once; a dropped socket holds it for a 20 s reconnect grace, ended
+  early by the next set for that session. Present or held at observation (latched before receipt
   I/O) means a durable `suppressed` receipt with no intent, inbox row or quota charge.
 - **Copy.** Terminal alerts carry the session title and the exact machine/session
   route. Preview-disabled grants replace model `notify` text with fixed copy, in APNs

@@ -389,6 +389,10 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
       reason: record.reason,
       counts: { transcriptBytes: record.transcriptBytes },
     }),
+  presenceRecord: (record) => logger.log("info", `Session presence ${record.outcome} (${record.reason})`, {
+    event: "session.presence", source: "sessions", sessionId: record.sessionId, reason: record.reason, outcome: record.outcome,
+    ...(record.connectionId ? { connectionId: record.connectionId } : {}),
+  }),
   capacityShedRecord: (record) => logger.log("warning",
     `Shed a cold load (${record.admission}) under heap pressure (${Math.round(record.heapUsedBytes / 1_048_576)} MiB of ${Math.round(record.heapLimitBytes / 1_048_576)} MiB)`, {
       event: "gateway.shed",

@@ -118,6 +118,7 @@ final class SessionPresentationStore {
     }
     private var observedAttentionSummary: ObservedAttentionSummary?
     private var visiblePresentationTarget: SessionPresentationIdentity?
+    private var requestedVisibleTarget: SessionPresentationIdentity?
     private var presentationVisibilityRevision = 0
     private var presentationVisibilityTaskGeneration = 0
     @ObservationIgnored private var presentationVisibilityTask: Task<Void, Never>?
@@ -258,8 +259,11 @@ extension SessionPresentationStore {
         owns(requested) && visiblePresentationTarget == requested && isAuthoritative
     }
 
+    var viewedSessionID: String? { requestedVisibleTarget.flatMap { owns($0) ? $0.sessionID : nil } }
+
     func setPresentationVisible(_ requested: SessionPresentationIdentity, visible: Bool) {
         if visible {
+            if owns(requested) { requestedVisibleTarget = requested }
             guard owns(requested),
                   isAuthoritative,
                   subscribedSessionID == requested.sessionID,
@@ -277,6 +281,7 @@ extension SessionPresentationStore {
             return
         }
 
+        if requestedVisibleTarget == requested { requestedVisibleTarget = nil }
         guard visiblePresentationTarget == requested else { return }
         visiblePresentationTarget = nil
         if attentionReadRequiresVisibility {
@@ -971,6 +976,7 @@ extension SessionPresentationStore {
     }
 
     func clearProfile() {
+        requestedVisibleTarget = nil
         nextPresentationGeneration &+= 1
         attentionReadHighWaterRevision = 0
         attentionReadAcknowledgedRevision = 0
@@ -1848,6 +1854,9 @@ extension SessionPresentationStore {
                 }
             }
             synchronization.complete(lease, outcome: true)
+            if let requestedVisibleTarget, requestedVisibleTarget == installedTarget {
+                setPresentationVisible(requestedVisibleTarget, visible: true)
+            }
             provisionalToken = nil
             result = .success
             metrics = PerformanceMetrics(itemCount: replay.count)

@@ -907,6 +907,12 @@ extension AppModel {
         sessionPresentation.setPresentationVisible(target, visible: visible)
     }
 
+    func admitsForegroundNotification(sessionID: String?) -> Bool {
+        guard let sessionID, sessionID == sessionPresentation.viewedSessionID else { return true }
+        Task { await appLog.recordCausal(name: "push.foreground-suppressed", outcome: "success") }
+        return false
+    }
+
     func revokePresentationIntake(_ target: SessionPresentationTarget) {
         cancelExtensionEditorSynchronization(for: target)
         composerDrafts.revoke(target)
@@ -1430,20 +1436,21 @@ extension AppModel {
         dashboardConnections.retire()
         sessionCatalog.markDisconnected()
         let draftCheckpoint = composerDrafts.checkpointDrafts()
-        lifecycle.enteredBackground()
+        let retirement = lifecycle.enteredBackground()
         finishRecoveryDisplayEpisode()
         performanceSignposts.endOpenIntervalsAtBackground()
         catalogInvalidationGeneration &+= 1
         cancelCatalogRefresh()
         providerAuth.retireConnection()
-        guard let cacheCheckpoint = startCacheCheckpointDrain() else { return draftCheckpoint }
+        let cacheCheckpoint = startCacheCheckpointDrain()
         return Task { @MainActor in
             await withTaskCancellationHandler {
                 await draftCheckpoint.value
-                await cacheCheckpoint.value
+                await cacheCheckpoint?.value
+                await retirement?.value
             } onCancel: {
                 draftCheckpoint.cancel()
-                cacheCheckpoint.cancel()
+                cacheCheckpoint?.cancel()
             }
         }
     }
