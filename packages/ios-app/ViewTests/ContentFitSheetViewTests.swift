@@ -1278,10 +1278,8 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 }
                 try await settledCapture(app, "history-bottom-\(look)")
                 let last = try XCTUnwrap(app.element("home-history-event-e59")).accessibilityFrame
-                let bar = try XCTUnwrap(MountedFixture.views(UISearchBar.self, in: app.top).last)
-                let field = bar.convert(bar.bounds, to: nil).maxY
                 XCTAssertLessThanOrEqual(last.maxY, sheet.maxY - app.window.safeAreaInsets.bottom / 2, "the last entry ends above the sheet's bottom edge")
-                XCTAssertGreaterThanOrEqual(last.minY, field - 0.5, "the search field sits above the list, never over its last entry")
+                XCTAssertNil(app.element("tron-sheet-search-field"), "search stays hidden until the toolbar button opens it")
                 let depth = sheetChain(app).count
                 try await app.activate("home-history-event-e58")
                 try await app.until("the message opens in a sub sheet") { sheetChain(app).count == depth + 1 && app.element("home-history-text-e58") != nil }
@@ -1329,7 +1327,14 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 try await sheetSearch(app, "sessions-\(look)", query: "garden", hit: "home-completed-sheet-row-", missing: "worker-done-7") {}
             }
             try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers", "-home-dashboard-other-sessions",
-                               "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
+                               "-home-dashboard-archived", "-home-dashboard-behavior", "-home-decisions-empty", "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
+                try await app.until("the dashboard with an empty Decisions row") {
+                    app.element("decision-dashboard-row")?.accessibilityLabel == "Decisions, No decisions waiting"
+                        && app.element("home-other-sessions-view-all") != nil
+                }
+                _ = try await app.still("the dashboard at rest") { app.element("home-other-sessions-view-all").map { [Double($0.accessibilityFrame.minY)] } }
+                XCTAssertNil(app.element("archived-sessions-container"), "Archived lives in Other Sessions, not on the dashboard")
+                capture(app, "dashboard-\(look)")
                 try await app.activate("home-other-sessions-view-all")
                 try await app.until("Other Sessions") { app.element("home-other-sessions-layout") != nil }
                 try await app.waitForTopSheetToSettle()
@@ -1337,10 +1342,31 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                     try await app.activate("home-other-sessions-layout")
                     try await app.until("the \(layout) layout") { app.element("home-other-sessions-layout")?.accessibilityValue == layout }
                     try await app.waitForTopSheetToSettle()
-                    try await sheetSearch(app, "other-sessions-\(layout == "Recent" ? "recent" : "project")-\(look)", query: "budget",
-                                          hit: "Monthly budget", missing: "Garden ideas", remeasure: layout == "By Project") {}
+                    let slug = layout == "Recent" ? "recent" : "project"
+                    let archived = try XCTUnwrap(app.element("archived-sessions-container"), "\(layout) ends with Archived")
+                    try await app.reveal(archived)
+                    try await settledCapture(app, "other-sessions-\(slug)-archived-collapsed-\(look)")
+                    try await app.activate("archived-sessions-container")
+                    try await app.until("\(layout): archived rows") { app.element(containing: ":archived-trip") != nil }
+                    let row = try XCTUnwrap(app.element(containing: ":archived-trip"))
+                    XCTAssertEqual(Set(row.accessibilityCustomActions?.map(\.name) ?? []), ["Unarchive", "Delete"], "\(layout): unarchive and delete stay reachable")
+                    try await app.reveal(row)
+                    try await settledCapture(app, "other-sessions-\(slug)-archived-open-\(look)")
+                    try await app.activate("archived-sessions-container")
+                    try await app.until("\(layout): Archived collapses") { app.element(containing: ":archived-trip") == nil }
+                    try await settledCapture(app, "other-sessions-\(slug)-search-hidden-\(look)")
+                    try await sheetSearch(app, "other-sessions-\(slug)-\(look)", query: "budget",
+                                          hit: "Monthly budget", missing: "Garden ideas", remeasure: layout == "By Project") {
+                        try await app.until("\(layout): search finds archived rows too") { app.element(containing: ":archived-trip") != nil }
+                        XCTAssertNil(app.element(containing: ":archived-notes"), "\(layout): archived rows are filtered by the query")
+                    }
                     XCTAssertEqual(app.element("home-other-sessions-layout")?.accessibilityValue, layout, "search keeps the chosen layout")
                 }
+            }
+            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-dashboard-archived", "-home-dashboard-behavior",
+                               "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
+                try await app.activate("home-other-sessions-view-all")
+                try await app.until("View All reaches Archived with five or fewer other sessions") { app.element("archived-sessions-container") != nil }
             }
             for surface in ["models", "session-picker"] {
                 try await mounted(["-tron-settings-fixture", "-six-ui-surface", surface] + (dark ? ["-settings-dark"] : [])) { app in
@@ -1362,21 +1388,32 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         defer { stack.keyboard(nil) }
         let controller = try XCTUnwrap(sheetChain(app).last)
         let scroll = try XCTUnwrap(mainScroll(app))
-        func bar() throws -> UISearchBar { try XCTUnwrap(MountedFixture.views(UISearchBar.self, in: app.top).last, "\(name) has the shared search field") }
+        func bar() throws -> UITextField {
+            try XCTUnwrap(MountedFixture.views(UITextField.self, in: app.top).last { MountedFixture.identifier($0) == "tron-sheet-search-field" },
+                          "\(name) shows the shared search field")
+        }
+        func hidden(_ when: String) {
+            XCTAssertNil(app.element("tron-sheet-search-results"), "\(name): \(when), search is hidden")
+            XCTAssertNil(app.element("tron-sheet-search-field"), "\(name): \(when), the search field is hidden")
+            XCTAssertNotNil(app.element("tron-sheet-search-button"), "\(name): \(when), the toolbar shows the search button")
+        }
         func activate() async throws {
-            XCTAssertTrue(try bar().searchTextField.becomeFirstResponder(), "\(name): the search field takes focus")
+            try await app.activate("tron-sheet-search-button")
+            try await app.until("\(name): search is active and focused") {
+                app.element("tron-sheet-search-results") != nil && (try? bar().isFirstResponder) == true
+            }
             for _ in 0..<30 where TronSheetKeyboard.shared.screenFrame == nil { await MountedFixture.nextFrame() }
             if TronSheetKeyboard.shared.screenFrame == nil { stack.keyboard(336) }
-            try await app.until("\(name): search is active") { app.element("tron-sheet-search-results") != nil }
         }
         func cancel() async throws {
-            let bar = try bar()
-            bar.searchTextField.resignFirstResponder()
+            try bar().resignFirstResponder()
             stack.keyboard(nil)
-            bar.delegate?.searchBarCancelButtonClicked?(bar)
+            try await app.activate("tron-sheet-search-cancel")
             try await app.until("\(name): search ends") { app.element("tron-sheet-search-results") == nil }
             XCTAssertEqual(sheetChain(app).last, controller, "\(name): ending search keeps the sheet open")
+            hidden("after cancel")
         }
+        hidden("before search")
         if remeasure {
             try await activate()
             try await cancel()
@@ -1400,8 +1437,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             XCTAssertEqual(card(controller).height, frame.height, accuracy: 0.5, "\(name): \(when), the sheet is back at the same height")
         }
         try await activate()
-        let field = try bar().searchTextField
-        field.insertText(query)
+        try bar().insertText(query)
         try await app.until("\(name): results for \(query)") { app.element(containing: hit) != nil }
         _ = try await app.still("\(name) results under the keyboard") { [Double(card(controller).minY), Double(card(controller).height)] }
         captureScreen(app, "search-\(name)")

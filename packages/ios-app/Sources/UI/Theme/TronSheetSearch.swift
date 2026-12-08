@@ -14,6 +14,9 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     let scopes: [TronSheetSearchScope<Scope>]
     let results: Results
     @Environment(\.tronSettingsVisualTheme) private var theme
+    @FocusState private var focused: Bool
+
+    private var accent: Color { TronSheetTint.resolve(nil, theme: theme) }
 
     func body(content: Content) -> some View {
         ZStack {
@@ -23,6 +26,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                 .accessibilityHidden(isPresented)
             if isPresented {
                 VStack(spacing: 0) {
+                    field
                     if let scope { chips(scope) }
                     results
                         .environment(\.tronSheetFitsContent, false)
@@ -34,21 +38,86 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
             }
         }
         .tronSheetHoldsHeight(isPresented)
-        .searchable(text: $text, isPresented: $isPresented, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
-        .searchPresentationToolbarBehavior(.avoidHidingContent)
         .interactiveDismissDisabled(isPresented)
+        .toolbar {
+            if !isPresented {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        isPresented = true
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                            .font(TronTypography.buttonSM)
+                            .tronToolbarAction()
+                    }
+                    .accessibilityLabel("Search")
+                    .accessibilityIdentifier("tron-sheet-search-button")
+                }
+            }
+        }
+    }
+
+    private var field: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
+                    .accessibilityHidden(true)
+                TextField(prompt, text: $text)
+                    .font(TronTypography.sans(size: TronTypography.sizeBody))
+                    .foregroundStyle(Color.tronTextPrimary)
+                    .tint(accent)
+                    .focused($focused)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .accessibilityIdentifier("tron-sheet-search-field")
+                if !text.isEmpty {
+                    Button { text = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(TronTypography.sans(size: TronTypography.sizeBody))
+                            .frame(minWidth: 28, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear")
+                    .accessibilityIdentifier("tron-sheet-search-clear")
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 44)
+            .glassEffect(.regular.tint(accent.opacity(0.1)).interactive(), in: Capsule())
+            Button(action: close) {
+                Image(systemName: "xmark")
+                    .font(TronTypography.buttonSM)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: Circle())
+            .accessibilityLabel("Cancel search")
+            .accessibilityIdentifier("tron-sheet-search-cancel")
+        }
+        .foregroundStyle(accent)
+        .padding(.horizontal, TronSheetLayout.inset)
+        .padding(.vertical, 8)
+        .onAppear { focused = true }
+    }
+
+    private func close() {
+        focused = false
+        text = ""
+        isPresented = false
     }
 
     private func chips(_ scope: Binding<Scope>) -> some View {
-        let accent = theme?.accent ?? .tronPrimary
-        return ScrollView(.horizontal) {
+        ScrollView(.horizontal) {
             HStack(spacing: 6) {
                 ForEach(scopes) { option in
                     let selected = scope.wrappedValue == option.value
                     Button { scope.wrappedValue = option.value } label: {
                         Text(option.label)
                             .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                            .foregroundStyle(selected ? accent : Color.tronTextSecondary)
+                            .foregroundStyle(accent)
                             .padding(.horizontal, 12).frame(minHeight: 32)
                             .glassEffect(.regular.tint(accent.opacity(selected ? 0.22 : 0)).interactive(), in: Capsule())
                     }

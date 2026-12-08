@@ -9,8 +9,10 @@ struct HomeDashboardSections: Equatable {
     let inProgress: [CatalogSession]
     let completed: [CatalogSession]
     let otherSessions: [CatalogSession]
+    let hasArchived: Bool
 
-    init(sessions: [CatalogSession]) {
+    init(sessions: [CatalogSession], hasArchived: Bool) {
+        self.hasArchived = hasArchived
         let settled = { (session: CatalogSession) in !(session.phase.isActive || session.waitingForUser) }
         inProgress = sessions.filter { $0.isHomeWorker && !settled($0) }
         completed = sessions.filter { $0.isHomeWorker && settled($0) }
@@ -40,7 +42,7 @@ struct HomeDashboardSections: Equatable {
     var revealOrder: [Section: Int] {
         var order: [Section: Int] = [:]
         for (section, rows) in [(Section.inProgress, inProgress), (.completed, completed), (.otherSessions, otherSessions)]
-        where !rows.isEmpty {
+        where !rows.isEmpty || (section == .otherSessions && hasArchived) {
             order[section] = order.count + 1
         }
         return order
@@ -56,9 +58,13 @@ struct HomeSectionRowsSheet: View, Equatable {
     let section: HomeDashboardSections.Section
     let rows: [Row]
     let onOpen: (CatalogSession) -> Void
+    let onUnarchive: (CatalogSession) -> Void
+    let onDelete: (CatalogSession) -> Void
     let onDone: () -> Void
-    @State private var query = ""
-    @State private var searching = false
+    @PresentationState private var query = ""
+    @PresentationState private var searching = false
+    @PresentationState private var unarchiving: SessionArchiveConfirmation?
+    @PresentationState private var deleting: CatalogSession?
     @AppStorage(OtherSessionsLayout.key) private var layout = OtherSessionsLayout.recent
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -95,6 +101,7 @@ struct HomeSectionRowsSheet: View, Equatable {
                 )
             }
             list(rows)
+            archived(nil)
         } results: {
             let visible = SessionTitleSearch.filter(rows, query: query) { $0.session.title }
             if visible.isEmpty, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -106,6 +113,29 @@ struct HomeSectionRowsSheet: View, Equatable {
                 )
             }
             list(visible)
+            archived(query)
+        }
+        .sessionArchiveConfirmation($unarchiving) { onUnarchive($0.session) }
+        .tronManagedSheet(item: $deleting, identity: { "home-section.delete.\($0.id)" }) { session in
+            TronConfirmationSheet(
+                title: "Delete \(session.title)?",
+                message: "This removes the canonical session from the Mac and cannot be undone.",
+                confirmTitle: "Delete",
+                destructiveGlyph: "trash",
+                icon: "trash",
+                onConfirm: { onDelete(session) }
+            )
+        }
+    }
+
+    @ViewBuilder private func archived(_ query: String?) -> some View {
+        if section == .otherSessions {
+            ArchivedSessionsSection(
+                query: query,
+                onOpen: onOpen,
+                onUnarchive: { unarchiving = SessionArchiveConfirmation(session: $0, archived: false) },
+                onDelete: { deleting = $0 }
+            )
         }
     }
 

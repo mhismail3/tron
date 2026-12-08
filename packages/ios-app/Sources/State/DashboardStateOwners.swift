@@ -585,7 +585,6 @@ enum SessionListCorrelation {
 }
 
 struct ArchivedSessionsContainerState: Equatable {
-    private(set) var isExpanded = false
     private(set) var isLoading = false
     private(set) var rowsByProfile: [String: [CatalogSession]] = [:]
     private(set) var nextCursorByProfile: [String: String] = [:]
@@ -612,25 +611,16 @@ struct ArchivedSessionsContainerState: Equatable {
 
     func isCurrent(_ generation: Int) -> Bool { generation == self.generation }
 
-    mutating func expand() {
-        isExpanded = true
-    }
-
-    @discardableResult
-    mutating func collapse() -> Int {
-        let generation = retirePages()
-        isExpanded = false
+    mutating func reset() {
+        retirePages()
         rowsByProfile = [:]
         nextCursorByProfile = [:]
         unavailableProfileIDs = []
-        return generation
     }
 
-    @discardableResult
-    mutating func retirePages() -> Int {
+    mutating func retirePages() {
         generation &+= 1
         isLoading = false
-        return generation
     }
 
     mutating func reconcile(_ sources: [ArchivedSessionsProfileSource]) {
@@ -658,14 +648,13 @@ struct ArchivedSessionsContainerState: Equatable {
 
     mutating func finishLoading() { isLoading = false }
 
-    @discardableResult
     mutating func apply(
         _ result: ArchivedSessionsLoadResult,
         profileID: String,
         generation: Int,
         requestedCursor: String?
-    ) -> Bool {
-        guard isCurrent(generation) else { return false }
+    ) {
+        guard isCurrent(generation) else { return }
         switch result {
         case let .loaded(page):
             rowsByProfile[profileID] = requestedCursor == nil
@@ -673,12 +662,10 @@ struct ArchivedSessionsContainerState: Equatable {
                 : Self.extending(rowsByProfile[profileID] ?? [], with: page.sessions)
             nextCursorByProfile[profileID] = page.nextCursor
             unavailableProfileIDs.remove(profileID)
-            return true
         case .retired:
-            return false
+            break
         case .invalid:
             unavailableProfileIDs.insert(profileID)
-            return false
         }
     }
 
@@ -694,7 +681,7 @@ struct ArchivedSessionsContainerState: Equatable {
     @discardableResult
     mutating func reconcileCount(_ count: Int?) -> Bool {
         guard count == 0 else { return false }
-        collapse()
+        reset()
         return true
     }
 
