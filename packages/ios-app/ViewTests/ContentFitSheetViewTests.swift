@@ -1259,38 +1259,56 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testHistoryBrowsesContextSearchChaptersAndTranscriptInSheets() async throws {
-        do {
-            for dark in [false, true] {
-                let look = dark ? "dark" : "light"
-                try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long", "-history-search-preview"]
-                                  + (dark ? ["-home-dark"] : [])) { app in
-                    try await openManageHome(app)
-                    try await app.activate("home-manage-history")
-                    try await app.until("History opens on what Home reads now") { app.element("home-history-event-e59") != nil }
-                    XCTAssertNotNil(app.element("home-history-open-search"), "Search is a toolbar icon\n\(app.tree())")
-                    XCTAssertNotNil(app.element("home-history-open-chapters"), "Chapters is a toolbar icon")
-                    try await settledCapture(app, "history-main-\(look)")
-                    try await app.activate("home-history-event-e58")
-                    try await app.until("a message opens in context") { app.element("home-history-done-message-e58") != nil }
-                    try await settledCapture(app, "history-message-\(look)")
-                    try await app.activate("home-history-done-message-e58")
-                    try await app.until("the message closes") { app.element("home-history-done-message-e58") == nil }
-                    try await app.activate("home-history-open-search")
-                    try await app.until("search results") { app.element("home-history-event-h1") != nil }
-                    try await settledCapture(app, "history-search-\(look)")
-                    try await app.activate("home-history-done-search")
-                    try await app.until("search closes") { app.element("home-history-source-chips") == nil }
-                    try await app.activate("home-history-open-chapters")
-                    try await app.until("the chapter list") { app.element("home-chapter-1") != nil }
-                    try await settledCapture(app, "history-chapters-\(look)")
-                    try await app.activate("home-chapter-1")
-                    try await app.until("the chapter's events") { app.element("home-history-chapter") != nil }
-                    try await settledCapture(app, "history-chapter-\(look)")
-                    try await app.activate("home-history-transcript")
-                    try await app.until("the transcript in a sheet") { app.element("home-chapter-transcript") != nil }
-                    try await settledCapture(app, "history-transcript-\(look)")
+    func testHistoryExpandsInPlaceLandsSearchInPlaceAndPushesChapters() async throws {
+        for dark in [false, true] {
+            let look = dark ? "dark" : "light"
+            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long", "-history-search-preview"]
+                              + (dark ? ["-home-dark"] : [])) { app in
+                try await openManageHome(app)
+                try await app.activate("home-manage-history")
+                try await app.until("History opens on what Home reads now") { app.element("home-history-event-e59") != nil }
+                XCTAssertNotNil(app.element("home-history-open-chapters"), "Chapters is a toolbar icon\n\(app.tree())")
+                try await settledCapture(app, "history-main-\(look)")
+                let sheets = sheetChain(app).count
+                try await app.activate("home-history-event-e58")
+                try await app.until("the message expands in place") { app.element("home-history-text-e58") != nil }
+                XCTAssertEqual(sheetChain(app).count, sheets, "Expanding a message presents no second sheet")
+                XCTAssertNotNil(app.element("home-history-event-e59"), "Expanding keeps the list")
+                try await app.activate("home-history-event-e58")
+                try await app.until("the message collapses") { app.element("home-history-text-e58") == nil }
+                let field = try XCTUnwrap(MountedFixture.views(UISearchTextField.self, in: app.top).last, "History searches with the native search field")
+                XCTAssertTrue(field.becomeFirstResponder(), "the search field takes focus")
+                try await app.until("search results") { app.element("home-history-event-h1") != nil }
+                field.resignFirstResponder()
+                try await settledCapture(app, "history-search-\(look)")
+                try await app.activate("home-history-event-h1")
+                try await app.until("the hit lands expanded in the list") {
+                    app.element("home-history-text-h1") != nil && app.element("home-history-results") == nil
                 }
+                try await settledCapture(app, "history-landed-\(look)")
+                try await app.activate("home-history-show-recent")
+                try await app.until("recent history returns") { app.element("home-history-show-recent") == nil && app.element("home-history-event-e58") != nil }
+                try await app.activate("home-history-open-chapters")
+                try await app.until("the chapter list") { app.element("home-chapter-1") != nil }
+                try await settledCapture(app, "history-chapters-\(look)")
+                try await app.activate("home-chapter-1")
+                try await app.until("the chapter's events") { app.element("home-history-chapter") != nil }
+                try await settledCapture(app, "history-chapter-\(look)")
+                var row = ""
+                try await app.until("the chapter shows its messages") {
+                    row = MountedFixture.elements(in: app.top).compactMap(MountedFixture.identifier)
+                        .filter { $0.hasPrefix("home-history-event-e") }
+                        .max { Int($0.dropFirst(20)) ?? 0 < Int($1.dropFirst(20)) ?? 0 } ?? ""
+                    return !row.isEmpty
+                }
+                try await app.activate(row)
+                try await app.until("the chapter message expands in place with its whole text") {
+                    app.element(row.replacingOccurrences(of: "-event-", with: "-text-")) != nil && app.element("Nothing else changed.") != nil
+                }
+                try await settledCapture(app, "history-expanded-\(look)")
+                try await app.activate("home-history-transcript")
+                try await app.until("the transcript") { app.element("home-chapter-transcript") != nil }
+                try await settledCapture(app, "history-transcript-\(look)")
             }
         }
     }
