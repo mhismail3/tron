@@ -8,6 +8,7 @@ import type { CanonicalAppendContext } from "../host/canonical-append.js";
 import type { ResourceExpansionCatalog } from "../resources/resource-expansion.js";
 import type { CanonicalAssistantCompletion } from "./completion-facts.js";
 import type { CommandReplacement } from "./run-invocations.js";
+import type { PresencePurpose, SessionPresence } from "../projection/session-presentation-presence.js";
 import type { CompactionOperationPolicy } from "./compaction-policy.js";
 import type { RequestPolicy } from "../host/request-policy.js";
 import type { ContextPolicy, ModuleHost } from "../host/module-host.js";
@@ -131,7 +132,7 @@ export abstract class RunRuntime<FixedAt> {
     extensionArtifactWarning?: NonNullable<OwnedTurnRuntime["dependencies"]["extensionArtifactWarning"]>;
     markers: RunMarkerStore;
     modules: ModuleHost;
-    isSessionPresented(id: string): boolean;
+    sessionPresence(id: string, purpose: PresencePurpose): SessionPresence;
     compactionDiagnostic?: (diagnostic: { sessionId: string; operationId?: string; reason: "manual" | "threshold" | "overflow"; outcome: "success" | "failure" | "cancelled"; errorMessage?: string }) => void;
     persistenceDiagnostic?: (id: string, code: string) => void;
     stopSteeringDiagnostic?: (event: {

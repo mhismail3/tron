@@ -10,6 +10,7 @@ import { TRON_FORM_CAPABILITY } from "../kernel/host/extension-adapter-contract.
 import type { FormCapableUI } from "../kernel/host/extension-adapter-contract.js";
 
 import { TRON_ASK_USER_INTERRUPTED } from "./tron-ask-user-contract.js";
+import type { SessionPresence } from "../kernel/projection/session-presentation-presence.js";
 
 interface AskUserOption {
   label: string;
@@ -33,7 +34,8 @@ type ToolRenderTheme = Parameters<NonNullable<ToolDefinition["renderCall"]>>[1];
 type ToolRenderResult = Parameters<NonNullable<ToolDefinition["renderResult"]>>[0];
 type ToolRenderOptions = Parameters<NonNullable<ToolDefinition["renderResult"]>>[1];
 const AGENT_ABORTED_TEXT = "Agent aborted (goal cancelled, context compacted, or session switched). Do not assume an answer; do not retry ask_user — propagate the abort, or wait for new instructions if the decision is still required.";
-const MAINTAINER_ABSENT_TEXT = "Absent: the maintainer is not viewing Home, so no form was shown. Take the reversible option, record the choice and why, and continue; Approvals-list items still wait for their native card.";
+const MAINTAINER_ABSENT_TEXT = "Absent: the maintainer is not viewing Home or gave no answer. Take the reversible option, record the choice and why, and continue; Approvals-list items still wait for their native card.";
+const RECENT_PRESENCE_FORM_WAIT_MS = 10 * 60_000;
 const USER_CANCELLED_TEXT = "User cancelled. Do not assume an answer or continue the task — wait for new instructions or re-ask with refined options if the decision is still required.";
 
 const parameters = Type.Object({
@@ -52,7 +54,7 @@ const parameters = Type.Object({
   }, { additionalProperties: false }), { minItems: 1, maxItems: 8 }),
 }, { additionalProperties: false });
 
-export function createTronAskUserExtension(absent: () => boolean): ExtensionFactory {
+export function createTronAskUserExtension(presence: () => SessionPresence): ExtensionFactory {
   return (pi) => {
     pi.registerTool({
       name: "ask_user",
@@ -73,14 +75,18 @@ export function createTronAskUserExtension(absent: () => boolean): ExtensionFact
           return cancelledResult(form, AGENT_ABORTED_TEXT);
         };
         if (signal?.aborted) return interrupted();
-        if (absent()) return cancelledResult(form, MAINTAINER_ABSENT_TEXT);
+        const seen = presence();
+        if (seen === "absent") return cancelledResult(form, MAINTAINER_ABSENT_TEXT);
         const requestForm = (context.ui as typeof context.ui & FormCapableUI)[TRON_FORM_CAPABILITY];
         if (!requestForm) throw new Error("Tron semantic form host is unavailable");
+        let expired = false;
         const answer = await requestForm({
           form,
           ...(signal === undefined ? {} : { signal }),
+          ...(seen === "recent" ? { timeout: RECENT_PRESENCE_FORM_WAIT_MS, expired: () => { expired = true; } } : {}),
         });
         if (signal?.aborted) return interrupted();
+        if (expired) return cancelledResult(form, MAINTAINER_ABSENT_TEXT);
         if (answer === undefined) return cancelledResult(form, USER_CANCELLED_TEXT);
         const details = formResult(form, answer);
         return {

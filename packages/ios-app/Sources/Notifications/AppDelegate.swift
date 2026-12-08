@@ -57,6 +57,7 @@ struct PushNotificationTap: Equatable, Sendable {
 final class AppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUserNotificationCenterDelegate {
     nonisolated(unsafe) var onDeviceToken: (@MainActor @Sendable (Data) -> Void)?
     nonisolated(unsafe) var onRegistrationFailure: (@MainActor @Sendable () -> Void)?
+    nonisolated(unsafe) var admitsForegroundNotification: (@MainActor @Sendable (String?) -> Bool)?
     private nonisolated(unsafe) var onNotificationTap: (@MainActor @Sendable (PushNotificationTap) -> Void)?
     private nonisolated(unsafe) var pendingNotificationTap: PushNotificationTap?
 
@@ -99,7 +100,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, @preconcurrency UNUser
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        [.banner, .sound]
+        let sessionID = PushNotificationTap.admit(notification.request.content.userInfo).sessionID
+        guard let admits = admitsForegroundNotification else { return [.banner, .sound] }
+        return await admits(sessionID) ? [.banner, .sound] : []
     }
 
     func userNotificationCenter(

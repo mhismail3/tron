@@ -367,6 +367,7 @@ interface Connection {
   pendingSessionOpens: Map<string, SessionOpenFlight>;
   outbound: OrderedOutboundQueue;
   closeInitiated: boolean;
+  leftCleanly: boolean;
   workRetired: boolean;
   closeDeadline?: NodeJS.Timeout;
   revoked: boolean;
@@ -1002,7 +1003,7 @@ export class GatewayServer {
       client.subscriptionTokens.clear();
       client.transcriptBases.clear();
       client.pendingSessionOpens.clear();
-      this.options.sessions.unsubscribeClient(client.id);
+      this.options.sessions.unsubscribeClient(client.id, "closed");
       const isInitiatingRequest = origin?.connectionId === client.id
         && origin.deviceId === deviceId
         && client.inFlight.has(origin.requestId);
@@ -1526,6 +1527,7 @@ export class GatewayServer {
       pendingSessionOpens: new Map(),
       outbound,
       closeInitiated: false,
+      leftCleanly: false,
       workRetired: false,
       revoked: false,
       revokeResponseQueued: false,
@@ -1554,6 +1556,7 @@ export class GatewayServer {
     socket.on("pong", () => this.noteInbound(connection, false));
     socket.on("close", (code, reason) => {
       const suffix = reason.length > 0 ? `: ${reason.toString("utf8")}` : "";
+      connection.leftCleanly = code === 1000;
       this.disconnect(connection, `WebSocket close ${code}${suffix}`);
     });
     socket.on("error", (error) => {
@@ -2370,7 +2373,7 @@ export class GatewayServer {
     connection.rekeyedSessionIds.clear();
     if (!connection.revoked) for (const request of connection.requestControllers.values()) request.controller.abort();
     connection.requestControllers.clear();
-    this.options.sessions.unsubscribeClient(connection.id);
+    this.options.sessions.unsubscribeClient(connection.id, connection.leftCleanly ? "closed" : "dropped");
     this.options.service.releaseClient(connection.id);
     this.options.auth.detachClient(connection.id);
   }

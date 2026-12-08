@@ -10,6 +10,7 @@ final class PushRegistrationRetryTests: XCTestCase {
         func send(_ data: Data) async throws { throw CancellationError() }
         func receive() async throws -> Data { throw CancellationError() }
         func ping() async throws { throw CancellationError() }
+        func leave() async { await close() }
         func close() async {}
     }
 

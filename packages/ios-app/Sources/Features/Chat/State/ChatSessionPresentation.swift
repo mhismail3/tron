@@ -69,16 +69,6 @@ enum ChatOpeningAttemptPolicy {
     }
 }
 
-enum ChatSessionVisibilityPolicy {
-    static func isVisible(
-        sceneActive: Bool,
-        surfaceActive: Bool,
-        hasMountedAuthority: Bool
-    ) -> Bool {
-        sceneActive && surfaceActive && hasMountedAuthority
-    }
-}
-
 @MainActor
 @Observable
 final class ChatSessionPresentation {

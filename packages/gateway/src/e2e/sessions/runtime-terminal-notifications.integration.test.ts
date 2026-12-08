@@ -133,7 +133,7 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
   }
 
   it("lets an authenticated local Gateway client quiet its own presentation without disturbing mobile state", async () => {
-    const value = await fixture([fauxAssistantMessage("private response")]);
+    const value = await fixture([fauxAssistantMessage("private response"), fauxAssistantMessage("gap response")]);
     const sessionId = value.slot.id;
     const devices = new DeviceStore(value.root, "machine-terminal-test");
     await devices.initialize();
@@ -218,12 +218,22 @@ describe("automatic terminal notifications with the pinned runtime", { concurren
     });
     expect(phoneVisible.result).toEqual({ revision: 1, visible: true });
     const localClosed = once(local.socket, "close");
-    local.socket.close();
+    local.socket.close(1000);
     await localClosed;
-    expect(value.registry.isSessionPresented(sessionId)).toBe(true);
-    phone.socket.close();
+    expect(value.registry.sessionPresence(sessionId, "completion")).toBe("present");
+    phone.socket.terminate();
+    await waitFor(() => value.registry.sessionPresence(sessionId, "completion") === "held", "the dropped phone's lease to be held through the reconnect grace");
+    await value.slot.prompt("terminal request during the reconnect gap");
+    await waitFor(() => value.suppressAutomatic.mock.calls.length === 2, "the held lease to suppress the completion push");
+    expect(value.enqueue).not.toHaveBeenCalled();
+    const reconnected = await connect("reconnected", paired.token, true);
+    expect((await reconnected.request("reconnected-visible", "session.presentation.set", {
+      sessionId, subscriptionToken: reconnected.subscriptionToken, revision: 1, visible: true,
+    })).result).toEqual({ revision: 1, visible: true });
+    expect(value.registry.sessionPresence(sessionId, "completion")).toBe("present");
+    reconnected.socket.close(1000);
     technical.socket.close();
-    await waitFor(() => !value.registry.isSessionPresented(sessionId), "all presentation leases to be removed after disconnect");
+    await waitFor(() => value.registry.sessionPresence(sessionId, "completion") === "recent", "a clean close to end presence at once");
   });
 
   it.each([
@@ -947,7 +957,7 @@ describe("runtime-registry-notification-read", () => {
       present(1, true, "replacement-token");
       await reads.mock.results[2]!.value;
       expect((await store.snapshot()).inbox![3]!.readAt).toBeDefined();
-      registry.unsubscribeClient("phone");
+      registry.unsubscribeClient("phone", "closed");
     });
 
     it("finishes a failed admitted write after the chat/socket leaves without reading later arrivals", async () => {
@@ -957,12 +967,12 @@ describe("runtime-registry-notification-read", () => {
       vi.spyOn(durableJson, "durableAtomicWriteJson").mockRejectedValueOnce(new Error("planned persistence failure"));
       expect(present(1)).toEqual({ visible: true, revision: 1 });
       await expect(reads.mock.results[0]!.value).rejects.toThrow("planned persistence failure");
-      registry.unsubscribeClient("phone");
+      registry.unsubscribeClient("phone", "closed");
       await append("notification-after-close");
       await notifications.drain();
       expect((await store.snapshot()).inbox!.map((row) => [row.id, row.readAt !== undefined]))
         .toEqual([["notification-original", true], ["notification-after-close", false]]);
-      expect(registry.isSessionPresented("session-a")).toBe(false);
+      expect(registry.sessionPresence("session-a", "completion")).toBe("recent");
     });
   });
 });

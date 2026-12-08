@@ -257,7 +257,7 @@ describe("WebSocket connection and outbound capacity", () => {
     gateway.emitToClient(connection.id, "session.summary", oversizedSummary);
     expect(connection.closeInitiated).toBe(true);
     expect(acceptedContext.signal.aborted).toBe(true);
-    expect(sessions.unsubscribeClient).toHaveBeenCalledExactlyOnceWith(connection.id);
+    expect(sessions.unsubscribeClient).toHaveBeenCalledExactlyOnceWith(connection.id, "dropped");
     expect((gateway as any).clients.size).toBe(2);
     expect(() => acceptedContext.beginSynchronization("late-session")).toThrow("Connection is closed");
     expect(sessions.subscribe).not.toHaveBeenCalled();
@@ -275,7 +275,7 @@ describe("WebSocket connection and outbound capacity", () => {
     await waitFor(() => completion() !== undefined, "the completion");
     expect(completion()?.[2]).toMatchObject({ outcome: "connectionClosed" });
     expect(completion()?.[1]).toContain("(connectionClosed)");
-    expect(sessions.unsubscribeClient).toHaveBeenCalledExactlyOnceWith(connection.id);
+    expect(sessions.unsubscribeClient).toHaveBeenCalledExactlyOnceWith(connection.id, "dropped");
     expect(healthy.peer.readyState).toBe(WebSocket.OPEN);
     await open();
     const diagnostic = logger.log.mock.calls.find((call) => call[2]?.event === "connection.outbound-capacity")?.[1];

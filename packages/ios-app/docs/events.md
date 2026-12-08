@@ -27,7 +27,9 @@ delivery carries that local epoch identity, so buffered frames from a retired pr
 its replacement. Application RPCs are definitely unsent until hello admission and event activation.
 
 - **Deadlines.** Socket open 5 s, then hello and authentication 15 s; URL-loading inactivity 60 s.
-  Intentional close sends `goingAway`, waits one second, then hard-invalidates.
+  Leaving (backgrounding or an explicit close) sends 1000 and waits up to one second for the
+  close handshake inside the background checkpoint; a failed or replaced epoch sends
+  `goingAway`. Both hard-invalidate after one second.
 - **Liveness.** While foregrounded, every socket (focused and pooled) pings on one shared ten-second
   grid (`MonotonicClock` `gridOrigin`), so the radio wakes once. A missing pong after eight seconds
   with no fully delivered inbound frame since the ping retires the epoch. This keeps
@@ -136,6 +138,10 @@ transcript paging and session-keyed context/tree/commands.
 - **Visibility.** Once the synchronized chat is mounted on the active lineage in an active scene,
   the store renews a token-bound `session.presentation.set` lease (45 s, renewed on the ping grid).
   The Gateway uses it to commit completion read-through and suppress the completion alert.
+  The requested visibility survives a reconnect and is re-sent when the subscription
+  syncs. Backgrounding closes the socket with 1000 inside the background checkpoint, so
+  the Gateway ends presence at once. A push for the session on screen shows no banner
+  (`willPresent` backstop, logged `push.foreground-suppressed`).
 
 ## Global topics
 

@@ -2239,7 +2239,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       const expected = managers.map(manager => manager.getSessionId()).sort();
       for (let wave = 0; wave < 3; wave++) {
         for (const child of children) child.appendMessage(fauxAssistantMessage(`progress-${wave}`));
-        registry.unsubscribeClient("phone");
+        registry.unsubscribeClient("phone", "closed");
         const catalogs = await Promise.all(Array.from({ length: 8 }, () => registry.catalog("user")));
         for (const catalog of catalogs) expect(catalog.sessions.map(row => row.id).sort()).toEqual(expected);
         for (let index = 0; index < slots.length; index++) {
@@ -2247,7 +2247,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
           registry.subscribe("phone", slot.id);
           expect(await registry.acquire(slot.id)).toBe(slot);
           expect(slot.snapshot().sessionId).toBe(slot.id);
-          registry.unsubscribeClient("phone");
+          registry.unsubscribeClient("phone", "closed");
         }
         expect(registry.activeSessionIds()).toHaveLength(128);
         expect(runtimeFactory).toHaveBeenCalledTimes(128);
