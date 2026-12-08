@@ -100,6 +100,14 @@ struct HomePagedListSheet: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if isHistory {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(action: reload) {
+                            TronToolbarTextLabel("Reload", systemImage: "arrow.clockwise", isWorking: store.loading)
+                                .tronToolbarAction(accent: accent)
+                        }.disabled(!active || store.loading || identity == nil)
+                    }
+                }
                 if isTaskList {
                     ToolbarItem(placement: .topBarLeading) {
                         Menu {
@@ -127,9 +135,10 @@ struct HomePagedListSheet: View {
                 var request = store.request(for: identity)
                 while !Task.isCancelled {
                     if let request { await load(request, identity: identity) }
+                    guard isTaskList, !Task.isCancelled else { return }
                     if deferredMore { deferredMore = false; loadMore() }
                     do { try await Task.sleep(for: .seconds(5)) } catch { return }
-                    request = store.pages.count == 1 && (store.failed == nil || store.failed == .refresh(0)) ? .refresh(0) : nil
+                    request = store.pages.count == 1 && store.failed == nil ? .refresh(0) : nil
                 }
             }
             .onChange(of: active) { _, active in if !active { store.suspend() } }
@@ -209,6 +218,11 @@ struct HomePagedListSheet: View {
         if store.inFlight == .refresh(0) { deferredMore = true; return }
         guard active, let identity, store.identity == identity, !store.loading, store.error == nil, let next else { return }
         Task { await load(.append(next), identity: identity) }
+    }
+
+    private func reload() {
+        guard active, !store.loading, let identity else { return }
+        Task { await load(.reset, identity: identity) }
     }
 
     private func retry() {

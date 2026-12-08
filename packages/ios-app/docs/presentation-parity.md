@@ -358,7 +358,8 @@ selected primary theme; semantic statuses keep their colors.
   Reads are revisioned snapshots, labelled as such, read once per open: live Home session events never
   reload an open feed. Home Tasks (no Reload) re-reads its first page every 5 s while the sheet is
   active and only that page is loaded, the same cadence as the Home status and delegation polls. A
-  failed first read or load-more waits for Retry; a load-more reached during a re-read runs after it. Each
+  failed read waits for Retry; a load-more reached during a re-read runs after it. Task check-in history
+  keeps Reload and does not poll. Each
   Chapters card shows the opening of the first maintainer message (else the first message) among the
   chapter's first ten `home.chapterEvents` messages, read again after a failure when the sheet is next active, its message and task counts as tags and its date range.
 - Technical detail uses `TronMetadataTable` for metadata and JSON (field, short type, trailing code
