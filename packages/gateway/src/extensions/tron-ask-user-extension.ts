@@ -34,8 +34,7 @@ type ToolRenderTheme = Parameters<NonNullable<ToolDefinition["renderCall"]>>[1];
 type ToolRenderResult = Parameters<NonNullable<ToolDefinition["renderResult"]>>[0];
 type ToolRenderOptions = Parameters<NonNullable<ToolDefinition["renderResult"]>>[1];
 const AGENT_ABORTED_TEXT = "Agent aborted (goal cancelled, context compacted, or session switched). Do not assume an answer; do not retry ask_user — propagate the abort, or wait for new instructions if the decision is still required.";
-const MAINTAINER_ABSENT_TEXT = "Absent: the maintainer is not viewing Home, so no form was shown. Take the reversible option, record the choice and why, and continue; Approvals-list items still wait for their native card.";
-const FORM_EXPIRED_TEXT = "Expired: the maintainer left Home and did not answer the form within ten minutes. Take the reversible option, record the choice and why, and continue; Approvals-list items still wait for their native card.";
+const MAINTAINER_ABSENT_TEXT = "Absent: the maintainer is not viewing Home and gave no answer. Take the reversible option, record the choice and why, and continue; Approvals-list items still wait for their native card.";
 const RECENT_PRESENCE_FORM_WAIT_MS = 10 * 60_000;
 const USER_CANCELLED_TEXT = "User cancelled. Do not assume an answer or continue the task — wait for new instructions or re-ask with refined options if the decision is still required.";
 
@@ -87,7 +86,7 @@ export function createTronAskUserExtension(presence: () => SessionPresence): Ext
           ...(seen === "recent" ? { timeout: RECENT_PRESENCE_FORM_WAIT_MS, expired: () => { expired = true; } } : {}),
         });
         if (signal?.aborted) return interrupted();
-        if (expired) return cancelledResult(form, FORM_EXPIRED_TEXT);
+        if (expired) return cancelledResult(form, MAINTAINER_ABSENT_TEXT);
         if (answer === undefined) return cancelledResult(form, USER_CANCELLED_TEXT);
         const details = formResult(form, answer);
         return {

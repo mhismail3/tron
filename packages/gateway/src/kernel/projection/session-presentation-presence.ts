@@ -128,6 +128,7 @@ export class SessionPresentationPresenceRegistry {
       if (lease.sessionId !== sessionId || !lease.held) continue;
       this.leasesByClient.delete(clientId);
       if (this.isLeaseVisible(lease)) this.end(lease, "replaced");
+      else if (lease.visible) this.expire(lease);
     }
   }
 
