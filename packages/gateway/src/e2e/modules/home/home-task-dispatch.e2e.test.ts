@@ -1624,8 +1624,10 @@ describe("Home task production dispatch", () => {
     await home.prompt("Start Home"); await waitFor(() => home.snapshot().configurationBlocker === null, "initial Home terminal");
     const port = (owner as any).options.sessions;
     const metrics = vi.spyOn(port, "chapterMetrics").mockResolvedValue({ bytes: 25 * 1024 * 1024, entries: 10, quiescent: true });
+    const wake = vi.spyOn(owner as any, "requestWake").mockImplementation(() => {});
     await owner.chapterQuiescent(predecessor); metrics.mockRestore();
     const pending = await owner.status();
+    expect(wake).toHaveBeenCalledOnce(); wake.mockRestore();
     expect(pending).toMatchObject({ phase: "rollover-pending", sessionPresent: false, openSessionId: predecessor });
     expect(pending.sessionId).not.toBe(predecessor);
     expect((await f.registry.acquire(predecessor)).id).toBe(predecessor);

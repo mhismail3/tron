@@ -129,7 +129,7 @@ export function createTronSettingsExtension(access: () => SettingsToolAccess | u
     });
     pi.registerTool({
       name: "settings", label: "Settings",
-      description: "Read and change Tron settings through typed writes. Reversible changes apply and are logged. Read durable audit records with history; reverse a change with undo and its changeId. Tron Home alone can update (action update) one configured package to an exact npm version or git commit SHA behind the native install card, which shows any pin change; that is never undoable. dryRun validates and returns before/after without effects. Home may target its task worker; running workers adopt from the next model request and are signalled.",
+      description: "Read and change Tron settings through typed writes. Reversible changes apply and are logged. dryRun validates and returns before/after without effects. Home may target its task worker; running workers adopt from the next model request and are signalled.",
       promptSnippet: `Change settings with the settings tool, never by editing settings files; read the settings guide at ${guidePath} before changing a setting you have not used before.`,
       promptGuidelines: [
         "Use settings to read or change model, context, tools, permissions and run settings; never edit settings.json, .pi/ or trust files directly.",

@@ -37,7 +37,7 @@ import { ProgressLiveness } from "../../kernel/delegation/progress-liveness.js";
 import { TaskCommandSweep, type HeavyProcessKind, type TaskCommandDiagnostic } from "./task-command-sweep.js";
 import { homeTaskNeedsAttention } from "./home-task-lineage.js";
 import { readHomeTaskHistory } from "./home-task-history.js";
-import { rowActions, type HomeTaskRowAction } from "./tron-home-extension.js";
+import { rowActions, type HomeTaskRowAction } from "./home-task-actions.js";
 
 interface ListFlight { result: Promise<HomeTaskPage>; readers: number; controller: AbortController }
 

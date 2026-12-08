@@ -248,6 +248,10 @@ export class SessionCatalog {
       .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
   }
 
+  rowsWithId(sessionId: string): SessionCatalogRow[] {
+    return [...this.rowsByPath.values()].filter(row => row.id === sessionId);
+  }
+
   row(path: string): SessionCatalogRow | undefined {
     return this.indexed(resolve(path));
   }

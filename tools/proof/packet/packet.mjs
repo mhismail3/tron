@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // packet: render a block's law review packet (LAWS.md) from the sources, never by hand, so the packet cannot drift from what is proven.
-import { readFileSync, readdirSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, writeFileSync, existsSync, globSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -151,6 +151,16 @@ if (args[0] === "--batch") {
     "| Block | Hash | Gates pass |", "|---|---|---|", ...parts.map((p, i) => `| ${blocks[i]} | ${p.hash} | ${p.pass ? "YES" : "no"} |`), "", ...parts.map((p) => p.md)].join("\n\n---\n\n"));
   console.log(`wrote ${out}`);
   const bad = parts.filter((p) => p.problems.length); if (bad.length) { for (const p of bad) console.error(p.problems.join("\n")); process.exit(1); }
+} else if (args[0] === "--fresh") {
+  const tool = toolHash();
+  const stale = globSync("blocks/**/mutate.json", { cwd: root }).sort().flatMap((f) => {
+    const cfg = readJson(join(root, f)); const dir = dirname(join(root, f)); const hash = blockHash(root, cfg); const ms = readJson(join(root, cfg.report))?.summary;
+    return [[cfg.report, "scripts/tron proof mutate", ms?.inputsHash === hash && ms.toolHash === tool && ms.pass === true],
+      ["REVIEW.json", "an independent law review", readJson(join(dir, "REVIEW.json"))?.packetHash === hash],
+      ["LAWS.md", "scripts/tron proof packet --write", existsSync(join(dir, "LAWS.md")) && readFileSync(join(dir, "LAWS.md"), "utf8").includes(`Block hash: \`${hash}\``)]]
+      .filter(([, , ok]) => !ok).map(([what, fix]) => `${cfg.block}: ${what} is not for block hash ${hash}; needs ${fix} (tools/proof/README.md)`);
+  });
+  if (stale.length) { console.error(stale.join("\n")); process.exit(1); }
 } else {
   if (positional.length !== 1) { console.error("usage: scripts/tron proof packet <block> [--root <dir>] [--write] [--no-verify] [--recheck] (tools/proof/README.md)"); process.exit(2); }
   const p = packet(root, positional[0], opts);

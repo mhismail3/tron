@@ -11,10 +11,10 @@ const MARK_BYTES = 4096;
 const TOOL_TEXT_CHARS = 2048;
 const READ_CHARS = 30_000;
 const TOTAL_CAP = 1000;
-const LINES_PER_TRANSACTION = 2000;
+const SLICE_MS = 20;
+const DROP_BATCH = 100;
 const READ_CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_LINE_BYTES = 256 * 1024 * 1024;
-const ORIGIN_RANK = "CASE m.origin WHEN 'maintainer' THEN 0 WHEN 'home' THEN 1 WHEN 'tool' THEN 3 ELSE 2 END";
 
 const SQLITE_CORRUPT = 11;
 const SQLITE_NOTADB = 26;
@@ -61,8 +61,14 @@ export interface HistoryRefresh {
 
 interface Part { index: number; role: string; origin: string; text: string }
 
+interface SourceCount { path: string; scope: string; n: number; first?: string; last?: string; worker: boolean }
+
 export function foldHistoryText(text: string): string {
   return text.normalize("NFKC").toLowerCase();
+}
+
+function originRank(origin: string): number {
+  return origin === "maintainer" ? 0 : origin === "home" ? 1 : origin === "tool" ? 3 : 2;
 }
 
 function redacted(text: string): string {
@@ -191,22 +197,39 @@ export class HistoryStore {
   private refreshing: Promise<HistoryRefresh> | undefined;
   private closing = false;
 
-  private counted: HistorySourceCount[] | undefined;
+  private readonly counts = new Map<number, SourceCount>();
+  private counting: Promise<void> | undefined;
 
-  stats(): HistorySourceCount[] {
-    if (this.counted) return this.counted;
+  private countSources(): Promise<void> {
+    this.counting ??= (async () => {
+      let slice = performance.now();
+      for (const { id } of this.sql("SELECT id FROM source").all() as Array<{ id: number }>) {
+        this.count(id);
+        if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
+      }
+    })().catch((error: unknown) => { this.counting = undefined; throw error; });
+    return this.counting;
+  }
+
+  private count(sourceId: number): void {
+    const row = this.sql(`SELECT s.path, s.scope, count(m.id) AS n, min(NULLIF(m.ts, '')) AS first, max(NULLIF(m.ts, '')) AS last,
+      max(m.origin = 'tron-home') AS worker FROM source s LEFT JOIN message m ON m.source = s.id WHERE s.id = ?`).get(sourceId) as
+      { path: string | null; scope: string; n: number; first: string | null; last: string | null; worker: number | null };
+    if (!row.path || !row.n) { this.counts.delete(sourceId); return; }
+    this.counts.set(sourceId, { path: row.path, scope: row.scope, n: row.n, worker: row.worker === 1,
+      ...(row.first ? { first: row.first } : {}), ...(row.last ? { last: row.last } : {}) });
+  }
+
+  async stats(): Promise<HistorySourceCount[]> {
+    await this.countSources();
     const kinds: HistorySourceCount[] = (["home", "worker", "subagent", "chat"] as const).map(kind => ({ kind, sessions: 0, messages: 0 }));
-    const rows = this.sql(`SELECT s.path, s.scope, g.n, g.first, g.last, g.worker FROM (SELECT source, count(*) AS n, min(NULLIF(ts, '')) AS first,
-      max(NULLIF(ts, '')) AS last, max(origin = 'tron-home') AS worker FROM message GROUP BY source) g JOIN source s ON s.id = g.source`).all() as
-      Array<{ path: string; scope: string; n: number; first: string | null; last: string | null; worker: number }>;
-    for (const row of rows) {
+    for (const row of this.counts.values()) {
       const kind = row.scope === "home" ? kinds[0]! : /\/run-\d+\/session\.jsonl$/u.test(row.path) ? kinds[2]! : row.worker ? kinds[1]! : kinds[3]!;
       kind.sessions += 1;
       kind.messages += row.n;
       if (row.first && (!kind.firstAt || row.first < kind.firstAt)) kind.firstAt = row.first;
       if (row.last && (!kind.lastAt || row.last > kind.lastAt)) kind.lastAt = row.last;
     }
-    this.counted = kinds;
     return kinds;
   }
 
@@ -221,6 +244,7 @@ export class HistoryStore {
 
   private async refreshOnce(): Promise<HistoryRefresh> {
     const result: HistoryRefresh = { files: 0, bytes: 0, reindexed: 0, deleted: 0, badLines: 0, failed: 0 };
+    await this.countSources();
     const seen = new Set<string>();
     for (const path of await sessionFiles(this.sessionsRoot)) {
       if (this.closing) return result;
@@ -232,11 +256,10 @@ export class HistoryStore {
     const sources = this.sql("SELECT id, path FROM source").all() as Array<{ id: number; path: string }>;
     for (const source of sources) {
       if (seen.has(source.path)) continue;
-      this.transaction(() => this.dropSource(source.id));
+      if (!await this.dropSource(source.id)) return result;
       result.deleted += 1;
     }
     this.sql("INSERT OR REPLACE INTO meta(key, value) VALUES('built', '1')").run();
-    if (result.files || result.deleted || result.reindexed) this.counted = undefined;
     return result;
   }
 
@@ -251,7 +274,7 @@ export class HistoryStore {
         { id: number; session: string; scope: HistoryScope; dev: number; ino: number; offset: number; mark: string } | undefined;
       let source = known;
       if (known && (known.dev !== info.dev || known.ino !== info.ino || info.size < known.offset || await this.mark(handle, known.offset) !== known.mark)) {
-        this.transaction(() => this.dropSource(known.id));
+        if (!await this.dropSource(known.id)) return;
         result.reindexed += 1;
         source = undefined;
       }
@@ -261,7 +284,7 @@ export class HistoryStore {
       let home = source?.scope === "home";
       let scope: string = source?.scope ?? "";
       let offset = start;
-      let lines = 0;
+      let slice = performance.now();
       let carry = Buffer.alloc(0);
       this.database.exec("BEGIN");
       try {
@@ -294,22 +317,25 @@ export class HistoryStore {
             if (scope === "other") continue;
             const ts = typeof entry.timestamp === "string" ? entry.timestamp : "";
             const id = typeof entry.id === "string" ? entry.id : "";
-            for (const part of partsOf(entry, home)) this.insert(sourceId, lineOffset, part, id, ts);
-            if (++lines % LINES_PER_TRANSACTION === 0) {
+            for (const part of partsOf(entry, home)) this.insert(sourceId, path, scope, lineOffset, part, id, ts);
+            if (performance.now() - slice >= SLICE_MS) {
               this.commitOffset(sourceId, offset, await this.mark(handle, offset));
               this.database.exec("COMMIT");
               await yieldToEventLoop();
               this.database.exec("BEGIN");
+              slice = performance.now();
             }
           }
           carry = Buffer.from(bytes.subarray(cursor));
           if (carry.length > MAX_LINE_BYTES) throw new Error(`history source line exceeds ${MAX_LINE_BYTES} bytes: ${path}`);
           await yieldToEventLoop();
+          slice = performance.now();
         }
         if (sourceId !== undefined) this.commitOffset(sourceId, offset, await this.mark(handle, offset));
         this.database.exec("COMMIT");
       } catch (error) {
         this.database.exec("ROLLBACK");
+        if (sourceId !== undefined) this.count(sourceId);
         throw error;
       }
       result.files += 1;
@@ -332,7 +358,7 @@ export class HistoryStore {
     return digest(Buffer.concat([head, tail]));
   }
 
-  private insert(sourceId: number, lineOffset: number, part: Part, entry: string, ts: string): void {
+  private insert(sourceId: number, path: string, scope: string, lineOffset: number, part: Part, entry: string, ts: string): void {
     const folded = foldHistoryText(redacted(part.text));
     const hash = digest(folded);
     const known = this.sql("SELECT id FROM doc WHERE hash = ?").get(hash) as { id: number } | undefined;
@@ -340,21 +366,47 @@ export class HistoryStore {
     if (!known) this.sql("INSERT INTO doc_fts(rowid, folded) VALUES(?, ?)").run(docId, folded);
     const added = this.sql("INSERT OR IGNORE INTO message(source, line_offset, part, entry, ts, role, origin, doc) VALUES(?, ?, ?, ?, ?, ?, ?, ?)")
       .run(sourceId, lineOffset, part.index, entry, ts, part.role, part.origin, docId);
-    if (added.changes) this.sql("UPDATE doc SET refs = refs + 1 WHERE id = ?").run(docId);
+    if (!added.changes) return;
+    this.sql("UPDATE doc SET refs = refs + 1 WHERE id = ?").run(docId);
+    let count = this.counts.get(sourceId);
+    if (!count) this.counts.set(sourceId, count = { path, scope, n: 0, worker: false });
+    count.n += 1;
+    if (part.origin === "tron-home") count.worker = true;
+    if (ts && (!count.first || ts < count.first)) count.first = ts;
+    if (ts && (!count.last || ts > count.last)) count.last = ts;
   }
 
-  private dropSource(sourceId: number): void {
-    this.sql("UPDATE doc SET refs = refs - (SELECT count(*) FROM message WHERE message.doc = doc.id AND message.source = ?) WHERE id IN (SELECT doc FROM message WHERE source = ?)").run(sourceId, sourceId);
-    this.sql("DELETE FROM message WHERE source = ?").run(sourceId);
-    this.sql("INSERT INTO doc_fts(doc_fts, rowid, folded) SELECT 'delete', id, folded FROM doc WHERE refs <= 0").run();
-    this.sql("DELETE FROM doc WHERE refs <= 0").run();
-    this.sql("DELETE FROM source WHERE id = ?").run(sourceId);
-  }
-
-  private transaction(operation: () => void): void {
-    this.database.exec("BEGIN");
-    try { operation(); this.database.exec("COMMIT"); }
-    catch (error) { this.database.exec("ROLLBACK"); throw error; }
+  private async dropSource(sourceId: number): Promise<boolean> {
+    try {
+      this.sql("UPDATE source SET dev = -1 WHERE id = ?").run(sourceId);
+      for (;;) {
+        if (this.closing) return false;
+        const rows = this.sql(`SELECT id, doc FROM message WHERE source = ? LIMIT ${DROP_BATCH}`).all(sourceId) as Array<{ id: number; doc: number }>;
+        if (rows.length === 0) break;
+        const slice = performance.now();
+        this.database.exec("BEGIN");
+        try {
+          for (const row of rows) {
+            this.sql("DELETE FROM message WHERE id = ?").run(row.id);
+            const doc = this.sql("UPDATE doc SET refs = refs - 1 WHERE id = ? RETURNING refs, folded").get(row.doc) as { refs: number; folded: string };
+            if (doc.refs <= 0) {
+              this.sql("INSERT INTO doc_fts(doc_fts, rowid, folded) VALUES('delete', ?, ?)").run(row.doc, doc.folded);
+              this.sql("DELETE FROM doc WHERE id = ?").run(row.doc);
+            }
+            if (performance.now() - slice >= SLICE_MS) break;
+          }
+          this.database.exec("COMMIT");
+        } catch (error) {
+          this.database.exec("ROLLBACK");
+          throw error;
+        }
+        await yieldToEventLoop();
+      }
+      this.sql("DELETE FROM source WHERE id = ?").run(sourceId);
+      return true;
+    } finally {
+      this.count(sourceId);
+    }
   }
 
   async find(query: string, options: { before?: string; limit?: number } = {}): Promise<{ total: number; capped: boolean; hits: HistoryHit[] }> {
@@ -365,12 +417,15 @@ export class HistoryStore {
       ? `SELECT rowid AS id FROM doc_fts WHERE folded GLOB ? LIMIT ${TOTAL_CAP + 1}`
       : `SELECT id FROM doc WHERE instr(folded, ?) > 0 LIMIT ${TOTAL_CAP + 1}`;
     const term = folded.length >= 3 ? `*${folded.replace(/[*?[\]]/g, character => `[${character}]`)}*` : folded;
-    const rows = this.sql(`
-      WITH hit AS (${docs})
-      SELECT m.id, m.ts, s.session, s.scope, s.path, m.line_offset, m.part, m.origin, m.role FROM hit
-        JOIN message m ON m.id = (SELECT max(id) FROM message WHERE doc = hit.id AND ts < ?)
-        JOIN source s ON s.id = m.source
-      ORDER BY ${ORIGIN_RANK}, m.ts DESC`).all(term, options.before ?? "9999") as Array<{ id: number; ts: string; session: string; scope: HistoryScope; path: string; line_offset: number; part: number; origin: string; role: string }>;
+    const rows: Array<{ id: number; ts: string; session: string; scope: HistoryScope; path: string; line_offset: number; part: number; origin: string; role: string }> = [];
+    let slice = performance.now();
+    for (const doc of this.sql(docs).all(term) as Array<{ id: number }>) {
+      const row = this.sql(`SELECT m.id, m.ts, s.session, s.scope, s.path, m.line_offset, m.part, m.origin, m.role FROM message m JOIN source s ON s.id = m.source
+        WHERE m.id = (SELECT max(id) FROM message WHERE doc = ? AND ts < ?)`).get(doc.id, options.before ?? "9999") as typeof rows[number] | undefined;
+      if (row) rows.push(row);
+      if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
+    }
+    rows.sort((a, b) => originRank(a.origin) - originRank(b.origin) || (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
     const hits: HistoryHit[] = [];
     for (const row of rows.slice(0, limit)) {
       const flat = (await this.rawPart(row.path, row.line_offset, row.part) ?? "").replace(/\s+/g, " ");

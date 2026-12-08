@@ -1056,7 +1056,7 @@ export class HomeOwner {
     return {
       window: { ...(contextWindow ? { budget } : {}), tokens: window.tokens, turns: window.turns, items: window.items.map(item => ({
         id: item.id, speaker: item.speaker, text: item.text, ...(Number.isFinite(item.at) ? { at: new Date(item.at).toISOString() } : {}) })) },
-      search: store ? { status: store.built ? "ready" : "building", sources: store.stats() } : { status: "unavailable", sources: [] },
+      search: store ? { status: store.built ? "ready" : "building", sources: await store.stats() } : { status: "unavailable", sources: [] },
     };
   }
 
@@ -1319,7 +1319,7 @@ export class HomeOwner {
           .then(() => this.options.sessions.retireHomeRuntimes())
           .then(() => {
             this.publicationUncertain = !reloaded;
-            if (reloaded) this.unavailable = undefined;
+            if (reloaded) { this.unavailable = undefined; this.requestWake(); }
           })
           .catch(error => {
             this.unavailable = "Home runtime retirement failed after ledger publication uncertainty";

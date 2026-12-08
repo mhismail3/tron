@@ -413,7 +413,7 @@ describe("approved three-layer settings at real Gateway boundaries", () => {
       keys: Array<{ key: string; group: string }>;
     };
     expect(presented.keys.filter(key => key.group === "notifications").map(key => key.key).sort())
-      .toEqual(["notifications.push.finished", "notifications.push.inputNeeded", "notifications.push.waiting"]);
+      .toEqual(["decisions.push.quietHours", "notifications.push.finished", "notifications.push.inputNeeded", "notifications.push.waiting"]);
     const changed = await f.service.invoke(f.client, "settings.change", {
       commandId: randomUUID(), target: { kind: "global" },
       changes: [{ key: "notifications.push.finished", layer: "global", op: "set", value: false }],

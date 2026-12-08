@@ -1722,6 +1722,7 @@ describe("every key at every allowed layer", () => {
       }
       if (optionsSource?.name === "catalog.contextWindow") return row.value === first.contextWindow ? first.contextWindow - 1 : first.contextWindow;
       if (row.key === "permissions.macTerminalKey") return macTerminalSampleKey();
+      if (row.key === "decisions.push.quietHours") return "22:00-07:00";
       if (valueKind === "boolean") return row.value !== true;
       if (valueKind === "numberMap") return { [String(options![0]!.value)]: range!.min + 1 };
       if (options?.length) return options.map(option => option.value).find(value => differs(value, row.value));

@@ -25,8 +25,9 @@ iPhone, and whose answers wake whoever waits.
   2–4 options with a recommended one, a `pattern` from the closed vocabulary `PATTERNS` (each named
   pattern bound to one category; `one-off` fits any category and never earns a rule or quotes earlier answers), evidence for the details sheet (8 images and 1 excerpt of 4 × 60), a one-line `context` (120), up to 12
   sources, `log`, `commit` and image paths resolved against the poster's working directory and
-  admitted only under it or the internal workspace `files/`, expiry within 14 days and 64 KiB per
-  record. It collects every problem and refuses once, naming each field, its length and limit, and
+  admitted only under it or the internal workspace `files/`, expiry within 14 days, 64 KiB per
+  record, and a `rule` card's summary holding a line `Moves: <metric> from <baseline>; check after
+  <yyyy-mm-dd>` that the weekly self-check reads back. It collects every problem and refuses once, naming each field, its length and limit, and
   a path's resolved form and the allowed roots.
 
 - `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics) in ordinary,
@@ -88,8 +89,11 @@ iPhone, and whose answers wake whoever waits.
   text), overrides, free text, median and p90 time to answer and blocked time (task posters, until
   delivery). `ruleCandidates` names the patterns that earn a rule proposal: at least 5 answers in
   30 days, at least 90% took the recommendation, the last 5 all did, not an Approvals-list category
-  (taste, spend, publish, delete, delivery, access, personal) and no rule card declined for it in 90
-  days. Home proposes one with `profile learn` kind `standing-decision` and a
+  (taste, spend, publish, delete, delivery, access, personal) nor `rule` (exact text needs his
+  approval each time), and no `rule`-category answer other than the recommendation in 90 days on its
+  pattern (a declined standing-decision card) or on the candidate's `key` (`rule:<pattern>`, the key
+  Home's instruction-change proposal card for it posts with). The post reply never suggests
+  `proceeding` on a `rule` card. Home proposes one with `profile learn` kind `standing-decision` and a
   `proposal` (pattern, why): the profile's existing exact native card carries that context (`requestChange` `decision`),
   so it is indexed as a `rule` item. One path, one tap; the Gateway never answers for him.
 - `decision-push.ts`: the push owner. One push names the first item when the open count rises

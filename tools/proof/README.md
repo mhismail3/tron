@@ -11,6 +11,7 @@ scripts/tron proof mutate <block> [--root <dir>] [--jobs 1..4] [--out <digest.js
                           [--config <mutate.json>] [--only <id>] [--list] [--equiv <id>] [--recheck <report.json> [--sample N]]
 scripts/tron proof packet <block> [--root <dir>] [--write] [--no-verify] [--recheck]
 scripts/tron proof packet --batch <out.md> [--root <dir>] <block>...
+scripts/tron proof packet --fresh [--root <dir>]
 scripts/tron proof facade <block> [--check]
 scripts/tron proof wire --generate <in.dfy> <out-dir>
 scripts/tron proof wire --protocol [--check]
@@ -115,7 +116,7 @@ law-kind table and five gates, each bound to the block hash:
 
 A gate for another hash shows STALE. Exit 1 lists packet problems: a missing English comment, a law lemma not
 found, a lemma neither a law nor a declared helper, a law-marked lemma not listed, an escape hatch, an
-unaccounted law kind (high-stakes) or a report acceptance not in mutate.json.
+unaccounted law kind (high-stakes) or a report acceptance not in mutate.json. `--fresh`, a gate step, needs no Dafny: it exits 1 naming each block whose mutation report (passing, current checker), `REVIEW.json` or `LAWS.md` is not for its current block hash.
 
 ## Façade and wire
 

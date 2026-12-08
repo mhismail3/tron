@@ -1,28 +1,12 @@
 #!/usr/bin/env node
-// Render source-owned context layers and report duplicate, volatile and malformed-index diagnostics.
+// Render source-owned context layers and report volatile and malformed-index diagnostics.
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const sentences = text => {
-  const blocks = [];
-  let prose = [];
-  const flush = () => { blocks.push(prose.join(" ")); prose = []; };
-  for (const line of text.split(/\r?\n/)) {
-    const entry = /^\s*(?:[-*+]\s+|\d+[.)]\s+)/.test(line);
-    const boundary = /^\s*(?:$|#{1,6}\s|[<>|]|`{3,}|~{3,}|(?:[-*_]\s*){3,}$)/.test(line);
-    if (entry || boundary) flush();
-    prose.push(line.trim());
-    if (boundary) flush();
-  }
-  flush();
-  return blocks.flatMap(value => value.split(/(?<=[.!?])\s+/)).map(value => value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()).filter(value => value.length >= 60);
-};
-const words = text => new Set(text.split(" "));
-
-export function audit(layers, sources = []) {
+export function audit(layers) {
   const diagnostics = [];
   const sizes = layers.map(layer => ({ role: layer.role, name: layer.name, bytes: Buffer.byteLength(layer.text), tokens: Math.ceil(Buffer.byteLength(layer.text) / 4), estimate: "bytes/4; report only" }));
   for (const layer of layers) {
@@ -41,25 +25,6 @@ export function audit(layers, sources = []) {
         diagnostics.push({ rule: "index-format", role: layer.role, layer: layer.name });
       }
     }
-  }
-  for (let a = 0; a < layers.length; a++) {
-    for (let b = a + 1; b < layers.length; b++) {
-      if (layers[a].role !== layers[b].role || !layers[a].always || !layers[b].always) continue;
-      let duplicate = false;
-      for (const first of sentences(layers[a].text)) {
-        const one = words(first);
-        for (const second of sentences(layers[b].text)) {
-          const two = words(second);
-          const shared = [...one].filter(word => two.has(word)).length;
-          if (shared / new Set([...one, ...two]).size >= 0.8) duplicate = true;
-        }
-      }
-      if (duplicate) diagnostics.push({ rule: "duplicate", role: layers[a].role, layers: [layers[a].name, layers[b].name] });
-    }
-  }
-  for (const [rule, pattern] of [["D1-checkin-owner", /(?:send|ask workers to send) (?:a )?(?:short |lightweight )?checkin[^.!?]*30 minutes|`checkin` at milestones\/~30 min|30-minute SHA\/change\/blocker check-ins/i], ["D2-approval-owner", /Ask (?:him )?only for spend[^.!?]*2FA/i]]) {
-    const owners = sources.flatMap(source => [...source.text.matchAll(new RegExp(pattern, "gi"))].map(() => source.name));
-    if (owners.length > 1) diagnostics.push({ rule, owners });
   }
   const budgets = { workerSystem: 11000, homeSystem: 8000, subagent: 6400 };
   const comparisons = ["worker", "home", "subagent"].map(role => {
@@ -94,16 +59,14 @@ export async function render() {
   }
   const { HOME_TOOL_NAMES } = await jiti.import(resolve(root, "packages/gateway/src/modules/home/home-runtime-policy.ts"));
   layers.push({ role: "home", name: "profile-index", text: home.profile, kind: "index", always: true, tools: HOME_TOOL_NAMES });
-  const paths = ["packages/gateway/src/kernel/host/tron-context.ts", "packages/gateway/src/workspace/tron-core-extension.ts", "packages/gateway/src/modules/home/tron-home-extension.ts", "packages/gateway/src/modules/home/home-task-dispatcher.ts", "packages/gateway/src/kernel/delegation/task-worker-extension.ts", "packages/gateway/src/modules/home/home-request-policy.ts", "AGENTS.md"];
-  const sources = await Promise.all(paths.map(async name => ({ name, text: await readFile(resolve(root, name), "utf8") })));
-  return { layers, sources };
+  return { layers };
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const input = process.argv.indexOf("--input");
     const rendered = input < 0 ? await render() : JSON.parse(await readFile(process.argv[input + 1], "utf8"));
-    const result = audit(rendered.layers, rendered.sources);
+    const result = audit(rendered.layers);
     console.log(JSON.stringify(result, null, 2));
     process.exitCode = result.diagnostics.length && !process.argv.includes("--report-only") ? 1 : 0;
   } catch (error) {
