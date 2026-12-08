@@ -10,7 +10,7 @@
   "packages/gateway/src/extensions/tron-ask-user-extension.ts": 1388,
   "packages/gateway/src/history/history-tool.ts": 967,
   "packages/gateway/src/kernel/delegation/task-report.ts": 1327,
-  "packages/gateway/src/kernel/delegation/task-worker-extension.ts": 2112,
+  "packages/gateway/src/kernel/delegation/task-worker-extension.ts": 2087,
   "packages/gateway/src/kernel/host/extension-adapters.ts": 920,
   "packages/gateway/src/kernel/host/tron-context.ts": 4625,
   "packages/gateway/src/modules/decisions/decision-tool.ts": 3842,

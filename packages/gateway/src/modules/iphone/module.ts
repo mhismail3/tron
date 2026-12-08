@@ -31,8 +31,7 @@ export function createIphoneModule(owners: () => IphoneOwners | undefined): Modu
       },
       extension: session => {
         const current = owners();
-        return current ? createIphoneExtension({ sessionId: () => session.sessionId(), bus: current.bus, requestChange: session.requestChange,
-          deferred: session.defersRareTools, wake: () => current.wake(session.sessionId()),
+        return current ? createIphoneExtension({ sessionId: () => session.sessionId(), bus: current.bus, requestChange: session.requestChange, wake: () => current.wake(session.sessionId()),
           captured: outcome => host.log.log("info", "iPhone screen capture", { event: "iphone.screen.capture", source: "iphone", sessionId: session.sessionId(), code: outcome }) }) : undefined;
       },
     }),

@@ -128,7 +128,7 @@ export function createNativeCaptureModule(services: () => DisplayOwner, gate: Co
     tools: ["native_capture"], commands: [],
     start: () => ({ extension: session => {
       const views = services().liveViews;
-      return views ? createTronNativeCaptureExtension({ sessionId: session.sessionId, views, deferred: session.defersRareTools, gate }) : undefined;
+      return views ? createTronNativeCaptureExtension({ sessionId: session.sessionId, views, gate }) : undefined;
     } }),
   };
 }
