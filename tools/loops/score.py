@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 TRON = Path.home() / ".tron"
 WINDOW = timedelta(days=14)
 MINIMUM = 5
-VERDICT = re.compile(r"^[*#\s]*(?:Merge verdict:|Verdict:)?[*\s]*(ACCEPT|REJECT)\b", re.M)
+VERDICT = re.compile(r"^[*#\s]*(ACCEPT|REJECT)\b|[Vv]erdict\W*(ACCEPT|REJECT|BLOCK|OK)\b", re.M)
+ACCEPTED = {"ACCEPT", "OK"}
 
 
 def moment(text: str) -> datetime:
@@ -59,24 +60,24 @@ def reviews(at: datetime) -> dict:
     for status in (TRON / "state/subagents/async-subagent-runs").glob("*/status.json"):
         try:
             run = json.loads(status.read_text())
-            text = (status.parent / "output-0.log").read_text(errors="replace")
+            if run.get("lifecycleProjection", {}).get("root", {}).get("label") != "reviewer" or "startedAt" not in run:
+                continue
+            found = [a or b for a, b in VERDICT.findall((status.parent / "output-0.log").read_text(errors="replace"))]
         except (OSError, ValueError):
             continue
-        if run.get("lifecycleProjection", {}).get("root", {}).get("label") != "reviewer" or "startedAt" not in run:
-            continue
-        found = VERDICT.findall(text)
         when = datetime.fromtimestamp(run["startedAt"] / 1000, timezone.utc)
         if found and side(at, when):
-            verdicts[run.get("sessionId")].append((when, found[-1]))
-    rows = {"before": [0, 0, []], "after": [0, 0, []]}
-    for runs in verdicts.values():
+            verdicts[(run.get("sessionId"), side(at, when))].append((when, found[-1] in ACCEPTED))
+    rows = {"before": [0, 0, [], 0], "after": [0, 0, [], 0]}
+    for (_, where), runs in verdicts.items():
         runs.sort()
-        where = side(at, runs[0][0])
-        rows[where][0] += sum(verdict == "REJECT" for _, verdict in runs)
+        rows[where][0] += sum(not accepted for _, accepted in runs)
         rows[where][1] += len(runs)
-        accepted = [index for index, (_, verdict) in enumerate(runs) if verdict == "ACCEPT"]
-        if accepted:
-            rows[where][2].append(accepted[0] + 1)
+        first = next((index + 1 for index, (_, accepted) in enumerate(runs) if accepted), None)
+        if first:
+            rows[where][2].append(first)
+        else:
+            rows[where][3] += 1
     ledger = TRON / "workspace/state/review-findings/ledger.jsonl"
     rejects = {"before": 0, "after": 0}
     for line in ledger.read_text().splitlines() if ledger.exists() else []:
@@ -118,10 +119,10 @@ def main() -> int:
     for pattern, row in sorted(overrides(at).items()):
         print(f"  {pattern}: {rate(*row['before'])} | {rate(*row['after'])}")
     review = reviews(at)
-    print("\nreviewer runs: REJECT share | rounds to first ACCEPT per reviewing session: before | after")
+    print("\nreviewer runs: REJECT share | rounds to first ACCEPT per reviewing session and side")
     for where in ("before", "after"):
-        rejects, total, rounds = review["reviews"][where]
-        print(f"  {where}: REJECT {rate(rejects, total)}; rounds {rate(sum(rounds), len(rounds))}")
+        rejects, total, rounds, open_ = review["reviews"][where]
+        print(f"  {where}: REJECT {rate(rejects, total)}; rounds {rate(sum(rounds), len(rounds))}; sessions with no ACCEPT {open_}")
     print(f"  ledger REJECT lines: before {review['ledger']['before']} | after {review['ledger']['after']}")
     print("\ntokens per request by request kind: before | after")
     for kind, row in sorted(tokens(at).items(), key=lambda item: str(item[0])):

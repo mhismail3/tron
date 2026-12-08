@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import re
 import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -24,6 +26,11 @@ THRESHOLDS = {
 }
 FIELDS = ("timestamp", "level", "event", "method", "outcome", "stage", "reason", "state", "transition", "durationMs", "counts")
 TITLE = "Runtime sweep: {} over threshold"
+METHOD = re.compile(r"[a-z][A-Za-z]*(?:\.[A-Za-z-]+){1,3}")
+
+
+def moment(text: str) -> datetime:
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
 def iso(moment: datetime) -> str:
@@ -41,6 +48,8 @@ def read(since: str, through: str) -> dict[str, list[dict]]:
             except ValueError:
                 continue
             if record.get("event") in THRESHOLDS and since < record.get("timestamp", "") <= through:
+                if "method" in record and not METHOD.fullmatch(str(record["method"])):
+                    record["method"] = "(not a protocol method)"
                 found.setdefault(record["event"], []).append({key: record[key] for key in FIELDS if key in record})
     return found
 
@@ -68,8 +77,9 @@ def file(event: str, text: str) -> str:
         handle.flush()
         command = (["comment", str(existing[0]), "--body-file", handle.name] if existing else
                    ["issue", "create", "--title", title, "--body-file", handle.name, "--kind", "kind:bug", "--area", "area:gateway"])
-        result = subprocess.run([str(ROOT / "scripts/tron"), "work", *command], cwd=ROOT, check=True, capture_output=True, text=True)
-    return f"commented on #{existing[0]}" if existing else f"filed {result.stdout.strip().splitlines()[-1]}"
+        result = subprocess.run([str(ROOT / "scripts/tron"), "work", *command], cwd=ROOT, check=True, capture_output=True, text=True,
+                                env={**os.environ, "WORK_SESSION_ID": "runtime-sweep"})
+    return f"commented on #{existing[0]}" if existing else result.stdout.strip().splitlines()[-1]
 
 
 def main() -> int:
@@ -77,9 +87,10 @@ def main() -> int:
     parser.add_argument("--since", help="ISO time to start from instead of the cursor")
     parser.add_argument("--dry-run", action="store_true", help="print breaches; file nothing and keep the cursor")
     arguments = parser.parse_args()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc) - timedelta(minutes=1)
     through = iso(now)
-    since = arguments.since or (json.loads(CURSOR.read_text())["through"] if CURSOR.exists() else iso(now - timedelta(days=1)))
+    since = iso(moment(arguments.since)) if arguments.since else (json.loads(CURSOR.read_text())["through"] if CURSOR.exists()
+                                                               else iso(now - timedelta(days=1)))
     found = read(since, through)
     breached = []
     for event, (count, ms) in THRESHOLDS.items():
