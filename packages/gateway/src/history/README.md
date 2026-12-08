@@ -42,8 +42,9 @@ that can be deleted at any time and is rebuilt from the files.
   index rows (20 hits, 21 neighbours, 100 events, 50 transcript rows), each text re-read from its cited jsonl
   line and redacted; tool calls and results are left out of chapters and neighbours. `historyEvent` turns an
   injected-text envelope on a user or custom message into the event's actor and kind and strips it from the
-  text. Matching iterates the FTS cursor and yields every 20 ms, so no statement blocks the loop for a whole
-  result set; on 2.06M messages each read blocked the loop at most 27 ms (#2841).
+  text. Matching iterates the FTS cursor (1–2 character queries scan `doc` in 8,192-id ranges) and yields every
+  20 ms, and a cited line over 16 MiB is skipped rather than parsed. On 2.06M messages each read blocked the loop
+  at most 27 ms for the queries and pages #2841 measured.
 - `history-tool.ts`: the Home `history` tool (find, read). Its description is the
   only agent-facing guidance for history.
 
@@ -51,6 +52,8 @@ that can be deleted at any time and is rebuilt from the files.
 
 `history.refreshed` (info: duration, files, bytes, re-indexed, deleted, bad lines, failed files) after the
 background refresh at start; `history.refresh-failed` and `history.index-unavailable` (warning).
+A History sheet read that blocks the loop shows as `gateway.event-loop-delay`; a slow one as an `rpc.completed`
+warning naming the method and its stages ([transport](../transport/README.md)).
 `cache/session-search.sqlite` rows stay registered to this owner so the retired index file is
 classified as rebuildable until it is deleted (#2812).
 

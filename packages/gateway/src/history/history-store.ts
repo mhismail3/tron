@@ -17,9 +17,11 @@ const DROP_BATCH = 100;
 const READ_CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_LINE_BYTES = 256 * 1024 * 1024;
 const SEARCH_PAGE = 20;
+const SCAN_DOCS = 8192;
 const EVENT_PAGE = 100;
 const TRANSCRIPT_PAGE = 50;
 const TRANSCRIPT_CHARS = 8000;
+const READ_LINE_BYTES = 16 * 1024 * 1024;
 const PREVIEW_CHARS = 400;
 
 const SQLITE_CORRUPT = 11;
@@ -89,6 +91,7 @@ export function historyEvent(id: string, at: string | undefined, fallback: HomeH
 }
 
 function originActor(origin: string, kind: HomeHistorySourceKind): HomeHistoryActor {
+  if (origin === "user" && kind === "subagent") return "agent";
   if (origin === "maintainer" || origin === "relayed" || origin === "user") return "you";
   if (origin === "home") return "home";
   return kind === "chat" ? "agent" : kind;
@@ -442,17 +445,32 @@ export class HistoryStore {
     }
   }
 
-  private async matches(folded: string, before = "9999"): Promise<Match[]> {
-    const docs = folded.length >= 3
-      ? `SELECT rowid AS id FROM doc_fts WHERE folded GLOB ? LIMIT ${TOTAL_CAP + 1}`
-      : `SELECT id FROM doc WHERE instr(folded, ?) > 0 LIMIT ${TOTAL_CAP + 1}`;
-    const term = folded.length >= 3 ? `*${folded.replace(/[*?[\]]/g, character => `[${character}]`)}*` : folded;
-    const rows: Match[] = [];
+  private async *docs(folded: string): AsyncGenerator<number> {
     let slice = performance.now();
-    for (const doc of this.database.prepare(docs).iterate(term) as Iterable<{ id: number }>) {
+    if (folded.length >= 3) {
+      const term = `*${folded.replace(/[*?[\]]/g, character => `[${character}]`)}*`;
+      for (const doc of this.database.prepare(`SELECT rowid AS id FROM doc_fts WHERE folded GLOB ? LIMIT ${TOTAL_CAP + 1}`).iterate(term) as Iterable<{ id: number }>) {
+        yield doc.id;
+        if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
+      }
+      return;
+    }
+    const last = (this.sql("SELECT max(id) AS id FROM doc").get() as { id: number | null }).id ?? 0;
+    for (let from = 0; from < last; from += SCAN_DOCS) {
+      for (const doc of this.sql("SELECT id FROM doc WHERE id > ? AND id <= ? AND instr(folded, ?) > 0").all(from, from + SCAN_DOCS, folded) as Array<{ id: number }>) yield doc.id;
+      if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
+    }
+  }
+
+  private async matches(folded: string, before = "9999"): Promise<Match[]> {
+    const rows: Match[] = [];
+    let seen = 0;
+    let slice = performance.now();
+    for await (const doc of this.docs(folded)) {
       const row = this.sql(`SELECT m.id, m.ts, s.session, s.scope, s.id AS source, s.path, m.line_offset, m.part, m.origin, m.role FROM message m JOIN source s ON s.id = m.source
-        WHERE m.id = (SELECT max(id) FROM message WHERE doc = ? AND ts < ?)`).get(doc.id, before) as Match | undefined;
+        WHERE m.id = (SELECT max(id) FROM message WHERE doc = ? AND ts < ?)`).get(doc, before) as Match | undefined;
       if (row) rows.push(row);
+      if (++seen > TOTAL_CAP) break;
       if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
     }
     rows.sort((a, b) => originRank(a.origin) - originRank(b.origin) || (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
@@ -486,9 +504,11 @@ export class HistoryStore {
     const bySource = (["home", "worker", "subagent", "chat"] as const).map(kind => ({ kind, count: rows.filter(row => row.kind === kind).length }));
     const shown = options.source ? rows.filter(row => row.kind === options.source) : rows;
     const offset = Math.max(0, options.offset ?? 0);
+    const page = shown.slice(offset, offset + SEARCH_PAGE);
+    const texts = await this.texts(({ row }) => [row.path, row.line_offset, row.part], page);
     const hits = [];
-    for (const { row, kind } of shown.slice(offset, offset + SEARCH_PAGE)) {
-      const event = historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, kind), row.role, await this.rawPart(row.path, row.line_offset, row.part) ?? "");
+    for (const [index, { row, kind }] of page.entries()) {
+      const event = historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, kind), row.role, texts[index] ?? "");
       const flat = event.text.replace(/\s+/g, " ");
       const at = Math.max(0, foldHistoryText(flat).indexOf(folded) - 60);
       hits.push({ id: event.id, ...(event.at ? { at: event.at } : {}), source: kind, actor: event.actor, ...(event.kind ? { kind: event.kind } : {}),
@@ -515,12 +535,23 @@ export class HistoryStore {
       UNION ALL SELECT * FROM (SELECT id, ts, line_offset, part, origin, role FROM message WHERE source = ? AND origin != 'tool' AND (line_offset, part) > (?, ?) ORDER BY line_offset, part LIMIT 10)
       ORDER BY line_offset, part`).all(at.source, at.line_offset, at.part, at.id, at.source, at.line_offset, at.part) as
       Array<{ id: number; ts: string; line_offset: number; part: number; origin: string; role: string }>;
+    const texts = await this.texts(row => [source.path, row.line_offset, row.part], rows);
     const events: HomeHistoryEvent[] = [];
-    for (const row of rows) {
-      const text = await this.rawPart(source.path, row.line_offset, row.part);
+    for (const [index, row] of rows.entries()) {
+      const text = texts[index];
       if (text !== undefined) events.push(historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, kind), row.role, text, row.id === at.id ? READ_CHARS : PREVIEW_CHARS));
     }
     return { cited: String(at.id), source: kind, events };
+  }
+
+  private async texts<Row>(cite: (row: Row) => [path: string, offset: number, part: number], rows: Row[]): Promise<Array<string | undefined>> {
+    const out: Array<string | undefined> = [];
+    let slice = performance.now();
+    for (const row of rows) {
+      out.push(await this.rawPart(...cite(row)));
+      if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
+    }
+    return out;
   }
 
   private homeSource(sessionId: string): { id: number; path: string } | undefined {
@@ -540,11 +571,8 @@ export class HistoryStore {
     const source = this.homeSource(sessionId);
     if (!source) return undefined;
     const { total, start, rows } = this.page(source.id, EVENT_PAGE, before);
-    const events: HomeHistoryEvent[] = [];
-    for (const row of rows) {
-      events.push(historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, "home"), row.role,
-        await this.rawPart(source.path, row.line_offset, row.part) ?? "", PREVIEW_CHARS));
-    }
+    const texts = await this.texts(row => [source.path, row.line_offset, row.part], rows);
+    const events = rows.map((row, index) => historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, "home"), row.role, texts[index] ?? "", PREVIEW_CHARS));
     return { ordinal, total, start, events };
   }
 
@@ -552,10 +580,10 @@ export class HistoryStore {
     const source = this.homeSource(sessionId);
     if (!source) return undefined;
     const { total, start, rows } = this.page(source.id, TRANSCRIPT_PAGE, before);
+    const texts = await this.texts(row => [source.path, row.line_offset, row.part], rows);
     const items: HomeChapterTranscript["items"] = [];
-    for (const row of rows) {
-      const event = historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, "home"), row.role,
-        await this.rawPart(source.path, row.line_offset, row.part) ?? "", TRANSCRIPT_CHARS);
+    for (const [index, row] of rows.entries()) {
+      const event = historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, "home"), row.role, texts[index] ?? "", TRANSCRIPT_CHARS);
       const label = event.actor === "you" || event.actor === "home" ? "" : `*${ACTOR_LABEL[event.actor]}${event.kind ? ` · ${event.kind}` : ""}*\n\n`;
       const id = `${row.entry}:${row.part}`;
       items.push({ kind: "message", id, parentId: items.at(-1)?.id ?? null, timestamp: row.ts || new Date(0).toISOString(), role: event.actor === "you" ? "user" : "assistant",
@@ -592,6 +620,7 @@ export class HistoryStore {
     try {
       const chunks: Buffer[] = [];
       for (let position = offset; ;) {
+        if (position - offset > READ_LINE_BYTES) return undefined;
         const buffer = Buffer.alloc(65536);
         const { bytesRead } = await handle.read(buffer, 0, buffer.length, position);
         if (bytesRead === 0) return undefined;

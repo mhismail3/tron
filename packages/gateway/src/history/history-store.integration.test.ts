@@ -47,6 +47,7 @@ it("history mirror: incremental equals rebuild across append, torn tail, truncat
     { kind: "subagent", sessions: 1, messages: 2, firstAt: "2026-12-01T00:01:00.000Z", lastAt: "2026-12-01T00:02:00.000Z" },
     { kind: "chat", sessions: 1, messages: 1, firstAt: "2026-12-01T00:01:00.000Z", lastAt: "2026-12-01T00:01:00.000Z" },
   ]);
+  expect((await store.search("child brief")).hits.map(hit => [hit.source, hit.actor]), "a subagent's brief is never labelled as the maintainer").toEqual([["subagent", "agent"]]);
   await rm(join(root, "sessions", "--proj--"), { recursive: true });
   await store.refresh();
   expect((await store.find("832 gb")).hits.map(hit => hit.origin), "case-insensitive phrase finds the maintainer's words").toEqual(["maintainer"]);

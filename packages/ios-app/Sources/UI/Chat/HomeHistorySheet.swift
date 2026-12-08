@@ -421,17 +421,17 @@ struct HomeHistoryDaySection: Identifiable {
     let events: [HomeHistoryEvent]
 
     static func group(_ events: [HomeHistoryEvent], now: Date = .now) -> [HomeHistoryDaySection] {
-        var days: [HomeHistoryDaySection] = []
+        let calendar = Calendar.current
+        var keys: [Date?] = []
+        var grouped: [[HomeHistoryEvent]] = []
         for event in events {
-            let date = event.at.flatMap(GatewayTimestamp.parse)
-            let key = date.map { $0.formatted(.iso8601.year().month().day()) } ?? "undated"
-            if days.last?.id == key {
-                days[days.count - 1] = HomeHistoryDaySection(id: key, title: days[days.count - 1].title, events: days[days.count - 1].events + [event])
-            } else {
-                days.append(HomeHistoryDaySection(id: key, title: date.map { title($0, now: now) } ?? "Undated", events: [event]))
-            }
+            let day = event.at.flatMap(GatewayTimestamp.parse).map { calendar.startOfDay(for: $0) }
+            if let last = keys.last, last == day { grouped[grouped.count - 1].append(event) }
+            else { keys.append(day); grouped.append([event]) }
         }
-        return days
+        return zip(keys, grouped).enumerated().map { index, pair in
+            HomeHistoryDaySection(id: "\(index)-\(pair.0?.timeIntervalSince1970 ?? -1)", title: pair.0.map { title($0, now: now) } ?? "Undated", events: pair.1)
+        }
     }
 
     static func title(_ date: Date, now: Date = .now) -> String {
