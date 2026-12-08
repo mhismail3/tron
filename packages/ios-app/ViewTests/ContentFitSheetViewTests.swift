@@ -1329,7 +1329,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 try await sheetSearch(app, "sessions-\(look)", query: "garden", hit: "home-completed-sheet-row-", missing: "worker-done-7") {}
             }
             try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers", "-home-dashboard-other-sessions",
-                               "-home-dashboard-archived", "-home-decisions-empty", "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
+                               "-home-dashboard-archived", "-home-dashboard-behavior", "-home-decisions-empty", "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
                 try await app.until("the dashboard with an empty Decisions row") {
                     app.element("decision-dashboard-row")?.accessibilityLabel == "Decisions, No decisions waiting"
                 }

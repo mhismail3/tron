@@ -305,7 +305,8 @@ private actor HostedHomeShellGateway {
         return .object(["sessions": .array(Array(rows[offset..<end])),
             "nextCursor": end < rows.count ? .string(String(end)) : .null,
             "listRevision": .number(Double(dashboardRevision)),
-            "projectionToken": .string("dashboard:\(dashboardRevision)"), "archivedCount": .number(1)])
+            "projectionToken": .string("dashboard:\(dashboardRevision)"),
+            "archivedCount": .number(Double(HostedHomeDashboardWorkers.archived.isEmpty ? 1 : HostedHomeDashboardWorkers.archived.count))])
     }
     private var profileItems: [HostedProfileItem] = HostedHomeToolFixture.profileItems
     private var profileUndo: [String: (before: [HostedProfileItem], after: [HostedProfileItem])] = [:]
