@@ -25,8 +25,9 @@ iPhone, and whose answers wake whoever waits.
   2–4 options with a recommended one, a `pattern` from the closed vocabulary `PATTERNS` (each named
   pattern bound to one category; `one-off` fits any category and never earns a rule or quotes earlier answers), evidence for the details sheet (8 images and 1 excerpt of 4 × 60), a one-line `context` (120), up to 12
   sources, `log`, `commit` and image paths resolved against the poster's working directory and
-  admitted only under it or the internal workspace `files/`, expiry within 14 days and 64 KiB per
-  record. It collects every problem and refuses once, naming each field, its length and limit, and
+  admitted only under it or the internal workspace `files/`, expiry within 14 days, 64 KiB per
+  record, and a `rule` card's summary holding a line `Moves: <metric> from <baseline>; check after
+  <yyyy-mm-dd>` that the weekly self-check reads back. It collects every problem and refuses once, naming each field, its length and limit, and
   a path's resolved form and the allowed roots.
 
 - `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics) in ordinary,

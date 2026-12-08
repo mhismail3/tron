@@ -72,6 +72,7 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
   budget(input.why, "why", DECISION_BUDGET.why);
   budget(input.blocks.text, "blocks.text", DECISION_BUDGET.blocks);
   if (input.summary !== undefined) budget(input.summary, "summary", DECISION_BUDGET.summary);
+  if (input.category === "rule" && !/^Moves: \S.* from \S.*; check after \d{4}-\d{2}-\d{2}$/mu.test(input.summary ?? "")) problems.push("a rule card's summary needs the line \"Moves: <metric> from <baseline>; check after <yyyy-mm-dd>\"");
   if (input.steps === undefined) { if (input.kind === "action") problems.push("steps is required"); }
   else if (input.steps.length < 1 || input.steps.length > DECISION_BUDGET.steps) problems.push(`steps needs 1–${DECISION_BUDGET.steps} items; it has ${input.steps.length}`);
   for (const [index, step] of (input.steps ?? []).entries()) {
