@@ -44,12 +44,13 @@ abstract module HomeWakePushLaws {
   // session that is still marked visible, live when its expiry (45 s after its last visible set, or the 20 s
   // reconnect grace after its socket dropped, whichever is sooner) is after now on the monotonic clock, held when its
   // socket dropped without a clean close (dropped). A lease that is not live is expired by the registry in the same call.
-  // recentlyPresent is true when a lease of the session ended (hidden, closed, replaced, expired) less than 120 s
-  // ago. A visible set for a session first ends that session's held leases.
+  // recentlyPresent is true when a visible lease of the session ended (hidden, closed, dropped after its grace,
+  // replaced, expired) less than 120 s ago. A visible set for a session first ends that session's held leases.
   // Assumption A2: a completion push is asked only at the final settle of a run in a session that is not a Home task
   // worker, with the machine id known; observed is Observed of the session's presence, read once per completion
   // and kept for it; waiting is whether live background work remains; sameEpisode is whether that same set of
-  // background identities already had its waiting push. An input push is asked once per admitted interaction;
+  // background identities was already claimed by an earlier completion, whether that one pushed or was suppressed
+  // (the maintainer saw it). An input push is asked once per admitted interaction;
   // enabled is the input-needed push setting and observed is Observed of the presence at that moment. The notify
   // tool always enqueues and marks its row read when Observed holds. Enqueueing applies the finished and waiting
   // settings and dedupes each source id, so a source pushes at most once.
@@ -57,13 +58,14 @@ abstract module HomeWakePushLaws {
   // a pass is requested when a task result or stall event is published while Home may be woken, when a trigger
   // source (decision answers and expiries, worker messages and questions for Home, automations, iPhone events) has
   // input, at task recovery, after memory resumes, after a chapter rollover, and when Rewake holds as a Home
-  // activation goes idle. results is whether a task result or stall event of this Home is pending; triggers is
+  // activation goes idle, and when a Home runtime reloads. results is whether a task result or stall event of this Home is pending in an inbox whose recovery succeeded; triggers is
   // whether any trigger source has wake input; refusal is unavailable when the Home session is neither present nor a
   // reserved chapter, else disabled or paused from the Home record. lastDelivered is the last ended pass's
   // delivered. A pass does nothing while the Home owner itself is unavailable or has no record. A refused pass's results
   // get the task-finished push and an ended pass's the waiting push; each such push is decided in the task record
-  // before it is sent, so a result pushes at most once.
-  // Assumption A4: a result is published once when its record turns terminal; decided is whether its push is
+  // before it is sent, so a result has at most one push per notification kind.
+  // Assumption A4: a result is published when its record turns terminal and again at recovery while its push is
+  // pending; decided is whether its push is
   // decided; available is whether Home may be woken (record present, enabled, memory not paused). A stall event is
   // stored with its push already decided, so it never pushes; it is published when stored, pending when no
   // activation holds it. FinishPush is asked when an activation that holds results settles: open is whether one of

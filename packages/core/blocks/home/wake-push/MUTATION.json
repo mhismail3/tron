@@ -10,14 +10,14 @@
   "killed": 110,
   "survived": 0,
   "accepted": 0,
-  "seconds": 45,
+  "seconds": 69,
   "score": 1,
   "unknown": 0,
   "stillbornRatio": 0.018,
   "filter": null,
   "generated": 112,
   "pass": true,
-  "inputsHash": "08c62092a1920793"
+  "inputsHash": "cfdd05a39e65b3ec"
  },
  "perLaw": [
   {
