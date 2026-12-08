@@ -309,10 +309,8 @@ struct SessionTreeSheet: View {
         let row = SessionHistoryRowPresentation(node: node)
         let current: Bool = node.id == leafID
         let actions = entryActions(node)
-        return TronFeedCard {
-            TronListButton(row.content(current: current), identifier: "history-row-\(node.id)",
-                           action: { select(node, .details) }) { actions.menu }
-        }
+        return TronListCard(row.content(current: current), identifier: "history-row-\(node.id)",
+                            action: { select(node, .details) }) { actions.menu }
     }
 
     private func entryActions(_ node: SessionTreeNode) -> SessionHistoryEntryActions {

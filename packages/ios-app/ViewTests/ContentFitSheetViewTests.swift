@@ -494,7 +494,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 }
                 if delayed { XCTAssertTrue(placeholder, "Artifacts lays out placeholder rows while it loads") }
                 trace.assertStill("Artifacts opens at its final height", against: app)
-                try await app.until("the artifact rows") { app.element("artifact-card-usage-dashboard-container") != nil }
+                try await app.until("the artifact rows") { app.element("artifact-row-usage-dashboard-card-container") != nil }
                 try await assertFitted(app, "artifacts\(delayed ? "-delayed" : "")")
             }
         }
@@ -529,7 +529,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 let trace = try await SheetTrace.record(app, frames: 150, ready: { app.element("Done") != nil }) { _ in
                     chips.append(app.element("feed-position-chip") != nil)
                 }
-                try await app.until("the report rows") { MountedFixture.elements(in: app.top).contains { (MountedFixture.identifier($0) ?? "").hasSuffix("_report-1-container") } }
+                try await app.until("the report rows") { MountedFixture.elements(in: app.top).contains { (MountedFixture.identifier($0) ?? "").hasSuffix("_report-1-card-container") } }
                 try await settle(app, "artifacts-2\(delayed ? "-delayed" : "")")
                 let scroll = try XCTUnwrap(mainScroll(app))
                 let needed = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
@@ -570,7 +570,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                                    "-artifacts-scroll-above-home-indicator", band,
                                    "-artifacts-reports", "\(days.count)", "-artifacts-report-days", days.map(String.init).joined(separator: ",")]) { app in
                     try await app.activate("Artifacts")
-                    try await app.until("the listing") { MountedFixture.elements(in: app.top).contains { (MountedFixture.identifier($0) ?? "").hasSuffix("_report-0-container") } }
+                    try await app.until("the listing") { MountedFixture.elements(in: app.top).contains { (MountedFixture.identifier($0) ?? "").hasSuffix("_report-0-card-container") } }
                     try await settle(app, "band \(band)")
                     let scroll = try XCTUnwrap(mainScroll(app))
                     let needed = scroll.contentSize.height + scroll.adjustedContentInset.top

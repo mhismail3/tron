@@ -21,7 +21,6 @@ struct TronListRowContent: Equatable {
     var leading: TronListLeading?
     let title: String
     var preview = false
-    var monoTitle = false
     var status: TronListStatus?
     var subtext: String?
     var monoSubtext = false
@@ -134,8 +133,7 @@ struct TronListRow: View {
 
     private var titleText: some View {
         Text(content.title)
-            .font(content.monoTitle ? TronTypography.code(size: TronTypography.sizeBody3)
-                : TronTypography.sans(size: TronTypography.sizeBody, weight: content.preview ? .regular : .semibold))
+            .font(TronTypography.sans(size: TronTypography.sizeBody, weight: content.preview ? .regular : .semibold))
             .foregroundStyle(Color.tronTextPrimary)
             .lineLimit(content.preview ? 3 : timeOnTitleLine ? 1 : 2)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -229,72 +227,39 @@ struct TronListTagPill: View {
     }
 }
 
-struct TronListSection<Row: Identifiable> {
-    let title: String?
-    let rows: [Row]
-    var tint: Color?
-    var id: String { title ?? "rows" }
-}
-
 struct TronListGroup<Row: Identifiable, RowView: View>: View {
-    let sections: [TronListSection<Row>]
-    @Environment(\.tronSettingsSectionCount) private var sectionCount
+    let rows: [Row]
     var hasLeading = false
     var identifier: String?
     @ViewBuilder let row: (Row) -> RowView
 
     init(_ rows: [Row], hasLeading: Bool = false, identifier: String? = nil, @ViewBuilder row: @escaping (Row) -> RowView) {
-        sections = [TronListSection(title: nil, rows: rows)]
-        self.hasLeading = hasLeading; self.identifier = identifier; self.row = row
-    }
-
-    init(sections: [TronListSection<Row>], hasLeading: Bool = false, identifier: String? = nil, @ViewBuilder row: @escaping (Row) -> RowView) {
-        self.sections = sections.filter { !$0.rows.isEmpty }
-        self.hasLeading = hasLeading; self.identifier = identifier; self.row = row
+        self.rows = rows; self.hasLeading = hasLeading; self.identifier = identifier; self.row = row
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: TronListMetrics.sectionGap) {
-            ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
-                VStack(alignment: .leading, spacing: TronListMetrics.headerGap) {
-                    if sectionCount != 1 || sections.count > 1, let title = section.title {
-                        TronListSectionHeader(title: title, count: section.rows.count, tint: section.tint)
-                            .accessibilityIdentifier(identifier.map { "\($0)-header-\(index)" } ?? "")
-                    }
-                    container(section, index: index)
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(identifier ?? "")
-    }
-
-    private func container(_ section: TronListSection<Row>, index: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(section.rows.enumerated()), id: \.element.id) { rowIndex, item in
-                if rowIndex > 0 { TronListDivider(inset: TronListMetrics.dividerInset(hasLeading: hasLeading)) }
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { TronListDivider(inset: TronListMetrics.dividerInset(hasLeading: hasLeading)) }
                 row(item)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: section.tint ?? .tronPrimary, cornerRadius: TronListMetrics.cornerRadius, tintOpacity: 0.10,
-                          respectsSettingsTheme: section.tint == nil)
+        .tronGlassSurface(accent: .tronPrimary, cornerRadius: TronListMetrics.cornerRadius, tintOpacity: 0.10)
         .clipShape(RoundedRectangle(cornerRadius: TronListMetrics.cornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(identifier.map { "\($0)-section-\(index)" } ?? "")
+        .accessibilityIdentifier(identifier ?? "")
     }
 }
 
 struct TronListSectionHeader: View {
     let title: String
     let count: Int
-    var tint: Color?
     @Environment(\.tronSettingsVisualTheme) private var theme
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(tint ?? theme?.accent ?? .tronAccentText)
+            Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(theme?.accent ?? .tronAccentText)
             Spacer(minLength: 8)
             Text(count.formatted()).font(TronTypography.bodySM).foregroundStyle(Color.tronTextMuted)
         }
@@ -341,6 +306,24 @@ struct TronFeedCard<Content: View>: View {
         content()
             .tronScrollSurface(accent: .tronPrimary, cornerRadius: TronListMetrics.cornerRadius, tintOpacity: 0.07)
             .environment(\.tronSettingsVisualTheme, nil)
+    }
+}
+
+struct TronListCard<Menu: View>: View {
+    let content: TronListRowContent
+    let identifier: String
+    let action: () -> Void
+    @ViewBuilder let menu: () -> Menu
+
+    init(_ content: TronListRowContent, identifier: String, action: @escaping () -> Void,
+         @ViewBuilder menu: @escaping () -> Menu = { EmptyView() }) {
+        self.content = content; self.identifier = identifier; self.action = action; self.menu = menu
+    }
+
+    var body: some View {
+        TronFeedCard { TronListButton(content, identifier: identifier, action: action, menu: menu) }
+            .tronListMarker(.container)
+            .tronListMarkers("\(identifier)-card")
     }
 }
 
@@ -474,7 +457,7 @@ struct TronFeedEmptyState<Header: View, Placeholder: View>: View {
     }
 }
 
-private struct TronFeedStack<Content: View>: View {
+struct TronFeedStack<Content: View>: View {
     let eager: Bool
     @ViewBuilder let content: () -> Content
 

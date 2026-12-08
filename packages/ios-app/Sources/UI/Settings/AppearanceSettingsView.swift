@@ -160,6 +160,17 @@ struct AppearanceSettingsView: View {
                 }
                 .tronSettingsVisualTheme(inheriting: .tronPrimary)
                 .tronSettingsCaption("Only active hides the button as soon as all subagents finish. This applies to every session on this iPhone. Finished subagents are always available in Manage Session’s Subagent History.")
+
+                TronSettingsGroup("Notifications", accent: .tronPrimary) {
+                    TronToggleRow(
+                        icon: "text.bubble",
+                        title: "Show previews",
+                        detail: "Put what the agent wrote in push alerts. Off sends only that Tron has an update.",
+                        isOn: $behavior.pushPreviewsEnabled
+                    )
+                    .accessibilityIdentifier("settings-push-previews")
+                }
+                .tronSettingsVisualTheme(inheriting: .tronPrimary)
             }
             .padding(.horizontal, 20)
             .padding(.top, 18)

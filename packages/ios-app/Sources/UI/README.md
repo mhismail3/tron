@@ -82,7 +82,6 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   the count to groups and custom `tronSectionHeading` labels. Standalone captions opt out of
   the count with `containerValue`; attached captions stay with their section. Each presentation
   surface resets the scope, so a single-section child never inherits its parent’s section count.
-  `TronListGroup` likewise hides a lone heading/count only in an opted-in subsheet.
 - `ResourceTagLabel` is the one capsule for distribution (External, Module, Local) and scope
   (User, Project) tags; Project takes precedence and the tags are mutually exclusive.
 - `InAppNoticeHost` renders the State-owned notice center in one non-key, pass-through window per

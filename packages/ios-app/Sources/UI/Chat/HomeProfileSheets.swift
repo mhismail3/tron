@@ -8,12 +8,14 @@ extension HomeSheet {
         return TronSettingsSections(alignment: .leading, spacing: 18) {
             profileHeader(list)
             if active.isEmpty { profileEmptyPlaceholder }
-            if !list.items.isEmpty {
-                TronListGroup(sections: HomeProfilePresentation.groups(active).map {
-                    TronListSection(title: $0.title, rows: $0.items)
-                } + [TronListSection(title: "No longer applied", rows: inactive)], identifier: "home-profile-items") { item in
-                    TronListButton(HomeProfilePresentation.rowContent(item), identifier: "home-profile-item-\(item.id)") {
-                        present(.profileItem(item))
+            ForEach(HomeProfilePresentation.groups(active) + (inactive.isEmpty ? [] : [.init(title: "No longer applied", items: inactive)]),
+                    id: \.title) { group in
+                VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
+                    TronListSectionHeader(title: group.title, count: group.items.count)
+                    ForEach(group.items) { item in
+                        TronListCard(HomeProfilePresentation.rowContent(item), identifier: "home-profile-item-\(item.id)") {
+                            present(.profileItem(item))
+                        }
                     }
                 }
             }
@@ -386,10 +388,6 @@ enum HomeProfilePresentation {
         }
     }
 
-    static func kindTitle(wire: String) -> String {
-        HomeProfileListItemKind(rawValue: wire).map(kindTitle) ?? wire
-    }
-
     static func kindIcon(_ kind: HomeProfileListItemKind) -> String {
         switch kind {
         case .preference: "hand.thumbsup"
@@ -397,14 +395,6 @@ enum HomeProfilePresentation {
         case .delegationDefault: "arrow.triangle.branch"
         case .fact: "info.circle"
         case .correction: "arrow.uturn.backward.circle"
-        }
-    }
-
-    static func stateIcon(_ item: HomeProfileListItem) -> String {
-        switch item.status {
-        case .active: item.confirmed ? "checkmark.seal.fill" : "sparkle"
-        case .superseded: "arrow.triangle.2.circlepath"
-        case .retired: "archivebox"
         }
     }
 
