@@ -187,7 +187,7 @@ struct OtherSessionsProjectGroups<RowContent: View>: View {
                     }
                     if hasExpansionControls {
                         SessionListExpansionControls(
-                            workspaceName: group.name,
+                            workspaceName: group.displayName,
                             canShowLess: canShowLess,
                             canShowMore: canShowMore,
                             isEnabled: !expansion.isTransitioning(groupID: group.id),
@@ -253,7 +253,7 @@ struct OtherSessionsProjectGroups<RowContent: View>: View {
                 }
             }
         }
-        .accessibilityLabel(group.name)
+        .accessibilityLabel(group.displayName)
         .accessibilityValue(isExpanded ? "expanded" : "collapsed")
         .accessibilityHint(isExpanded ? "Double tap to hide sessions" : "Double tap to show sessions")
         .accessibilityIdentifier("other-sessions-group-\(group.id)")

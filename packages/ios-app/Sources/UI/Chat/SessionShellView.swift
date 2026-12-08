@@ -585,7 +585,7 @@ struct SessionShellView: View {
         if let inProgressOrder = order[.inProgress] {
             Section {
                 ForEach(sections.inProgress, id: \.dashboardID) { session in
-                    sessionButton(session, showsContext: true)
+                    sessionButton(session)
                         .tronDashboardSectionReveal(order: inProgressOrder, revealStart: homeRevealStart)
                 }
             } header: {
@@ -613,7 +613,7 @@ struct SessionShellView: View {
     ) -> some View {
         Section {
             ForEach(rows.prefix(HomeDashboardLayout.sectionRowLimit), id: \.dashboardID) { session in
-                sessionButton(session, showsContext: true)
+                sessionButton(session)
                     .tronDashboardSectionReveal(order: order, revealStart: homeRevealStart)
             }
         } header: {
@@ -756,14 +756,14 @@ struct SessionShellView: View {
         }
     }
 
-    private func sessionButton(_ session: CatalogSession, showsContext: Bool = false) -> some View {
+    private func sessionButton(_ session: CatalogSession) -> some View {
         Button {
             openSession(session)
         } label: {
             HistoricalSessionRow(
                 session: session,
                 activity: dashboardPresentation.activity(for: session),
-                showsContext: showsContext
+                showsContext: true
             )
         }
         .buttonStyle(.plain)
@@ -845,14 +845,12 @@ enum SessionDashboardLayout {
     static let rowContentHorizontalPadding: CGFloat = 12
     static let iconColumnWidth: CGFloat = 18
     static let iconTextSpacing: CGFloat = 8
-    static var rowSpacing: CGFloat { rowInsets.top + rowInsets.bottom }
     static let headerIconSize: CGFloat = 14
     static let headerChevronSize: CGFloat = 10
     static let headerTopPadding: CGFloat = 10
     static let headerBottomPadding: CGFloat = 3
     static let expansionControlMinimumHeight: CGFloat = 44
     static let expansionControlTitleSize: CGFloat = 13
-    static let expansionAnimation = Animation.smooth(duration: 0.18)
     static let disclosureRowFadeDuration: TimeInterval = 0.13
     static let disclosureMaximumStaggerDuration: TimeInterval = 0.06
     static let disclosureLayoutDelay: Duration = .milliseconds(180)
@@ -911,8 +909,6 @@ struct SessionListExpansionControls: View {
     let isEnabled: Bool
     let onShowLess: () -> Void
     let onShowMore: () -> Void
-    var showMoreTitle = "Show more"
-    var showMoreHint: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -922,9 +918,9 @@ struct SessionListExpansionControls: View {
         layout {
             if canShowMore {
                 expansionButton(
-                    title: showMoreTitle,
+                    title: "Show more",
                     symbolName: "chevron.down",
-                    hint: showMoreHint ?? "Shows 10 more older sessions in \(workspaceName)",
+                    hint: "Shows 10 more older sessions in \(workspaceName)",
                     action: onShowMore
                 )
                 .transition(.opacity)
