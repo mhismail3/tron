@@ -33,6 +33,7 @@ struct HomePagedListSheet: View {
     private var isHistory: Bool { if case .taskHistory = destination { true } else { false } }
     private var isTaskList: Bool { if case .tasks = destination { true } else { false } }
     private var identifier: String { isHistory ? "home-task-history" : "home-tasks" }
+    private var quietPoll: Bool { isTaskList && store.inFlight == .refresh(0) }
     private var canAct: Bool { active && identity != nil && store.identity == identity }
 
     private var taskPages: [HomeTaskPage] { store.pages.compactMap { if case .tasks(let page?, _) = $0.page { page } else { nil } } }
@@ -47,7 +48,7 @@ struct HomePagedListSheet: View {
 
     private var tail: TronFeedTail {
         if let error = store.error, store.failed != .reset { return .failed(error) }
-        if case .append = store.inFlight { return .loading }
+        if store.loading, !quietPoll { return .loading }
         guard store.hasPage, next == nil else { return .idle }
         if isHistory { return historyRows.isEmpty ? .idle : .end("First operation") }
         guard let first = taskRows.last?.row else { return .idle }
@@ -132,6 +133,7 @@ struct HomePagedListSheet: View {
             }
             .task(id: LoadKey(identity: identity, active: active)) {
                 guard active, let identity else { store.suspend(); return }
+                deferredMore = false
                 var request = store.request(for: identity)
                 while !Task.isCancelled {
                     if let request { await load(request, identity: identity) }
@@ -156,7 +158,7 @@ struct HomePagedListSheet: View {
     }
 
     private var isEmpty: Bool {
-        store.error == nil && next == nil && (isHistory ? historyRows.isEmpty : taskRows.isEmpty)
+        store.error == nil && (!store.loading || quietPoll) && next == nil && (isHistory ? historyRows.isEmpty : taskRows.isEmpty)
     }
 
     @ViewBuilder private var header: some View {
@@ -215,7 +217,7 @@ struct HomePagedListSheet: View {
     }
 
     private func loadMore() {
-        if store.inFlight == .refresh(0) { deferredMore = true; return }
+        if quietPoll { deferredMore = true; return }
         guard active, let identity, store.identity == identity, !store.loading, store.error == nil, let next else { return }
         Task { await load(.append(next), identity: identity) }
     }

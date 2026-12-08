@@ -357,7 +357,7 @@ selected primary theme; semantic statuses keep their colors.
   names the active chapter's soft-limit share: the larger of bytes/24 MiB and entries/50,000.
   Reads are revisioned snapshots, labelled as such, read once per open: live Home session events never
   reload an open feed. Home Tasks (no Reload) re-reads its first page every 5 s while the sheet is
-  active and only that page is loaded, the same cadence as the Home status and delegation polls. A
+  active while only that page is loaded (loading a second page ends the poll until the list resets), the same cadence as the Home status and delegation polls. A
   failed read waits for Retry; a load-more reached during a re-read runs after it. Task check-in history
   keeps Reload and does not poll. Each
   Chapters card shows the opening of the first maintainer message (else the first message) among the

@@ -263,7 +263,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   With none, it shows nothing, including no loading or error state. Every Revoke confirms in a
   `TronConfirmationSheet`; granting stays on the native approval card.
 - Tasks default to in-progress/attention lineages; the top-leading toolbar filter exposes finished
-  and all work. The list has no Reload: it re-reads its first page every 5 s while active and only that page is loaded; a failed read waits
+  and all work. The list has no Reload: it re-reads its first page every 5 s while active and only that page is loaded (a second page ends the poll); a failed read waits
   for Retry. View all check-ins keeps Reload and does not poll. The Gateway owns grouping by explicit resume links, never by title.
 - Task check-ins use shared list insets and line/block spacing once per record: summary headline,
   standard settings-size current-operation/attention metadata and labelled Done/Next/Blocked fields.
