@@ -18,6 +18,7 @@ import {
 } from "./grant-store.js";
 import { PushRelayClient, type RelayNotificationOutcome, type RelayNotificationResult } from "./relay-client.js";
 import { CONTROL_CHARACTER, CONTROL_CHARACTER_EXCEPT_LINE_BREAKS } from "../foundation/control-characters.js";
+import { core as wakePush } from "../core/home/wake-push/facade.js";
 
 const INTENT_TTL_MS = 15 * 60_000;
 const RECEIPT_TTL_MS = 24 * 60 * 60_000;
@@ -603,7 +604,6 @@ export class NotificationService {
     title?: string;
     interruptionLevel?: "time-sensitive";
     route?: { sessionId: string; machineId: string };
-    requireAskPolicy?: boolean;
     readOnAdmission?: boolean;
   }): Promise<NotificationAdmissionStatus> {
     const message = boundedText(input.message, 512, "message");
@@ -698,8 +698,9 @@ export class NotificationService {
     observed: boolean;
     machineId?: string;
   }): Promise<void> {
-    if (!(await this.policy()).inputNeeded) return;
-    if (input.observed) {
+    const push = wakePush.InputPush((await this.policy()).inputNeeded, input.observed);
+    if (push === "inputNone") return;
+    if (push === "inputSuppressed") {
       await this.suppressAutomatic({
         sessionId: input.sessionId,
         sourceId: input.interactionId,
@@ -715,7 +716,6 @@ export class NotificationService {
       message: "Tron needs your input. Open Tron to respond.",
       interruptionLevel: "time-sensitive",
       ...(input.machineId ? { route: { sessionId: input.sessionId, machineId: input.machineId } } : {}),
-      requireAskPolicy: true,
     });
   }
 

@@ -1,7 +1,7 @@
 import type { RunOperations } from "./run-operations.js";
 import type { AgentMessage } from "../pi/agent-core.js";
 import type { AgentTerminalOutcome } from "../host/module-host.js";
-import { observesSession } from "../projection/session-presentation-presence.js";
+import { core as wakePush } from "../../core/home/wake-push/facade.js";
 
 interface OperationObservation {
   cursor?: { entryIndex: number };
@@ -43,7 +43,7 @@ export class RunTerminalOwner {
   completionObserved(completionId: string): boolean {
     const existing = this.completionDispositions.get(completionId);
     if (existing !== undefined) return existing;
-    const observed = observesSession(this.operations.dependencies.sessionPresence(this.operations.id, "completion"));
+    const observed = wakePush.Observed(this.operations.dependencies.sessionPresence(this.operations.id, "completion"));
     this.completionDispositions.set(completionId, observed);
     while (this.completionDispositions.size > MAX_COMPLETION_DISPOSITIONS) {
       const oldest = this.completionDispositions.keys().next().value;

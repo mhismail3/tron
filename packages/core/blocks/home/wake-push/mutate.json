@@ -1,0 +1,102 @@
+{
+  "block": "home/wake-push",
+  "tier": "high-stakes",
+  "tierReason": "delivery and attention: decides whether the maintainer counts as watching, when ask_user waits or answers absent, and when task results, silent workers and triggers wake Home or push to his iPhone; a wrong answer loses or duplicates a task result's delivery or interrupts him while he watches",
+  "impl": "blocks/home/wake-push/Block.dfy",
+  "symbols": [
+    "Walk",
+    "PresenceOf",
+    "Observed",
+    "AskUser",
+    "CompletionPush",
+    "InputPush",
+    "WakeStart",
+    "WakeEnd",
+    "Rewake",
+    "PublishResult",
+    "PublishStall",
+    "FinishPush"
+  ],
+  "verify": [
+    "blocks/home/wake-push/Block.dfy"
+  ],
+  "laws": {
+    "P1 presence": [
+      "HomeWakePush.P1Presence",
+      "HomeWakePush.WalkSpec"
+    ],
+    "O1 observed": [
+      "HomeWakePush.O1Observed"
+    ],
+    "A1 ask": [
+      "HomeWakePush.A1Ask"
+    ],
+    "C1 completion": [
+      "HomeWakePush.C1Completion"
+    ],
+    "I1 input": [
+      "HomeWakePush.I1Input"
+    ],
+    "W1 wake start": [
+      "HomeWakePush.W1WakeStart"
+    ],
+    "W2 wake end": [
+      "HomeWakePush.W2WakeEnd"
+    ],
+    "W3 rewake": [
+      "HomeWakePush.W3Rewake"
+    ],
+    "R1 result": [
+      "HomeWakePush.R1Result"
+    ],
+    "S1 stall": [
+      "HomeWakePush.S1Stall"
+    ],
+    "F1 finish": [
+      "HomeWakePush.F1Finish"
+    ]
+  },
+  "helpers": [
+    "ElemsCons",
+    "SomeCons"
+  ],
+  "translate": "blocks/home/wake-push/Block.dfy",
+  "accepted": {},
+  "report": "blocks/home/wake-push/MUTATION.json",
+  "kinds": {
+    "safety": [
+      "O1 observed",
+      "A1 ask",
+      "C1 completion",
+      "I1 input",
+      "R1 result",
+      "S1 stall",
+      "F1 finish"
+    ],
+    "progress": [
+      "W1 wake start",
+      "W2 wake end",
+      "W3 rewake",
+      "R1 result"
+    ],
+    "recovery": "n/a: no process state; the shell passes each input from its owner (lease registry, task record, Home record), and a restart re-reads the task records and requests a wake pass at task recovery (Assumption A3)",
+    "stale-inputs": [
+      "P1 presence",
+      "W1 wake start"
+    ],
+    "exact-results": [
+      "P1 presence",
+      "O1 observed",
+      "A1 ask",
+      "C1 completion",
+      "I1 input",
+      "W1 wake start",
+      "W2 wake end",
+      "W3 rewake",
+      "R1 result",
+      "S1 stall",
+      "F1 finish"
+    ],
+    "uncertain-outcomes": "n/a: no effects; each push is decided in the task record before it is sent and the notification store dedupes each source id, so an uncertain send is never repeated (Assumptions A2, A3)"
+  }
+}
