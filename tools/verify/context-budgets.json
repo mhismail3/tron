@@ -13,7 +13,7 @@
   "packages/gateway/src/kernel/delegation/task-worker-extension.ts": 2112,
   "packages/gateway/src/kernel/host/extension-adapters.ts": 920,
   "packages/gateway/src/kernel/host/tron-context.ts": 4625,
-  "packages/gateway/src/modules/decisions/decision-tool.ts": 3842,
+  "packages/gateway/src/modules/decisions/decision-tool.ts": 3784,
   "packages/gateway/src/modules/decisions/message-tool.ts": 671,
   "packages/gateway/src/modules/decisions/module.ts": 336,
   "packages/gateway/src/modules/home/home-module.ts": 524,

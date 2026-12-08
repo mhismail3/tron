@@ -38,6 +38,9 @@ function decls(sources) {
 }
 const idsIn = (text) => new Set(text.match(/\b[A-Za-z_][A-Za-z0-9_]*\b/g) ?? []);
 
+const cutOver = (shell) => shell === undefined ? "| Cut over | no: block.json names no shell that runs this block |"
+  : `| Cut over | the only implementation: \`${shell}\` runs this block's compiled core (scripts/tron proof facade) |`;
+
 function packet(root, block, opts = {}) {
   const dir = join(root, "blocks", block); const cfg = readJson(join(dir, "mutate.json"));
   if (!cfg) throw new Error(`no mutate.json for block ${block} under ${root}`);
@@ -116,8 +119,7 @@ function packet(root, block, opts = {}) {
     `| Proof (pinned Dafny, --verify-included-files) | ${verify.ok === null ? verify.text : `${verify.ok ? "PASS" : "FAIL"}: ${verify.text}`} |`,
     `| Independent review | ${!review ? "MISSING" : reviewOk ? `ACCEPT by ${review.reviewer.agent} (${review.reviewer.model}, transcript-verified); writer ${review.writer.agent} (${review.writer.model}); ${review.date}` : `NOT ACCEPTED: ${reviewProblems.join("; ")}`} |`,
     `| Mutation check | ${!ms ? "MISSING" : `${!mutFresh ? `STALE (report for ${ms.inputsHash}) ` : ""}${!toolFresh ? "STALE (older mutation checker) " : ""}${ms.pass ? "PASS" : "FAIL"}${mutRecheck ? ` [recheck ${mutRecheck.recheck}: ${mutRecheck.sampled?.length ?? 0} sampled mutants re-run]` : ""}: ${ms.valid} valid mutants, ${ms.killed} killed by laws, ${ms.survived} survived, ${ms.accepted} accepted (${cfg.report}; statuses ${digest ? report.statuses.slice(0, 16) : "MISSING"})`} |`,
-    shell === undefined ? "| Cut over | no: block.json names no shell that runs this block |"
-      : `| Cut over | the only implementation: \`${shell}\` runs this block's compiled core (scripts/tron proof facade) |`, "");
+    cutOver(shell), "");
   const per = (law) => report?.perLaw?.find((p) => p.law === law);
   for (const { law, items } of laws) {
     const [main, ...helpers] = items; if (!main) continue; const p = per(law), r = review?.laws?.[law];
@@ -157,7 +159,8 @@ if (args[0] === "--batch") {
     const cfg = readJson(join(root, f)); const dir = dirname(join(root, f)); const hash = blockHash(root, cfg); const ms = readJson(join(root, cfg.report))?.summary;
     return [[cfg.report, "scripts/tron proof mutate", ms?.inputsHash === hash && ms.toolHash === tool && ms.pass === true],
       ["REVIEW.json", "an independent law review", readJson(join(dir, "REVIEW.json"))?.packetHash === hash],
-      ["LAWS.md", "scripts/tron proof packet --write", existsSync(join(dir, "LAWS.md")) && readFileSync(join(dir, "LAWS.md"), "utf8").includes(`Block hash: \`${hash}\``)]]
+      ["LAWS.md", "scripts/tron proof packet --write", existsSync(join(dir, "LAWS.md")) && readFileSync(join(dir, "LAWS.md"), "utf8").includes(`Block hash: \`${hash}\``)
+        && readFileSync(join(dir, "LAWS.md"), "utf8").includes(cutOver(readJson(join(dir, "block.json")).shell))]]
       .filter(([, , ok]) => !ok).map(([what, fix]) => `${cfg.block}: ${what} is not for block hash ${hash}; needs ${fix} (tools/proof/README.md)`);
   });
   if (stale.length) { console.error(stale.join("\n")); process.exit(1); }

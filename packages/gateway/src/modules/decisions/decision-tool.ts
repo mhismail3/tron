@@ -17,7 +17,7 @@ const SOURCES = [
   Type.Object({ kind: Type.Literal("commit"), repo: text(4096, "Repository path, absolute or relative to your working directory"), sha: text(40, "Hex commit id, 7–40 characters"), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("issue"), repo: text(200, "GitHub owner/repo"), number: Type.Integer({ minimum: 1 }), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("log"), path: text(4096, "Log file, absolute or relative to your working directory; under it or the internal workspace files/"),
-    fromLine: Type.Integer({ minimum: 1 }), toLine: Type.Integer({ minimum: 1, description: "Inclusive; at most 40 lines in all" }), label }, { additionalProperties: false }),
+    fromLine: Type.Integer({ minimum: 1 }), toLine: Type.Integer({ minimum: 1, description: "Inclusive" }), label }, { additionalProperties: false }),
   Type.Object({ kind: Type.Literal("decision"), id: id("Another decision's id"), label }, { additionalProperties: false }),
 ];
 const PARAMETERS = Type.Object({
@@ -51,7 +51,7 @@ const PARAMETERS = Type.Object({
   }, { additionalProperties: false }), { minItems: 1, maxItems: B.steps,
     description: "Every step he runs himself, in order, one command per step, ending with the step that checks it worked. Required on kind action; on a choice, list what an option needs him to run." })),
   sources: Type.Optional(Type.Array(Type.Union(SOURCES), { maxItems: B.sources, description: "Typed references resolved on the details sheet." })),
-  expiresAt: Type.Optional(text(64, "ISO time within 14 days.")),
+  expiresAt: Type.Optional(text(64, "ISO expiry time.")),
 }, { additionalProperties: false });
 type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" };
 
