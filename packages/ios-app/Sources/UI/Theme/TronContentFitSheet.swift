@@ -1,6 +1,11 @@
 import SwiftUI
 import UIKit
 
+private struct TronSheetHeightHoldKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 private struct TronSheetFitKey: PreferenceKey {
     static let defaultValue: CGFloat? = nil
     static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
@@ -17,6 +22,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
     @State private var measured: CGFloat?
     @State private var settled: CGFloat?
     @State private var loading = false
+    @State private var holdsHeight = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.tronPadSheetScene) private var padScene
     @Environment(\.dismiss) private var dismiss
@@ -66,12 +72,14 @@ private struct TronContentFitSheetModifier: ViewModifier {
                 }
             }
             .transformPreference(TronSheetFitKey.self) { $0 = nil }
+            .onPreferenceChange(TronSheetHeightHoldKey.self) { holdsHeight = $0 }
+            .transformPreference(TronSheetHeightHoldKey.self) { $0 = false }
             .onPreferenceChange(TronSheetLoadingPreferenceKey.self) { request in
                 let next = request != nil
                 guard next != loading else { return }
                 update { loading = next }
             }
-            .background { TronSheetTargetReporter(target: fitHeight.map { .fit($0) } ?? .large, attach: { stage.value = $0 }, dismiss: dismiss,
+            .background { TronSheetTargetReporter(target: fitHeight.map { .fit($0) } ?? .large, holdsHeight: holdsHeight, attach: { stage.value = $0 }, dismiss: dismiss,
                                                    style: colorScheme == .dark ? .dark : .light) }
             .onAppear { appeared = true }
             .modifier(TronSheetCover(nativeTarget: nativeTarget, animated: appeared && !reduceMotion))
@@ -99,12 +107,14 @@ private struct TronSheetStageReference {
 
 private struct TronSheetTargetReporter: UIViewControllerRepresentable {
     let target: TronSheetTarget
+    let holdsHeight: Bool
     let attach: @MainActor (TronSheetStage) -> Void
     let dismiss: DismissAction
     let style: UIUserInterfaceStyle
 
     final class Controller: UIViewController {
         var target = TronSheetTarget.large
+        var holdsHeight = false
         var attach: (@MainActor (TronSheetStage) -> Void)?
         private weak var attached: TronSheetStage?
         var dismiss: DismissAction?
@@ -130,6 +140,7 @@ private struct TronSheetTargetReporter: UIViewControllerRepresentable {
                 Task { @MainActor in attach(sheet) }
             }
             sheet.appearance(style)
+            sheet.holdsHeight = holdsHeight
             sheet.presentationDidEnd()
             sheet.contentTarget(target)
         }
@@ -144,6 +155,7 @@ private struct TronSheetTargetReporter: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: Controller, context: Context) {
         controller.target = target
+        controller.holdsHeight = holdsHeight
         controller.attach = attach
         controller.dismiss = dismiss
         controller.style = style
@@ -312,5 +324,9 @@ extension View {
 
     func tronSheetFitReports(_ reports: Bool) -> some View {
         transformPreference(TronSheetFitKey.self) { if !reports { $0 = nil } }
+    }
+
+    func tronSheetHoldsHeight(_ held: Bool) -> some View {
+        preference(key: TronSheetHeightHoldKey.self, value: held)
     }
 }

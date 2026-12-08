@@ -13,7 +13,7 @@ otherwise. Feature-specific layouts belong to their module README.
 - Preserve touch and VoiceOver access, Dynamic Type, identity, focus and native layout.
 - An approved pattern change updates the shared component and this contract together.
 - New features compose these primitives instead of `.body`, `.caption`, stock bordered controls,
-  rounded UIKit fields, or system search and segmented styles.
+  rounded UIKit fields, or system segmented styles.
 - The pre-Gateway client is the interaction baseline; the Gateway migration defines no new visual
   language. The session shell stays mounted under the adaptive first-run sheet, and session
   creation keeps the floating action.
@@ -99,6 +99,14 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Dismissal.** Modal detail flows dismiss with the native top-right check; top-left dismissal is
   reserved for navigation. Sheets never use pull-to-refresh: History, packages and providers expose
   Reload in the toolbar, and dashboards converge through live Gateway invalidations.
+- **Search.** A sheet searches only through `tronSheetSearch` (`Theme/TronSheetSearch.swift`), applied
+  inside the sheet's NavigationStack: the standard search field sits in the navigation bar's drawer
+  under the title. Activating it brings up the keyboard and swaps the sheet's content for its results
+  (optional scopes are chips under the field); the sheet keeps its frame while search is active (the
+  stage neither refits nor lets the keyboard shorten it), and Cancel returns the content, its scroll
+  position and the sheet's height exactly as they were, since the content stays mounted underneath.
+  `TronDashboardFilterSheet` takes a `TronSheetSearchField` and results. `presentation-source-policy.py`
+  refuses `.searchable`, `.searchScopes`, `.searchSuggestions` and UIKit search bars anywhere else.
 - **Info.** Every sheet with technical or metadata details opens them from the top-leading
   `TronSheetInfoButton`.
 - **Documents.** Document-style sheets use `TronDocumentSheet` (`TronSheetTitle`/Done, shared top chrome,

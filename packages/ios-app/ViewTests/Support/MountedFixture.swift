@@ -86,6 +86,12 @@ final class MountedFixture {
         }
     }
 
+    func element(containing key: String) -> NSObject? {
+        Self.elements(in: top).last { node in
+            Self.identifier(node)?.contains(key) == true || node.accessibilityLabel?.contains(key) == true
+        }
+    }
+
     func activate(_ key: String) async throws {
         var target: NSObject?
         try await until("\(key) is on screen") {

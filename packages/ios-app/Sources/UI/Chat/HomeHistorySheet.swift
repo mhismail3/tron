@@ -1,11 +1,12 @@
 import SwiftUI
 import TronMobileCore
 
-enum HomeHistoryMode: Hashable {
+enum HomeHistoryMode: Identifiable, Hashable {
     case context
     case chapters
     case chapter(HomeChapterSummary)
     case transcript(HomeChapterSummary)
+    case message(HomeHistoryEvent, source: HomeHistorySourceKind?, complete: Bool)
 
     var id: String {
         switch self {
@@ -13,6 +14,7 @@ enum HomeHistoryMode: Hashable {
         case .chapters: "chapters"
         case .chapter(let chapter): "chapter-\(chapter.ordinal)"
         case .transcript(let chapter): "transcript-\(chapter.ordinal)"
+        case .message(let event, _, _): "message-\(event.id)"
         }
     }
 
@@ -22,25 +24,18 @@ enum HomeHistoryMode: Hashable {
         case .chapters: "Chapters"
         case .chapter(let chapter): "Chapter \(chapter.ordinal)"
         case .transcript(let chapter): "Chapter \(chapter.ordinal) transcript"
+        case .message: "Message"
         }
     }
-}
 
-struct HomeHistoryBrowser: View {
-    let profileID: String
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.tronSettingsVisualTheme) private var theme
-    @PresentationState private var path: [HomeHistoryMode] = []
-
-    var body: some View {
-        NavigationStack(path: $path) {
-            HomeHistoryPage(mode: .context, profileID: profileID, path: $path, close: { dismiss() })
-                .navigationDestination(for: HomeHistoryMode.self) {
-                    HomeHistoryPage(mode: $0, profileID: profileID, path: $path, close: { dismiss() })
-                }
+    var initialQuery: HomeSheetReadQuery? {
+        switch self {
+        case .context: .history
+        case .chapters: .chapters
+        case .chapter(let chapter): .chapterEvents(chapter.ordinal, before: nil)
+        case .transcript(let chapter): .chapterTranscript(chapter.ordinal, before: nil)
+        case .message(let event, _, let complete): complete ? nil : .historyRead(event.id)
         }
-        .tronTopBlur(.sheet)
-        .tint(theme?.accent ?? .tronPrimary)
     }
 }
 
@@ -54,50 +49,24 @@ private struct HomeHistoryReadIdentity: PresentationReadIdentity, Hashable {
 
 private struct HomeHistoryLoadKey: Hashable { let identity: HomeHistoryReadIdentity?; let active: Bool }
 
-private struct HomeHistoryPage: View {
-    typealias Store = FeedStore<HomeSheetContent, HomeSheetReadQuery, HomeHistoryReadIdentity>
-    let mode: HomeHistoryMode
+struct HomeHistoryBrowser: View {
+    private typealias Store = FeedStore<HomeSheetContent, HomeSheetReadQuery, HomeHistoryReadIdentity>
+    var mode = HomeHistoryMode.context
     let profileID: String
-    @Binding var path: [HomeHistoryMode]
-    let close: () -> Void
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.tronPresentationActivity) private var activity
     @Environment(\.tronPresentationActivityCoordinator) private var coordinator
     @Environment(\.tronPresentationSurfaceToken) private var token
     @Environment(\.tronSettingsVisualTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @PresentationState private var store: Store
-    @PresentationState private var results: Store
-    @PresentationState private var searching: Bool
-    @PresentationState private var query: String
-    @PresentationState private var submitted: String
+    @PresentationState private var store = Store()
+    @PresentationState private var results = Store()
+    @PresentationState private var child: HomeHistoryMode?
+    @PresentationState private var searching = false
+    @PresentationState private var query = ""
+    @PresentationState private var submitted = ""
     @PresentationState private var source: HomeHistorySourceKind?
-    @PresentationState private var landed: HomeHistoryContext?
-    @PresentationState private var landing: String?
-    @PresentationState private var expanded: Set<String>
-    @PresentationState private var full: [String: String]
-    @PresentationState private var target: String?
-    @PresentationState private var routes: ChatTranscriptSheetRouteOwner
-
-    init(mode: HomeHistoryMode, profileID: String, path: Binding<[HomeHistoryMode]>, close: @escaping () -> Void) {
-        self.mode = mode
-        self.profileID = profileID
-        _path = path
-        self.close = close
-        let key = mode.id
-        _store = PresentationState(wrappedValue: Store(), key: key)
-        _results = PresentationState(wrappedValue: Store(), key: key)
-        _searching = PresentationState(wrappedValue: false, key: key)
-        _query = PresentationState(wrappedValue: "", key: key)
-        _submitted = PresentationState(wrappedValue: Self.previewQuery, key: key)
-        _source = PresentationState(wrappedValue: nil, key: key)
-        _landed = PresentationState(wrappedValue: nil, key: key)
-        _landing = PresentationState(wrappedValue: nil, key: key)
-        _expanded = PresentationState(wrappedValue: [], key: key)
-        _full = PresentationState(wrappedValue: [:], key: key)
-        _target = PresentationState(wrappedValue: nil, key: key)
-        _routes = PresentationState(wrappedValue: ChatTranscriptSheetRouteOwner(), key: key)
-    }
+    @PresentationState private var routes = ChatTranscriptSheetRouteOwner()
 
     private var accent: Color { theme?.accent ?? .tronPrimary }
     private var active: Bool { PresentationPublicationPolicy.allows(ambient: activity, coordinator: coordinator, token: token) }
@@ -105,15 +74,6 @@ private struct HomeHistoryPage: View {
     private var identity: HomeHistoryReadIdentity? { admission.map { HomeHistoryReadIdentity(admission: $0, key: mode.id) } }
     private var searchIdentity: HomeHistoryReadIdentity? {
         admission.map { HomeHistoryReadIdentity(admission: $0, key: "search|\(submitted)|\(source?.rawValue ?? "")") }
-    }
-
-    private var initialQuery: HomeSheetReadQuery {
-        switch mode {
-        case .context: .history
-        case .chapters: .chapters
-        case .chapter(let chapter): .chapterEvents(chapter.ordinal, before: nil)
-        case .transcript(let chapter): .chapterTranscript(chapter.ordinal, before: nil)
-        }
     }
 
     private var history: HomeHistory? { if case .history(let history)? = store.pages.first?.page { history } else { nil } }
@@ -137,73 +97,70 @@ private struct HomeHistoryPage: View {
     }
 
     var body: some View {
-        page
-            .navigationTitle(mode.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if case .context = mode {
-                    ToolbarItem(placement: .topBarLeading) {
-                        toolbarButton("book.pages", label: "Chapters", id: "home-history-open-chapters") { path.append(.chapters) }
+        NavigationStack {
+            page
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if case .context = mode {
+                        ToolbarItem(placement: .topBarLeading) {
+                            toolbarButton("book.pages", label: "Chapters", id: "home-history-open-chapters") { child = .chapters }
+                        }
+                    }
+                    if case .chapter(let chapter) = mode, chapter.state == .sealed, chapter.sessionPresent {
+                        ToolbarItem(placement: .topBarLeading) {
+                            toolbarButton("text.page", label: "Full transcript", id: "home-history-transcript") { child = .transcript(chapter) }
+                        }
+                    }
+                    ToolbarItem(placement: .principal) { TronSheetTitle(title: mode.title, accent: accent) }
+                    ToolbarItem(placement: .confirmationAction) {
+                        toolbarButton("checkmark", label: "Done", id: "home-history-done-\(mode.id)") { dismiss() }
                     }
                 }
-                if case .chapter(let chapter) = mode, chapter.state == .sealed, chapter.sessionPresent {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        toolbarButton("text.page", label: "Full transcript", id: "home-history-transcript") { path.append(.transcript(chapter)) }
-                    }
-                }
-                ToolbarItem(placement: .principal) { TronSheetTitle(title: mode.title, accent: accent) }
-                ToolbarItem(placement: .confirmationAction) {
-                    toolbarButton("checkmark", label: "Done", id: "home-history-done-\(mode.id)", action: close)
-                }
-            }
-            .task(id: HomeHistoryLoadKey(identity: identity, active: active)) {
-                guard active, let identity else { store.suspend(); return }
-                guard let request = store.request(for: identity) else { return }
-                await load(store, request, identity: identity, initial: initialQuery)
-            }
+        }
+        .task(id: HomeHistoryLoadKey(identity: identity, active: active)) {
+            guard active, let identity, let initial = mode.initialQuery else { store.suspend(); return }
+            guard let request = store.request(for: identity) else { return }
+            await load(store, request, identity: identity, initial: initial)
+        }
+        .onPresentationRetire { store.suspend(); results.suspend() }
+        .tronManagedSheet(item: $child, identity: { "home.\(profileID).history.\($0.id)" }) {
+            HomeHistoryBrowser(mode: $0, profileID: profileID).tronSettingsVisualTheme(accent: accent)
+        }
+        .tronTopBlur(.sheet)
+        .tint(accent)
     }
 
     @ViewBuilder private var page: some View {
         if case .context = mode {
-            searchable
-        } else {
-            loaded
-        }
-    }
-
-    private var searchable: some View {
-        loaded
-            .searchable(text: $query, isPresented: $searching, prompt: "Search everything Home can read")
-            .searchScopes($source, activation: .onSearchPresentation) {
-                Text("All").tag(HomeHistorySourceKind?.none)
-                ForEach(history?.search.sources ?? []) { source in
-                    Text(HomeHistoryPresentation.source(source.kind)).tag(Optional(source.kind))
+            content
+                .tronSheetSearch(text: $query, isPresented: $searching, prompt: "Search everything Home can read", scope: $source,
+                                 scopes: [TronSheetSearchScope(label: "All", value: nil)] + (history?.search.sources ?? []).map {
+                                     TronSheetSearchScope(label: HomeHistoryPresentation.source($0.kind), value: Optional($0.kind))
+                                 }) {
+                    searchList
                 }
-            }
-            .onSubmit(of: .search) { submitted = query.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .onChange(of: searching) { _, now in if now { query = submitted } else { submitted = ""; query = "" } }
-            .task(id: HomeHistoryLoadKey(identity: submitted.isEmpty ? nil : searchIdentity, active: active && searching)) {
-                guard active, searching, !submitted.isEmpty, let identity = searchIdentity else { results.suspend(); return }
-                guard let request = results.request(for: identity) else { return }
-                await load(results, request, identity: identity, initial: .historySearch(submitted, source: source, cursor: nil))
-            }
-    }
-
-    @ViewBuilder private var loaded: some View {
-        if case .context = mode {
-            ZStack {
-                content.opacity(searching ? 0 : 1).allowsHitTesting(!searching).accessibilityHidden(searching)
-                if searching { searchList }
-            }
+                .task(id: query) {
+                    let next = query.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !next.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
+                    if !Task.isCancelled { submitted = next }
+                }
+                .onChange(of: searching) { _, now in if !now { submitted = ""; query = "" } }
+                .task(id: HomeHistoryLoadKey(identity: submitted.isEmpty ? nil : searchIdentity, active: active && searching)) {
+                    guard active, searching, !submitted.isEmpty, let identity = searchIdentity else { results.suspend(); return }
+                    guard let request = results.request(for: identity) else { return }
+                    await load(results, request, identity: identity, initial: .historySearch(submitted, source: source, cursor: nil))
+                }
         } else {
             content
         }
     }
 
     @ViewBuilder private var content: some View {
-        if let error = store.error, !store.hasPage {
+        if case .message(let event, let source, true) = mode {
+            messageContent(event, source: source)
+        } else if let error = store.error, !store.hasPage {
             TronPlaceholderState(title: "History could not be read", detail: error, icon: "exclamationmark.triangle", actionTitle: "Retry") {
-                retry(store, initial: initialQuery)
+                retry(store, initial: mode.initialQuery)
             }
             .tronSheetContentInsets()
         } else if !store.hasPage {
@@ -215,27 +172,14 @@ private struct HomeHistoryPage: View {
             case .chapter(let chapter): chapterEvents(chapter)
             case .transcript:
                 HomeChapterTranscriptView(pages: transcriptPages, routes: routes, loadEarlier: next == nil ? nil : { loadMore() }, loading: store.loading)
+            case .message: citedMessage
             }
         }
     }
 
     @ViewBuilder private var contextList: some View {
-        if let landed {
-            eventList(landed.events, identifier: "home-history-list", empty: "", previews: true) {
-                Section {
-                    HStack {
-                        Text("From \(HomeHistoryPresentation.source(landed.source))")
-                            .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                            .foregroundStyle(Color.tronTextPrimary)
-                        Spacer(minLength: 8)
-                        Button("Show recent") { showRecent() }
-                            .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                            .accessibilityIdentifier("home-history-show-recent")
-                    }
-                }
-            }
-        } else if let history {
-            eventList(history.window.items, identifier: "home-history-list", empty: "Nothing in context yet", previews: false) {
+        if let history {
+            eventList(history.window.items, identifier: "home-history-list", empty: "Nothing in context yet", complete: true) {
                 Section { HomeHistoryBudget(window: history.window, accent: accent) }
             }
         }
@@ -243,7 +187,7 @@ private struct HomeHistoryPage: View {
 
     private func chapterEvents(_ chapter: HomeChapterSummary) -> some View {
         let total = eventPages.first?.total ?? 0
-        return eventList(eventPages.flatMap(\.events), identifier: "home-history-chapter", empty: "This chapter holds no messages", previews: true) {
+        return eventList(eventPages.flatMap(\.events), identifier: "home-history-chapter", empty: "This chapter holds no messages", complete: false) {
             Section {
                 Text(HomeChapterPresentation.dateRange(chapter) + " · " + total.formatted() + " messages")
                     .font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronTextSecondary)
@@ -259,51 +203,33 @@ private struct HomeHistoryPage: View {
         }
     }
 
-    private func eventList<Header: View>(_ events: [HomeHistoryEvent], identifier: String, empty: String, previews: Bool,
+    private func eventList<Header: View>(_ events: [HomeHistoryEvent], identifier: String, empty: String, complete: Bool,
                                          @ViewBuilder header: () -> Header) -> some View {
-        let head = header()
-        return ScrollViewReader { reader in
-            List {
-                head
-                if events.isEmpty, !empty.isEmpty {
-                    TronPlaceholderState(title: empty, icon: "text.bubble").listRowBackground(Color.clear)
-                }
-                ForEach(HomeHistoryDaySection.group(events)) { day in
-                    Section {
-                        ForEach(day.events) { event in
-                            HomeHistoryEventRow(event: event, text: full[event.id], expanded: expanded.contains(event.id),
-                                                landing: landing == event.id) { toggle(event, previews: previews) }
-                                .id(event.id)
-                        }
-                    } header: {
-                        HomeHistoryDayHeader(title: day.title, count: day.events.count)
+        List {
+            header()
+            if events.isEmpty {
+                TronPlaceholderState(title: empty, icon: "text.bubble").listRowBackground(Color.clear)
+            }
+            ForEach(HomeHistoryDaySection.group(events)) { day in
+                Section {
+                    ForEach(day.events) { event in
+                        HomeHistoryEventRow(event: event) { child = .message(event, source: nil, complete: complete) }
                     }
+                } header: {
+                    HomeHistoryDayHeader(title: day.title, count: day.events.count)
                 }
             }
-            .modifier(HomeHistoryListStyle())
-            .id(landed?.cited ?? mode.id)
-            .onAppear { reveal(target ?? events.last?.id, events: events, reader: reader, animated: false) }
-            .onChange(of: target) { _, id in reveal(id, events: events, reader: reader, animated: true) }
-            .accessibilityIdentifier(identifier)
         }
-    }
-
-    private func reveal(_ id: String?, events: [HomeHistoryEvent], reader: ScrollViewProxy, animated: Bool) {
-        guard let id else { return }
-        Task {
-            await Task.yield()
-            withAnimation(animated && !reduceMotion ? .smooth(duration: 0.35) : nil) {
-                reader.scrollTo(id, anchor: id == events.last?.id ? .bottom : .center)
-            }
-            target = nil
-        }
+        .modifier(HomeHistoryListStyle())
+        .accessibilityIdentifier(identifier)
     }
 
     private var chapterList: some View {
         List {
             Section {
                 ForEach(chapters.reversed()) { chapter in
-                    NavigationLink(value: HomeHistoryMode.chapter(chapter)) { HomeChapterRow(chapter: chapter) }
+                    Button { child = .chapter(chapter) } label: { HomeChapterRow(chapter: chapter).contentShape(Rectangle()) }
+                        .buttonStyle(.plain)
                         .accessibilityIdentifier("home-chapter-\(chapter.ordinal)")
                 }
             } footer: {
@@ -315,6 +241,27 @@ private struct HomeHistoryPage: View {
 
     private var chapters: [HomeChapterSummary] {
         if case .chapters(let list)? = store.pages.first?.page { list.chapters } else { [] }
+    }
+
+    @ViewBuilder private var citedMessage: some View {
+        if case .historyContext(let context)? = store.pages.first?.page, let cited = context.events.first(where: { $0.id == context.cited }) {
+            messageContent(cited, source: context.source)
+        }
+    }
+
+    private func messageContent(_ event: HomeHistoryEvent, source: HomeHistorySourceKind?) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                HomeHistoryEventHeader(event: event, source: source, absoluteTime: true)
+                TronMarkdownView(text: event.text, streaming: false)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("home-history-text-\(event.id)")
+            }
+            .tronSheetContentInsets(top: 4)
+        }
+        .tronScrollEdgeChrome()
     }
 
     private var searchList: some View {
@@ -331,8 +278,10 @@ private struct HomeHistoryPage: View {
             } else if let page {
                 Section {
                     ForEach(searchPages.flatMap(\.hits), id: \.id) { hit in
-                        HomeHistoryEventRow(event: HomeHistoryEvent(id: hit.id, at: hit.at, actor: hit.actor, kind: hit.kind, text: hit.snippet),
-                                            source: hit.source, absoluteTime: true, expanded: false, landing: landing == hit.id) { land(hit.id) }
+                        let event = HomeHistoryEvent(id: hit.id, at: hit.at, actor: hit.actor, kind: hit.kind, text: hit.snippet)
+                        HomeHistoryEventRow(event: event, source: hit.source, absoluteTime: true) {
+                            child = .message(event, source: hit.source, complete: false)
+                        }
                     }
                     if nextMatches != nil {
                         TronPaginationButton(label: "More matches", loadingLabel: "Loading…", icon: "arrow.down",
@@ -349,7 +298,6 @@ private struct HomeHistoryPage: View {
             }
         }
         .modifier(HomeHistoryListStyle())
-        .scrollDismissesKeyboard(.interactively)
         .accessibilityIdentifier("home-history-results")
     }
 
@@ -361,55 +309,6 @@ private struct HomeHistoryPage: View {
         .accessibilityIdentifier(id)
     }
 
-    private func toggle(_ event: HomeHistoryEvent, previews: Bool) {
-        let opening = !expanded.contains(event.id)
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) {
-            if opening { expanded.insert(event.id) } else { expanded.remove(event.id) }
-        }
-        guard opening, previews, full[event.id] == nil else { return }
-        Task {
-            guard case .historyContext(let context)? = try? await read(.historyRead(event.id)),
-                  let cited = context.events.first(where: { $0.id == context.cited }) else { return }
-            full[event.id] = cited.text
-        }
-    }
-
-    private func land(_ id: String) {
-        if landed == nil, history?.window.items.contains(where: { $0.id == id }) == true {
-            arrive(at: id)
-            return
-        }
-        landing = id
-        Task {
-            let content = try? await read(.historyRead(id))
-            guard landing == id else { return }
-            landing = nil
-            guard case .historyContext(let context)? = content, let cited = context.events.first(where: { $0.id == context.cited }) else { return }
-            landed = context
-            full = [cited.id: cited.text]
-            arrive(at: cited.id)
-        }
-    }
-
-    private func arrive(at id: String) {
-        landing = nil
-        searching = false
-        expanded = [id]
-        target = id
-    }
-
-    private func showRecent() {
-        landed = nil
-        expanded = []
-        full = [:]
-        target = history?.window.items.last?.id
-    }
-
-    private func read(_ query: HomeSheetReadQuery) async throws -> HomeSheetContent {
-        guard active, let admission else { throw CancellationError() }
-        return try await model.readHomeSheet(query, identity: admission, isCurrent: { active && self.admission == admission })
-    }
-
     private func load(_ store: Store, _ request: Store.Request, identity: HomeHistoryReadIdentity, initial: HomeSheetReadQuery) async {
         await store.load(request, identity: identity, isCurrent: { active && (self.identity == identity || self.searchIdentity == identity) }) { cursor in
             try await model.readHomeSheet(cursor ?? initial, identity: identity.admission, isCurrent: { active })
@@ -417,8 +316,8 @@ private struct HomeHistoryPage: View {
     }
 
     private func loadMore() {
-        guard active, let identity, store.identity == identity, !store.loading, let next else { return }
-        Task { await load(store, .append(next), identity: identity, initial: initialQuery) }
+        guard active, let identity, store.identity == identity, !store.loading, let next, let initial = mode.initialQuery else { return }
+        Task { await load(store, .append(next), identity: identity, initial: initial) }
     }
 
     private func loadMoreMatches() {
@@ -426,17 +325,9 @@ private struct HomeHistoryPage: View {
         Task { await load(results, .append(nextMatches), identity: identity, initial: .historySearch(submitted, source: source, cursor: nil)) }
     }
 
-    private func retry(_ store: Store, initial: HomeSheetReadQuery) {
-        guard active, !store.loading, let identity = store === results ? searchIdentity : identity else { return }
+    private func retry(_ store: Store, initial: HomeSheetReadQuery?) {
+        guard active, !store.loading, let initial, let identity = store === results ? searchIdentity : identity else { return }
         Task { await load(store, store.failed ?? .reset, identity: identity, initial: initial) }
-    }
-
-    static var previewQuery: String {
-        #if HOSTED_TEST
-        HostedLaunch.arguments.contains("-history-search-preview") ? "gate" : ""
-        #else
-        ""
-        #endif
     }
 }
 
@@ -504,16 +395,12 @@ enum HomeHistoryActorStyle {
     }
 }
 
-struct HomeHistoryEventRow: View {
+struct HomeHistoryEventHeader: View {
     let event: HomeHistoryEvent
-    var text: String? = nil
     var source: HomeHistorySourceKind? = nil
     var absoluteTime = false
-    let expanded: Bool
-    var landing = false
-    let toggle: () -> Void
 
-    private var tone: Color { HomeHistoryActorStyle.tone(event.actor) }
+    var tone: Color { HomeHistoryActorStyle.tone(event.actor) }
     private var actor: String { HomeHistoryPresentation.actor(event.actor) }
     private var detail: String? {
         let parts = [HomeHistoryPresentation.kind(event.kind, actor: event.actor), source.map { "in \(HomeHistoryPresentation.source($0))" }].compactMap { $0 }
@@ -523,48 +410,9 @@ struct HomeHistoryEventRow: View {
         guard let at = event.at, let date = GatewayTimestamp.parse(at) else { return nil }
         return absoluteTime ? TronListTime.short(date) : date.formatted(date: .omitted, time: .shortened)
     }
+    var summary: String { [actor, detail, time].compactMap { $0 }.joined(separator: ", ") }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            face
-            if expanded {
-                TronMarkdownView(text: text ?? event.text, streaming: false)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .transition(.opacity)
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("home-history-text-\(event.id)")
-            }
-        }
-        .padding(.vertical, 2)
-        .listRowBackground(Rectangle().fill(tone.opacity(expanded ? 0.12 : 0.07)))
-    }
-
-    private var face: some View {
-        Button(action: toggle) {
-            VStack(alignment: .leading, spacing: 4) {
-                header
-                if !expanded {
-                    Text(HomeChapterPresentation.topicPreview(event.text, limit: 240))
-                        .font(TronTypography.sans(size: TronTypography.sizeBody))
-                        .foregroundStyle(Color.tronTextPrimary)
-                        .lineLimit(2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([actor, detail, time].compactMap { $0 }.joined(separator: ", "))
-        .accessibilityValue(expanded ? "" : HomeChapterPresentation.topicPreview(event.text, limit: 200))
-        .accessibilityHint(expanded ? "Collapses the message" : "Shows the whole message")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { toggle() }
-        .accessibilityIdentifier("home-history-event-\(event.id)")
-    }
-
-    private var header: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: HomeHistoryActorStyle.icon(event.actor))
                 .font(.system(size: 11, weight: .semibold))
@@ -577,13 +425,45 @@ struct HomeHistoryEventRow: View {
                 Text(detail).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary)
             }
             Spacer(minLength: 8)
-            if landing {
-                ProgressView().controlSize(.mini)
-            } else if let time {
+            if let time {
                 Text(time).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextMuted).monospacedDigit()
             }
         }
         .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(summary)
+    }
+}
+
+struct HomeHistoryEventRow: View {
+    let event: HomeHistoryEvent
+    var source: HomeHistorySourceKind? = nil
+    var absoluteTime = false
+    let open: () -> Void
+
+    var body: some View {
+        let header = HomeHistoryEventHeader(event: event, source: source, absoluteTime: absoluteTime)
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 4) {
+                header
+                Text(HomeChapterPresentation.topicPreview(event.text, limit: 240))
+                    .font(TronTypography.sans(size: TronTypography.sizeBody))
+                    .foregroundStyle(Color.tronTextPrimary)
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(header.summary)
+        .accessibilityValue(HomeChapterPresentation.topicPreview(event.text, limit: 200))
+        .accessibilityHint("Opens the whole message")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open() }
+        .accessibilityIdentifier("home-history-event-\(event.id)")
+        .padding(.vertical, 2)
+        .listRowBackground(Rectangle().fill(header.tone.opacity(0.07)))
     }
 }
 

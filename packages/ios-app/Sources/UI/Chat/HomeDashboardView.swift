@@ -58,7 +58,7 @@ struct HomeSectionRowsSheet: View, Equatable {
     let onOpen: (CatalogSession) -> Void
     let onDone: () -> Void
     @State private var query = ""
-    @State private var showingSearch = false
+    @State private var searching = false
     @AppStorage(OtherSessionsLayout.key) private var layout = OtherSessionsLayout.recent
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -66,11 +66,11 @@ struct HomeSectionRowsSheet: View, Equatable {
     }
 
     var body: some View {
-        let visible = SessionTitleSearch.filter(rows, query: query) { $0.session.title }
         TronDashboardFilterSheet(
             title: section.title,
             accent: .tronPrimary,
             onDone: onDone,
+            search: TronSheetSearchField(text: $query, isPresented: $searching, prompt: "Search titles"),
             leadingActions: {
                 if section == .otherSessions {
                     Button { layout = layout == .byProject ? .recent : .byProject } label: {
@@ -93,7 +93,11 @@ struct HomeSectionRowsSheet: View, Equatable {
                     icon: "bubble.left.and.bubble.right",
                     accent: .tronPrimary
                 )
-            } else if visible.isEmpty {
+            }
+            list(rows)
+        } results: {
+            let visible = SessionTitleSearch.filter(rows, query: query) { $0.session.title }
+            if visible.isEmpty, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 TronPlaceholderState(
                     title: "No matches",
                     detail: "No session title matches “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.",
@@ -101,25 +105,18 @@ struct HomeSectionRowsSheet: View, Equatable {
                     accent: .tronPrimary
                 )
             }
-            if section == .otherSessions && layout == .byProject {
-                OtherSessionsProjectGroups(rows: visible, row: row)
-            } else {
-                LazyVStack(alignment: .leading, spacing: TronSpacing.md) {
-                    ForEach(visible, id: \.session.dashboardID, content: row)
-                }
-            }
-        } floating: {
-            DashboardFloatingSearch(
-                text: $query,
-                isPresented: $showingSearch,
-                prompt: "Search titles",
-                accent: .tronPrimary,
-                buttonLabel: "Search \(section.title)",
-                buttonIdentifier: "home-\(section.rawValue)-sheet-search",
-                onDismiss: dismissSearch
-            )
+            list(visible)
         }
-        .animation(.snappy(duration: 0.18), value: showingSearch)
+    }
+
+    @ViewBuilder private func list(_ rows: [Row]) -> some View {
+        if section == .otherSessions && layout == .byProject {
+            OtherSessionsProjectGroups(rows: rows, row: row)
+        } else {
+            LazyVStack(alignment: .leading, spacing: TronSpacing.md) {
+                ForEach(rows, id: \.session.dashboardID, content: row)
+            }
+        }
     }
 
     private func row(_ row: Row) -> some View {
@@ -131,11 +128,6 @@ struct HomeSectionRowsSheet: View, Equatable {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("home-\(section.rawValue)-sheet-row-\(row.session.dashboardID)")
-    }
-
-    private func dismissSearch() {
-        query = ""
-        showingSearch = false
     }
 }
 

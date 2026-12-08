@@ -58,6 +58,9 @@ probes = [
     ("State/ManagedSheetPresentation.swift", "let controller: UIAlertController?"),
 ]
 cases = [({relative: source}, "shared Tron confirmation sheet") for relative, source in probes]
+cases += [({"UI/Probe.swift": source}, "shared sheet search") for source in
+          ["view.searchable(text: $q)", "view.searchScopes ($scope) {}", "let bar = UISearchBar()"]]
+cases.append(({"UI/Theme/TronSheetSearch.swift": "view.searchable(text: $q).searchScopes($s) {}"}, None))
 cases += [
     ({"State/ManagedSheetPresentation.swift": "view.sheet (item: $route) {}",
       "UI/Probe.swift": '// .sheet(x)\nlet x = ".sheet(x)"\nswitch surface ?? .sheet { case .sheet: break }'}, None),
@@ -103,4 +106,4 @@ core_ui_imports "$core_probe" >/dev/null || { rm -rf "$core_probe"; fail "Core U
 rm -rf "$core_probe"
 ! core_ui_imports "$ROOT/Core" || fail "TronMobileCore imports a UI framework"
 
-echo "iOS source policy passed (orientation/resources, managed presentation, shared sheet loading and Foundation-only Core)"
+echo "iOS source policy passed (orientation/resources, managed presentation, shared sheet search, shared sheet loading and Foundation-only Core)"
