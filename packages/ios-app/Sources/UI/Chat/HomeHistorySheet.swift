@@ -154,31 +154,49 @@ struct HomeHistoryBrowser: View {
 
     @ViewBuilder private var loaded: some View {
         switch mode {
-        case .context:
-            if case .history(let history)? = store.pages.first?.page {
-                HomeHistoryEventList(events: history.window.items, identifier: "home-history-list",
-                                     empty: "Nothing in context yet", open: open) {
-                    HomeHistoryBudget(window: history.window, accent: accent)
-                }
-            }
-        case .chapters:
-            if case .chapters(let list)? = store.pages.first?.page { chapterList(list) }
-        case .chapter(let chapter):
-            let events = eventPages.flatMap(\.events)
-            HomeHistoryEventList(events: events, identifier: "home-history-chapter", empty: "This chapter holds no messages",
-                                 loadEarlier: next == nil ? nil : loadMore, loadingEarlier: store.loading, open: open) {
-                TronSettingsCaption("\(HomeChapterPresentation.dateRange(chapter)) · \((eventPages.first?.total ?? 0).formatted()) messages")
-            }
-        case .transcript:
-            HomeChapterTranscriptView(pages: transcriptPages, routes: routes, loadEarlier: next == nil ? nil : loadMore, loading: store.loading)
-        case .message:
-            if case .historyContext(let context)? = store.pages.first?.page { messageContent(context) }
-        case .search:
-            EmptyView()
+        case .context: contextList
+        case .chapters: chaptersContent
+        case .chapter(let chapter): chapterEvents(chapter)
+        case .transcript: transcriptContent
+        case .message: messageView
+        case .search: EmptyView()
         }
     }
 
-    private func open(_ event: HomeHistoryEvent) { child = .message(event.id) }
+    @ViewBuilder private var contextList: some View {
+        if case .history(let history)? = store.pages.first?.page {
+            HomeHistoryEventList(events: history.window.items, identifier: "home-history-list",
+                                 empty: "Nothing in context yet", open: openEvent) {
+                HomeHistoryBudget(window: history.window, accent: accent)
+            }
+        }
+    }
+
+    @ViewBuilder private var chaptersContent: some View {
+        if case .chapters(let list)? = store.pages.first?.page { chapterList(list) }
+    }
+
+    private func chapterEvents(_ chapter: HomeChapterSummary) -> some View {
+        let events: [HomeHistoryEvent] = eventPages.flatMap { $0.events }
+        let total: Int = eventPages.first?.total ?? 0
+        let caption = HomeChapterPresentation.dateRange(chapter) + " · " + total.formatted() + " messages"
+        let earlier: (() -> Void)? = next == nil ? nil : { loadMore() }
+        return HomeHistoryEventList(events: events, identifier: "home-history-chapter", empty: "This chapter holds no messages",
+                                    loadEarlier: earlier, loadingEarlier: store.loading, open: openEvent) {
+            TronSettingsCaption(caption)
+        }
+    }
+
+    private var transcriptContent: some View {
+        let earlier: (() -> Void)? = next == nil ? nil : { loadMore() }
+        return HomeChapterTranscriptView(pages: transcriptPages, routes: routes, loadEarlier: earlier, loading: store.loading)
+    }
+
+    @ViewBuilder private var messageView: some View {
+        if case .historyContext(let context)? = store.pages.first?.page { messageContent(context) }
+    }
+
+    private func openEvent(_ event: HomeHistoryEvent) { child = .message(event.id) }
 
     private func chapterList(_ list: HomeChapterList) -> some View {
         ScrollView {
