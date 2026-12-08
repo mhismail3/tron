@@ -277,18 +277,28 @@ struct DecisionHistorySheet: View {
 }
 
 struct DecisionDashboardRow: View {
-    let page: DecisionListPage
+    let page: DecisionListPage?
     let open: () -> Void
+
+    private var count: Int { page?.openCount ?? 0 }
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Decisions").font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
-                    Text(subtitle(page)).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextSecondary)
+                    Text(subtitle).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextSecondary)
                 }
                 Spacer(minLength: 0)
-                DecisionStackIcon(count: page.openCount)
+                if count > 0 {
+                    DecisionStackIcon(count: count)
+                } else {
+                    Image(systemName: "checkmark.seal")
+                        .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .semibold))
+                        .foregroundStyle(Color.tronPrimary)
+                        .frame(width: 34, height: 34)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
             .padding(.vertical, TronSpacing.lg)
@@ -297,11 +307,12 @@ struct DecisionDashboardRow: View {
         }
         .buttonStyle(.plain)
         .padding(.top, TronSpacing.md)
-        .accessibilityLabel([DecisionStackIcon.label(page.openCount), "Decisions", subtitle(page)].filter { !$0.isEmpty }.joined(separator: ", "))
+        .accessibilityLabel([count > 0 ? DecisionStackIcon.label(count) : "", "Decisions", subtitle].filter { !$0.isEmpty }.joined(separator: ", "))
         .accessibilityIdentifier("decision-dashboard-row")
     }
 
-    private func subtitle(_ page: DecisionListPage) -> String {
+    private var subtitle: String {
+        guard let page, page.openCount > 0 else { return "No decisions waiting" }
         let waiting = Set(page.items.compactMap(\.waitingTask?.taskId)).count
         let oldest = page.items.compactMap { GatewayTimestamp.parse($0.createdAt) }.min().flatMap { TronListTime.short($0) }
         return [waiting > 0 ? "\(waiting) worker\(waiting == 1 ? "" : "s") waiting" : nil, oldest.map { "oldest \($0)" }].compactMap { $0 }.joined(separator: " · ")

@@ -475,37 +475,6 @@ struct SessionShellView: View {
         }
     }
 
-    private func openArchivedSession(_ session: CatalogSession) {
-        guard openingSessionID == nil else { return }
-        openingSessionID = session.dashboardID
-        let navigationIntent = navigationOwner.begin()
-        Task {
-            defer { openingSessionID = nil }
-            do {
-                let route = try await model.navigationRoute(for: session)
-                guard navigationOwner.admit(navigationIntent),
-                      model.ownsNavigationRoute(route) else { return }
-                present(route)
-            } catch is CancellationError {
-                return
-            } catch {
-                model.presentError(error)
-            }
-        }
-    }
-
-    private var archivedContainerSources: [ArchivedSessionsProfileSource] {
-        model.dashboardServerSources
-            .filter { model.supportsSessionArchive(profileID: $0.profileID) }
-            .map {
-                ArchivedSessionsProfileSource(
-                    profileID: $0.profileID,
-                    label: $0.label,
-                    isConnected: $0.state == .connected
-                )
-            }
-    }
-
     private var isSessionDashboardInitiallyLoading: Bool {
         SessionDashboardPresentationPolicy.showsInitialLoading(
             sessionCount: dashboardPresentation.sessions.count,
@@ -541,41 +510,38 @@ struct SessionShellView: View {
 
     private var sessionList: some View {
         let filtered = filteredSessions
-        return ScrollViewReader { proxy in
-            List {
-                Section {
-                    HomeUsageSummaryCard(onChooseProviders: { showingHomeUsageProviders = true })
-                        .tronDashboardSectionReveal(order: 0, revealStart: homeRevealStart)
+        return List {
+            Section {
+                HomeUsageSummaryCard(onChooseProviders: { showingHomeUsageProviders = true })
+                    .tronDashboardSectionReveal(order: 0, revealStart: homeRevealStart)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(SessionDashboardLayout.rowInsets)
+                if model.supportsDecisions {
+                    DecisionDashboardRow(page: model.decisionQueue.page, open: { showingDecisions = true })
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(SessionDashboardLayout.rowInsets)
-                    if let page = model.openDecisionPage {
-                        DecisionDashboardRow(page: page, open: { showingDecisions = true })
-                            .listRowBackground(Color.clear)
-                            .listRowSeparator(.hidden)
-                            .listRowInsets(SessionDashboardLayout.rowInsets)
-                    }
                 }
-                homeSections(filtered)
-                archivedContainerSection(onRevealRows: { proxy.revealArchivedSection(reduceMotion: reduceMotion) })
             }
-            .listStyle(.plain)
-            .environment(\.defaultMinListRowHeight, 38)
-            .contentMargins(.bottom, 92)
-            .tronCollectionSurface()
-            .tronScrollEdgeChrome()
-            .tronDashboardScroll(dashboardHeader, topMargin: 6)
-            .animation(
-                dashboardPresentationIsActive ? TronDashboardContentMotion.animation(reduceMotion: reduceMotion) : nil,
-                value: dashboardPresentation
-            )
-            .animation(
-                dashboardPresentationIsActive ? TronDashboardContentMotion.animation(reduceMotion: reduceMotion) : nil,
-                value: filtered.map(\.dashboardID)
-            )
-            .task { homeRevealStart = Date() }
-            .onDisappear { homeRevealStart = nil }
+            homeSections(filtered)
         }
+        .listStyle(.plain)
+        .environment(\.defaultMinListRowHeight, 38)
+        .contentMargins(.bottom, 92)
+        .tronCollectionSurface()
+        .tronScrollEdgeChrome()
+        .tronDashboardScroll(dashboardHeader, topMargin: 6)
+        .animation(
+            dashboardPresentationIsActive ? TronDashboardContentMotion.animation(reduceMotion: reduceMotion) : nil,
+            value: dashboardPresentation
+        )
+        .animation(
+            dashboardPresentationIsActive ? TronDashboardContentMotion.animation(reduceMotion: reduceMotion) : nil,
+            value: filtered.map(\.dashboardID)
+        )
+        .task { homeRevealStart = Date() }
+        .onDisappear { homeRevealStart = nil }
     }
 
     @ViewBuilder
@@ -638,31 +604,11 @@ struct SessionShellView: View {
                 homeSectionSheet = nil
                 openSession(session)
             },
+            onUnarchive: { setArchived($0, archived: false) },
+            onDelete: { delete($0) },
             onDone: { homeSectionSheet = nil }
         )
         .equatable()
-    }
-
-    private func archivedContainerSection(onRevealRows: @escaping () -> Void) -> some View {
-        ArchivedSessionsContainerSection(
-            count: model.archivedSessionCount,
-            sources: archivedContainerSources,
-            profileID: model.profiles.selected?.id,
-            projectionRevision: model.archiveProjectionRevision,
-            presentationActive: dashboardPresentationIsActive,
-            loadPage: { profileID, cursor in
-                try await model.loadArchivedSessions(
-                    profileID: profileID,
-                    cursor: cursor,
-                    purpose: .container,
-                    presentationActive: { dashboardPresentationIsActive }
-                )
-            },
-            onRevealRows: onRevealRows,
-            onOpen: openArchivedSession,
-            onUnarchive: { archiveConfirmation = SessionArchiveConfirmation(session: $0, archived: false) },
-            onDelete: { sessionToDelete = $0 }
-        )
     }
 
     private func dashboardSectionHeader(_ title: String, viewAll: DashboardSectionHeaderAction? = nil) -> some View {

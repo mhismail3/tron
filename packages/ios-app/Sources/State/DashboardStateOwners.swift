@@ -585,7 +585,6 @@ enum SessionListCorrelation {
 }
 
 struct ArchivedSessionsContainerState: Equatable {
-    private(set) var isExpanded = false
     private(set) var isLoading = false
     private(set) var rowsByProfile: [String: [CatalogSession]] = [:]
     private(set) var nextCursorByProfile: [String: String] = [:]
@@ -612,14 +611,9 @@ struct ArchivedSessionsContainerState: Equatable {
 
     func isCurrent(_ generation: Int) -> Bool { generation == self.generation }
 
-    mutating func expand() {
-        isExpanded = true
-    }
-
     @discardableResult
-    mutating func collapse() -> Int {
+    mutating func reset() -> Int {
         let generation = retirePages()
-        isExpanded = false
         rowsByProfile = [:]
         nextCursorByProfile = [:]
         unavailableProfileIDs = []
@@ -694,7 +688,7 @@ struct ArchivedSessionsContainerState: Equatable {
     @discardableResult
     mutating func reconcileCount(_ count: Int?) -> Bool {
         guard count == 0 else { return false }
-        collapse()
+        reset()
         return true
     }
 
