@@ -1278,9 +1278,10 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 }
                 try await settledCapture(app, "history-bottom-\(look)")
                 let last = try XCTUnwrap(app.element("home-history-event-e59")).accessibilityFrame
-                let field = try XCTUnwrap(MountedFixture.views(UISearchBar.self, in: app.top).last).convert(.zero, to: nil).y
+                let bar = try XCTUnwrap(MountedFixture.views(UISearchBar.self, in: app.top).last)
+                let field = bar.convert(bar.bounds, to: nil).maxY
                 XCTAssertLessThanOrEqual(last.maxY, sheet.maxY - app.window.safeAreaInsets.bottom / 2, "the last entry ends above the sheet's bottom edge")
-                XCTAssertGreaterThan(last.minY, field, "the search field sits above the list, never over its last entry")
+                XCTAssertGreaterThanOrEqual(last.minY, field - 0.5, "the search field sits above the list, never over its last entry")
                 let depth = sheetChain(app).count
                 try await app.activate("home-history-event-e58")
                 try await app.until("the message opens in a sub sheet") { sheetChain(app).count == depth + 1 && app.element("home-history-text-e58") != nil }

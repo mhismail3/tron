@@ -23,7 +23,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                 .accessibilityHidden(isPresented)
             if isPresented {
                 VStack(spacing: 0) {
-                    if let scope, !scopes.isEmpty { chips(scope) }
+                    if let scope { chips(scope) }
                     results
                         .environment(\.tronSheetFitsContent, false)
                         .tronSheetFitReports(false)
@@ -36,6 +36,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
         .tronSheetHoldsHeight(isPresented)
         .searchable(text: $text, isPresented: $isPresented, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
         .searchPresentationToolbarBehavior(.avoidHidingContent)
+        .interactiveDismissDisabled(isPresented)
     }
 
     private func chips(_ scope: Binding<Scope>) -> some View {

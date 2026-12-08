@@ -102,8 +102,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Search.** A sheet searches only through `tronSheetSearch` (`Theme/TronSheetSearch.swift`), applied
   inside the sheet's NavigationStack: the standard search field sits in the navigation bar's drawer
   under the title. Activating it brings up the keyboard and swaps the sheet's content for its results
-  (optional scopes are chips under the field); the sheet keeps its frame while search is active (the
-  stage neither refits nor lets the keyboard shorten it), and Cancel returns the content, its scroll
+  (optional scopes are chips under the field); on the iPhone stage the sheet keeps its frame while search
+  is active (the stage neither refits nor lets the keyboard shorten it; results scroll under the keyboard),
+  and the sheet does not swipe-dismiss while search is active, and Cancel returns the content, its scroll
   position and the sheet's height exactly as they were, since the content stays mounted underneath.
   `TronDashboardFilterSheet` takes a `TronSheetSearchField` and results. `presentation-source-policy.py`
   refuses `.searchable`, `.searchScopes`, `.searchSuggestions` and UIKit search bars anywhere else.

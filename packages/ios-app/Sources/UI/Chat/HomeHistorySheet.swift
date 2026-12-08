@@ -6,7 +6,7 @@ enum HomeHistoryMode: Identifiable, Hashable {
     case chapters
     case chapter(HomeChapterSummary)
     case transcript(HomeChapterSummary)
-    case message(HomeHistoryEvent, source: HomeHistorySourceKind?, complete: Bool)
+    case message(HomeHistoryEvent, complete: Bool)
 
     var id: String {
         switch self {
@@ -14,7 +14,7 @@ enum HomeHistoryMode: Identifiable, Hashable {
         case .chapters: "chapters"
         case .chapter(let chapter): "chapter-\(chapter.ordinal)"
         case .transcript(let chapter): "transcript-\(chapter.ordinal)"
-        case .message(let event, _, _): "message-\(event.id)"
+        case .message(let event, _): "message-\(event.id)"
         }
     }
 
@@ -34,7 +34,7 @@ enum HomeHistoryMode: Identifiable, Hashable {
         case .chapters: .chapters
         case .chapter(let chapter): .chapterEvents(chapter.ordinal, before: nil)
         case .transcript(let chapter): .chapterTranscript(chapter.ordinal, before: nil)
-        case .message(let event, _, let complete): complete ? nil : .historyRead(event.id)
+        case .message(let event, let complete): complete ? nil : .historyRead(event.id)
         }
     }
 }
@@ -156,8 +156,8 @@ struct HomeHistoryBrowser: View {
     }
 
     @ViewBuilder private var content: some View {
-        if case .message(let event, let source, true) = mode {
-            messageContent(event, source: source)
+        if case .message(let event, true) = mode {
+            messageContent(event, source: nil)
         } else if let error = store.error, !store.hasPage {
             TronPlaceholderState(title: "History could not be read", detail: error, icon: "exclamationmark.triangle", actionTitle: "Retry") {
                 retry(store, initial: mode.initialQuery)
@@ -213,7 +213,7 @@ struct HomeHistoryBrowser: View {
             ForEach(HomeHistoryDaySection.group(events)) { day in
                 Section {
                     ForEach(day.events) { event in
-                        HomeHistoryEventRow(event: event) { child = .message(event, source: nil, complete: complete) }
+                        HomeHistoryEventRow(event: event) { child = .message(event, complete: complete) }
                     }
                 } header: {
                     HomeHistoryDayHeader(title: day.title, count: day.events.count)
@@ -280,7 +280,7 @@ struct HomeHistoryBrowser: View {
                     ForEach(searchPages.flatMap(\.hits), id: \.id) { hit in
                         let event = HomeHistoryEvent(id: hit.id, at: hit.at, actor: hit.actor, kind: hit.kind, text: hit.snippet)
                         HomeHistoryEventRow(event: event, source: hit.source, absoluteTime: true) {
-                            child = .message(event, source: hit.source, complete: false)
+                            child = .message(event, complete: false)
                         }
                     }
                     if nextMatches != nil {
