@@ -304,6 +304,7 @@ struct HomeHistoryBudget: View {
     }
 }
 
+@MainActor
 enum HomeHistoryActorStyle {
     static func tone(_ actor: HomeHistoryActor) -> Color {
         switch actor {
