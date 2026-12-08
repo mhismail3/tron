@@ -1347,18 +1347,18 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                     try await app.reveal(archived)
                     try await settledCapture(app, "other-sessions-\(slug)-archived-collapsed-\(look)")
                     try await app.activate("archived-sessions-container")
-                    try await app.until("\(layout): archived rows") { app.element("archived-session-row-archived-trip") != nil }
-                    let row = try XCTUnwrap(app.element("archived-session-row-archived-trip"))
+                    try await app.until("\(layout): archived rows") { app.element(containing: ":archived-trip") != nil }
+                    let row = try XCTUnwrap(app.element(containing: ":archived-trip"))
                     XCTAssertEqual(Set(row.accessibilityCustomActions?.map(\.name) ?? []), ["Unarchive", "Delete"], "\(layout): unarchive and delete stay reachable")
                     try await app.reveal(row)
                     try await settledCapture(app, "other-sessions-\(slug)-archived-open-\(look)")
                     try await app.activate("archived-sessions-container")
-                    try await app.until("\(layout): Archived collapses") { app.element("archived-session-row-archived-trip") == nil }
+                    try await app.until("\(layout): Archived collapses") { app.element(containing: ":archived-trip") == nil }
                     try await settledCapture(app, "other-sessions-\(slug)-search-hidden-\(look)")
                     try await sheetSearch(app, "other-sessions-\(slug)-\(look)", query: "budget",
                                           hit: "Monthly budget", missing: "Garden ideas", remeasure: layout == "By Project") {
-                        try await app.until("\(layout): search finds archived rows too") { app.element("archived-session-row-archived-trip") != nil }
-                        XCTAssertNil(app.element("archived-session-row-archived-notes"), "\(layout): archived rows are filtered by the query")
+                        try await app.until("\(layout): search finds archived rows too") { app.element(containing: ":archived-trip") != nil }
+                        XCTAssertNil(app.element(containing: ":archived-notes"), "\(layout): archived rows are filtered by the query")
                     }
                     XCTAssertEqual(app.element("home-other-sessions-layout")?.accessibilityValue, layout, "search keeps the chosen layout")
                 }
