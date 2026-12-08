@@ -1,5 +1,5 @@
 {
-  "AGENTS.md": 10281,
+  "AGENTS.md": 10132,
   "packages/gateway/src/admin/tron-settings-extension.ts": 4342,
   "packages/gateway/src/automations/tron-schedule-extension.ts": 1612,
   "packages/gateway/src/display/computer-child.ts": 405,
@@ -18,7 +18,7 @@
   "packages/gateway/src/modules/home/home-module.ts": 524,
   "packages/gateway/src/modules/home/home-profile-tool.ts": 5037,
   "packages/gateway/src/modules/home/home-task-actions.ts": 1043,
-  "packages/gateway/src/modules/home/tron-home-extension.ts": 7633,
+  "packages/gateway/src/modules/home/tron-home-extension.ts": 7613,
   "packages/gateway/src/modules/iphone/iphone-extension.ts": 2482,
   "packages/gateway/src/modules/projects/module.ts": 670,
   "packages/gateway/src/modules/session-import/session-import-module.ts": 841,

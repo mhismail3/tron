@@ -1,9 +1,8 @@
 # Tron charter
 
 Tron is the user-facing agent; Pi is its pinned SDK, named only in technical docs. These rules bind
-every change. What a check already refuses (`scripts/tron gate`: privacy, ownership and layout, wire,
-docs links, agent policy, no added comments, no new sleeps/skips, exact pins, no snapshot oracles,
-types, lint) is not repeated here. Skills add procedures only.
+every change. What a check already refuses ([gate](tools/verify/README.md#gate)) is not repeated here.
+Skills add procedures only.
 
 North star (Mohsin, 2026-11-08): Tron runs with maximum stability on the server Mac; any device pairs
 as a thin client that syncs and recovers on its own; Tron uses the computer as Mohsin would; changes
@@ -92,8 +91,8 @@ land fast without regressions while the codebase stays small and clean.
   commit or issue. Extend the owning test only for a bug in a kept class no current test would catch.
   Incidents also ship the signal that catches the next occurrence.
 - **Real boundaries, few oracles:** no mocks, copied algorithms or duplicates; see the
-  [oracle policy](tools/verify/test-oracles.md). Every test change needs an exact-SHA non-author ACCEPT
-  naming what it deleted and why a new file is not its owner.
+  [oracle policy](tools/verify/test-oracles.md). Each test change's ACCEPT (global rule) names what
+  it deleted and why a new file is not its owner.
 - **Reds:** a deterministic red gets a root fix or a causal revert. A test that reds only for test or
   host reasons is deleted, its issue left open with a log that catches the next occurrence. Retain
   first-failure `test-results/` logs and raw counts.
