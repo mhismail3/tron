@@ -27,7 +27,9 @@ delivery carries that local epoch identity, so buffered frames from a retired pr
 its replacement. Application RPCs are definitely unsent until hello admission and event activation.
 
 - **Deadlines.** Socket open 5 s, then hello and authentication 15 s; URL-loading inactivity 60 s.
-  Intentional close sends `goingAway`, waits one second, then hard-invalidates.
+  Leaving (backgrounding or an explicit close) sends 1000 and waits up to one second for the
+  close handshake inside the background checkpoint; a failed or replaced epoch sends
+  `goingAway`. Both hard-invalidate after one second.
 - **Liveness.** While foregrounded, every socket (focused and pooled) pings on one shared ten-second
   grid (`MonotonicClock` `gridOrigin`), so the radio wakes once. A missing pong after eight seconds
   with no fully delivered inbound frame since the ping retires the epoch. This keeps

@@ -122,6 +122,7 @@ actor SnapshotCacheFixtureSocket: GatewaySocketConnection {
     }
     private func cancelReceive() { receiver?.resume(throwing: CancellationError()); receiver = nil }
     func ping() async throws { if closed { throw CancellationError() } }
+    func leave() async { await close() }
     func close() async { closed = true; frames.removeAll(); cancelReceive() }
 }
 

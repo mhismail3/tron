@@ -61,6 +61,7 @@ export class SessionPresentationPresenceRegistry {
       || current.subscriptionToken !== input.subscriptionToken
       || !wasVisible);
     if (current && wasVisible && (!input.visible || current.sessionId !== input.sessionId)) this.end(current, "hidden");
+    else if (current?.visible && !wasVisible) this.expire(current);
     this.leasesByClient.set(input.clientId, {
       ...input,
       held: false,
@@ -102,6 +103,7 @@ export class SessionPresentationPresenceRegistry {
     }
     this.leasesByClient.delete(clientId);
     if (this.isLeaseVisible(current)) this.end(current, reason);
+    else if (current.visible) this.expire(current);
   }
 
   removeSession(sessionId: string): void {

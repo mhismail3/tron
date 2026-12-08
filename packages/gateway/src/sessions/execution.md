@@ -79,7 +79,7 @@ interrupted or failed receipt and retires its marker before idle is published.
   Its guideline puts copyable text in the message or a fenced `context` block. A
   foreign same-name registration fails closed. In Home, `ask_user` reads session presence: `present` or
   `held` shows the form; `recent` (Home was visible within two minutes) shows it and
-  returns `absent` if unanswered after ten minutes; `absent` returns `absent`
+  returns `expired` if unanswered after ten minutes; `absent` returns `absent`
   (cancelled, no form) at once. Native change cards are unaffected.
 - Extensions detect `tron.form.v1` on the Pi UI context; `undefined` means no answer
   (cancel, retirement or abort), never a decision. The audited

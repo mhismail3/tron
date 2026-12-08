@@ -55,7 +55,6 @@ package protocol GatewaySocketConnection: Sendable {
 }
 
 extension GatewaySocketConnection {
-    package func leave() async { await close() }
     package func metadata() async -> GatewaySocketMetadata { GatewaySocketMetadata(closeCode: nil, httpStatusCode: nil) }
 }
 
@@ -85,6 +84,8 @@ private final class GatewayWebSocketDelegate: NSObject, URLSessionWebSocketDeleg
     private var openedAt: ContinuousClock.Instant?
     private var waitedForConnectivity = false
     private var certificatePinRejected = false
+    private var closeSettled = false
+    private var closeWaiters: [CheckedContinuation<Void, Never>] = []
     private let pinnedPublicKey: String?
 
     init(pinnedPublicKey: String?) {
@@ -126,12 +127,32 @@ private final class GatewayWebSocketDelegate: NSObject, URLSessionWebSocketDeleg
         self.closeCode = closeCode.rawValue
         if let reason { self.closeReason = String(decoding: reason, as: UTF8.self) }
         lock.unlock()
+        settleClose()
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         if let response = task.response as? HTTPURLResponse {
             lock.lock(); httpStatusCode = response.statusCode; lock.unlock()
         }
+        settleClose()
+    }
+
+    func closed() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            lock.lock()
+            guard !closeSettled else { lock.unlock(); continuation.resume(); return }
+            closeWaiters.append(continuation)
+            lock.unlock()
+        }
+    }
+
+    func settleClose() {
+        lock.lock()
+        closeSettled = true
+        let waiters = closeWaiters
+        closeWaiters.removeAll()
+        lock.unlock()
+        waiters.forEach { $0.resume() }
     }
 
     func metadata() -> GatewaySocketMetadata {
@@ -220,7 +241,10 @@ private actor URLSessionGatewaySocketConnection: GatewaySocketConnection {
 
     func close() { finish(.goingAway) }
 
-    func leave() { finish(.normalClosure) }
+    func leave() async {
+        finish(.normalClosure)
+        await delegate.closed()
+    }
 
     private func finish(_ code: URLSessionWebSocketTask.CloseCode) {
         activePing?.cancel()
@@ -230,9 +254,11 @@ private actor URLSessionGatewaySocketConnection: GatewaySocketConnection {
         task.cancel(with: code, reason: nil)
         session.finishTasksAndInvalidate()
         let retiringSession = session
+        let retiringDelegate = delegate
         Task.detached {
             try? await Task.sleep(for: GatewayConnectionPolicy.gracefulCloseLimit)
             retiringSession.invalidateAndCancel()
+            retiringDelegate.settleClose()
         }
     }
 }
