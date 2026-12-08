@@ -48,7 +48,6 @@ struct DashboardModeMenuButton: UIViewRepresentable {
             button.preferredMenuElementOrder = .fixed
             button.accessibilityIdentifier = "dashboard.menu"
             button.addAction(UIAction { [weak self] _ in
-                NSLog("OSDBG primary home=\(self?.parent.home != nil)")
                 guard let home = self?.parent.home else { return }
                 home.open()
             }, for: .primaryActionTriggered)

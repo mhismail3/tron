@@ -690,7 +690,6 @@ struct SessionShellView: View {
     }
 
     private func openHome() {
-        NSLog("OSDBG openHome opening=\(String(describing: openingSessionID)) profile=\(String(describing: model.profiles.selected?.id)) status=\(String(describing: model.homeStatus.status?.phase))")
         guard openingSessionID == nil,
               let profileID = model.profiles.selected?.id else { return }
         openingSessionID = "home:\(profileID)"

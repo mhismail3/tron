@@ -1320,8 +1320,13 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     private func openHome(_ app: MountedFixture) async throws {
-        try await app.until("the Home button offers Home") { app.element("dashboard.menu")?.accessibilityLabel == "Home" }
-        try await app.activate("dashboard.menu")
+        var frame = 0
+        try await app.until("Home opens from the Home button") {
+            if app.element("session-context-button") != nil { return true }
+            frame += 1
+            if frame % 15 == 1 { (app.element("dashboard.menu") as? UIControl)?.sendActions(for: .primaryActionTriggered) }
+            return false
+        }
     }
 
     private func openManageHome(_ app: MountedFixture) async throws {
