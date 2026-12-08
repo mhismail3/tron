@@ -481,7 +481,8 @@ export class HistoryStore {
     const folded = foldHistoryText(query.trim());
     if (folded.length === 0) return { total: 0, capped: false, bySource: [], hits: [] };
     await this.countSources();
-    const rows = (await this.matches(folded)).slice(0, TOTAL_CAP).map(row => ({ row, kind: this.kindOf(row.source, row.path, row.scope) }));
+    const all = await this.matches(folded);
+    const rows = all.slice(0, TOTAL_CAP).map(row => ({ row, kind: this.kindOf(row.source, row.path, row.scope) }));
     const bySource = (["home", "worker", "subagent", "chat"] as const).map(kind => ({ kind, count: rows.filter(row => row.kind === kind).length }));
     const shown = options.source ? rows.filter(row => row.kind === options.source) : rows;
     const offset = Math.max(0, options.offset ?? 0);
@@ -493,7 +494,7 @@ export class HistoryStore {
       hits.push({ id: event.id, ...(event.at ? { at: event.at } : {}), source: kind, actor: event.actor, ...(event.kind ? { kind: event.kind } : {}),
         snippet: (at > 0 ? "…" : "") + flat.slice(at, at + 300) });
     }
-    return { total: rows.length, capped: rows.length >= TOTAL_CAP, bySource, hits,
+    return { total: rows.length, capped: all.length > TOTAL_CAP, bySource, hits,
       ...(offset + SEARCH_PAGE < shown.length ? { nextCursor: String(offset + SEARCH_PAGE) } : {}) };
   }
 
@@ -557,7 +558,7 @@ export class HistoryStore {
         await this.rawPart(source.path, row.line_offset, row.part) ?? "", TRANSCRIPT_CHARS);
       const label = event.actor === "you" || event.actor === "home" ? "" : `*${ACTOR_LABEL[event.actor]}${event.kind ? ` · ${event.kind}` : ""}*\n\n`;
       const id = `${row.entry}:${row.part}`;
-      items.push({ kind: "message", id, parentId: null, timestamp: row.ts || new Date(0).toISOString(), role: event.actor === "you" ? "user" : "assistant",
+      items.push({ kind: "message", id, parentId: items.at(-1)?.id ?? null, timestamp: row.ts || new Date(0).toISOString(), role: event.actor === "you" ? "user" : "assistant",
         presentationId: id, content: [{ type: "text", id: `${id}:text`, ordinal: 0, text: label + event.text }] });
     }
     return { items, start, end: start + items.length, total };

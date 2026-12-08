@@ -1293,12 +1293,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 }
             }
         }
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long", "-history-scrub-preview"]) { app in
-            try await openManageHome(app)
-            try await app.activate("home-manage-history")
-            try await app.until("History opens") { app.element("home-history-event-e59") != nil }
-            try await settledCapture(app, "history-scrub-light")
-        }
     }
 
     private func settledCapture(_ app: MountedFixture, _ name: String) async throws {

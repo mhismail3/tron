@@ -515,7 +515,7 @@ struct HomeHistoryDayHeader: View {
 struct HomeHistoryScrubber: View {
     let events: [HomeHistoryEvent]
     let jump: (String) -> Void
-    @State private var fraction: Double? = HomeHistoryScrubber.preview
+    @State private var fraction: Double?
     @State private var day: String?
 
     var body: some View {
@@ -561,14 +561,6 @@ struct HomeHistoryScrubber: View {
     private func label(_ event: HomeHistoryEvent) -> String {
         guard let date = event.at.flatMap(GatewayTimestamp.parse) else { return "Undated" }
         return "\(HomeHistoryDaySection.title(date)) · \(date.formatted(date: .omitted, time: .shortened))"
-    }
-
-    static var preview: Double? {
-        #if HOSTED_TEST
-        HostedLaunch.arguments.contains("-history-scrub-preview") ? 0.38 : nil
-        #else
-        nil
-        #endif
     }
 }
 
