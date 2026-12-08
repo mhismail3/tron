@@ -388,6 +388,7 @@ struct HomeHistoryEventRow: View {
             .accessibilityLabel([actor, kind, source.map(HomeHistoryPresentation.source), time].compactMap { $0 }.joined(separator: ", "))
             .accessibilityValue(HomeChapterPresentation.topicPreview(event.text, limit: 200))
             .accessibilityAddTraits(open == nil ? [] : .isButton)
+            .accessibilityAction { open?() }
             .accessibilityIdentifier("home-history-event-\(event.id)")
     }
 
@@ -564,9 +565,8 @@ struct HomeHistoryScrubber: View {
         }
         .frame(width: fraction == nil ? 22 : 240)
         .padding(.vertical, 56)
-        .accessibilityElement()
-        .accessibilityLabel("Scrub through history")
-        .accessibilityIdentifier("home-history-scrubber")
+        .accessibilityHidden(true)
+        .background { Color.clear.accessibilityElement().accessibilityIdentifier("home-history-scrubber") }
     }
 
     private func event(at fraction: Double) -> HomeHistoryEvent? {
