@@ -1272,10 +1272,10 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                     XCTAssertNotNil(app.element("home-history-open-chapters"), "Chapters is a toolbar icon")
                     try await settledCapture(app, "history-main-\(look)")
                     try await app.activate("home-history-event-e58")
-                    try await app.until("a message opens in context") { app.element("home-reading-text") != nil }
+                    try await app.until("a message opens in context") { app.element("home-history-done-message-e58") != nil }
                     try await settledCapture(app, "history-message-\(look)")
                     try await app.activate("home-history-done-message-e58")
-                    try await app.until("the message closes") { app.element("home-reading-text") == nil }
+                    try await app.until("the message closes") { app.element("home-history-done-message-e58") == nil }
                     try await app.activate("home-history-open-search")
                     try await app.until("search results") { app.element("home-history-event-h1") != nil }
                     try await settledCapture(app, "history-search-\(look)")
@@ -1296,7 +1296,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long", "-history-scrub-preview"]) { app in
             try await openManageHome(app)
             try await app.activate("home-manage-history")
-            try await app.until("History opens") { app.element("home-history-scrubber") != nil }
+            try await app.until("History opens") { app.element("home-history-event-e59") != nil }
             try await settledCapture(app, "history-scrub-light")
         }
     }
