@@ -221,12 +221,11 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   their message/reply/task counts in wrapping shared tags. Individual task Result and Worker
   values use the shared row with the semantic `subheadline` reading style, including timestamps,
   multiline check-ins and live-run times. Values wrap without a line cap; titles keep their existing typography.
-  Memory summary counts live in their shared tag (“Summary of N messages”, singular for one),
-  not a duplicate subtext line; message attribution tags are unchanged. History Entry metadata
+  Message attribution tags are unchanged. History Entry metadata
   labels share the title’s leading edge past its icon; values stay trailing-aligned. Its metadata,
   Actions and Content flow together in one sheet scroll view. Content uses the Skill detail body and
   natural-height surface, never an independently scrolling reader or a sheet-height frame.
-  Memory tool rows use canonical-derived safe labels, not arguments or output. Detail sheets put
+  Detail sheets put
   Summary before the message, show tool JSON/output in the shared code block, and expose canonical
   transcript plus shared technical metadata. Captions use `settingsRowSubtext` across surfaces.
   Shared list previews measure and place at the same line-limited height, keeping task-card
@@ -251,8 +250,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
 - Reduce Motion removes spatial motion and never hides authoritative text.
 - The Home sheet (the ring's sheet, titled **Home**) leads its toolbar with the shared Mac Terminal
   button (`home-mac-terminal`) and lists the summary card, Profile, History, Tasks, Artifacts and
-  Automations (the dashboard's own sheets), then a **Manage Home** row (`home-manage-controls`) opening
-  a subsheet with the model card, Pause/Resume memory (`home-manage-pause`/`home-manage-resume`) and
+  Automations (the dashboard's own sheets; Open Session there is disabled for other Gateways), then a **Manage Home** row (`home-manage-controls`) opening
+  a subsheet with the model card, Pause/Resume Home (`home-manage-pause`/`home-manage-resume`) and
   destructive Disable Home (`home-manage-disable`) rows, read from its own `home.manage` status; each
   tap presents a `TronConfirmationSheet` before the mutation. An unresolved Home command replaces them
   with Check completion (`home-manage-check-completion`).
@@ -269,8 +268,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   standard settings-size current-operation/attention metadata and labelled Done/Next/Blocked fields.
   Relative time shares the heading row with a full 44-point target and opens
   the exact date and operation, also available to accessibility. Canonical prose stays literal;
-  missing spaces in submitted prose are never guessed by a renderer. Memory’s individual/summary
-  separator uses quiet shared subtext, flanking rules and equal spacing to the cards on both sides.
+  missing spaces in submitted prose are never guessed by a renderer.
 - View all check-ins uses the shared paged feed across every resume, retaining operation
   events even when no check-in was sent. A check-in opens its carried full record without
   another read; the feed's identity fences its filter and each continuation. An explicit

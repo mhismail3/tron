@@ -49,6 +49,10 @@ enum HomeSheetDestination: Identifiable {
         }
     }
 
+    var isRoot: Bool {
+        if case .manage = self { true } else { false }
+    }
+
     var isManage: Bool {
         switch self { case .manage, .controls: true; default: false }
     }
@@ -214,7 +218,7 @@ struct HomeSheet: View {
         .tronManagedSheet(item: $pendingControl, identity: { "home.\(profileID).\($0.id)-confirmation" }) { pending in
             controlConfirmation(pending)
         }
-        .homeManageSheets(self, presents: destination.id == HomeSheetDestination.manage.id)
+        .homeManageSheets(self, presents: destination.isRoot)
         #if HOSTED_TEST
         .onAppear { if case .controls = destination { hostedActionProbe?.pause = { performControl(.pauseMemory) } } }
         #endif
