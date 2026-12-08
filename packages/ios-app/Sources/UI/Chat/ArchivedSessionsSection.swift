@@ -69,7 +69,6 @@ struct ArchivedSessionsSection: View {
             .animation(TronDisclosureLayout.expansionAnimation, value: isExpanded)
         }
         .buttonStyle(.plain)
-        .disabled(query != nil)
         .accessibilityIdentifier("archived-sessions-container")
         .accessibilityLabel("Archived")
         .accessibilityValue("\(count)")
@@ -117,6 +116,7 @@ struct ArchivedSessionsSection: View {
     }
 
     private func toggle() {
+        guard query == nil else { return }
         withAnimation(TronDisclosureLayout.expansionAnimation) { isExpanded.toggle() }
         if isExpanded { startLoad(more: false) } else { endLoad(); container.reset() }
     }

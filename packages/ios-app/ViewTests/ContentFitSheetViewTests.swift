@@ -1332,7 +1332,9 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                                "-home-dashboard-archived", "-home-dashboard-behavior", "-home-decisions-empty", "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
                 try await app.until("the dashboard with an empty Decisions row") {
                     app.element("decision-dashboard-row")?.accessibilityLabel == "Decisions, No decisions waiting"
+                        && app.element("home-other-sessions-view-all") != nil
                 }
+                _ = try await app.still("the dashboard at rest") { app.element("home-other-sessions-view-all").map { [Double($0.accessibilityFrame.minY)] } }
                 XCTAssertNil(app.element("archived-sessions-container"), "Archived lives in Other Sessions, not on the dashboard")
                 capture(app, "dashboard-\(look)")
                 try await app.activate("home-other-sessions-view-all")
