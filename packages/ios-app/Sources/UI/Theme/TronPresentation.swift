@@ -202,7 +202,6 @@ private struct TronGlassSurfaceModifier: ViewModifier {
         let shape = TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fits)
         let resolvedAccent = respectsSettingsTheme ? settingsTheme?.surfaceAccent ?? accent : accent
         content
-            .modifier(TronSheetLastSurfaceClearance(radius: cornerRadius))
             #if HOSTED_TEST
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
@@ -225,7 +224,6 @@ private struct TronScrollSurfaceModifier: ViewModifier {
         let shape = TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fits)
         let resolvedAccent = settingsTheme?.surfaceAccent ?? accent
         content
-            .modifier(TronSheetLastSurfaceClearance(radius: cornerRadius))
             #if HOSTED_TEST
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
@@ -510,7 +508,6 @@ private struct TronTextEditorSurfaceModifier: ViewModifier {
             .tint(settingsTheme?.accent ?? .tronPrimary)
             .scrollContentBackground(.hidden)
             .padding(TronSpacing.md)
-            .modifier(TronSheetLastSurfaceClearance(radius: TronSpacing.cornerMD))
             #if HOSTED_TEST
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif

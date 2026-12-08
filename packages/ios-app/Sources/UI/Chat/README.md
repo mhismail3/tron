@@ -217,8 +217,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   cache-hit percentage, with the ring centered against title and subtext together. Its stats line
   uses `SessionSummaryTypography.usageValue` (the shared Dynamic Type code family at the settings
   subtext size), independent of the selected reading family. Both Manage
-  surfaces place their model card immediately below the summary. Normal sessions retain their own summary. Profile groups active notes by personal area and shows exact scope paths, with **Confirmed by you** / **Inferred** states; confirmation is per exact note, never bulk. Prior organization stays read-only until explicit placement review. Placement does not grant execution permission. Retire uses destructive styling throughout. Chapter summaries keep
-  their message/reply/task counts in wrapping shared tags. Individual task Result and Worker
+  surfaces place their model card immediately below the summary. Normal sessions retain their own summary. Profile groups active notes by personal area and shows exact scope paths, with **Confirmed by you** / **Inferred** states; confirmation is per exact note, never bulk. Prior organization stays read-only until explicit placement review. Placement does not grant execution permission. Retire uses destructive styling throughout. Chapter cards show the
+  opening of the first maintainer message (else the first message) among its first ten and keep their message/task counts in shared tags. Individual task Result and Worker
   values use the shared row with the semantic `subheadline` reading style, including timestamps,
   multiline check-ins and live-run times. Values wrap without a line cap; titles keep their existing typography.
   Message attribution tags are unchanged. History Entry metadata
@@ -262,8 +262,9 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   could cover them), Reconfirm permissions when needed, and each available one-use grant (key, target, Revoke).
   With none, it shows nothing, including no loading or error state. Every Revoke confirms in a
   `TronConfirmationSheet`; granting stays on the native approval card.
-- Tasks default to in-progress/attention lineages; the shared toolbar filter exposes finished
-  and all work. The Gateway owns grouping by explicit resume links, never by title.
+- Tasks default to in-progress/attention lineages; the top-leading toolbar filter exposes finished
+  and all work. The list has no Reload: it re-reads its first page every 5 s while active and only that page is loaded (a second page ends the poll); a failed read waits
+  for Retry. View all check-ins keeps Reload and does not poll. The Gateway owns grouping by explicit resume links, never by title.
 - Task check-ins use shared list insets and line/block spacing once per record: summary headline,
   standard settings-size current-operation/attention metadata and labelled Done/Next/Blocked fields.
   Relative time shares the heading row with a full 44-point target and opens

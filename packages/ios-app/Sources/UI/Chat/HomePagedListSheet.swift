@@ -14,6 +14,8 @@ struct HomePagedListSheet: View {
     @PresentationState private var store = FeedStore<HomeSheetContent, HomeSheetReadQuery, ReadIdentity>()
     @PresentationState private var child: HomeSheetDestination?
     @PresentationState private var filter: HomeTaskFilter = .open
+    @PresentationState private var deferredMore = false
+    @PresentationState private var polling = false
 
     private struct ReadIdentity: PresentationReadIdentity, Hashable {
         let admission: HomeSheetReadIdentity
@@ -32,6 +34,7 @@ struct HomePagedListSheet: View {
     private var isHistory: Bool { if case .taskHistory = destination { true } else { false } }
     private var isTaskList: Bool { if case .tasks = destination { true } else { false } }
     private var identifier: String { isHistory ? "home-task-history" : "home-tasks" }
+    private var quietPoll: Bool { isTaskList && polling }
     private var canAct: Bool { active && identity != nil && store.identity == identity }
 
     private var taskPages: [HomeTaskPage] { store.pages.compactMap { if case .tasks(let page?, _) = $0.page { page } else { nil } } }
@@ -46,7 +49,7 @@ struct HomePagedListSheet: View {
 
     private var tail: TronFeedTail {
         if let error = store.error, store.failed != .reset { return .failed(error) }
-        if store.loading { return .loading }
+        if store.loading, !quietPoll { return .loading }
         guard store.hasPage, next == nil else { return .idle }
         if isHistory { return historyRows.isEmpty ? .idle : .end("First operation") }
         guard let first = taskRows.last?.row else { return .idle }
@@ -99,14 +102,16 @@ struct HomePagedListSheet: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: reload) {
-                        TronToolbarTextLabel("Reload", systemImage: "arrow.clockwise", isWorking: store.loading)
-                            .tronToolbarAction(accent: accent)
-                    }.disabled(!active || store.loading || identity == nil)
+                if isHistory {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(action: reload) {
+                            TronToolbarTextLabel("Reload", systemImage: "arrow.clockwise", isWorking: store.loading)
+                                .tronToolbarAction(accent: accent)
+                        }.disabled(!active || store.loading || identity == nil)
+                    }
                 }
                 if isTaskList {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .topBarLeading) {
                         Menu {
                             ForEach(HomeTaskFilter.allCases, id: \.self) { option in
                                 Button { filter = option } label: {
@@ -129,8 +134,18 @@ struct HomePagedListSheet: View {
             }
             .task(id: LoadKey(identity: identity, active: active)) {
                 guard active, let identity else { store.suspend(); return }
-                guard let request = store.request(for: identity) else { return }
-                await load(request, identity: identity)
+                deferredMore = false
+                polling = false
+                var request = store.request(for: identity)
+                while !Task.isCancelled {
+                    if let request { await load(request, identity: identity) }
+                    polling = false
+                    guard isTaskList, !Task.isCancelled else { return }
+                    if deferredMore, !store.loading { deferredMore = false; loadMore() }
+                    do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                    request = store.pages.count == 1 && store.failed == nil ? .refresh(0) : nil
+                    polling = request != nil
+                }
             }
             .onChange(of: active) { _, active in if !active { store.suspend() } }
             .onPresentationRetire { store.suspend() }
@@ -147,7 +162,7 @@ struct HomePagedListSheet: View {
     }
 
     private var isEmpty: Bool {
-        store.error == nil && !store.loading && next == nil && (isHistory ? historyRows.isEmpty : taskRows.isEmpty)
+        store.error == nil && (!store.loading || quietPoll) && next == nil && (isHistory ? historyRows.isEmpty : taskRows.isEmpty)
     }
 
     @ViewBuilder private var header: some View {
@@ -206,6 +221,7 @@ struct HomePagedListSheet: View {
     }
 
     private func loadMore() {
+        if quietPoll { deferredMore = true; return }
         guard active, let identity, store.identity == identity, !store.loading, store.error == nil, let next else { return }
         Task { await load(.append(next), identity: identity) }
     }

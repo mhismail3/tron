@@ -64,7 +64,6 @@ struct DecisionCenterSheet: View {
                             later: stacked.count > 1 ? { tuck(card.id, velocity: 0) } : nil,
                             release: { release(card, projected: $0, velocity: $1) }) : nil,
                         stackHeight: index == 0 ? nil : heights[card.leavingEdge == nil ? front.id : card.id],
-                        front: index == 0,
                         onAnswered: { leave(card, velocity: 0, answering: false) },
                         onOpenSession: { onDone(); onOpenSession($0) })
                         .fixedSize(horizontal: false, vertical: true)

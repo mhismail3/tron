@@ -67,6 +67,7 @@ struct HomeHistoryBrowser: View {
     @PresentationState private var submitted = ""
     @PresentationState private var source: HomeHistorySourceKind?
     @PresentationState private var routes = ChatTranscriptSheetRouteOwner()
+    @PresentationState private var openings: [String: String] = [:]
 
     private var accent: Color { theme?.accent ?? .tronPrimary }
     private var active: Bool { PresentationPublicationPolicy.allows(ambient: activity, coordinator: coordinator, token: token) }
@@ -136,7 +137,7 @@ struct HomeHistoryBrowser: View {
                 .tronSheetSearch(text: $query, isPresented: $searching, prompt: "Search everything Home can read", scope: $source,
                                  scopes: [TronSheetSearchScope(label: "All", value: nil)] + (history?.search.sources ?? []).map {
                                      TronSheetSearchScope(label: HomeHistoryPresentation.source($0.kind), value: Optional($0.kind))
-                                 }) {
+                                 }, placement: .topBarLeading) {
                     searchList
                 }
                 .task(id: query) {
@@ -223,9 +224,11 @@ struct HomeHistoryBrowser: View {
         HomeHistoryFeed(identifier: "home-history-chapters") {
             TronSettingsCaption("Newest first. Sealed chapters keep a read-only transcript.")
             ForEach(chapters.reversed()) { chapter in
-                TronListCard(HomeChapterPresentation.rowContent(chapter), identifier: "home-chapter-\(chapter.ordinal)") {
+                TronListCard(HomeChapterPresentation.rowContent(chapter, opening: openings[chapter.sessionId]),
+                             identifier: "home-chapter-\(chapter.ordinal)") {
                     child = .chapter(chapter)
                 }
+                .task(id: "\(chapter.sessionId)|\(active)") { await loadOpening(chapter) }
             }
         }
     }
@@ -295,6 +298,15 @@ struct HomeHistoryBrowser: View {
         await store.load(request, identity: identity, isCurrent: { active && (self.identity == identity || self.searchIdentity == identity) }) { cursor in
             try await model.readHomeSheet(cursor ?? initial, identity: identity.admission, isCurrent: { active })
         }
+    }
+
+    private func loadOpening(_ chapter: HomeChapterSummary) async {
+        guard openings[chapter.sessionId] == nil, active, let admission else { return }
+        guard case .chapterEvents(let page)? = try? await model.readHomeSheet(.chapterEvents(chapter.ordinal, before: 10),
+                                                                            identity: admission, isCurrent: { active }),
+              !Task.isCancelled else { return }
+        let first = page.events.first { $0.actor == .you } ?? page.events.first
+        openings[chapter.sessionId] = first.map { HomeChapterPresentation.topicPreview($0.text, limit: 240) } ?? ""
     }
 
     private func loadMore() {

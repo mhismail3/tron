@@ -356,7 +356,6 @@ private struct DecisionEvidenceImage: View {
 
 struct DecisionSurface<Content: View>: View {
     var height: CGFloat? = nil
-    var front = true
     @ViewBuilder let content: () -> Content
     @Environment(\.tronSheetFitsContent) private var fits
 
@@ -365,7 +364,6 @@ struct DecisionSurface<Content: View>: View {
         content()
             .transaction { $0.animation = nil }
             .padding(18)
-            .modifier(TronSheetLastSurfaceClearance(radius: DecisionPresentation.cornerRadius, enabled: front))
             .frame(height: height, alignment: .top)
             .clipShape(shape)
             #if HOSTED_TEST

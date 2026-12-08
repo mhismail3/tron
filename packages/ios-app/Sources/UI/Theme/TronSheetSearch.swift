@@ -12,6 +12,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     let prompt: String
     let scope: Binding<Scope>?
     let scopes: [TronSheetSearchScope<Scope>]
+    let placement: ToolbarItemPlacement
     let results: Results
     @Environment(\.tronSettingsVisualTheme) private var theme
     @FocusState private var focused: Bool
@@ -41,7 +42,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
         .interactiveDismissDisabled(isPresented)
         .toolbar {
             if !isPresented {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: placement) {
                     Button {
                         isPresented = true
                     } label: {
@@ -137,14 +138,15 @@ extension View {
     func tronSheetSearch<Results: View>(text: Binding<String>, isPresented: Binding<Bool>, prompt: String,
                                         @ViewBuilder results: () -> Results) -> some View {
         modifier(TronSheetSearchModifier<Int, Results>(text: text, isPresented: isPresented, prompt: prompt,
-                                                       scope: nil, scopes: [], results: results()))
+                                                       scope: nil, scopes: [], placement: .topBarTrailing, results: results()))
     }
 
     func tronSheetSearch<Scope: Hashable, Results: View>(
         text: Binding<String>, isPresented: Binding<Bool>, prompt: String, scope: Binding<Scope>,
-        scopes: [TronSheetSearchScope<Scope>], @ViewBuilder results: () -> Results
+        scopes: [TronSheetSearchScope<Scope>], placement: ToolbarItemPlacement,
+        @ViewBuilder results: () -> Results
     ) -> some View {
         modifier(TronSheetSearchModifier(text: text, isPresented: isPresented, prompt: prompt,
-                                         scope: scope, scopes: scopes, results: results()))
+                                         scope: scope, scopes: scopes, placement: placement, results: results()))
     }
 }
