@@ -449,28 +449,27 @@ export class HistoryStore {
     let slice = performance.now();
     if (folded.length >= 3) {
       const term = `*${folded.replace(/[*?[\]]/g, character => `[${character}]`)}*`;
-      for (const doc of this.database.prepare(`SELECT rowid AS id FROM doc_fts WHERE folded GLOB ? LIMIT ${TOTAL_CAP + 1}`).iterate(term) as Iterable<{ id: number }>) {
+      for (const doc of this.database.prepare("SELECT rowid AS id FROM doc_fts WHERE folded GLOB ? ORDER BY rowid DESC").iterate(term) as Iterable<{ id: number }>) {
         yield doc.id;
         if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
       }
       return;
     }
     const last = (this.sql("SELECT max(id) AS id FROM doc").get() as { id: number | null }).id ?? 0;
-    for (let from = 0; from < last; from += SCAN_DOCS) {
-      for (const doc of this.sql("SELECT id FROM doc WHERE id > ? AND id <= ? AND instr(folded, ?) > 0").all(from, from + SCAN_DOCS, folded) as Array<{ id: number }>) yield doc.id;
+    for (let to = last; to > 0; to -= SCAN_DOCS) {
+      for (const doc of this.sql("SELECT id FROM doc WHERE id > ? AND id <= ? AND instr(folded, ?) > 0 ORDER BY id DESC").all(to - SCAN_DOCS, to, folded) as Array<{ id: number }>) yield doc.id;
       if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
     }
   }
 
   private async matches(folded: string, before = "9999"): Promise<Match[]> {
     const rows: Match[] = [];
-    let seen = 0;
     let slice = performance.now();
     for await (const doc of this.docs(folded)) {
       const row = this.sql(`SELECT m.id, m.ts, s.session, s.scope, s.id AS source, s.path, m.line_offset, m.part, m.origin, m.role FROM message m JOIN source s ON s.id = m.source
         WHERE m.id = (SELECT max(id) FROM message WHERE doc = ? AND ts < ?)`).get(doc, before) as Match | undefined;
       if (row) rows.push(row);
-      if (++seen > TOTAL_CAP) break;
+      if (rows.length > TOTAL_CAP) break;
       if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
     }
     rows.sort((a, b) => originRank(a.origin) - originRank(b.origin) || (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
