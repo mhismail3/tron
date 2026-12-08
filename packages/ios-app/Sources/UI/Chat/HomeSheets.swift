@@ -214,7 +214,7 @@ struct HomeSheet: View {
         .tronManagedSheet(item: $pendingControl, identity: { "home.\(profileID).\($0.id)-confirmation" }) { pending in
             controlConfirmation(pending)
         }
-        .homeManageSheets(self)
+        .homeManageSheets(self, presents: destination.id == HomeSheetDestination.manage.id)
         #if HOSTED_TEST
         .onAppear { if case .controls = destination { hostedActionProbe?.pause = { performControl(.pauseMemory) } } }
         #endif

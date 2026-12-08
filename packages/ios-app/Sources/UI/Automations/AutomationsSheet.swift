@@ -11,15 +11,18 @@ extension View {
     func automationsSheet(
         isPresented: Binding<Bool>,
         identity: String,
+        opensSessions: @escaping (String) -> Bool = { _ in true },
         onOpenSession: @escaping @MainActor (String, String) -> Void
     ) -> some View {
         tronManagedSheet(isPresented: isPresented, identity: identity) {
-            AutomationsSheet(onOpenSession: onOpenSession, onDone: { isPresented.wrappedValue = false })
+            AutomationsSheet(opensSessions: opensSessions, onOpenSession: onOpenSession,
+                             onDone: { isPresented.wrappedValue = false })
         }
     }
 }
 
 struct AutomationsSheet: View {
+    let opensSessions: (String) -> Bool
     let onOpenSession: @MainActor (String, String) -> Void
     let onDone: () -> Void
     @Environment(AppModel.self) private var model
@@ -99,7 +102,7 @@ struct AutomationsSheet: View {
         }
         .onDisappear { model.automationCatalog.deactivate() }
         .tronManagedSheet(item: $selected, identity: { "automation.detail.\($0.id)" }) { selection in
-            AutomationDetailView(selection: selection, onOpenSession: onOpenSession)
+            AutomationDetailView(selection: selection, onOpenSession: opensSessions(selection.profileID) ? onOpenSession : nil)
         }
         .tronManagedSheet(isPresented: $createPresented, identity: "automation.create") {
             AutomationFormView(selection: nil, onSaved: { createPresented = false })

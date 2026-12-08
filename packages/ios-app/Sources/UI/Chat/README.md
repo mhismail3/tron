@@ -94,12 +94,12 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   replaces Stop when a draft exists; `acceptsQueuedPrompts` alone allows steering (the send
   menu picks steer or follow-up). Stop is preemptive and fenced by the operation ID. Queue cards
   (≤ 364 points) open an editor and cut long text like a user prompt; long-press reorders or clears. Steer cards and their editor
-  share primary ink and `tronPrimarySurface` glass with Manage Home/Session; follow-up stays purple.
+  share primary ink and `tronPrimarySurface` glass with the Home sheet and Manage Session; follow-up stays purple.
   The shared prompt card owns annotation-envelope rendering in optimistic, pending and queued states:
   annotation chips sit inside the card beneath its header, even without typed text. Photo/file-only
   prompts keep their attachment content in the same card; empty typed text remains editable/sendable. `/` completes commands and
   prompts, `@` skills only (`skill-prompt.v1`). Picker secondary copy uses
-  `TronTypography.settingsRowSubtext`, matching Manage Home rows; quote annotations (#899) compose `<annotation>`
+  `TronTypography.settingsRowSubtext`, matching Home sheet rows; quote annotations (#899) compose `<annotation>`
   blocks into the sent text; Save hands the keyboard straight to the composer input (#1597); the annotation sheet's comment grows
   with its text and the sheet scrolls, with no inner box. On iPad
   only, Return sends like an enabled Send (hardware Shift+Return, IME commits, paste and dictation
@@ -193,7 +193,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   Session container: Workspace (`workspace-inspector.v1`), Instructions, Session
   History (`session-history-pages.v1`), Subagent History;
   Terminal and Export as HTML/JSON. Workspace gives its single-line horizontally scrolling path a full line above a
-  horizontally scrolling status-pill row; status content stays clipped to that row. Manage Session, Manage Home and every sheet they open take
+  horizontally scrolling status-pill row; status content stays clipped to that row. Manage Session, the Home sheet and every sheet they open take
   the selected primary sheet theme (semantic colors aside). Session's usage, Model, workspace/history
   and settings containers share one primary ink/`tronPrimarySurface` theme scope; Terminal/export stay
   outside it with their slate treatment. The plain context usage bar,

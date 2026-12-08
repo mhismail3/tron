@@ -77,16 +77,10 @@ extension HomeSheet {
                 id: "home-manage-\(control.rawValue)") { confirmControl(control) }
                 .disabled(disabled)
             divider()
-            Button { confirmControl(.disable) } label: {
-                TronSettingsRow(icon: HomeManagePendingControl.Kind.disable.icon, title: HomeManagePendingControl.Kind.disable.confirmTitle,
-                                subtitle: HomeManagePendingControl.Kind.disable.subtitle,
-                                accent: .tronError, titleColor: .tronError, subtitleColor: .tronError)
-                    .tronSettingsVisualTheme(accent: .tronError)
-            }
-            .buttonStyle(.plain)
-            .disabled(disabled)
-            .accessibilityIdentifier("home-manage-disable")
-            .tronListMarkers("home-manage-disable")
+            let disable = HomeManagePendingControl.Kind.disable
+            row(icon: disable.icon, title: disable.confirmTitle, subtitle: disable.subtitle, destructive: true,
+                id: "home-manage-disable") { confirmControl(.disable) }
+                .disabled(disabled)
         }
     }
 
@@ -159,11 +153,17 @@ extension HomeSheet {
         row(icon: icon, title: destination.title, subtitle: subtitle, loading: loading, id: id) { present(destination) }
     }
 
-    func row(icon: String, title: String, subtitle: String?, loading: Bool = false, id: String,
-             action: @escaping () -> Void) -> some View {
+    func row(icon: String, title: String, subtitle: String?, loading: Bool = false, destructive: Bool = false,
+             id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            TronSettingsRow(icon: icon, title: title, subtitle: loading ? "Loading Home details" : subtitle,
-                            accent: accent, subtitleIsLoading: loading) { EmptyView() }
+            if destructive {
+                TronSettingsRow(icon: icon, title: title, subtitle: subtitle, accent: .tronError, titleColor: .tronError,
+                                subtitleColor: .tronError) { EmptyView() }
+                    .tronSettingsVisualTheme(accent: .tronError)
+            } else {
+                TronSettingsRow(icon: icon, title: title, subtitle: loading ? "Loading Home details" : subtitle,
+                                accent: accent, subtitleIsLoading: loading) { EmptyView() }
+            }
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(id)
@@ -176,15 +176,18 @@ extension HomeSheet {
 }
 
 extension View {
-    func homeManageSheets(_ sheet: HomeSheet) -> some View {
+    @ViewBuilder func homeManageSheets(_ sheet: HomeSheet, presents: Bool) -> some View {
+        if presents { homeManageSheets(sheet) } else { self }
+    }
+
+    private func homeManageSheets(_ sheet: HomeSheet) -> some View {
         macTerminalSheet(isPresented: sheet.$showsMacTerminal, identity: "home.\(sheet.profileID).mac-terminal")
             .tronManagedSheet(isPresented: sheet.$showsArtifacts, identity: "home.\(sheet.profileID).artifacts") {
                 ArtifactsSheet()
             }
             .automationsSheet(isPresented: sheet.$showsAutomations, identity: "home.\(sheet.profileID).automations",
-                              onOpenSession: { profileID, sessionID in
-                                  if profileID == sheet.profileID { sheet.onOpenSession?(sessionID) }
-                              })
+                              opensSessions: { $0 == sheet.profileID && sheet.onOpenSession != nil },
+                              onOpenSession: { _, sessionID in sheet.onOpenSession?(sessionID) })
     }
 }
 

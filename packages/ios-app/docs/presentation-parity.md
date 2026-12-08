@@ -319,7 +319,7 @@ selected primary theme; semantic statuses keep their colors.
 
 ## Shared lists and readers
 
-- Manage Home/Session list sheets share `Components/TronList.swift`. Fixed sets (Profile,
+- Home and Manage Session list sheets share `Components/TronList.swift`. Fixed sets (Profile,
   Chapters, Instructions) are a `TronListGroup`: one glass container per section, its
   header and count above it only when multiple nonempty sections remain; a single-category
   section keeps its category tint instead of the primary identity. Feeds (Memory, Tasks, Session History, Subagent History) are a
@@ -349,9 +349,7 @@ selected primary theme; semantic statuses keep their colors.
   (below the title when both do not fit); a row with only a title and time keeps both on one line
   (the time below at accessibility sizes). The Artifacts sheet is such a feed: a Tools section by
   last update, then Reports grouped by day, each headed by the shared `TronListSectionHeader`. Actions are in the detail and a matching long-press menu.
-  Instructions subsheet entries are `TronSettingsRow`s: centred icon, trailing source tag.
-  Manage Home's Memory subtitle counts catalog messages and current tree-view lines (built
-  plus unbuilt), not stored summary nodes or the last activation's frozen view. Chapters
+  Instructions subsheet entries are `TronSettingsRow`s: centred icon, trailing source tag. Chapters
   names the active chapter's soft-limit share: the larger of bytes/24 MiB and entries/50,000.
   Memory summary rows tag exact current-view members; a primary-tinted divider after the
   oldest contiguous individual message explains the resolution change, not exclusion.
