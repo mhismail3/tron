@@ -286,7 +286,7 @@ struct DecisionDashboardRow: View {
         Button(action: open) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Decisions").font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
+                    Text("Decisions").font(TronTypography.sans(size: HomeUsageCardLayout.nameSize, weight: .semibold)).foregroundStyle(Color.tronTextPrimary)
                     Text(subtitle).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextSecondary)
                 }
                 Spacer(minLength: 0)

@@ -10,7 +10,6 @@ struct SettingsView: View {
     @PresentationState private var showsNotifications = false
     @PresentationState private var showsMacTerminal = false
     @PresentationState private var hasRefreshedNotificationBadge = false
-    @Bindable private var behavior = AppLocalBehaviorSettings.shared
 
     init(onImported: @escaping (AppModel.SessionNavigationRoute) -> Void = { _ in }) {
         self.onImported = onImported
@@ -20,7 +19,7 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView(.vertical, showsIndicators: true) {
                 VStack(spacing: 12) {
-                    settingsLink("Appearance", summary: "Dashboard, activity, theme, and fonts",
+                    settingsLink("Appearance", summary: "Dashboard, theme, fonts, and notification previews",
                                  icon: "circle.lefthalf.filled") { AppearanceSettingsView() }
                     settingsLink("Connections", summary: "Paired Macs and authorized devices", icon: "desktopcomputer") {
                         ConnectionsSettingsView()
@@ -30,15 +29,6 @@ struct SettingsView: View {
                     }
                     settingsLink("MCP Servers", summary: "Tool providers and their sign-ins", icon: "server.rack") {
                         MCPServersSettingsView()
-                    }
-                    TronGlassCard {
-                        TronToggleRow(
-                            icon: "text.bubble",
-                            title: "Show previews",
-                            detail: "Put what the agent wrote in push alerts. Off sends only that Tron has an update.",
-                            isOn: $behavior.pushPreviewsEnabled
-                        )
-                        .accessibilityIdentifier("settings-push-previews")
                     }
                 }
                 .tronSettingsVisualTheme(accent: .tronPrimary)

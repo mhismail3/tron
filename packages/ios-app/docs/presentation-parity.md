@@ -319,10 +319,13 @@ selected primary theme; semantic statuses keep their colors.
 
 ## Shared lists and readers
 
-- Home and Manage Session list sheets share `Components/TronList.swift`. Fixed sets (Profile,
-  Chapters, Instructions) are a `TronListGroup`: one glass container per section, its
-  header and count above it only when multiple nonempty sections remain; a single-category
-  section keeps its category tint instead of the primary identity. Feeds (Tasks, Session History, Subagent History) are a
+- Home and Manage Session list sheets share `Components/TronList.swift`. Every entry list (Tasks, Profile,
+  History, its search, Chapters, a chapter's messages, Artifacts, Session and Subagent History) is a
+  column of `TronListCard`s, the Tasks look: one bordered card per entry, 8 pt apart, under a
+  `TronListSectionHeader` per group (Profile area, History day). History shows each message's role
+  (You, Home, Worker…) as the status pill and its kind (Decision, Task result) as a tag; a message sub
+  sheet heads the text with the same card. Instructions keep a `TronListGroup`, one glass container.
+  Feeds (Tasks, Session History, Subagent History) are a
   `TronFeed` of `TronFeedCard`s, with the next page loaded by `FeedStore` while 5 rows remain.
   A feed lays its rows out lazily, except while its content-fit sheet is fitted: a fitted feed is
   shorter than its maximum height, so its rows are laid out eagerly and its content height never depends on

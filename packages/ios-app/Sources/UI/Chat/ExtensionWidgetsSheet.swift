@@ -32,13 +32,10 @@ struct SessionActivitySheet: View {
                             case .heading(let title):
                                 ActivitySectionHeader(title: title)
                             case .process(let process):
-                                TronFeedCard {
-                                    TronListButton(SessionProcessRowPresentation.activityContent(
-                                        process, anchor: processDurationAnchors[process.processId], now: context.date
-                                    ),
-                                                   identifier: "subagent-row-\(process.id)") {
-                                        selectedProcess = process
-                                    }
+                                TronListCard(SessionProcessRowPresentation.activityContent(
+                                    process, anchor: processDurationAnchors[process.processId], now: context.date
+                                ), identifier: "subagent-row-\(process.id)") {
+                                    selectedProcess = process
                                 }
                             case .extensions:
                                 VStack(alignment: .leading, spacing: 8) { retainedContent }

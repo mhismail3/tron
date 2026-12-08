@@ -193,11 +193,7 @@ struct ArtifactsSheet: View {
             TronListSectionHeader(title: "Apps", count: ArtifactsPresentation.apps.count)
                 .accessibilityIdentifier("artifacts-header-apps")
             ForEach(ArtifactsPresentation.apps) { app in
-                TronFeedCard {
-                    TronListButton(ArtifactsPresentation.appRow(app), identifier: "artifact-app-\(app.id)", action: { if active { openedApp = true } })
-                }
-                .tronListMarker(.container)
-                .tronListMarkers("artifact-app-card-\(app.id)")
+                TronListCard(ArtifactsPresentation.appRow(app), identifier: "artifact-app-\(app.id)", action: { if active { openedApp = true } })
             }
             Color.clear.frame(height: TronListMetrics.sectionGap - 2 * TronListMetrics.feedGap)
         }
@@ -215,13 +211,9 @@ struct ArtifactsSheet: View {
     }
 
     private func card(_ entry: ArtifactEntry, _ content: TronListRowContent) -> some View {
-        TronFeedCard {
-            TronListButton(content, identifier: "artifact-row-\(entry.name)", action: { if active, store.identity == identity { opened = entry } }) {
-                Button("Open in Safari", systemImage: "safari") { openURL(entry.url) }
-            }
+        TronListCard(content, identifier: "artifact-row-\(entry.name)", action: { if active, store.identity == identity { opened = entry } }) {
+            Button("Open in Safari", systemImage: "safari") { openURL(entry.url) }
         }
-        .tronListMarker(.container)
-        .tronListMarkers("artifact-card-\(entry.name)")
     }
 
     private func load(_ request: FeedStore<ArtifactsListing, Int, ReadIdentity>.Request) async {
