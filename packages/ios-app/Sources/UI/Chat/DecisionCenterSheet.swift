@@ -312,7 +312,8 @@ struct DecisionDashboardRow: View {
     }
 
     private var subtitle: String {
-        guard let page, page.openCount > 0 else { return "No decisions waiting" }
+        guard let page else { return "" }
+        guard page.openCount > 0 else { return "No decisions waiting" }
         let waiting = Set(page.items.compactMap(\.waitingTask?.taskId)).count
         let oldest = page.items.compactMap { GatewayTimestamp.parse($0.createdAt) }.min().flatMap { TronListTime.short($0) }
         return [waiting > 0 ? "\(waiting) worker\(waiting == 1 ? "" : "s") waiting" : nil, oldest.map { "oldest \($0)" }].compactMap { $0 }.joined(separator: " · ")

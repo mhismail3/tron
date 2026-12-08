@@ -475,6 +475,8 @@ struct SessionShellView: View {
         }
     }
 
+    private var hasArchived: Bool { (model.archivedSessionCount ?? 0) > 0 }
+
     private var isSessionDashboardInitiallyLoading: Bool {
         SessionDashboardPresentationPolicy.showsInitialLoading(
             sessionCount: dashboardPresentation.sessions.count,
@@ -546,7 +548,7 @@ struct SessionShellView: View {
 
     @ViewBuilder
     private func homeSections(_ filtered: [CatalogSession]) -> some View {
-        let sections = HomeDashboardSections(sessions: filtered)
+        let sections = HomeDashboardSections(sessions: filtered, hasArchived: hasArchived)
         let order = sections.revealOrder
         if let inProgressOrder = order[.inProgress] {
             Section {
@@ -566,7 +568,7 @@ struct SessionShellView: View {
         }
         if let otherOrder = order[.otherSessions] {
             cappedHomeSection(.otherSessions,
-                              rows: sections.otherSessions, order: otherOrder,
+                              rows: sections.otherSessions, order: otherOrder, viewsAll: hasArchived,
                               hint: "Shows every other session, read or unread")
         }
     }
@@ -575,6 +577,7 @@ struct SessionShellView: View {
         _ section: HomeDashboardSections.Section,
         rows: [CatalogSession],
         order: Int,
+        viewsAll: Bool = false,
         hint: String
     ) -> some View {
         Section {
@@ -583,7 +586,7 @@ struct SessionShellView: View {
                     .tronDashboardSectionReveal(order: order, revealStart: homeRevealStart)
             }
         } header: {
-            dashboardSectionHeader(section.title, viewAll: rows.count > HomeDashboardLayout.sectionRowLimit ? DashboardSectionHeaderAction(
+            dashboardSectionHeader(section.title, viewAll: viewsAll || rows.count > HomeDashboardLayout.sectionRowLimit ? DashboardSectionHeaderAction(
                 title: "View All",
                 accessibilityLabel: "View all sessions in \(section.title)",
                 hint: hint,
@@ -597,7 +600,7 @@ struct SessionShellView: View {
     private func homeSectionRowsSheet(_ section: HomeDashboardSections.Section) -> some View {
         HomeSectionRowsSheet(
             section: section,
-            rows: HomeDashboardSections(sessions: filteredSessions).sheetRows(section).map {
+            rows: HomeDashboardSections(sessions: filteredSessions, hasArchived: hasArchived).sheetRows(section).map {
                 HomeSectionRowsSheet.Row(session: $0, activity: dashboardPresentation.activity(for: $0))
             },
             onOpen: { session in

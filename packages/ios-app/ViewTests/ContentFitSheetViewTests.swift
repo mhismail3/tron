@@ -1363,6 +1363,11 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                     XCTAssertEqual(app.element("home-other-sessions-layout")?.accessibilityValue, layout, "search keeps the chosen layout")
                 }
             }
+            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-dashboard-archived", "-home-dashboard-behavior",
+                               "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
+                try await app.activate("home-other-sessions-view-all")
+                try await app.until("View All reaches Archived with five or fewer other sessions") { app.element("archived-sessions-container") != nil }
+            }
             for surface in ["models", "session-picker"] {
                 try await mounted(["-tron-settings-fixture", "-six-ui-surface", surface] + (dark ? ["-settings-dark"] : [])) { app in
                     try await app.until("the \(surface) sheet presents") { sheetChain(app).count == 1 }

@@ -611,20 +611,16 @@ struct ArchivedSessionsContainerState: Equatable {
 
     func isCurrent(_ generation: Int) -> Bool { generation == self.generation }
 
-    @discardableResult
-    mutating func reset() -> Int {
-        let generation = retirePages()
+    mutating func reset() {
+        retirePages()
         rowsByProfile = [:]
         nextCursorByProfile = [:]
         unavailableProfileIDs = []
-        return generation
     }
 
-    @discardableResult
-    mutating func retirePages() -> Int {
+    mutating func retirePages() {
         generation &+= 1
         isLoading = false
-        return generation
     }
 
     mutating func reconcile(_ sources: [ArchivedSessionsProfileSource]) {
@@ -652,14 +648,13 @@ struct ArchivedSessionsContainerState: Equatable {
 
     mutating func finishLoading() { isLoading = false }
 
-    @discardableResult
     mutating func apply(
         _ result: ArchivedSessionsLoadResult,
         profileID: String,
         generation: Int,
         requestedCursor: String?
-    ) -> Bool {
-        guard isCurrent(generation) else { return false }
+    ) {
+        guard isCurrent(generation) else { return }
         switch result {
         case let .loaded(page):
             rowsByProfile[profileID] = requestedCursor == nil
@@ -667,12 +662,10 @@ struct ArchivedSessionsContainerState: Equatable {
                 : Self.extending(rowsByProfile[profileID] ?? [], with: page.sessions)
             nextCursorByProfile[profileID] = page.nextCursor
             unavailableProfileIDs.remove(profileID)
-            return true
         case .retired:
-            return false
+            break
         case .invalid:
             unavailableProfileIDs.insert(profileID)
-            return false
         }
     }
 

@@ -44,7 +44,6 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         isPresented = true
-                        focused = true
                     } label: {
                         Image(systemName: "magnifyingglass")
                             .font(TronTypography.buttonSM)

@@ -41,13 +41,14 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   iPhone (`dashboard.otherSessions.layout.v1`). Swipes:
   Archive/Unarchive (gray, `session-archive.v1`), Rename (emerald), Mark Read/Unread (gray), Delete
   (red, no destructive role); every one confirms through the shared sheet and nothing is staged
-  locally. **Archived (N)** is not on the dashboard: it closes the Other Sessions sheet (View All) in
-  both layouts, only for a non-zero count, collapsed until tapped, and reads `archived: "only"` pages
+  locally. **Archived (N)** is not on the dashboard: it is the last section of the Other Sessions sheet (View All) in
+  both layouts, only for a non-zero count, collapsed until tapped (a non-zero count keeps the Other
+  Sessions section and its View All on the dashboard even with no other sessions), and reads `archived: "only"` pages
   per server. Its rows open the session; Unarchive and Delete are in the row's context menu (the sheet
   is a ScrollView, so there are no swipes) and its accessibility actions, each confirmed. Sheet search
   filters loaded archived titles too, loading the first pages when a query starts.
   The **Decisions** row always shows when the Gateway has `decisions.v1`, reading "No decisions
-  waiting" with a check seal when nothing is open.
+  waiting" with a check seal once a read finds nothing open (no subtitle before the first read).
   A newer archive authority retires an in-flight pass and starts a fresh first-page pass; a
   continuation refused as `invalid_request` is not retried, and that server restarts from page
   one while retaining rows already shown.

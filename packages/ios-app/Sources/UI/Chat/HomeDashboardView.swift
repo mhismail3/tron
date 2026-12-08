@@ -9,8 +9,10 @@ struct HomeDashboardSections: Equatable {
     let inProgress: [CatalogSession]
     let completed: [CatalogSession]
     let otherSessions: [CatalogSession]
+    let hasArchived: Bool
 
-    init(sessions: [CatalogSession]) {
+    init(sessions: [CatalogSession], hasArchived: Bool) {
+        self.hasArchived = hasArchived
         let settled = { (session: CatalogSession) in !(session.phase.isActive || session.waitingForUser) }
         inProgress = sessions.filter { $0.isHomeWorker && !settled($0) }
         completed = sessions.filter { $0.isHomeWorker && settled($0) }
@@ -40,7 +42,7 @@ struct HomeDashboardSections: Equatable {
     var revealOrder: [Section: Int] {
         var order: [Section: Int] = [:]
         for (section, rows) in [(Section.inProgress, inProgress), (.completed, completed), (.otherSessions, otherSessions)]
-        where !rows.isEmpty {
+        where !rows.isEmpty || (section == .otherSessions && hasArchived) {
             order[section] = order.count + 1
         }
         return order
