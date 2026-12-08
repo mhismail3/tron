@@ -6,7 +6,7 @@ Block hash: `92cf08f30a243976` (over `blocks/home/wake-push/Block.dfy`, `laws/ho
 | Gate | Status |
 |---|---|
 | Proof (pinned Dafny, --verify-included-files) | PASS: blocks/home/wake-push/Block.dfy: Dafny program verifier finished with 19 verified, 0 errors;  |
-| Independent review | MISSING |
+| Independent review | ACCEPT by reviewer (runs 2bc678e3, 9e7c31f4, 79f2e66b, 1a9bd6c0, 73da8927) (anthropic/claude-haiku-5-5, transcript-verified); writer parent (Home task tron-loops-wake-proof-s10-20261208-1) (anthropic/claude-opus-5-5); 2026-12-08 |
 | Mutation check | PASS: 110 valid mutants, 110 killed by laws, 0 survived, 0 accepted (blocks/home/wake-push/MUTATION.json; statuses de8c619924619de9) |
 | Cut over | the only implementation: `packages/gateway/src/core/home/wake-push` runs this block's compiled core (scripts/tron proof facade) |
 
@@ -33,7 +33,7 @@ lemma WalkSpec(ls: List<Lease>, grace: bool, r: bool)
 
 **Mutation results.** kills 27 of 110 valid mutants; 26 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: PresenceOf matches presence() (live = isLeaseVisible, dropped = lease.held, recency from lastPresentAt within 120 s); every lease end records recency. Wording: 'replaced' is a set for the same session.
 
 ## O1 observed
 
@@ -46,7 +46,7 @@ lemma O1Observed(p: Presence)
 
 **Mutation results.** kills 1 of 110 valid mutants; 1 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: Observed is present or held; it gates the completion, input and notify paths only.
 
 ## A1 ask
 
@@ -61,7 +61,7 @@ lemma A1Ask(p: Presence)
 
 **Mutation results.** kills 10 of 110 valid mutants; 10 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: ask-user-module.ts reads presence only in a Home chapter, else present; AskUser maps refuse, waitWithExpiry and wait as stated.
 
 ## C1 completion
 
@@ -76,7 +76,7 @@ lemma C1Completion(observed: bool, waiting: bool, sameEpisode: bool)
 
 **Mutation results.** kills 19 of 110 valid mutants; 19 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: CompletionPush gives the suppress, none and enqueue branches in the parent's order; sameEpisode is the preceding completion's claim.
 
 ## I1 input
 
@@ -89,7 +89,7 @@ lemma I1Input(enabled: bool, observed: bool)
 
 **Mutation results.** kills 11 of 110 valid mutants; 11 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: InputPush(policy.inputNeeded, observed) gives none, suppressed receipt or send, as before; requireAskPolicy deletion leaves no reference.
 
 ## W1 wake start
 
@@ -103,7 +103,7 @@ lemma W1WakeStart(results: bool, triggers: bool, refusal: Refusal)
 
 **Mutation results.** kills 12 of 110 valid mutants; 12 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: wakeOnce computes tasks, triggers and refusal and maps idle, refused (task push only with results) and attempt. Gloss: a live slot reads present even for a duplicated id.
 
 ## W2 wake end
 
@@ -116,7 +116,7 @@ lemma W2WakeEnd(a: Attempt, results: bool)
 
 **Mutation results.** kills 6 of 110 valid mutants; 6 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: Busy defers without touching lastWakeDelivered; otherwise woke and the waiting push as stated.
 
 ## W3 rewake
 
@@ -129,7 +129,7 @@ lemma W3Rewake(byUser: bool, lastDelivered: bool)
 
 **Mutation results.** kills 1 of 110 valid mutants; 1 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: noteHomeIdle calls Rewake(by === 'user', lastWakeDelivered).
 
 ## R1 result
 
@@ -142,7 +142,7 @@ lemma R1Result(decided: bool, available: bool)
 
 **Mutation results.** kills 10 of 110 valid mutants; 10 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: publish() ignores an acknowledged wake (9c1f2e781f), then decided -> none, available -> wake, else task-finished push, never both.
 
 ## S1 stall
 
@@ -155,7 +155,7 @@ lemma S1Stall(pending: bool, available: bool)
 
 **Mutation results.** kills 1 of 110 valid mutants; 1 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: publishStall wakes only a pending stall when Home may be woken; stall events are stored decided and never push.
 
 ## F1 finish
 
@@ -169,7 +169,7 @@ lemma F1Finish(open: bool, undecided: bool, replied: bool)
 
 **Mutation results.** kills 12 of 110 valid mutants; 12 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: finishOperation maps finishKeep to no decision, finishQuiet to push-wake-reply, finishWaiting to one waiting notice; undecided pushes stay otherwise.
 
 ## Proof helpers (statements only; not laws, but part of what is proven)
 
@@ -302,3 +302,7 @@ ghost predicate Watching(l: Lease) { l.live && !l.dropped }
 ```dafny
 ghost predicate Grace(l: Lease) { l.live && l.dropped }
 ```
+
+## Reviewer: general notes
+
+ACCEPT for packet 92cf08f30a243976, all 11 laws. Rounds: 08c62092a1920793 (all ACCEPT; cut-over behaviour-identical), cfdd05a39e65b3ec and 8dddb1fd406aa5d0 (assumption text rejected; R1/F1 found recovery republishing an acknowledged result, fixed in 9c1f2e781f with red/green), d30d71e388372a3c (all ACCEPT with notes, applied). Not re-run: Dafny and mutation (packet: 19 verified, 110/110 killed). Residual wording: A1 'replaced by another session's set' means a set for the same session; A3 gloss omits that a live slot reads present. Report-only: Home waiting notices use kind agent_finished, so notifications.push.finished governs them.

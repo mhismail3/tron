@@ -1,0 +1,62 @@
+{
+ "packetHash": "92cf08f30a243976",
+ "tier": "high-stakes",
+ "date": "2026-12-08",
+ "writer": {
+  "agent": "parent (Home task tron-loops-wake-proof-s10-20261208-1)",
+  "model": "anthropic/claude-opus-5-5"
+ },
+ "reviewer": {
+  "agent": "reviewer (runs 2bc678e3, 9e7c31f4, 79f2e66b, 1a9bd6c0, 73da8927)",
+  "model": "anthropic/claude-haiku-5-5",
+  "session": "2026-12-08T02-14-17-353Z_01a2536e-2609-7364-92d8-f6a54a278723/5b867ac4-3dbb-4e4b-946f-33113508de6f/run-0/session.jsonl"
+ },
+ "laws": {
+  "P1 presence": {
+   "verdict": "ACCEPT",
+   "notes": "PresenceOf matches presence() (live = isLeaseVisible, dropped = lease.held, recency from lastPresentAt within 120 s); every lease end records recency. Wording: 'replaced' is a set for the same session."
+  },
+  "O1 observed": {
+   "verdict": "ACCEPT",
+   "notes": "Observed is present or held; it gates the completion, input and notify paths only."
+  },
+  "A1 ask": {
+   "verdict": "ACCEPT",
+   "notes": "ask-user-module.ts reads presence only in a Home chapter, else present; AskUser maps refuse, waitWithExpiry and wait as stated."
+  },
+  "C1 completion": {
+   "verdict": "ACCEPT",
+   "notes": "CompletionPush gives the suppress, none and enqueue branches in the parent's order; sameEpisode is the preceding completion's claim."
+  },
+  "I1 input": {
+   "verdict": "ACCEPT",
+   "notes": "InputPush(policy.inputNeeded, observed) gives none, suppressed receipt or send, as before; requireAskPolicy deletion leaves no reference."
+  },
+  "W1 wake start": {
+   "verdict": "ACCEPT",
+   "notes": "wakeOnce computes tasks, triggers and refusal and maps idle, refused (task push only with results) and attempt. Gloss: a live slot reads present even for a duplicated id."
+  },
+  "W2 wake end": {
+   "verdict": "ACCEPT",
+   "notes": "Busy defers without touching lastWakeDelivered; otherwise woke and the waiting push as stated."
+  },
+  "W3 rewake": {
+   "verdict": "ACCEPT",
+   "notes": "noteHomeIdle calls Rewake(by === 'user', lastWakeDelivered)."
+  },
+  "R1 result": {
+   "verdict": "ACCEPT",
+   "notes": "publish() ignores an acknowledged wake (9c1f2e781f), then decided -> none, available -> wake, else task-finished push, never both."
+  },
+  "S1 stall": {
+   "verdict": "ACCEPT",
+   "notes": "publishStall wakes only a pending stall when Home may be woken; stall events are stored decided and never push."
+  },
+  "F1 finish": {
+   "verdict": "ACCEPT",
+   "notes": "finishOperation maps finishKeep to no decision, finishQuiet to push-wake-reply, finishWaiting to one waiting notice; undecided pushes stay otherwise."
+  }
+ },
+ "acceptedMutants": {},
+ "general": "ACCEPT for packet 92cf08f30a243976, all 11 laws. Rounds: 08c62092a1920793 (all ACCEPT; cut-over behaviour-identical), cfdd05a39e65b3ec and 8dddb1fd406aa5d0 (assumption text rejected; R1/F1 found recovery republishing an acknowledged result, fixed in 9c1f2e781f with red/green), d30d71e388372a3c (all ACCEPT with notes, applied). Not re-run: Dafny and mutation (packet: 19 verified, 110/110 killed). Residual wording: A1 'replaced by another session's set' means a set for the same session; A3 gloss omits that a live slot reads present. Report-only: Home waiting notices use kind agent_finished, so notifications.push.finished governs them."
+}
