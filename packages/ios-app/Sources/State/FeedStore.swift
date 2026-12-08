@@ -20,7 +20,7 @@ final class FeedStore<Page, Cursor: Equatable & Sendable, Identity: Presentation
     private(set) var failed: Request?
     private(set) var identity: Identity?
     private var generation = 0
-    private var inFlight: Request?
+    private(set) var inFlight: Request?
     private var owner: Identity?
 
     var hasPage: Bool { !pages.isEmpty }

@@ -17,13 +17,14 @@ extension HomeChapterPresentation {
         return HomeSheetTime.range(chapter.createdAt, chapter.sealedAt) ?? sealed.formatted(style)
     }
 
-    static func rowContent(_ chapter: HomeChapterSummary) -> TronListRowContent {
+    static func rowContent(_ chapter: HomeChapterSummary, opening: String?) -> TronListRowContent {
         TronListRowContent(title: "Chapter \(chapter.ordinal)",
                            status: TronListStatus(text: stateLabel(chapter.state), tone: accent(chapter.state)),
-                           subtext: chapter.contents.map {
-                               "\($0.userMessages.formatted()) \($0.userMessages == 1 ? "message" : "messages") · "
-                                   + "\($0.tasksDelegated.formatted()) \($0.tasksDelegated == 1 ? "task" : "tasks")"
-                           },
+                           subtext: opening,
+                           tags: chapter.contents.map { [
+                               TronListTag(text: "\($0.userMessages.formatted()) \($0.userMessages == 1 ? "message" : "messages")"),
+                               TronListTag(text: "\($0.tasksDelegated.formatted()) \($0.tasksDelegated == 1 ? "task" : "tasks")"),
+                           ] } ?? [],
                            timestamp: shortRange(chapter))
     }
 }

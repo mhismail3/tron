@@ -111,6 +111,7 @@ struct ToolViewBlockView: View {
                     .padding(14)
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .modifier(TronSheetLastSurfaceClearance(radius: 12))
             }
         case let .list(title, items):
             card(title) {
@@ -223,6 +224,7 @@ struct ToolViewFlatText: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(TronSheetLastSurfaceClearance(radius: 12))
             .tronScrollSurface(accent: accent, cornerRadius: 12, tintOpacity: 0.06)
     }
 }

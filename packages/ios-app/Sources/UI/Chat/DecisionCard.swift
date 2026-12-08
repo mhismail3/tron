@@ -35,7 +35,6 @@ struct DecisionCard: View {
     @Binding var note: String
     let swipe: DecisionSwipe?
     var stackHeight: CGFloat? = nil
-    var front = true
     let onAnswered: () -> Void
     let onOpenSession: (String) -> Void
     @PresentationState private var selection: String?
@@ -44,9 +43,8 @@ struct DecisionCard: View {
     @PresentationState private var failure: String?
     @PresentationState private var details: Decision?
 
-    init(decision: Decision, note: Binding<String>, swipe: DecisionSwipe?, stackHeight: CGFloat? = nil, front: Bool = true,
+    init(decision: Decision, note: Binding<String>, swipe: DecisionSwipe?, stackHeight: CGFloat? = nil,
          onAnswered: @escaping () -> Void, onOpenSession: @escaping (String) -> Void) {
-        self.front = front
         self.decision = decision
         _note = note
         self.swipe = swipe
@@ -65,7 +63,7 @@ struct DecisionCard: View {
     }
 
     var body: some View {
-        DecisionSurface(height: stackHeight, front: front) {
+        DecisionSurface(height: stackHeight) {
             VStack(alignment: .leading, spacing: 9) {
                 DecisionCardFace(decision: decision, submitting: submitting, note: $note, selection: selection, swipe: progress,
                     onInfo: { details = decision },

@@ -59,10 +59,12 @@ extension HomeSheet {
             TronPlaceholderState(title: "Home change", detail: controlFailure, icon: "exclamationmark.triangle")
         }
         if let sessionID { ManageModelConfigurationCard(sessionID: sessionID, home: true) }
-        TronGlassCard(accent: accent) {
-            VStack(spacing: 0) { controlRows(read?.status) }
+        VStack(alignment: .leading, spacing: 0) {
+            TronGlassCard(accent: accent) {
+                VStack(spacing: 0) { controlRows(read?.status) }
+            }
+            if read?.status.admitsTaskReads == true { HomeTaskSheet(permissionsFor: profileID) }
         }
-        if read?.status.admitsTaskReads == true { HomeTaskSheet(permissionsFor: profileID) }
     }
 
     @ViewBuilder private func controlRows(_ status: HomeStatus?) -> some View {
