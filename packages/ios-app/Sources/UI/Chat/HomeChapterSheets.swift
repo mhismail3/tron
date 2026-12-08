@@ -16,4 +16,14 @@ extension HomeChapterPresentation {
         guard let sealed = chapter.sealedAt.flatMap(GatewayTimestamp.parse) else { return "\(start.formatted(style)) – now" }
         return HomeSheetTime.range(chapter.createdAt, chapter.sealedAt) ?? sealed.formatted(style)
     }
+
+    static func rowContent(_ chapter: HomeChapterSummary) -> TronListRowContent {
+        TronListRowContent(title: "Chapter \(chapter.ordinal)",
+                           status: TronListStatus(text: stateLabel(chapter.state), tone: accent(chapter.state)),
+                           subtext: chapter.contents.map {
+                               "\($0.userMessages.formatted()) \($0.userMessages == 1 ? "message" : "messages") · "
+                                   + "\($0.tasksDelegated.formatted()) \($0.tasksDelegated == 1 ? "task" : "tasks")"
+                           },
+                           timestamp: shortRange(chapter))
+    }
 }

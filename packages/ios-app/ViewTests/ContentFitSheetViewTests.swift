@@ -494,7 +494,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 }
                 if delayed { XCTAssertTrue(placeholder, "Artifacts lays out placeholder rows while it loads") }
                 trace.assertStill("Artifacts opens at its final height", against: app)
-                try await app.until("the artifact rows") { app.element("artifact-card-usage-dashboard-container") != nil }
+                try await app.until("the artifact rows") { app.element("artifact-row-usage-dashboard-card-container") != nil }
                 try await assertFitted(app, "artifacts\(delayed ? "-delayed" : "")")
             }
         }

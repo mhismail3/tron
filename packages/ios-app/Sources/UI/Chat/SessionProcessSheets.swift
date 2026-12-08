@@ -116,13 +116,11 @@ struct ProcessHistorySheet: View {
                 }
                 .padding(.bottom, 4)
             } row: { row in
-                TronFeedCard {
-                    TronListButton(SessionProcessRowPresentation.listContent(
-                        row.process,
-                        anchor: model.sessionProcessPresentation(for: sessionID)?.durationSampleAnchors[row.process.processId]
-                    ), identifier: "subagent-row-\(row.process.id)") {
-                        selectedProcess = row.process
-                    }
+                TronListCard(SessionProcessRowPresentation.listContent(
+                    row.process,
+                    anchor: model.sessionProcessPresentation(for: sessionID)?.durationSampleAnchors[row.process.processId]
+                ), identifier: "subagent-row-\(row.process.id)") {
+                    selectedProcess = row.process
                 }
             }
         }

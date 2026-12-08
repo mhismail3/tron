@@ -172,27 +172,22 @@ struct HomePagedListSheet: View {
     }
 
     private func taskRow(_ row: HomeTaskSummary) -> some View {
-        TronFeedCard {
-            TronListButton(HomeTaskPresentation.rowContent(row), identifier: "home-task-\(row.taskId)") {
-                guard canAct else { return }; child = .task(row.taskId)
-            }
+        TronListCard(HomeTaskPresentation.rowContent(row), identifier: "home-task-\(row.taskId)") {
+            guard canAct else { return }; child = .task(row.taskId)
         }
-        .tronListMarker(.container)
-        .tronListMarkers("home-task-card-\(row.taskId)")
     }
 
-    private func historyRow(_ item: HomeTaskHistoryItem) -> some View {
-        TronFeedCard {
-            if let checkin = item.checkin {
-                let flags = [checkin.blocker != nil ? "Blocked" : nil].compactMap { $0 }
-                TronListButton(TronListRowContent(title: checkin.step,
-                    subtext: "Done: \(checkin.done)\nNext: \(checkin.next)",
-                    tags: ([item.operationLabel, item.stateLabel] + flags).map { TronListTag(text: $0) },
-                    timestamp: TronListTime.short(iso: item.at)), identifier: item.id) {
-                        guard canAct else { return }; child = .checkin(item)
-                    }
-                    .accessibilityValue("Recorded \(item.at)")
-            } else {
+    @ViewBuilder private func historyRow(_ item: HomeTaskHistoryItem) -> some View {
+        if let checkin = item.checkin {
+            let flags = [checkin.blocker != nil ? "Blocked" : nil].compactMap { $0 }
+            TronListCard(TronListRowContent(title: checkin.step,
+                subtext: "Done: \(checkin.done)\nNext: \(checkin.next)",
+                tags: ([item.operationLabel, item.stateLabel] + flags).map { TronListTag(text: $0) },
+                timestamp: TronListTime.short(iso: item.at), accessibilityValueOverride: "Recorded \(item.at)"), identifier: item.id) {
+                    guard canAct else { return }; child = .checkin(item)
+                }
+        } else {
+            TronFeedCard {
                 TronListRow(TronListRowContent(leading: .icon("arrow.trianglehead.clockwise", .tronPrimary),
                     title: item.operationLabel, subtext: item.stateLabel,
                     timestamp: TronListTime.short(iso: item.at)))

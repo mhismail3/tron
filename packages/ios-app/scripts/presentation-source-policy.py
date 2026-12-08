@@ -4,6 +4,7 @@
 System picker bindings still require behavioral lifecycle tests. App-owned
 confirmations must use the shared Tron sheet, including interpreted alerts.
 This lexical guard does not prove action admission or dismissal semantics.
+Entry lists use the shared TronListCard, never a grouped List style of their own.
 
 It also keeps sheet content's state with its presentation (#1073): SwiftUI
 rebuilds a presented sheet's content, with fresh `@State`, when the app returns
@@ -23,6 +24,7 @@ NON_CODE = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"
 PRESENTATION = re.compile(r"\.\s*(sheet|fullScreenCover)\s*\(")
 SEARCH_OWNER = pathlib.PurePosixPath("UI/Theme/TronSheetSearch.swift")
 SEARCH = re.compile(r"\.\s*(searchable|searchScopes|searchSuggestions)\s*\(|\bUISearch(?:Bar|Controller|TextField)\b")
+GROUPED_LIST = re.compile(r"\.\s*(?:listStyle\s*\(\s*\.(?:insetGrouped|grouped)\b|listRowSpacing\s*\(|listSectionSpacing\s*\()")
 SYSTEM_CONFIRMATION = re.compile(r"\.\s*(?:alert|confirmationDialog|actionSheet)\s*\(|\b(?:Alert|ActionSheet|UIActionSheet|UIAlertController|UIAlertAction)\b")
 
 
@@ -112,6 +114,10 @@ def violations(relative_path, text):
         "search must use the shared sheet search (tronSheetSearch)"
         for match in SEARCH.finditer(code)
         if pathlib.PurePosixPath(relative_path) != SEARCH_OWNER
+    ] + [
+        f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
+        "entry lists must use the shared TronListCard"
+        for match in GROUPED_LIST.finditer(code)
     ]
 
 

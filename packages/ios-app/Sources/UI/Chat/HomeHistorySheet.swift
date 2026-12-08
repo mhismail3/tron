@@ -180,7 +180,7 @@ struct HomeHistoryBrowser: View {
     @ViewBuilder private var contextList: some View {
         if let history {
             eventList(history.window.items, identifier: "home-history-list", empty: "Nothing in context yet", complete: true) {
-                Section { HomeHistoryBudget(window: history.window, accent: accent) }
+                HomeHistoryBudget(window: history.window, accent: accent)
             }
         }
     }
@@ -188,55 +188,46 @@ struct HomeHistoryBrowser: View {
     private func chapterEvents(_ chapter: HomeChapterSummary) -> some View {
         let total = eventPages.first?.total ?? 0
         return eventList(eventPages.flatMap(\.events), identifier: "home-history-chapter", empty: "This chapter holds no messages", complete: false) {
-            Section {
-                Text(HomeChapterPresentation.dateRange(chapter) + " · " + total.formatted() + " messages")
-                    .font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronTextSecondary)
+            TronSettingsCaption(HomeChapterPresentation.dateRange(chapter) + " · " + total.formatted() + " messages")
+            if next != nil {
+                TronPaginationButton(label: "Earlier messages", loadingLabel: "Loading earlier…", icon: "arrow.up",
+                                     isLoading: store.loading, accent: accent, action: loadMore)
                     .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
-                if next != nil {
-                    TronPaginationButton(label: "Earlier messages", loadingLabel: "Loading earlier…", icon: "arrow.up",
-                                         isLoading: store.loading, accent: accent, action: loadMore)
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
-                }
             }
         }
     }
 
     private func eventList<Header: View>(_ events: [HomeHistoryEvent], identifier: String, empty: String, complete: Bool,
                                          @ViewBuilder header: () -> Header) -> some View {
-        List {
-            header()
-            if events.isEmpty {
-                TronPlaceholderState(title: empty, icon: "text.bubble").listRowBackground(Color.clear)
-            }
+        let header = header()
+        return HomeHistoryFeed(identifier: identifier) {
+            header
+            if events.isEmpty { TronPlaceholderState(title: empty, icon: "text.bubble") }
             ForEach(HomeHistoryDaySection.group(events)) { day in
-                Section {
-                    ForEach(day.events) { event in
-                        HomeHistoryEventRow(event: event) { child = .message(event, complete: complete) }
-                    }
-                } header: {
-                    HomeHistoryDayHeader(title: day.title, count: day.events.count)
+                TronListSectionHeader(title: day.title, count: day.events.count)
+                    .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
+                ForEach(day.events) { event in
+                    eventCard(event) { child = .message(event, complete: complete) }
                 }
             }
         }
-        .modifier(HomeHistoryListStyle())
-        .accessibilityIdentifier(identifier)
+    }
+
+    private func eventCard(_ event: HomeHistoryEvent, source: HomeHistorySourceKind? = nil, absoluteTime: Bool = false,
+                           open: @escaping () -> Void) -> some View {
+        TronListCard(HomeHistoryRows.content(event, source: source, absoluteTime: absoluteTime),
+                     identifier: "home-history-event-\(event.id)", action: open)
     }
 
     private var chapterList: some View {
-        List {
-            Section {
-                ForEach(chapters.reversed()) { chapter in
-                    Button { child = .chapter(chapter) } label: { HomeChapterRow(chapter: chapter).contentShape(Rectangle()) }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("home-chapter-\(chapter.ordinal)")
+        HomeHistoryFeed(identifier: "home-history-chapters") {
+            TronSettingsCaption("Newest first. Sealed chapters keep a read-only transcript.")
+            ForEach(chapters.reversed()) { chapter in
+                TronListCard(HomeChapterPresentation.rowContent(chapter), identifier: "home-chapter-\(chapter.ordinal)") {
+                    child = .chapter(chapter)
                 }
-            } footer: {
-                Text("Newest first. Sealed chapters keep a read-only transcript.")
             }
         }
-        .modifier(HomeHistoryListStyle())
     }
 
     private var chapters: [HomeChapterSummary] {
@@ -251,11 +242,12 @@ struct HomeHistoryBrowser: View {
 
     private func messageContent(_ event: HomeHistoryEvent, source: HomeHistorySourceKind?) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HomeHistoryEventHeader(event: event, source: source, absoluteTime: true)
+            VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
+                TronFeedCard { TronListRow(HomeHistoryRows.header(event, source: source)) }
                 TronMarkdownView(text: event.text, streaming: false)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 4)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("home-history-text-\(event.id)")
             }
@@ -266,39 +258,29 @@ struct HomeHistoryBrowser: View {
 
     private var searchList: some View {
         let page = searchPages.first
-        return List {
+        return HomeHistoryFeed(identifier: "home-history-results") {
             if let status = history.flatMap({ HomeHistoryPresentation.status($0.search.status) }) {
-                Text(status).listRowBackground(Color.clear)
+                TronSettingsCaption(status)
             }
             if submitted.isEmpty {
-                Section {} footer: { Text("Searches every message: your chats with Home, task workers, subagents and other chats.") }
+                TronSettingsCaption("Searches every message: your chats with Home, task workers, subagents and other chats.")
             } else if let error = results.error, page == nil {
                 TronSettingsNotice(message: error) { retry(results, initial: .historySearch(submitted, source: source, cursor: nil)) }
-                    .listRowBackground(Color.clear)
             } else if let page {
-                Section {
-                    ForEach(searchPages.flatMap(\.hits), id: \.id) { hit in
-                        let event = HomeHistoryEvent(id: hit.id, at: hit.at, actor: hit.actor, kind: hit.kind, text: hit.snippet)
-                        HomeHistoryEventRow(event: event, source: hit.source, absoluteTime: true) {
-                            child = .message(event, complete: false)
-                        }
-                    }
-                    if nextMatches != nil {
-                        TronPaginationButton(label: "More matches", loadingLabel: "Loading…", icon: "arrow.down",
-                                             isLoading: results.loading, accent: accent, action: loadMoreMatches)
-                            .frame(maxWidth: .infinity)
-                            .listRowBackground(Color.clear)
-                    }
-                } header: {
-                    Text(page.total == 0 ? "No matches" : "\(page.total.formatted())\(page.capped ? "+" : "") matches, best first")
-                        .textCase(nil)
+                TronSettingsCaption(page.total == 0 ? "No matches" : "\(page.total.formatted())\(page.capped ? "+" : "") matches, best first")
+                ForEach(searchPages.flatMap(\.hits), id: \.id) { hit in
+                    let event = HomeHistoryEvent(id: hit.id, at: hit.at, actor: hit.actor, kind: hit.kind, text: hit.snippet)
+                    eventCard(event, source: hit.source, absoluteTime: true) { child = .message(event, complete: false) }
+                }
+                if nextMatches != nil {
+                    TronPaginationButton(label: "More matches", loadingLabel: "Loading…", icon: "arrow.down",
+                                         isLoading: results.loading, accent: accent, action: loadMoreMatches)
+                        .frame(maxWidth: .infinity)
                 }
             } else {
-                TronLoadingState(label: "Searching…").frame(maxWidth: .infinity, minHeight: 60).listRowBackground(Color.clear)
+                TronLoadingState(label: "Searching…").frame(maxWidth: .infinity, minHeight: 60)
             }
         }
-        .modifier(HomeHistoryListStyle())
-        .accessibilityIdentifier("home-history-results")
     }
 
     private func toolbarButton(_ symbol: String, label: String, id: String, action: @escaping () -> Void) -> some View {
@@ -331,14 +313,18 @@ struct HomeHistoryBrowser: View {
     }
 }
 
-private struct HomeHistoryListStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .listStyle(.insetGrouped)
-            .listRowSpacing(6)
-            .listSectionSpacing(.compact)
-            .scrollContentBackground(.hidden)
-            .tronScrollEdgeChrome()
+private struct HomeHistoryFeed<Content: View>: View {
+    let identifier: String
+    @ViewBuilder let content: () -> Content
+    @Environment(\.tronSheetFitsContent) private var fits
+
+    var body: some View {
+        ScrollView {
+            TronFeedStack(eager: fits) { content() }
+                .tronSheetContentInsets(top: 4)
+        }
+        .tronScrollEdgeChrome()
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -347,29 +333,33 @@ struct HomeHistoryBudget: View {
     let accent: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(HomeHistoryPresentation.tokens(window))
-                    .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                    .foregroundStyle(Color.tronTextPrimary)
-                Spacer(minLength: 8)
-                Text(window.turns == 1 ? "1 turn" : "\(window.turns.formatted()) turns")
-                    .font(TronTypography.bodySM).foregroundStyle(Color.tronTextMuted).monospacedDigit()
+        TronFeedCard {
+            VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(HomeHistoryPresentation.tokens(window))
+                        .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
+                        .foregroundStyle(Color.tronTextPrimary)
+                    Spacer(minLength: 8)
+                    Text(window.turns == 1 ? "1 turn" : "\(window.turns.formatted()) turns")
+                        .font(TronTypography.bodySM).foregroundStyle(Color.tronTextMuted).monospacedDigit()
+                }
+                if let budget = window.budget {
+                    ProgressView(value: Double(min(window.tokens, budget)), total: Double(budget)).tint(accent)
+                }
+                Text("Home reads these word for word on every request. Older history is in Chapters and Search.")
+                    .font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronTextSecondary)
             }
-            if let budget = window.budget {
-                ProgressView(value: Double(min(window.tokens, budget)), total: Double(budget)).tint(accent)
-            }
-            Text("Home reads these word for word on every request. Older history is in Chapters and Search.")
-                .font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronTextSecondary)
+            .padding(.horizontal, TronListMetrics.horizontalPadding)
+            .padding(.vertical, TronListMetrics.verticalPadding)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("home-history-window")
     }
 }
 
 @MainActor
-enum HomeHistoryActorStyle {
+enum HomeHistoryRows {
     static func tone(_ actor: HomeHistoryActor) -> Color {
         switch actor {
         case .you: .tronPrimary
@@ -382,117 +372,29 @@ enum HomeHistoryActorStyle {
         }
     }
 
-    static func icon(_ actor: HomeHistoryActor) -> String {
-        switch actor {
-        case .you: "person.fill"
-        case .home: "house.fill"
-        case .worker: "checklist"
-        case .subagent: "person.2.fill"
-        case .agent: "bubble.left.fill"
-        case .automation: "clock.arrow.2.circlepath"
-        case .gateway: "server.rack"
-        }
+    static func content(_ event: HomeHistoryEvent, source: HomeHistorySourceKind?, absoluteTime: Bool) -> TronListRowContent {
+        TronListRowContent(title: HomeChapterPresentation.topicPreview(event.text, limit: 240), preview: true,
+                           status: role(event), tags: tags(event, source: source), timestamp: time(event, absolute: absoluteTime),
+                           accessibilityHint: "Opens the whole message")
     }
-}
 
-struct HomeHistoryEventHeader: View {
-    let event: HomeHistoryEvent
-    var source: HomeHistorySourceKind? = nil
-    var absoluteTime = false
-
-    var tone: Color { HomeHistoryActorStyle.tone(event.actor) }
-    private var actor: String { HomeHistoryPresentation.actor(event.actor) }
-    private var detail: String? {
-        let parts = [HomeHistoryPresentation.kind(event.kind, actor: event.actor), source.map { "in \(HomeHistoryPresentation.source($0))" }].compactMap { $0 }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    static func header(_ event: HomeHistoryEvent, source: HomeHistorySourceKind?) -> TronListRowContent {
+        TronListRowContent(title: event.at.flatMap(GatewayTimestamp.parse).map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Undated",
+                           status: role(event), tags: tags(event, source: source))
     }
-    private var time: String? {
+
+    private static func role(_ event: HomeHistoryEvent) -> TronListStatus {
+        TronListStatus(text: HomeHistoryPresentation.actor(event.actor), tone: tone(event.actor))
+    }
+
+    private static func tags(_ event: HomeHistoryEvent, source: HomeHistorySourceKind?) -> [TronListTag] {
+        [HomeHistoryPresentation.kind(event.kind, actor: event.actor), source.map { "in \(HomeHistoryPresentation.source($0))" }]
+            .compactMap { $0 }.map { TronListTag(text: $0) }
+    }
+
+    private static func time(_ event: HomeHistoryEvent, absolute: Bool) -> String? {
         guard let at = event.at, let date = GatewayTimestamp.parse(at) else { return nil }
-        return absoluteTime ? TronListTime.short(date) : date.formatted(date: .omitted, time: .shortened)
-    }
-    var summary: String { [actor, detail, time].compactMap { $0 }.joined(separator: ", ") }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: HomeHistoryActorStyle.icon(event.actor))
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(tone)
-                .accessibilityHidden(true)
-            Text(actor)
-                .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                .foregroundStyle(tone)
-            if let detail {
-                Text(detail).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary)
-            }
-            Spacer(minLength: 8)
-            if let time {
-                Text(time).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextMuted).monospacedDigit()
-            }
-        }
-        .lineLimit(1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(summary)
-    }
-}
-
-struct HomeHistoryEventRow: View {
-    let event: HomeHistoryEvent
-    var source: HomeHistorySourceKind? = nil
-    var absoluteTime = false
-    let open: () -> Void
-
-    var body: some View {
-        let header = HomeHistoryEventHeader(event: event, source: source, absoluteTime: absoluteTime)
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: 4) {
-                header
-                Text(HomeChapterPresentation.topicPreview(event.text, limit: 240))
-                    .font(TronTypography.sans(size: TronTypography.sizeBody))
-                    .foregroundStyle(Color.tronTextPrimary)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(header.summary)
-        .accessibilityValue(HomeChapterPresentation.topicPreview(event.text, limit: 200))
-        .accessibilityHint("Opens the whole message")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { open() }
-        .accessibilityIdentifier("home-history-event-\(event.id)")
-        .padding(.vertical, 2)
-        .listRowBackground(Rectangle().fill(header.tone.opacity(0.07)))
-    }
-}
-
-struct HomeChapterRow: View {
-    let chapter: HomeChapterSummary
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Chapter \(chapter.ordinal)")
-                    .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                    .foregroundStyle(Color.tronTextPrimary)
-                Text(HomeChapterPresentation.stateLabel(chapter.state))
-                    .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .medium))
-                    .foregroundStyle(HomeChapterPresentation.accent(chapter.state))
-                Spacer(minLength: 8)
-                if let range = HomeChapterPresentation.shortRange(chapter) {
-                    Text(range).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextMuted)
-                }
-            }
-            if let contents = chapter.contents {
-                Text("\(contents.userMessages.formatted()) \(contents.userMessages == 1 ? "message" : "messages") · "
-                     + "\(contents.tasksDelegated.formatted()) \(contents.tasksDelegated == 1 ? "task" : "tasks")")
-                    .font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary)
-            }
-        }
-        .lineLimit(1)
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
+        return absolute ? TronListTime.short(date) : date.formatted(date: .omitted, time: .shortened)
     }
 }
 
@@ -521,23 +423,6 @@ struct HomeHistoryDaySection: Identifiable {
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday" }
         let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
         return date.formatted(sameYear ? .dateTime.weekday(.abbreviated).month(.abbreviated).day() : .dateTime.month(.abbreviated).day().year())
-    }
-}
-
-struct HomeHistoryDayHeader: View {
-    let title: String
-    let count: Int
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(title).font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundStyle(Color.tronTextPrimary)
-            Spacer(minLength: 8)
-            Text(count == 1 ? "1 message" : "\(count.formatted()) messages")
-                .font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextMuted).monospacedDigit()
-        }
-        .textCase(nil)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 
