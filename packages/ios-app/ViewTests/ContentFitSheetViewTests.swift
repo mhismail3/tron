@@ -1362,21 +1362,32 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         defer { stack.keyboard(nil) }
         let controller = try XCTUnwrap(sheetChain(app).last)
         let scroll = try XCTUnwrap(mainScroll(app))
-        func bar() throws -> UISearchBar { try XCTUnwrap(MountedFixture.views(UISearchBar.self, in: app.top).last, "\(name) has the shared search field") }
+        func bar() throws -> UITextField {
+            try XCTUnwrap(MountedFixture.views(UITextField.self, in: app.top).last { MountedFixture.identifier($0) == "tron-sheet-search-field" },
+                          "\(name) shows the shared search field")
+        }
+        func hidden(_ when: String) {
+            XCTAssertNil(app.element("tron-sheet-search-results"), "\(name): \(when), search is hidden")
+            XCTAssertNil(app.element("tron-sheet-search-field"), "\(name): \(when), the search field is hidden")
+            XCTAssertNotNil(app.element("tron-sheet-search-button"), "\(name): \(when), the toolbar shows the search button")
+        }
         func activate() async throws {
-            XCTAssertTrue(try bar().searchTextField.becomeFirstResponder(), "\(name): the search field takes focus")
+            try await app.activate("tron-sheet-search-button")
+            try await app.until("\(name): search is active and focused") {
+                app.element("tron-sheet-search-results") != nil && (try? bar().isFirstResponder) == true
+            }
             for _ in 0..<30 where TronSheetKeyboard.shared.screenFrame == nil { await MountedFixture.nextFrame() }
             if TronSheetKeyboard.shared.screenFrame == nil { stack.keyboard(336) }
-            try await app.until("\(name): search is active") { app.element("tron-sheet-search-results") != nil }
         }
         func cancel() async throws {
-            let bar = try bar()
-            bar.searchTextField.resignFirstResponder()
+            try bar().resignFirstResponder()
             stack.keyboard(nil)
-            bar.delegate?.searchBarCancelButtonClicked?(bar)
+            try await app.activate("tron-sheet-search-cancel")
             try await app.until("\(name): search ends") { app.element("tron-sheet-search-results") == nil }
             XCTAssertEqual(sheetChain(app).last, controller, "\(name): ending search keeps the sheet open")
+            hidden("after cancel")
         }
+        hidden("before search")
         if remeasure {
             try await activate()
             try await cancel()
@@ -1400,8 +1411,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             XCTAssertEqual(card(controller).height, frame.height, accuracy: 0.5, "\(name): \(when), the sheet is back at the same height")
         }
         try await activate()
-        let field = try bar().searchTextField
-        field.insertText(query)
+        try bar().insertText(query)
         try await app.until("\(name): results for \(query)") { app.element(containing: hit) != nil }
         _ = try await app.still("\(name) results under the keyboard") { [Double(card(controller).minY), Double(card(controller).height)] }
         captureScreen(app, "search-\(name)")
