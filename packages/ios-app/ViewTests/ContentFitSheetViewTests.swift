@@ -15,7 +15,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     func testManageHomeShowsItsStructureBeforeDataAndKeepsItsHeight() async throws {
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-presentation-loading"]) { app in
-            try await app.activate("home-pinned-row")
+            try await openHome(app)
             UIView.setAnimationsEnabled(true)
             try await app.activate("session-context-button")
             let structure = ["home-context-summary", "home-model-summary", "home-manage-tasks"]
@@ -47,7 +47,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await openManageHome(app)
             try await assertFitted(app, "manage-home")
         }
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions"]) { app in
             try await app.activate("decision-dashboard-row")
             try await app.until("Decisions opens") { app.element("decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001") != nil }
             try await assertFitted(app, "decisions")
@@ -79,7 +79,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await openManageHome(app)
             try await assertEvenInset(app, "manage-home")
         }
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions"]) { app in
             try await app.activate("decision-dashboard-row")
             try await app.until("Decisions opens") { app.element("decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001") != nil }
             try await assertEvenInset(app, "decisions")
@@ -123,7 +123,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     func testOnlyTheLastCardOfAFittedSheetTakesTheCornerClearance() async throws {
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-inbound-events"]) { app in
-            try await app.activate("home-pinned-row")
+            try await openHome(app)
             _ = try await revealed(app, "inbound-event-inbound-updated")
             try await app.activate("inbound-event-inbound-updated")
             try await app.until("Tron updated opens") { app.button("Technical details") != nil }
@@ -149,7 +149,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     func testAPromotedDecisionCardsTextHoldsItsPlaceInTheCard() async throws {
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions"]) { app in
             let front = "decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001"
             let next = "decision-card-dc-aaaaaaaa-0000-0000-0000-000000000002"
             try await app.activate("decision-dashboard-row")
@@ -208,13 +208,13 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     func testADecisionCardKeepsItsBottomInsetWhileTheKeyboardIsUp() async throws {
         let decision = "dc-aaaaaaaa-0000-0000-0000-000000000001"
         let chat = "dc-11111111-2222-3333-4444-555555555555"
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions", "-dashboard-view-home"]) { app in
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions"]) { app in
             try await app.activate("decision-dashboard-row")
             try await app.until("the stack") { app.element("decision-card-\(decision)") != nil }
             try await assertCardInsetUnderKeyboard(app, card: "decision-card-\(decision)", note: "decision-note-\(decision)", "decisions")
         }
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions"]) { app in
-            try await app.activate("home-pinned-row")
+            try await openHome(app)
             try await app.until("the chat chip") { app.labelled("Decision") != nil }
             guard let chip = app.labelled("Decision") else { return }
             _ = chip.accessibilityActivate()
@@ -1319,8 +1319,18 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         capture(app, name)
     }
 
+    private func openHome(_ app: MountedFixture) async throws {
+        var frame = 0
+        try await app.until("Home opens from the Home button") {
+            if app.element("session-context-button") != nil { return true }
+            frame += 1
+            if frame % 15 == 1 { (app.element("dashboard.menu") as? UIControl)?.sendActions(for: .primaryActionTriggered) }
+            return false
+        }
+    }
+
     private func openManageHome(_ app: MountedFixture) async throws {
-        try await app.activate("home-pinned-row")
+        try await openHome(app)
         try await app.activate("session-context-button")
         try await app.until("Manage Home opens") { app.element("home-manage-state") != nil }
         try await app.waitForTopSheetToSettle()

@@ -180,21 +180,6 @@ struct DashboardServerSource: Identifiable, Equatable, Sendable {
     var id: String { profileID }
 }
 
-enum DashboardSessionSortMode: String, CaseIterable, Identifiable, Sendable {
-    case home = "Home"
-    case projectServer = "By Project / Server"
-    case recent = "Recent Activity"
-
-    var id: String { rawValue }
-    var detail: String {
-        switch self {
-        case .home: "Usage, Home’s running and recently finished workers, then other sessions, read or unread."
-        case .projectServer: "Group sessions by project folder and server."
-        case .recent: "Show active sessions first, then the newest history across servers."
-        }
-    }
-}
-
 enum AutomationInventoryFilter: String, CaseIterable, Identifiable, Sendable {
     case all = "All"
     case active = "Active"
@@ -318,7 +303,6 @@ struct AutomationDashboardPreferencesOwner {
 enum DashboardServerFilterPreferences {
     private struct Document: Codable {
         let version: Int
-        let sortMode: String
         let selectedProfileIDs: [String]
     }
 
@@ -335,21 +319,17 @@ enum DashboardServerFilterPreferences {
            document.version == version,
            document.selectedProfileIDs.count <= maximumProfileCount,
            Set(document.selectedProfileIDs).count == document.selectedProfileIDs.count,
-           document.selectedProfileIDs.allSatisfy(Self.admitsProfileID),
-           let sortMode = DashboardSessionSortMode(rawValue: document.sortMode) {
-            return DashboardServerFilterState(
-                selectedProfileIDs: Set(document.selectedProfileIDs),
-                sortMode: sortMode
-            )
+           document.selectedProfileIDs.allSatisfy(Self.admitsProfileID) {
+            return DashboardServerFilterState(selectedProfileIDs: Set(document.selectedProfileIDs))
         }
-        return DashboardServerFilterState(sortMode: .home)
+        return DashboardServerFilterState()
     }
 
     static func save(_ state: DashboardServerFilterState, to defaults: UserDefaults = .standard) {
         let selected = state.selectedProfileIDs.sorted()
         guard selected.count <= maximumProfileCount,
               selected.allSatisfy(admitsProfileID) else { return }
-        let document = Document(version: version, sortMode: state.sortMode.rawValue, selectedProfileIDs: selected)
+        let document = Document(version: version, selectedProfileIDs: selected)
         guard let data = try? JSONEncoder().encode(document), data.count <= maximumDocumentBytes else { return }
         defaults.set(data, forKey: documentKey)
     }
@@ -362,14 +342,9 @@ enum DashboardServerFilterPreferences {
 struct DashboardServerFilterState: Equatable, Sendable {
     private(set) var selectedProfileIDs: Set<String>
     private var availableProfileIDs: Set<String> = []
-    private(set) var sortMode: DashboardSessionSortMode
 
-    init(
-        selectedProfileIDs: Set<String> = [],
-        sortMode: DashboardSessionSortMode = .home
-    ) {
+    init(selectedProfileIDs: Set<String> = []) {
         self.selectedProfileIDs = selectedProfileIDs
-        self.sortMode = sortMode
     }
 
     var isAllSelected: Bool { selectedProfileIDs.isEmpty }
@@ -395,10 +370,6 @@ struct DashboardServerFilterState: Equatable, Sendable {
     }
 
     mutating func selectAll() { selectedProfileIDs.removeAll() }
-
-    mutating func setSortMode(_ mode: DashboardSessionSortMode) {
-        sortMode = mode
-    }
 
     mutating func toggle(_ profileID: String) {
         if selectedProfileIDs.isEmpty {

@@ -21,12 +21,16 @@ final class RealGatewayPairAndChatUITests: XCTestCase {
         defer { app.terminate() }
         open(fixture.invitationLink())
         completeFirstRunSetup(app, inWorkspace: fixture.workspace)
-        let home = app.buttons["home-pinned-row"]
-        XCTAssertTrue(home.waitForExistence(timeout: 60), app.debugDescription)
-        let published = NSPredicate(format: "label CONTAINS '0 workers running'")
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: published, object: home)], timeout: 30), .completed)
-        XCTAssertTrue(["normal", "elevated", "critical"].contains { home.label.contains("Host \($0)") }, home.label)
-        XCTAssertFalse(home.label.lowercased().contains("queued"), home.label)
+        let home = app.buttons["dashboard.menu"]
+        XCTAssertTrue(waitForHittable(home, timeout: 90), app.debugDescription)
+        home.tap()
+        let manage = app.buttons["session-context-button"]
+        XCTAssertTrue(waitForEnabled(manage, timeout: 60), app.debugDescription)
+        manage.tap()
+        let workers = app.descendants(matching: .any)["home-manage-workers"]
+        XCTAssertTrue(workers.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertEqual(workers.label, "0 workers")
+        XCTAssertTrue(["normal", "elevated", "critical"].contains { (workers.value as? String) == "Host pressure \($0)" }, String(describing: workers.value))
         keepScreenshot(app, name: "931-real-gateway-home-host-status")
     }
 

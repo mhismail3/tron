@@ -74,14 +74,11 @@ struct SessionShellView: View {
     @State private var showSettings = false
     @State private var showingAutomations = false
     @State private var showingArtifacts = false
-    @State private var projectSettings: ProjectSettingsRoute?
     @State private var presentedSession: AppModel.SessionNavigationRoute?
     @State private var sessionToDelete: CatalogSession?
     @State private var archiveConfirmation: SessionArchiveConfirmation?
     @State private var sessionToRename: CatalogSession?
     @State private var renameName = ""
-    @State private var workspaceDisclosure = TronDisclosureState()
-    @State private var sessionExpansion: SessionListSessionExpansion
     @State private var appSettings: AppLocalBehaviorSettings
     @State private var navigationOwner = DashboardNavigationOwner()
     @State private var routeReplacementOwner = SessionRouteReplacementOwner()
@@ -104,7 +101,6 @@ struct SessionShellView: View {
     init() {
         let appSettings = AppLocalBehaviorSettings.shared
         _appSettings = State(initialValue: appSettings)
-        _sessionExpansion = State(initialValue: SessionListSessionExpansion(pageSize: appSettings.dashboardChatsPerProject))
         _automationPreferences = State(initialValue: AutomationDashboardPreferencesOwner())
     }
 
@@ -169,9 +165,6 @@ struct SessionShellView: View {
                     showSettings = false
                     present(route)
                 })
-            }
-            .tronManagedSheet(item: $projectSettings, identity: { "dashboard.project-settings.\($0.id)" }) { route in
-                ProjectSettingsSheet(route: route)
             }
             .tronManagedSheet(isPresented: $showingDecisions, identity: "dashboard.decisions") {
                 DecisionCenterSheet(onOpenSession: { sessionID in
@@ -239,10 +232,6 @@ struct SessionShellView: View {
                 guard dashboardProjectionIsActive else { return }
                 scheduleDashboardReconciliation()
             }
-            .onChange(of: appSettings.dashboardChatsPerProject) { _, _ in
-                guard activity.allowsPresentationPublication else { return }
-                scheduleDashboardReconciliation()
-            }
             .onChange(of: activity, initial: true) { _, current in
                 dashboardPresentationIsActive = current.allowsPresentationPublication
                 dashboardProjectionIsActive = current.allowsPresentationPublication
@@ -308,7 +297,7 @@ struct SessionShellView: View {
             onOpenAutomations: { showingAutomations = true },
             onOpenArtifacts: { showingArtifacts = true },
             actions: dashboardMenuActions,
-            home: showsHomeFloatingButton
+            home: model.homeStatus.isAvailable
                 ? DashboardHomeControl(state: HomeButtonIndicatorState(status: model.homeStatus.status), open: openHome)
                 : nil
         ) {
@@ -418,7 +407,6 @@ struct SessionShellView: View {
         showSettings = false
         showingAutomations = false
         showingArtifacts = false
-        projectSettings = nil
 
         do {
             let route = try await model.navigationRoute(for: request.tap)
@@ -555,29 +543,21 @@ struct SessionShellView: View {
         let filtered = filteredSessions
         return ScrollViewReader { proxy in
             List {
-                if serverFilter.sortMode == .home {
-                    Section {
-                        HomeUsageSummaryCard(onChooseProviders: { showingHomeUsageProviders = true })
-                            .tronDashboardSectionReveal(order: 0, revealStart: homeRevealStart)
+                Section {
+                    HomeUsageSummaryCard(onChooseProviders: { showingHomeUsageProviders = true })
+                        .tronDashboardSectionReveal(order: 0, revealStart: homeRevealStart)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(SessionDashboardLayout.rowInsets)
+                    if let page = model.openDecisionPage {
+                        DecisionDashboardRow(page: page, open: { showingDecisions = true })
                             .listRowBackground(Color.clear)
                             .listRowSeparator(.hidden)
                             .listRowInsets(SessionDashboardLayout.rowInsets)
-                        if let page = model.openDecisionPage {
-                            DecisionDashboardRow(page: page, open: { showingDecisions = true })
-                                .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
-                                .listRowInsets(SessionDashboardLayout.rowInsets)
-                        }
-                    }
-                } else if model.homeStatus.isAvailable {
-                    Section {
-                        homePinnedButton
                     }
                 }
-                sessionSections(
-                    filtered,
-                    onRevealArchivedRows: { proxy.revealArchivedSection(reduceMotion: reduceMotion) }
-                )
+                homeSections(filtered)
+                archivedContainerSection(onRevealRows: { proxy.revealArchivedSection(reduceMotion: reduceMotion) })
             }
             .listStyle(.plain)
             .environment(\.defaultMinListRowHeight, 38)
@@ -593,110 +573,9 @@ struct SessionShellView: View {
                 dashboardPresentationIsActive ? TronDashboardContentMotion.animation(reduceMotion: reduceMotion) : nil,
                 value: filtered.map(\.dashboardID)
             )
-            .task(id: serverFilter.sortMode == .home) {
-                homeRevealStart = serverFilter.sortMode == .home ? Date() : nil
-            }
+            .task { homeRevealStart = Date() }
             .onDisappear { homeRevealStart = nil }
         }
-    }
-
-    @ViewBuilder
-    private func sessionSections(
-        _ filtered: [CatalogSession],
-        onRevealArchivedRows: @escaping () -> Void
-    ) -> some View {
-        if serverFilter.sortMode == .home {
-            homeSections(filtered)
-        } else if serverFilter.sortMode == .recent {
-            Section {
-                ForEach(filtered, id: \.dashboardID) { session in
-                    sessionButton(session, showsContext: true)
-                }
-            } header: {
-                recentActivityHeader
-            }
-        } else {
-            ForEach(SessionListWorkspaceGroup.groups(from: filtered).sorted {
-                $0.path.localizedCaseInsensitiveCompare($1.path) == .orderedAscending
-            }) { group in
-            let visibleSessions = sessionExpansion.visibleSessions(in: group)
-            let canShowMore = sessionExpansion.canViewMore(
-                groupID: group.id,
-                totalCount: group.sessions.count
-            )
-            let canShowLess = sessionExpansion.canViewLess(
-                groupID: group.id,
-                totalCount: group.sessions.count
-            )
-            let hasExpansionControls = canShowMore || canShowLess
-            let disclosureItemCount = visibleSessions.count + (hasExpansionControls ? 1 : 0)
-            let rowsAreVisible = workspaceDisclosure.areRowsVisible(group.id)
-            let paginationTransition = sessionExpansion.transition(for: group.id)
-            let paginationIsTransitioning = sessionExpansion.isTransitioning(groupID: group.id)
-
-            Section {
-                if workspaceDisclosure.shouldRenderRows(group.id) {
-                    ForEach(Array(visibleSessions.enumerated()), id: \.element.dashboardID) { index, session in
-                        let paginationRowIsVisible = sessionExpansion.isRowVisible(
-                            groupID: group.id,
-                            index: index
-                        )
-                        sessionButton(session)
-                            .opacity(paginationRowIsVisible ? 1 : 0)
-                            .animation(
-                                paginationRowAnimation(
-                                    transition: paginationTransition,
-                                    index: index,
-                                    isVisible: paginationRowIsVisible
-                                ),
-                                value: paginationRowIsVisible
-                            )
-                            .opacity(rowsAreVisible ? 1 : 0)
-                            .animation(
-                                SessionDashboardLayout.disclosureRowAnimation(
-                                    index: index,
-                                    itemCount: disclosureItemCount,
-                                    isVisible: rowsAreVisible
-                                ),
-                                value: rowsAreVisible
-                            )
-                    }
-
-                    if hasExpansionControls {
-                        SessionListExpansionControls(
-                            workspaceName: group.name,
-                            canShowLess: canShowLess,
-                            canShowMore: canShowMore,
-                            isEnabled: !paginationIsTransitioning,
-                            onShowLess: { beginPaginationHide(group) },
-                            onShowMore: { beginPaginationReveal(group) }
-                        )
-                        .opacity(rowsAreVisible ? 1 : 0)
-                        .animation(
-                            SessionDashboardLayout.disclosureRowAnimation(
-                                index: visibleSessions.count,
-                                itemCount: disclosureItemCount,
-                                isVisible: rowsAreVisible
-                            ),
-                            value: rowsAreVisible
-                        )
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(SessionDashboardLayout.rowInsets)
-                    }
-                }
-            } header: {
-                workspaceHeader(group, itemCount: disclosureItemCount)
-            }
-        }
-        }
-        if serverFilter.sortMode != .home {
-            archivedContainerSection(onRevealRows: onRevealArchivedRows)
-        }
-    }
-
-    private var showsHomeFloatingButton: Bool {
-        serverFilter.sortMode == .home && model.homeStatus.isAvailable
     }
 
     @ViewBuilder
@@ -706,7 +585,7 @@ struct SessionShellView: View {
         if let inProgressOrder = order[.inProgress] {
             Section {
                 ForEach(sections.inProgress, id: \.dashboardID) { session in
-                    sessionButton(session, showsContext: true)
+                    sessionButton(session)
                         .tronDashboardSectionReveal(order: inProgressOrder, revealStart: homeRevealStart)
                 }
             } header: {
@@ -734,7 +613,7 @@ struct SessionShellView: View {
     ) -> some View {
         Section {
             ForEach(rows.prefix(HomeDashboardLayout.sectionRowLimit), id: \.dashboardID) { session in
-                sessionButton(session, showsContext: true)
+                sessionButton(session)
                     .tronDashboardSectionReveal(order: order, revealStart: homeRevealStart)
             }
         } header: {
@@ -786,10 +665,6 @@ struct SessionShellView: View {
         )
     }
 
-    private var recentActivityHeader: some View {
-        dashboardSectionHeader("Recent Activity · active first")
-    }
-
     private func dashboardSectionHeader(_ title: String, viewAll: DashboardSectionHeaderAction? = nil) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: SessionDashboardLayout.iconTextSpacing) {
             Text(title)
@@ -814,35 +689,6 @@ struct SessionShellView: View {
         .listRowInsets(SessionDashboardLayout.headerInsets)
     }
 
-    private var homePinnedButton: some View {
-        Button {
-            openHome()
-        } label: {
-            HomePinnedRow(
-                status: model.homeStatus.status,
-                isChanging: model.homeMutations.isRunning(profileID: model.profiles.selected?.id ?? ""),
-                hasUnresolvedCommand: model.homeMutations.ownsUnresolvedCommand(
-                    profileID: model.profiles.selected?.id ?? ""
-                ),
-                isStatusUnavailable: model.homeStatus.isStatusUnavailable
-            )
-        }
-        .buttonStyle(.plain)
-        .disabled(
-            HomePinnedRowPolicy.action(
-                for: model.homeStatus.status,
-                hasUnresolvedCommand: model.profiles.selected.map {
-                    model.homeMutations.ownsUnresolvedCommand(profileID: $0.id)
-                } ?? false
-            ) == .unavailable || model.homeMutations.isRunning(profileID: model.profiles.selected?.id ?? "")
-        )
-        .accessibilityIdentifier("home-pinned-row")
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-        .listRowInsets(SessionDashboardLayout.rowInsets)
-        .transition(.opacity)
-    }
-
     private func openHome() {
         guard openingSessionID == nil,
               let profileID = model.profiles.selected?.id else { return }
@@ -854,7 +700,7 @@ struct SessionShellView: View {
             return
         }
         let ownsUnresolvedCommand = model.homeMutations.ownsUnresolvedCommand(profileID: profileID)
-        let action = HomePinnedRowPolicy.action(
+        let action = HomeOpenPolicy.action(
             for: model.homeStatus.status,
             hasUnresolvedCommand: ownsUnresolvedCommand
         )
@@ -910,14 +756,14 @@ struct SessionShellView: View {
         }
     }
 
-    private func sessionButton(_ session: CatalogSession, showsContext: Bool = false) -> some View {
+    private func sessionButton(_ session: CatalogSession) -> some View {
         Button {
             openSession(session)
         } label: {
             HistoricalSessionRow(
                 session: session,
                 activity: dashboardPresentation.activity(for: session),
-                showsContext: showsContext
+                showsContext: true
             )
         }
         .buttonStyle(.plain)
@@ -949,57 +795,6 @@ struct SessionShellView: View {
         )
     }
 
-    private func workspaceHeader(
-        _ group: SessionListWorkspaceGroup,
-        itemCount: Int
-    ) -> some View {
-        let isExpanded = workspaceDisclosure.isExpanded(group.id)
-        return Button {
-            toggleWorkspaceGroup(group.id, itemCount: itemCount)
-        } label: {
-            HStack(spacing: SessionDashboardLayout.iconTextSpacing) {
-                Image(systemName: isExpanded ? "folder.fill" : "folder")
-                    .font(TronTypography.sans(size: SessionDashboardLayout.headerIconSize, weight: .semibold))
-                    .frame(width: SessionDashboardLayout.iconColumnWidth, height: SessionDashboardLayout.iconColumnWidth)
-                    .contentTransition(.symbolEffect(.replace))
-                Text(group.name)
-                    .font(TronTypography.code(size: TronTypography.sizeBodyLG, weight: .bold))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: SessionDashboardLayout.iconTextSpacing)
-                if let serverName = group.profileLabel, !serverName.isEmpty {
-                    Text(serverName)
-                        .font(TronTypography.code(size: TronTypography.sizeBodySM))
-                        .foregroundStyle(Color.tronTextSecondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                }
-                TronDisclosureChevron(isExpanded: isExpanded, size: SessionDashboardLayout.headerChevronSize)
-            }
-            .foregroundStyle(Color.tronPrimary)
-            .padding(.leading, SessionDashboardLayout.headerLeadingPadding)
-            .padding(.trailing, SessionDashboardLayout.rowContainerHorizontalInset)
-            .padding(.top, SessionDashboardLayout.headerTopPadding)
-            .padding(.bottom, SessionDashboardLayout.headerBottomPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .animation(TronDisclosureLayout.expansionAnimation, value: isExpanded)
-        }
-        .buttonStyle(.plain)
-        .textCase(nil)
-        .listRowInsets(SessionDashboardLayout.headerInsets)
-        .contextMenu {
-            if !group.path.isEmpty, let profileID = group.profileID ?? model.selectedGatewayProfileID() {
-                Button("Project Settings", systemImage: "folder.badge.gearshape") {
-                    projectSettings = ProjectSettingsRoute(cwd: group.path, profileID: profileID)
-                }
-            }
-        }
-        .accessibilityLabel(group.name)
-        .accessibilityValue(isExpanded ? "expanded" : "collapsed")
-        .accessibilityHint(isExpanded ? "Double tap to hide sessions" : "Double tap to show sessions")
-    }
-
     private func scheduleDashboardReconciliation() {
         guard dashboardProjectionIsActive, dashboardReconcileTask == nil else { return }
         dashboardReconcileTask = Task { @MainActor in
@@ -1019,15 +814,9 @@ struct SessionShellView: View {
                 (session.dashboardID, model.dashboardActivity(for: session))
             })
         )
-        let groups = SessionListWorkspaceGroup.groups(from: sessions)
         let sources = model.dashboardServerSources
         withAnimation(dashboardPresentationIsActive ? TronDashboardContentMotion.animation(reduceMotion: reduceMotion) : nil) {
             dashboardPresentation = nextPresentation
-            sessionExpansion.updatePageSize(appSettings.dashboardChatsPerProject)
-            sessionExpansion.reconcile(
-                groupCounts: Dictionary(uniqueKeysWithValues: groups.map { ($0.id, $0.sessions.count) })
-            )
-            workspaceDisclosure.reconcile(groupIDs: Set(groups.map(\.id)))
             appSettings.dashboardFilter.reconcile(profileIDs: sources.map(\.profileID))
         }
     }
@@ -1038,84 +827,6 @@ struct SessionShellView: View {
                 session.gatewayProfileID,
                 selectedProfileID: model.profiles.selected?.id
             )
-        }
-    }
-
-    private func toggleWorkspaceGroup(_ groupID: String, itemCount: Int) {
-        let direction = workspaceDisclosure.toggleDirection(for: groupID)
-        let transition: TronDisclosureTransition
-        switch direction {
-        case .collapse:
-            transition = workspaceDisclosure.beginToggle(groupID)
-        case .expand:
-            transition = withAnimation(TronDisclosureLayout.expansionAnimation) {
-                workspaceDisclosure.beginToggle(groupID)
-            }
-        }
-
-        Task { @MainActor in
-            let delay = transition.direction == .collapse
-                ? SessionDashboardLayout.disclosureCollapseDelay(itemCount: itemCount)
-                : SessionDashboardLayout.disclosureLayoutDelay
-            try? await Task.sleep(for: delay)
-            guard !Task.isCancelled else { return }
-            if transition.direction == .collapse {
-                _ = withAnimation(TronDisclosureLayout.expansionAnimation) {
-                    workspaceDisclosure.complete(transition)
-                }
-            } else {
-                workspaceDisclosure.complete(transition)
-            }
-        }
-    }
-
-    private func paginationRowAnimation(
-        transition: SessionListPaginationTransition?,
-        index: Int,
-        isVisible: Bool
-    ) -> Animation? {
-        guard let transition, index >= transition.stableCount else { return nil }
-        return SessionDashboardLayout.disclosureRowAnimation(
-            index: index - transition.stableCount,
-            itemCount: transition.affectedCount,
-            isVisible: isVisible
-        )
-    }
-
-    private func beginPaginationReveal(_ group: SessionListWorkspaceGroup) {
-        guard let transition = withAnimation(TronDisclosureLayout.expansionAnimation, {
-            sessionExpansion.beginRevealMore(
-                groupID: group.id,
-                totalCount: group.sessions.count
-            )
-        }) else { return }
-
-        Task { @MainActor in
-            try? await Task.sleep(for: SessionDashboardLayout.disclosureLayoutDelay)
-            guard !Task.isCancelled,
-                  sessionExpansion.beginRevealRows(transition) else { return }
-            try? await Task.sleep(
-                for: SessionDashboardLayout.disclosureCollapseDelay(itemCount: transition.affectedCount)
-            )
-            guard !Task.isCancelled else { return }
-            sessionExpansion.finish(transition)
-        }
-    }
-
-    private func beginPaginationHide(_ group: SessionListWorkspaceGroup) {
-        guard let transition = sessionExpansion.beginShowLess(
-            groupID: group.id,
-            totalCount: group.sessions.count
-        ) else { return }
-
-        Task { @MainActor in
-            try? await Task.sleep(
-                for: SessionDashboardLayout.disclosureCollapseDelay(itemCount: transition.affectedCount)
-            )
-            guard !Task.isCancelled else { return }
-            _ = withAnimation(TronDisclosureLayout.expansionAnimation) {
-                sessionExpansion.finish(transition)
-            }
         }
     }
 }
@@ -1134,14 +845,12 @@ enum SessionDashboardLayout {
     static let rowContentHorizontalPadding: CGFloat = 12
     static let iconColumnWidth: CGFloat = 18
     static let iconTextSpacing: CGFloat = 8
-    static var rowSpacing: CGFloat { rowInsets.top + rowInsets.bottom }
     static let headerIconSize: CGFloat = 14
     static let headerChevronSize: CGFloat = 10
     static let headerTopPadding: CGFloat = 10
     static let headerBottomPadding: CGFloat = 3
     static let expansionControlMinimumHeight: CGFloat = 44
     static let expansionControlTitleSize: CGFloat = 13
-    static let expansionAnimation = Animation.smooth(duration: 0.18)
     static let disclosureRowFadeDuration: TimeInterval = 0.13
     static let disclosureMaximumStaggerDuration: TimeInterval = 0.06
     static let disclosureLayoutDelay: Duration = .milliseconds(180)
@@ -1200,8 +909,6 @@ struct SessionListExpansionControls: View {
     let isEnabled: Bool
     let onShowLess: () -> Void
     let onShowMore: () -> Void
-    var showMoreTitle = "Show more"
-    var showMoreHint: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -1211,9 +918,9 @@ struct SessionListExpansionControls: View {
         layout {
             if canShowMore {
                 expansionButton(
-                    title: showMoreTitle,
+                    title: "Show more",
                     symbolName: "chevron.down",
-                    hint: showMoreHint ?? "Shows 10 more older sessions in \(workspaceName)",
+                    hint: "Shows 10 more older sessions in \(workspaceName)",
                     action: onShowMore
                 )
                 .transition(.opacity)

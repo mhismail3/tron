@@ -19,7 +19,6 @@ HOST_OWNERS = {"UI/Theme/TronPresentation.swift", "State/PresentationActivityCoo
 SPINNER_ALLOWED = {
     "UI/Chat/ArchivedSessionsSection.swift",
     "UI/Chat/ChatDisplayViews.swift",
-    "UI/Chat/HomePinnedRow.swift",
     "UI/Chat/SessionShellView.swift",
 }
 TEXT_ALLOWED = {
@@ -73,8 +72,8 @@ class PolicyTests(unittest.TestCase):
 
     def test_owners_and_allowlists_are_exact(self):
         self.assertEqual(violations("State/PresentationActivityCoordinator.swift", ".modifier(TronSheetLoadingHostModifier())"), [])
-        self.assertEqual(violations("UI/Chat/HomePinnedRow.swift", "ProgressView()"), [])
-        self.assertEqual(len(violations("UI/Chat/HomePinnedRow.swift", 'Text("Loading Home…")')), 1)
+        self.assertEqual(violations("UI/Chat/ArchivedSessionsSection.swift", "ProgressView()"), [])
+        self.assertEqual(len(violations("UI/Chat/ArchivedSessionsSection.swift", 'Text("Loading Home…")')), 1)
         self.assertEqual(violations("App/HostedFixture.swift", "ProgressView()"), [])
 
 
