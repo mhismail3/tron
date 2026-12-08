@@ -1125,7 +1125,7 @@ describe("Home task contract file", () => {
     await writeFile(contract, shipped);
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
     await (await dispatch(f, "contract-fixed")).completion;
-  }, 60_000);
+  });
 });
 
 describe("Home task list RPC", () => {
