@@ -37,6 +37,13 @@ that can be deleted at any time and is rebuilt from the files.
   recounting the source from its remaining rows however the drop ends (done, failed or closed), and `find` resolves its hits one indexed lookup
   at a time. One SQLite statement is not divisible: a query under three characters scans every text
   once, and a cold re-index of a large source can still hold the loop for up to about a second (#2840).
+- The History sheet's reads (`search`, `context`, `chapterEvents`, `chapterTranscript`, behind
+  `home.historySearch`, `home.historyRead`, `home.chapterEvents`, `home.chapterTranscript`): bounded pages of
+  index rows (20 hits, 21 neighbours, 100 events, 50 transcript rows), each text re-read from its cited jsonl
+  line and redacted; tool calls and results are left out of chapters and neighbours. `historyEvent` turns an
+  injected-text envelope on a user or custom message into the event's actor and kind and strips it from the
+  text. Matching iterates the FTS cursor and yields every 20 ms, so no statement blocks the loop for a whole
+  result set; on 2.06M messages each read blocked the loop at most 27 ms (#2841).
 - `history-tool.ts`: the Home `history` tool (find, read). Its description is the
   only agent-facing guidance for history.
 

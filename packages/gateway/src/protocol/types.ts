@@ -2952,37 +2952,23 @@ export function encodeHomeHistoryContext(v: HomeHistoryContext): string {
   return "{" + (',"cited":' + JSON.stringify(v.cited) + ',"source":' + encodeHomeHistorySourceKind(v.source) + ',"events":' + "[" + v.events.map((x) => encodeHomeHistoryEvent(x)).join(",") + "]").slice(1) + "}";
 }
 /**
- * `home.chapterEvents`: up to 500 of a chapter's messages ending before index `before` (the newest
- * when absent), oldest first, from `start` of `total`; texts are cut to a preview that `home.historyRead` returns whole.
- * `marks` sample the whole chapter evenly (at most 200) so a client can date and reach any
- * position without reading it.
+ * `home.chapterEvents`: up to 100 of a chapter's messages ending before index `before` (the newest
+ * when absent), oldest first, from `start` of `total`; tool calls and results are left out and
+ * texts are cut to a preview that `home.historyRead` returns whole.
  */
-export interface HomeChapterEvents {
-  ordinal: number;
-  total: number;
-  start: number;
-  events: HomeHistoryEvent[];
-  marks: HomeHistoryMark[];
-}
+export interface HomeChapterEvents { ordinal: number; total: number; start: number; events: HomeHistoryEvent[] }
 export function decodeHomeChapterEvents(v: unknown, p = "$"): HomeChapterEvents {
   const o = obj(v, p);
-  only(o, p, ["ordinal","total","start","events","marks"]);
-  return { ordinal: int(own(o, "ordinal"), p + ".ordinal"), total: int(own(o, "total"), p + ".total"), start: int(own(o, "start"), p + ".start"), events: seq(own(o, "events"), p + ".events", (x, q) => decodeHomeHistoryEvent(x, q)), marks: seq(own(o, "marks"), p + ".marks", (x, q) => decodeHomeHistoryMark(x, q)) };
+  only(o, p, ["ordinal","total","start","events"]);
+  return { ordinal: int(own(o, "ordinal"), p + ".ordinal"), total: int(own(o, "total"), p + ".total"), start: int(own(o, "start"), p + ".start"), events: seq(own(o, "events"), p + ".events", (x, q) => decodeHomeHistoryEvent(x, q)) };
 }
 export function encodeHomeChapterEvents(v: HomeChapterEvents): string {
-  return "{" + (',"ordinal":' + encNum(v.ordinal) + ',"total":' + encNum(v.total) + ',"start":' + encNum(v.start) + ',"events":' + "[" + v.events.map((x) => encodeHomeHistoryEvent(x)).join(",") + "]" + ',"marks":' + "[" + v.marks.map((x) => encodeHomeHistoryMark(x)).join(",") + "]").slice(1) + "}";
+  return "{" + (',"ordinal":' + encNum(v.ordinal) + ',"total":' + encNum(v.total) + ',"start":' + encNum(v.start) + ',"events":' + "[" + v.events.map((x) => encodeHomeHistoryEvent(x)).join(",") + "]").slice(1) + "}";
 }
-/** A sampled position in a long event list: the event at `index` was recorded `at`. */
-export interface HomeHistoryMark { index: number; at: string }
-export function decodeHomeHistoryMark(v: unknown, p = "$"): HomeHistoryMark {
-  const o = obj(v, p);
-  only(o, p, ["index","at"]);
-  return { index: int(own(o, "index"), p + ".index"), at: str(own(o, "at"), p + ".at") };
-}
-export function encodeHomeHistoryMark(v: HomeHistoryMark): string {
-  return "{" + (',"index":' + encNum(v.index) + ',"at":' + JSON.stringify(v.at)).slice(1) + "}";
-}
-/** `home.chapterTranscript`: one page of a sealed chapter's transcript, read-only. */
+/**
+ * `home.chapterTranscript`: up to 50 of a chapter's text messages ending before index `before`
+ * (the newest when absent), from `start` of `total`, as read-only transcript rows.
+ */
 export interface HomeChapterTranscript { items: TranscriptItem[]; start: number; end: number; total: number }
 export function decodeHomeChapterTranscript(v: unknown, p = "$"): HomeChapterTranscript {
   const o = obj(v, p);

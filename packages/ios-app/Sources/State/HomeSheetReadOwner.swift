@@ -76,8 +76,7 @@ extension HomeChapterEvents {
     static func validated(_ value: JSONValue) throws -> Self {
         let page = try value.decodeWire(Self.decode)
         guard page.ordinal > 0, page.start >= 0, page.start + page.events.count <= page.total, page.events.count <= 500,
-              page.events.allSatisfy(\.valid), page.marks.count <= 200,
-              page.marks.allSatisfy({ (0..<page.total).contains($0.index) }) else { throw invalidHomeRead() }
+              page.events.allSatisfy(\.valid) else { throw invalidHomeRead() }
         return page
     }
 }

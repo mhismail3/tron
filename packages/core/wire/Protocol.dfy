@@ -1950,24 +1950,19 @@ module Protocol {
       events: seq<HomeHistoryEvent>
     )
 
-  /// `home.chapterEvents`: up to 500 of a chapter's messages ending before index `before` (the newest
-  /// when absent), oldest first, from `start` of `total`; texts are cut to a preview that `home.historyRead` returns whole.
-  /// `marks` sample the whole chapter evenly (at most 200) so a client can date and reach any
-  /// position without reading it.
+  /// `home.chapterEvents`: up to 100 of a chapter's messages ending before index `before` (the newest
+  /// when absent), oldest first, from `start` of `total`; tool calls and results are left out and
+  /// texts are cut to a preview that `home.historyRead` returns whole.
   // @wire
   datatype HomeChapterEvents = HomeChapterEvents(
       ordinal: int,
       total: int,
       start: int,
-      events: seq<HomeHistoryEvent>,
-      marks: seq<HomeHistoryMark>
+      events: seq<HomeHistoryEvent>
     )
 
-  /// A sampled position in a long event list: the event at `index` was recorded `at`.
-  // @wire
-  datatype HomeHistoryMark = HomeHistoryMark(index: int, at: string)
-
-  /// `home.chapterTranscript`: one page of a sealed chapter's transcript, read-only.
+  /// `home.chapterTranscript`: up to 50 of a chapter's text messages ending before index `before`
+  /// (the newest when absent), from `start` of `total`, as read-only transcript rows.
   // @wire
   datatype HomeChapterTranscript = HomeChapterTranscript(
       items: seq<TranscriptItem>,

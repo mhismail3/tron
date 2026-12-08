@@ -392,7 +392,7 @@ private actor HostedHomeShellGateway {
         let total = 1_240
         let events = (0..<120).map { historyEvent($0, minutesAgo: 10 * 86_400 / 60 + Double(120 - $0) * 95) }
         return .object(["ordinal": .number(1), "total": .number(Double(total)), "start": .number(Double(total - 120)),
-                        "events": .array(events), "marks": .array([])])
+                        "events": .array(events)])
     }
 
     private func chapterTranscriptFixture() -> JSONValue {

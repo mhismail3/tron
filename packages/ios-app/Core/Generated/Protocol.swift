@@ -7000,13 +7000,11 @@ package struct HomeChapterEvents: Hashable, Sendable {
   package var total: Int
   package var start: Int
   package var events: [HomeHistoryEvent]
-  package var marks: [HomeHistoryMark]
-  package init(ordinal: Int, total: Int, start: Int, events: [HomeHistoryEvent], marks: [HomeHistoryMark]) {
+  package init(ordinal: Int, total: Int, start: Int, events: [HomeHistoryEvent]) {
     self.ordinal = ordinal
     self.total = total
     self.start = start
     self.events = events
-    self.marks = marks
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeChapterEvents {
     let o = try wObj(v, p)
@@ -7014,8 +7012,7 @@ package struct HomeChapterEvents: Hashable, Sendable {
     let f_total: Int = wAbsent(o.value("total")) ? 0 : try wInt(o.value("total")!, p + ".total", nat: false)
     let f_start: Int = wAbsent(o.value("start")) ? 0 : try wInt(o.value("start")!, p + ".start", nat: false)
     let f_events: [HomeHistoryEvent] = wAbsent(o.value("events")) ? [] : try wSeq(o.value("events")!, p + ".events") { x, q in try HomeHistoryEvent.decode(x, q) }
-    let f_marks: [HomeHistoryMark] = wAbsent(o.value("marks")) ? [] : try wSeq(o.value("marks")!, p + ".marks") { x, q in try HomeHistoryMark.decode(x, q) }
-    return HomeChapterEvents(ordinal: f_ordinal, total: f_total, start: f_start, events: f_events, marks: f_marks)
+    return HomeChapterEvents(ordinal: f_ordinal, total: f_total, start: f_start, events: f_events)
   }
   package func encode() -> String {
     var s = ""
@@ -7023,27 +7020,6 @@ package struct HomeChapterEvents: Hashable, Sendable {
     s += ",\"total\":" + String(self.total)
     s += ",\"start\":" + String(self.start)
     s += ",\"events\":" + "[" + self.events.map { $0.encode() }.joined(separator: ",") + "]"
-    s += ",\"marks\":" + "[" + self.marks.map { $0.encode() }.joined(separator: ",") + "]"
-    return "{" + String(s.dropFirst()) + "}"
-  }
-}
-package struct HomeHistoryMark: Hashable, Sendable {
-  package var index: Int
-  package var at: String
-  package init(index: Int, at: String) {
-    self.index = index
-    self.at = at
-  }
-  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeHistoryMark {
-    let o = try wObj(v, p)
-    let f_index: Int = wAbsent(o.value("index")) ? 0 : try wInt(o.value("index")!, p + ".index", nat: false)
-    let f_at: String = wAbsent(o.value("at")) ? "" : try wStr(o.value("at")!, p + ".at")
-    return HomeHistoryMark(index: f_index, at: f_at)
-  }
-  package func encode() -> String {
-    var s = ""
-    s += ",\"index\":" + String(self.index)
-    s += ",\"at\":" + wEscape(self.at)
     return "{" + String(s.dropFirst()) + "}"
   }
 }

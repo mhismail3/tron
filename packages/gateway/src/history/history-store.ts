@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { redactCredentials, redactCredentialUrls } from "../util/credential-redaction.js";
 import { yieldToEventLoop } from "../util/event-loop-yield.js";
 import { INJECTED_TEXT_ENVELOPE } from "../kernel/host/injected-text.js";
+import type { HomeChapterEvents, HomeChapterTranscript, HomeHistoryActor, HomeHistoryContext, HomeHistoryEvent, HomeHistoryEventKind, HomeHistorySearchPage, HomeHistorySourceKind } from "../protocol/types.js";
 
 const SCHEMA = "history-v2";
 const MARK_BYTES = 4096;
@@ -15,6 +16,11 @@ const SLICE_MS = 20;
 const DROP_BATCH = 100;
 const READ_CHUNK_BYTES = 4 * 1024 * 1024;
 const MAX_LINE_BYTES = 256 * 1024 * 1024;
+const SEARCH_PAGE = 20;
+const EVENT_PAGE = 100;
+const TRANSCRIPT_PAGE = 50;
+const TRANSCRIPT_CHARS = 8000;
+const PREVIEW_CHARS = 400;
 
 const SQLITE_CORRUPT = 11;
 const SQLITE_NOTADB = 26;
@@ -66,6 +72,33 @@ interface SourceCount { path: string; scope: string; n: number; first?: string; 
 export function foldHistoryText(text: string): string {
   return text.normalize("NFKC").toLowerCase();
 }
+
+const ACTOR_LABEL: Record<HomeHistoryActor, string> = {
+  you: "You", home: "Home", worker: "Worker", subagent: "Subagent", agent: "Agent", automation: "Automation", gateway: "Gateway",
+};
+
+const ENVELOPE_ACTOR: Record<string, HomeHistoryActor> = {
+  maintainer: "you", "tron-home": "home", worker: "worker", "pi-subagents": "subagent", automation: "automation", gateway: "gateway",
+};
+
+export function historyEvent(id: string, at: string | undefined, fallback: HomeHistoryActor, role: string, text: string, limit = Number.POSITIVE_INFINITY): HomeHistoryEvent {
+  const envelope = role === "user" || role === "custom" ? INJECTED_TEXT_ENVELOPE.exec(text) : null;
+  const body = (envelope ? text.slice(envelope[0].length) : text).trim();
+  return { id, ...(at ? { at } : {}), actor: envelope ? ENVELOPE_ACTOR[envelope[1]!]! : fallback,
+    ...(envelope ? { kind: envelope[2] as HomeHistoryEventKind } : {}), text: body.length > limit ? body.slice(0, limit) : body };
+}
+
+function originActor(origin: string, kind: HomeHistorySourceKind): HomeHistoryActor {
+  if (origin === "maintainer" || origin === "relayed" || origin === "user") return "you";
+  if (origin === "home") return "home";
+  return kind === "chat" ? "agent" : kind;
+}
+
+function sourceKind(path: string, scope: string, worker: boolean): HomeHistorySourceKind {
+  return scope === "home" ? "home" : /\/run-\d+\/session\.jsonl$/u.test(path) ? "subagent" : worker ? "worker" : "chat";
+}
+
+interface Match { id: number; ts: string; session: string; scope: HistoryScope; source: number; path: string; line_offset: number; part: number; origin: string; role: string }
 
 function originRank(origin: string): number {
   return origin === "maintainer" ? 0 : origin === "home" ? 1 : origin === "tool" ? 3 : 2;
@@ -224,7 +257,7 @@ export class HistoryStore {
     await this.countSources();
     const kinds: HistorySourceCount[] = (["home", "worker", "subagent", "chat"] as const).map(kind => ({ kind, sessions: 0, messages: 0 }));
     for (const row of this.counts.values()) {
-      const kind = row.scope === "home" ? kinds[0]! : /\/run-\d+\/session\.jsonl$/u.test(row.path) ? kinds[2]! : row.worker ? kinds[1]! : kinds[3]!;
+      const kind = kinds.find(candidate => candidate.kind === sourceKind(row.path, row.scope, row.worker))!;
       kind.sessions += 1;
       kind.messages += row.n;
       if (row.first && (!kind.firstAt || row.first < kind.firstAt)) kind.firstAt = row.first;
@@ -409,23 +442,28 @@ export class HistoryStore {
     }
   }
 
-  async find(query: string, options: { before?: string; limit?: number } = {}): Promise<{ total: number; capped: boolean; hits: HistoryHit[] }> {
-    const folded = foldHistoryText(query.trim());
-    if (folded.length === 0) return { total: 0, capped: false, hits: [] };
-    const limit = Math.max(1, Math.min(options.limit ?? 20, 20));
+  private async matches(folded: string, before = "9999"): Promise<Match[]> {
     const docs = folded.length >= 3
       ? `SELECT rowid AS id FROM doc_fts WHERE folded GLOB ? LIMIT ${TOTAL_CAP + 1}`
       : `SELECT id FROM doc WHERE instr(folded, ?) > 0 LIMIT ${TOTAL_CAP + 1}`;
     const term = folded.length >= 3 ? `*${folded.replace(/[*?[\]]/g, character => `[${character}]`)}*` : folded;
-    const rows: Array<{ id: number; ts: string; session: string; scope: HistoryScope; path: string; line_offset: number; part: number; origin: string; role: string }> = [];
+    const rows: Match[] = [];
     let slice = performance.now();
-    for (const doc of this.sql(docs).all(term) as Array<{ id: number }>) {
-      const row = this.sql(`SELECT m.id, m.ts, s.session, s.scope, s.path, m.line_offset, m.part, m.origin, m.role FROM message m JOIN source s ON s.id = m.source
-        WHERE m.id = (SELECT max(id) FROM message WHERE doc = ? AND ts < ?)`).get(doc.id, options.before ?? "9999") as typeof rows[number] | undefined;
+    for (const doc of this.database.prepare(docs).iterate(term) as Iterable<{ id: number }>) {
+      const row = this.sql(`SELECT m.id, m.ts, s.session, s.scope, s.id AS source, s.path, m.line_offset, m.part, m.origin, m.role FROM message m JOIN source s ON s.id = m.source
+        WHERE m.id = (SELECT max(id) FROM message WHERE doc = ? AND ts < ?)`).get(doc.id, before) as Match | undefined;
       if (row) rows.push(row);
       if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
     }
     rows.sort((a, b) => originRank(a.origin) - originRank(b.origin) || (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0));
+    return rows;
+  }
+
+  async find(query: string, options: { before?: string; limit?: number } = {}): Promise<{ total: number; capped: boolean; hits: HistoryHit[] }> {
+    const folded = foldHistoryText(query.trim());
+    if (folded.length === 0) return { total: 0, capped: false, hits: [] };
+    const limit = Math.max(1, Math.min(options.limit ?? 20, 20));
+    const rows = await this.matches(folded, options.before);
     const hits: HistoryHit[] = [];
     for (const row of rows.slice(0, limit)) {
       const flat = (await this.rawPart(row.path, row.line_offset, row.part) ?? "").replace(/\s+/g, " ");
@@ -433,6 +471,96 @@ export class HistoryStore {
       hits.push({ id: row.id, ts: row.ts, session: row.session, scope: row.scope, origin: row.origin, role: row.role, snippet: flat.slice(at, at + 360) });
     }
     return { total: Math.min(rows.length, TOTAL_CAP), capped: rows.length > TOTAL_CAP, hits };
+  }
+
+  private kindOf(source: number, path: string, scope: string): HomeHistorySourceKind {
+    return sourceKind(path, scope, this.counts.get(source)?.worker ?? false);
+  }
+
+  async search(query: string, options: { source?: HomeHistorySourceKind; offset?: number } = {}): Promise<HomeHistorySearchPage> {
+    const folded = foldHistoryText(query.trim());
+    if (folded.length === 0) return { total: 0, capped: false, bySource: [], hits: [] };
+    await this.countSources();
+    const rows = (await this.matches(folded)).slice(0, TOTAL_CAP).map(row => ({ row, kind: this.kindOf(row.source, row.path, row.scope) }));
+    const bySource = (["home", "worker", "subagent", "chat"] as const).map(kind => ({ kind, count: rows.filter(row => row.kind === kind).length }));
+    const shown = options.source ? rows.filter(row => row.kind === options.source) : rows;
+    const offset = Math.max(0, options.offset ?? 0);
+    const hits = [];
+    for (const { row, kind } of shown.slice(offset, offset + SEARCH_PAGE)) {
+      const event = historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, kind), row.role, await this.rawPart(row.path, row.line_offset, row.part) ?? "");
+      const flat = event.text.replace(/\s+/g, " ");
+      const at = Math.max(0, foldHistoryText(flat).indexOf(folded) - 60);
+      hits.push({ id: event.id, ...(event.at ? { at: event.at } : {}), source: kind, actor: event.actor, ...(event.kind ? { kind: event.kind } : {}),
+        snippet: (at > 0 ? "…" : "") + flat.slice(at, at + 300) });
+    }
+    return { total: rows.length, capped: rows.length >= TOTAL_CAP, bySource, hits,
+      ...(offset + SEARCH_PAGE < shown.length ? { nextCursor: String(offset + SEARCH_PAGE) } : {}) };
+  }
+
+  async context(reference: string): Promise<HomeHistoryContext | undefined> {
+    const split = reference.indexOf(":");
+    const cited = split < 0
+      ? this.sql("SELECT m.id, m.source, m.line_offset, m.part FROM message m WHERE m.id = ?").get(Number(reference))
+      : this.sql(`SELECT m.id, m.source, m.line_offset, m.part FROM message m WHERE m.source = (SELECT id FROM source WHERE session = ? AND scope = 'home')
+          AND m.entry = ? AND m.origin != 'tool' ORDER BY m.part LIMIT 1`).get(reference.slice(0, split), reference.slice(split + 1));
+    const at = cited as { id: number; source: number; line_offset: number; part: number } | undefined;
+    if (!at || !Number.isSafeInteger(at.id)) return undefined;
+    await this.countSources();
+    const source = this.sql("SELECT path, scope FROM source WHERE id = ?").get(at.source) as { path: string; scope: string };
+    const kind = this.kindOf(at.source, source.path, source.scope);
+    const rows = this.sql(`
+      SELECT * FROM (SELECT id, ts, line_offset, part, origin, role FROM message WHERE source = ? AND origin != 'tool' AND (line_offset, part) < (?, ?) ORDER BY line_offset DESC, part DESC LIMIT 10)
+      UNION ALL SELECT id, ts, line_offset, part, origin, role FROM message WHERE id = ?
+      UNION ALL SELECT * FROM (SELECT id, ts, line_offset, part, origin, role FROM message WHERE source = ? AND origin != 'tool' AND (line_offset, part) > (?, ?) ORDER BY line_offset, part LIMIT 10)
+      ORDER BY line_offset, part`).all(at.source, at.line_offset, at.part, at.id, at.source, at.line_offset, at.part) as
+      Array<{ id: number; ts: string; line_offset: number; part: number; origin: string; role: string }>;
+    const events: HomeHistoryEvent[] = [];
+    for (const row of rows) {
+      const text = await this.rawPart(source.path, row.line_offset, row.part);
+      if (text !== undefined) events.push(historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, kind), row.role, text, row.id === at.id ? READ_CHARS : PREVIEW_CHARS));
+    }
+    return { cited: String(at.id), source: kind, events };
+  }
+
+  private homeSource(sessionId: string): { id: number; path: string } | undefined {
+    return this.sql("SELECT id, path FROM source WHERE session = ? AND scope = 'home'").get(sessionId) as { id: number; path: string } | undefined;
+  }
+
+  private page(sourceId: number, size: number, before?: number): { total: number; start: number; rows: Array<{ id: number; entry: string; ts: string; line_offset: number; part: number; origin: string; role: string }> } {
+    const total = (this.sql("SELECT count(*) AS n FROM message WHERE source = ? AND origin != 'tool'").get(sourceId) as { n: number }).n;
+    const end = Math.max(0, Math.min(before ?? total, total));
+    const start = Math.max(0, end - size);
+    const rows = this.sql(`SELECT id, entry, ts, line_offset, part, origin, role FROM message WHERE source = ? AND origin != 'tool'
+      ORDER BY line_offset, part LIMIT ? OFFSET ?`).all(sourceId, end - start, start) as Array<{ id: number; entry: string; ts: string; line_offset: number; part: number; origin: string; role: string }>;
+    return { total, start, rows };
+  }
+
+  async chapterEvents(sessionId: string, ordinal: number, before?: number): Promise<HomeChapterEvents | undefined> {
+    const source = this.homeSource(sessionId);
+    if (!source) return undefined;
+    const { total, start, rows } = this.page(source.id, EVENT_PAGE, before);
+    const events: HomeHistoryEvent[] = [];
+    for (const row of rows) {
+      events.push(historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, "home"), row.role,
+        await this.rawPart(source.path, row.line_offset, row.part) ?? "", PREVIEW_CHARS));
+    }
+    return { ordinal, total, start, events };
+  }
+
+  async chapterTranscript(sessionId: string, before?: number): Promise<HomeChapterTranscript | undefined> {
+    const source = this.homeSource(sessionId);
+    if (!source) return undefined;
+    const { total, start, rows } = this.page(source.id, TRANSCRIPT_PAGE, before);
+    const items: HomeChapterTranscript["items"] = [];
+    for (const row of rows) {
+      const event = historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, "home"), row.role,
+        await this.rawPart(source.path, row.line_offset, row.part) ?? "", TRANSCRIPT_CHARS);
+      const label = event.actor === "you" || event.actor === "home" ? "" : `*${ACTOR_LABEL[event.actor]}${event.kind ? ` · ${event.kind}` : ""}*\n\n`;
+      const id = `${row.entry}:${row.part}`;
+      items.push({ kind: "message", id, parentId: null, timestamp: row.ts || new Date(0).toISOString(), role: event.actor === "you" ? "user" : "assistant",
+        presentationId: id, content: [{ type: "text", id: `${id}:text`, ordinal: 0, text: label + event.text }] });
+    }
+    return { items, start, end: start + items.length, total };
   }
 
   async read(id: number, options: { before?: number; after?: number } = {}): Promise<HistoryMessage[]> {
