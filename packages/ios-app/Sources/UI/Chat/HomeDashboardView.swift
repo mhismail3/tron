@@ -126,7 +126,8 @@ struct HomeSectionRowsSheet: View, Equatable {
         Button {
             onOpen(row.session)
         } label: {
-            HistoricalSessionRow(session: row.session, activity: row.activity, showsContext: true)
+            HistoricalSessionRow(session: row.session, activity: row.activity,
+                                 showsContext: !(section == .otherSessions && layout == .byProject))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("home-\(section.rawValue)-sheet-row-\(row.session.dashboardID)")
