@@ -14,6 +14,7 @@ struct HomePagedListSheet: View {
     @PresentationState private var store = FeedStore<HomeSheetContent, HomeSheetReadQuery, ReadIdentity>()
     @PresentationState private var child: HomeSheetDestination?
     @PresentationState private var filter: HomeTaskFilter = .open
+    @PresentationState private var deferredMore = false
 
     private struct ReadIdentity: PresentationReadIdentity, Hashable {
         let admission: HomeSheetReadIdentity
@@ -123,11 +124,12 @@ struct HomePagedListSheet: View {
             }
             .task(id: LoadKey(identity: identity, active: active)) {
                 guard active, let identity else { store.suspend(); return }
+                var request = store.request(for: identity)
                 while !Task.isCancelled {
-                    if let request = store.request(for: identity) ?? (store.pages.count == 1 ? .refresh(0) : nil) {
-                        await load(request, identity: identity)
-                    }
+                    if let request { await load(request, identity: identity) }
+                    if deferredMore { deferredMore = false; loadMore() }
                     do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                    request = store.pages.count == 1 && (store.failed == nil || store.failed == .refresh(0)) ? .refresh(0) : nil
                 }
             }
             .onChange(of: active) { _, active in if !active { store.suspend() } }
@@ -204,6 +206,7 @@ struct HomePagedListSheet: View {
     }
 
     private func loadMore() {
+        if store.inFlight == .refresh(0) { deferredMore = true; return }
         guard active, let identity, store.identity == identity, !store.loading, store.error == nil, let next else { return }
         Task { await load(.append(next), identity: identity) }
     }
