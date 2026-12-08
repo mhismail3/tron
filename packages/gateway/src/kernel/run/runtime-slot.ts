@@ -145,7 +145,8 @@ import { projectAgentInstructions, type AgentInstructions } from "../../sessions
 import { injectedText } from "../host/injected-text.js";
 import type { ToolDisplayProjection, ToolReferences } from "../projection/tool-result.js";
 import { trustedExtensionOriginKind } from "../projection/extension-origin.js";
-import { observesSession, type PresencePurpose, type SessionPresence } from "../projection/session-presentation-presence.js";
+import { type PresencePurpose, type SessionPresence } from "../projection/session-presentation-presence.js";
+import { core as wakePush } from "../../core/home/wake-push/facade.js";
 import { DirectBashProcessOwner } from "./direct-bash-process-owner.js";
 import type { ContextPolicy, ModuleHost, SessionContext } from "../host/module-host.js";
 import { projectHookRegistrations } from "../projection/hook-projection.js";
@@ -448,7 +449,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       (interaction) => {
         const interactionRequired = this.dependencies.modules.policy("interactionRequired")?.();
         if (!interactionRequired) return;
-        const observed = observesSession(this.dependencies.sessionPresence(this.id, "input"));
+        const observed = wakePush.Observed(this.dependencies.sessionPresence(this.id, "input"));
         return interactionRequired({ sessionId: this.id, interactionId: interaction.id, observed });
       },
       (interaction, outcome, decision) => {

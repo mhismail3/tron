@@ -1,0 +1,81 @@
+{
+ "summary": {
+  "block": "home/wake-push",
+  "tier": "high-stakes",
+  "laws": "blocks/home/wake-push/Block.dfy",
+  "toolHash": "ac4ab6d9eb34842e",
+  "mutants": 112,
+  "stillborn": 2,
+  "valid": 110,
+  "killed": 110,
+  "survived": 0,
+  "accepted": 0,
+  "seconds": 43,
+  "score": 1,
+  "unknown": 0,
+  "stillbornRatio": 0.018,
+  "filter": null,
+  "generated": 112,
+  "pass": true,
+  "inputsHash": "92cf08f30a243976"
+ },
+ "perLaw": [
+  {
+   "law": "P1 presence",
+   "killed": 27,
+   "only": 26
+  },
+  {
+   "law": "O1 observed",
+   "killed": 1,
+   "only": 1
+  },
+  {
+   "law": "A1 ask",
+   "killed": 10,
+   "only": 10
+  },
+  {
+   "law": "C1 completion",
+   "killed": 19,
+   "only": 19
+  },
+  {
+   "law": "I1 input",
+   "killed": 11,
+   "only": 11
+  },
+  {
+   "law": "W1 wake start",
+   "killed": 12,
+   "only": 12
+  },
+  {
+   "law": "W2 wake end",
+   "killed": 6,
+   "only": 6
+  },
+  {
+   "law": "W3 rewake",
+   "killed": 1,
+   "only": 1
+  },
+  {
+   "law": "R1 result",
+   "killed": 10,
+   "only": 10
+  },
+  {
+   "law": "S1 stall",
+   "killed": 1,
+   "only": 1
+  },
+  {
+   "law": "F1 finish",
+   "killed": 12,
+   "only": 12
+  }
+ ],
+ "statuses": "de8c619924619de90469d681ae47beaa405672cbd3b5b9cbf8e5c2d992eb5054",
+ "notKilled": []
+}

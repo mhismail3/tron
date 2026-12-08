@@ -1,4 +1,5 @@
 import { performance } from "node:perf_hooks";
+import { core } from "../../core/home/wake-push/facade.js";
 
 const SESSION_PRESENTATION_LEASE_MS = 45_000;
 const RECONNECT_GRACE_MS = 20_000;
@@ -6,10 +7,6 @@ const RECENT_PRESENCE_MS = 120_000;
 
 export type SessionPresence = "present" | "held" | "recent" | "absent";
 export type PresencePurpose = "ask_user" | "input" | "completion" | "notify";
-
-export function observesSession(presence: SessionPresence): boolean {
-  return presence === "present" || presence === "held";
-}
 
 export interface SessionPresenceRecord {
   sessionId: string;
@@ -75,20 +72,16 @@ export class SessionPresentationPresenceRegistry {
   }
 
   presence(sessionId: string, purpose: PresencePurpose): SessionPresence {
-    let presence: SessionPresence = "absent";
+    const leases = [];
     for (const lease of [...this.leasesByClient.values()]) {
       if (lease.sessionId !== sessionId || !lease.visible) continue;
-      if (!this.isLeaseVisible(lease)) this.expire(lease);
-      else if (!lease.held) presence = "present";
-      else if (presence === "absent") presence = "held";
+      const live = this.isLeaseVisible(lease);
+      if (!live) this.expire(lease);
+      leases.push({ live, dropped: lease.held });
     }
-    if (presence === "present") return presence;
-    if (presence === "absent") {
-      const last = this.lastPresentAt.get(sessionId);
-      if (last === undefined || performance.now() - last >= RECENT_PRESENCE_MS) return presence;
-      presence = "recent";
-    }
-    this.record({ sessionId, reason: purpose, outcome: presence });
+    const last = this.lastPresentAt.get(sessionId);
+    const presence = core.PresenceOf(leases, last !== undefined && performance.now() - last < RECENT_PRESENCE_MS);
+    if (presence === "held" || presence === "recent") this.record({ sessionId, reason: purpose, outcome: presence });
     return presence;
   }
 

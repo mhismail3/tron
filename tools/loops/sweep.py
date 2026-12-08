@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""File or update one GitHub issue per Gateway warning class that breached its threshold since the last sweep (tools/loops/README.md)."""
+"""File or update one GitHub issue per Gateway warning class that breached its threshold since the last sweep; --context prints context-health card drafts (tools/loops/README.md)."""
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
+import statistics
 import subprocess
+import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -82,11 +85,165 @@ def file(event: str, text: str) -> str:
     return f"commented on #{existing[0]}" if existing else result.stdout.strip().splitlines()[-1]
 
 
+TRON = Path.home() / ".tron"
+SKILL_NAME = re.compile(r"(?:\bthe |`)([a-z0-9]+(?:-[a-z0-9]+)+)`? skill\b")
+TOOL_NAME = re.compile(r'\bname:\s*"([a-z][a-z0-9_]*)",?\s*(?:\.\.\.[^\n]*\n\s*)?(?:label|description|annotations|parameters|exposure)\b')
+DAY = timedelta(days=1)
+
+
+def days(since: datetime) -> list[dict]:
+    return [json.loads(path.read_text()) for path in sorted((LOGS / "observations").glob("*.json")) if path.stem >= since.strftime("%Y-%m-%d")]
+
+
+def called(observed: list[dict]) -> set[str]:
+    return {name for day in observed for kind in day["kinds"].values() for name in kind.get("calls", {})}
+
+
+def tool_sources() -> list[Path]:
+    packages = [path for base in (TRON / "agent/npm/node_modules", TRON / "agent/git") for path in base.glob("**/package.json")
+                if "node_modules" not in path.relative_to(base).parts[:-2]]
+    return [ROOT / "packages/gateway/src", *(path.parent / "src" for path in packages), *sorted((TRON / "cache/pi-subagents").glob("*"))[-1:]]
+
+
+def tools() -> set[str]:
+    return {name for base in tool_sources() if base.is_dir() for path in base.rglob("*.[tj]s")
+            if path.is_file() and ".test." not in path.name and "node_modules" not in path.relative_to(base).parts
+            for name in TOOL_NAME.findall(path.read_text(errors="replace"))}
+
+
+def skills() -> set[str]:
+    return {path.name for base in (TRON / "agent/skills", ROOT / ".agents/skills", *sorted((TRON / "cache/pi-subagents").glob("*/skills"))[-1:])
+            for path in base.iterdir() if path.is_dir()}
+
+
+def finding(kind: str, where: str, text: str, measure: str) -> dict:
+    fingerprint = hashlib.sha256(f"{kind}\0{where}\0{' '.join(text.lower().split())}".encode()).hexdigest()[:12]
+    return {"key": f"context-health:{fingerprint}", "kind": kind, "where": where, "text": text, "measure": measure}
+
+
+def automation_texts() -> dict[str, str]:
+    found = {}
+    for path in (TRON / "state/automations").glob("*.json"):
+        record = json.loads(path.read_text())
+        if record.get("activation") == "enabled" and record["action"].get("text"):
+            found[f"automation {record['id'][:8]} ({record['name']})"] = record["action"]["text"]
+    return found
+
+
+def dangling(now: datetime) -> list[dict]:
+    texts = {**automation_texts(), "global AGENTS.md": (TRON / "agent/AGENTS.md").read_text()}
+    known, current = skills(), tools() | called(days(now - DAY))
+    retired = called(days(datetime(1970, 1, 1, tzinfo=timezone.utc))) - current
+    found = [finding("dangling-skill", where, name, f"{where} names the {name} skill, which is not installed")
+             for where, text in texts.items() for name in sorted(set(SKILL_NAME.findall(text)) - known)]
+    return found + [finding("dangling-tool", where, name, f"{where} names {name}, a tool called before but no longer defined")
+                    for where, text in texts.items() for name in sorted(retired & set(re.findall(r"\b[a-z]+(?:_[a-z]+)+\b", text)))]
+
+
+def idle_tools(now: datetime) -> list[dict]:
+    observed = days(now - 30 * DAY)
+    if not observed or observed[0]["day"] > (now - 29 * DAY).strftime("%Y-%m-%d"):
+        print(f"idle tools: observations start {observed[0]['day'] if observed else 'nowhere'}; 30 days are needed", file=sys.stderr)
+        return []
+    return [finding("idle-tool", name, name, f"{name} has 0 calls in 30 days of observations; defer it or delete it")
+            for name in sorted(tools() - called(observed))]
+
+
+def duplicates() -> list[dict]:
+    sys.path.insert(0, str(ROOT / "tools/verify"))
+    import context_lint
+    path = TRON / "agent/AGENTS.md"
+    rules = [(words, sentence) for words, sentence in context_lint.sentences(path, path.read_text()) if len(sentence) >= 80]
+    found = []
+    for layer, files in context_lint.layers(ROOT).items():
+        for other, text in files.items():
+            for words, sentence in context_lint.sentences(other, text):
+                for rule_words, rule in rules:
+                    if len(sentence) >= 80 and len(words & rule_words) >= context_lint.SIMILAR * len(words | rule_words):
+                        found.append(finding("duplicate", f"global AGENTS.md and {other.relative_to(ROOT)} ({layer})", rule,
+                                             f"global AGENTS.md says \"{rule[:100]}\"; {other.relative_to(ROOT)} says \"{sentence[:100]}\""))
+    return found
+
+
+def prefixes(now: datetime) -> list[dict]:
+    weeks: dict[tuple[str, int], list[int]] = {}
+    writes: dict[str, list[int]] = {}
+    last: dict[str, str] = {}
+    for segment in sorted(LOGS.glob("requests.jsonl*"), key=lambda path: int(path.suffix[1:]) if path.suffix[1:].isdigit() else 0, reverse=True):
+        for line in segment.open(errors="replace"):
+            try:
+                record = json.loads(line)
+                at = moment(record["timestamp"])
+            except (ValueError, KeyError):
+                continue
+            age = (now - at) // (7 * DAY)
+            if age > 1:
+                continue
+            prefix = (record.get("tools") or {}).get("bytes", 0) + sum(part.get("bytes", 0) for part in record.get("system") or [])
+            weeks.setdefault((record["kind"], age), []).append(prefix)
+            mark = json.dumps([record.get("tools", {}).get("hash"), [part.get("hash") for part in record.get("system") or []]])
+            changed = record["sessionId"] in last and last[record["sessionId"]] != mark
+            last[record["sessionId"]] = mark
+            if age == 0:
+                pair = writes.setdefault(record["kind"], [0, 0])
+                pair[0] += (record.get("usage") or {}).get("cacheWrite", 0) * changed
+                pair[1] += (record.get("usage") or {}).get("cacheWrite", 0)
+    found = []
+    for (kind, age), sizes in sorted(weeks.items()):
+        before = weeks.get((kind, 1))
+        if age == 0 and before and statistics.median(sizes) >= 1.05 * statistics.median(before):
+            found.append(finding("prefix-growth", kind, f"{kind} prefix", f"{kind} prefix p50 {statistics.median(before):.0f} -> "
+                                 f"{statistics.median(sizes):.0f} bytes week over week (n={len(before)}, {len(sizes)})"))
+    return found + [finding("prefix-churn", kind, f"{kind} churn", f"{kind}: requests that changed their session's prefix carry "
+                            f"{churn / total:.0%} of {total} cache-write tokens in 7 days") for kind, (churn, total) in sorted(writes.items())
+                    if total and churn / total > 0.25]
+
+
+def reload_failures(now: datetime) -> list[dict]:
+    failed: dict[str, int] = {}
+    for segment in LOGS.glob("gateway.jsonl*"):
+        for line in segment.open(errors="replace"):
+            if '"session.resources-reload"' in line and '"reason":"failed"' in line:
+                try:
+                    record = json.loads(line)
+                except ValueError:
+                    continue
+                if moment(record["timestamp"]) >= now - 7 * DAY:
+                    cause = f"{record.get('stage', 'unknown stage')}/{record.get('code', 'no code')}"
+                    failed[cause] = failed.get(cause, 0) + 1
+    return [finding("reload-failure", cause, cause, f"{count} session resource reloads failed in 7 days at {cause}")
+            for cause, count in sorted(failed.items())]
+
+
+def rule_candidates(decisions: list[dict], now: datetime) -> list[dict]:
+    metrics = Path("/Applications/Tron.app/Contents/Resources/Gateway/app/dist/modules/decisions/decision-metrics.js")
+    script = f"import({json.dumps(str(metrics))}).then(m => process.stdout.write(JSON.stringify(m.ruleCandidates(JSON.parse(require('fs').readFileSync(0, 'utf8')), {int(now.timestamp() * 1000)}))))"
+    candidates = json.loads(subprocess.run([str(ROOT / "scripts/tron-node"), "exec", "node", "-e", script], input=json.dumps(decisions), capture_output=True, text=True, check=True).stdout)
+    return [finding("rule-candidate", item["pattern"], item["pattern"], f"pattern {item['pattern']}: {item['answers']} answers in 30 days, "
+                    f"{item['recommendedAcceptRate']:.0%} took the recommendation ({item['recommended']})") for item in candidates]
+
+
+def context_health() -> int:
+    now = datetime.now(timezone.utc)
+    decisions = [json.loads(path.read_text())["decision"] for path in (TRON / "state/decisions").glob("*.json")]
+    settled = {item["key"]: item["state"] for item in decisions if item["state"] == "open"
+               or item["state"] == "answered" and moment(item["answer"]["at"]) >= now - 90 * DAY}
+    found = [*dangling(now), *reload_failures(now), *duplicates(), *prefixes(now), *idle_tools(now), *rule_candidates(decisions, now)]
+    for item in found:
+        item["skip"] = settled.get(item["key"])
+        print(f"{'skip ' + item['skip'] if item['skip'] else 'card'}\t{item['key']}\t{item['kind']}\t{item['measure']}", file=sys.stderr)
+    print(json.dumps([item for item in found if not item["skip"]], indent=1))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--since", help="ISO time to start from instead of the cursor")
     parser.add_argument("--dry-run", action="store_true", help="print breaches; file nothing and keep the cursor")
+    parser.add_argument("--context", action="store_true", help="print context-health findings still owed a card as JSON; read-only")
     arguments = parser.parse_args()
+    if arguments.context:
+        return context_health()
     now = datetime.now(timezone.utc) - timedelta(minutes=1)
     through = iso(now)
     since = iso(moment(arguments.since)) if arguments.since else (json.loads(CURSOR.read_text())["through"] if CURSOR.exists()

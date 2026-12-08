@@ -7,6 +7,7 @@ import { parseEntry, readCanonicalSession, visitCanonicalSessionEntries } from "
 import { canonicalItems, homeRecentBudget, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
 import { historyEvent, type HistoryStore } from "../../history/history-store.js";
 import { createHash } from "node:crypto";
+import { core as wakePush, type Attempt } from "../../core/home/wake-push/facade.js";
 import type { NotificationService } from "../../notifications/notification-service.js";
 import { randomUUID } from "node:crypto";
 import type { SessionOperations } from "../../kernel/session/runtime-registry.js";
@@ -541,7 +542,7 @@ export class HomeOwner {
 
   noteHomeIdle(sessionId: string, by: "user" | "wake"): void {
     if (!this.wakeRoute(sessionId)?.enabled) return;
-    if (by === "user" || this.lastWakeDelivered) this.requestWake();
+    if (wakePush.Rewake(by === "user", this.lastWakeDelivered)) this.requestWake();
   }
 
   private requestWake(): void {
@@ -572,37 +573,32 @@ export class HomeOwner {
     const tasks = await this.inboxAvailable() && (await this.inbox.pendingTasks(record.homeId)).length > 0;
     const route = this.wakeRoute();
     const triggers = route && this.options.triggerSources?.().some(source => source.pending(route, "wake"));
-    if (!tasks && !triggers) {
-      this.lastWakeDelivered = false; return "done";
-    }
-    const refusal = this.reservedChapter(sessionId) === undefined && !(await this.options.runtimes.sessionPresent(sessionId)) ? "unavailable" : await this.homeRefusal(record);
-    if (refusal) {
+    const refusal = !tasks && !triggers ? "eligible"
+      : this.reservedChapter(sessionId) === undefined && !(await this.options.runtimes.sessionPresent(sessionId)) ? "unavailable" : await this.homeRefusal(record) ?? "eligible";
+    const start = wakePush.WakeStart(tasks, !!triggers, refusal);
+    if (start.$ !== "attempt") {
       this.lastWakeDelivered = false;
+      if (start.$ === "idle" || refusal === "eligible") return "done";
       this.options.diagnostic?.({ outcome: "wake", decision: "refused", reason: refusal });
-      if (tasks) await this.inbox.pushPending(record.homeId, "task");
+      if (start.pushResults) await this.inbox.pushPending(record.homeId, "task");
       return "done";
     }
-    let delivered: boolean;
+    let attempt: Attempt;
     try {
       if (this.reservedChapter(sessionId)) { await this.materializer.materialize(sessionId); await this.materializer.assertAttempt(sessionId); }
-      ({ delivered } = await wake());
+      attempt = (await wake()).delivered ? "delivered" : "undelivered";
     } catch (error) {
-      if (error instanceof GatewayError && error.code === "busy") {
-        this.options.diagnostic?.({ outcome: "wake", decision: "deferred", reason: "busy" });
-        return "busy";
-      }
-      this.lastWakeDelivered = false;
-      this.options.diagnostic?.({ outcome: "wake", decision: "refused", reason: "failed" });
-      if (tasks) await this.inbox.pushPending(record.homeId, "waiting");
-      return "done";
+      attempt = error instanceof GatewayError && error.code === "busy" ? "busy" : "failed";
     }
-    this.lastWakeDelivered = delivered;
-    if (!delivered) {
-      this.options.diagnostic?.({ outcome: "wake", decision: "refused", reason: "nothing-deliverable" });
-      if (tasks) await this.inbox.pushPending(record.homeId, "waiting");
-    } else {
-      this.options.diagnostic?.({ outcome: "wake", decision: "admitted", reason: "delivered" });
+    const end = wakePush.WakeEnd(attempt, tasks);
+    if (end.$ === "deferred") {
+      this.options.diagnostic?.({ outcome: "wake", decision: "deferred", reason: "busy" });
+      return "busy";
     }
+    this.lastWakeDelivered = end.woke;
+    this.options.diagnostic?.({ outcome: "wake", decision: end.woke ? "admitted" : "refused",
+      reason: attempt === "delivered" ? "delivered" : attempt === "failed" ? "failed" : "nothing-deliverable" });
+    if (end.pushWaiting) await this.inbox.pushPending(record.homeId, "waiting");
     return "done";
   }
 

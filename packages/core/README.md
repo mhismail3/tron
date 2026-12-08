@@ -38,7 +38,12 @@ the standing scope or a one-use grant, or must wait for reconfirmation or a gran
 `packages/gateway/src/modules/home/home-task-authorization.ts`, core in
 `packages/gateway/src/core/home/task-authorization`), `home/decisions` (whether one event on a Decision Center item moves it, is refused as not open, forbidden or stale,
 and whether one more item may open under the 200-item cap; shell `packages/gateway/src/modules/decisions/decision-store.ts`,
-core in `packages/gateway/src/core/home/decisions`), `security/public-host` (which IPv4 and IPv6 addresses a public display URL
+core in `packages/gateway/src/core/home/decisions`), `home/wake-push` (whether the maintainer watches a session (present, held,
+recent, absent), how ask_user waits on that, when a finished run or a pending interaction pushes, when task results, silent
+workers and triggers wake Home, and which push a result takes when no wake delivers it; shells
+`kernel/projection/session-presentation-presence.ts`, `extensions/tron-ask-user-extension.ts`, `notifications/`,
+`modules/home/home-owner.ts` and `modules/home/home-wake-inbox.ts` under `packages/gateway/src`, core in
+`packages/gateway/src/core/home/wake-push`), `security/public-host` (which IPv4 and IPv6 addresses a public display URL
 may name, IPv4-mapped forms included, and whether a rate limiter admits a key's attempt and which attempt times it keeps;
 shells `packages/gateway/src/display/display-contract.ts` and `packages/gateway/src/security/rate-limiter.ts`, core in
 `packages/gateway/src/core/security/public-host`), `security/path-shape` (whether a resolved path is within a root,

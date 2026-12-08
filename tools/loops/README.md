@@ -24,6 +24,25 @@ the next run repeats the whole window and comments again on the classes already 
 Thresholds are constants; change them in a reviewed commit when an issue shows one is wrong.
 A daily Home automation runs it; the state directory's README says how.
 
+## Context health
+
+```bash
+python3 tools/loops/sweep.py --context    # read-only; JSON of findings still owed a card on stdout, every finding on stderr
+```
+
+Each finding carries `key` `context-health:<fingerprint>` (sha256 of kind, location and normalized text), `kind`,
+`where`, `text` and `measure`. Kinds: `dangling-skill` (an enabled automation prompt or global AGENTS.md names a
+skill no skills directory holds), `dangling-tool` (it names a tool that observations saw called but that neither the
+Gateway source, the installed Pi packages nor the last day's calls define), `duplicate` (a sentence of at least 80
+characters in global AGENTS.md says what a context-lint layer says), `prefix-growth` (a request kind's tools plus
+system bytes p50 grew at least 5% over the previous week), `prefix-churn` (requests that changed their session's
+prefix hash carry over 25% of the kind's cache-write tokens in 7 days), `reload-failure` (any failed
+`session.resources-reload` in 7 days, by stage and code), `idle-tool` (a defined tool with 0 calls in 30 days of
+`~/.tron/logs/observations`; skipped until 30 days exist) and `rule-candidate` (the live Gateway's decision
+`ruleCandidates`). A finding whose key is open, or was answered in the last 90 days, in `~/.tron/state/decisions` is
+printed as `skip` and left out of the JSON. The weekly improvement scout posts one card per remaining finding, at
+most 5, with the measure and an exact diff in its details.
+
 ## Rule-change score
 
 ```bash

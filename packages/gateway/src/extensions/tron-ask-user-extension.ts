@@ -11,6 +11,7 @@ import type { FormCapableUI } from "../kernel/host/extension-adapter-contract.js
 
 import { TRON_ASK_USER_INTERRUPTED } from "./tron-ask-user-contract.js";
 import type { SessionPresence } from "../kernel/projection/session-presentation-presence.js";
+import { core as wakePush } from "../core/home/wake-push/facade.js";
 
 interface AskUserOption {
   label: string;
@@ -75,15 +76,15 @@ export function createTronAskUserExtension(presence: () => SessionPresence): Ext
           return cancelledResult(form, AGENT_ABORTED_TEXT);
         };
         if (signal?.aborted) return interrupted();
-        const seen = presence();
-        if (seen === "absent") return cancelledResult(form, MAINTAINER_ABSENT_TEXT);
+        const ask = wakePush.AskUser(presence());
+        if (ask === "refuse") return cancelledResult(form, MAINTAINER_ABSENT_TEXT);
         const requestForm = (context.ui as typeof context.ui & FormCapableUI)[TRON_FORM_CAPABILITY];
         if (!requestForm) throw new Error("Tron semantic form host is unavailable");
         let expired = false;
         const answer = await requestForm({
           form,
           ...(signal === undefined ? {} : { signal }),
-          ...(seen === "recent" ? { timeout: RECENT_PRESENCE_FORM_WAIT_MS, expired: () => { expired = true; } } : {}),
+          ...(ask === "waitWithExpiry" ? { timeout: RECENT_PRESENCE_FORM_WAIT_MS, expired: () => { expired = true; } } : {}),
         });
         if (signal?.aborted) return interrupted();
         if (expired) return cancelledResult(form, MAINTAINER_ABSENT_TEXT);
