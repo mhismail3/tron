@@ -707,87 +707,6 @@ private struct TronSaveToolbarModifier: ViewModifier {
     }
 }
 
-struct TronSearchBar: View {
-    @Binding var text: String
-    var prompt = "Search"
-    var accent: Color = .tronPrimary
-    var focusOnAppear = false
-    var onClose: (() -> Void)?
-    var onFocusChange: ((Bool) -> Void)?
-    @FocusState private var focused: Bool
-    @Environment(\.tronSettingsVisualTheme) private var settingsTheme
-
-    var body: some View {
-        let accent = settingsTheme?.accent ?? accent
-        HStack(spacing: 8) {
-            HStack(spacing: TronSpacing.lg) {
-                Image(systemName: "magnifyingglass")
-                    .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .medium))
-                    .foregroundStyle(accent)
-                    .accessibilityHidden(true)
-                TextField(
-                    "",
-                    text: $text,
-                    prompt: Text(focused ? "" : prompt).foregroundStyle(accent.opacity(0.68))
-                )
-                    .textFieldStyle(.plain)
-                    .font(TronTypography.body)
-                    .foregroundStyle(accent)
-                    .tint(accent)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.search)
-                    .focused($focused)
-                if !text.isEmpty {
-                    Button {
-                        text = ""
-                        focused = true
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(TronTypography.body)
-                            .foregroundStyle(accent.opacity(0.72))
-                            .frame(width: 44, height: 44)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear search")
-                }
-            }
-            .padding(.leading, TronSpacing.inputHorizontal)
-            .padding(.trailing, text.isEmpty ? TronSpacing.inputHorizontal : 0)
-            .frame(minHeight: 44)
-            .glassEffect(.regular.tint(accent.opacity(0.16)).interactive(), in: .capsule)
-            .contentShape(Capsule())
-            .onTapGesture { focused = true }
-
-            if let onClose {
-                Button {
-                    focused = false
-                    onClose()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(TronTypography.buttonSM)
-                        .foregroundStyle(accent)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Circle())
-                        .glassEffect(.regular.tint(accent.opacity(0.14)).interactive(), in: .circle)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close search")
-            }
-        }
-        .task(id: focusOnAppear) {
-            guard focusOnAppear else { return }
-            await Task.yield()
-            focused = true
-        }
-        .onChange(of: focused) { _, isFocused in
-            onFocusChange?(isFocused)
-        }
-        .animation(.easeInOut(duration: 0.15), value: text.isEmpty)
-    }
-}
-
-
 struct TronSegmentedControl<Value: Hashable>: View {
     let options: [(label: String, value: Value)]
     @Binding var selection: Value
@@ -856,20 +775,28 @@ enum TronFloatingActionMetrics {
     static let bottomMargin: CGFloat = 8
 }
 
-struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: View>: View {
+struct TronSheetSearchField {
+    let text: Binding<String>
+    let isPresented: Binding<Bool>
+    let prompt: String
+}
+
+struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: View, Results: View>: View {
     let title: String
     let accent: Color
     let onDone: () -> Void
     private let content: Content
     private let leadingActions: LeadingActions
     private let floating: Floating
+    private let search: TronSheetSearchField?
+    private let results: Results
 
     init(
         title: String,
         accent: Color,
         onDone: @escaping () -> Void,
         @ViewBuilder content: () -> Content
-    ) where LeadingActions == EmptyView, Floating == EmptyView {
+    ) where LeadingActions == EmptyView, Floating == EmptyView, Results == EmptyView {
         self.init(title: title, accent: accent, onDone: onDone, leadingActions: { EmptyView() }, content: content, floating: { EmptyView() })
     }
 
@@ -880,13 +807,34 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
         @ViewBuilder leadingActions: () -> LeadingActions,
         @ViewBuilder content: () -> Content,
         @ViewBuilder floating: () -> Floating
-    ) {
+    ) where Results == EmptyView {
         self.title = title
         self.accent = accent
         self.onDone = onDone
+        self.search = nil
         self.leadingActions = leadingActions()
         self.content = content()
+        self.results = EmptyView()
         self.floating = floating()
+    }
+
+    init(
+        title: String,
+        accent: Color,
+        onDone: @escaping () -> Void,
+        search: TronSheetSearchField,
+        @ViewBuilder leadingActions: () -> LeadingActions,
+        @ViewBuilder content: () -> Content,
+        @ViewBuilder results: () -> Results
+    ) where Floating == EmptyView {
+        self.title = title
+        self.accent = accent
+        self.onDone = onDone
+        self.search = search
+        self.leadingActions = leadingActions()
+        self.content = content()
+        self.results = results()
+        self.floating = EmptyView()
     }
 
     private var bottomPadding: CGFloat {
@@ -894,7 +842,7 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
         return TronFloatingActionMetrics.size + TronFloatingActionMetrics.bottomMargin + TronSpacing.md + TronSheetStage.bottomSafeArea
     }
 
-    @ViewBuilder private var scroll: some View {
+    @ViewBuilder private func scroll(_ content: some View) -> some View {
         let scroll = ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: TronSpacing.md) {
                 content
@@ -904,14 +852,22 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
             .padding(.top, TronSpacing.large)
             .padding(.bottom, bottomPadding)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .tronScrollEdgeChrome()
         if Floating.self == EmptyView.self { scroll } else { scroll.contentMargins(.bottom, 0, for: .scrollContent) }
+    }
+
+    @ViewBuilder private var page: some View {
+        if let search {
+            scroll(content).tronSheetSearch(text: search.text, isPresented: search.isPresented, prompt: search.prompt) { scroll(results) }
+        } else {
+            scroll(content)
+        }
     }
 
     var body: some View {
         NavigationStack {
-            scroll
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .tronScrollEdgeChrome()
+            page
             .tronNavigationTitle(title, accent: accent)
             .toolbar {
                 if LeadingActions.self != EmptyView.self {

@@ -470,10 +470,6 @@ enum ModelPickerSearchPolicy {
             ? models
             : models.filter { "\($0.provider) \($0.id) \($0.name) \($0.pickerIdentity)".localizedCaseInsensitiveContains(query) }
     }
-
-    static func shouldClose(showingSearch: Bool, query: String) -> Bool {
-        showingSearch || !query.isEmpty
-    }
 }
 
 enum ModelPickerSectioning {
@@ -617,16 +613,36 @@ struct ModelPicker: View {
     var selectionAvailability: ModelSelectionAvailability = .ready
     @PresentationState private var search = ""
     @PresentationState private var showingSearch = false
-    @PresentationState private var closingSearch = false
     @PresentationState private var providerExpansion = ModelProviderExpansionStore.shared
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
     @Environment(AppModel.self) private var model
     @PresentationState private var openingSelection: ModelRef??
     @PresentationState private var heldRecents: [RecentModelRef]?
     @PresentationState private var sectionsCache = ModelPickerSectionsCache()
+    @PresentationState private var resultsCache = ModelPickerSectionsCache()
 
     var body: some View {
-        let sections = self.sections
+        picker(sectionsCache.sections(models: models, recent: recents, selection: anchorSelection, query: ""), expandsAll: false)
+            .tronSheetSearch(text: $search, isPresented: $showingSearch, prompt: "Search models") {
+                if showingSearch {
+                    picker(resultsCache.sections(models: models, recent: recents, selection: anchorSelection, query: search), expandsAll: !search.isEmpty)
+                }
+            }
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    if case .blocked(let reason) = selectionAvailability { ModelSelectionLockInfoLink(reason: reason) }
+                }
+            }
+            .onAppear {
+                if openingSelection == nil { openingSelection = .some(selection) }
+            }
+            .onChange(of: model.recentModels, initial: true) { _, recents in
+                if heldRecents == nil, !recents.isEmpty { heldRecents = recents }
+            }
+            .task { await model.refreshRecentModels() }
+    }
+
+    private func picker(_ sections: ModelPickerSectioning.Sections, expandsAll: Bool) -> some View {
         ScrollView(.vertical, showsIndicators: true) {
             LazyVStack(alignment: .leading, spacing: 8) {
                 if !sections.recent.isEmpty || !sections.latest.isEmpty {
@@ -643,7 +659,7 @@ struct ModelPicker: View {
                     }
                 }
                 ForEach(Array(sections.providers.enumerated()), id: \.element.id) { index, section in
-                    let isExpanded = isSectionExpanded(section.provider)
+                    let isExpanded = expandsAll || isSectionExpanded(section.provider)
                     providerHeader(section, isExpanded: isExpanded)
                         .padding(.top, index == 0 && sections.recent.isEmpty && sections.latest.isEmpty
                             ? 0 : ModelPickerLayout.sectionGap)
@@ -657,77 +673,16 @@ struct ModelPicker: View {
             }
             .padding(.horizontal, 16)
             .padding(.top, ModelPickerLayout.contentTopPadding)
-            .padding(.bottom, showingSearch ? 72 : 12)
-            .animation(.snappy(duration: 0.18), value: search.isEmpty)
+            .padding(.bottom, 12)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if showingSearch {
-                TronSearchBar(
-                    text: $search,
-                    prompt: "Search models",
-                    focusOnAppear: true,
-                    onClose: closeSearch,
-                    onFocusChange: { focused in
-                        if !focused { closeSearch() }
-                    }
-                )
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(Color.clear)
-            }
-        }
-        .scrollDismissesKeyboard(.interactively)
         .tronScrollEdgeChrome()
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarLeading) {
-                if case .blocked(let reason) = selectionAvailability {
-                    ModelSelectionLockInfoLink(reason: reason)
-                }
-                if !showingSearch {
-                    Button { beginSearch() } label: {
-                        Image(systemName: "magnifyingglass")
-                            .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .bold))
-                            .tronToolbarAction(accent: .tronPrimary)
-                    }
-                    .accessibilityLabel("Search models")
-                    #if HOSTED_TEST
-                    .modifier(ModelPickerHostedActionModifier(id: "picker.search", action: beginSearch))
-                    #endif
-                }
-            }
-        }
-        .interactiveDismissDisabled(showingSearch)
-        .onAppear {
-            if openingSelection == nil { openingSelection = .some(selection) }
-        }
-        .onChange(of: model.recentModels, initial: true) { _, recents in
-            if heldRecents == nil, !recents.isEmpty { heldRecents = recents }
-        }
-        .task { await model.refreshRecentModels() }
-        .task(id: closingSearch) {
-            guard closingSearch else { return }
-            try? await Task.sleep(for: .milliseconds(300))
-            guard !Task.isCancelled else { return }
-            withAnimation(.snappy(duration: 0.18)) {
-                search = ""
-                showingSearch = false
-                closingSearch = false
-            }
-        }
     }
 
     private var anchorSelection: ModelRef? {
         openingSelection ?? selection
     }
 
-    private var sections: ModelPickerSectioning.Sections {
-        sectionsCache.sections(
-            models: models,
-            recent: heldRecents ?? model.recentModels,
-            selection: anchorSelection,
-            query: search
-        )
-    }
+    private var recents: [RecentModelRef] { heldRecents ?? model.recentModels }
 
     private var accent: Color { settingsTheme?.accent ?? .tronPrimary }
 
@@ -820,16 +775,11 @@ struct ModelPicker: View {
     }
 
     private func isSectionExpanded(_ provider: String) -> Bool {
-        guard search.isEmpty else { return true }
-        return providerExpansion.isExpanded(
+        providerExpansion.isExpanded(
             profileID: model.profiles.selected?.id,
             provider: provider,
             selectedProvider: anchorSelection?.provider
         )
-    }
-
-    private func beginSearch() {
-        withAnimation(.snappy(duration: 0.18)) { showingSearch = true }
     }
 
     private func select(_ ref: ModelRef) {
@@ -850,10 +800,5 @@ struct ModelPicker: View {
 
     private func rowAccent(isSelected: Bool) -> Color {
         settingsTheme?.accent ?? (isSelected ? .tronPrimary : .tronSlate)
-    }
-
-    private func closeSearch() {
-        guard ModelPickerSearchPolicy.shouldClose(showingSearch: showingSearch, query: search), !closingSearch else { return }
-        closingSearch = true
     }
 }

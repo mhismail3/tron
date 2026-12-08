@@ -137,6 +137,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
 
     var dismissAction: DismissAction?
     var animates = true
+    var holdsHeight = false
     private weak var presentedViewController: UIViewController?
     private weak var containerView: UIView?
     private let card = TronSheetCardView()
@@ -260,7 +261,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     }
 
     func contentTarget(_ next: TronSheetTarget) {
-        guard next != target else { return }
+        guard next != target, !holdsHeight else { return }
         target = next
         switch phase {
         case .measuring:
@@ -400,7 +401,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
 
     var fitCap: CGFloat {
         guard let containerView else { return Self.maximumHeight }
-        return Self.cap(in: containerView.bounds, top: containerView.safeAreaInsets.top + max(room, Self.deck.peek), keyboard: keyboardTop)
+        return Self.cap(in: containerView.bounds, top: containerView.safeAreaInsets.top + max(room, Self.deck.peek), keyboard: capKeyboard)
     }
 
     static var bottomSafeArea: CGFloat { UIApplication.shared.tronKeyWindow?.safeAreaInsets.bottom ?? 0 }
@@ -422,11 +423,13 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         return TronSheetKeyboard.shared.top(in: containerView)
     }
 
+    private var capKeyboard: CGFloat { holdsHeight ? .infinity : keyboardTop }
+
     private var room: CGFloat { Self.deck.peek * Self.deck.steps(CGFloat(below)) }
 
     private var layoutHeight: CGFloat {
         guard let containerView else { return 0 }
-        let cap = Self.cap(in: containerView.bounds, top: containerView.safeAreaInsets.top + room, keyboard: keyboardTop)
+        let cap = Self.cap(in: containerView.bounds, top: containerView.safeAreaInsets.top + room, keyboard: capKeyboard)
         return switch target {
         case .fit(let height): min(height, cap)
         case .large: cap
@@ -438,7 +441,8 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
         let bounds = containerView.bounds
         let height = layoutHeight * Self.scale(bounds)
         let bottom = min(bounds.maxY, keyboardTop) - Self.inset
-        return CGRect(x: Self.inset, y: bottom - height, width: bounds.width - 2 * Self.inset, height: height)
+        let top = max(bottom - height, containerView.safeAreaInsets.top + room)
+        return CGRect(x: Self.inset, y: top, width: bounds.width - 2 * Self.inset, height: height)
     }
 
     private var restRect: CGRect {

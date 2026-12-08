@@ -40,6 +40,7 @@ struct AutomationSessionPickerSheet: View {
     let onSelect: (CatalogSession) -> Void
     @Environment(\.dismiss) private var dismiss
     @PresentationState private var search = ""
+    @PresentationState private var searching = false
 
     private var filteredSessions: [CatalogSession] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -49,37 +50,41 @@ struct AutomationSessionPickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                TronSettingsSections(alignment: .leading, spacing: 18, lazy: true) {
-                    TextField("Search sessions", text: $search).tronInlineField()
-                    if filteredSessions.isEmpty {
-                        TronPlaceholderState(title: sessions.isEmpty ? "No sessions available" : "No matching sessions", detail: sessions.isEmpty ? "Create or connect a persisted session before saving." : "Try another session or workspace name.", icon: "bubble.left.and.bubble.right")
-                            .frame(minHeight: 260)
-                    } else {
-                        ForEach(SessionListWorkspaceGroup.groups(from: filteredSessions)) { group in
-                            TronSettingsGroup(group.name) {
-                                VStack(spacing: 0) {
-                                    ForEach(Array(group.sessions.enumerated()), id: \.element.id) { index, session in
-                                        if index > 0 { TronSettingsDivider() }
-                                        row(session)
-                                    }
+            list(sessions)
+                .tronSheetSearch(text: $search, isPresented: $searching, prompt: "Search sessions") { list(filteredSessions) }
+                .tronNavigationTitle("Choose Session", accent: .tronPrimary)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button { dismiss() } label: { Image(systemName: "xmark").tronToolbarAction(accent: .tronPrimary) }.accessibilityLabel("Cancel")
+                    }
+                }
+        }
+        .tronSettingsLayout()
+        .tronSettingsVisualTheme(accent: .tronPrimary, surfaceAccent: .tronPrimarySurface)
+    }
+
+    private func list(_ shown: [CatalogSession]) -> some View {
+        ScrollView {
+            TronSettingsSections(alignment: .leading, spacing: 18, lazy: true) {
+                if shown.isEmpty {
+                    TronPlaceholderState(title: sessions.isEmpty ? "No sessions available" : "No matching sessions", detail: sessions.isEmpty ? "Create or connect a persisted session before saving." : "Try another session or workspace name.", icon: "bubble.left.and.bubble.right")
+                        .frame(minHeight: 260)
+                } else {
+                    ForEach(SessionListWorkspaceGroup.groups(from: shown)) { group in
+                        TronSettingsGroup(group.name) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(group.sessions.enumerated()), id: \.element.id) { index, session in
+                                    if index > 0 { TronSettingsDivider() }
+                                    row(session)
                                 }
                             }
                         }
                     }
                 }
-                .padding(18)
             }
-            .tronScrollEdgeChrome()
-            .tronNavigationTitle("Choose Session", accent: .tronPrimary)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark").tronToolbarAction(accent: .tronPrimary) }.accessibilityLabel("Cancel")
-                }
-            }
+            .padding(18)
         }
-        .tronSettingsLayout()
-        .tronSettingsVisualTheme(accent: .tronPrimary, surfaceAccent: .tronPrimarySurface)
+        .tronScrollEdgeChrome()
     }
 
     private func row(_ session: CatalogSession) -> some View {

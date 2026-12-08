@@ -300,7 +300,7 @@ struct DecisionEvidenceImages: View {
 
 private struct DecisionEvidenceViewer: View {
     let images: [(name: String, image: UIImage)]
-    @State var selection: String
+    @PresentationState var selection: String
 
     var body: some View {
         TabView(selection: $selection) {

@@ -1259,40 +1259,46 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testHistoryExpandsInPlaceLandsSearchInPlaceAndPushesChapters() async throws {
+    func testHistoryOpensAtTheTopAndOpensSubSheets() async throws {
         for dark in [false, true] {
             let look = dark ? "dark" : "light"
-            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long", "-history-search-preview"]
-                              + (dark ? ["-home-dark"] : [])) { app in
+            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long"] + (dark ? ["-home-dark"] : [])) { app in
                 try await openManageHome(app)
                 try await app.activate("home-manage-history")
-                try await app.until("History opens on what Home reads now") { app.element("home-history-event-e59") != nil }
-                XCTAssertNotNil(app.element("home-history-open-chapters"), "Chapters is a toolbar icon\n\(app.tree())")
+                try await app.until("History opens on what Home reads now") { app.element("home-history-event-e0") != nil }
                 try await settledCapture(app, "history-main-\(look)")
-                let sheets = sheetChain(app).count
-                try await app.activate("home-history-event-e58")
-                try await app.until("the message expands in place") { app.element("home-history-text-e58") != nil }
-                XCTAssertEqual(sheetChain(app).count, sheets, "Expanding a message presents no second sheet")
-                XCTAssertNotNil(app.element("home-history-event-e59"), "Expanding keeps the list")
-                try await app.activate("home-history-event-e58")
-                try await app.until("the message collapses") { app.element("home-history-text-e58") == nil }
-                let field = try XCTUnwrap(MountedFixture.views(UISearchTextField.self, in: app.top).last, "History searches with the native search field")
-                XCTAssertTrue(field.becomeFirstResponder(), "the search field takes focus")
-                try await app.until("search results") { app.element("home-history-event-h1") != nil }
-                field.resignFirstResponder()
-                try await settledCapture(app, "history-search-\(look)")
-                try await app.activate("home-history-event-h1")
-                try await app.until("the hit lands expanded in the list") {
-                    app.element("home-history-text-h1") != nil && app.element("home-history-results") == nil
+                let sheet = sheetFrame(app)
+                let budget = try XCTUnwrap(app.element("home-history-window"), "the budget header is laid out")
+                XCTAssertTrue(sheet.contains(budget.accessibilityFrame), "History opens at the top, its budget visible\n\(app.tree())")
+                let scroll = try XCTUnwrap(mainScroll(app))
+                try await app.until("the list rests at its end") {
+                    let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+                    guard abs(scroll.contentOffset.y - end) < 0.5 else { scroll.setContentOffset(CGPoint(x: 0, y: end), animated: false); return false }
+                    return app.element("home-history-event-e59") != nil
                 }
-                try await settledCapture(app, "history-landed-\(look)")
-                try await app.activate("home-history-show-recent")
-                try await app.until("recent history returns") { app.element("home-history-show-recent") == nil && app.element("home-history-event-e58") != nil }
+                try await settledCapture(app, "history-bottom-\(look)")
+                let last = try XCTUnwrap(app.element("home-history-event-e59")).accessibilityFrame
+                let bar = try XCTUnwrap(MountedFixture.views(UISearchBar.self, in: app.top).last)
+                let field = bar.convert(bar.bounds, to: nil).maxY
+                XCTAssertLessThanOrEqual(last.maxY, sheet.maxY - app.window.safeAreaInsets.bottom / 2, "the last entry ends above the sheet's bottom edge")
+                XCTAssertGreaterThanOrEqual(last.minY, field - 0.5, "the search field sits above the list, never over its last entry")
+                let depth = sheetChain(app).count
+                try await app.activate("home-history-event-e58")
+                try await app.until("the message opens in a sub sheet") { sheetChain(app).count == depth + 1 && app.element("home-history-text-e58") != nil }
+                try await settledCapture(app, "history-message-\(look)")
+                try await closeTop(app, "home-history-done-message-e58", depth: depth)
+                try await sheetSearch(app, "history-\(look)", query: "gate", hit: "home-history-event-h1") {
+                    try await app.activate("home-history-event-h1")
+                    try await app.until("a hit opens the message sub sheet with its whole text") {
+                        sheetChain(app).count == depth + 1 && app.element("Nothing else changed.") != nil
+                    }
+                    try await closeTop(app, "home-history-done-message-h1", depth: depth)
+                }
                 try await app.activate("home-history-open-chapters")
-                try await app.until("the chapter list") { app.element("home-chapter-1") != nil }
+                try await app.until("Chapters opens as a sub sheet") { sheetChain(app).count == depth + 1 && app.element("home-chapter-1") != nil }
                 try await settledCapture(app, "history-chapters-\(look)")
                 try await app.activate("home-chapter-1")
-                try await app.until("the chapter's events") { app.element("home-history-chapter") != nil }
+                try await app.until("the chapter opens as a sub sheet") { sheetChain(app).count == depth + 2 && app.element("home-history-chapter") != nil }
                 try await settledCapture(app, "history-chapter-\(look)")
                 var row = ""
                 try await app.until("the chapter shows its messages") {
@@ -1302,15 +1308,131 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                     return !row.isEmpty
                 }
                 try await app.activate(row)
-                try await app.until("the chapter message expands in place with its whole text") {
-                    app.element(row.replacingOccurrences(of: "-event-", with: "-text-")) != nil && app.element("Nothing else changed.") != nil
+                try await app.until("a chapter message opens with its whole text") {
+                    sheetChain(app).count == depth + 3 && app.element("Nothing else changed.") != nil
                 }
-                try await settledCapture(app, "history-expanded-\(look)")
+                try await closeTop(app, "home-history-done-message-\(row.dropFirst(19))", depth: depth + 2)
                 try await app.activate("home-history-transcript")
-                try await app.until("the transcript") { app.element("home-chapter-transcript") != nil }
+                try await app.until("the transcript opens as a sub sheet") { sheetChain(app).count == depth + 3 && app.element("home-chapter-transcript") != nil }
                 try await settledCapture(app, "history-transcript-\(look)")
             }
         }
+    }
+
+    func testEverySheetSearchReturnsWhereItWas() async throws {
+        for dark in [false, true] {
+            let look = dark ? "dark" : "light"
+            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers", "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
+                try await app.activate("home-completed-view-all")
+                try await app.until("the section sheet") { app.element(containing: "worker-done-7") != nil }
+                try await app.waitForTopSheetToSettle()
+                try await sheetSearch(app, "sessions-\(look)", query: "garden", hit: "home-completed-sheet-row-", missing: "worker-done-7") {}
+            }
+            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers", "-home-dashboard-other-sessions",
+                               "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
+                try await app.activate("home-other-sessions-view-all")
+                try await app.until("Other Sessions") { app.element("home-other-sessions-layout") != nil }
+                try await app.waitForTopSheetToSettle()
+                for layout in ["By Project", "Recent"] {
+                    try await app.activate("home-other-sessions-layout")
+                    try await app.until("the \(layout) layout") { app.element("home-other-sessions-layout")?.accessibilityValue == layout }
+                    try await app.waitForTopSheetToSettle()
+                    try await sheetSearch(app, "other-sessions-\(layout == "Recent" ? "recent" : "project")-\(look)", query: "budget",
+                                          hit: "Monthly budget", missing: "Garden ideas", remeasure: layout == "By Project") {}
+                    XCTAssertEqual(app.element("home-other-sessions-layout")?.accessibilityValue, layout, "search keeps the chosen layout")
+                }
+            }
+            for surface in ["models", "session-picker"] {
+                try await mounted(["-tron-settings-fixture", "-six-ui-surface", surface] + (dark ? ["-settings-dark"] : [])) { app in
+                    try await app.until("the \(surface) sheet presents") { sheetChain(app).count == 1 }
+                    try await app.waitForTopSheetToSettle()
+                    if surface == "models" {
+                        try await sheetSearch(app, "models-\(look)", query: "kimi", hit: "Kimi K2.7 Code", missing: "DeepSeek V4 Pro") {}
+                    } else {
+                        try await sheetSearch(app, "session-picker-\(look)", query: "budget", hit: "Select Quarterly budget summary", missing: "Select Raindrop triage") {}
+                    }
+                }
+            }
+        }
+    }
+
+    private func sheetSearch(_ app: MountedFixture, _ name: String, query: String, hit: String, missing: String? = nil,
+                             remeasure: Bool = false, pick: () async throws -> Void) async throws {
+        let stack = KeyboardStack(app: app, test: self, name: name)
+        defer { stack.keyboard(nil) }
+        let controller = try XCTUnwrap(sheetChain(app).last)
+        let scroll = try XCTUnwrap(mainScroll(app))
+        func bar() throws -> UISearchBar { try XCTUnwrap(MountedFixture.views(UISearchBar.self, in: app.top).last, "\(name) has the shared search field") }
+        func activate() async throws {
+            XCTAssertTrue(try bar().searchTextField.becomeFirstResponder(), "\(name): the search field takes focus")
+            for _ in 0..<30 where TronSheetKeyboard.shared.screenFrame == nil { await MountedFixture.nextFrame() }
+            if TronSheetKeyboard.shared.screenFrame == nil { stack.keyboard(336) }
+            try await app.until("\(name): search is active") { app.element("tron-sheet-search-results") != nil }
+        }
+        func cancel() async throws {
+            let bar = try bar()
+            bar.searchTextField.resignFirstResponder()
+            stack.keyboard(nil)
+            bar.delegate?.searchBarCancelButtonClicked?(bar)
+            try await app.until("\(name): search ends") { app.element("tron-sheet-search-results") == nil }
+            XCTAssertEqual(sheetChain(app).last, controller, "\(name): ending search keeps the sheet open")
+        }
+        if remeasure {
+            try await activate()
+            try await cancel()
+        }
+        let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
+        if end > -scroll.adjustedContentInset.top { scroll.setContentOffset(CGPoint(x: 0, y: min(end, 160)), animated: false) }
+        _ = try await app.still("\(name) at rest") { [Double(scroll.contentOffset.y), Double(card(controller).minY), Double(card(controller).height)] }
+        let frame = card(controller)
+        let visible = scroll.convert(scroll.bounds, to: nil).inset(by: scroll.adjustedContentInset)
+        let anchor = try XCTUnwrap(MountedFixture.elements(in: app.top).filter {
+            $0.isAccessibilityElement && !($0.accessibilityLabel ?? "").isEmpty && visible.contains($0.accessibilityFrame)
+        }.min { $0.accessibilityFrame.minY < $1.accessibilityFrame.minY }, "\(name) shows a row")
+        let anchorKey = anchor.accessibilityLabel ?? ""
+        let anchorY = anchor.accessibilityFrame.minY
+        func assertReturned(_ when: String) async throws {
+            _ = try await app.still("\(name) back at rest \(when)") { [Double(scroll.contentOffset.y), Double(card(controller).minY), Double(card(controller).height)] }
+            let row = try XCTUnwrap(MountedFixture.elements(in: app.top).filter { $0.accessibilityLabel == anchorKey }
+                .min { abs($0.accessibilityFrame.minY - anchorY) < abs($1.accessibilityFrame.minY - anchorY) }, "\(name): \(when), \(anchorKey) is still laid out")
+            XCTAssertEqual(row.accessibilityFrame.minY, anchorY, accuracy: 0.5, "\(name): \(when), the list is back at the same scroll position (\(anchorKey))")
+            XCTAssertEqual(card(controller).minY, frame.minY, accuracy: 0.5, "\(name): \(when), the sheet is back at the same place")
+            XCTAssertEqual(card(controller).height, frame.height, accuracy: 0.5, "\(name): \(when), the sheet is back at the same height")
+        }
+        try await activate()
+        let field = try bar().searchTextField
+        field.insertText(query)
+        try await app.until("\(name): results for \(query)") { app.element(containing: hit) != nil }
+        _ = try await app.still("\(name) results under the keyboard") { [Double(card(controller).minY), Double(card(controller).height)] }
+        captureScreen(app, "search-\(name)")
+        XCTAssertEqual(card(controller).height, frame.height, accuracy: 0.5, "\(name): the keyboard does not shrink the sheet while searching")
+        if let missing { XCTAssertNil(app.element(containing: missing), "\(name): results replace the sheet's content") }
+        let searchBar = try bar().convert(try bar().bounds, to: nil)
+        let rows = MountedFixture.elements(in: app.top).filter { MountedFixture.identifier($0)?.contains(hit) == true || $0.accessibilityLabel?.contains(hit) == true }
+        XCTAssertTrue(rows.allSatisfy { $0.accessibilityFrame.minY >= searchBar.maxY - 0.5 }, "\(name): results sit below the field, never under it")
+        try await pick()
+        try await cancel()
+        try await assertReturned("after cancel")
+        for _ in 0..<5 {
+            try await activate()
+            try await cancel()
+        }
+        try await assertReturned("after five quick activate/cancel cycles")
+    }
+
+    private func captureScreen(_ app: MountedFixture, _ name: String) {
+        let windows = (app.window.windowScene?.windows ?? [app.window]).filter { !$0.isHidden }.sorted { $0.windowLevel < $1.windowLevel }
+        let image = UIGraphicsImageRenderer(bounds: app.window.bounds, format: UIGraphicsImageRendererFormat(for: app.window.traitCollection)).image { _ in
+            for window in windows { window.drawHierarchy(in: window.frame, afterScreenUpdates: true) }
+        }
+        let shot = XCTAttachment(image: image)
+        shot.name = "sheet-\(name)"; shot.lifetime = .keepAlways; add(shot)
+    }
+
+    private func closeTop(_ app: MountedFixture, _ done: String, depth: Int) async throws {
+        try await app.activate(done)
+        try await app.until("the sub sheet closes") { sheetChain(app).count == depth }
+        try await app.waitForTopSheetToSettle()
     }
 
     private func settledCapture(_ app: MountedFixture, _ name: String) async throws {
@@ -1437,7 +1559,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     private func sheetFrame(_ app: MountedFixture) -> CGRect { app.top.convert(app.top.bounds, to: nil) }
 
     private func card(_ controller: UIViewController) -> CGRect {
-        let view = controller.view.superview!
+        let view = controller.view.superview ?? controller.view!
         let layer = view.layer.presentation() ?? view.layer
         return layer.convert(layer.bounds, to: nil)
     }

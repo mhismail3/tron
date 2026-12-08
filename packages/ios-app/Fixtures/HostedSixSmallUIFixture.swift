@@ -14,7 +14,7 @@ struct HostedSixSmallUIFixture: View {
         Color.clear
             .tronManagedSheet(isPresented: $showing, identity: "six-ui.\(surface)") {
                 Group {
-                    if surface == "workspace" || surface == "context-details" {
+                    if surface == "workspace" || surface == "context-details" || surface == "session-picker" {
                         destination
                     } else {
                         NavigationStack {
@@ -65,6 +65,8 @@ struct HostedSixSmallUIFixture: View {
                 .frame(maxWidth: HostedLaunch.arguments.contains("-six-ui-narrow") ? 320 : .infinity)
         case "context-details":
             InboundEventSheet(item: Self.contextItem)
+        case "session-picker":
+            AutomationSessionPickerSheet(sessions: HostedHomeDashboardWorkers.sessions, selectedID: "worker-done-1") { _ in }
         default:
             Text("Simulator preview · primary theme reference")
                 .font(TronTypography.settingsRowSubtext)

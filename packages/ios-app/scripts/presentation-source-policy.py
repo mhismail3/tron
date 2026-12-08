@@ -21,6 +21,8 @@ import sys
 OWNER = pathlib.PurePosixPath("State/ManagedSheetPresentation.swift")
 NON_CODE = re.compile(r'//[^\n]*|/\*[\s\S]*?\*/|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"')
 PRESENTATION = re.compile(r"\.\s*(sheet|fullScreenCover)\s*\(")
+SEARCH_OWNER = pathlib.PurePosixPath("UI/Theme/TronSheetSearch.swift")
+SEARCH = re.compile(r"\.\s*(searchable|searchScopes|searchSuggestions)\s*\(|\bUISearch(?:Bar|Controller|TextField)\b")
 SYSTEM_CONFIRMATION = re.compile(r"\.\s*(?:alert|confirmationDialog|actionSheet)\s*\(|\b(?:Alert|ActionSheet|UIActionSheet|UIAlertController|UIAlertAction)\b")
 
 
@@ -105,6 +107,11 @@ def violations(relative_path, text):
         f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
         "system confirmation must use the shared Tron confirmation sheet"
         for match in SYSTEM_CONFIRMATION.finditer(code)
+    ] + [
+        f"{relative_path}:{code.count(chr(10), 0, match.start()) + 1}: "
+        "search must use the shared sheet search (tronSheetSearch)"
+        for match in SEARCH.finditer(code)
+        if pathlib.PurePosixPath(relative_path) != SEARCH_OWNER
     ]
 
 

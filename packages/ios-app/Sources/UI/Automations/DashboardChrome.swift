@@ -202,42 +202,6 @@ private struct DashboardInitialOffset: ViewModifier {
     }
 }
 
-struct DashboardFloatingSearch: View {
-    @Binding var text: String
-    @Binding var isPresented: Bool
-    let prompt: String
-    let accent: Color
-    let buttonLabel: String
-    let buttonIdentifier: String
-    let onDismiss: () -> Void
-
-    var body: some View {
-        Group {
-            if isPresented {
-                TronSearchBar(
-                    text: $text,
-                    prompt: prompt,
-                    accent: accent,
-                    focusOnAppear: true,
-                    onClose: onDismiss,
-                    onFocusChange: { focused in
-                        if !focused && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { onDismiss() }
-                    }
-                )
-                .padding(.horizontal, TronSpacing.section)
-                .padding(.vertical, 8)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else {
-                DashboardFloatingButton(symbol: "magnifyingglass", accent: accent,
-                                        label: buttonLabel, identifier: buttonIdentifier) {
-                    isPresented = true
-                }
-            }
-        }
-        .animation(.snappy(duration: 0.18), value: isPresented)
-    }
-}
-
 struct DashboardFloatingButton: View {
     let symbol: String
     let accent: Color
