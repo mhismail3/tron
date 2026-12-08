@@ -116,7 +116,7 @@ law-kind table and five gates, each bound to the block hash:
 
 A gate for another hash shows STALE. Exit 1 lists packet problems: a missing English comment, a law lemma not
 found, a lemma neither a law nor a declared helper, a law-marked lemma not listed, an escape hatch, an
-unaccounted law kind (high-stakes) or a report acceptance not in mutate.json. `--fresh`, a gate step, needs no Dafny: it exits 1 naming each block whose mutation report (passing, current checker), `REVIEW.json` or `LAWS.md` is not for its current block hash.
+unaccounted law kind (high-stakes) or a report acceptance not in mutate.json. `--fresh`, a gate step, needs no Dafny: it exits 1 naming each block whose mutation report (passing, current checker), `REVIEW.json` or `LAWS.md` is not for its current block hash, or whose `LAWS.md` cut-over row does not name its `block.json` `shell` (the shell is not in the block hash, so moving it needs only a packet rewrite, not a new mutation run or review).
 
 ## Façade and wire
 
