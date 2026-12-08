@@ -36,6 +36,7 @@ import { HomeMemoryRefusal, HomeRequestPolicy, type HomeRequestRecord } from "./
 import { HOME_HARD_BYTES, HOME_HARD_ENTRIES, HOME_SOFT_BYTES, HOME_SOFT_ENTRIES, unsealedHomeChapterState, type HomeChapterState } from "./home-chapter-state.js";
 import type { HomeDiagnostic, HomeDiagnosticRecord } from "./home-diagnostic.js";
 import { admitHomeTaskToolRequest, homeSystemPrompt } from "./tron-home-extension.js";
+import { HomeRulesFiles } from "./home-rules.js";
 import { HOME_TASK_THINKING_LEVELS } from "./home-task-worker-choice.js";
 import type { ProfileStore } from "./profile-store.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
@@ -131,6 +132,7 @@ export class HomeOwner {
   private disposed = false;
   private sealedItems: { sessionId: string; items: RecentItem[] } | undefined;
   private lastWakeDelivered = false;
+  readonly rules: HomeRulesFiles;
 
   constructor(private readonly options: HomeOwnerOptions) {
     this.directory = tronHomePath(options.tronHome, "state/home");
@@ -153,6 +155,7 @@ export class HomeOwner {
       wakeAvailable: homeId => this.wakeAvailable(homeId),
       wake: () => this.requestWake(),
     });
+    this.rules = new HomeRulesFiles(options.tronHome, options.diagnostic);
     this.materializer = new HomeChapterMaterializer(this, options.runtimes, options.trust, options.diagnostic);
     this.tasks = new HomeTaskDispatcher(store, authorization, options.runtimes, options.taskDiagnostic, this.inbox, options.taskPolicy,
       (decisionId, taskId) => options.decisionWait?.(decisionId, taskId) ?? "foreign", decisionId => options.decisionWaitChanged?.(decisionId));
@@ -947,7 +950,7 @@ export class HomeOwner {
     if (!policy) {
       policy = new HomeRequestPolicy({
         prepareEarlier: (signal: AbortSignal | undefined) => this.earlierTurns(signal),
-        prepareSystemPrompt: (base, activation) => homeSystemPrompt(base, this.options.knowledge, activation),
+        prepareSystemPrompt: (base, activation) => homeSystemPrompt(base, this.options.knowledge, activation, () => this.rules.home()),
         ...(this.options.requestDiagnostic ? { onRecord: this.options.requestDiagnostic } : {}),
       });
       this.policies.set(sessionId, policy);

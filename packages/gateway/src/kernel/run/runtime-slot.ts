@@ -220,6 +220,7 @@ export interface RuntimeSlotDependencies {
   }>;
   settingsTargetSlot: (sessionId: string) => Promise<RuntimeSlot>;
   validateTaskMarker: (sessionId: string, marker: unknown) => Promise<void>;
+  taskContract: () => Promise<string>;
   homeTaskDiagnostic?: (record: TaskWorkerDiagnostic) => void;
   managedSubagents?: ManagedSubagents;
   delegatedArtifactRoot?: string;
@@ -1248,6 +1249,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
               reportSealed: () => this.ownedTurns.worker!.reportSealed,
               ownsSubagentRun: runId => this.ownedTurns.ownsSubagentRun(runId),
               ownsSupervisorRequest: requestId => this.ownedTurns.ownsSupervisorRequest(requestId),
+              contract: this.dependencies.taskContract,
             }) }] : []),
           ];
       const loaderSettings = managedLoaderOptions?.settingsManager ?? managedProviderSettingsView(settingsManager);

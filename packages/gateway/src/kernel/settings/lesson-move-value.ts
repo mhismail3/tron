@@ -3,7 +3,7 @@ import type { Direction } from "./tool-contract.js";
 import type { ValueType } from "./settings-types.js";
 
 export interface LessonMoveValue {
-  destination: { kind: "global-rule"; file: "AGENTS.md"; anchor?: string } | { kind: "global-skill-description"; skill: string };
+  destination: { kind: "global-rule"; file: "AGENTS.md"; anchor?: string } | { kind: "home-rules"; file: "rules.md" | "task.md"; anchor?: string } | { kind: "global-skill-description"; skill: string };
   text: string;
   replaces?: string;
   retire: { notes: Array<{ id: string; revisionId: string; text: string }> };
@@ -31,14 +31,18 @@ function validateLessonMove(raw: unknown, label: string): LessonMoveValue {
     only(destination, ["kind", "file", "anchor"], `${label}.destination`);
     if (destination.file !== "AGENTS.md") throw new GatewayError("invalid_request", `${label}.destination.file must be AGENTS.md`);
     target = { kind: "global-rule", file: "AGENTS.md", ...(destination.anchor === undefined ? {} : { anchor: text(destination.anchor, `${label}.destination.anchor`, 2_000) }) };
+  } else if (destination.kind === "home-rules") {
+    only(destination, ["kind", "file", "anchor"], `${label}.destination`);
+    if (destination.file !== "rules.md" && destination.file !== "task.md") throw new GatewayError("invalid_request", `${label}.destination.file must be rules.md or task.md`);
+    target = { kind: "home-rules", file: destination.file, ...(destination.anchor === undefined ? {} : { anchor: text(destination.anchor, `${label}.destination.anchor`, 2_000) }) };
   } else if (destination.kind === "global-skill-description") {
     only(destination, ["kind", "skill"], `${label}.destination`);
     const skill = text(destination.skill, `${label}.destination.skill`, 64);
     if (!/^[a-z0-9][a-z0-9-]*$/u.test(skill)) throw new GatewayError("invalid_request", `${label}.destination.skill must be a skill name`);
     target = { kind: "global-skill-description", skill };
-  } else throw new GatewayError("invalid_request", `${label}.destination.kind must be global-rule or global-skill-description`);
+  } else throw new GatewayError("invalid_request", `${label}.destination.kind must be global-rule, home-rules or global-skill-description`);
   const replaces = value.replaces === undefined ? undefined : text(value.replaces, `${label}.replaces`, 2_000);
-  const moved = value.text === "" && target.kind === "global-rule" && replaces !== undefined ? "" : text(value.text, `${label}.text`, 2_000);
+  const moved = value.text === "" && target.kind !== "global-skill-description" && replaces !== undefined ? "" : text(value.text, `${label}.text`, 2_000);
   if (target.kind === "global-skill-description") {
     if (moved.length > 160 || /[\r\n\u2028\u2029]/u.test(moved)) throw new GatewayError("invalid_request", `${label}.text must be one line of at most 160 characters for a skill description`);
     if (replaces === undefined) throw new GatewayError("invalid_request", `${label}.replaces must name the current skill description`);
@@ -62,7 +66,7 @@ export const lessonMoveType: ValueType = {
   validate: (value, label) => validateLessonMove(value, label),
   format: value => {
     const move = value as LessonMoveValue;
-    const where = move.destination.kind === "global-rule" ? "global AGENTS.md" : `skill ${move.destination.skill} description`;
+    const where = move.destination.kind === "global-rule" ? "global AGENTS.md" : move.destination.kind === "home-rules" ? `Home ${move.destination.file === "rules.md" ? "rules" : "task contract"} (state/home/${move.destination.file})` : `skill ${move.destination.skill} description`;
     const edit = move.text === "" ? `deletes: ${move.replaces}` : `${move.text}${move.replaces ? ` (replaces: ${move.replaces})` : ""}`;
     const notes = move.retire.notes;
     return `${where}: ${edit}${notes.length ? `; retires ${notes.length} note${notes.length === 1 ? "" : "s"}: ${notes.map(note => JSON.stringify(note.text)).join("; ")}` : ""}`;

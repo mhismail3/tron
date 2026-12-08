@@ -42,6 +42,8 @@
     "state/home/home.json": {"owner": "gateway/home"},
     "state/home/lessons.json": {"owner": "gateway/home"},
     "state/home/profile.json": {"owner": "gateway/admin"},
+    "state/home/rules.md": {"owner": "gateway/home"},
+    "state/home/task.md": {"owner": "gateway/home"},
     "state/home/tasks": {"owner": "gateway/home", "subtree": true},
     "state/home/workspace": {"owner": "gateway/home", "subtree": true},
     "state/mac-terminal.lock": {"owner": "gateway/security", "class": "scratch", "container": true, "prune": {"when": "its lifecycle lease releases"}},

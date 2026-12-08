@@ -2,7 +2,6 @@ import { statSync } from "node:fs";
 import type { InputAdmissionPolicy, InputEnvelopeContext, InputEnvelope } from "../../kernel/host/input-admission.js";
 import type { HomeOwner } from "./home-owner.js";
 import type { HomeTaskDiagnostic } from "./home-task-dispatcher.js";
-import { HOME_OPERATING_CONTEXT } from "./tron-home-extension.js";
 import { HOME_PROFILE_BOUND_BYTES } from "./home-profile.js";
 import { PROFILE_AREAS_SECTION } from "./home-profile-hierarchy.js";
 import { HOME_HARD_BYTES, HOME_HARD_ENTRIES } from "./home-chapter-state.js";
@@ -17,7 +16,7 @@ export function homeInputAdmission(owner: HomeOwner, diagnostic?: (record: HomeT
     release: (taskId, operationId, eventId) => owner.releaseWakeTrigger(taskId, operationId, eventId),
     settle: (sessionId, operationId) => owner.settleTaskResults(sessionId, operationId),
     committed: (sessionId, operationId) => owner.commitTriggerSources(sessionId, operationId),
-    envelope: homeInputEnvelope,
+    envelope: context => homeInputEnvelope(context, owner),
     finished: (startedAt, delivery) => {
       const durationMs = Math.round(performance.now() - startedAt);
       if (durationMs >= HOME_INBOX_ADMISSION_SLOW_MS) diagnostic?.({ event: "home.inbox.admission-slow", delivery, durationMs });
@@ -25,9 +24,9 @@ export function homeInputAdmission(owner: HomeOwner, diagnostic?: (record: HomeT
   };
 }
 
-async function homeInputEnvelope(context: InputEnvelopeContext): Promise<InputEnvelope> {
+async function homeInputEnvelope(context: InputEnvelopeContext, owner: HomeOwner): Promise<InputEnvelope> {
   const { session, policy, text, images, signal } = context;
-  const headroom = await policy.deliveryHeadroom(session, { role: "user", content: [{ type: "text", text }, ...(images ?? [])], timestamp: Date.now() }, `${session.systemPrompt}\n\n${HOME_OPERATING_CONTEXT}\n\n${HOME_PROFILE_HEADROOM_TEXT}`, signal);
+  const headroom = await policy.deliveryHeadroom(session, { role: "user", content: [{ type: "text", text }, ...(images ?? [])], timestamp: Date.now() }, `${session.systemPrompt}\n\n${await owner.rules.home()}\n\n${HOME_PROFILE_HEADROOM_TEXT}`, signal);
   let chapterBytes = 0;
   if (context.sessionFile()) {
     try { chapterBytes = statSync(context.sessionFile()!).size; }
