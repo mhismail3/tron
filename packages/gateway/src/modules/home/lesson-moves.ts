@@ -93,7 +93,9 @@ export class LessonMoves {
       const prior = priors.get(note.id);
       if (!prior || prior.revisionId !== note.revisionId || prior.state !== "active" || prior.text !== note.text) stale(`Note ${note.id} is no longer the active revision you read; read it again`);
     }
-    const before = await readFile(path, "utf8");
+    let before: string;
+    try { before = new TextDecoder("utf-8", { fatal: true }).decode(await readFile(path)); }
+    catch { stale("The destination is missing or not UTF-8; fix it first"); }
     const after = edited(before, value);
     if (value.destination.kind === "home-rules" && (after.trim() === "" || Buffer.byteLength(after) > HOME_RULES_MAX_BYTES)) stale("The edited Home rules would be empty or over 32 KiB");
     const mode = (await stat(path)).mode & 0o777;

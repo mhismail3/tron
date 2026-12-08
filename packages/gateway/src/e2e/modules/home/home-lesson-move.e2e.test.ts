@@ -124,4 +124,15 @@ it("moves a lesson into a global skill description with YAML-hostile text, appli
   expect(await readFile(rules, "utf8")).toBe("# Global rules\n\n## Shared machines\n");
   await undo((await applied("drop-artifacts"))!.changeId, "undo-drop-artifacts");
   expect(await readFile(rules, "utf8")).toBe(original);
+
+  const homeRules = join(f.tronHome, "state/home/rules.md");
+  const seeded = await readFile(homeRules, "utf8");
+  const homeMove = { destination: { kind: "home-rules", file: "rules.md", anchor: "## Tron Home" }, text: "Hot rule lesson.", retire: { notes: [] } };
+  expect((await propose("home-rule", homeMove)).outcome).toBeUndefined();
+  expect(await readFile(homeRules, "utf8")).toBe(seeded.replace("## Tron Home\n", "## Tron Home\nHot rule lesson.\n"));
+  await undo((await applied("home-rule"))!.changeId, "undo-home-rule");
+  expect(await readFile(homeRules, "utf8")).toBe(seeded);
+  const emptied = { destination: { kind: "home-rules", file: "rules.md" }, replaces: seeded, text: "", retire: { notes: [] } };
+  expect((await propose("empty-home-rules", emptied)).outcome).toBeDefined();
+  expect(await readFile(homeRules, "utf8")).toBe(seeded);
 }, 90_000);

@@ -91,8 +91,9 @@ causality; an acknowledged task is not proof Home made a good ruling.
 | Shared repo rule | Draft narrowly scoped `AGENTS.md` diff only after repeated evidence, reconciled with owning skill/docs | Existing authorized repo workflow, review and Git revert; never automatic rule weakening or live instruction injection |
 
 **Existing gap, not invented Undo:** Profile supports shared Changes/Undo today;
-external AGENTS/skill/prompt destinations explicitly remain drafts until their owner
-supports safe Undo (`HOME_OPERATING_CONTEXT`). Git revert is code rollback, not a native
+external skill-body and prompt destinations remain drafts until their owner supports
+safe Undo; global AGENTS.md, skill descriptions and Home's rules (`state/home/rules.md`,
+`task.md`) move through lesson moves with Undo. Git revert is code rollback, not a native
 Changes-sheet Undo button. Slice 2 must not advertise/apply an external-destination
 Changes action without that exact owner contract. It may retain a draft patch and ask
 for the existing bounded maintainer-authorized repo task. No new approval engine or

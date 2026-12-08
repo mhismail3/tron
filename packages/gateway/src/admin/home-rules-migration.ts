@@ -1,4 +1,4 @@
-import { mkdir, readFile, stat } from "node:fs/promises";
+import { mkdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { durableAtomicWriteJson, durableAtomicWriteText } from "../foundation/durable-json.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
@@ -32,16 +32,21 @@ export async function migrateHomeRules(tronHome: string): Promise<{ backup: stri
   const manifest = join(backup, "manifest.json");
   try { await readFile(manifest); return undefined; } catch (error) { if (!missing(error)) throw error; }
   const written: string[] = [];
-  for (const [path, text] of SEEDS) {
-    const target = join(tronHome, path);
-    if (await stat(target).then(() => true, (error: unknown) => { if (missing(error)) return false; throw error; })) continue;
-    await mkdir(join(tronHome, "state/home"), { recursive: true, mode: 0o700 });
-    await durableAtomicWriteText(target, `${text}\n`);
-    written.push(path);
-  }
   const quote = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
-  const restore = `rm -f ${[...written.map(path => join(tronHome, path)), manifest].map(quote).join(" ")}`;
-  await mkdir(backup, { recursive: true, mode: 0o700 });
-  await durableAtomicWriteJson(manifest, { version: 1, files: written, restore });
-  return { backup, files: written.length, restore };
+  try {
+    for (const [path, text] of SEEDS) {
+      const target = join(tronHome, path);
+      if (await stat(target).then(() => true, (error: unknown) => { if (missing(error)) return false; throw error; })) continue;
+      await mkdir(join(tronHome, "state/home"), { recursive: true, mode: 0o700 });
+      await durableAtomicWriteText(target, `${text}\n`);
+      written.push(path);
+    }
+    const restore = `rm -f ${[...written.map(path => join(tronHome, path)), manifest].map(quote).join(" ")}`;
+    await mkdir(backup, { recursive: true, mode: 0o700 });
+    await durableAtomicWriteJson(manifest, { version: 1, files: written, restore });
+    return { backup, files: written.length, restore };
+  } catch (error) {
+    await Promise.all(written.map(path => rm(join(tronHome, path), { force: true })));
+    throw error;
+  }
 }

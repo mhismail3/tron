@@ -168,6 +168,7 @@ export class HomeOwner {
     if (this.unavailable || !record?.enabled || homeSessionId(record) !== sessionId) {
       throw new GatewayError("conflict", "Task dispatch is unavailable for this Home");
     }
+    await this.rules.task();
     const choice = request.model || request.provenance ? request : { ...request, ...await this.currentChatChoice(sessionId),
       ...(request.thinking === undefined ? {} : { thinking: request.thinking }) };
     if (this.record !== record) throw new GatewayError("conflict", "Home changed during task admission");
@@ -365,6 +366,7 @@ export class HomeOwner {
     if (this.unavailable || !record?.enabled || (sessionId !== undefined && homeSessionId(record) !== sessionId)) {
       throw new GatewayError("conflict", "Task resume is unavailable for this Home");
     }
+    await this.rules.task();
     return this.tasks.resume({ homeId: record.homeId, generation: record.generation, routeGeneration: record.routeGeneration }, request, { ...(workToken ? { exceptWorkToken: workToken } : {}), images, ...(approval ? { approval } : {}) });
   }
 
