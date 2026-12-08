@@ -15,6 +15,7 @@ struct HomePagedListSheet: View {
     @PresentationState private var child: HomeSheetDestination?
     @PresentationState private var filter: HomeTaskFilter = .open
     @PresentationState private var deferredMore = false
+    @PresentationState private var polling = false
 
     private struct ReadIdentity: PresentationReadIdentity, Hashable {
         let admission: HomeSheetReadIdentity
@@ -33,7 +34,7 @@ struct HomePagedListSheet: View {
     private var isHistory: Bool { if case .taskHistory = destination { true } else { false } }
     private var isTaskList: Bool { if case .tasks = destination { true } else { false } }
     private var identifier: String { isHistory ? "home-task-history" : "home-tasks" }
-    private var quietPoll: Bool { isTaskList && store.inFlight == .refresh(0) }
+    private var quietPoll: Bool { isTaskList && polling }
     private var canAct: Bool { active && identity != nil && store.identity == identity }
 
     private var taskPages: [HomeTaskPage] { store.pages.compactMap { if case .tasks(let page?, _) = $0.page { page } else { nil } } }
@@ -134,13 +135,16 @@ struct HomePagedListSheet: View {
             .task(id: LoadKey(identity: identity, active: active)) {
                 guard active, let identity else { store.suspend(); return }
                 deferredMore = false
+                polling = false
                 var request = store.request(for: identity)
                 while !Task.isCancelled {
                     if let request { await load(request, identity: identity) }
+                    polling = false
                     guard isTaskList, !Task.isCancelled else { return }
-                    if deferredMore { deferredMore = false; loadMore() }
+                    if deferredMore, !store.loading { deferredMore = false; loadMore() }
                     do { try await Task.sleep(for: .seconds(5)) } catch { return }
                     request = store.pages.count == 1 && store.failed == nil ? .refresh(0) : nil
+                    polling = request != nil
                 }
             }
             .onChange(of: active) { _, active in if !active { store.suspend() } }
