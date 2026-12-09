@@ -217,10 +217,8 @@ export class HistoryStore {
         CREATE INDEX IF NOT EXISTS message_doc ON message(doc);
         CREATE VIRTUAL TABLE IF NOT EXISTS doc_fts USING fts5(folded, content = 'doc', content_rowid = 'id', tokenize = 'trigram case_sensitive 1', detail = 'none');
       `);
-      if (schema === undefined) {
-        database.exec("INSERT INTO doc_fts(doc_fts, rank) VALUES('secure-delete', 1)");
-        database.prepare("INSERT INTO meta(key, value) VALUES('schema', ?)").run(SCHEMA);
-      }
+      database.exec("INSERT INTO doc_fts(doc_fts, rank) VALUES('secure-delete', 0)");
+      if (schema === undefined) database.prepare("INSERT INTO meta(key, value) VALUES('schema', ?)").run(SCHEMA);
       return database;
     } catch (error) {
       database.close();
