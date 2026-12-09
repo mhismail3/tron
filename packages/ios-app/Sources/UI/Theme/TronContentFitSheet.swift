@@ -291,7 +291,7 @@ struct TronSheetLastSurfaceClearance: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .padding(.bottom, TronSheetStage.isEnabled && fits && last ? TronSheetLayout.lastSurfaceClearance(radius: radius) : 0)
+            .padding(.bottom, TronSheetStage.isEnabled && fits && last ? TronSheetStage.lastSurfaceClearance(cardRadius: radius) : 0)
             .onGeometryChange(for: Bool.self) { proxy in
                 guard let sheet = proxy.bounds(of: .named(TronSheetLayout.contentSpace)) else { return false }
                 return abs(sheet.height - proxy.frame(in: .named(TronSheetLayout.contentSpace)).maxY) < 1
@@ -302,9 +302,6 @@ struct TronSheetLastSurfaceClearance: ViewModifier {
 enum TronSheetLayout {
     static let inset: CGFloat = 18
     static let contentSpace = "tron.sheet.content"
-    @MainActor static func lastSurfaceClearance(radius: CGFloat) -> CGFloat {
-        (max(TronSheetStage.restingBottomRadius - inset - radius, 0) * (1 - 1 / 2.squareRoot())).rounded()
-    }
 }
 
 extension View {
