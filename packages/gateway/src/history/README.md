@@ -45,7 +45,10 @@ that can be deleted at any time and is rebuilt from the files.
   before `until`: maintainer words, then Home, then other origins, tool calls last; newest first within each. Texts are walked newest-first-indexed, so a query with more than 1,001
   matching texts ranks the 1,001 indexed most recently, which on a full rebuild follow the directory walk, not time. A cited line over 16 MiB is not re-read, so its hit shows no text and a read drops it.
 - `history-tool.ts`: the Home `history` tool (find, read). Its description is the
-  only agent-facing guidance for history.
+  only agent-facing guidance for history. Its `details` carry the sheet's data as `ToolViewMessage`s
+  (actor, kind, tool, time, text, characters `omitted`): find's `hits` (with `total`, `capped`, `until`),
+  read's `messages` with the asked-for one marked `focus`; the `history.find`/`history.read` tool-view
+  templates draw them.
 
 ## Signals
 

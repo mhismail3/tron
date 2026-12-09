@@ -53,6 +53,7 @@ export interface HistoryMessage {
   text: string;
   event: HomeHistoryEvent;
   tool?: string;
+  omitted: number;
 }
 
 export interface HistorySourceCount {
@@ -624,7 +625,7 @@ export class HistoryStore {
       const part = await this.rawPart(row.path, row.line_offset, row.part);
       if (part === undefined) continue;
       const text = part.text.slice(0, budget);
-      out.push({ id: row.id, ts: row.ts, session: row.session, role: row.role, origin: row.origin, text,
+      out.push({ id: row.id, ts: row.ts, session: row.session, role: row.role, origin: row.origin, text, omitted: part.text.length - text.length,
         event: historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, kind), row.role, text), ...(part.tool ? { tool: part.tool } : {}) });
     }
     return out;

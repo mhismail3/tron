@@ -56,7 +56,8 @@ export function historyTool(store: () => HistoryStore | undefined): ToolDefiniti
       const messages = await history.read(request.id, { before: request.around ?? 2, after: request.around ?? 2 });
       if (messages.length === 0) return answer(`No message ${request.id}.`, { status: "invalid" });
       return answer([HEADER, ...messages.map(message => `${message.id === request.id ? ">>" : "  "} ${message.id} · ${message.ts.slice(0, 19)}Z · ${message.session} · ${message.origin}/${message.role}\n${message.text}`)].join("\n\n"),
-        { status: "ok", messages: messages.map(message => ({ ...message.event, ...(message.tool ? { tool: message.tool } : {}), ...(message.id === request.id ? { focus: true } : {}) })) });
+        { status: "ok", messages: messages.map(message => ({ ...message.event, ...(message.tool ? { tool: message.tool } : {}),
+          ...(message.omitted > 0 ? { omitted: message.omitted } : {}), ...(message.id === request.id ? { focus: true } : {}) })) });
     },
   };
 }

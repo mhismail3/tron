@@ -292,10 +292,10 @@ function applyBlock(block: ToolViewTemplateBlock, scope: Scope, budget: Budget):
       const source = lookup(scope, block.items);
       if (!Array.isArray(source)) return undefined;
       const items: ToolViewMessage[] = [];
-      for (const item of source.slice(0, TOOL_VIEW_LIMITS.items)) {
+      let messages: ToolViewMessage[];
+      try { messages = source.slice(0, TOOL_VIEW_LIMITS.items).map(item => decodeToolViewMessage(item)); } catch { return undefined; }
+      for (const message of messages) {
         if (budget.spent) break;
-        let message: ToolViewMessage;
-        try { message = decodeToolViewMessage(item); } catch { continue; }
         items.push({ ...message, text: budget.take(message.text) });
       }
       const empty = items.length ? "" : render(block.empty, scope, budget);
