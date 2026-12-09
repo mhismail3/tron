@@ -89,7 +89,6 @@ struct AttachmentImagePreviewSheet: View {
                         page: page,
                         position: pages.count > 1 ? "\(offset + 1) of \(pages.count)" : nil,
                         selected: offset == index,
-                        near: abs(offset - index) <= 1,
                         fittedBottomInset: fittedBottomInset,
                         corners: corners,
                         onZoomStateChange: { isZoomed = $0 }
@@ -132,7 +131,6 @@ private struct AttachmentImagePageView: View {
     let page: AttachmentImagePage
     let position: String?
     let selected: Bool
-    let near: Bool
     let fittedBottomInset: CGFloat
     let corners: (top: CGFloat, bottom: CGFloat)
     let onZoomStateChange: (Bool) -> Void
@@ -144,12 +142,11 @@ private struct AttachmentImagePageView: View {
     @PresentationState private var failed: Bool
     @PresentationState private var leaseID: UUID
 
-    init(page: AttachmentImagePage, position: String?, selected: Bool, near: Bool, fittedBottomInset: CGFloat,
+    init(page: AttachmentImagePage, position: String?, selected: Bool, fittedBottomInset: CGFloat,
          corners: (top: CGFloat, bottom: CGFloat), onZoomStateChange: @escaping (Bool) -> Void) {
         self.page = page
         self.position = position
         self.selected = selected
-        self.near = near
         self.fittedBottomInset = fittedBottomInset
         self.corners = corners
         self.onZoomStateChange = onZoomStateChange
@@ -185,7 +182,7 @@ private struct AttachmentImagePageView: View {
             source: "\(String(describing: remoteIdentity))-\(model.knowledgePresentationIdentity)-ready:\(model.connectionState == .connected)-selected:\(selected)",
             presentationActive: presentationActivity.allowsPresentationPublication
         )) { await loadRemoteImage() }
-        .onChange(of: near) { _, near in if !near { remoteImage = nil } }
+        .onChange(of: selected) { _, selected in if !selected { remoteImage = nil } }
         .onDisappear { cancelRemoteLoad() }
     }
 
