@@ -22,31 +22,26 @@ ROOT = Path(__file__).resolve().parents[2]
 DEADLINE = 58.0
 TOKEN = 'TRON_GATE_CHECKED_SHA'
 GATEWAY_TESTS = [
+    '.lock.integration.test.ts',
     'src/admin/auth-broker.integration.test.ts',
     'src/automations/schedule.test.ts',
     'src/e2e/admin/settings-subject-audit.e2e.test.ts',
-    'src/e2e/automations/automations.owned-run.lock.integration.test.ts',
     'src/e2e/automations/schedule-run-now-stop-drain.integration.test.ts',
     'src/e2e/modules/home/home-profile-v2-recovery.integration.test.ts',
     'src/e2e/modules/home/home-task-tool-interrupt.e2e.test.ts',
     'src/e2e/modules/home/home-task-tool-race.e2e.test.ts',
     'src/e2e/modules/home/home-task-tool-stop.e2e.test.ts',
     'src/e2e/modules/home/home-task-tool-wire.e2e.test.ts',
-    'src/e2e/modules/home/home.lock.integration.test.ts',
-    'src/e2e/protocol/protocol.wire.lock.integration.test.ts',
     'src/e2e/sessions/pi-persisted-state-corpus.integration.test.ts',
-    'src/e2e/sessions/project-root-resources.lock.integration.test.ts',
-    'src/e2e/sessions/run-queue.lock.integration.test.ts',
-    'src/e2e/sessions/run.lock.integration.test.ts',
     'src/history/history-store.integration.test.ts',
     'src/e2e/transport/server-revocation.integration.test.ts',
     'src/machine/chrome-bridge.integration.test.ts',
     'src/modules/home/home-ledger-crash.e2e.test.ts',
     'src/modules/home/home-receipt-crash.e2e.test.ts',
     'src/sessions/extension-artifact-discovery.integration.test.ts',
-    'src/transport/command-receipts.lock.integration.test.ts',
 ]
 PROCESS_TESTS = [
+    'src/e2e/kernel/delegation/delegation.lock.integration.test.ts',
     'src/e2e/kernel/delegation/managed-run-stop-drain.e2e.test.ts',
     'src/e2e/transport/gateway-process-prompt.e2e.test.ts',
     'src/e2e/transport/gateway-process-restart.e2e.test.ts',
@@ -218,9 +213,10 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
         print(f'gate: installed dependencies differ from the merged lockfile; npm ci {gate.steps[-1]["seconds"]}s', flush=True)
         if result.returncode:
             raise Refused(f'npm ci from the merged lockfile failed: {result.stderr.strip()[-500:]}')
-    home = Path(tempfile.mkdtemp(prefix='tron-gate-home-'))
-    gate.cleanup.append(home)
-    env = clean_environment(HOME=str(home), TMPDIR=str(home), PYTHONDONTWRITEBYTECODE='1', CI='1',
+    scratch = Path(tempfile.mkdtemp(prefix='tron-gate-home-'))
+    gate.cleanup.append(scratch)
+    (scratch / 'home').mkdir(); (scratch / 'tmp').mkdir()
+    env = clean_environment(HOME=str(scratch / 'home'), TMPDIR=str(scratch / 'tmp'), PYTHONDONTWRITEBYTECODE='1', CI='1',
                PATH=str(Path(node).parent) + os.pathsep + os.environ['PATH'])
     tests = runpy.run_path(str(tree / 'tools/verify/gate.py'))
     vitest = [node, 'node_modules/vitest/vitest.mjs', 'run', '--reporter=dot', '--allowOnly=false']
@@ -231,6 +227,9 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
         ('wire', [node, 'tools/proof/dafny2wire/dafny2wire.mjs', '--protocol', '--check'], tree),
         ('proof-fresh', [node, 'tools/proof/packet/packet.mjs', '--fresh'], tree),
         ('docs', [sys.executable, 'scripts/check-documentation-policy.py'], tree),
+        ('docs-generated', [sys.executable, 'tools/docs/docs.py', 'check'], tree),
+        *[(f'ios-{name}', ['bash', f'packages/ios-app/scripts/test-{name}.sh'], tree)
+          for name in ('source-policy', 'build-matrix-policy', 'verify-archive-privacy')],
         ('agent-policy', [str(tree / 'scripts/check-agent-policy.sh')], tree),
         ('comments', [sys.executable, 'tools/verify/comments.py', '--base', base], tree),
         ('determinism', [sys.executable, 'tools/verify/determinism.py', '--base', base], tree),
@@ -243,6 +242,9 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
                              '--incremental', 'false'], gateway),
         ('lint', [node, 'node_modules/oxlint/bin/oxlint', '-c', '.oxlintrc.json', '--deny-warnings',
                   '--report-unused-disable-directives', 'src', 'test-support', 'test-fixtures', 'scripts'], gateway),
+        ('node-scripts', [node, '--test', '--import', './test-support/tron-home-environment-preflight.mjs',
+                          'scripts/oxlint-rules.integration.test.mjs', 'scripts/typescript-build.integration.test.mjs',
+                          'scripts/tron-home-environment-preflight.integration.test.mjs', '../../scripts/tron-ios-device-bind.test.mjs'], gateway),
         ('process', [*vitest, '--config', 'vitest.nested.config.ts', '--fileParallelism', f'--maxWorkers={len(tests["PROCESS_TESTS"])}',
                      *tests['PROCESS_TESTS']], gateway),
         ('gateway', [*vitest, '--maxWorkers=6', '--passWithNoTests=false', *tests['GATEWAY_TESTS']], gateway),
