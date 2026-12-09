@@ -310,7 +310,7 @@ struct HomeTaskDetailView: View {
             if let terminal = task.terminalEvidence.value {
                 TronSettingsGroup("Result", accent: accent) {
                     TronSettingsRow(icon: Self.taskIcon(task.lifecycle, outcome: terminal.outcome),
-                                    title: terminal.outcome.rawValue.capitalized, subtitle: terminal.reason,
+                                    title: terminal.outcome == .needsInput ? "Stopped" : terminal.outcome.rawValue.capitalized, subtitle: terminal.reason,
                                     subtitleLineLimit: nil, accent: accent, subtitleFont: TronTypography.subheadline)
                         .tronListMarkers("home-task-result")
                 }
@@ -414,7 +414,7 @@ struct HomeTaskDetailView: View {
         switch lifecycle {
         case .pending: "clock"
         case .active: "bolt.fill"
-        case .terminal: outcome == .final ? "checkmark.circle" : outcome == .interrupted ? "stop.circle" : "exclamationmark.circle"
+        case .terminal: outcome == .final ? "checkmark.circle" : outcome == .interrupted || outcome == .needsInput ? "stop.circle" : "exclamationmark.circle"
         }
     }
 
@@ -422,7 +422,7 @@ struct HomeTaskDetailView: View {
         switch lifecycle {
         case .pending: .tronSlate
         case .active: .tronEmerald
-        case .terminal: outcome == .final ? .tronSuccess : outcome == .interrupted ? .tronSlate : .tronAmber
+        case .terminal: outcome == .final ? .tronSuccess : outcome == .interrupted || outcome == .needsInput ? .tronSlate : .tronAmber
         }
     }
 

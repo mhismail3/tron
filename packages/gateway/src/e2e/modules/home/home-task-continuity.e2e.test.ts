@@ -199,7 +199,7 @@ describe("resuming a stopped Home worker in place", () => {
     expect(page.items.map((row: any) => row.taskId)).toEqual([resumed.taskId]);
     expect(page.nextCursor).toBeUndefined();
     expect(page.counts).toEqual({ active: 1, finished: 0 });
-    expect(page.items[0]).toMatchObject({ sessionId: first.sessionId, lifecycle: "active", attention: false });
+    expect(page.items[0]).toMatchObject({ sessionId: first.sessionId, lifecycle: "active" });
     expect(page.items[0].checkins.at(-1).done).toBe("Clean 99a69ce97\nretained");
     await owner.stopTask(resumed);
     await waitFor(async () => (await owner.taskStatus(resumed.taskId)).lifecycle === "terminal", "resume stopped");
@@ -269,7 +269,7 @@ describe("resuming a stopped Home worker in place", () => {
     await waitFor(() => entered.count === 1, "resumed worker before its first check-in");
     const page = await service.invoke(client, "home.taskList", { filter: "open" }) as any;
     expect(page.items).toHaveLength(1);
-    expect(page.items[0]).toMatchObject({ taskId: resumed.taskId, lifecycle: "active", attention: false, checkins: [] });
+    expect(page.items[0]).toMatchObject({ taskId: resumed.taskId, lifecycle: "active", checkins: [] });
     expect((await owner.taskStatus(first.taskId)).checkins).toHaveLength(1);
     const retro = await owner.taskTool(f.home.sessionId, { action: "metrics", taskId: resumed.taskId }) as
       import("../../../modules/home/home-task-metrics.js").HomeTaskMetrics;

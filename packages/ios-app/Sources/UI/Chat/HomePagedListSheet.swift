@@ -48,7 +48,7 @@ struct HomePagedListSheet: View {
     }
 
     private var tail: TronFeedTail {
-        if let error = store.error, store.failed != .reset { return .failed(error) }
+        if let error = store.error { return .failed(error) }
         if store.loading, !quietPoll { return .loading }
         guard store.hasPage, next == nil else { return .idle }
         if isHistory { return historyRows.isEmpty ? .idle : .end("First operation") }
@@ -158,7 +158,7 @@ struct HomePagedListSheet: View {
 
     @ViewBuilder private var captions: some View {
         TronSettingsCaption(isHistory ? "Newest first across every resume. States describe each operation now, not its phase at check-in time."
-            : "Newest first. \(filter == .open ? "In progress and needs attention." : filter == .finished ? "Finished work." : "All work.") Open a task for its brief, worker and history.").containerValue(\.tronSettingsSection, false)
+            : "Newest first. \(filter == .open ? "In progress." : filter == .finished ? "Finished work." : "All work.") Open a task for its brief, worker and history.").containerValue(\.tronSettingsSection, false)
     }
 
     private var isEmpty: Bool {
@@ -181,7 +181,7 @@ struct HomePagedListSheet: View {
             TronPlaceholderState(title: "Task recovery needed", detail: status.taskRecovery.refusalReason ?? status.reason ?? "Task recovery is unavailable on this Gateway.", icon: "exclamationmark.triangle")
         }
         if isTaskList, taskRows.isEmpty, taskStatus?.admitsTaskReads != false {
-            TronPlaceholderState(title: "No tasks", detail: filter == .open ? "No work is in progress or needs attention. Finished work is in the filter." : "No tasks in this filter.", icon: "checklist")
+            TronPlaceholderState(title: "No tasks", detail: filter == .open ? "No work is in progress. Finished work is in the filter." : "No tasks in this filter.", icon: "checklist")
         }
         if isHistory, historyRows.isEmpty { TronPlaceholderState(title: "No check-ins", detail: "No progress history is available for this task.", icon: "clock.arrow.circlepath") }
     }
@@ -203,9 +203,16 @@ struct HomePagedListSheet: View {
                 }
         } else {
             TronFeedCard {
-                TronListRow(TronListRowContent(leading: .icon("arrow.trianglehead.clockwise", .tronPrimary),
-                    title: item.operationLabel, subtext: item.stateLabel,
+                TronListRow(TronListRowContent(title: item.operationLabel, subtext: item.stateLabel,
                     timestamp: TronListTime.short(iso: item.at)))
+                    .overlay(alignment: .topTrailing) {
+                        Image(systemName: "arrow.trianglehead.clockwise")
+                            .font(.system(size: TronListMetrics.iconSize, weight: .medium))
+                            .foregroundStyle(Color.tronPrimary)
+                            .padding(.top, TronListMetrics.verticalPadding)
+                            .padding(.trailing, TronListMetrics.horizontalPadding)
+                            .accessibilityHidden(true)
+                    }
                     .accessibilityIdentifier(item.id)
             }
         }
@@ -242,14 +249,13 @@ extension HomeTaskPresentation {
         switch row.lifecycle {
         case .pending: return TronListStatus(text: "Pending", tone: .tronSlate)
         case .active:
-            return row.attention || row.pendingGrant ? TronListStatus(text: "Needs Input", tone: .tronAmber)
+            return row.pendingGrant ? TronListStatus(text: "Needs Input", tone: .tronAmber)
                 : TronListStatus(text: "Running", tone: .tronEmerald, live: true)
         case .terminal:
             return switch row.outcome.value {
             case .final: TronListStatus(text: "Completed", tone: .tronSuccess)
-            case .needsInput: TronListStatus(text: "Needs Input", tone: .tronAmber)
             case .limited: TronListStatus(text: "Limited", tone: .tronAmber)
-            case .interrupted: TronListStatus(text: "Stopped", tone: .tronSlate)
+            case .interrupted, .needsInput: TronListStatus(text: "Stopped", tone: .tronSlate)
             case .progress, .unknown, nil: TronListStatus(text: "Finished", tone: .tronSlate)
             }
         }
@@ -261,7 +267,6 @@ extension HomeTaskPresentation {
             return checkin.next.isEmpty ? checkin.step : "\(checkin.step) — next: \(checkin.next)"
         }
         if row.pendingGrant { return "Waiting for a grant" }
-        if row.attention { return "Waiting for your input" }
         return nil
     }
 

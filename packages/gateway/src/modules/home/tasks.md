@@ -221,9 +221,9 @@ next startup; it is not treated as a successful cleanup.
 - `home.taskList` pages one current operation per explicit resume lineage by `createdAt`
   desc, ID asc. Separate delegations stay separate even with the same title. Exact
   `counts: { active, finished }` count these current operations, not superseded records.
-  `filter` is `all` (API default), `open` (non-terminal or needs attention), or `finished`;
+  `filter` is `all` (API default), `open` (non-terminal), or `finished`;
   cursors bind that filter. Rows retain the current task ID, dates, title, project, worker
-  session, lifecycle, outcome, spend, attention, pending grant and recent check-ins from
+  session, lifecycle, outcome, spend, pending grant and recent check-ins from
   that operation; an inherited predecessor blocker is never presented as current.
   A successor refused before starting never supersedes its worker's current operation.
 - `home.taskHistory` reads any task ID in a lineage, returning newest-first events for
@@ -243,7 +243,7 @@ next startup; it is not treated as a successful cleanup.
 - `home.taskStatus` remains the exact named operation, adding result, worker model,
   subagents and ≤ 20 live runs. It, `task status` and the `task` control row show only that
   operation's check-ins; a resume starts with none, so a settled predecessor's blocker never
-  reads as current. Historical task records and worker sessions are not deleted.
+  reads as current. Historical task records and worker sessions are not deleted ([catalog](../../sessions/catalog.md)).
 - Home's `task` tool (`list`, `status`, `report`, `metrics`, `steer`, `interrupt`, `stop`,
   `resume`, `rename`) acts only on its own identity and generation; refusals name the
   state and action to use (`home.task.control`). Rename writes the canonical session name.

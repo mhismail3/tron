@@ -35,7 +35,6 @@ import { hostAdmission } from "../../foundation/host-memory.js";
 import { HostPressure, type HostPressureDiagnostic } from "./host-pressure.js";
 import { ProgressLiveness } from "../../kernel/delegation/progress-liveness.js";
 import { TaskCommandSweep, type HeavyProcessKind, type TaskCommandDiagnostic } from "./task-command-sweep.js";
-import { homeTaskNeedsAttention } from "./home-task-lineage.js";
 import { readHomeTaskHistory } from "./home-task-history.js";
 import { rowActions, type HomeTaskRowAction } from "./home-task-actions.js";
 
@@ -1140,7 +1139,6 @@ export class HomeTaskDispatcher {
       items.push({
         taskId: task.taskId, createdAt: task.createdAt, updatedAt: rowUpdatedAt(task, lastEntryAt), sessionId: task.sessionId, target: task.target,
         lifecycle: task.lifecycle, outcome: task.terminalEvidence?.outcome ?? null, spend: task.spend,
-        attention: homeTaskNeedsAttention(task),
         checkins: currentCheckins(task), pendingGrant, ...await this.display(task),
         ...(waitingFor ? { waitingFor } : {}),
       });

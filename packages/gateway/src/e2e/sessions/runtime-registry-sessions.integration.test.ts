@@ -552,6 +552,14 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     expect((await fixture.registry.catalog("user")).sessions.some(entry => entry.id === session.id)).toBe(false);
   });
 
+  it("refuses to delete a session attributed to a Home task worker", async () => {
+    const fixture = await coldFixture("delete-home-worker");
+    const sessionId = fixture.manager.getSessionId();
+    fixture.registry.recordTaskWorkers([[sessionId, "task-worker"]]);
+    await expect(fixture.registry.delete(sessionId)).rejects.toMatchObject({ code: "conflict" });
+    expect((await fixture.registry.catalog("user")).sessions.find(entry => entry.id === sessionId)?.homeTaskId).toBe("task-worker");
+  });
+
   it("acknowledges attention for a live persisted session without walking catalog headers", async () => {
     const fixture = await coldFixture("attention-live-owner");
     const sessionId = fixture.manager.getSessionId();

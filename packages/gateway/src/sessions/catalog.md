@@ -67,7 +67,10 @@ tail fails retryably; only a live slot's own inode may grow. Malformed files und
 starts reserve capacity atomically and initialize outside the registry mutex.
 `SessionManager.open()` still parses the whole JSONL, so a first cold open scales with
 history until Pi offers a seekable open seam. Delete re-proves path, inode and
-classification before inode-safe quarantine.
+classification before inode-safe quarantine, and refuses `conflict` for a Home task
+worker (a row with `homeTaskId`, running or settled); iOS offers no Delete on those rows.
+While existing task records are not yet recovered it refuses every delete (`busy`,
+retryable; `conflict` if recovery failed), since workers can't yet be told apart.
 
 Startup binds the listener first, then loads attention and markers (`starting`),
 waits for the first reconcile (`catalog-warming`), reconciles attention and markers

@@ -25,7 +25,3 @@ export function homeTaskLineages(records: HomeTaskRecord[]): HomeTaskRecord[][] 
 export function currentHomeTask(lineage: HomeTaskRecord[]): HomeTaskRecord {
   return lineage.findLast(task => task.operationId !== null || task.lifecycle !== "terminal") ?? lineage[0]!;
 }
-
-export function homeTaskNeedsAttention(task: HomeTaskRecord): boolean {
-  return task.terminalEvidence?.outcome === "needs-input" || task.terminalEvidence?.outcome === "unknown";
-}

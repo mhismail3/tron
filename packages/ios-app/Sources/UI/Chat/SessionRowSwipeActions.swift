@@ -21,9 +21,11 @@ extension View {
                     .tint(Color.gray)
                     .accessibilityIdentifier("session-archive-action-\(session.dashboardID)")
             }
-            Button("Delete", systemImage: "trash") { onDelete() }
-                .tint(Color.tronError)
-                .accessibilityIdentifier("session-delete-action-\(session.dashboardID)")
+            if !session.isHomeWorker {
+                Button("Delete", systemImage: "trash") { onDelete() }
+                    .tint(Color.tronError)
+                    .accessibilityIdentifier("session-delete-action-\(session.dashboardID)")
+            }
             Button("Rename", systemImage: "pencil") { onRename() }
                 .tint(Color.tronPrimary)
         }
