@@ -162,8 +162,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   settled height; a sheet that is loading before it has ever settled opens full height, then springs
   to its fitted height once loaded. A sheet's height never reaches the sheet that presented it. A pushed sheet is measured
   before it rises, so it opens at its final height. The measured height is the scroll content's latest
-  geometry, read on every layout pass, so a last content change that lands in the same pass as an earlier
-  one still reaches the sheet.
+  geometry, read at every scroll-geometry change, so a last content change that lands in the same pass as an
+  earlier one still reaches the sheet.
   A child sheet opens over its parent at its own fitted height whatever the parent's size; the
   sheets behind step back as a deck with Glass Lab's `SheetDeck` geometry: the card just behind sits on
   the front sheet's frame, its top 12 pt above the front sheet's and 10 pt narrower per side, each further
