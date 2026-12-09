@@ -28,7 +28,7 @@ committed; result-field errors can follow writes even with null data. Read back
 remote state and inspect the audit before acting. Existing idempotent commands
 may recover an accepted operation; never blindly replay a write. Explicit
 single-request REST HTTP 4xx rejection is failed. Historical audit rows are not
-rewritten. Full (16 MiB), unreadable or unowned audit history refuses before
+rewritten. Full (`tools/work/gh.py` bound), unreadable or unowned audit history refuses before
 network dispatch, without truncation/rotation. Linked worktrees share the common
 Git directory journal; reservations retain space for every accepted result.
 Local admission errors remain local, not an invented uncertain remote outcome.

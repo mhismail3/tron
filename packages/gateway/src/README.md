@@ -31,8 +31,7 @@ read by the transport stall sampler and Home's host reading.
   packages, resources, retries and compaction stay there. The retired `~/.pi/agent`
   is never read, migrated or deleted. Stable and Debug never share these stores.
 - **Gateway state** is `<TRON_DATA_DIR|~/$TRON_HOME_NAME|~/.tron>/state/`.
-  `gateway.json` is an exact-shape document (16 KiB max, 256-byte machine ID, 1 KiB
-  name); unsafe, malformed, oversized or unknown-shape files fail startup without rekeying.
+  `gateway.json` is an exact-shape, size-bounded document (validated in `config.ts`); unsafe, malformed, oversized or unknown-shape files fail startup without rekeying.
 - Owner-only regular non-symlink files: `local-auth.json` (local wrapper credential,
   0600), `devices.json` (hashed mobile devices), `enrollment.json` (current
   invitation: ten minutes, one use), `notifications.json`

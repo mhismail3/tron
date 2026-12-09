@@ -125,62 +125,13 @@ its shell) and `proof wire` (the protocol's generated TypeScript and Swift codec
 
 ## Verify
 
-`scripts/tron test tooling tools/proof/tests/test-proof.py` runs the real CLI with an isolated cache and
-a clean environment (`env -i`, `PATH=/usr/bin:/bin`): doctor fails on the empty cache, bootstrap passes,
-doctor reports the pinned versions, a true fixture verifies (on both bundled solvers) and a false law
-fails, and a one-byte tamper of the tree is refused by doctor and bootstrap. It copies the archive from
-the user cache when present, otherwise downloads it.
-
-`scripts/tron-node exec node --test tools/proof/tests/lawcheck.test.mjs` runs `proof check` on a copy of
-two fixture blocks (`tests/fixtures/lawcheck`, test input, not blocks): cold and cached runs, a proof-only
-edit re-checks one block, a law edit re-checks the block above, a deliberately false law fails and the
-block above does not run with the verifier's postcondition error, and an include of a dep's
-implementation is refused, also behind a comment and from a laws file.
-
-`scripts/tron-node exec node --test tools/proof/tests/gates.test.mjs` runs `proof mutate` and `proof packet` on a
-copy of the fixture blocks `demo/clamp` and `demo/timeout` (`tests/fixtures/mutate`, with law variants in
-`tests/fixtures/mutate-variants`; test input, not core blocks), about 2 minutes: the real laws PASS with six
-proven equivalences, and the committed digest agrees with the full report; `--recheck` accepts that digest and
-rejects one that hides a not-killed mutant; a weakened law FAILS with the survivor it no longer catches; a false equivalence claim is
-rejected by its failing proof; a mutant only an unmapped helper catches is `unmapped`, not killed; a law proof
-that runs out of resources is `unknown-timeout` after its retry, never killed; the packet renders each law's
-English and statement from the laws file; and an impl or a law edit shows the review and the mutation report
-STALE. A copied real packet also keeps its mutation gate fresh after comments are added to each checker
-file, but a solver-cap code edit still makes that gate STALE.
-
-`scripts/tron test tooling tools/proof/tests/test-core.py` is the gate test of the real blocks, declared by
-`packages/core/package.module.json` and by the generated cores' module (`packages/gateway/src/core`), so any
-change under either runs it: `proof check` passes on a fresh cache, and for each block with a `mutate.json` the
-regenerated packet equals the committed `LAWS.md` and shows proof PASS, a current mutation PASS and a
-`REVIEW.json` for the current block hash with every law ACCEPT, and `proof facade --check` finds the generated
-core and façade fresh in the shell the packet names as cut over; and each change listed in a block's `method-mutants.json` (to a compiled method, which `proof mutate` does not
-mutate) makes `proof check` fail on a copy of the block with a verification error.
-An edit that skips any gate fails it.
-
-`scripts/tron-node exec node --test tools/proof/tests/wire.test.mjs` runs `proof wire`: `--protocol --check`
-passes and the pinned Dafny resolves `Protocol.dfy`; the protocol's codecs, on 12 seeded values of each of its datatypes, encode exactly what
-`JSON.stringify` writes for the value built in declaration order, round trip, and agree byte for byte between
-TypeScript and Swift (Swift writing the Swift-only field defaults TypeScript omits, which some seeded values
-exercise), and the iOS app's checked-in decoders read every such value of their datatypes, and the
-malformed ones, exactly as the generated Swift codec does; of eight malformed protocol values TypeScript refuses each at its path and Swift
-refuses the wrong boolean tag, the unknown enum map key and the overflowing number but reads the unknown field,
-the missing and the null field and the unknown `ChatSemanticKind` tolerantly; and the codecs generated from
-`tests/fixtures/wire/Wire.dfy` (one datatype per form) round trip 2,000 seeded random frames plus edge doubles,
-keys and strings, TypeScript and Swift (`swiftc -O`) produce identical bytes and identical normalisations of
-non-canonical inputs (and a Swift-built map encodes in JavaScript order), and of 16 malformed inputs
-TypeScript rejects each at its path and Swift rejects or reads each as stated. Its generator test emits Swift from a small source: a listed all-string enum alone takes `Codable`,
-defaulted fields read and write their defaults, and `@swift-codable` on a non-string enum, an enum with an
-`unknown` value, a record or an unreached name, and four malformed defaults, are each refused.
-
-`scripts/tron-node exec node --test tools/proof/tests/facade.test.mjs` generates the façade of the
-fixture block `demo/meter` (`tests/fixtures/facade`), which names a shell: its `core.mjs` lands in the shell's directory, imports nothing,
-holds the compiler's module output byte for byte and exactly one copied helper, and loads with no
-`node_modules` above it; numbers cross only as integers of their newtype's range and preconditions are checked;
-a linked list crosses as an array in order, 200,000 items long without touching the call stack;
-`--check` fails on a hand edit of either file; the copied helper stands alone and a helper that names anything
-but its parameters, locals and `Math` does not; and `function method`, datatype equality, building a sequence, a function named
-like a runtime member that uses the runtime, an `int`, a newtype whose range is not literal and a generic datatype
-that is not a linked list are each refused, naming the function or type, with nothing written; a constructor
-without fields is one shared value found by its own name only; and a compiled method gets a fresh work array on
-each call, sized by its precondition, and is refused when an array is unsized or a precondition is one the façade
-cannot establish.
+Each test file under `tools/proof/tests/` is its own contract:
+`scripts/tron test tooling tools/proof/tests/test-proof.py` (install and pin), and
+`lawcheck.test.mjs`, `gates.test.mjs` (about 2 minutes), `wire.test.mjs` and `facade.test.mjs` through
+`scripts/tron-node exec node --test <file>`, on fixtures under `tests/fixtures/` except the protocol test of
+`wire.test.mjs`, which reads the real `packages/core/wire/Protocol.dfy`.
+`scripts/tron test tooling tools/proof/tests/test-core.py` is the gate test of the real blocks and protocol:
+`proof check`, a fresh packet equal to each committed `LAWS.md` with proof PASS, current mutation PASS and
+every law ACCEPT, fresh façades, every `method-mutants.json` change failing verification, and the `^protocol`
+test of `wire.test.mjs` (generated protocol types; TypeScript and Swift codecs agree). An edit that skips any
+of these fails it.

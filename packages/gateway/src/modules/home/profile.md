@@ -103,8 +103,7 @@ External AGENTS.md, skills/prompts and Settings destinations remain drafts until
 
 ## Atomic publication and shared Changes
 
-Active limits remain 256 personal notes, 128 unsorted notes, 128 subareas and 32
-notes per subarea. The serialized file owner checks the entire after-state before
+Active note limits are set in `profile-placement.ts`. The serialized file owner checks the entire after-state before
 publication. Overflow refuses, never evicts. Exact Undo may restore an over-bound
 original state; subsequent writes cannot grow an exceeded dimension.
 
@@ -136,7 +135,7 @@ the historical read rather than recreating it. Forget invalidates every affected
 pending/committed proof as a whole and scrubs current dependent evidence. It cannot
 resume canceled effects. The owner discards only its own abandoned publication
 stages at the next serialized mutation; stages are never alternate read inputs.
-Files are private, bounded to 64 MiB, and checked for unsafe paths. This is owned
+Files are private, size-bounded (`profile-file.ts`), and checked for unsafe paths. This is owned
 storage, not a sandbox against concurrent same-user filesystem modification.
 
 ## Missing data
