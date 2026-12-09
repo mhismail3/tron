@@ -40,8 +40,8 @@ lookup live in K3, not a second registry here.
   registrations, serializes on one mutex as drain-aware admin work, and its projection is bounded
   (`MAX_HOOK_PROJECTION_BYTES`, `kernel/projection/hook-projection.ts`; an extension-module load cannot be cancelled, so no deadline is
   claimed). The package inventory adds per package what it `provides` (skills, prompts,
-  themes, subagents, tools, commands; at most `MAX_PROVIDES_NAMES_PER_KIND` per kind
-  (`admin/package-provides.ts`), partial results with one
+  themes, subagents, tools, commands; the first `MAX_PROVIDES_NAMES_PER_KIND` names per kind
+  in sorted order (`admin/package-provides.ts`; truncation is not reported); load failures give one
   `providesDiagnostic`) and `nodeRequirement {range, runtime, status}` from
   `engines.node`, judged against the running Node: a warning, never a refusal.
 - **Compatibility inventory.** `compatibility-manifest.ts` classifies every Pi
