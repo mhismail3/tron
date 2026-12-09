@@ -37,13 +37,14 @@ struct AttachmentImagePreviewSheet: View {
     private var index: Int { pages.firstIndex { $0.id == selection } ?? 0 }
 
     private var title: String {
-        pages.count == 1 ? pages[0].title : "\(pages[index].title) \(index + 1) of \(pages.count)"
+        let page = pages[index].title
+        guard pages.count > 1 else { return page }
+        return Set(pages.map(\.title)).count == 1 ? "\(page) \(index + 1) of \(pages.count)" : "\(page) · \(index + 1) of \(pages.count)"
     }
 
     var body: some View {
         NavigationStack {
             pager
-                .ignoresSafeArea(.container, edges: .bottom)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
                 .toolbar {
@@ -82,7 +83,7 @@ struct AttachmentImagePreviewSheet: View {
         let fittedBottomInset = pages.count > 1 ? AttachmentImagePreviewLayout.pageControlHeight + pageControlBottom - margin : 0
         let corners = (top: TronSheetStage.topRadius - margin,
                        bottom: TronSheetStage.surfaceBottomRadius(minimum: AttachmentImagePreviewLayout.photoCornerRadius, inset: margin))
-        return ScrollViewReader { proxy in
+        return GeometryReader { geometry in ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
                     ForEach(Array(pages.enumerated()), id: \.element.id) { offset, page in
@@ -95,19 +96,21 @@ struct AttachmentImagePreviewSheet: View {
                             onZoomStateChange: { isZoomed = $0 }
                         )
                         .padding(margin)
-                        .containerRelativeFrame([.horizontal, .vertical])
+                        .frame(width: geometry.size.width, height: geometry.size.height)
                     }
                 }
                 .scrollTargetLayout()
             }
+            .ignoresSafeArea(.container, edges: .bottom)
             .scrollTargetBehavior(.paging)
             .scrollPosition(id: $selection)
             .scrollDisabled(isZoomed)
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .scrollIndicators(.hidden)
             .scrollEdgeEffectHidden(true, for: .all)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in proxy.scrollTo(pages[index].id) }
-        }
+            .onChange(of: geometry.size.width, initial: true) { proxy.scrollTo(pages[index].id) }
+        } }
+        .ignoresSafeArea(.container, edges: .bottom)
         .overlay(alignment: .bottom) {
             if pages.count > 1 {
                 AttachmentImagePageControl(count: pages.count, index: index) { next in
