@@ -2,7 +2,7 @@
 
 ## Purpose
 
-K3, the module host ([K-0 §3](../../../docs/kernel.md#3-module-host-contract-and-descriptor)):
+K3, the module host ([kernel](../../../docs/kernel.md)):
 the contract a capability module implements and the owner of the started modules of
 one Gateway.
 
@@ -79,7 +79,7 @@ semantic form adapters, including their exact audited package admission.
   native registration and descriptor summaries. It defines no product module names.
   `registrations(names, session)` asks the named modules
   for their Pi extensions in recipe order, without reordering or normalizing
-  module metadata (K-0 §3). SessionContext
+  module metadata. SessionContext
   carries per-runtime identity, presentation, receipt joining, late-bound settings
   access for the session actor and policy operations;
   concrete policy owners remain outside the host and are resolved at each callback.

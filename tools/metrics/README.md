@@ -92,7 +92,7 @@ else `(root)`.
   construction. A window with no commits (a merge whose ancestors are all older)
   reports `share: null`, printed `n/a`, never 0%.
 
-- **`M4.structure`** (from `scripts/tron ownership`, on the commit's objects): `modules`;
+- **`M4.structure`** (from `tools/ownership`, on the commit's objects): `modules`;
   `rootEntries`; `scriptsTopFiles`, files directly in `scripts/`. The
   schema stays `tron-metrics/1`.
 

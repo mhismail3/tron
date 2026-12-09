@@ -142,7 +142,7 @@ keeps admission, frame preparation, broadcasts and retirement.
 - Bounds: 1 MiB encoded frame, 32,768 JSON nodes, 8 MiB / 4,096 frames queued per
   connection (uncompressed bytes). Transcript pages reserve 24,000 nodes, snapshots
   30,000. Structural pressure compacts disposable detail into explicit previews
-  without touching JSONL, ordinals or cursors (`gateway-json-limits.json` fixture).
+  without touching JSONL, ordinals or cursors.
   A rejected response is `response_too_large`; a rejected event requests resync; an
   accepted command is never undone by projection failure.
 - One frame at a time enters `ws`; enqueue order is the ordering boundary. An unsent
@@ -214,4 +214,4 @@ RPC records keep
 process-local `workID`; reasons are fixed codes, never exception text or parameters.
 
 Verify: `server-capacity`, `server-upload`, `server-http-lifecycle` and `sync-protocol`
-integration tests in this directory, and the `src/e2e/transport/server-revocation` journey.
+integration tests in this directory, and `src/e2e/transport/server-revocation.integration.test.ts`.

@@ -75,8 +75,8 @@ compensation refuses with the existing trust rollback error.
 ## Verify
 
 ```bash
-scripts/tron test gateway src/e2e/kernel/resources/project-root.integration.test.ts \
-  src/machine/workspace-inspection-service.integration.test.ts
+scripts/tron test gateway src/e2e/sessions/project-root.lock.integration.test.ts \
+  src/e2e/sessions/project-root-resources.lock.integration.test.ts
 ```
 
 ## Not here

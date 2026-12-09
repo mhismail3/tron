@@ -104,7 +104,7 @@ bundle: the `~/.tron/logs` streams in the window (default 2h), device exports, p
 selection documents, launchd `com.tron.server` records, `/health`, Tron processes,
 `scripts/tron mac verify` and Tailscale paths. Commands are time-bounded; text is
 redacted with the logger's rules; output is one new `0600` file. It needs a Gateway
-build (`npm run build`) and exits 66 until the compiled collector (`src/admin/diagnose.ts`) exists.
+build (`npm run build`) and exits 66 until `dist/admin/diagnose.js` is built.
 
 ## Push notifications
 

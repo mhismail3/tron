@@ -11,9 +11,9 @@ tool and explicit lifecycle result notifications.
 
 `notification-service.ts` (`NotificationService`), `grant-store.ts`, `relay-client.ts`,
 `notify-module.ts` (optional-owner descriptor) and `tron-notify-extension.ts`.
-Store: `state/notifications.json`, one exact 1 MiB
-owner-only document holding grants (at most 64 active devices), 256 pending intents,
-512 receipts, 192 revocation tombstones and the 512-row inbox. It never stores raw
+Store: `state/notifications.json`, one bounded
+owner-only document holding grants, pending intents, receipts, revocation tombstones
+and the inbox (caps in `grant-store.ts`). It never stores raw
 APNs tokens; secrets and message content stay out of RPC projections, logs and JSONL. The
 three automatic-kind switches are Global settings (`notifications.push.inputNeeded|finished|waiting`,
 default on, live, agent-changeable), resolved through the settings owner at each admission; the
@@ -97,7 +97,7 @@ document holds no policy.
   no redirects, 20 s deadline, 2 KiB request and
   16 KiB response bounds, HMAC over method, path, timestamp, request ID and body hash.
   Transient outcomes retry with the same request ID after the relay's `retryAfterSeconds`
-  (5, 20, 60, then 180 s when it names none) until the intent expires; ambiguous ones are terminal.
+  (else the schedule in `notification-service.ts`) until the intent expires; ambiguous ones are terminal.
   Relay `invalid_signature`/`installation_unavailable` invalidate the grant. The relay
   owns the per-device backstop (120/hour, 1,000 routine/day; ask and explicit notify
   skip the daily cap); `rate_limited` is terminal. The Gateway adds no quota.

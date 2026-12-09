@@ -4,7 +4,7 @@
 
 Let sessions run Mohsin's Apple Shortcuts on his iPhone or on this Mac and get their output back,
 see the Tron app's screen on his iPhone while he allows it, and let iPhone events (a Shortcuts automation running **Tell Tron**) reach Home. This is the
-`device.v1` capability of protocol 11.
+`device.v1` capability.
 
 ## Owns
 

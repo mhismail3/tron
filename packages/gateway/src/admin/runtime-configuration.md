@@ -61,7 +61,7 @@ provider that carries a credential is edited in `models.json` or the app.
 
 ## Provider login
 
-- At most eight operations, two per device; each lives ≤ 15 minutes and is drain work
+- At most eight operations, two per client; each lives ≤ 15 minutes and is drain work
   (`provider-login`). `gateway.restart` fails logins still waiting on the user;
   submitted ones are waited for. Records: `auth.login.*`.
 - `auth.begin` carries `commandId`. One operation per owner/provider/method/target: a
