@@ -118,7 +118,7 @@ export function parseExtensionLifecycleProjectionHeader(bytes: Uint8Array): unkn
 }
 
 const lifecycleProjectionStates = new Set(["queued", "running", "complete", "failed", "partial", "paused", "stopped", "rejected"]);
-const lifecycleProjectionNodeKeys = new Set(["id", "runId", "workflowKey", "kind", "label", "state", "startedAt", "updatedAt", "endedAt", "sessionFile", "sessionOwnerId", "activity", "hostStep", "children"]);
+const lifecycleProjectionNodeKeys = new Set(["id", "runId", "workflowKey", "kind", "label", "state", "startedAt", "updatedAt", "endedAt", "sessionFile", "sessionOwnerId", "activity", "progressText", "progressUpdatedAt", "agent", "model", "thinking", "hostStep", "children"]);
 const lifecycleProjectionActivityKeys = new Set(["state", "currentTool", "lastActivityAt", "currentToolStartedAt", "turnCount", "toolCount"]);
 const lifecycleProjectionHostKeys = new Set(["kind", "provider", "role", "state", "verdict", "reasonCode", "detail", "target", "stale", "report"]);
 
@@ -168,6 +168,8 @@ function validProjectionNode(value: unknown, depth: number, runId: string, root:
     || (node.sessionFile !== undefined && (!boundedProjectionString(node.sessionFile, 4_096, true, 4_096) || typeof node.sessionFile !== "string" || !node.sessionFile.startsWith("/")))
     || (node.sessionOwnerId !== undefined && !boundedProjectionString(node.sessionOwnerId, 256, true, 256))
     || (node.activity !== undefined && !validProjectionActivity(node.activity))
+    || (node.progressText !== undefined && !boundedProjectionString(node.progressText, 160)) || !boundedProjectionTime(node.progressUpdatedAt)
+    || ["agent", "model", "thinking"].some((key) => node[key] !== undefined && !boundedProjectionString(node[key], 160, true))
     || (node.hostStep !== undefined && (node.kind !== "host-step" || !validProjectionHost(node.hostStep)))) return false;
   if (root && ((node.runId ?? node.id) !== runId || (node.kind !== "subagent" && node.kind !== "workflow")
     || node.startedAt === undefined || node.updatedAt === undefined)) return false;
