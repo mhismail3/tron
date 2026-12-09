@@ -106,9 +106,7 @@ function plainInline(text: string): string {
   return text
     .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1")
     .replace(/<(https?:\/\/[^>\s]+)>/gu, "$1")
-    .replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/gu, "$2")
-    .replace(/\*(?=\S)(.+?)(?<=\S)\*/gu, "$1")
-    .replace(/(^|[^\p{L}\p{N}_])_(?=\S)(.+?)(?<=\S)_(?![\p{L}\p{N}_])/gu, "$1$2");
+    .replace(/(^|[^\p{L}\p{N}_*~])(\*\*|~~|[*_])(?!\2)(?=\S)(.+?)(?<=\S)\2(?![\p{L}\p{N}_*~])/gu, "$1$3");
 }
 export function plainNotificationText(markdown: string): string {
   const lines: string[] = [];
@@ -630,7 +628,7 @@ export class NotificationService {
     const message = boundedText(plainNotificationText(input.message), 512, "message");
     const isHome = this.isHomeSession(input.sessionId);
     const title = isHome ? "Home"
-      : input.title === undefined ? undefined : boundedText(input.title, 256, "title");
+      : input.title === undefined ? undefined : boundedText(plainNotificationText(input.title), 256, "title");
     const route = boundedRoute(input.route, input.sessionId);
     if (!input.sessionId || !input.sourceId) throw new GatewayError("invalid_request", "Notification identity is missing");
     const now = this.now();

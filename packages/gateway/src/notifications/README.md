@@ -24,9 +24,11 @@ document holds no policy.
 - **`notify({message})`** is the reserved first-party tool. The extension gets only a
   narrow enqueue closure: the model cannot choose a device, token, environment,
   topic, relay, request ID, priority, badge, payload or presentation policy.
-- **Plain text.** `enqueue` converts every message to plain text (`plainNotificationText`) before
-  bounding it: emphasis, code and fence markers, headings, quotes, list bullets, rules and table
-  pipes are dropped, links keep their text and whitespace collapses; iOS does not render markdown.
+- **Plain text.** `enqueue` converts every title and message to plain text (`plainNotificationText`)
+  before bounding it, since iOS does not render markdown: paired emphasis and code markers (not
+  intraword, so `2*3*4` and `__init__.py` survive), fence lines, headings, quotes, list bullets, rules
+  and the pipes of `|`-delimited table rows are dropped, links keep their text and whitespace
+  collapses. Text that is only markup becomes empty and is refused as `invalid_request`.
 - **Admission** is persisted before dispatch, expires after 15 minutes and returns
   `queued`, `suppressed`, `rate_limited` or `unavailable`; APNs acceptance is never
   called delivery. Capacity refusals create no intent or inbox row. Failure is
