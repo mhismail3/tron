@@ -307,7 +307,7 @@ describe("packaged agent-browser receipts", () => {
   });
   it("registers direct and parent-sealed packaged native views, reloads the parent receipt, and clears aborted stash", async () => {
     const forkStat = await readFile(join(installedFork, "package.json"), "utf8");
-    expect(JSON.parse(forkStat)).toMatchObject({ name: "pi-agent-browser-native", version: "0.9.19-tron.1" });
+    expect(JSON.parse(forkStat)).toMatchObject({ name: "pi-agent-browser-native", version: "0.9.47-tron.1" });
     const root = await mkdtemp("/tmp/nb-");
     roots.push(root);
     const agentDir = join(root, "agent");
