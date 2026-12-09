@@ -107,6 +107,7 @@ key table's Layers/Home layers columns list those private bindings; grants own a
 | `notifications.push.inputNeeded` | — | notifications | global | none | live | next-request | privacy |
 | `notifications.push.finished` | — | notifications | global | none | live | next-request | privacy |
 | `notifications.push.waiting` | — | notifications | global | none | live | next-request | privacy |
+| `decisions.push.quietHours` | — | notifications | global | none | live | next-request | — |
 
 Record subjects (`RECORD_SUBJECTS`), changed per instance through the same path:
 
