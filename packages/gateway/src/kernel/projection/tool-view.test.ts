@@ -7,6 +7,7 @@ import { decodeToolView } from "../../protocol/types.js";
 import { BlobStore } from "../../sessions/blob-store.js";
 import { admitToolDisplayProjection } from "../../display/display-contract.js";
 import { projectTranscriptPage } from "./projection.js";
+import type { ToolViewBlock } from "../../protocol/types.js";
 import { resolveToolView, ToolViewTemplateError, validateToolViewTemplate, type ToolViewInput, type ToolViewTemplate } from "./tool-view.js";
 import { toolViewResolvers } from "./tool-view-catalog.js";
 
@@ -14,6 +15,23 @@ const none = { declared: () => undefined, override: () => undefined };
 const input = (extra: Partial<ToolViewInput> = {}): ToolViewInput =>
   ({ toolName: "read", args: { path: "/repo/README.md" }, output: "# Title\n", isError: false, images: [], displays: [], ...extra });
 const markdown = (text: string): ToolViewTemplate => ({ body: [{ kind: "markdown", text }] });
+
+describe("messages block", () => {
+  it("counts the characters the view clips into omitted and keeps every message, the focused one included, within the view's bytes", () => {
+    const resolvers = toolViewResolvers("/nonexistent");
+    const long = resolveToolView(input({ toolName: "history", args: { action: "read", id: 1 },
+      details: { status: "ok", messages: [{ id: "1", actor: "home", text: "a".repeat(20_000), omitted: 5, focus: true }] } }), resolvers);
+    const [one] = (long.body[0] as Extract<ToolViewBlock, { kind: "messages" }>).items;
+    expect(one!.text.endsWith("…")).toBe(true);
+    expect(one!.text.length - 1 + one!.omitted!).toBe(20_005);
+    const many = Array.from({ length: 21 }, (_, index) => ({ id: String(index), actor: "you", text: "界".repeat(3_000), ...(index === 20 ? { focus: true } : {}) }));
+    const view = resolveToolView(input({ toolName: "history", args: { action: "read", id: 20 }, details: { status: "ok", messages: many } }), resolvers);
+    const items = (view.body[0] as Extract<ToolViewBlock, { kind: "messages" }>).items;
+    expect(items.map(item => item.id)).toEqual(many.map(item => item.id));
+    expect(items.every(item => item.text.length > 1 && item.text.length - 1 + item.omitted! === 3_000)).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(view))).toBeLessThanOrEqual(32_768);
+  });
+});
 
 describe("tool view resolution order", () => {
   it("takes the declared template first, then the override file, then MCP content, then the shape", () => {

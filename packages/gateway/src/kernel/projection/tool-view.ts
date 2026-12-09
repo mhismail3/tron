@@ -182,17 +182,23 @@ function lookup(scope: Scope, path: Path): JsonValue | undefined {
   return value;
 }
 
+const MESSAGE_BYTES = 160;
+
 class Budget {
   private remaining = TOOL_VIEW_LIMITS.viewBytes - 2_048;
 
   get spent(): boolean { return this.remaining <= 0; }
 
-  take(text: string): string {
+  share(count: number, overhead: number): number {
+    return Math.floor(this.remaining / count) - overhead;
+  }
+
+  take(text: string, cap: number = TOOL_VIEW_LIMITS.textBytes, overhead = 14): string {
     if (!text || this.spent) return "";
-    const limit = Math.min(TOOL_VIEW_LIMITS.textBytes, this.remaining);
+    const limit = Math.min(cap, this.remaining);
     const prefix = boundedUtf8Prefix(text, limit);
     const clipped = prefix === text ? text : `${boundedUtf8Prefix(text, Math.max(0, limit - 3))}${TRUNCATION_MARKER}`;
-    this.remaining -= Buffer.byteLength(JSON.stringify(clipped)) + 14;
+    this.remaining -= Buffer.byteLength(JSON.stringify(clipped)) + overhead;
     return clipped;
   }
 
@@ -291,13 +297,13 @@ function applyBlock(block: ToolViewTemplateBlock, scope: Scope, budget: Budget):
     case "messages": {
       const source = lookup(scope, block.items);
       if (!Array.isArray(source)) return undefined;
-      const items: ToolViewMessage[] = [];
       let messages: ToolViewMessage[];
       try { messages = source.slice(0, TOOL_VIEW_LIMITS.items).map(item => decodeToolViewMessage(item)); } catch { return undefined; }
-      for (const message of messages) {
-        if (budget.spent) break;
-        items.push({ ...message, text: budget.take(message.text) });
-      }
+      const items = messages.map((message, index): ToolViewMessage => {
+        const text = budget.take(message.text, Math.min(TOOL_VIEW_LIMITS.textBytes, budget.share(messages.length - index, MESSAGE_BYTES)), MESSAGE_BYTES);
+        const omitted = (message.omitted ?? 0) + message.text.length - (text === message.text ? text.length : Math.max(0, text.length - TRUNCATION_MARKER.length));
+        return { ...message, text, ...(omitted > 0 ? { omitted } : {}) };
+      });
       const empty = items.length ? "" : render(block.empty, scope, budget);
       if (!items.length && !empty) return undefined;
       return { kind: "messages", ...title, ...optional("highlight", render(block.highlight, scope, budget)), ...optional("empty", empty),

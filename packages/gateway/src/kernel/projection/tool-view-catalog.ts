@@ -111,9 +111,8 @@ const BUILT_IN: Readonly<Record<string, ToolViewTemplate>> = {
     { kind: "keyValue", rows: [{ label: "Kind", value: "{args.kind|humanize}" }, { label: "Item", value: "{details.id}" }, { label: "Supersedes", value: "{details.supersededId}" }] },
     { kind: "markdown", title: "Reason", text: "{args.reason}" },
   ] },
-  "history.find": { title: "{args.query}", summary: "{details.total}{details.capped|plus} matches", body: [
-    { kind: "keyValue", rows: [{ label: "Before", value: "{details.until}" }] },
-    { kind: "messages", title: "Showing {details.hits|count}", items: "details.hits", highlight: "{args.query}", empty: "Nothing in history matches.", note: HISTORY_NOTE },
+  "history.find": { title: "{args.query}", summary: "{details.total}{details.capped|plus} found", body: [
+    { kind: "messages", title: "Showing {details.hits|count} · before {details.until}", items: "details.hits", highlight: "{args.query}", empty: "Nothing in history matches.", note: HISTORY_NOTE },
   ] },
   "history.read": { title: "Message {args.id}", body: [
     { kind: "messages", items: "details.messages", note: HISTORY_NOTE },
