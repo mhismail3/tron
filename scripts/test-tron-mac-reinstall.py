@@ -171,7 +171,7 @@ class ReinstallWindow(unittest.TestCase):
                 'state/machine-group-id', 'state/subagents/run/status.json', 'unregistered/only-copy', 'logs/unregistered.txt',
                 'workspace/builds/ios-ota/unregistered/only-copy')
         skipped = ('agent/npm/node_modules/package/index.js', 'agent/.tron-gateway-runtime.lock.lock/stale', 'state/local-auth.json',
-                   'cache/session-search.sqlite', 'logs/gateway.jsonl', 'workspace/builds/ios-ota/builds/1/TronMobile.ipa')
+                   'cache/history.sqlite', 'logs/gateway.jsonl', 'workspace/builds/ios-ota/builds/1/TronMobile.ipa')
         for relative in (*kept, *skipped):
             path = tron / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -197,7 +197,7 @@ class ReinstallWindow(unittest.TestCase):
         self.assertEqual(staged, json.loads((REPO / 'packages/gateway/src/foundation/tron-home-layout.json').read_text()))
         staged_path = operation / 'tron-home-layout.json'
         self.assertEqual(self.receipt()['layoutRegistrySha256'], hashlib.sha256(staged_path.read_bytes()).hexdigest())
-        for relative in ('logs/gateway.jsonl', 'cache/session-search.sqlite', 'state/local-auth.json'):
+        for relative in ('logs/gateway.jsonl', 'cache/history.sqlite', 'state/local-auth.json'):
             (tron / relative).write_text('changed after the inventory froze')
         (tron / 'logs/gateway.jsonl.1').write_text('a new log segment')
         self.cli('--confirm-offline')

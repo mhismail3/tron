@@ -1072,7 +1072,7 @@ SNAPSHOT_KEPT = ('agent/sessions/project/session.jsonl', 'agent/settings.json', 
                  'workspace/state/notes/memory.json', 'backup-20200101/only-copy', 'state/mac-terminal/ssh_host_ed25519_key',
                  *SNAPSHOT_LEGACY_UNKNOWN)
 SNAPSHOT_SKIPPED = ('agent/npm/node_modules/package/index.js', 'agent/run-history.jsonl', 'agent/.tron-gateway-runtime.lock.lock/stale',
-                    'state/local-auth.json', 'cache/session-search.sqlite', 'state/payloads/stable/current.json',
+                    'state/local-auth.json', 'cache/history.sqlite', 'state/payloads/stable/current.json',
                     'state/command-receipts/receipt.json', 'cache/pi-subagents/1/extension.js', 'internal/run/ios-simulator.lease.lock',
                     'internal/ios-test-lane/lease.lock', 'logs/gateway.jsonl', 'workspace/builds/ios-ota/builds/1/TronMobile.ipa',
                     'workspace/tmp/task/scratch.txt')

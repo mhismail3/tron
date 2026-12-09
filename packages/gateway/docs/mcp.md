@@ -77,10 +77,7 @@ When the bounded admin CLI call times out, Tron kills the CLI and every stdio se
 started: groups are listed at the timeout and again before the SIGKILL escalation, so a server a
 SIGTERM-ignoring CLI starts in that grace period is still reaped. The explicit admin status command
 accepts Pi's valid JSON output for CLI exit codes 0 and 1 (the latter reports unhealthy servers) and projects a bounded
-wire shape: at most 128 servers, each with `name`, `state`, `scope`, `enabled`,
-`exposure`, `transport`, at most 128 tool names, and an optional bounded `error`.
-Each string is capped at 256 characters (except `state`, capped at 64); `error`
-is stripped of control bytes and capped at 2,048 characters. Filesystem `source`
+wire shape (bounds in `admin/mcp-admin-service.ts`); `error` is stripped of control bytes. Filesystem `source`
 paths are not exposed. The bundled-CLI status run (`list --json`) binds
 `PI_CODING_AGENT_DIR` to the Gateway's agent directory at spawn, so the ambient process environment
 never selects which `mcp.json` or trust store a status read touches. Top-level `errors` is a count, not a copy of Pi diagnostic
@@ -109,7 +106,7 @@ runtime cannot read is reported before an upgrade lands.
 
 `mcp.list` is an explicit request (never a poll) that runs the bundled
 `pi mcp list --json` out of process: `scope` `global` or `project` (project needs a
-canonical trusted `cwd`), output bounded to 1 MiB, 30-second timeout. The CLI exits 1
+canonical trusted `cwd`), with bounded output and a timeout. The CLI exits 1
 while any server is unhealthy and its JSON is still projected. Rows are
 `{ name, state, scope, enabled, exposure, transport, tools, error?, value? }` with Pi's
 `state` values; Pi's `source` path stays on the Mac and `error` is bounded to 2 KiB.
