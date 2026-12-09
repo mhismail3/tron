@@ -102,8 +102,13 @@ function boundedText(value: string, maximumBytes: number, field: "message" | "ti
   }
   return normalized;
 }
+const EMPHASIS = ["***", "**", "*", "__", "_", "~~"].map((marker) => {
+  const mark = marker.replaceAll("*", "\\*");
+  const kind = mark.slice(0, 2);
+  return new RegExp(`(^|[^\\p{L}\\p{N}${kind}])${mark}(?![\\s${kind}])(.+?)(?<![\\s${kind}])${mark}(?![\\p{L}\\p{N}${kind}]|\\.\\p{L})`, "gu");
+});
 function plainEmphasis(text: string): string {
-  const stripped = text.replace(/(^|[^\p{L}\p{N}_*~])(\*{1,3}|~~|_)(?![\s*~_])(.+?)(?<![\s*~_])\2(?![\p{L}\p{N}_*~])/gu, "$1$3");
+  const stripped = EMPHASIS.reduce((value, pattern) => value.replace(pattern, "$1$2"), text);
   return stripped === text ? text : plainEmphasis(stripped);
 }
 export function plainNotificationText(markdown: string): string {
