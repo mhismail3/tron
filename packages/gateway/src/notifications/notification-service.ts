@@ -113,7 +113,9 @@ export function plainNotificationText(markdown: string): string {
     let line = source.replace(/^\s*(?:>\s?)*(?:#{1,6}\s+)?(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?/u, "");
     if (/^\|.*\|$/u.test(line.trim())) line = line.trim().slice(1, -1).split("|").map((cell) => cell.trim()).join(", ");
     line = line.replace(/!?\[([^\]]*)\]\((?:[^()\s]|\([^()\s]*\))*\)/gu, "$1").replace(/<(https?:\/\/[^>\s]+)>/gu, "$1");
-    line = line.split(/(`+[^`]+?`+)/u).map((part, index) => index % 2 ? part.replace(/^`+|`+$/gu, "") : plainEmphasis(part)).join("");
+    const spans: string[] = [];
+    line = plainEmphasis(line.replace(/`+([^`]+?)`+/gu, (_, code: string) => `\uE000${spans.push(code) - 1}\uE001`))
+      .replace(/\uE000(\d+)\uE001/gu, (_, index: string) => spans[Number(index)]!);
     line = line.replace(/\s+/gu, " ").trim();
     if (line) lines.push(line);
   }
