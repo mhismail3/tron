@@ -7,7 +7,6 @@ export {
   getSupportedThinkingLevels,
   getSystemMessageText,
   isContextOverflow,
-  isRetryableAssistantError,
   lazyStream,
   normalizeContext,
 } from "@earendil-works/pi-ai";
