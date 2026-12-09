@@ -554,6 +554,7 @@ let stopping = false;
 let historyRefreshTask: Promise<void> | undefined;
 let uploadStoragePressure: "normal" | "low" | "exhausted" = "normal";
 const STORAGE_MAINTENANCE_INTERVAL_MS = 10 * 60_000;
+const HISTORY_REFRESH_WARNING_MS = 30_000;
 const FORCED_SHUTDOWN_EXIT_MS = 15_000;
 const SHUTDOWN_RESERVE_AFTER_RUNTIME_JOIN_MS = 2_000;
 function recordShutdownStep(step: string, durationMs: number): void {
@@ -835,16 +836,6 @@ await transport.listen(async () => {
   await sessions.initialize((phase) => transport.setStartupPhase(phase));
   startupCheckpoint("session-registry");
   await settingsChanges.start();
-  historyRefreshTask = (async () => {
-    if (stopping || !history) return;
-    const startedAt = performance.now();
-    const counts = await history.refresh();
-    logger.log("info", `History index refresh took ${Math.round(performance.now() - startedAt)} ms`, {
-      event: "history.refreshed", source: "search", durationMs: performance.now() - startedAt, counts: { ...counts },
-    });
-  })().catch((error) => {
-    if (!stopping) logger.log("warning", "History index refresh failed; history search recovers on its next call", { event: "history.refresh-failed", source: "search", error });
-  });
   transport.setStartupPhase("automation-recovery");
   await automations.initialize().catch((error) => {
     if (!(error instanceof GatewayError) || !error.retryable || error.diagnosticReason !== "catalog_not_ready") throw error;
@@ -872,6 +863,17 @@ await sessions.recoverCanonicalAttention();
 startupCheckpoint("attention-recovery");
 await home().recoverTasks();
 startupCheckpoint("home-task-recovery");
+historyRefreshTask = (async () => {
+  if (stopping || !history) return;
+  const startedAt = performance.now();
+  const counts = await history.refresh();
+  const durationMs = performance.now() - startedAt;
+  logger.log(durationMs >= HISTORY_REFRESH_WARNING_MS ? "warning" : "info", `History index refresh took ${Math.round(durationMs)} ms`, {
+    event: "history.refreshed", source: "search", durationMs, counts: { ...counts },
+  });
+})().catch((error) => {
+  if (!stopping) logger.log("warning", "History index refresh failed; history search recovers on its next call", { event: "history.refresh-failed", source: "search", error });
+});
 void managedSubagents.prepareSessionTransforms().then((prepared) => { if (prepared) startupCheckpoint("subagent-transforms"); });
 const maintainStorage = async (): Promise<void> => {
   try {

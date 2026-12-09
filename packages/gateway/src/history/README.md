@@ -15,7 +15,10 @@ that can be deleted at any time and is rebuilt from the files.
   past each watermark, in transactions of at most 20 ms that commit rows and the watermark
   together, yielding to the event loop between them; an unterminated last line waits. A changed inode, a shrunk file or a digest
   mismatch drops that file's rows and re-indexes it; a vanished file is dropped with
-  its rows and FTS entries (FTS secure-delete). A corrupt file or a schema change is
+  its rows, and each text no other row cites is deleted from `doc` (`PRAGMA secure_delete` zeroes
+  its freed pages) and from the FTS index. FTS5 secure-delete is off (set on every open): a deleted
+  text's trigrams, without positions or order, stay in older FTS segments until automerge rewrites
+  them, because secure-delete made each text's delete cost tens of milliseconds of loop time on a large index. A corrupt file or a schema change is
   set aside and rebuilt; a busy one is waited on, never set aside. A file whose first line is not a Pi session header (Pi always
   writes the header first) is recorded as `other` and never indexed or re-read. One refresh runs
   at a time; `close` waits for it. A file that cannot be read or indexed (permissions, a line
@@ -32,7 +35,7 @@ that can be deleted at any time and is rebuilt from the files.
   counts read once per process in 20 ms slices and kept current by every insert and drop;
   `home.history` serves it.
 - Index work runs on the Gateway's event loop in slices of about 20 ms: dropping a source deletes
-  its messages and orphaned texts row by row in 20 ms transactions (FTS secure-delete per text),
+  its messages and orphaned texts row by row in 20 ms transactions,
   recounting the source from its remaining rows however the drop ends (done, failed or closed), and `find` resolves its hits one indexed lookup
   at a time. One SQLite statement is not divisible: a cold re-index of a large source can still hold the loop for up to about a second (#2840).
 - The History sheet's reads (`search`, `context`, `chapterEvents`, `chapterTranscript`, behind
@@ -52,8 +55,11 @@ that can be deleted at any time and is rebuilt from the files.
 
 ## Signals
 
-`history.refreshed` (info: duration, files, bytes, re-indexed, deleted, bad lines, failed files) after the
-background refresh at start; `history.refresh-failed` and `history.index-unavailable` (warning).
+| Signal | Level | Meaning |
+|---|---|---|
+| `history.refreshed` | info; warning at `HISTORY_REFRESH_WARNING_MS` (30 s, `gateway-main.ts`) or more | The background refresh that starts once Home task recovery is done finished: `durationMs`, `counts` (files, bytes, re-indexed, deleted, bad lines, failed files). A warning means the index held the event loop in 20 ms slices that long; `deleted` names mass session-file deletion as the cause |
+| `history.refresh-failed`; `history.index-unavailable` | warning | The start refresh threw (search recovers on its next call); the index could not be opened (search is unavailable, chat continues): `error` |
+
 A History sheet read that holds the loop for a second or more shows as `gateway.event-loop-delay`; a slow one as an `rpc.completed`
 warning naming the method and its stages ([transport](../transport/README.md)).
 
