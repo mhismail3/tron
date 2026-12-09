@@ -61,7 +61,7 @@ In short:
   group, allowed layers, timing, effect point, native-tap classification, writers and
   display. iOS renders keys generically; a new key needs no iOS release.
 - **Three scopes** (F4): **Session/Home override > Project > Global** (proof block order
-  Global < Project < Home < Session, D23), gated by registry grants. Home has no Project or
+  Global < Project < Home < Session), gated by registry grants. Home has no Project or
   separate chapter override. Private store bindings are not scopes. Effective values are
   computed; canonical fixed evidence records explicit/delegated choices, which beat Project. Home SDK adoption
   holds the runtime lane before recipe publication and records one logical edit.

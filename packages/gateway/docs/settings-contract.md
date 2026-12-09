@@ -33,7 +33,7 @@ The settings tool's `update` action (Tron Home only) installs one exact version 
 | Global | Agent and Gateway defaults, trust, notifications and SDK/schema defaults | Gateway and the underlying SDK stores; hand edits are outside writers |
 
 Precedence is Session/Home override > Project > Global, admitted by
-`projectSettable` and `sessionOverridable` (proof block `settings/precedence`, decision D23). Home has no
+`projectSettable` and `sessionOverridable` (proof block `settings/precedence`: the most specific explicit choice wins). Home has no
 Project and no separate chapter override. A chat's model and thinking count as a Session value only when
 they are an explicit choice (`fixed.from` is `session` or `delegate`); an inherited launch or runtime model
 is not, so a project's model still applies to a chat that never chose one and an unavailable Project model
