@@ -90,9 +90,9 @@ Native alone writes SDK invocation
 rows; K5 writes their activity projection
 through the actual Native resource operation without borrowing the tool-row map.
 The bounded Gateway discovery scheduler offers each frame's actual K5 owner directly.
-Every 750 ms (`extension-artifact-discovery.ts`) it stats a run directory's `status.json`
+Every 750 ms (`kernel/session/runtime-registry.ts`) the discovery owner (`sessions/extension-artifact-discovery.ts`) stats a run directory's `status.json`
 only when it may have changed: a recursive root watcher's event, a new directory in the
-root's listing (one root stat per pass), an active artifact, one of a live slot's 64 newest
+root's listing (one root stat per pass), an active artifact, up to 64 per pass of a live slot's
 attributed runs it has not accepted at the current stat identity (ctime included), or a
 sweep. Startup, a
 watcher error, a nameless event and every 5 minutes start a full sweep; an unwatchable
@@ -228,7 +228,7 @@ releases its claims.
 
 ## Extension registration ownership
 
-K3 `extension-registration.ts` owns generic callback and registration metadata;
+K3 `kernel/host/extension-registration.ts` owns generic callback and registration metadata;
 producer kind is supplied by its actual owner. Product reservations and identity
 classification stay in `extensions/owner-attribution.ts`, supplied to native loads
 through `extensionAdmission`. No Host-to-Delegation classification import is needed.

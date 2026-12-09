@@ -53,8 +53,8 @@ keys, synthetic tool output and synthetic images.
 
 Regenerate with `npm run record:pi-corpus` in `packages/gateway`, using the
 **outgoing** SDK *before* an upgrade, so the upgrade is then tested against state
-the previous SDK actually wrote. See `packages/gateway/README.md`, "Pi SDK
-maintenance". Regenerating rewrites Pi's generated entry ids, timestamps and
+the previous SDK actually wrote. See [Pi SDK
+maintenance](../../docs/pi-sdk-maintenance.md). Regenerating rewrites Pi's generated entry ids, timestamps and
 tool-call ids, so a regeneration diff is total by construction; the test result,
 not the diff, is what reports an SDK delta.
 

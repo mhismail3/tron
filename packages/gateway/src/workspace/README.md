@@ -56,7 +56,7 @@ moving its product copy or changing prompt timing.
 - **Shared web capability.** Workspace's `web-research.ts` owns bounded public-web
   evidence; `tron-web-research` registers its definition from `web-research-contract.ts`.
   Native children load it through required-child extensions, not ambient discovery.
-  Scope-bound0600 modules under `state/web-research-children/` are disposable
+  Scope-bound 0600 modules under `state/web-research-children/` are disposable
   runtime projections: a reopened parent recreates the same path so retained child
   launches can resume against the current service. The private Unix socket and
   grants are joined and removed on shutdown; no provider credentials enter prompts
@@ -64,8 +64,7 @@ moving its product copy or changing prompt timing.
   research builtins select an empty ambient-extension list. External CLI/job runners
   do not receive a secretly different web backend.
 - Model guidance for workflows lives in the provider's `subagent` prompt guidelines.
-  Native tasks above 8,000 UTF-16 units use the launcher's private task file;
-  workflow stage limits stay runner-owned (1 MiB UTF-8).
+  Workflow stage limits stay runner-owned (1 MiB UTF-8).
 
 ## Invariants
 

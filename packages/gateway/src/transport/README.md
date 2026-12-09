@@ -28,8 +28,7 @@ liveness), [execution](../sessions/execution.md), [catalog](../sessions/catalog.
 
 **Protocol versions.** One protocol range is projected from the repository manifest
 into Gateway payload, Mac app and iOS metadata; validators require one exact range.
-A major protocol step (today 10)
-has no older runtime path: the deployed update helper cannot promote a strictly newer
+A major protocol step has no older runtime path: the deployed update helper cannot promote a strictly newer
 candidate, so it goes through the manual local Mac Release reinstall (Mac first, then
 the iPhone app). Never widen the advertised minimum or allow a mixed pair to bypass
 that handoff. Same-major updates use the owned Gateway update flow.
@@ -146,8 +145,7 @@ expiry (15 s / 300 s); body-idle checks the 30 s configuration and drives Node's
 socket timeout event through real incomplete-body teardown without a wall-clock assertion.
 `openai-model-eligibility.integration.test.ts` exercises catalog filtering and custom-endpoint
 OAuth isolation; its fixture drains offline SDK registration work before removing its disk store.
-Behavior locks: `src/e2e/transport/transport.lock.integration.test.ts`,
-`command-receipts.lock.integration.test.ts`.
+Behavior lock: `src/e2e/transport/transport.lock.integration.test.ts`.
 
 ## Not here
 

@@ -185,12 +185,12 @@ The iPhone pins the private host identity at enrollment
 
 ```bash
 scripts/tron gate --check
-scripts/tron test gateway src/e2e/kernel/resources/project-root.integration.test.ts
+scripts/tron test gateway src/e2e/sessions/project-root.lock.integration.test.ts
 cd packages/gateway && npm run test:mac-terminal   # needs the tailnet and Swift 6.2
 ```
 
-`project-root.integration.test.ts` uses a real repository, linked worktree, stdio MCP
-server and faux model (`test-results/project-root-864.json`). `test:mac-terminal`
+`project-root.lock.integration.test.ts` loads a trusted Git project's root layer from a
+subdirectory chat through a real Gateway. `test:mac-terminal`
 enrolls through a real Gateway into a real sshd and logs in with the app's SSH client,
 then proves same-PID tmux reattachment after transport/network loss and refuses
 missing tmux (`test-results/mac-terminal.json`). Its test-only probe observes

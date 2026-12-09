@@ -60,7 +60,7 @@ development](../../../mac-app/docs/development.md).
   Diagnostics are one line ≤ 2 KiB. Timelines: `logs/deploy.jsonl`
   ([observability](../../docs/observability.md)).
 - The old Gateway keeps its listener while draining; once released it has
-  `DRAIN_EXIT_STALL_LIMIT_MS` (30 s) to exit, then the deploy re-reads its identity and
+  `DRAIN_EXIT_STALL_LIMIT_MS` (`scripts/gateway-payload-deploy.mjs`) to exit, then the deploy re-reads its identity and
   SIGKILLs it (`deploy.old-process-stalled`). Staging keeps relative symlinks and
   cleanup never follows links. Clients get `system.stopping` and reconnect.
 - Debug handoff copies only an authenticated Debug artifact whose version and

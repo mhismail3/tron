@@ -222,7 +222,7 @@ agent writer. `grep`, `find`, `ls` and `bash` are not guarded; the guard steers 
 
 ## Outside changes
 
-`OutsideChanges` (`settings-outside.ts`) compares stores with the values last observed
+`OutsideChanges` (`src/admin/settings-outside.ts`) compares stores with the values last observed
 (`<tronHome>/state/settings/observed.json`) on every read and on debounced directory events:
 the Mac `settings.json`, `trust.json`, `mcp.json`, `models.json`, the user subagent definitions in `agents/*.md` and each known project's `.pi/`
 files; first sight is the baseline. Known projects have no count bound: a project leaves

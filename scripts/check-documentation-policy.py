@@ -14,6 +14,8 @@ BACKTICK = re.compile(r"`([^`]+)`")
 FENCED_PATH = re.compile(
     r"(?<![\w.])((?:scripts|packages|docs|config|\.agents|\.github)/[A-Za-z0-9_./-]+)"
 )
+PACKAGE_FENCED_PATH = re.compile(r"(?<![\w./])((?:src|test-support|test-fixtures)/[A-Za-z0-9_./-]+)")
+PACKAGE_PREFIXES = ("src/", "test-support/", "test-fixtures/")
 REPOSITORY_PREFIXES = (
     "packages/", "scripts/", "docs/", "config/", ".agents/", ".github/",
 )
@@ -120,7 +122,10 @@ def validate_repository_literal(
     candidate: str, *, source: Path, line_number: int, files: set[str],
     check_directories: bool = False,
 ) -> None:
-    candidate = candidate.split()[0].rstrip(".,;:)")
+    candidate = re.sub(r":\d+(-\d+)?$", "", candidate.split()[0].rstrip(".,;:)"))
+    package = source.relative_to(ROOT).parts[:2]
+    if source.suffix in {".md", ".mdx"} and package[0] == "packages" and candidate.startswith(PACKAGE_PREFIXES):
+        candidate = f"{package[0]}/{package[1]}/{candidate}"
     if not candidate.startswith(REPOSITORY_PREFIXES):
         return
     if any(marker in candidate for marker in ("<", ">", "*", "[", "]", "{", "}", "=")):
@@ -180,7 +185,7 @@ def main() -> None:
                     literal, source=path, line_number=line_number, files=files
                 )
             if in_fence:
-                for candidate in FENCED_PATH.findall(line):
+                for candidate in FENCED_PATH.findall(line) + PACKAGE_FENCED_PATH.findall(line):
                     validate_repository_literal(
                         candidate, source=path, line_number=line_number, files=files
                     )
