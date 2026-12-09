@@ -955,6 +955,10 @@ describe("Home task cold reconciliation", () => {
     const run = await dispatch(f); await run.completion;
     const cold = await f.restartToReadiness();
     await expect(cold.delete(run.sessionId)).rejects.toMatchObject({ code: "busy", retryable: true });
+    const tasks = join(f.tronHome, "state/home/tasks");
+    await rename(tasks, `${tasks}.away`);
+    await expect(cold.delete(run.sessionId)).rejects.toMatchObject({ code: "conflict", details: { reason: "missing-state" } });
+    await rename(`${tasks}.away`, tasks);
     await homeOwnerOf(cold).recoverTasks();
     await expect(cold.delete(run.sessionId)).rejects.toMatchObject({ code: "conflict" });
     expect((await cold.catalog("user")).sessions.find(row => row.id === run.sessionId)?.homeTaskId).toBe(run.taskId);

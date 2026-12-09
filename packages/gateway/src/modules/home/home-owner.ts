@@ -426,9 +426,12 @@ export class HomeOwner {
 
   async assertTaskWorkersKnown(): Promise<void> {
     const status = await this.tasks.recoveryStatus();
-    if (status.available || !await this.tasks.store.present()) return;
+    if (status.available) return;
+    const refuse = (reason: string) => new GatewayError("conflict", "Home task records are unavailable, so worker sessions can't be told apart", false, { reason });
+    const present = await this.tasks.store.present().catch(error => { throw error instanceof HomeTaskStoreError ? refuse(error.code) : error; });
+    if (!present) return;
     if (status.reason === "not-started") throw new GatewayError("busy", "Home is still loading its tasks; try again in a moment", true);
-    throw new GatewayError("conflict", "Home task records are unavailable, so worker sessions can't be told apart", false, { reason: status.reason });
+    throw refuse(status.reason);
   }
 
   async latestWorkerTask(sessionId: string): Promise<{ taskId: string; lifecycle: string; operationId: string | null } | undefined> {
