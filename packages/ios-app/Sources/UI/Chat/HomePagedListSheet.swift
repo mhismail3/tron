@@ -188,7 +188,7 @@ struct HomePagedListSheet: View {
 
     private func taskRow(_ row: HomeTaskSummary) -> some View {
         TronListCard(HomeTaskPresentation.rowContent(row), identifier: "home-task-\(row.taskId)") {
-            guard canAct else { return }; child = .task(row.taskId)
+            guard canAct else { return }; child = .task(row)
         }
     }
 
@@ -247,9 +247,8 @@ struct HomePagedListSheet: View {
 extension HomeTaskPresentation {
     static func status(_ row: HomeTaskSummary) -> TronListStatus {
         switch row.lifecycle {
-        case .pending: return TronListStatus(text: "Pending", tone: .tronSlate)
+        case .pending: return row.pendingGrant ? TronListStatus(text: "Needs Input", tone: .tronAmber) : TronListStatus(text: "Pending", tone: .tronSlate)
         case .active:
-            if row.pendingGrant { return TronListStatus(text: "Needs Input", tone: .tronAmber) }
             return row.waitingFor == nil ? TronListStatus(text: "Running", tone: .tronEmerald, live: true)
                 : TronListStatus(text: "Waiting", tone: .tronAmber)
         case .terminal:
@@ -261,6 +260,12 @@ extension HomeTaskPresentation {
             case .unknown, nil: TronListStatus(text: "Finished", tone: .tronSlate)
             }
         }
+    }
+
+    static func status(_ task: HomeTaskStatusResult, row: HomeTaskSummary?) -> TronListStatus {
+        if let row, row.lifecycle == task.lifecycle, task.lifecycle != .terminal { return status(row) }
+        let outcome = task.terminalEvidence.value?.outcome
+        return TronListStatus(text: stateLabel(lifecycle: task.lifecycle, outcome: outcome), tone: HomeTaskDetailView.taskAccent(task.lifecycle, outcome: outcome))
     }
 
     static func subtext(_ row: HomeTaskSummary) -> String? {

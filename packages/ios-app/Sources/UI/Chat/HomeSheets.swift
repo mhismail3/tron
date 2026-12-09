@@ -8,7 +8,7 @@ enum HomeSheetDestination: Identifiable {
     case profile
     case profileItem(HomeProfileListItem)
     case tasks
-    case task(String)
+    case task(HomeTaskSummary)
     case taskHistory(String)
     case checkin(HomeTaskHistoryItem)
 
@@ -44,7 +44,7 @@ enum HomeSheetDestination: Identifiable {
         case .history, .checkin: .history
         case .profile, .profileItem: .profile
         case .tasks: .tasks(nil)
-        case .task(let id): .task(id)
+        case .task(let row): .task(row.taskId)
         case .taskHistory(let id): .taskHistory(id, cursor: nil)
         }
     }
