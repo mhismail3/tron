@@ -7,14 +7,21 @@ import nativeBrowser from "pi-agent-browser-native/dist/extensions/agent-browser
 import type { ExtensionFactory } from "../pi/coding-agent.js";
 
 const OWNED_BROWSER_REFUSAL = "owned_browser_required: Tron's browser uses only its own profile under the agent directory. "
-  + "Other profiles (--profile), running browsers (--auto-connect, --cdp, connect), saved-state imports, providers, plugins, "
-  + "streaming, engine upgrades, other agents' sessions and debug-port relaunch guidance are unavailable.";
+  + "Other profiles and browsers (--profile, --executable-path, --engine, --extension), running browsers (--auto-connect, --cdp, "
+  + "connect), saved-state imports, providers, plugins, MCP, streaming, engine maintenance, other agents' sessions and "
+  + "debug-port relaunch guidance are unavailable.";
 
 const IDLE_TIMEOUT_MS = 3_600_000;
 const KEPT_ENVIRONMENT = new Set(["AGENT_BROWSER_EXECUTABLE_PATH", "AGENT_BROWSER_ARGS", "AGENT_BROWSER_SOCKET_DIR"]);
-const REFUSED_FLAGS = new Set(["profile", "cdp", "cdp-headers", "auto-connect", "provider", "config"]);
-const REFUSED_COMMANDS = new Set(["connect", "profile", "profiles", "inspect", "dashboard", "chat", "plugin", "stream", "upgrade"]);
-const REFUSED_PHRASES = new Set(["flow run", "state load"]);
+const REFUSED_FLAGS = new Set(["profile", "cdp", "cdp-headers", "auto-connect", "provider", "config", "executable-path", "extension"]);
+const ALLOWED_COMMANDS = new Set(("open goto navigate back forward bringtofront reload read click dblclick fill type hover focus check "
+  + "uncheck select drag upload download press key keydown keyup keyboard scroll scrollintoview scrollinto wait screenshot pdf snapshot "
+  + "eval close quit exit auth confirm deny get is find mouse set network storage cookies tab window frame dialog trace profiler record "
+  + "console errors highlight clipboard state tap swipe device diff batch react vitals web-vitals a11y pushstate removeinitscript "
+  + "session skills webmcp flow").split(" "));
+const DENIED_COMMANDS = new Set("inspect connect stream mcp doctor install upgrade profiles profile dashboard plugin plugins chat".split(" "));
+const ALLOWED_SUBCOMMANDS = new Map([["state", new Set(["save", "list", "show", "clean", "clear", "rename"])],
+  ["flow", new Set(["steps", "save", "list"])]]);
 
 function flagName(token: string): string | undefined {
   if (/^-p(?!-)/u.test(token)) return "provider";
@@ -48,20 +55,23 @@ function batchItems(rest: readonly string[], stdin: string | undefined): string[
 
 function refusesBrowserCall(args: readonly string[], stdin: string | undefined, nested = false): boolean {
   const candidates = commandCandidates(args);
-  const last = candidates.at(-1);
   for (const [index, token] of args.entries()) {
     const name = flagName(token);
     if (!name) continue;
     const value = token.includes("=") ? token.slice(token.indexOf("=") + 1) : args[index + 1];
     if (REFUSED_FLAGS.has(name)) return true;
-    if (name === "state" && !(last !== undefined && last < index && args[last] === "wait")) return true;
+    if (name === "engine" && value !== "chrome") return true;
+    if (name === "state" && !candidates.some(at => at < index && args[at] === "wait")) return true;
     if (name === "args" && /user-data-dir|profile-directory|remote-debugging/u.test(value ?? "")) return true;
     if ((name === "session" || name === "namespace") && (value ?? "").startsWith("pi-")) return true;
   }
+  if (candidates.length > 0 && !candidates.some(at => ALLOWED_COMMANDS.has(args[at]!))) return true;
   const authenticationRef = args.some((token, index) => /authentication/u.test(token) && (args[index - 1] === "--ref" || token.startsWith("--ref=")));
   for (const at of candidates) {
     const command = args[at]!;
-    if (REFUSED_COMMANDS.has(command) || REFUSED_PHRASES.has(`${command} ${args[at + 1] ?? ""}`)) return true;
+    if (DENIED_COMMANDS.has(command)) return true;
+    const subcommands = ALLOWED_SUBCOMMANDS.get(command);
+    if (subcommands && !subcommands.has(args.slice(at + 1).find(token => !token.startsWith("-")) ?? "")) return true;
     if (["close", "quit", "exit"].includes(command) && args.includes("--all")) return true;
     if (command === "skills" && (args.includes("electron") || args.includes("--all")
       || (args.includes("core") && (args.includes("--full") || authenticationRef)))) return true;

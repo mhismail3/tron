@@ -118,7 +118,11 @@ describe("packaged agent-browser receipts", () => {
         [["batch","--bail"],JSON.stringify([["open","about:blank"],["connect",running]])],[["batch",`connect ${port}`]],[["batch"],"not json"],
         [["--timeout","1000","connect",running]],[["-s","x","connect",running]],[["-pbrowserbase","open","about:blank"]],
         [["--timeout","1000","batch",`connect ${port}`]],[["batch"],JSON.stringify([["batch","connect "+port]])],
-        [["stream","enable"]],[["upgrade"]],[["--profile",join(root,"studio"),"open","about:blank"]],
+        [["stream","enable"]],[["upgrade"]],[["install"]],[["doctor","--fix"]],[["plugins"]],
+        [["mcp","call","agent_browser_get_url",JSON.stringify({extraArgs:["--profile","Default"]})]],[["mcp","call","agent_browser_get_url","-"],"{}"],
+        [["state","--json","load",join(root,"state.json")]],[["flow","--timeout","1","run","x"]],
+        [["--executable-path","/Applications/Google Chrome.app/Contents/MacOS/Google Chrome","open","about:blank"]],
+        [["--engine","firefox","open","about:blank"]],[["--extension",join(root,"ext"),"open","about:blank"]],[["newcommand"]],[["--profile",join(root,"studio"),"open","about:blank"]],
       ];
       for(const [index,[args,stdin]] of cases.entries()){
         const refused=await step("refused-"+index,args,stdin);

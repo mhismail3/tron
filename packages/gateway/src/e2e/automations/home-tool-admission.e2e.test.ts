@@ -1,6 +1,8 @@
 import { APPROVAL_RULE } from "../../kernel/host/tron-context.js";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { fauxAssistantMessage, fauxToolCall, getCurrentSystemMessage, getCurrentSystemPrompt, getCurrentTools } from "@earendil-works/pi-ai";
@@ -469,6 +471,8 @@ it("real Gateway: Home uses the packaged managed browser", async () => {
       await gateway.dispose();
       owned.splice(owned.indexOf(gateway), 1);
     } finally {
+      execFileSync(join(dirname(fileURLToPath(import.meta.resolve("agent-browser/package.json"))), "bin", `agent-browser-darwin-${process.arch}`),
+        ["close", "--all"], { env: { ...process.env, HOME: join(gateway.agentDir, "browser", "home") }, timeout: 15000, stdio: "pipe" });
       if (previousSocketDir === undefined) delete process.env.AGENT_BROWSER_SOCKET_DIR;
       else process.env.AGENT_BROWSER_SOCKET_DIR = previousSocketDir;
       site.closeAllConnections();

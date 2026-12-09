@@ -1,6 +1,8 @@
 import { createServer } from "node:http";
 import { mkdtemp, mkdir, rm, stat, writeFile, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import type { AddressInfo } from "node:net";
 import { ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, getCurrentTools } from "@earendil-works/pi-ai";
@@ -61,6 +63,7 @@ it("a subagent child gets the managed browser and its profile from the Gateway, 
     expect(await readFile(details.results[0]!.sessionFile, "utf8")).toContain("CHILD_BROWSER_DONE");
   } finally {
     await registry?.dispose();
+    execFileSync(join(dirname(fileURLToPath(import.meta.resolve("agent-browser/package.json"))), "bin", `agent-browser-darwin-${process.arch}`), ["close", "--all"], { env: { ...process.env, HOME: join(agentDir, "browser", "home") }, timeout: 15000, stdio: "pipe" });
     await new Promise<void>(resolve => { site.close(() => resolve()); site.closeAllConnections(); });
     for (const [key, value] of previous) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     await rm(root, { recursive: true, force: true });

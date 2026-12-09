@@ -179,7 +179,7 @@ version check only catches a different release, since stock and patched both rep
 sockets (`home`), and `tron-config.json`, rewritten at each load and named as both the global and
 the last-merged explicit config layer. It pins `sharedProfileDir`, the one-hour idle timeout and
 disabled web search, so `~/.pi/config` is never read and a trusted project's
-`.pi/config/pi-agent-browser-native/config.json` cannot move the profile; its `executablePath` stays
+`.pi/config/pi-agent-browser-native/config.json` cannot move the profile out of that root; its `executablePath` stays
 trust-gated like other executable project resources. The idle timeout keeps the shared host on the
 engine's launch path with its mock keychain (the profile's existing cookies stay readable) instead of
 upstream's direct real-keychain launch. Inherited `AGENT_BROWSER_*` variables are dropped except
@@ -189,15 +189,19 @@ logins survive browser and Gateway restarts in the profile; session-only cookies
 browser exits.
 
 A `tool_call` guard, which also sees nested codemode calls, refuses with `owned_browser_required`
-any `agent_browser` call (or batch step) that attaches to another browser (`--auto-connect`,
-`--cdp`, `--cdp-headers`, `connect`, `--provider`/`-p`, `--config`), selects a profile
-(`--profile`, `profile`, `profiles`), imports state (`--state`, `state load`), runs plugins, flows,
-`inspect`, `dashboard`, `chat`, `stream` or `upgrade`, passes profile or debug-port `--args`, names
-another agent's `pi-*` session or namespace, closes `--all`, nests a batch, or loads the engine's
-debug-port relaunch guidance (`skills get electron`, `--all`, `core --full`,
-`core --ref authentication`). It treats every bare word up to the first word not preceded by a flag
-as a possible command, so it needs no table of the engine's value flags. Personal-Chrome logins never
-transfer. Upstream has no Electron tool; Tron drives desktop apps through `computer`.
+any `agent_browser` call (or batch step) whose command is not on its allowlist of the pinned engine's
+page, read and session commands; it denies `connect`, `inspect`, `stream`, `mcp`, `doctor`,
+`install`, `upgrade`, `profile(s)`, `dashboard`, `plugin(s)` and `chat` wherever they could be the
+command, and admits only listing and saving subcommands of `state` and `flow`. It also refuses the
+flags that leave Tron's browser (`--profile`, `--executable-path`, `--extension`, a non-`chrome`
+`--engine`, `--auto-connect`, `--cdp`, `--cdp-headers`, `--provider`/`-p`, `--config`, `--state`),
+profile or debug-port `--args`, another agent's `pi-*` session or namespace, `close --all`, nested
+batches, and the engine's debug-port relaunch guidance (`skills get electron`, `--all`, `core --full`,
+`core --ref authentication`). Every bare word up to the first one not preceded by a flag is a possible
+command, so it needs no table of the engine's value flags; one of them must be allowed. A new engine
+pin re-checks both command lists against its top-level commands. The tool's `profile` parameter and a
+trusted project's `sharedProfile` select only `<agent dir>/browser/profiles/<slug>`. Personal-Chrome
+logins never transfer. Upstream has no Electron tool; Tron drives desktop apps through `computer`.
 
 Only a user-scope declaration of `pi-agent-browser-native` (npm or its GitHub fork source)
 enables the browser: `managedBrowserEnabled` then registers the managed builtin for ordinary
