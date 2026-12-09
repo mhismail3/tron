@@ -209,7 +209,7 @@ export function canonicalExtensionRunFacts(turns: OwnedTurnOwner): Map<string, C
     const runId = boundedRunId(details?.runId)
       ? details.runId
       : boundedRunId(details?.asyncId) ? details.asyncId : undefined;
-    if (!runId) continue;
+    if (!runId || typeof details?.toolCallId === "string" && details.toolCallId !== toolCallId) continue;
     const explicitTerminal = details?.state === "failed"
       || details?.state === "complete"
       || details?.state === "completed"
