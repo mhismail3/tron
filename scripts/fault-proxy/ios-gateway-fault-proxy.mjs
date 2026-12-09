@@ -100,7 +100,7 @@ async function startFaultProxy({ targetPort, token, verifyTarget, restartGateway
           return;
         }
         if (next.mode === "link-stats") {
-          answer(response, 200, { ...linkStats, queuedPayloadBytes: linkStats.queuedPayloadBytes, schedule: shaper ? "shared-fifo" : "unshaped" });
+          answer(response, 200, { ...linkStats, schedule: shaper ? "shared-fifo" : "unshaped" });
           return;
         }
         if (next.mode === "await-http-held") {
