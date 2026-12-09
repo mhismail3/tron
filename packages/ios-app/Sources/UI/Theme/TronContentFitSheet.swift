@@ -16,6 +16,7 @@ private struct TronSheetFitKey: PreferenceKey {
 extension EnvironmentValues {
     @Entry var tronSheetFitsContent = false
     @Entry var tronSheetMeasuresContent = false
+    @Entry var tronSheetKeyboardLifts = true
 }
 
 private struct TronContentFitSheetModifier: ViewModifier {
@@ -254,13 +255,14 @@ struct TronSheetFitScrollModifier: ViewModifier {
     @State private var needed: CGFloat?
     @Environment(\.tronSheetMeasuresContent) private var measures
     @Environment(\.tronSheetFitsContent) private var fits
+    @Environment(\.tronSheetKeyboardLifts) private var lifts
 
     func body(content: Content) -> some View {
         if measures {
             content
                 .environment(\.tronSheetMeasuresContent, false)
                 .ignoresSafeArea(.container, edges: .bottom)
-                .contentMargins(.bottom, fits || TronSheetStage.isEnabled && TronSheetKeyboard.shared.overlapsKeyWindow ? 0 : TronSheetWindowMetrics.current.bottomInset)
+                .contentMargins(.bottom, fits || lifts && TronSheetStage.isEnabled && TronSheetKeyboard.shared.overlapsKeyWindow ? 0 : TronSheetWindowMetrics.current.bottomInset)
                 .scrollBounceBehavior(.basedOnSize, axes: .vertical)
                 .scrollClipDisabled(fits)
                 .onScrollGeometryChange(for: [CGFloat]?.self) { geometry in

@@ -19,10 +19,12 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     @FocusState private var focused: Bool
 
     private var accent: Color { TronSheetTint.resolve(nil, theme: theme) }
+    private var motion: Animation { ChatMotion.transcriptViewReveal(reduceMotion: reduceMotion) }
 
     func body(content: Content) -> some View {
         ZStack {
             content
+                .environment(\.tronSheetKeyboardLifts, false)
                 .opacity(isPresented ? 0 : 1)
                 .allowsHitTesting(!isPresented)
                 .accessibilityHidden(isPresented)
@@ -40,14 +42,13 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
         }
-        .animation(ChatMotion.transcriptViewReveal(reduceMotion: reduceMotion), value: isPresented)
         .tronSheetHoldsHeight(isPresented)
         .interactiveDismissDisabled(isPresented)
         .toolbar {
             if !isPresented {
                 ToolbarItem(placement: placement) {
                     Button {
-                        isPresented = true
+                        withAnimation(motion) { isPresented = true } completion: { focused = true }
                     } label: {
                         Image(systemName: "magnifyingglass")
                             .font(TronTypography.buttonSM)
@@ -104,13 +105,12 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
         .foregroundStyle(accent)
         .padding(.horizontal, TronSheetLayout.inset)
         .padding(.vertical, 8)
-        .onAppear { focused = true }
     }
 
     private func close() {
         focused = false
         text = ""
-        isPresented = false
+        withAnimation(motion) { isPresented = false }
     }
 
     private func chips(_ scope: Binding<Scope>) -> some View {

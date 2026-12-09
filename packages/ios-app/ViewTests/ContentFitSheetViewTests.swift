@@ -643,7 +643,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long"]) { app in
             try await openManageHome(app)
             try await app.activate("home-manage-history")
-            try await app.until("History opens") { app.element("home-history-event-e0") != nil }
+            try await app.until("History opens") { app.element("home-history-window") != nil }
             try await app.waitForTopSheetToSettle()
             let depth = app.sheets.count
             try await sheetSearch(app, "history", query: "gate", hit: "home-history-event-h1") {
@@ -681,7 +681,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 try await app.until("\(layout): Archived collapses") { app.element(containing: ":archived-trip") == nil }
                 try await app.waitForTopSheetToSettle()
                 try await sheetSearch(app, "other-sessions-\(slug)", query: "budget",
-                                      hit: "Monthly budget", missing: "Garden ideas", remeasure: layout == "By Project") {
+                                      hit: "Monthly budget", missing: "Garden ideas") {
                     try await app.until("\(layout): search finds archived rows too") { app.element(containing: ":archived-trip") != nil }
                     XCTAssertNil(app.element(containing: ":archived-notes"), "\(layout): archived rows are filtered by the query")
                 }
@@ -703,7 +703,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     private func sheetSearch(_ app: MountedFixture, _ name: String, query: String, hit: String, missing: String? = nil,
-                             remeasure: Bool = false, pick: () async throws -> Void) async throws {
+                             pick: () async throws -> Void) async throws {
         let stack = KeyboardStack(app: app, name: name)
         defer { stack.keyboard(nil) }
         let controller = try XCTUnwrap(app.sheets.last)
@@ -729,15 +729,13 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try bar().resignFirstResponder()
             stack.keyboard(nil)
             try await app.activate("tron-sheet-search-cancel")
-            try await app.until("\(name): search ends") { app.element("tron-sheet-search-results") == nil }
+            try await app.until("\(name): search ends") {
+                app.element("tron-sheet-search-field") == nil && app.element("tron-sheet-search-button") != nil
+            }
             XCTAssertEqual(app.sheets.last, controller, "\(name): ending search keeps the sheet open")
             hidden("after cancel")
         }
         hidden("before search")
-        if remeasure {
-            try await activate()
-            try await cancel()
-        }
         let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
         if end > -scroll.adjustedContentInset.top { scroll.setContentOffset(CGPoint(x: 0, y: min(end, 160)), animated: false) }
         _ = try await app.still("\(name) at rest") { [Double(scroll.contentOffset.y), Double(card(controller).minY), Double(card(controller).height)] }
