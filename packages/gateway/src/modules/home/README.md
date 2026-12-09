@@ -354,22 +354,11 @@ and the [built-in improvement-loop design](improvement-loop.md).
 | `host.pressure` | info; warning at `critical` | A Home-status read saw the host-pressure level change: `state`, `transition`, CPU busy, loop utilization and load per CPU; it informs and never holds a worker back |
 
 ## Verify
-`scripts/tron gate --check` or `scripts/tron test gateway <file>` covers
-`src/modules/home/*.test.ts` (nested suites add `--config vitest.nested.config.ts`).
-`src/e2e/automations/home-tool-admission.e2e.test.ts` captures provider declarations for fresh/stale chapters, maintainer/automation turns and saved selections.
-Boundary fixtures read session presence/files through Native; chapter metrics remain Home-owned.
-The redelivery rollover case keeps the result pending across rollover, observes the
-successor wake's acknowledgement, then waits for both `hasActiveAgentRun` and
-`isBusy` to clear before proving logical prompting uses that successor without
-duplicating the result or changing sealed bytes.
-Managed queue persistence allows 60 s for two cold reopens; crash suites cover process abandonment, not power loss.
-Ambient-artifact retirement prepares managed activation/canonical seeding in a bounded
-hook. The normal behavior guard covers event handshakes at both disposal cuts, real
-canonical-byte equality and post-retirement extension-event silence, not fixture startup.
-Backlog fixtures budget the full current Home catalog plus output reserve; the
-never-fit case must still prove a large report is referenced, its small successor
-arrives inline in order, and bounded immutable pages reconstruct the exact report.
-The `src/e2e/modules/home/input-admission.integration.test.ts` journey locks unpersisted trigger release to pending before terminal settlement.
+
+`scripts/tron test gateway <file>` runs `src/modules/home/*.test.ts` (nested suites add
+`--config vitest.nested.config.ts`) and the Home journeys under `src/e2e/modules/home/` and
+`src/e2e/automations/home-tool-admission.e2e.test.ts`; the gate's fixed set is in
+`tools/verify/gate.py`. Crash suites cover process abandonment, not power loss.
 
 ## Not here
 
