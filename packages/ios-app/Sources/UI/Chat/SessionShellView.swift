@@ -574,7 +574,7 @@ struct SessionShellView: View {
                     .tronDashboardSectionReveal(order: order, revealStart: homeRevealStart)
             }
         } header: {
-            dashboardSectionHeader(section.title, viewAll: viewsAll || rows.count > HomeDashboardLayout.sectionRowLimit ? DashboardSectionHeaderAction(
+            dashboardSectionHeader(section.title, viewAll: viewsAll || rows.count > HomeDashboardLayout.sectionRowLimit ? TronSectionHeaderAction(
                 title: "View All",
                 accessibilityLabel: "View all sessions in \(section.title)",
                 hint: hint,
@@ -602,28 +602,14 @@ struct SessionShellView: View {
         .equatable()
     }
 
-    private func dashboardSectionHeader(_ title: String, viewAll: DashboardSectionHeaderAction? = nil) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: SessionDashboardLayout.iconTextSpacing) {
-            Text(title)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let viewAll {
-                Button(action: viewAll.action) {
-                    Text(viewAll.title)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(viewAll.accessibilityLabel)
-                .accessibilityHint(viewAll.hint)
-                .accessibilityIdentifier(viewAll.identifier)
-            }
-        }
-        .tronSectionHeading()
-        .foregroundStyle(Color.tronPrimary)
-        .textCase(nil)
-        .padding(.horizontal, SessionDashboardLayout.headerLeadingPadding)
-        .padding(.top, SessionDashboardLayout.headerTopPadding)
-        .padding(.bottom, SessionDashboardLayout.headerBottomPadding)
-        .listRowInsets(SessionDashboardLayout.headerInsets)
+    private func dashboardSectionHeader(_ title: String, viewAll: TronSectionHeaderAction? = nil) -> some View {
+        TronSectionHeader(action: viewAll) { Text(title) }
+            .foregroundStyle(Color.tronPrimary)
+            .textCase(nil)
+            .padding(.horizontal, SessionDashboardLayout.headerLeadingPadding)
+            .padding(.top, SessionDashboardLayout.headerTopPadding)
+            .padding(.bottom, SessionDashboardLayout.headerBottomPadding)
+            .listRowInsets(SessionDashboardLayout.headerInsets)
     }
 
     private func openHome() {
@@ -766,14 +752,6 @@ struct SessionShellView: View {
             )
         }
     }
-}
-
-struct DashboardSectionHeaderAction {
-    let title: String
-    let accessibilityLabel: String
-    let hint: String
-    let identifier: String
-    let action: () -> Void
 }
 
 enum SessionDashboardLayout {

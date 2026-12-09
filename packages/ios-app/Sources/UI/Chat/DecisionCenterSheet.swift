@@ -221,15 +221,22 @@ struct DecisionHistorySheet: View {
                     }
                     .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
                     Text(decision.title).font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
-                    if let line = DecisionPresentation.answerLine(decision) {
-                        HStack(spacing: 6) {
-                            Text(line).foregroundStyle(Color.tronTextPrimary)
-                            if decision.answer?.optionId != nil {
-                                Text(decision.answer?.optionId == decision.recommended ? "Recommended" : "Override")
-                                    .foregroundStyle(decision.answer?.optionId == decision.recommended ? Color.tronPrimary : Color.tronAmber)
+                    if let answer = decision.answer {
+                        if answer.optionId != nil {
+                            HStack(spacing: 6) {
+                                if let label = decision.options.first(where: { $0.id == answer.optionId })?.label {
+                                    Text(label).foregroundStyle(Color.tronTextPrimary).lineLimit(1)
+                                }
+                                Text(answer.optionId == decision.recommended ? "Recommended" : "Override")
+                                    .foregroundStyle(answer.optionId == decision.recommended ? Color.tronPrimary : Color.tronAmber)
+                                    .fixedSize()
                             }
+                            .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
                         }
-                        .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
+                        if let note = answer.text {
+                            Text(note).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary)
+                                .lineLimit(2).truncationMode(.tail)
+                        }
                     } else if let reason = decision.reason {
                         Text(reason).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary)
                     }

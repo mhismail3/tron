@@ -33,4 +33,5 @@ private func historyID(_ text: String) -> Bool {
 enum HomeTaskFilter: String, CaseIterable, Sendable {
     case open, finished, all
     var title: String { switch self { case .open: "In progress"; case .finished: "Finished"; case .all: "All tasks" } }
+    var symbol: String { switch self { case .open: "hourglass"; case .finished: "flag.checkered"; case .all: "list.bullet" } }
 }

@@ -356,13 +356,15 @@ struct ToolTechnicalDetails: View {
             ForEach(sections.filter { !$0.text.isEmpty }) { section in
                 let preview = ToolTextPreview.make(section.text)
                 VStack(alignment: .leading, spacing: 8) {
-                    TronTechnicalSectionLabel(section.title)
+                    TronSectionHeader(action: preview.isBounded ? TronSectionHeaderAction(
+                        title: "View all \(preview.totalLineCount) lines",
+                        accessibilityLabel: "View all \(preview.totalLineCount) lines of \(section.title)",
+                        hint: "Shows the full text",
+                        identifier: "technical-view-all-\(section.title)",
+                        action: { full = ToolFullText(title: section.title, text: section.text) }
+                    ) : nil) { TronTechnicalSectionLabel(section.title) }
+                        .foregroundStyle(accent)
                     ToolViewFlatText(text: section.text, accent: .tronSlate)
-                    if preview.isBounded {
-                        Button("View all \(preview.totalLineCount) lines") { full = ToolFullText(title: section.title, text: section.text) }
-                            .font(TronTypography.buttonSM)
-                            .foregroundStyle(accent)
-                    }
                 }
                 .containerValue(\.tronSettingsSection, false)
             }
