@@ -81,7 +81,8 @@ present, must agree with that layout. Root chats, unrelated children and ambiguo
 
 `checkin` (current worker operation only; never seals; schema and bounds in
 `kernel/delegation/task-checkin.ts`): `step`, `done`, `next`, optional `blocker`, `refs`, `heavy`
-and `waitFor`. Each operation keeps the newest `HOME_TASK_CHECKIN_LIMIT`; a resume starts empty. Check-ins never wake or push; a worker that needs an answer posts a
+and `waitFor`. Each operation keeps the newest `HOME_TASK_CHECKIN_LIMIT`, and its rows and status show
+`HOME_TASK_CHECKIN_VISIBLE` of them; a resume starts empty. Check-ins never wake or push; a worker that needs an answer posts a
 Decision Center item (`modules/decisions`). Progress is never success evidence.
 
 ### In-session waits
