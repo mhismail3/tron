@@ -1980,6 +1980,52 @@ export default function (pi) {
     });
   });
 
+  it("keeps a replacement runtime registered when its superseded runtime finishes closing", async () => {
+    const root = await temporaryRoot("tron-superseded-close-");
+    const agentDir = join(root, "agent");
+    const cwd = join(root, "closing");
+    await Promise.all([mkdir(agentDir), mkdir(join(cwd, ".pi", "extensions"), { recursive: true })]);
+    await writeFile(join(cwd, ".pi", "extensions", "shutdown.ts"), `export default function (pi) {
+      pi.registerCommand("close-owning-session", { handler: async (_args, ctx) => ctx.shutdown() });
+    }\n`);
+    const trust = new TrustService(agentDir);
+    await trust.set(cwd, true);
+    const closed: string[] = [];
+    let closeEvents = 0;
+    const registry = await createTestRegistry({
+      agentDir, tronHome: join(root, "tron"), idleRuntimeMs: 60_000, trust,
+      broadcast: (_sessionId, topic) => { if (topic === "session.closed") closeEvents += 1; },
+      sessionSummaryChanged: () => {}, sessionListChanged: () => {},
+      sessionClosed: (sessionId) => closed.push(sessionId),
+    });
+    registries.push(registry);
+    await initializeRegistry(registry);
+    const superseded = await registry.create(cwd);
+    (superseded as unknown as { sessionManager: SessionManager }).sessionManager.appendMessage(fauxAssistantMessage("persisted"));
+    superseded.publishSnapshot();
+    await (registry as unknown as { sessionCatalog: { refresh: (path?: string) => Promise<unknown> } }).sessionCatalog
+      .refresh(superseded.persistedSessionFile);
+    const sessionId = superseded.id;
+    let releaseClear!: () => void;
+    const clearHeld = new Promise<void>((resolve) => { releaseClear = resolve; });
+    const markers = (superseded as unknown as { dependencies: { markers: { clear: (id: string, operationId?: string) => Promise<void> } } }).dependencies.markers;
+    const originalClear = markers.clear.bind(markers);
+    const clear = vi.spyOn(markers, "clear").mockImplementation(async (id, operationId) => {
+      if (id === sessionId && operationId === undefined) await clearHeld;
+      return originalClear(id, operationId);
+    });
+
+    await superseded.prompt("/close-owning-session");
+    await waitFor(() => superseded.isDisposed && clear.mock.calls.some(([, operationId]) => operationId === undefined),
+      "the superseded runtime to dispose with its close held");
+    const replacement = await registry.acquire(sessionId);
+    expect(replacement).not.toBe(superseded);
+    releaseClear();
+    await waitFor(() => closeEvents === 1, "the superseded runtime to finish closing");
+    expect(registry.liveRuntime(sessionId)).toBe(replacement);
+    expect(closed).toEqual([]);
+  });
+
   it("isolates same-named providers registered by concurrent project extensions", async () => {
     const root = await temporaryRoot("tron-provider-isolation-");
     const agentDir = join(root, "agent");

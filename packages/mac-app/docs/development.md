@@ -154,7 +154,7 @@ Running. Do not install a new iOS app before `scripts/tron mac verify` passes: i
 Stable's launchd PID to be the sole 9847 listener running the validated payload with matching
 authenticated `system.info`, the current runtime contract (including the pinned XcodeGen tree,
 signed or the pinned upstream digest), an incompatible older selection only if the launcher
-rejected it, a coherent Debug if present, and no loaded legacy Debug job. It probes each exact owner's listeners in order (LAN TLS may refuse) and
+rejected it, and no Debug LaunchAgent or Login Item in the bundle; the Debug Gateway is developer-owned and never checked. It probes the owner's listeners in order (LAN TLS may refuse) and
 executes only the host-native runtime. Then check a historical chat, a fresh worker, browser,
 Ask User, pairing, settings, trust, models and packages; a pass proves supervision, not data
 continuity.

@@ -1590,7 +1590,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     bindRuntimeSession(this.runtime, {
       beforeInvalidate: () => {
         this.runInvocations.handOffReplacedCommand();
-        this.dependencies.modules.observers("sessionRetired").forEach(retire => { try { retire(this.id); } catch { } });
+        this.notifySessionRetired();
       },
       rebind: async () => this.bindSession(),
     });
@@ -4285,7 +4285,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     this.runTerminal.operationObservations.clear();
     this.detachOpenAIEligibility?.();
     this.detachOpenAIEligibility = undefined;
-    this.dependencies.modules.observers("sessionRetired").forEach(retire => { try { retire(this.id); } catch { } });
+    this.notifySessionRetired();
     this.unregisterExtensionExpiry();
     this.unregisterProcessExpiry();
     for (const activity of this.ownedTurns.extensionActivities.values()) {
@@ -4345,6 +4345,12 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     this.disposed = true;
     if (this.published) this.dependencies.resources?.recordRuntimeEvicted();
     this.publishStateChange();
+  }
+
+  private notifySessionRetired(): void {
+    for (const retire of this.dependencies.modules.observers("sessionRetired")) {
+      try { retire(this.id); } catch { this.dependencies.persistenceDiagnostic?.(this.id, "session-retired-observer-failed"); }
+    }
   }
 
   private async disposeAgentRuntime(): Promise<void> {
