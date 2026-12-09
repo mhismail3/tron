@@ -48,7 +48,7 @@ struct HomePagedListSheet: View {
     }
 
     private var tail: TronFeedTail {
-        if let error = store.error, store.failed != .reset { return .failed(error) }
+        if let error = store.error { return .failed(error) }
         if store.loading, !quietPoll { return .loading }
         guard store.hasPage, next == nil else { return .idle }
         if isHistory { return historyRows.isEmpty ? .idle : .end("First operation") }
