@@ -78,7 +78,7 @@ export function cua(options) {
     const port = await freePort();
     const profile = join(ctx.workdir, "cua-chrome-profile");
     const before = frontmostApp();
-    execFileSync("/usr/bin/open", ["-g", "-n", "-a", cft.app, "--args", `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, "--no-first-run",
+    execFileSync("/usr/bin/open", ["-g", "-n", "-a", cft.app, "--args", `--user-data-dir=${profile}`, `--remote-debugging-port=${port}`, "--no-first-run", "--use-mock-keychain", "--password-store=basic",
       "--no-default-browser-check", "--window-size=900,700", "--window-position=520,60", `${ctx.site.origin}/form.html`]);
     await waitForCdp(port);
     const pid = await waitFor(() => {

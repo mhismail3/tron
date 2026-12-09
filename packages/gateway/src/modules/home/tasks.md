@@ -18,7 +18,8 @@ following symlinks).
   initial trusted-project scope; startup never initializes. A partial setup is refused; later a
   missing namespace, marker or authorization file is lost state.
 - A task is `tasks/<13-digit-createdAt>-<taskId>.json` (≤ 256 KiB), strict v1: `version`,
-  `taskId`, `revision` (create 1, replace at expected + 1), store-owned `createdAt`/`updatedAt`,
+  `taskId`, `revision` (create 1, replace at expected + 1), store-owned `createdAt`/`updatedAt` (wake and stall bookkeeping keep `updatedAt`; a running
+  `home.taskList` or `task` control row shows the later of it and the worker's newest canonical entry),
   immutable `homeId`, `generation`, `routeGeneration`, `intent` (`{ text }` ≤ 64 KiB) with
   SHA-256 `intentDigest`, absolute `target` (≤ 4 KiB, not authority), `grantRef` or `scopeRef`,
   `lifecycle` (`pending | active | terminal`), `sessionId`, `operationId`, `stopIntent`

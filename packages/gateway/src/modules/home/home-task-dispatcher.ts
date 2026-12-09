@@ -192,6 +192,8 @@ export type HomeHostReading = "unavailable" | {
   heavy: Record<string, readonly HeavyProcessKind[] | "unavailable">;
 };
 
+const rowUpdatedAt = (task: HomeTaskRecord, lastEntryAt: string | undefined): number =>
+  Math.max(task.updatedAt, lastEntryAt ? Date.parse(lastEntryAt) || 0 : 0);
 const currentCheckins = (task: HomeTaskRecord): HomeTaskCheckin[] =>
   (task.checkins ?? []).filter(checkin => checkin.operationId === task.operationId).slice(-HOME_TASK_CHECKIN_VISIBLE);
 
@@ -1001,12 +1003,13 @@ export class HomeTaskDispatcher {
     const actions: HomeTaskControlRow["actions"] = continuedAs ? ["status", "report"]
       : ["status", ...(state === "settled" ? ["report" as const] : []), ...rowActions(state === "running" ? ["running"] : state === "settled" && task.sessionId ? ["settled with a session"] : [])];
     const evidence = task.terminalEvidence;
+    const activity = state === "running" ? this.activity(task.taskId, task.operationId) : {};
     return { taskId: task.taskId, title: (await this.display(task)).title, state, outcome: evidence?.outcome ?? null,
       ...(evidence ? { reason: evidence.reason } : {}), ...(evidence?.failureCause ? { failureCause: evidence.failureCause } : {}), ...(evidence?.detail ? { detail: evidence.detail } : {}),
       sessionId: task.sessionId, operationId: task.operationId, checkins: currentCheckins(task),
-      ...(state === "running" ? this.activity(task.taskId, task.operationId) : {}),
+      ...activity,
       ...(task.resumes ? { resumes: task.resumes.taskId } : {}),
-      ...(continuedAs ? { continuedAs } : {}), updatedAt: new Date(task.updatedAt).toISOString(), actions };
+      ...(continuedAs ? { continuedAs } : {}), updatedAt: new Date(rowUpdatedAt(task, activity.lastEntryAt)).toISOString(), actions };
   }
 
   async controlCatalog(limit: number): Promise<{ tasks: HomeTaskControlRow[]; counts: HomeTaskCounts; more: boolean }> {
@@ -1133,9 +1136,9 @@ export class HomeTaskDispatcher {
     const page = await this.store.page({ ...input, lineages: true }, signal);
     const items: HomeTaskSummary[] = [];
     for (const { task, pendingGrant } of page.items) {
-      const { waitingFor } = this.activity(task.taskId, task.operationId);
+      const { waitingFor, lastEntryAt } = this.activity(task.taskId, task.operationId);
       items.push({
-        taskId: task.taskId, createdAt: task.createdAt, updatedAt: task.updatedAt, sessionId: task.sessionId, target: task.target,
+        taskId: task.taskId, createdAt: task.createdAt, updatedAt: rowUpdatedAt(task, lastEntryAt), sessionId: task.sessionId, target: task.target,
         lifecycle: task.lifecycle, outcome: task.terminalEvidence?.outcome ?? null, spend: task.spend,
         attention: homeTaskNeedsAttention(task),
         checkins: currentCheckins(task), pendingGrant, ...await this.display(task),

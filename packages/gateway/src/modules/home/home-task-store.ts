@@ -57,6 +57,11 @@ export interface HomeTaskRecord {
   } | null;
 }
 
+function taskState(task: HomeTaskRecord): string {
+  const { revision: _revision, updatedAt: _updatedAt, wake: _wake, stall: _stall, ...state } = task;
+  return JSON.stringify(state);
+}
+
 export type HomeTaskWrite = Omit<HomeTaskRecord, "createdAt" | "updatedAt">;
 
 export function taskIntentDigest(text: string): string {
@@ -220,7 +225,7 @@ export class HomeTaskStore {
       const next = structuredClone(change(structuredClone(current)));
       if (JSON.stringify(next) === JSON.stringify(current)) return current;
       next.revision = current.revision + 1;
-      next.updatedAt = Math.max(Date.now(), current.updatedAt);
+      next.updatedAt = taskState(current) === taskState(next) ? current.updatedAt : Math.max(Date.now(), current.updatedAt);
       validateTask(next);
       validateAuthorityReferences(next, authorization);
       if (current.lifecycle === "terminal" || immutableTask(current) !== immutableTask(next)
@@ -246,7 +251,7 @@ export class HomeTaskStore {
       if (JSON.stringify(wake) === JSON.stringify(before)) return current;
       if (wake.eventId !== before.eventId || wake.createdAt !== before.createdAt
         || before.state === "acknowledged" || (before.push === "decided" && wake.push !== "decided")) throw new HomeTaskStoreError("invalid-record");
-      const next = { ...current, revision: current.revision + 1, updatedAt: Math.max(Date.now(), current.updatedAt),
+      const next = { ...current, revision: current.revision + 1,
         ...(stall ? { stall: { ...current.stall!, wake } } : { wake }) };
       validateTask(next);
       await this.publish(this.taskPath(next), next, TASK_BYTES);

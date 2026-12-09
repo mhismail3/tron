@@ -200,9 +200,10 @@ async function drive(home: string, store: HomeTaskStore): Promise<void> {
   expect(one.updatedAt, "settled at the advanced clock").toBe(EPOCH + 4_000);
   await refusedUpdate("a terminal task is final", "task-1", (current) => ({ ...current, queuedAt: "2026-01-01T00:00:00.000Z" }), "invalid-record");
 
+  advance(1_000);
   const delivery = { sessionId: "home-sess", operationId: "home-op", generation: 1, routeGeneration: 1, messageDigest: hex("message") };
   const wakePublished = async (label: string, change: (current: HomeWakeEvent) => HomeWakeEvent, next: (current: HomeTaskRecord) => HomeTaskRecord, eventId?: string) => {
-    one = { ...next(one), revision: one.revision + 1, updatedAt: Date.now() };
+    one = { ...next(one), revision: one.revision + 1 };
     expect(await store.updateWake("task-1", change, eventId), label).toEqual(one);
     expected[TASK_1] = one;
     await holds(label);
@@ -222,6 +223,7 @@ async function drive(home: string, store: HomeTaskStore): Promise<void> {
   await wakePublished("acknowledge the result", (current) => ({ ...current, state: "acknowledged", acknowledgedAt: "2026-01-01T00:40:00.000Z" }),
     (current) => ({ ...current, wake: { ...current.wake!, state: "acknowledged", acknowledgedAt: "2026-01-01T00:40:00.000Z" } }));
   expect(one.revision, "ten publications of task-1").toBe(10);
+  expect(one.updatedAt, "inbox bookkeeping keeps the settle time").toBe(EPOCH + 4_000);
   await wakeRefused("an acknowledged wake is final", "task-1", (current) => ({ ...current, redeliveries: [{ from: 1, to: 2 }] }), "invalid-record");
   await wakeRefused("a task with no wake", "task-2", (current) => ({ ...current, push: "decided" }), "missing-state");
 

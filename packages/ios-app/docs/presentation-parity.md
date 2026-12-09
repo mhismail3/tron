@@ -161,7 +161,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   Reduce Motion applies it instantly. While a `TronSheetLoadingState` is shown the sheet holds its last
   settled height; a sheet that is loading before it has ever settled opens full height, then springs
   to its fitted height once loaded. A sheet's height never reaches the sheet that presented it. A pushed sheet is measured
-  before it rises, so it opens at its final height.
+  before it rises, so it opens at its final height. The measured height is the scroll content's latest
+  geometry, read at every scroll-geometry change, so a last content change that lands in the same pass as an
+  earlier one still reaches the sheet.
   A child sheet opens over its parent at its own fitted height whatever the parent's size; the
   sheets behind step back as a deck with Glass Lab's `SheetDeck` geometry: the card just behind sits on
   the front sheet's frame, its top 12 pt above the front sheet's and 10 pt narrower per side, each further
@@ -360,7 +362,9 @@ selected primary theme; semantic statuses keep their colors.
   Instructions subsheet entries are `TronSettingsRow`s: centred icon, trailing source tag. Chapters
   names the active chapter's soft-limit share: the larger of bytes/24 MiB and entries/50,000.
   Reads are revisioned snapshots, labelled as such, read once per open: live Home session events never
-  reload an open feed. Home Tasks (no Reload) re-reads its first page every 5 s while the sheet is
+  reload an open feed. A reconnect or foreground re-reads a one-page feed's page in place; a feed with more
+  pages loaded reloads from its newest page, so no rows go missing between pages, and a failed read
+  with pages loaded shows in the feed with Retry (Home History: at its end, or at a transcript's top). Home Tasks (no Reload) re-reads its first page every 5 s while the sheet is
   active while only that page is loaded (loading a second page ends the poll until the list resets), the same cadence as the Home status and delegation polls. A
   failed read waits for Retry; a load-more reached during a re-read runs after it. Task check-in history
   keeps Reload and does not poll. Each

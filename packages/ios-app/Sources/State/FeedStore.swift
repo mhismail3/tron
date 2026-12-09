@@ -28,7 +28,7 @@ final class FeedStore<Page, Cursor: Equatable & Sendable, Identity: Presentation
     func request(for identity: Identity) -> Request? {
         guard let installed = self.identity, hasPage else { return .reset }
         if installed == identity { return nil }
-        return identity.retainsContent(from: installed) ? .refresh(0) : .reset
+        return identity.retainsContent(from: installed) && pages.count == 1 ? .refresh(0) : .reset
     }
 
     func suspend() {
