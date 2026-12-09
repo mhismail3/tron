@@ -199,7 +199,7 @@ struct DecisionDetailsSheet: View {
     private func source(_ source: DecisionResolvedSource, _ index: Int) -> some View {
         let action = open(source)
         return Button { action?() } label: {
-            HStack(alignment: .top, spacing: 10) {
+            HStack(alignment: .center, spacing: 10) {
                 Image(systemName: icon(source.kind)).font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
                     .foregroundStyle(Color.tronPrimary).frame(width: 18)
                 VStack(alignment: .leading, spacing: 3) {

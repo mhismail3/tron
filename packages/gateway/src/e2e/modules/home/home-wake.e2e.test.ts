@@ -582,7 +582,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const notes = home.filter(entry => entry.type === "custom_message" && JSON.stringify(entry.content).includes("Schema v2 is done"));
     expect(notes).toHaveLength(1);
     expect(JSON.stringify(notes[0]!.content)).toContain("[from: worker; kind: message; authority: none]");
-    const late = await homeOwnerOf(f.registry).deliverToTask("msg-receiver", "too late", "worker");
+    const late = await homeOwnerOf(f.registry).deliverToTask("msg-receiver", "too late", "worker", "Task message");
     expect(late).toBe(false);
   });
 
