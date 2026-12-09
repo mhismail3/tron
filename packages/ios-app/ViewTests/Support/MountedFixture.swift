@@ -137,29 +137,6 @@ final class MountedFixture {
         }
     }
 
-    func navigationTitle(_ title: String) -> NSObject? {
-        let bars = Self.views(UINavigationBar.self, in: top).filter { !$0.isHidden && $0.alpha > 0 && $0.window != nil }
-            .map { $0.convert($0.bounds, to: nil) }
-        return Self.elements(in: top).last { node in
-            node.accessibilityLabel == title
-                && bars.contains { $0.contains(CGPoint(x: node.accessibilityFrame.midX, y: node.accessibilityFrame.midY)) }
-        }
-    }
-
-    func toolbarActions(around title: NSObject) -> [NSObject] {
-        let point = CGPoint(x: title.accessibilityFrame.midX, y: title.accessibilityFrame.midY)
-        guard let bar = Self.views(UINavigationBar.self, in: top).last(where: {
-            !$0.isHidden && $0.convert($0.bounds, to: nil).contains(point)
-        }) else { return [] }
-        let area = bar.convert(bar.bounds, to: nil)
-        return Self.elements(in: top).filter { node in
-            let frame = node.accessibilityFrame
-            return node.isAccessibilityElement && node.accessibilityTraits.contains(.button)
-                && !node.accessibilityTraits.contains(.notEnabled) && frame.width > 0
-                && area.contains(CGPoint(x: frame.midX, y: frame.midY)) && window.bounds.intersects(frame)
-        }
-    }
-
     func render(_ area: CGRect? = nil) -> UIImage {
         let format = UIGraphicsImageRendererFormat(for: window.traitCollection)
         return UIGraphicsImageRenderer(bounds: area ?? window.bounds, format: format).image { _ in
@@ -177,14 +154,6 @@ final class MountedFixture {
         Self.elements(in: top).last {
             ($0.accessibilityLabel == key || Self.identifier($0) == key) && $0.accessibilityTraits.contains(.button)
         }
-    }
-
-    func staticText(_ label: String) -> NSObject? {
-        Self.elements(in: top).last { $0.accessibilityLabel == label && !$0.accessibilityTraits.contains(.button) }
-    }
-
-    func onScreen(_ node: NSObject) -> Bool {
-        window.bounds.contains(node.accessibilityFrame)
     }
 
     func animations() -> [String] {

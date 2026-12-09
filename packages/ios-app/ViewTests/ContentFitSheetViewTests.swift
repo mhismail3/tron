@@ -77,9 +77,12 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             let field = try XCTUnwrap(MountedFixture.views(UITextField.self, in: app.top).first)
             let idle = try XCTUnwrap(mainScroll(app)).contentSize.height
             field.inputView = UIView(frame: .zero)
+            field.inputAssistantItem.leadingBarButtonGroups = []
+            field.inputAssistantItem.trailingBarButtonGroups = []
             XCTAssertTrue(field.becomeFirstResponder())
             defer { field.resignFirstResponder() }
             field.insertText("sk-fixture-typed-key")
+            for _ in 0..<30 { await MountedFixture.nextFrame() }
             NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
             try await app.waitForTopSheetToSettle()
             XCTAssertTrue(field.isFirstResponder, "the key field is still editing")
@@ -117,7 +120,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     func testAKeyboardThatShortensAFittedSheetUnfitsItAndItScrollsToItsLastCard() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
-            let stack = KeyboardStack(app: app, test: self, name: "keyboard shortens a fitted sheet")
+            let stack = KeyboardStack(app: app, name: "keyboard shortens a fitted sheet")
             defer { stack.keyboard(nil) }
             try await stack.present()
             try await app.waitForTopSheetToSettle()
@@ -314,7 +317,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         ]
         for (name, sequence) in sequences {
             try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
-                let stack = KeyboardStack(app: app, test: self, name: name)
+                let stack = KeyboardStack(app: app, name: name)
                 try await stack.recordBaselines()
                 try await sequence(app, stack)
                 stack.keyboard(nil)
@@ -322,7 +325,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
         var baseline: KeyboardStack.Layout?
         try await mounted(["-tron-settings-fixture", "-workspace-browser"]) { app in
-            let stack = KeyboardStack(app: app, test: self, name: "8 content height changes while the keyboard is up")
+            let stack = KeyboardStack(app: app, name: "8 content height changes while the keyboard is up")
             try await app.activate("Open Workspace")
             try await app.until("the four-folder listing") { app.element("Repo 4") != nil }
             _ = try XCTUnwrap(app.labelled("Go Up")).accessibilityActivate()
@@ -330,7 +333,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             baseline = try await stack.layout()
         }
         try await mounted(["-tron-settings-fixture", "-workspace-browser"]) { app in
-            let stack = KeyboardStack(app: app, test: self, name: "8 content height changes while the keyboard is up")
+            let stack = KeyboardStack(app: app, name: "8 content height changes while the keyboard is up")
             try await app.activate("Open Workspace")
             try await app.until("the four-folder listing") { app.element("Repo 4") != nil }
             stack.keyboard(336)
@@ -595,7 +598,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     func testRaisedKeyboardTurnsOffTheSheetDragAndTheScrub() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
-            let stack = KeyboardStack(app: app, test: self, name: "keyboard gestures")
+            let stack = KeyboardStack(app: app, name: "keyboard gestures")
             try await stack.present()
             try await stack.push()
             try await app.waitForTopSheetToSettle()
@@ -701,7 +704,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
 
     private func sheetSearch(_ app: MountedFixture, _ name: String, query: String, hit: String, missing: String? = nil,
                              remeasure: Bool = false, pick: () async throws -> Void) async throws {
-        let stack = KeyboardStack(app: app, test: self, name: name)
+        let stack = KeyboardStack(app: app, name: name)
         defer { stack.keyboard(nil) }
         let controller = try XCTUnwrap(app.sheets.last)
         let scroll = try XCTUnwrap(mainScroll(app))
@@ -917,13 +920,11 @@ final class KeyboardStack {
     }
 
     let app: MountedFixture
-    let test: XCTestCase
     let name: String
     private var baselines: [Int: Layout] = [:]
 
-    init(app: MountedFixture, test: XCTestCase, name: String) {
+    init(app: MountedFixture, name: String) {
         self.app = app
-        self.test = test
         self.name = name
     }
 
