@@ -22,7 +22,7 @@ const require = createRequire(import.meta.url);
 const installedFork = dirname(require.resolve("pi-agent-browser-native/package.json"));
 const engineRoot = dirname(require.resolve("agent-browser/package.json", { paths: [installedFork] }));
 const executable = join(engineRoot, "bin", "agent-browser.js");
-const installedForkSource = "git:github.com/fitchmultz/pi-agent-browser-native@6346982c0fec9e00b9f3ef6997cfb2d6f6893c6d";
+const installedForkSource = "git:github.com/fitchmultz/pi-agent-browser-native@1136906d445d35df5bcbb5bcf051f1fcf69f61fb";
 const registries: RuntimeRegistry[] = [];
 const roots: string[] = [];
 const browserCleanups: Array<() => void> = [];
