@@ -9,7 +9,7 @@
   "packages/gateway/src/display/tron-display-extension.ts": 2429,
   "packages/gateway/src/display/tron-native-capture-extension.ts": 1122,
   "packages/gateway/src/extensions/tron-ask-user-extension.ts": 1388,
-  "packages/gateway/src/history/history-tool.ts": 967,
+  "packages/gateway/src/history/history-tool.ts": 962,
   "packages/gateway/src/kernel/delegation/task-report.ts": 1327,
   "packages/gateway/src/kernel/delegation/task-worker-extension.ts": 258,
   "packages/gateway/src/kernel/host/extension-adapters.ts": 920,
