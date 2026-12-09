@@ -98,7 +98,11 @@ export class HomeTaskReportOwner {
   private wait: { request: HomeTaskWaitFor; release?: string; parked?: true; delivered?: true; opened?: true } | undefined;
   get waiting(): HomeTaskWaitFor | undefined { return this.wait?.request; }
   get waitReleased(): boolean { return this.wait?.release !== undefined; }
-  openWait(request: HomeTaskWaitFor): void { this.setWait({ request, opened: true }); }
+  openWait(request: HomeTaskWaitFor): string | undefined {
+    const pending = this.wait?.release;
+    this.setWait(pending === undefined ? { request, opened: true } : undefined);
+    return pending;
+  }
   takeOpenedWait(): boolean {
     const opened = this.wait?.opened === true;
     if (this.wait) delete this.wait.opened;

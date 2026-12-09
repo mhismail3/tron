@@ -749,9 +749,10 @@ export class HomeTaskDispatcher {
     else if (wait.task !== undefined && this.waitCycle(taskId, wait.task)) reply += ` Wait refused: task ${wait.task} already waits for this task, which would make a cycle. Continue working.`;
     else if (wait.heavy && op && this.heavyFree(taskId)) { op.heavyClaim = true; reply += " A heavy slot is free: check in heavy start and continue now."; }
     else {
-      if (op) { op.waitBaseline = wait.task ? this.live.get(wait.task)?.heavyDone ?? 0 : 0; op.waitSince = Date.now(); op.heavyClaim = false; }
-      reports.openWait(wait);
-      reply += ` Waiting for ${homeTaskWaitText(wait)} in this same task. End your turn now; your next turn starts with ${wait.decision !== undefined ? "its answer" : "the release"}.`;
+      const pending = reports.openWait(wait);
+      if (pending === undefined && op) { op.waitBaseline = wait.task ? this.live.get(wait.task)?.heavyDone ?? 0 : 0; op.waitSince = Date.now(); op.heavyClaim = false; }
+      reply += pending !== undefined ? ` ${pending}`
+        : ` Waiting for ${homeTaskWaitText(wait)} in this same task. End your turn now; your next turn starts with ${wait.decision !== undefined ? "its answer" : "the release"}.`;
     }
     this.releaseWaits();
     return reply;

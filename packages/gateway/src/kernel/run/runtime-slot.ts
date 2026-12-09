@@ -3562,17 +3562,23 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
   readonly admitSubagentWake: ManagedInternalWake = async (content, options, owner, messages) => {
     const operationId = randomUUID();
     for (const message of messages) message.wakeOperationId = operationId;
-    try {
-      const text = typeof content === "string" ? content : content.filter(part => part.type === "text").map(part => part.text).join("\n");
-      const images = typeof content === "string" ? [] : content.filter((part): part is ImageContent => part.type === "image");
+    const text = typeof content === "string" ? content : content.filter(part => part.type === "text").map(part => part.text).join("\n");
+    const images = typeof content === "string" ? [] : content.filter((part): part is ImageContent => part.type === "image");
+    for (;;) try {
       await this.prompt(text, images, options?.deliverAs, undefined, undefined, {
         kind: "subagentWake", operationId, expandPromptTemplates: options?.expandPromptTemplates ?? false,
         origin: { kind: "subagent", ownerId: owner.id, title: owner.title, confidence: "boundary" },
       });
+      return;
     } catch (error) {
+      if (error instanceof GatewayError && error.diagnosticReason === "attention-pending" && !this.lifecycle.isDraining && !this.disposed && !this.shuttingDown) {
+        await this.waitForStateChange();
+        continue;
+      }
       this.emit("session.extensionError", safeJson({ code: "subagent-wake-admission-failed",
         message: error instanceof Error ? error.message : String(error), owner }));
       if (this.lifecycle.isDraining) await this.ownedTurns.releaseWaitingTaskForDrain();
+      return;
     }
   };
 
