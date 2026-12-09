@@ -121,7 +121,7 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     child.releaseHeld();
     await waitFor(() => afterWake === 2, "the wake turn runs its tool batch and continues to the report", bound);
     expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
-  }, 60_000);
+  });
 
   it("continues the waiting task from Home's steering and the maintainer's message in one ordered lane (#929)", async () => {
     const f = await fixture(false, false, undefined, true);
