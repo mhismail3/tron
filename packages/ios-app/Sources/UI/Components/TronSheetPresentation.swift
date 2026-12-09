@@ -125,6 +125,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private static let inset: CGFloat = 8
     private static let toolbarDrop: CGFloat = 16
     private static let dimming: CGFloat = 0.478
+    static let topRadius: CGFloat = 38
     private static let restingBottomRadius: CGFloat = 54
     private static let keyboardCornerRadius: CGFloat = 27
     private static let scrubFling: CGFloat = 800
@@ -380,7 +381,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private func roundCorners(bottom: CGFloat) {
         guard abs(bottom - bottomRadius) > 0.01 else { return }
         bottomRadius = bottom
-        let corners = UICornerConfiguration.corners(topLeftRadius: .fixed(38), topRightRadius: .fixed(38),
+        let corners = UICornerConfiguration.corners(topLeftRadius: .fixed(Self.topRadius), topRightRadius: .fixed(Self.topRadius),
                                                     bottomLeftRadius: .fixed(bottom), bottomRightRadius: .fixed(bottom))
         card.cornerConfiguration = corners
         glass.cornerConfiguration = corners
@@ -405,9 +406,9 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
 
     static var bottomSafeArea: CGFloat { UIApplication.shared.tronKeyWindow?.safeAreaInsets.bottom ?? 0 }
 
-    static func surfaceBottomRadius(minimum: CGFloat) -> CGFloat {
+    static func surfaceBottomRadius(minimum: CGFloat, inset: CGFloat = TronSheetLayout.inset) -> CGFloat {
         let width = UIApplication.shared.tronKeyWindow?.bounds.width ?? 0
-        return max(bottomRadius(lifted: TronSheetKeyboard.shared.overlapsKeyWindow, width: width) - TronSheetLayout.inset, minimum)
+        return max(bottomRadius(lifted: TronSheetKeyboard.shared.overlapsKeyWindow, width: width) - inset, minimum)
     }
 
     static func lastSurfaceClearance(cardRadius: CGFloat) -> CGFloat {
