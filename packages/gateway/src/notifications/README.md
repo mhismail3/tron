@@ -26,9 +26,9 @@ document holds no policy.
   topic, relay, request ID, priority, badge, payload or presentation policy.
 - **Plain text.** `enqueue` converts every title and message to plain text (`plainNotificationText`)
   before bounding it, since iOS does not render markdown: paired emphasis and code markers (not
-  intraword, so `2*3*4` and `__init__.py` survive), fence lines, headings, quotes, list bullets, rules
-  and the pipes of `|`-delimited table rows are dropped, links keep their text and whitespace
-  collapses. Text that is only markup becomes empty and is refused as `invalid_request`.
+  intraword, so `2*3*4` and `__init__.py` survive; nested pairs included), fence lines, headings,
+  quotes, list bullets and rules are dropped, `|`-delimited table rows become comma-separated cells,
+  links keep their text and whitespace collapses. Text that is only markup becomes empty and is refused as `invalid_request`.
 - **Admission** is persisted before dispatch, expires after 15 minutes and returns
   `queued`, `suppressed`, `rate_limited` or `unavailable`; APNs acceptance is never
   called delivery. Capacity refusals create no intent or inbox row. Failure is

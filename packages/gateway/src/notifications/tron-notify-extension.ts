@@ -35,7 +35,7 @@ const OUTCOME_LINE_BYTES = 480;
 function plain(value: string): string { return value.replace(CONTROL_CHARACTER_RUNS, " ").trim(); }
 
 export function outcomeLine(outcome: AgentTerminalOutcome, finalText: string | undefined): string {
-  const line = plainNotificationText(finalText ?? "").split("\n").map(plain).find(Boolean);
+  const line = plainNotificationText((finalText ?? "").slice(0, 4096)).split("\n").map(plain).find(Boolean);
   const prefix = terminalPrefixes[outcome];
   const text = line && outcome !== "stopped" && outcome !== "interrupted" ? (prefix ? `${prefix}: ${line}` : line) : prefix || "Done";
   const short = [...text].length > OUTCOME_LINE_CHARACTERS ? `${[...text].slice(0, OUTCOME_LINE_CHARACTERS - 1).join("")}…` : text;
