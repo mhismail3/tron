@@ -100,17 +100,7 @@ async function startFaultProxy({ targetPort, token, verifyTarget, restartGateway
           return;
         }
         if (next.mode === "link-stats") {
-          answer(response, 200, { ...linkStats, queuedPayloadBytes: linkStats.queuedPayloadBytes, schedule: shaper ? "shared-fifo" : "unshaped" });
-          return;
-        }
-        if (next.mode === "unshape") {
-          if (linkStats.queuedPayloadBytes !== 0 || policy.mode !== "pass") {
-            answer(response, 409, { error: "shared-link schedule is not idle", policyMode: policy.mode,
-              queuedPayloadBytes: linkStats.queuedPayloadBytes, scheduledBytes: linkStats.scheduledBytes });
-            return;
-          }
-          shaper = undefined;
-          answer(response, 200, { mode: "unshaped" });
+          answer(response, 200, { ...linkStats, schedule: shaper ? "shared-fifo" : "unshaped" });
           return;
         }
         if (next.mode === "await-http-held") {
