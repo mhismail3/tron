@@ -78,51 +78,50 @@ struct AttachmentImagePreviewSheet: View {
 
     private var pager: some View {
         let margin = AttachmentImagePreviewLayout.margin
-        let pageControlBottom = max(TronSheetStage.bottomSafeArea, margin)
-        let fittedBottomInset = pages.count > 1 ? AttachmentImagePreviewLayout.pageControlHeight + pageControlBottom - margin : 0
+        let paged = pages.count > 1
         let corners = (top: TronSheetStage.topRadius - margin,
-                       bottom: TronSheetStage.surfaceBottomRadius(minimum: AttachmentImagePreviewLayout.photoCornerRadius, inset: margin))
-        return GeometryReader { geometry in ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
-                    ForEach(Array(pages.enumerated()), id: \.element.id) { offset, page in
-                        AttachmentImagePageView(
-                            page: page,
-                            position: pages.count > 1 ? "\(offset + 1) of \(pages.count)" : nil,
-                            selected: offset == index,
-                            fittedBottomInset: fittedBottomInset,
-                            corners: corners,
-                            onZoomStateChange: { isZoomed = $0 }
-                        )
-                        .padding(margin)
-                        .frame(width: geometry.size.width, height: geometry.size.height)
+                       bottom: paged ? AttachmentImagePreviewLayout.photoCornerRadius
+                           : TronSheetStage.surfaceBottomRadius(minimum: AttachmentImagePreviewLayout.photoCornerRadius, inset: margin))
+        return VStack(spacing: 0) {
+            GeometryReader { geometry in ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(Array(pages.enumerated()), id: \.element.id) { offset, page in
+                            AttachmentImagePageView(
+                                page: page,
+                                position: paged ? "\(offset + 1) of \(pages.count)" : nil,
+                                selected: offset == index,
+                                corners: corners,
+                                onZoomStateChange: { isZoomed = $0 }
+                            )
+                            .padding(margin)
+                            .frame(width: geometry.size.width, height: geometry.size.height)
+                        }
                     }
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
-            }
-            .ignoresSafeArea(.container, edges: .bottom)
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $selection)
-            .scrollDisabled(isZoomed)
-            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            .scrollIndicators(.hidden)
-            .scrollEdgeEffectHidden(true, for: .all)
-            .onChange(of: geometry.size.width, initial: true) { proxy.scrollTo(pages[index].id) }
-        } }
-        .ignoresSafeArea(.container, edges: .bottom)
-        .overlay(alignment: .bottom) {
-            if pages.count > 1 {
+                .ignoresSafeArea(.container, edges: .bottom)
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $selection)
+                .scrollDisabled(isZoomed)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .scrollIndicators(.hidden)
+                .scrollEdgeEffectHidden(true, for: .all)
+                .onChange(of: geometry.size.width, initial: true) { proxy.scrollTo(pages[index].id) }
+            } }
+            if paged {
                 AttachmentImagePageControl(count: pages.count, index: index) { next in
                     withAnimation(reduceMotion ? nil : .smooth) { selection = pages[next].id }
                 }
                 .frame(height: AttachmentImagePreviewLayout.pageControlHeight)
-                .padding(.bottom, pageControlBottom)
+                .padding(.bottom, max(TronSheetStage.bottomSafeArea - AttachmentImagePreviewLayout.pageControlHeight / 2, margin))
                 .opacity(isZoomed ? 0 : 1)
                 .allowsHitTesting(!isZoomed)
                 .accessibilityHidden(isZoomed)
                 .animation(ChatMotion.attachmentPreview(reduceMotion: reduceMotion), value: isZoomed)
             }
         }
+        .ignoresSafeArea(.container, edges: .bottom)
     }
 }
 
@@ -136,7 +135,6 @@ private struct AttachmentImagePageView: View {
     let page: AttachmentImagePage
     let position: String?
     let selected: Bool
-    let fittedBottomInset: CGFloat
     let corners: (top: CGFloat, bottom: CGFloat)
     let onZoomStateChange: (Bool) -> Void
 
@@ -147,12 +145,11 @@ private struct AttachmentImagePageView: View {
     @PresentationState private var failed: Bool
     @PresentationState private var leaseID: UUID
 
-    init(page: AttachmentImagePage, position: String?, selected: Bool, fittedBottomInset: CGFloat,
+    init(page: AttachmentImagePage, position: String?, selected: Bool,
          corners: (top: CGFloat, bottom: CGFloat), onZoomStateChange: @escaping (Bool) -> Void) {
         self.page = page
         self.position = position
         self.selected = selected
-        self.fittedBottomInset = fittedBottomInset
         self.corners = corners
         self.onZoomStateChange = onZoomStateChange
         _remoteImage = PresentationState(wrappedValue: nil, key: page.id)
@@ -167,7 +164,6 @@ private struct AttachmentImagePageView: View {
                     image: resolvedImage,
                     accessibilityLabel: page.accessibilityLabel,
                     accessibilityValue: position,
-                    fittedBottomInset: fittedBottomInset,
                     corners: corners,
                     reduceMotion: reduceMotion,
                     onZoomStateChange: onZoomStateChange
@@ -264,7 +260,6 @@ private struct AttachmentZoomableImagePreview: UIViewRepresentable {
     let image: UIImage
     let accessibilityLabel: String
     let accessibilityValue: String?
-    let fittedBottomInset: CGFloat
     let corners: (top: CGFloat, bottom: CGFloat)
     let reduceMotion: Bool
     let onZoomStateChange: (Bool) -> Void
@@ -275,7 +270,6 @@ private struct AttachmentZoomableImagePreview: UIViewRepresentable {
 
     func updateUIView(_ scrollView: AttachmentImageZoomScrollView, context: Context) {
         scrollView.onZoomStateChange = onZoomStateChange
-        scrollView.fittedBottomInset = fittedBottomInset
         scrollView.cornerConfiguration = .corners(topLeftRadius: .fixed(corners.top), topRightRadius: .fixed(corners.top),
                                                   bottomLeftRadius: .fixed(corners.bottom), bottomRightRadius: .fixed(corners.bottom))
         scrollView.reduceMotion = reduceMotion
@@ -286,9 +280,6 @@ private struct AttachmentZoomableImagePreview: UIViewRepresentable {
 private final class AttachmentImageZoomScrollView: UIScrollView, UIScrollViewDelegate {
     var onZoomStateChange: ((Bool) -> Void)?
     var reduceMotion = false
-    var fittedBottomInset: CGFloat = 0 {
-        didSet { if fittedBottomInset != oldValue { setNeedsLayout() } }
-    }
 
     private let imageView = UIImageView()
     private var fittedSize = CGSize.zero
@@ -340,8 +331,8 @@ private final class AttachmentImageZoomScrollView: UIScrollView, UIScrollViewDel
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let size = imageView.image?.size, size.width > 0, size.height > 0,
-              bounds.width > 0, bounds.height > fittedBottomInset else { return }
-        let scale = min(bounds.width / size.width, (bounds.height - fittedBottomInset) / size.height)
+              bounds.width > 0, bounds.height > 0 else { return }
+        let scale = min(bounds.width / size.width, bounds.height / size.height)
         let fitted = CGSize(width: size.width * scale, height: size.height * scale)
         if abs(fitted.width - fittedSize.width) > 0.5 || abs(fitted.height - fittedSize.height) > 0.5 {
             fittedSize = fitted
@@ -372,7 +363,7 @@ private final class AttachmentImageZoomScrollView: UIScrollView, UIScrollViewDel
     private func centerImage() {
         imageView.center = CGPoint(
             x: contentSize.width * 0.5 + max((bounds.width - contentSize.width) * 0.5, 0),
-            y: contentSize.height * 0.5 + max((bounds.height - fittedBottomInset - contentSize.height) * 0.5, 0)
+            y: contentSize.height * 0.5 + max((bounds.height - contentSize.height) * 0.5, 0)
         )
     }
 

@@ -15,6 +15,37 @@ extension View {
     }
 }
 
+struct TronSectionHeaderAction {
+    let title: String
+    let accessibilityLabel: String
+    let hint: String
+    let identifier: String
+    let action: () -> Void
+}
+
+struct TronSectionHeader<Title: View>: View {
+    let action: TronSectionHeaderAction?
+    @ViewBuilder let title: Title
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: TronSpacing.md) {
+            title
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let action {
+                Button(action: action.action) {
+                    Text(action.title)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(action.accessibilityLabel)
+                .accessibilityHint(action.hint)
+                .accessibilityIdentifier(action.identifier)
+            }
+        }
+        .tronSectionHeading()
+    }
+}
+
 private struct TronSectionHeadingModifier: ViewModifier {
     @Environment(\.tronSettingsSectionCount) private var count
     func body(content: Content) -> some View {

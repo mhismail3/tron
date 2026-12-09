@@ -15,6 +15,9 @@ struct DecisionDetailsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     header
+                    if let note = decision.answer?.text {
+                        TronSettingsGroup("Answer note") { paragraph(note).padding(14) }
+                    }
                     TronSettingsGroup("Recommended because") { paragraph(decision.why).padding(14) }
                     if let summary = context?.summary ?? decision.summary {
                         TronSettingsGroup("Why this is asked") { paragraph(summary).padding(14) }
