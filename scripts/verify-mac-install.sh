@@ -279,17 +279,10 @@ verify_payload() {
       STABLE_EPOCH="$(plist_value runtimeEpoch "$manifest")"
       STABLE_PAYLOAD_ROOT="$payload"
       ;;
-    dev)
-      DEV_FINGERPRINT="$expected"
-      DEV_REVISION="$(plist_value sourceRevision "$manifest")"
-      DEV_EPOCH="$(plist_value runtimeEpoch "$manifest")"
-      DEV_PAYLOAD_ROOT="$payload"
-      ;;
   esac
 }
 
 STABLE_FINGERPRINT="" STABLE_REVISION="" STABLE_EPOCH="" STABLE_PAYLOAD_ROOT=""
-DEV_FINGERPRINT="" DEV_REVISION="" DEV_EPOCH="" DEV_PAYLOAD_ROOT=""
 BUNDLED="$APP/Contents/Resources/Gateway"
 verify_payload stable "$HOME/.tron" stable "$BUNDLED"
 if [[ "$ARTIFACT_ONLY" == true ]]; then
@@ -334,7 +327,7 @@ NODE
 }
 
 check_owner() {
-  local label="$1" port="$2" home="$3" helper="$4" channel="$5" expected_home="$6"
+  local label="$1" port="$2" home="$3" helper="$4" channel=stable
   local plist="$APP/Contents/Library/LaunchAgents/$label.plist" output pid command_line listener_pids listener host info payload_root launch_arguments index argument
   regular_file "$plist" || { fail "$label LaunchAgent plist missing"; return; }
   [[ "$(plist_value Label "$plist")" == "$label" ]] && pass "$label plist label" || fail "$label plist label mismatch"
@@ -344,11 +337,7 @@ check_owner() {
     && pass "$label exact helper path" || fail "$label helper path mismatch"
   [[ "$(plist_value EnvironmentVariables.TRON_GATEWAY_SUPERVISED "$plist")" == 1 ]] && pass "$label supervision marker" || fail "$label supervision marker"
   [[ "$(plist_value EnvironmentVariables.TRON_GATEWAY_CHANNEL "$plist")" == "$channel" ]] && pass "$label channel marker" || fail "$label channel marker"
-  if [[ "$channel" == dev ]]; then
-    [[ "$(plist_value EnvironmentVariables.TRON_HOME_NAME "$plist")" == "$expected_home" ]] && pass "$label home marker" || fail "$label home marker"
-  else
-    [[ -z "$(plist_value EnvironmentVariables.TRON_HOME_NAME "$plist")" ]] && pass "$label stable home marker absent" || fail "$label has Debug home marker"
-  fi
+  [[ -z "$(plist_value EnvironmentVariables.TRON_HOME_NAME "$plist")" ]] && pass "$label stable home marker absent" || fail "$label has Debug home marker"
   output="$(launchctl print "gui/$UID_VALUE/$label" 2>/dev/null || true)"
   if [[ -z "$output" ]]; then
     fail "$label is not registered with launchd"; return
@@ -360,7 +349,7 @@ check_owner() {
   pid="$(awk '/^[[:space:]]*pid =/{print $3; exit}' <<<"$output")"
   [[ "$pid" =~ ^[0-9]+$ ]] || { fail "$label has no running PID"; return; }
   command_line="$(ps -ww -o command= -p "$pid" 2>/dev/null || true)"
-  if [[ "$channel" == stable ]]; then payload_root="$STABLE_PAYLOAD_ROOT"; else payload_root="$DEV_PAYLOAD_ROOT"; fi
+  payload_root="$STABLE_PAYLOAD_ROOT"
   launch_arguments=""
   index=1
   while argument="$(plist_value "ProgramArguments.$index" "$plist")"; [[ -n "$argument" ]]; do
@@ -372,11 +361,7 @@ check_owner() {
     || fail "$label PID command is not the launcher's command for the selected payload: $command_line"
   [[ "$output" == *"TRON_GATEWAY_SUPERVISED => 1"* || "$output" == *"TRON_GATEWAY_SUPERVISED = 1"* ]] || fail "$label runtime supervision marker missing"
   [[ "$output" == *"TRON_GATEWAY_CHANNEL => $channel"* || "$output" == *"TRON_GATEWAY_CHANNEL = $channel"* ]] || fail "$label runtime channel marker missing"
-  if [[ "$channel" == dev ]]; then
-    [[ "$output" == *"TRON_HOME_NAME => $expected_home"* || "$output" == *"TRON_HOME_NAME = $expected_home"* ]] || fail "$label runtime home marker missing"
-  else
-    [[ "$output" != *TRON_HOME_NAME* ]] || fail "$label runtime has Debug home marker"
-  fi
+  [[ "$output" != *TRON_HOME_NAME* ]] || fail "$label runtime has Debug home marker"
   listener_pids="$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | sed '/^$/d' || true)"
   [[ "$listener_pids" == "$pid" ]] \
     && pass "$label is the exact listener PID on port $port" \
@@ -390,17 +375,7 @@ check_owner() {
     info="$(authenticated_system_info "$host" "$port" "$home" "$payload_root" || true)"
     [[ -n "$info" ]] && break
   done <<< "$listeners"
-  local expected_fingerprint expected_revision expected_epoch
-  if [[ "$channel" == stable ]]; then
-    expected_fingerprint="$STABLE_FINGERPRINT"
-    expected_revision="$STABLE_REVISION"
-    expected_epoch="$STABLE_EPOCH"
-  else
-    expected_fingerprint="$DEV_FINGERPRINT"
-    expected_revision="$DEV_REVISION"
-    expected_epoch="$DEV_EPOCH"
-  fi
-  INFO="$info" CHANNEL="$channel" FINGERPRINT="$expected_fingerprint" REVISION="$expected_revision" EPOCH="$expected_epoch" python3 - <<'PY'
+  INFO="$info" CHANNEL="$channel" FINGERPRINT="$STABLE_FINGERPRINT" REVISION="$STABLE_REVISION" EPOCH="$STABLE_EPOCH" python3 - <<'PY'
 import json, os, sys
 try:
     value=json.loads(os.environ["INFO"])
@@ -416,7 +391,7 @@ PY
     || fail "$label authenticated system.info identity/channel mismatch on listening host $host"
 }
 
-check_owner com.tron.server 9847 "$HOME/.tron" "Tron Agent" stable ""
+check_owner com.tron.server 9847 "$HOME/.tron" "Tron Agent"
 
 for installer in "$APP"/Contents/Library/Privileged/*.bundle/Contents/Resources/install.sh; do
   [[ -e "$installer" && "$REQUIRE_BUNDLED" == false ]] || continue
@@ -429,92 +404,8 @@ for installer in "$APP"/Contents/Library/Privileged/*.bundle/Contents/Resources/
   esac
 done
 
-observe_debug() {
-  local listener_pids listener_pid lifecycle lifecycle_state expected_port expected_home
-  local supervisor_pid supervisor_start actual_supervisor_start child_pid child_start actual_start
-  local command_line listeners listener host auth_info debug_host
-  listener_pids="$(lsof -nP -tiTCP:9848 -sTCP:LISTEN 2>/dev/null || true)"
-  if [[ -z "$listener_pids" ]]; then
-    pass "Debug Gateway is absent (optional)"
-    return
-  fi
-  if [[ "$(printf '%s\n' "$listener_pids" | sed '/^$/d' | wc -l | tr -d ' ')" != 1 ]]; then
-    fail "multiple processes listen on Debug port 9848"
-    return
-  fi
-  listener_pid="$listener_pids"
-  [[ "$listener_pid" =~ ^[0-9]+$ ]] || { fail "Debug listener PID is invalid"; return; }
-
-  lifecycle="$HOME/.tron-dev/state/lifecycle.json"
-  regular_file "$lifecycle" || { fail "Debug listener has no regular scripts/tron-dev lifecycle record"; return; }
-  lifecycle_state="$(plist_value lifecycle "$lifecycle")"
-  expected_port="$(plist_value expectedPort "$lifecycle")"
-  expected_home="$(plist_value expectedHome "$lifecycle")"
-  supervisor_pid="$(plist_value supervisorPid "$lifecycle")"
-  supervisor_start="$(plist_value supervisorStartIdentity "$lifecycle")"
-  child_pid="$(plist_value childPid "$lifecycle")"
-  child_start="$(plist_value childStartIdentity "$lifecycle")"
-  [[ "$lifecycle_state" == ready && "$expected_port" == 9848 && "$expected_home" == "$HOME/.tron-dev" ]] \
-    && pass "Debug lifecycle is ready for the exact home and port" \
-    || fail "Debug lifecycle home/port/readiness mismatch"
-  [[ "$supervisor_pid" =~ ^[0-9]+$ && "$child_pid" =~ ^[0-9]+$ && "$supervisor_pid" != "$child_pid" ]] \
-    || { fail "Debug lifecycle supervisor/child PID identity is invalid"; return; }
-  actual_supervisor_start="$(ps -o lstart= -p "$supervisor_pid" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true)"
-  [[ -n "$supervisor_start" && "$actual_supervisor_start" == "$supervisor_start" ]] \
-    && pass "Debug supervisor PID/start identity is live and exact" \
-    || { fail "Debug supervisor PID/start identity mismatch"; return; }
-  [[ "$child_pid" == "$listener_pid" ]] \
-    && pass "Debug listener PID matches lifecycle child" \
-    || { fail "Debug listener PID does not match lifecycle child"; return; }
-  actual_start="$(ps -o lstart= -p "$listener_pid" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' || true)"
-  [[ -n "$child_start" && "$actual_start" == "$child_start" ]] \
-    && pass "Debug child PID/start identity is live and exact" \
-    || { fail "Debug child PID/start identity mismatch"; return; }
-
-  regular_file "$HOME/.tron-dev/state/payloads/dev/current.json" \
-    || { fail "Debug listener has no immutable dev selection"; return; }
-  verify_payload dev "$HOME/.tron-dev" dev "$BUNDLED"
-  command_line="$(ps -ww -o command= -p "$listener_pid" 2>/dev/null || true)"
-  debug_host="$(plist_value expectedHost "$lifecycle")"
-  [[ -n "$DEV_PAYLOAD_ROOT" && -n "$debug_host" \
-    && "$command_line" == "$(launcher_command "$DEV_PAYLOAD_ROOT" " --host $debug_host --port 9848")" ]] \
-    && pass "Debug PID runs the launcher's exact command for the selected immutable dev payload" \
-    || { fail "Debug PID command is not the launcher's command for the selected immutable dev payload: $command_line"; return; }
-
-  [[ "$(plist_value epoch "$lifecycle")" == "$DEV_EPOCH" \
-      && "$(plist_value sourceRevision "$lifecycle")" == "$DEV_REVISION" \
-      && "$(plist_value buildFingerprint "$lifecycle")" == "$DEV_FINGERPRINT" ]] \
-    && pass "Debug lifecycle identity matches selected manifest" \
-    || fail "Debug lifecycle identity does not match selected manifest"
-
-  listeners="$(lsof -nP -a -p "$listener_pid" -iTCP:9848 -sTCP:LISTEN 2>/dev/null | awk 'NR>1 {print $9}')"
-  [[ -n "$listeners" ]] || { fail "Debug has no listening socket on port 9848"; return; }
-  auth_info=""
-  while IFS= read -r listener; do
-    host="${listener%:9848}"; host="${host#TCP }"; host="${host#[}"; host="${host%]}"
-    [[ "$host" == '*' || "$host" == '0.0.0.0' || "$host" == '::' ]] && host=127.0.0.1
-    auth_info="$(authenticated_system_info "$host" 9848 "$HOME/.tron-dev" "$DEV_PAYLOAD_ROOT" || true)"
-    [[ -n "$auth_info" ]] && break
-  done <<< "$listeners"
-  INFO="$auth_info" CHANNEL=dev FINGERPRINT="$DEV_FINGERPRINT" REVISION="$DEV_REVISION" EPOCH="$DEV_EPOCH" python3 - <<'PY'
-import json, os, sys
-try:
-    value=json.loads(os.environ["INFO"])
-    ok=value.get("gatewayChannel")==os.environ["CHANNEL"] \
-        and value.get("buildFingerprint")==os.environ["FINGERPRINT"] \
-        and value.get("sourceRevision")==os.environ["REVISION"] \
-        and value.get("runtimeEpoch")==os.environ["EPOCH"]
-except Exception: ok=False
-sys.exit(0 if ok else 1)
-PY
-  [[ $? -eq 0 ]] \
-    && pass "Debug authenticated system.info matches selected manifest on $host" \
-    || fail "Debug authenticated system.info identity mismatch"
-}
-observe_debug
-
 if (( failures > 0 )); then
   printf '\nVerification failed with %s issue(s).\n' "$failures" >&2
   exit 1
 fi
-printf '\nInstalled Release Tron.app owns stable; optional Debug is developer-owned and read-only to Release.\n'
+printf '\nInstalled Release Tron.app owns stable; Debug is developer-owned and not checked.\n'

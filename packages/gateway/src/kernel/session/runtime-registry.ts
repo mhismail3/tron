@@ -403,7 +403,6 @@ export class RuntimeRegistry implements SessionOperations {
   private readonly workspace: ResourceRoot;
   private settingsOwners: Readonly<{ model: import("../settings/settings-model.js").SettingsModel; changes: import("../settings/settings-change.js").SettingsChangePath; inventory: import("../settings/tool-contract.js").SettingsInventorySource }> | undefined;
   private readonly homeMaterializations = new Map<string, Promise<RuntimeSlot>>();
-  private searchInvalidator: ((sessionID: string, nextSessionID?: string) => void) | undefined;
   private readonly markers: RunMarkerStore;
   private readonly extensionActivityRecency = new ExtensionActivityRecency();
   private readonly processActivityRecency = new ProcessActivityRecency();
@@ -553,10 +552,6 @@ export class RuntimeRegistry implements SessionOperations {
   noteSessionListChanged(): void {
     this.revision += 1;
     this.options.sessionListChanged();
-  }
-
-  setSearchInvalidator(invalidator: (sessionID: string, nextSessionID?: string) => void): void {
-    this.searchInvalidator = invalidator;
   }
 
   setSettings(model: import("../settings/settings-model.js").SettingsModel, changes: import("../settings/settings-change.js").SettingsChangePath, inventory: import("../settings/tool-contract.js").SettingsInventorySource): void {
@@ -812,6 +807,7 @@ export class RuntimeRegistry implements SessionOperations {
       }),
       closed: (sessionId: string, slot: RuntimeSlot) => {
         const removed = this.slots.get(sessionId) === slot;
+        if (!removed && (this.slots.has(sessionId) || this.pendingSlotStarts.has(sessionId))) return;
         const persistedPath = slot.persistedSessionFile;
         const removedLiveOnlySession = removed && persistedPath === undefined;
         const persistedPathWasIndexed = persistedPath !== undefined
@@ -896,8 +892,8 @@ export class RuntimeRegistry implements SessionOperations {
             this.subscribers.set(nextId, subscribers);
           }
         }
-        try { this.searchInvalidator?.(previousId, nextId); } catch {}
-        try { this.options.sessionRekeyed?.(previousId, nextId); } catch {}
+        try { this.options.sessionRekeyed?.(previousId, nextId); }
+        catch { this.options.persistenceDiagnostic?.(nextId, "session-rekey-transport-failed"); }
         this.invalidateCatalogAcquisition();
         void this.sessionCatalog.refresh(previousCatalogPath);
         void this.sessionCatalog.refresh(slot.persistedSessionFile);
@@ -913,7 +909,6 @@ export class RuntimeRegistry implements SessionOperations {
     this.summaryRevisions.set(summary.sessionId, summaryRevision);
     const revisioned = { ...summary, summaryRevision };
     this.latestSummaries.set(summary.sessionId, revisioned);
-    try { this.searchInvalidator?.(summary.sessionId); } catch {}
     this.options.sessionSummaryChanged(revisioned);
   }
 
@@ -923,6 +918,7 @@ export class RuntimeRegistry implements SessionOperations {
         await this.attention.remove(sessionId);
         this.pendingAttentionRemovals.delete(sessionId);
       } catch {
+        this.options.persistenceDiagnostic?.(sessionId, "attention-remove-failed");
       }
     }
     for (const sessionId of [...this.pendingArchiveRemovals]) {
@@ -931,6 +927,7 @@ export class RuntimeRegistry implements SessionOperations {
         this.pendingArchiveRemovals.delete(sessionId);
         this.pendingArchiveRestorations.delete(sessionId);
       } catch {
+        this.archivePersistFailed("remove");
       }
     }
   }
@@ -2776,7 +2773,6 @@ export class RuntimeRegistry implements SessionOperations {
         if (slot && slot.isBusyExceptWorkToken(initiatingWorkToken)) {
           throw new GatewayError("busy", "Stop the active session before deleting it", false, undefined, "session_operation_busy");
         }
-        this.searchInvalidator?.(sessionId);
         await this.options.beforeSessionDelete?.(sessionId);
         this.cancelIdleEviction(sessionId, slot);
         if (slot) await slot.dispose(initiatingWorkToken);
@@ -2812,6 +2808,7 @@ export class RuntimeRegistry implements SessionOperations {
             try {
               await this.attention.remove(sessionId);
             } catch {
+              this.options.persistenceDiagnostic?.(sessionId, "attention-remove-failed");
               this.pendingAttentionRemovals.add(sessionId);
             }
             let archiveRemoved = false;
@@ -2927,7 +2924,7 @@ export class RuntimeRegistry implements SessionOperations {
         reason: "heap",
         eligible: () => this.projectedHeapShare(reclaimedBytes) > HEAP_EVICTION_SHARE
           && this.isIdleEvictionEligible(candidate.sessionId, slot, Infinity),
-      });
+      }).catch(() => false);
       if (retired) reclaimedBytes += candidate.bytes;
     }
     return reclaimedBytes;
@@ -3079,7 +3076,7 @@ export class RuntimeRegistry implements SessionOperations {
       const eligible = () => id !== requestedSessionID
         && (!forCapacity || (needsCapacity() && slot.persistedSessionFile !== undefined))
         && this.isIdleEvictionEligible(id, slot, cutoff);
-      await this.retireIdleRuntime({ sessionId: id, slot, reason: forCapacity ? "capacity" : "idle", eligible });
+      await this.retireIdleRuntime({ sessionId: id, slot, reason: forCapacity ? "capacity" : "idle", eligible }).catch(() => false);
     }
     this.blobs.prune();
   }
@@ -3123,8 +3120,10 @@ export class RuntimeRegistry implements SessionOperations {
         }
       }
       return disposed;
-    } catch {
-      return false;
+    } catch (error) {
+      if (error instanceof GatewayError && error.code === "busy") return false;
+      this.options.persistenceDiagnostic?.(id, "runtime-retire-failed");
+      throw error;
     } finally {
       if (this.idleEvictions.get(id)?.slot === slot) this.idleEvictions.delete(id);
     }
