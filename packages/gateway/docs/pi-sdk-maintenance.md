@@ -155,9 +155,9 @@ its SDK reproduction script (retain the shared builder while the native browser 
 Whole-prompt `before_agent_start` handlers see the prompt body without extension sections.
 The final assembler appends the run's sections once, including `mcp_servers` and
 the subagents section, even when a handler replaces the body. Forced provider projections
-use that same assembler. The pinned browser package already registers
-its guidance as an unconditional `agent_browser` section; the old installed package's
-prompt-keyword handler is not part of that pin.
+use that same assembler. The pinned browser package registers its guidance as the
+`agent_browser` section while that tool is declared, or as its deferred tool guidelines while
+only `tool_search` is.
 
 ## Managed native browser artifact
 
