@@ -17,7 +17,7 @@ export interface DecisionDeliveryPorts {
   entries(sessionId: string): Promise<readonly FileEntry[] | undefined>;
   homeSession(): string | undefined;
   isHome(sessionId: string): boolean;
-  taskRunning(taskId: string): boolean;
+  workerTask(sessionId: string): string | undefined;
   deliverToTask(taskId: string, text: string, from: From | "worker"): Promise<boolean>;
   prompt(sessionId: string, decisionId: string, text: string): Promise<"sent" | "busy" | "gone">;
   wakeHome(): void;
@@ -111,9 +111,9 @@ export class DecisionDelivery implements InputTriggerInbox {
     }
   }
 
-  waitState(decisionId: string, taskId: string): "open" | "closed" | "foreign" {
+  waitState(decisionId: string, sessionId: string): "open" | "closed" | "foreign" {
     const decision = this.store.all().find(item => item.id === decisionId);
-    if (!decision || decision.poster.taskId !== taskId) return "foreign";
+    if (!decision || decision.poster.sessionId !== sessionId) return "foreign";
     return decision.state === "open" ? "open" : "closed";
   }
   announce(decisionId: string): void { this.store.announce(decisionId); }
@@ -215,7 +215,7 @@ export class DecisionDelivery implements InputTriggerInbox {
       return;
     }
     const sent = this.inflight.get(decision.id);
-    if (sent && Date.now() - sent.at < INFLIGHT_MS && (!sent.taskId || this.ports.taskRunning(sent.taskId))) return;
+    if (sent && Date.now() - sent.at < INFLIGHT_MS && (!sent.taskId || this.ports.workerTask(sent.sessionId) === sent.taskId)) return;
     this.inflight.delete(decision.id);
     if (this.forHome.has(decision.id)) return;
     await this.route(decision);
@@ -225,8 +225,9 @@ export class DecisionDelivery implements InputTriggerInbox {
     const body = decisionMessage(decision);
     const { from, authority } = speaker(decision);
     const poster = decision.poster;
-    if (poster.taskId && !this.ports.isHome(poster.sessionId) && await this.ports.deliverToTask(poster.taskId, body, from)) {
-      this.inflight.set(decision.id, { sessionId: poster.sessionId, taskId: poster.taskId, at: Date.now() });
+    const worker = this.ports.workerTask(poster.sessionId);
+    if (worker && await this.ports.deliverToTask(worker, body, from)) {
+      this.inflight.set(decision.id, { sessionId: poster.sessionId, taskId: worker, at: Date.now() });
       return;
     }
     if (!poster.taskId && !this.ports.isHome(poster.sessionId)) {

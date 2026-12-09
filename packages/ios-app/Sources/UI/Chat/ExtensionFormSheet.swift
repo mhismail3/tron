@@ -103,11 +103,6 @@ struct ExtensionFormSheet: View {
         .interactiveDismissDisabled(submitting)
         .onAppear {
             reset()
-            #if HOSTED_TEST
-            HostedPresentationProbe.questionPageDrag = { state, translation, velocity in
-                if let form { trackPageDrag(.init(state: state, translation: translation, velocity: velocity), form: form) }
-            }
-            #endif
         }
         .onChange(of: ExtensionInteractionScope(interaction)) { _, _ in reset() }
         .onChange(of: currentQuestionIndex) { _, _ in

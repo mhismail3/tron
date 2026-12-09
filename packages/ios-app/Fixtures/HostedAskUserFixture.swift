@@ -217,11 +217,10 @@ private struct HostedAskUserFixture {
         let receipt = HostedAskUserFixtureReceipt()
         self.receipt = receipt
         let allowCancel = !HostedLaunch.arguments.contains("-tron-ask-user-no-cancel")
-        let styled = HostedLaunch.arguments.contains("-tron-ask-user-styled")
         let copyable = HostedLaunch.arguments.contains("-tron-ask-user-copyable")
         let long = HostedLaunch.arguments.contains("-tron-ask-user-long")
-        let optionA = ExtensionFormOption(id: "environment-a", label: "Staging", description: styled ? "A pre-release environment for validation." : nil)
-        let optionB = ExtensionFormOption(id: "environment-b", label: "Production", description: styled ? "The live environment used by customers." : nil)
+        let optionA = ExtensionFormOption(id: "environment-a", label: "Staging", description: nil)
+        let optionB = ExtensionFormOption(id: "environment-b", label: "Production", description: nil)
         let form = ExtensionFormDescriptor(
             version: .v1,
             title: "Choose deployment target",
@@ -234,33 +233,11 @@ private struct HostedAskUserFixture {
                 context: copyable
                     ? "After choosing, publish it with:\n\n```sh\nscripts/tron-ios-device share --commit 1955237\n```"
                     : long ? (1...24).map { "Paragraph \($0): the agent explains the tradeoff for this environment in enough detail to need scrolling." }.joined(separator: "\n\n")
-                    : styled ? "Choose the environment for this change. Your answers are kept if you close and reopen this form." : nil,
+                    : nil,
                 options: [optionA, optionB],
-                multiSelect: !styled,
+                multiSelect: true,
                 allowOther: true
-            )] + (HostedLaunch.arguments.contains("-tron-ask-user-four-pages") ? [
-                ExtensionFormQuestion(
-                    id: "timing", question: "When should the change happen?",
-                    options: [ExtensionFormOption(id: "now", label: "Now", description: nil),
-                              ExtensionFormOption(id: "later", label: "Later", description: nil)],
-                    multiSelect: false, allowOther: false
-                ),
-                ExtensionFormQuestion(
-                    id: "command", header: "Command", question: "Which command should publish it?",
-                    context: "Either command works:\n\n```sh\nscripts/tron-ios-device share --ref feat/ios-sheets-fluid\nscripts/tron-ios-device install\n```",
-                    options: [ExtensionFormOption(id: "share", label: "Share", description: "Publish to the tailnet build page."),
-                              ExtensionFormOption(id: "install", label: "Install", description: "Install on the connected phone.")],
-                    multiSelect: false, allowOther: true
-                ),
-                ExtensionFormQuestion(
-                    id: "review", header: "Review", question: "Who reviews the build?",
-                    options: [ExtensionFormOption(id: "opus", label: "Opus", description: "An independent model reviewer reads the exact diff."),
-                              ExtensionFormOption(id: "mohsin", label: "Mohsin", description: "The maintainer judges the feel on his phone."),
-                              ExtensionFormOption(id: "both", label: "Both", description: "Model review first, then the phone check."),
-                              ExtensionFormOption(id: "none", label: "Nobody", description: nil)],
-                    multiSelect: true, allowOther: true
-                ),
-            ] : []) + (HostedLaunch.arguments.contains("-tron-ask-user-multiple") ? [
+            )] + (HostedLaunch.arguments.contains("-tron-ask-user-multiple") ? [
                 ExtensionFormQuestion(
                     id: "timing", question: "When should the change happen?",
                     options: [ExtensionFormOption(id: "now", label: "Now", description: nil),

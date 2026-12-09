@@ -24,7 +24,7 @@ const HOME_TASK_TOOL_PARAMETERS = Type.Object({
   operationId: Type.Optional(Type.String({ minLength: 1, maxLength: 160, description: "Optional guard for steer, interrupt, stop and resume: the operationId you read from list or status. The call is refused if the worker's current operation differs. Omit it normally." })),
   subagentSessionId: Type.Optional(Type.String({ minLength: 1, maxLength: 200, description: "transcript: an owned subagent session ID listed by the worker transcript; omit for the worker itself." })),
   offset: Type.Optional(Type.Integer({ minimum: 0, description: "report/transcript: the UTF-8 byte offset to start at; default 0. Use the previous page's nextOffset." })),
-  limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 4096, description: "report/transcript: page size in bytes, 1 to 4096; default 4096. list/metrics: number of tasks/lineages, 1 to 50; default 20." })),
+  limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 4096, description: "report/transcript: page size in bytes. list/metrics: number of tasks or lineages." })),
   from: Type.Optional(Type.String({ format: "date-time", description: "metrics: inclusive UTC root-delegation cutoff; default 72 hours before to." })),
   to: Type.Optional(Type.String({ format: "date-time", description: "metrics: exclusive UTC cutoff; default now. At most 31 days after from; records are observed now, not historical versions." })),
 });

@@ -19,7 +19,7 @@ let HomeDecisions = (function() {
       if ((e).is_Answer) {
         return (!(HomeDecisions.__default.Card((i).dtor_kind))) && ((((e).dtor_actor).is_device) || (((((e).dtor_actor).is_homeAgent) && (((i).dtor_kind).is_choice)) && (((i).dtor_audience).is_home)));
       } else if ((e).is_Withdraw) {
-        return ((e).dtor_byPoster) && (!(HomeDecisions.__default.Card((i).dtor_kind)));
+        return (!(HomeDecisions.__default.Card((i).dtor_kind))) && ((((e).dtor_actor).is_poster) || ((((e).dtor_actor).is_homeAgent) && (((i).dtor_audience).is_maintainer)));
       } else if ((e).is_Supersede) {
         return ((e).dtor_byPoster) && (!(HomeDecisions.__default.Card((i).dtor_kind)));
       } else if ((e).is_Expire) {
@@ -463,9 +463,9 @@ let HomeDecisions = (function() {
       $dt.seen = seen;
       return $dt;
     }
-    static create_Withdraw(byPoster) {
+    static create_Withdraw(actor) {
       let $dt = new Event(1);
-      $dt.byPoster = byPoster;
+      $dt.actor = actor;
       return $dt;
     }
     static create_Supersede(byPoster) {
@@ -499,7 +499,7 @@ let HomeDecisions = (function() {
       if (this.$tag === 0) {
         return "HomeDecisions.Event.Answer" + "(" + _dafny.toString(this.actor) + ", " + _dafny.toString(this.seen) + ")";
       } else if (this.$tag === 1) {
-        return "HomeDecisions.Event.Withdraw" + "(" + _dafny.toString(this.byPoster) + ")";
+        return "HomeDecisions.Event.Withdraw" + "(" + _dafny.toString(this.actor) + ")";
       } else if (this.$tag === 2) {
         return "HomeDecisions.Event.Supersede" + "(" + _dafny.toString(this.byPoster) + ")";
       } else if (this.$tag === 3) {
@@ -516,7 +516,7 @@ let HomeDecisions = (function() {
       } else if (this.$tag === 0) {
         return other.$tag === 0 && _dafny.areEqual(this.actor, other.actor) && this.seen === other.seen;
       } else if (this.$tag === 1) {
-        return other.$tag === 1 && this.byPoster === other.byPoster;
+        return other.$tag === 1 && _dafny.areEqual(this.actor, other.actor);
       } else if (this.$tag === 2) {
         return other.$tag === 2 && this.byPoster === other.byPoster;
       } else if (this.$tag === 3) {

@@ -6,7 +6,7 @@ import { decodeDecision, type Decision, type DecisionAudience, type DecisionBloc
 
 export const DECISION_BUDGET = {
   title: 70, question: 160, context: 120, why: 280, blocks: 60, label: 48, consequence: 110,
-  summary: 600, detail: 240, steps: 12, stepText: 160, command: 2000, excerptLines: 4, excerptLineChars: 60, images: 8, sources: 12,
+  summary: 600, detail: 240, steps: 12, stepText: 160, command: 2000, excerptLines: 4, excerptLineChars: 60, images: 8, sources: 12, logLines: 40,
   imageBytes: 640 * 1024, recordBytes: 64 * 1024, answerTextBytes: 4096, expiryMs: 14 * 24 * 60 * 60 * 1000,
 } as const;
 
@@ -64,7 +64,7 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
   if (input.kind !== "choice" && input.kind !== "action") problems.push("kind is choice or action");
   if (!(CATEGORIES as readonly string[]).includes(input.category)) problems.push(input.category ? `category ${input.category} is not one of ${CATEGORIES.join(", ")}` : "category is required");
   if (!input.key || chars(input.key) > 200 || input.key.includes("\0")) problems.push("key is required (1–200 characters)");
-  const pattern = patternProblem(input.pattern, input.category);
+  const pattern = input.pattern ? patternProblem(input.pattern, input.category) : "pattern is required";
   if (pattern) problems.push(pattern);
   budget(input.title, "title", DECISION_BUDGET.title);
   budget(input.question, "question", DECISION_BUDGET.question);
@@ -79,7 +79,8 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
     budget(step.text, `steps[${index}].text`, DECISION_BUDGET.stepText);
     if (step.command !== undefined) budget(step.command, `steps[${index}].command`, DECISION_BUDGET.command);
   }
-  if (input.options.length < 2 || input.options.length > 4) problems.push(`options needs 2–4 items; it has ${input.options.length}`);
+  if (!input.options.length) problems.push("options is required");
+  else if (input.options.length < 2 || input.options.length > 4) problems.push(`options needs 2–4 items; it has ${input.options.length}`);
   const ids = new Set<string>();
   for (const [index, option] of input.options.entries()) {
     if (!ID.test(option.id) || ids.has(option.id)) problems.push(`options[${index}].id must be a unique lowercase slug`);
@@ -91,7 +92,8 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
       if (value !== undefined) budget(value, `options[${index}].detail.${field}`, DECISION_BUDGET.detail);
     }
   }
-  if (!ids.has(input.recommended)) problems.push(`recommended must name one of the option ids${ids.size ? ` (${[...ids].join(", ")})` : ""}`);
+  if (!input.recommended) problems.push("recommended is required");
+  else if (!ids.has(input.recommended)) problems.push(`recommended must name one of the option ids${ids.size ? ` (${[...ids].join(", ")})` : ""}`);
   const images = input.evidence.filter(item => item.kind !== "text").length;
   const texts = input.evidence.flatMap(item => item.kind === "text" ? [item.text] : []);
   if (images > DECISION_BUDGET.images || texts.length > 1) problems.push(`evidence is at most ${DECISION_BUDGET.images} images and 1 text excerpt`);
@@ -104,7 +106,7 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
   if (input.sources.length > DECISION_BUDGET.sources) problems.push(`at most ${DECISION_BUDGET.sources} sources`);
   if (input.expiresAt !== undefined) {
     const at = Date.parse(input.expiresAt);
-    if (!Number.isFinite(at) || at <= now || at > now + DECISION_BUDGET.expiryMs) problems.push("expiresAt must be an ISO time in the next 14 days");
+    if (!Number.isFinite(at) || at <= now || at > now + DECISION_BUDGET.expiryMs) problems.push(`expiresAt must be an ISO time in the next ${DECISION_BUDGET.expiryMs / 86_400_000} days`);
   }
   return problems;
 }
@@ -127,7 +129,7 @@ export async function admitSources(sources: readonly DecisionSource[], roots: re
     if (!source.label.trim() || chars(source.label) > 120) problems.push(`sources[${index}].label must be 1–120 characters`);
     if (source.kind === "log") {
       if (!Number.isSafeInteger(source.fromLine) || source.fromLine < 1 || !Number.isSafeInteger(source.toLine) || source.toLine < source.fromLine
-        || source.toLine - source.fromLine >= 40) problems.push(`sources[${index}] has an invalid line range (at most 40 lines)`);
+        || source.toLine - source.fromLine >= DECISION_BUDGET.logLines) problems.push(`sources[${index}] has an invalid line range (at most ${DECISION_BUDGET.logLines} lines)`);
       const path = await admitPath(source.path, roots, `sources[${index}].path`, problems);
       if (path) admitted.push({ ...source, path });
     } else if (source.kind === "commit") {
@@ -146,9 +148,7 @@ export async function admitSources(sources: readonly DecisionSource[], roots: re
 }
 
 export function refuseProblems(found: readonly string[]): void {
-  const missing = found.filter(problem => problem.endsWith(" is required")).map(problem => problem.slice(0, -" is required".length));
-  const problems = [...new Set(found)].filter(problem => !missing.some(field => problem !== `${field} is required` && [" ", "[", "."].some(next => problem.startsWith(field + next))));
-  if (problems.length) throw new GatewayError("invalid_request", `decision refused, fix all ${problems.length}: ${problems.join("; ")}`);
+  if (found.length) throw new GatewayError("invalid_request", `decision refused, fix all ${found.length}: ${found.join("; ")}`);
 }
 
 export function admitRecord(record: Decision): Decision {

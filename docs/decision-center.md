@@ -138,8 +138,8 @@ The tool has five actions.
 |---|---|---|
 | `post` | any session | Creates a decision with an evidence check: 2–4 options, a `recommended` option that exists, a `why`, and a `consequence` on every option. Returns `{id, state}` and does not block. The reply also lists the last 5 answers with the same `pattern` and their recommended-accept rate (§3). |
 | `list` | any | The poster's own items. Home sees all. |
-| `withdraw` | the poster only (its session, or a resume of the same Home task; Home is not the poster of a worker's item) | The item became moot. `reason` is required. |
-| `supersede` | the poster only, as for withdraw | A new post with `supersedes`, taking every field it does not name from the replaced item. The swap is atomic. |
+| `withdraw` | the poster (its session; a resumed task keeps its worker session), or Home for a `maintainer` item whose poster session is not a running task's worker | The item became moot. `reason` is required. |
+| `supersede` | the poster only (its session) | A new post with `supersedes`, taking every field it does not name from the replaced item. The swap is atomic. |
 | `answer` | Home only | Allowed only for `choice` items with `audience: "home"` posted by another session. Never for `action`, `maintainer`, `tap` or `rule` items, and never for its own posts. |
 
 **Card-face budget, enforced at `post`.** The face must be enough to decide, at chat body size,
@@ -164,7 +164,7 @@ the face keeps the options pinned and scrolls the context; it never truncates op
 
 One card per piece of work. `key` names the work, not the commit (for example
 `phone-test-and-merge:fix/x`). Posting an open `key` again with identical content returns the
-existing id; with new content, from the same poster (its session or a resume of the same task), it
+existing id; with new content, from the same poster session, it
 replaces that card in place, as an atomic supersede, and the reply names the `replaced` id. The same
 key held by another poster is refused. `withdraw` is only for a question that became moot. Tool-call
 ids give receipt idempotency through the existing canonical receipts.
@@ -229,7 +229,7 @@ owner, never a second index:
 | `checkin` / `report` | `HomeTaskStore` record / immutable report | step/done/next, or the report's first 600 bytes |
 | `commit` | `git show -s --format=%h%n%s` in the registered project | subject line |
 | `issue` | `gh issue view --json title,state` | title and state |
-| `log` | the file, the named line range | at most 40 lines |
+| `log` | the file, the named line range | at most `DECISION_BUDGET.logLines` lines |
 | `decision` | `DecisionStore` | title and answer |
 
 Every excerpt is capped at 600 bytes, passes `redactCredentials` (`util/credential-redaction.ts`),
@@ -240,7 +240,7 @@ The reader runs only for paired UI clients, the same actor that may answer.
 
 ### Expiry, supersede, withdraw
 
-- `expiresAt` is optional, capped at 14 days.
+- `expiresAt` is optional, capped at `DECISION_BUDGET.expiryMs`.
 - When a `proceeding` item expires, the agent keeps the path it already took. It is recorded as
   `expired`, never as acceptance.
 - Any other item that expires is delivered to its poster as `expired`, and the poster decides
