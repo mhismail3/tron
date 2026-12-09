@@ -220,7 +220,13 @@ struct TranscriptRow: View, Equatable {
         } else if AutomationPromptPresentationPolicy.admits(item) {
             AutomationPromptMessageView(item: item)
         } else if InboundEventPresentation.isGatewayPrompt(item) {
-            InboundProducerMessageView(item: item)
+            VStack(alignment: .trailing, spacing: 4) {
+                CanonicalResourceChips(owner: item.id, resources: (item.semantic?.resourceInvocations ?? []).map(ComposerResourceInvocation.init))
+                if !displayedAttachments.isEmpty {
+                    attachmentStrip
+                }
+                InboundProducerMessageView(item: item)
+            }
         } else {
             VStack(alignment: item.role == .user ? .trailing : .leading, spacing: 4) {
                 CanonicalResourceChips(owner: item.id, resources: (item.semantic?.resourceInvocations ?? []).map(ComposerResourceInvocation.init))

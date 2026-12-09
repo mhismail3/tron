@@ -20,6 +20,7 @@ final class InboundEventCardsUITests: XCTestCase {
             XCTAssertTrue(app.staticTexts["Can you also check dark mode?"].waitForExistence(timeout: 20), app.debugDescription)
             keep(app, "prompts-\(suffix)")
             XCTAssertFalse(app.buttons["inbound-event-inbound-plain"].exists, "A typed prompt stays a bubble")
+            XCTAssertTrue(app.descendants(matching: .any)["Prompt attachments"].firstMatch.exists, "A chip keeps its prompt's attachments: \(app.debugDescription)")
             for kind in kinds {
                 let pill = app.buttons["inbound-event-inbound-\(kind)"]
                 var swipes = 0

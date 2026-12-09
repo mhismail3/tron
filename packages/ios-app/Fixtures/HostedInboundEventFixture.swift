@@ -63,7 +63,8 @@ enum HostedInboundEventFixture {
         return try! JSONValue.object([
             "kind": .string("message"), "role": .string("user"), "id": .string("inbound-\(prompt.id)"), "presentationId": .string("inbound-\(prompt.id)"), "parentId": .null,
             "timestamp": .string(String(format: "2026-12-05T06:%02d:00Z", index)),
-            "content": .array([.object(["id": .string("inbound-\(prompt.id)-text"), "ordinal": .number(0), "type": .string("text"), "text": .string(prompt.text)])]),
+            "content": .array([.object(["id": .string("inbound-\(prompt.id)-text"), "ordinal": .number(0), "type": .string("text"), "text": .string(prompt.text)])]
+                + (prompt.id == "resume" ? [.object(["id": .string("inbound-resume-photo"), "ordinal": .number(1), "type": .string("image"), "mimeType": .string("image/png"), "blobId": .string("resume-photo")])] : [])),
             "semantic": .object(["version": .number(1), "direction": .string("inboundContext"), "contextEffect": .string("modelInput"), "delivery": .string("stored"),
                                  "visibility": .string("visible"), "kind": .string(prompt.origin == nil ? "prompt" : "resourcePrompt"), "sequence": .number(0), "origin": origin]),
         ]).decodeWire(TranscriptItem.decode)
