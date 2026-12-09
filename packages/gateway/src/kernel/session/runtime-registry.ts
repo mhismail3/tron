@@ -807,7 +807,7 @@ export class RuntimeRegistry implements SessionOperations {
       }),
       closed: (sessionId: string, slot: RuntimeSlot) => {
         const removed = this.slots.get(sessionId) === slot;
-        if (!removed && (this.slots.has(sessionId) || this.pendingSlotStarts.has(sessionId))) return;
+        if (!removed && this.slots.has(sessionId)) return;
         const persistedPath = slot.persistedSessionFile;
         const removedLiveOnlySession = removed && persistedPath === undefined;
         const persistedPathWasIndexed = persistedPath !== undefined

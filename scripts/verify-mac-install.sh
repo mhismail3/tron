@@ -272,14 +272,10 @@ verify_payload() {
       pass "$label Pi $architecture command alias is cross-architecture; execution deferred"
     fi
   done
-  case "$label" in
-    stable)
-      STABLE_FINGERPRINT="$expected"
-      STABLE_REVISION="$(plist_value sourceRevision "$manifest")"
-      STABLE_EPOCH="$(plist_value runtimeEpoch "$manifest")"
-      STABLE_PAYLOAD_ROOT="$payload"
-      ;;
-  esac
+  STABLE_FINGERPRINT="$expected"
+  STABLE_REVISION="$(plist_value sourceRevision "$manifest")"
+  STABLE_EPOCH="$(plist_value runtimeEpoch "$manifest")"
+  STABLE_PAYLOAD_ROOT="$payload"
 }
 
 STABLE_FINGERPRINT="" STABLE_REVISION="" STABLE_EPOCH="" STABLE_PAYLOAD_ROOT=""
@@ -327,7 +323,7 @@ NODE
 }
 
 check_owner() {
-  local label="$1" port="$2" home="$3" helper="$4" channel=stable
+  local label="$1" port="$2" home="$3" helper="$4"
   local plist="$APP/Contents/Library/LaunchAgents/$label.plist" output pid command_line listener_pids listener host info payload_root launch_arguments index argument
   regular_file "$plist" || { fail "$label LaunchAgent plist missing"; return; }
   [[ "$(plist_value Label "$plist")" == "$label" ]] && pass "$label plist label" || fail "$label plist label mismatch"
@@ -336,7 +332,7 @@ check_owner() {
   [[ "$(plist_value BundleProgram "$plist")" == "Contents/Library/LoginItems/$helper.app/Contents/MacOS/tron" ]] \
     && pass "$label exact helper path" || fail "$label helper path mismatch"
   [[ "$(plist_value EnvironmentVariables.TRON_GATEWAY_SUPERVISED "$plist")" == 1 ]] && pass "$label supervision marker" || fail "$label supervision marker"
-  [[ "$(plist_value EnvironmentVariables.TRON_GATEWAY_CHANNEL "$plist")" == "$channel" ]] && pass "$label channel marker" || fail "$label channel marker"
+  [[ "$(plist_value EnvironmentVariables.TRON_GATEWAY_CHANNEL "$plist")" == stable ]] && pass "$label channel marker" || fail "$label channel marker"
   [[ -z "$(plist_value EnvironmentVariables.TRON_HOME_NAME "$plist")" ]] && pass "$label stable home marker absent" || fail "$label has Debug home marker"
   output="$(launchctl print "gui/$UID_VALUE/$label" 2>/dev/null || true)"
   if [[ -z "$output" ]]; then
@@ -360,7 +356,7 @@ check_owner() {
     && pass "$label PID runs the launcher's exact command for the selected payload" \
     || fail "$label PID command is not the launcher's command for the selected payload: $command_line"
   [[ "$output" == *"TRON_GATEWAY_SUPERVISED => 1"* || "$output" == *"TRON_GATEWAY_SUPERVISED = 1"* ]] || fail "$label runtime supervision marker missing"
-  [[ "$output" == *"TRON_GATEWAY_CHANNEL => $channel"* || "$output" == *"TRON_GATEWAY_CHANNEL = $channel"* ]] || fail "$label runtime channel marker missing"
+  [[ "$output" == *"TRON_GATEWAY_CHANNEL => stable"* || "$output" == *"TRON_GATEWAY_CHANNEL = stable"* ]] || fail "$label runtime channel marker missing"
   [[ "$output" != *TRON_HOME_NAME* ]] || fail "$label runtime has Debug home marker"
   listener_pids="$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | sed '/^$/d' || true)"
   [[ "$listener_pids" == "$pid" ]] \
@@ -375,7 +371,7 @@ check_owner() {
     info="$(authenticated_system_info "$host" "$port" "$home" "$payload_root" || true)"
     [[ -n "$info" ]] && break
   done <<< "$listeners"
-  INFO="$info" CHANNEL="$channel" FINGERPRINT="$STABLE_FINGERPRINT" REVISION="$STABLE_REVISION" EPOCH="$STABLE_EPOCH" python3 - <<'PY'
+  INFO="$info" CHANNEL=stable FINGERPRINT="$STABLE_FINGERPRINT" REVISION="$STABLE_REVISION" EPOCH="$STABLE_EPOCH" python3 - <<'PY'
 import json, os, sys
 try:
     value=json.loads(os.environ["INFO"])
