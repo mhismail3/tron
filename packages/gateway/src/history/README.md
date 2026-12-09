@@ -42,7 +42,7 @@ that can be deleted at any time and is rebuilt from the files.
   injected-text envelope on a user or custom message into the event's actor and kind and strips it from the
   text. `find` and `search` walk matching texts by descending text id (the FTS cursor, or `doc` in 8,192-id ranges for
   1–2 character queries), yield every 20 ms, stop after 1,001 matching texts and rank those by each text's last-indexed occurrence
-  before `until`: maintainer words, then Home, then other origins, tool calls last; newest first within each. Texts are walked in the order they were first indexed, so a query with more than 1,001
+  before `until`: maintainer words, then Home, then other origins, tool calls last; newest first within each. Texts are walked newest-first-indexed, so a query with more than 1,001
   matching texts ranks the 1,001 indexed most recently, which on a full rebuild follow the directory walk, not time. A cited line over 16 MiB is not re-read, so its hit shows no text and a read drops it.
 - `history-tool.ts`: the Home `history` tool (find, read). Its description is the
   only agent-facing guidance for history.
