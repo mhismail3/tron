@@ -40,20 +40,15 @@ Approvals list. Neither is applied automatically.
 ## Version authority and checks
 
 `packages/gateway/package.json` is the sole version authority: `pi-agent-core`, `pi-ai`,
-`pi-coding-agent` and `pi-tui` exact and equal. pi-ai no longer re-exports TypeBox, so
-the Pi seam (`src/kernel/pi/ai.ts`) takes `Type`, `Static` and `TSchema` from the exact
-`typebox` pi-coding-agent pins and defines the TypeBox-typed `StringEnum` Pi gives
-extensions; Gateway tool schemas stay TypeBox. `npm run check:pi-sdk` (offline) validates the
-lockfile and installed tree against that cohort and requires `node_modules/.bin/pi` to link to
-`pi-coding-agent`'s `bin.pi`; staged payloads use `node scripts/check-pi-sdk.mjs --runtime-tree <app>`. The updater preflights each package (version, revision, integrity, engine), resolves
-all four in one `npm install --package-lock-only --save-exact --engine-strict`, installs with
-`npm ci`, runs `npm audit signatures`, restores
-on failure, and writes the upstream changelog delta to `<git-dir>/work/issue-<N>/` (no delta
-fails). `pi-sdk-baseline.json` records the prior runtime and accepted `knownOneWayDeltas`
-(exact entries; unobserved ones fail as stale). `test:pi-sdk-rollback` seeds and rereads, both
-ways, JSONL, settings, auth, `mcp.json` and MCP OAuth credentials.
-`node scripts/compare-pi-sdk-graph.mjs BASE HEAD` compares the family's dependency closure;
-when it changes run the rollback matrix and `scripts/ios-gateway-e2e-test` directly.
+`pi-coding-agent` and `pi-tui` exact and equal. The Pi seam (`src/kernel/pi/ai.ts`) takes `Type`,
+`Static` and `TSchema` from the `typebox` pi-coding-agent pins and defines the TypeBox-typed
+`StringEnum`. `npm run check:pi-sdk` (offline; `--runtime-tree <app>` for staged payloads) is the
+authority on lockfile, installed tree and bin link; `packages/gateway/scripts/update-pi-sdk.mjs` owns preflight,
+install, signature audit, restore and the changelog delta under `<git-dir>/work/issue-<N>/`.
+`pi-sdk-baseline.json` records the prior runtime and accepted `knownOneWayDeltas`;
+`test:pi-sdk-rollback` rereads persisted state both ways. When
+`node scripts/compare-pi-sdk-graph.mjs BASE HEAD` reports a changed dependency closure, run the
+rollback matrix and `scripts/ios-gateway-e2e-test`.
 
 ## Claude subscriptions
 
