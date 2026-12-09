@@ -241,7 +241,8 @@ next startup; it is not treated as a successful cleanup.
 - `home.taskStatus` remains the exact named operation, adding result, worker model,
   subagents and ≤ 20 live runs. It, `task status` and the `task` control row show only that
   operation's check-ins; a resume starts with none, so a settled predecessor's blocker never
-  reads as current. Historical task records and worker sessions are not deleted.
+  reads as current. Historical task records are not deleted, and `session.delete` refuses a worker session
+  (see [catalog](../../sessions/catalog.md)).
 - Home's `task` tool (`list`, `status`, `report`, `metrics`, `steer`, `interrupt`, `stop`,
   `resume`, `rename`) acts only on its own identity and generation; refusals name the
   state and action to use (`home.task.control`). Rename writes the canonical session name.
