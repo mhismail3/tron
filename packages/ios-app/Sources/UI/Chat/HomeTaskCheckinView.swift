@@ -40,8 +40,9 @@ struct HomeTaskCheckinView: View {
         VStack(alignment: .leading, spacing: TronListMetrics.headerGap) {
             HStack(alignment: .firstTextBaseline, spacing: TronListMetrics.slotGap) {
                 if let heading {
-                    HStack(spacing: TronListMetrics.slotGap) {
+                    HStack(spacing: TronSpacing.xl) {
                         Image(systemName: "text.bubble").foregroundStyle(accent)
+                            .frame(width: TronSettingsLayoutPolicy.iconSize)
                         Text(heading).foregroundStyle(Color.tronTextPrimary)
                     }
                     .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
@@ -73,6 +74,18 @@ struct HomeTaskCheckinView: View {
                     .presentationCompactAdaptation(.popover)
                 }
             }
+            details
+                .padding(.leading, heading == nil ? 0 : TronSettingsLayoutPolicy.iconSize + TronSpacing.xl)
+        }
+        .padding(.horizontal, TronListMetrics.horizontalPadding)
+        .padding(.vertical, TronListMetrics.verticalPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: TronListMetrics.headerGap) {
             VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
                 Text(verbatim: checkin.step)
                     .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
@@ -97,11 +110,6 @@ struct HomeTaskCheckinView: View {
                 }
             }
         }
-        .padding(.horizontal, TronListMetrics.horizontalPadding)
-        .padding(.vertical, TronListMetrics.verticalPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier(identifier)
     }
 
     private var absoluteTime: String {

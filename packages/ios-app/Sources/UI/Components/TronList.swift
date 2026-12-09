@@ -566,6 +566,43 @@ extension View {
     }
 }
 
+struct TronDateSection<Item>: Identifiable {
+    let id: String
+    let title: String
+    var items: [Item]
+}
+
+enum TronDateSections {
+    static func group<Item>(_ items: some Sequence<Item>, date: (Item) -> Date?, title: (Date) -> String) -> [TronDateSection<Item>] {
+        var sections: [TronDateSection<Item>] = []
+        for item in items {
+            let name = date(item).map(title) ?? "Undated"
+            if sections.last?.title == name { sections[sections.count - 1].items.append(item) }
+            else { sections.append(TronDateSection(id: "\(sections.count)-\(name)", title: name, items: [item])) }
+        }
+        return sections
+    }
+
+    static func day(_ date: Date, now: Date = .now) -> String {
+        let calendar = Calendar.current
+        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday" }
+        let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+        return date.formatted(sameYear ? .dateTime.weekday(.abbreviated).month(.abbreviated).day() : .dateTime.month(.abbreviated).day().year())
+    }
+
+    static func recency(_ date: Date, now: Date = .now) -> String {
+        let calendar = Calendar.current
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        if days <= 0 { return "Today" }
+        if days == 1 { return "Yesterday" }
+        if days <= 7 { return "Previous 7 Days" }
+        if days <= 30 { return "Previous 30 Days" }
+        let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+        return date.formatted(sameYear ? .dateTime.month(.wide) : .dateTime.month(.wide).year())
+    }
+}
+
 enum TronListTime {
     static func short(_ date: Date, now: Date = .now) -> String {
         let seconds = now.timeIntervalSince(date)

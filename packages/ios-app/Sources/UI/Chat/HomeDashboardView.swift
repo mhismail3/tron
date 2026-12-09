@@ -100,7 +100,18 @@ struct HomeSectionRowsSheet: View, Equatable {
                     accent: .tronPrimary
                 )
             }
-            list(rows)
+            if section == .completed {
+                let groups = TronDateSections.group(rows, date: { GatewayTimestamp.parse($0.session.updatedAt) },
+                                                    title: { TronDateSections.recency($0) })
+                ForEach(groups) { group in
+                    TronListSectionHeader(title: group.title, count: group.items.count)
+                        .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
+                        .padding(.top, group.id == groups.first?.id ? 0 : TronListMetrics.sectionGap - TronSpacing.md)
+                    list(group.items)
+                }
+            } else {
+                list(rows)
+            }
             archived(nil)
         } results: {
             let visible = SessionTitleSearch.filter(rows, query: query) { $0.session.title }

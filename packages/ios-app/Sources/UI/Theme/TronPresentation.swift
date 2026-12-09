@@ -856,7 +856,8 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
 
     @ViewBuilder private var page: some View {
         if let search {
-            scroll(content).tronSheetSearch(text: search.text, isPresented: search.isPresented, prompt: search.prompt) { scroll(results) }
+            scroll(content).tronSheetSearch(text: search.text, isPresented: search.isPresented, prompt: search.prompt,
+                                            placement: .topBarLeading) { scroll(results) }
         } else {
             scroll(content)
         }

@@ -15,6 +15,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     let placement: ToolbarItemPlacement
     let results: Results
     @Environment(\.tronSettingsVisualTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
 
     private var accent: Color { TronSheetTint.resolve(nil, theme: theme) }
@@ -36,8 +37,10 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("tron-sheet-search-results")
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
             }
         }
+        .animation(ChatMotion.transcriptViewReveal(reduceMotion: reduceMotion), value: isPresented)
         .tronSheetHoldsHeight(isPresented)
         .interactiveDismissDisabled(isPresented)
         .toolbar {
@@ -136,9 +139,9 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
 
 extension View {
     func tronSheetSearch<Results: View>(text: Binding<String>, isPresented: Binding<Bool>, prompt: String,
-                                        @ViewBuilder results: () -> Results) -> some View {
+                                        placement: ToolbarItemPlacement = .topBarTrailing, @ViewBuilder results: () -> Results) -> some View {
         modifier(TronSheetSearchModifier<Int, Results>(text: text, isPresented: isPresented, prompt: prompt,
-                                                       scope: nil, scopes: [], placement: .topBarTrailing, results: results()))
+                                                       scope: nil, scopes: [], placement: placement, results: results()))
     }
 
     func tronSheetSearch<Scope: Hashable, Results: View>(
