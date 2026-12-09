@@ -10,7 +10,7 @@ import type { HomeTaskCheckin, HomeTaskCounts } from "../../protocol/types.js";
 import type { HomeWakeEvent } from "./home-wake-inbox.js";
 import { homeTaskPromptTokens } from "./home-task-spend.js";
 import { HOME_TASK_CHECKIN_LIMIT, parseHomeTaskCheckin } from "../../kernel/delegation/task-checkin.js";
-import { currentHomeTask, homeTaskLineages, homeTaskNeedsAttention } from "./home-task-lineage.js";
+import { currentHomeTask, homeTaskLineages } from "./home-task-lineage.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 
 const TASK_BYTES = 256 * 1_024;
@@ -418,7 +418,7 @@ export class HomeTaskStore {
       const select = (task: HomeTaskRecord) => {
         if (task.lifecycle === "terminal") counts.finished += 1;
         else counts.active += 1;
-        const open = task.lifecycle !== "terminal" || homeTaskNeedsAttention(task);
+        const open = task.lifecycle !== "terminal";
         if ((input.filter === "open" && !open) || (input.filter === "finished" && open)) return;
         if (after && compareTaskNames(task, after) <= 0) return;
         selected.push(task); selected.sort(compareTaskNames);

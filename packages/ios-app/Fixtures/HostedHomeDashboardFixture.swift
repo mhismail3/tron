@@ -810,12 +810,12 @@ private actor HostedHomeShellGateway {
             "title": .string(paddingReview ? "Review shared settings navigation and transcript history behavior across every sheet" : id == "active" ? "Settings model: continue epic #758" : "Garden review email draft"), "project": .string("tron"),
             "sessionId": .string("worker-session"), "target": .string("/trusted/project"),
             "lifecycle": .string(terminal ? "terminal" : "active"), "outcome": terminal ? .string(id == "active" ? "interrupted" : "final") : .null,
-            "spend": taskSpend(), "attention": .bool(false), "pendingGrant": .bool(false),
+            "spend": taskSpend(), "pendingGrant": .bool(false),
             "checkins": .array(id == "active" || paddingReview ? [.object([
                 "id": .string("checkin-one"), "taskId": .string(id), "sessionId": .string("worker-session"),
                 "operationId": .string("task-operation"), "at": .string(isoAgo(360)),
                 "step": .string(paddingReview ? "Native visual review capture complete with a long two-line check-in summary" : "Validating settings changes"), "done": .string("Gateway journey passed"),
-                "next": .string(paddingReview ? "Review the shared sheet rows with exact evidence and report the remaining scope" : "Review native screenshots"), "attention": .string("none"),
+                "next": .string(paddingReview ? "Review the shared sheet rows with exact evidence and report the remaining scope" : "Review native screenshots"),
             ])] : [])])
     }
     private func taskRecord(_ id: String) -> JSONValue {
@@ -849,7 +849,7 @@ private actor HostedHomeShellGateway {
             "routeGeneration": .number(taskRedelivered ? 2 : 1), "delivery": .null,
             "eventId": .string("task-result-" + String(repeating: "b", count: 64)), "createdAt": .string("2026-01-01T00:00:00Z"),
             "push": .string("decided"), "acknowledgedAt": .null, "redeliveries": .array([])]) : .null
-        for key in ["outcome", "attention", "pendingGrant"] { record.removeValue(forKey: key) }
+        for key in ["outcome", "pendingGrant"] { record.removeValue(forKey: key) }
         return .object(record)
     }
     private func taskBinding() -> JSONValue {

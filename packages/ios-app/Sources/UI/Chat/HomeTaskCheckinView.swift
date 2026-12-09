@@ -3,24 +3,12 @@ import TronMobileCore
 
 struct HomeTaskCheckinSheet: View {
     let item: HomeTaskHistoryItem
-    @Environment(\.dismiss) private var dismiss
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                if let checkin = item.checkin {
-                    TronSettingsGroup("Check-in", accent: .tronPrimary) {
-                        HomeTaskCheckinView(checkin: checkin, identifier: "home-history-checkin",
-                                            context: "\(item.operationLabel) · \(item.stateLabel)")
-                    }.tronSheetContentInsets()
-                }
-            }
-            .tronScrollEdgeChrome()
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .principal) { TronSheetTitle(title: "Check-in", accent: .tronPrimary) }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronPrimary) }
-                        .accessibilityLabel("Done").accessibilityIdentifier("home-sheet-done-checkin")
+        ChatDetailSheet(title: "Check-in", accent: .tronPrimary) {
+            if let checkin = item.checkin {
+                TronSettingsGroup("Check-in", accent: .tronPrimary) {
+                    HomeTaskCheckinView(checkin: checkin, identifier: "home-history-checkin",
+                                        context: "\(item.operationLabel) · \(item.stateLabel)")
                 }
             }
         }

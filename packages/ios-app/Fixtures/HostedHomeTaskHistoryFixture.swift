@@ -13,7 +13,7 @@ enum HostedHomeTaskHistoryFixture {
             "step": .string(index == 22 ? "Visual review ready" : "Validation milestone \(index)"),
             "done": .string("Clean 99a69ce97\nrc65 uncapped 289.538s"),
             "next": .string("Review the same 4 light/dark captures."),
-            "blocker": .string("Maintainer visual approval needed."), "needsAttention": .bool(true), "attention": .string("requested"),
+            "blocker": .string("Maintainer visual approval needed."),
             "refs": .object(["branch": .string("fix/task-history"), "commit": .string("99a69ce97"), "issue": .string("#2073")])
         ])
     }
@@ -21,7 +21,6 @@ enum HostedHomeTaskHistoryFixture {
         var row = base.objectValue!
         row["title"] = .string("Restructure #1345 · Phase 3")
         row["checkins"] = .array([checkin(22)])
-        row["attention"] = .bool(true)
         return .object(row)
     }
     static func history(_ params: [String: JSONValue]) -> JSONValue {
