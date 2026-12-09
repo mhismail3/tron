@@ -471,8 +471,8 @@ it("real Gateway: Home uses the packaged managed browser", async () => {
       await gateway.dispose();
       owned.splice(owned.indexOf(gateway), 1);
     } finally {
-      execFileSync(join(dirname(fileURLToPath(import.meta.resolve("agent-browser/package.json"))), "bin", `agent-browser-darwin-${process.arch}`),
-        ["close", "--all"], { env: { ...process.env, HOME: join(gateway.agentDir, "browser", "home") }, timeout: 15000, stdio: "pipe" });
+      try { execFileSync(join(dirname(fileURLToPath(import.meta.resolve("agent-browser/package.json"))), "bin", `agent-browser-darwin-${process.arch}`),
+        ["close", "--all"], { env: { ...process.env, HOME: join(gateway.agentDir, "browser", "home") }, timeout: 15000, stdio: "pipe" }); } catch (error) { console.error("browser fixture close failed", error); }
       if (previousSocketDir === undefined) delete process.env.AGENT_BROWSER_SOCKET_DIR;
       else process.env.AGENT_BROWSER_SOCKET_DIR = previousSocketDir;
       site.closeAllConnections();

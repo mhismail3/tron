@@ -19,28 +19,39 @@ const ALLOWED_COMMANDS = new Set(("open goto navigate back forward bringtofront 
   + "eval close quit exit auth confirm deny get is find mouse set network storage cookies tab window frame dialog trace profiler record "
   + "console errors highlight clipboard state tap swipe device diff batch react vitals web-vitals a11y pushstate removeinitscript "
   + "session skills webmcp flow").split(" "));
-const DENIED_COMMANDS = new Set("inspect connect stream mcp doctor install upgrade profiles profile dashboard plugin plugins chat".split(" "));
 const ALLOWED_SUBCOMMANDS = new Map([["state", new Set(["save", "list", "show", "clean", "clear", "rename"])],
   ["flow", new Set(["steps", "save", "list"])]]);
+const VALUE_FLAGS = new Set(("session namespace profile state cdp cdp-headers executable-path extension args user-agent proxy "
+  + "proxy-bypass provider device color-scheme download-path allowed-domains engine init-script idle-timeout config session-name "
+  + "restore-save restore-check-url restore-check-text restore-check-selector restore-check-fn headers max-output action-policy "
+  + "confirm-actions input-mode screenshot-dir screenshot-quality screenshot-format model capture enable ca-cert selector format "
+  + "quality clip timeout -s -p").split(" "));
+const BOOLEAN_FLAGS = new Set(("help version json all headed background debug auto-connect no-auto-connect ignore-https-errors "
+  + "allow-file-access hide-scrollbars webgpu no-webmcp pin-tab no-pin-tab no-ca-cert use-system-ca annotate content-boundaries "
+  + "confirm-interactive no-auto-dialog relaunch verbose quiet offline quick fix restore -h -V -v -q").split(" "));
+const WAIT_STATES = new Set(["visible", "hidden", "attached", "detached"]);
 
 function flagName(token: string): string | undefined {
   if (/^-p(?!-)/u.test(token)) return "provider";
   return token.startsWith("--") ? token.slice(2).split("=")[0] : undefined;
 }
 
-function commandCandidates(args: readonly string[]): number[] {
-  const found: number[] = [];
-  for (const [index, token] of args.entries()) {
-    if (token.startsWith("-")) continue;
-    found.push(index);
-    if (index === 0 || !args[index - 1]!.startsWith("-")) break;
+function commandPosition(args: readonly string[]): number | undefined {
+  let index = 0;
+  while (index < args.length && args[index]!.startsWith("-")) {
+    const token = args[index]!;
+    const name = token.startsWith("--") ? token.slice(2).split("=")[0]! : token;
+    if (token.includes("=")) index += 1;
+    else if (VALUE_FLAGS.has(name)) index += 2;
+    else if (BOOLEAN_FLAGS.has(name)) index += args[index + 1] === "true" || args[index + 1] === "false" ? 2 : 1;
+    else return undefined;
   }
-  return found;
+  return index;
 }
 
 function batchItems(rest: readonly string[], stdin: string | undefined): string[][] | undefined {
   const split = (item: string): string[] => item.replace(/["'\\]/gu, "").split(/\s+/u).filter(Boolean);
-  const items = rest.map(split);
+  const items = rest.filter(token => !token.startsWith("-")).map(split);
   if (stdin === undefined) return items;
   let parsed: unknown;
   try { parsed = JSON.parse(stdin); } catch { return undefined; }
@@ -54,32 +65,30 @@ function batchItems(rest: readonly string[], stdin: string | undefined): string[
 }
 
 function refusesBrowserCall(args: readonly string[], stdin: string | undefined, nested = false): boolean {
-  const candidates = commandCandidates(args);
+  const at = commandPosition(args);
+  if (at === undefined) return true;
+  const command = args[at];
   for (const [index, token] of args.entries()) {
     const name = flagName(token);
     if (!name) continue;
     const value = token.includes("=") ? token.slice(token.indexOf("=") + 1) : args[index + 1];
     if (REFUSED_FLAGS.has(name)) return true;
     if (name === "engine" && value !== "chrome") return true;
-    if (name === "state" && !candidates.some(at => at < index && args[at] === "wait")) return true;
+    if (name === "state" && !(command === "wait" && index > at && WAIT_STATES.has(value ?? ""))) return true;
     if (name === "args" && /user-data-dir|profile-directory|remote-debugging/u.test(value ?? "")) return true;
     if ((name === "session" || name === "namespace") && (value ?? "").startsWith("pi-")) return true;
   }
-  if (candidates.length > 0 && !candidates.some(at => ALLOWED_COMMANDS.has(args[at]!))) return true;
+  if (command === undefined) return false;
+  if (!ALLOWED_COMMANDS.has(command)) return true;
+  const subcommands = ALLOWED_SUBCOMMANDS.get(command);
+  if (subcommands && !subcommands.has(args[at + 1] ?? "")) return true;
+  if (["close", "quit", "exit"].includes(command) && args.includes("--all")) return true;
   const authenticationRef = args.some((token, index) => /authentication/u.test(token) && (args[index - 1] === "--ref" || token.startsWith("--ref=")));
-  for (const at of candidates) {
-    const command = args[at]!;
-    if (DENIED_COMMANDS.has(command)) return true;
-    const subcommands = ALLOWED_SUBCOMMANDS.get(command);
-    if (subcommands && !subcommands.has(args.slice(at + 1).find(token => !token.startsWith("-")) ?? "")) return true;
-    if (["close", "quit", "exit"].includes(command) && args.includes("--all")) return true;
-    if (command === "skills" && (args.includes("electron") || args.includes("--all")
-      || (args.includes("core") && (args.includes("--full") || authenticationRef)))) return true;
-    if (command !== "batch") continue;
-    const items = batchItems(args.slice(at + 1), stdin);
-    if (nested || items === undefined || items.some(item => refusesBrowserCall(item, undefined, true))) return true;
-  }
-  return false;
+  if (command === "skills" && (args.includes("electron") || args.includes("--all")
+    || (args.includes("core") && (args.includes("--full") || authenticationRef)))) return true;
+  if (command !== "batch") return false;
+  const items = batchItems(args.slice(at + 1), stdin);
+  return nested || items === undefined || items.some(item => refusesBrowserCall(item, undefined, true));
 }
 
 function pinnedEngine(gateway: string): string {

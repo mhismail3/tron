@@ -122,7 +122,8 @@ describe("packaged agent-browser receipts", () => {
         [["mcp","call","agent_browser_get_url",JSON.stringify({extraArgs:["--profile","Default"]})]],[["mcp","call","agent_browser_get_url","-"],"{}"],
         [["state","--json","load",join(root,"state.json")]],[["flow","--timeout","1","run","x"]],
         [["--executable-path","/Applications/Google Chrome.app/Contents/MacOS/Google Chrome","open","about:blank"]],
-        [["--engine","firefox","open","about:blank"]],[["--extension",join(root,"ext"),"open","about:blank"]],[["newcommand"]],[["--profile",join(root,"studio"),"open","about:blank"]],
+        [["--engine","firefox","open","about:blank"]],[["--timeout","wait","--state",join(root,"state.json"),"open","about:blank"]],
+        [["state","--timeout","save","load",join(root,"state.json")]],[["flow","--timeout","steps","run","x"]],[["--unknown","connect",running]],[["--extension",join(root,"ext"),"open","about:blank"]],[["newcommand"]],[["--profile",join(root,"studio"),"open","about:blank"]],
       ];
       for(const [index,[args,stdin]] of cases.entries()){
         const refused=await step("refused-"+index,args,stdin);
