@@ -429,7 +429,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const fixture = await coldFixture("validated-fork-context");
     const slot = await fixture.registry.acquire(fixture.manager.getSessionId());
     const parentFile = slot.sessionFile!;
-    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks", "fork-run");
     const asyncDir = join(fixture.cwd, ".pi", "subagents", "async-subagent-runs", "fork-run");
     await Promise.all([mkdir(forksDirectory, { recursive: true }), mkdir(asyncDir, { recursive: true })]);
     const fork = SessionManager.forkFrom(parentFile, fixture.cwd, forksDirectory);
@@ -474,7 +474,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const fixture = await coldFixture("validated-single-fork-context");
     const slot = await fixture.registry.acquire(fixture.manager.getSessionId());
     const parentFile = slot.sessionFile!;
-    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks", "single-run");
     const asyncDir = join(fixture.cwd, ".pi", "subagents", "async-subagent-runs", "single-run");
     await Promise.all([mkdir(forksDirectory, { recursive: true }), mkdir(asyncDir, { recursive: true })]);
     const fork = SessionManager.forkFrom(parentFile, fixture.cwd, forksDirectory);
@@ -525,12 +525,12 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     )).total).toBeGreaterThan(0);
   });
 
-  it("rejects wrong-parent, unbound, and extra-depth fork or fresh child paths", async () => {
+  it("rejects wrong-parent, unbound, another run's, and extra-depth fork or fresh child paths", async () => {
     const fixture = await coldFixture("rejected-child-shapes");
     const slot = await fixture.registry.acquire(fixture.manager.getSessionId());
     const parentFile = slot.sessionFile!;
     const childRoot = join(dirname(parentFile), basename(parentFile, ".jsonl"));
-    const forksDirectory = join(childRoot, "forks");
+    const forksDirectory = join(childRoot, "forks", "expected-run");
     const otherParent = SessionManager.create(fixture.cwd, dirname(parentFile), { id: "other-fork-parent" });
     otherParent.appendMessage(fauxAssistantMessage("other parent"));
     await mkdir(forksDirectory, { recursive: true });
@@ -538,6 +538,10 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     wrongParentFork.appendMessage(fauxAssistantMessage("wrong parent fork"));
     const validParentFork = SessionManager.forkFrom(parentFile, fixture.cwd, forksDirectory);
     validParentFork.appendMessage(fauxAssistantMessage("unbound fork"));
+    const otherRunDirectory = join(childRoot, "forks", "other-run");
+    await mkdir(otherRunDirectory, { recursive: true });
+    const otherRunFork = SessionManager.forkFrom(parentFile, fixture.cwd, otherRunDirectory);
+    otherRunFork.appendMessage(fauxAssistantMessage("another run's fork"));
     const extraForkDirectory = join(forksDirectory, "extra");
     await mkdir(extraForkDirectory, { recursive: true });
     const extraDepthFork = SessionManager.forkFrom(parentFile, fixture.cwd, extraForkDirectory);
@@ -572,6 +576,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     expect(child(wrongParentFork.getSessionFile()!)).toBeUndefined();
     expect(child(validParentFork.getSessionFile()!, "artifact-child", false)).toBeUndefined();
     expect(child(extraDepthFork.getSessionFile()!)).toBeUndefined();
+    expect(child(otherRunFork.getSessionFile()!)).toBeUndefined();
     expect(child(extraDepthRunFile, "fresh-child")).toBeUndefined();
   });
 

@@ -137,7 +137,7 @@ describe("catalog metadata store (#2164)", () => {
     const removed = join(workspace, "removed.jsonl");
     const kept = join(workspace, "kept.jsonl");
     const unprovable = join(workspace, "unprovable.jsonl");
-    const child = join(fixture.sessionFile.slice(0, -".jsonl".length), "forks", "child.jsonl");
+    const child = join(fixture.sessionFile.slice(0, -".jsonl".length), "forks", "fork-run", "child.jsonl");
     await session(removed, "removed-session");
     await session(kept, "kept-session");
     await session(unprovable, "unprovable-session");

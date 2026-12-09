@@ -1052,12 +1052,12 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     })}\n`;
     const parent = join(root, "parent.jsonl");
     const topLevelParented = join(root, "ordinary-fork.jsonl");
-    const fork = join(root, "parent", "forks", "fork.jsonl");
+    const fork = join(root, "parent", "forks", "fork-run", "fork.jsonl");
     const fresh = join(root, "parent", "worker", "run-0", "session.jsonl");
     const interrupted = join(root, "parent", "reviewer", "run-1", "session.jsonl");
     const contradictory = join(root, "parent", "worker", "run-2", "session.jsonl");
     const extraDepthRun = join(root, "parent", "worker", "run-3", "extra", "session.jsonl");
-    const extraDepthFork = join(root, "parent", "forks", "extra", "fork.jsonl");
+    const extraDepthFork = join(root, "parent", "forks", "fork-run", "extra", "fork.jsonl");
     const wrongRunBasename = join(root, "parent", "worker", "run-4", "child.jsonl");
     const arbitraryDeep = join(root, "parent", "arbitrary", "deep", "session.jsonl");
     await Promise.all([...new Set([parent, fork, fresh, interrupted, contradictory,
@@ -1259,7 +1259,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
   it("retains persisted, ambiguous, and live-only artifact owners without reading transcript metadata", async () => {
     const fixture = await coldFixture("maintenance-header-membership");
     const parentFile = fixture.manager.getSessionFile()!;
-    const forks = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+    const forks = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks", "fork-run");
     await mkdir(forks, { recursive: true });
     const child = SessionManager.forkFrom(parentFile, fixture.cwd, forks);
     child.appendMessage(fauxAssistantMessage("child"));
@@ -1284,7 +1284,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       it("scans only canonical user metadata for a user catalog and reserves all-scope indexing", async () => {
     const fixture = await coldFixture("user-metadata-cut");
     const parentFile = fixture.manager.getSessionFile()!;
-    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks", "fork-run");
     await mkdir(forksDirectory, { recursive: true });
     const child = SessionManager.forkFrom(parentFile, fixture.cwd, forksDirectory);
     child.appendMessage(fauxAssistantMessage("delegated body that user catalog must not materialize"));
@@ -1308,7 +1308,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     it("uses complete headers to quarantine user IDs duplicated by delegated files", async () => {
     const fixture = await coldFixture("user-duplicate-delegated");
     const parentFile = fixture.manager.getSessionFile()!;
-    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks", "fork-run");
     await mkdir(forksDirectory, { recursive: true });
     const duplicatePath = join(forksDirectory, "duplicate.jsonl");
     await copyFile(parentFile, duplicatePath);
@@ -1339,7 +1339,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
   it("retains user catalog and search admission while parallel delegated sessions append", async () => {
     const fixture = await coldFixture("user-index-parallel-children");
     const parentFile = fixture.manager.getSessionFile()!;
-    const forks = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+    const forks = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks", "fork-run");
     await mkdir(forks, { recursive: true });
     const children = Array.from({ length: 3 }, () => SessionManager.forkFrom(parentFile, fixture.cwd, forks));
     children.forEach(child => child.appendMessage(fauxAssistantMessage("child starts")));
@@ -1369,7 +1369,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
   it("refreshes user metadata and duplicate quarantine after a scoped cut is warm", async () => {
     const fixture = await coldFixture("scoped-index-refresh");
     const parentFile = fixture.manager.getSessionFile()!;
-    const forks = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+    const forks = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks", "fork-run");
     await mkdir(forks, { recursive: true });
     const child = SessionManager.forkFrom(parentFile, fixture.cwd, forks);
     child.appendMessage(fauxAssistantMessage("child"));
@@ -1390,7 +1390,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
   it("advances user catalog identity when canonical membership changes beside delegated rows", async () => {
     const fixture = await coldFixture("user-membership-revision");
     const parentFile = fixture.manager.getSessionFile()!;
-    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks", "fork-run");
     await mkdir(forksDirectory, { recursive: true });
     const child = SessionManager.forkFrom(parentFile, fixture.cwd, forksDirectory);
     child.appendMessage(fauxAssistantMessage("delegated membership fixture"));
@@ -2206,7 +2206,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       const manager = SessionManager.create(cwd, directory);
       manager.appendMessage(fauxAssistantMessage(`parent-${index}`));
       managers.push(manager);
-      const forks = join(directory, basename(manager.getSessionFile()!, ".jsonl"), "forks");
+      const forks = join(directory, basename(manager.getSessionFile()!, ".jsonl"), "forks", "fork-run");
       await mkdir(forks, { recursive: true });
       const fork = SessionManager.forkFrom(manager.getSessionFile()!, cwd, forks);
       fork.appendMessage(fauxAssistantMessage(`child-${index}`));

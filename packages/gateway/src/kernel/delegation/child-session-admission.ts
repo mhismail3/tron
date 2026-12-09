@@ -135,13 +135,13 @@ export class ChildSessionAdmission {
     const pathParts = ownedRelative.split(sep);
     if (ownedRelative === "" || ownedRelative === ".." || ownedRelative.startsWith(`..${sep}`)
       || isAbsolute(ownedRelative)) return undefined;
-    const forkContext = pathParts.length === 2 && pathParts[0] === "forks"
-      && pathParts[1] !== ".jsonl" && pathParts[1]!.endsWith(".jsonl");
+    const forkContext = pathParts.length === 3 && pathParts[0] === "forks"
+      && pathParts[2] !== ".jsonl" && pathParts[2]!.endsWith(".jsonl");
     const freshContext = pathParts.length === 3 && pathParts[0] !== "forks"
       && pathParts[2] === "session.jsonl" && /^run-\d+$/u.test(pathParts[1]!);
     if (!forkContext && !freshContext) return undefined;
-    const pathOwnerId = freshContext ? pathParts[0] : undefined;
-    if (freshContext && pathOwnerId !== expectedRunId && pathOwnerId !== declaredSessionOwnerId) return undefined;
+    const pathOwnerId = freshContext ? pathParts[0] : pathParts[1];
+    if (pathOwnerId !== expectedRunId && pathOwnerId !== declaredSessionOwnerId) return undefined;
     if (!declaredChildId) return undefined;
     const producerId = declaredChildId;
     if (Buffer.byteLength(producerId) > 256 || /[\\/\0]/u.test(producerId)) return undefined;
@@ -171,7 +171,7 @@ export class ChildSessionAdmission {
         if (oldest === undefined) break;
         this.validatedChildSessionPaths.delete(oldest);
       }
-      return { ref, path: canonical, producerId, ...(pathOwnerId ? { sessionOwnerId: pathOwnerId } : {}) };
+      return { ref, path: canonical, producerId, sessionOwnerId: pathOwnerId! };
     } catch { return undefined; }
     finally { if (descriptor !== undefined) closeSync(descriptor); }
   }
