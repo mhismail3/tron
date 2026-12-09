@@ -1,15 +1,15 @@
 # Gateway kernel
 
-The kernel (#1524, approved by the maintainer on 2026-10-20 with decisions D1–D7) is the set
-of primitives under `src/kernel/` that transport and capability modules call. Each primitive's
-README owns its contract; this page is the map and the rules that span them. The charter's
+The kernel is the set of primitives under `src/kernel/` that transport and capability modules
+call. The linked docs own each primitive's contract; this page is the map and the rules that
+span them. The charter's
 [architecture invariants](../../../AGENTS.md#architecture-invariants) bind every change.
 
 ## Primitives
 
 | Primitive | Directory | Owns |
 |---|---|---|
-| K1 session | `kernel/session/` ([README](../src/kernel/session/README.md)) | live runtimes per session, serialized session mutation, acquire/cold load/eviction, archive/delete, drain |
+| K1 session | `kernel/session/runtime-registry.ts` ([run README](../src/kernel/run/README.md)) | live runtimes per session, serialized session mutation, acquire/cold load/eviction, archive/delete, drain |
 | K2 run | `kernel/run/` ([README](../src/kernel/run/README.md)) | prompt admission, queue/steer/follow-up, abort, compaction, receipts, request pipeline, direct bash |
 | K3 host | `kernel/host/` ([README](../src/kernel/host/README.md)) | module descriptors, hook dispatch, extension registration, semantic UI, remote extension host |
 | K4 resources | `kernel/resources/` ([README](../src/kernel/resources/README.md)) | executable resource admission, trust, Project-root identity |
@@ -39,6 +39,8 @@ and K5 share.
   Home and automations alike; Home's task ledger, wake inbox, authorization and worker choice
   stay in `modules/home`.
 - **RPC routing** (D5): a module's `rpc` handlers are routed before `GatewayService`'s switch.
-- **Preserved through moves** (B1–B6): per-profile extension order, names, schemas and
-  model-visible text; persisted names, paths and formats; wire shapes; one live runtime per
-  session and its lock order; credential, trust and exposure paths.
+- **Preserved through moves:** per-profile extension order, names, schemas and model-visible
+  text; persisted names, paths and formats; wire shapes; one live runtime per session;
+  credential, trust and exposure paths.
+- **Lock order:** `serializeSessionMutation` → registry mutex → session lane → attention lane →
+  Home `recordMutex`; never acquire an earlier lock while holding a later one.

@@ -33,7 +33,7 @@ One file per Pi package, each an explicit export list of the names the Gateway u
   the faux provider is Pi's.
 - **Re-exports, not wrappers.** A name here is Pi's own value or type, unchanged; the
   seam adds no behavior, so extension order, tool schemas and model-visible text are
-  Pi's (B1/B2).
+  Pi's.
 - **Patch-removal checklist.** The names exported here are where the Gateway's use of
   Tron's patched `pi-coding-agent` (`pi-coding-agent-patch.json` `removeWhen`) is rechecked
   when a release ships those APIs
