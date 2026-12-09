@@ -173,7 +173,7 @@ not depend on the Transport logger implementation. Optional logging and metadata
   over the pinned newline-complete prefix; symlinks, oversized headers, replacement and stale
   anchors fail. Fresh children live only at `<parent-stem>/<session-owner>/run-N/session.jsonl`
   (owner proven as the root run or an artifact child `runId`), forks at
-  `<parent-stem>/forks/<fork>.jsonl`. Reads never acquire the child runtime.
+  `<parent-stem>/forks/<run-id>/<fork>.jsonl`. Reads never acquire the child runtime.
   `session.processTranscript.abort` (`process-transcript-abort.v1`) needs the live lease and
   routes through a receipt to the parent's settled abort (synchronous, bound to the captured
   operation) or the installed controller with exact run and child (async); `canAbort` says

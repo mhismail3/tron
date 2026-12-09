@@ -19,7 +19,7 @@ function repositoryToolchain() {
 }
 const commitId = (value) => typeof value === "string" && /^[0-9a-f]{40}$/u.test(value);
 
-export function runUpdate({ gatewayDir = GATEWAY, forkRepo, commit, spawn = spawnSync } = {}) {
+export function runUpdate({ gatewayDir = GATEWAY, forkRepo, commit, upstreamRelease, spawn = spawnSync } = {}) {
   const root = resolve(gatewayDir);
   if (!commitId(commit)) throw new Error("fork commit must be one full 40-character commit hash (archives are not accepted)");
   const staging = join(root, ".pi-subagents-update-staging");
@@ -56,15 +56,16 @@ export function runUpdate({ gatewayDir = GATEWAY, forkRepo, commit, spawn = spaw
 
     for (const path of ["home", "tmp", "export", "candidate/scripts", "candidate/artifacts"]) mkdirSync(join(staging, path), { recursive: true });
     const env = { PATH: process.env.PATH, HOME: join(staging, "home"), TMPDIR: join(staging, "tmp"), PYTHONDONTWRITEBYTECODE: "1", npm_config_cache: join(staging, "home/cache"), npm_config_engine_strict: "true", npm_config_fetch_retries: "0", npm_config_fetch_timeout: "30000" };
-    const upstream = current.upstream;
-    if (upstream?.package !== "pi-subagents" || !/^v0\.\d+\.\d+$/u.test(upstream.release) || !commitId(upstream.tagCommit)) throw new Error("upstream release/tag provenance is invalid");
-    const release = upstream.release.slice(1);
+    if (current.upstream?.package !== "pi-subagents" || !/^v0\.\d+\.\d+$/u.test(current.upstream.release) || !commitId(current.upstream.tagCommit)) throw new Error("upstream release/tag provenance is invalid");
+    if (upstreamRelease !== undefined && !/^v0\.\d+\.\d+$/u.test(upstreamRelease)) throw new Error("--upstream must name a release tag such as v0.90.0");
+    const release = (upstreamRelease ?? current.upstream.release).slice(1);
     const metadata = JSON.parse(invoke("npm", ["view", `pi-subagents@${release}`, "version", "gitHead", "dist.integrity", "--json", "--prefer-online", "--offline=false", "--registry=https://registry.npmjs.org/"], root, env));
     const integrity = metadata["dist.integrity"] ?? metadata.dist?.integrity;
-    if (metadata.version !== release || metadata.gitHead !== upstream.tagCommit || typeof integrity !== "string" || !/^sha512-[A-Za-z0-9+/]{86}==$/u.test(integrity)) throw new Error("upstream npm release metadata disagrees with pinned release/tag");
+    const upstream = upstreamRelease === undefined ? current.upstream : { package: "pi-subagents", release: upstreamRelease, tagCommit: metadata.gitHead };
+    if (metadata.version !== release || !commitId(metadata.gitHead) || metadata.gitHead !== upstream.tagCommit || typeof integrity !== "string" || !/^sha512-[A-Za-z0-9+/]{86}==$/u.test(integrity)) throw new Error("upstream npm release metadata disagrees with the release/tag");
     const refs = invoke("git", ["ls-remote", UPSTREAM, `refs/tags/${upstream.release}`, `refs/tags/${upstream.release}^{}`], root, env).split("\n").map((line) => line.split(/\s+/u));
     const tagCommit = refs.find(([, ref]) => ref === `refs/tags/${upstream.release}^{}`)?.[0] ?? refs.find(([, ref]) => ref === `refs/tags/${upstream.release}`)?.[0];
-    if (tagCommit !== upstream.tagCommit) throw new Error("upstream release tag commit disagrees with pin");
+    if (tagCommit !== upstream.tagCommit) throw new Error("upstream release tag commit disagrees with npm gitHead");
     const latestUpstream = JSON.parse(invoke("npm", ["view", "pi-subagents", "version", "--json", "--prefer-online", "--offline=false", "--registry=https://registry.npmjs.org/"], root, env));
     let fork = resolve(source);
     if (!existsSync(fork)) {
@@ -96,7 +97,7 @@ export function runUpdate({ gatewayDir = GATEWAY, forkRepo, commit, spawn = spaw
     writeFileSync(join(candidateRoot, paths.lock), lockBytes);
     const { previous: _previous, ...previous } = current;
     const candidate = {
-      ...previous, version: manifest.version, nodeVersion: toolchain.node, npmVersion: toolchain.npm, fork: { repository, commit },
+      ...previous, version: manifest.version, nodeVersion: toolchain.node, npmVersion: toolchain.npm, fork: { repository, commit }, upstream,
       sourceArchive: { path: paths.source, sha256: hash(sourceBytes, "sha256") },
       lockfile: { path: paths.lock, sha256: hash(lockBytes, "sha256") },
       closure: { path: paths.closure }, previous,
@@ -154,8 +155,10 @@ export function runUpdate({ gatewayDir = GATEWAY, forkRepo, commit, spawn = spaw
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args = process.argv.slice(2);
-    const options = args.length === 1 ? { commit: args[0] } : args.length === 3 && args[0] === "--fork-repo" ? { forkRepo: args[1], commit: args[2] } : undefined;
-    if (!options) throw new Error("usage: update:pi-subagents -- [--fork-repo <path-or-url>] <full-fork-commit>");
+    const options = {};
+    while (args.length > 1 && (args[0] === "--fork-repo" || args[0] === "--upstream")) options[args.shift() === "--fork-repo" ? "forkRepo" : "upstreamRelease"] = args.shift();
+    if (args.length !== 1) throw new Error("usage: update:pi-subagents -- [--fork-repo <path-or-url>] [--upstream <vX.Y.Z>] <full-fork-commit>");
+    options.commit = args[0];
     console.log(JSON.stringify(runUpdate(options), null, 2));
   } catch (error) {
     console.error(`pi-subagents update failed: ${error instanceof Error ? error.message : String(error)}`);

@@ -16,7 +16,6 @@
     "agent/prompts": {"owner": "pi-sdk", "subtree": true},
     "agent/skills": {"owner": "pi-sdk", "subtree": true},
     "agent/missions": {"owner": "pi-subagents", "subtree": true, "prune": {"keepNewest": 200, "when": "terminal missions"}},
-    "agent/run-history.jsonl": {"owner": "pi-subagents", "class": "log", "prune": {"maxEntries": 1000}},
     "agent/npm": {"owner": "pi-sdk", "class": "rebuild", "subtree": true, "prune": {"when": "replaced on install"}},
     "agent/git": {"owner": "pi-sdk", "class": "rebuild", "subtree": true, "prune": {"when": "replaced on install"}},
     "agent/bin": {"owner": "pi-sdk", "class": "rebuild", "subtree": true, "prune": {"when": "replaced on install"}},

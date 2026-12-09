@@ -10,7 +10,7 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
 - Canonical Pi JSONL lives in per-workspace folders under `agentDir/sessions`;
   Tron never moves or mirrors it. `session.list` lists user sessions;
   `scope: "all"` adds delegated children. A delegated file is exactly
-  `<parent-stem>/forks/<fork>.jsonl` or `<parent-stem>/<producer>/run-N/session.jsonl`,
+  `<parent-stem>/forks/<run-id>/<fork>.jsonl` or `<parent-stem>/<producer>/run-N/session.jsonl`,
   even if the parent is gone; a header may bind `parentSessionId` only to that derived
   parent (a contradiction fails closed and is omitted). Every other file, including
   top-level forks named `subagent-*`, is a user session. Names, text and timestamps

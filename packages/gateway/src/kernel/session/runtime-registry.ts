@@ -2225,8 +2225,9 @@ export class RuntimeRegistry implements SessionOperations {
     const parts = ownedRelative.split(sep);
     if (ownedRelative === "" || ownedRelative === ".." || ownedRelative.startsWith(`..${sep}`)
       || isAbsolute(ownedRelative)) return undefined;
-    const forkContext = parts.length === 2 && parts[0] === "forks"
-      && parts[1] !== ".jsonl" && parts[1]!.endsWith(".jsonl");
+    const forkContext = parts.length === 3 && parts[0] === "forks"
+      && (parts[1] === expectedRunId || parts[1] === expectedSessionOwnerId)
+      && parts[2] !== ".jsonl" && parts[2]!.endsWith(".jsonl");
     const freshContext = parts.length === 3 && parts[0] !== "forks"
       && (parts[0] === expectedRunId || parts[0] === expectedSessionOwnerId)
       && SUBAGENT_RUN_DIRECTORY.test(parts[1]!)

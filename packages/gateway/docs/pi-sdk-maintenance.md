@@ -10,7 +10,7 @@ deployment, Gateway lifecycle command, Stable install or restart is part of this
 - **Pi SDK:** from a clean `package.json`/`package-lock.json`, `cd packages/gateway && npm run update:pi-sdk -- <exact-version>`, then `npm run check:pi-sdk` and `npm run test:pi-sdk-rollback`. Never merge independent Pi package updates or hand-edit the lock.
   While `pi-coding-agent-patch.json` exists the updater refuses versions the patch was not
   rebuilt for.
-- **`pi-subagents`** (never a user npm dependency): `npm run update:pi-subagents -- --fork-repo <path-or-url> <full-fork-commit>`, then `npm run check:pi-subagents` and `npm run test:pi-subagents-scripts`.
+- **`pi-subagents`** (never a user npm dependency): `npm run update:pi-subagents -- --fork-repo <path-or-url> [--upstream <vX.Y.Z>] <full-fork-commit>` (`--upstream` rebases the pin onto a newer release; npm `gitHead` and the tag must agree), then `npm run check:pi-subagents` and `npm run test:pi-subagents-scripts`.
 - **Stop on any meaningful behavior delta** (event order, canonical JSONL, compaction and
   retries, extension UI, projections, settings/auth/models, packaging, visible UI): compare with
   the approved baseline and record the decision in the update's issue; compiling is not acceptance. Changing the
@@ -35,7 +35,7 @@ Approvals list. Neither is applied automatically.
 | `pi-coding-agent` | `pi-coding-agent-patch.json` (`removeWhen`) | one numbered `third_party/pi-coding-agent/tron.patch`; queue form at its next bump |
 | `pi-agent-browser-native` | `pi-agent-browser-native-patch.json` | ownership admission over the exact native commit; no separate fork or loader |
 | `agent-browser` (engine) | `agent-browser-patch.json` (`removeWhen`) | `third_party/agent-browser/tron.patch` over tag v0.45.0: macOS Meta editing chords send CDP editing commands (#2481) |
-| `pi-subagents` | `pi-subagents-pin.json` | fork commits on v0.76.1, each with tests and a drop condition in TRON-PATCHES.md in the fork; queue form at its next bump |
+| `pi-subagents` | `pi-subagents-pin.json` | fork commits on v0.90.0, each with tests and a drop condition in TRON-PATCHES.md in the fork |
 
 ## Version authority and checks
 

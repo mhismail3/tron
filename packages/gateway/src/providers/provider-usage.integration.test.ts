@@ -548,7 +548,7 @@ describe("recent-model-usage", () => {
       const manager = SessionManager.create(cwd, sessionDirectory);
       manager.appendMessage(fauxAssistantMessage("recent usage fixture"));
       const parentFile = manager.getSessionFile()!;
-      const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+      const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks", "fork-run");
       await mkdir(forksDirectory, { recursive: true });
       const child = SessionManager.forkFrom(parentFile, cwd, forksDirectory);
       child.appendMessage(fauxAssistantMessage("delegated child"));

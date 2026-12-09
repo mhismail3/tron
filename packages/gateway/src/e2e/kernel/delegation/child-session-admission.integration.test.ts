@@ -429,7 +429,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const fixture = await coldFixture("validated-fork-context");
     const slot = await fixture.registry.acquire(fixture.manager.getSessionId());
     const parentFile = slot.sessionFile!;
-    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks", "fork-run");
     const asyncDir = join(fixture.cwd, ".pi", "subagents", "async-subagent-runs", "fork-run");
     await Promise.all([mkdir(forksDirectory, { recursive: true }), mkdir(asyncDir, { recursive: true })]);
     const fork = SessionManager.forkFrom(parentFile, fixture.cwd, forksDirectory);
@@ -474,7 +474,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const fixture = await coldFixture("validated-single-fork-context");
     const slot = await fixture.registry.acquire(fixture.manager.getSessionId());
     const parentFile = slot.sessionFile!;
-    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks");
+    const forksDirectory = join(dirname(parentFile), basename(parentFile, ".jsonl"), "forks", "single-run");
     const asyncDir = join(fixture.cwd, ".pi", "subagents", "async-subagent-runs", "single-run");
     await Promise.all([mkdir(forksDirectory, { recursive: true }), mkdir(asyncDir, { recursive: true })]);
     const fork = SessionManager.forkFrom(parentFile, fixture.cwd, forksDirectory);
@@ -530,7 +530,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     const slot = await fixture.registry.acquire(fixture.manager.getSessionId());
     const parentFile = slot.sessionFile!;
     const childRoot = join(dirname(parentFile), basename(parentFile, ".jsonl"));
-    const forksDirectory = join(childRoot, "forks");
+    const forksDirectory = join(childRoot, "forks", "expected-run");
     const otherParent = SessionManager.create(fixture.cwd, dirname(parentFile), { id: "other-fork-parent" });
     otherParent.appendMessage(fauxAssistantMessage("other parent"));
     await mkdir(forksDirectory, { recursive: true });
