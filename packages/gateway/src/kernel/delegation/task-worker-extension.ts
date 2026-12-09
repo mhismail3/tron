@@ -6,19 +6,32 @@ export type HomeTaskProducerRefusal = "subagent-mutation" | "unverified-provider
 const READ_ONLY_ACTIONS = new Set(["guide", "children.list", "status", "list", "get", "models"]);
 const OWN_RUN_ACTIONS = new Set(["steer", "resume", "interrupt", "stop", "command.status", "command.yield", "command.cancel"]);
 
-async function subagentRefusal(input: Record<string, unknown>, resolveRun: (id: string) => Promise<string | undefined>): Promise<HomeTaskProducerRefusal | undefined> {
+type ResolveRun = (id: string) => Promise<string | undefined>;
+
+async function resolveOwnedId(holder: Record<string, unknown>, key: string, resolveRun: ResolveRun): Promise<HomeTaskProducerRefusal | undefined> {
+  const id = holder[key];
+  const runId = typeof id === "string" ? await resolveRun(id) : undefined;
+  if (runId === undefined) return "subagent-mutation";
+  holder[key] = runId;
+  return undefined;
+}
+
+async function launchRefusal(input: Record<string, unknown>, resolveRun: ResolveRun): Promise<HomeTaskProducerRefusal | undefined> {
+  const options = input.options !== null && typeof input.options === "object" ? input.options as Record<string, unknown> : {};
+  for (const holder of [input, options]) {
+    if (holder.reuseFrom !== undefined && await resolveOwnedId(holder, "reuseFrom", resolveRun)) return "subagent-mutation";
+  }
+  return undefined;
+}
+
+async function subagentRefusal(input: Record<string, unknown>, resolveRun: ResolveRun): Promise<HomeTaskProducerRefusal | undefined> {
   const mission = (input.mission !== undefined && input.mission !== false) || input.missionId !== undefined;
-  if (input.action === undefined) return mission ? "subagent-mutation" : undefined;
+  if (input.action === undefined) return mission ? "subagent-mutation" : await launchRefusal(input, resolveRun);
   const action = String(input.action);
   if (READ_ONLY_ACTIONS.has(action)) return undefined;
   if (input.id !== undefined && input.runId !== undefined) return "subagent-mutation";
-  const key = input.id !== undefined ? "id" : "runId";
-  const id = input[key];
-  if (!OWN_RUN_ACTIONS.has(action) || mission || typeof id !== "string" || input.dir !== undefined) return "subagent-mutation";
-  const runId = await resolveRun(id);
-  if (runId === undefined) return "subagent-mutation";
-  input[key] = runId;
-  return undefined;
+  if (!OWN_RUN_ACTIONS.has(action) || mission || input.dir !== undefined) return "subagent-mutation";
+  return resolveOwnedId(input, input.id !== undefined ? "id" : "runId", resolveRun);
 }
 
 async function supervisorRefusal(input: Record<string, unknown>, ownsRequest: (requestId: string) => Promise<boolean>): Promise<HomeTaskProducerRefusal | undefined> {
@@ -31,7 +44,7 @@ export function createHomeTaskWorkerExtension(input: {
   isVerifiedProvider: (toolName: string) => boolean;
   refused: (reason: HomeTaskProducerRefusal) => void;
   reportSealed: () => boolean;
-  resolveOwnedSubagentRun: (id: string) => Promise<string | undefined>;
+  resolveOwnedSubagentRun: ResolveRun;
   ownsSupervisorRequest: (requestId: string) => Promise<boolean>;
   contract: () => Promise<string>;
 }): ExtensionFactory {

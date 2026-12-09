@@ -164,8 +164,8 @@ dispatcher records pending intent, authorizes the snapshot, creates the worker t
   compares the pin with the reviewed Home-task version and verifies installed-tool identity.
   A missing or unreviewed pin or unknown tool fails closed; the task guard consumes that
   decision without a second version comparison. The task extension admits launches,
-  reads, run controls and supervisor `reply` only for runs the task owns (by `id`/`runId`,
-  never `dir`) and refuses missions, scheduling and non-blocking `bg_wait`, also in nested
+  reads, run controls, workflow `reuseFrom` and supervisor `reply` only for runs the task owns
+  (by `id`/`runId`/`reuseFrom`, never `dir`) and refuses missions, scheduling and non-blocking `bg_wait`, also in nested
   codemode. Trusted extensions are not a sandbox.
 
 ## Subagent runs
