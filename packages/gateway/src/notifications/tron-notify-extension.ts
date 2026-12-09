@@ -3,7 +3,7 @@ import { Type } from "../kernel/pi/ai.js";
 import type { ExtensionFactory } from "../kernel/pi/coding-agent.js";
 import { nativeChangeConfirmer, type NativeChangeRequest } from "../kernel/host/native-change.js";
 import type { ChangeReview } from "../protocol/types.js";
-import type { NotificationAdmissionStatus } from "./notification-service.js";
+import { plainNotificationText, type NotificationAdmissionStatus } from "./notification-service.js";
 import type { AgentTerminalOutcome } from "../kernel/host/module-host.js";
 import { core as wakePush } from "../core/home/wake-push/facade.js";
 import { CONTROL_CHARACTER_RUNS } from "../foundation/control-characters.js";
@@ -35,7 +35,7 @@ const OUTCOME_LINE_BYTES = 480;
 function plain(value: string): string { return value.replace(CONTROL_CHARACTER_RUNS, " ").trim(); }
 
 export function outcomeLine(outcome: AgentTerminalOutcome, finalText: string | undefined): string {
-  const line = (finalText ?? "").split("\n").map(text => plain(text).replace(/^[\s#>*_`-]+|[*_`]+$/gu, "").trim()).find(Boolean);
+  const line = plainNotificationText(finalText ?? "").split("\n").map(plain).find(Boolean);
   const prefix = terminalPrefixes[outcome];
   const text = line && outcome !== "stopped" && outcome !== "interrupted" ? (prefix ? `${prefix}: ${line}` : line) : prefix || "Done";
   const short = [...text].length > OUTCOME_LINE_CHARACTERS ? `${[...text].slice(0, OUTCOME_LINE_CHARACTERS - 1).join("")}…` : text;

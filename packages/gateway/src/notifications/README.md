@@ -24,6 +24,9 @@ document holds no policy.
 - **`notify({message})`** is the reserved first-party tool. The extension gets only a
   narrow enqueue closure: the model cannot choose a device, token, environment,
   topic, relay, request ID, priority, badge, payload or presentation policy.
+- **Plain text.** `enqueue` converts every message to plain text (`plainNotificationText`) before
+  bounding it: emphasis, code and fence markers, headings, quotes, list bullets, rules and table
+  pipes are dropped, links keep their text and whitespace collapses; iOS does not render markdown.
 - **Admission** is persisted before dispatch, expires after 15 minutes and returns
   `queued`, `suppressed`, `rate_limited` or `unavailable`; APNs acceptance is never
   called delivery. Capacity refusals create no intent or inbox row. Failure is
@@ -35,7 +38,7 @@ document holds no policy.
   retries, compaction, queued follow-ups or extension continuations
   (`agent_before_settle` is the last actionable boundary). RuntimeSlot matches the
   exact final run's canonical assistant and queues its one-line outcome (`outcomeLine`: the first
-  non-empty line of the final text, or of the redacted provider error, behind a fixed prefix for
+  non-empty plain-text line of the final text, or of the redacted provider error, behind a fixed prefix for
   limited, failed and unknown; `Stopped`/`Interrupted` alone; control characters become spaces; at most
   160 characters and 480 bytes); exact
   Gateway abort ownership wins. The dedup source is the assistant entry ID, else the

@@ -102,6 +102,26 @@ function boundedText(value: string, maximumBytes: number, field: "message" | "ti
   }
   return normalized;
 }
+function plainInline(text: string): string {
+  return text
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1")
+    .replace(/<(https?:\/\/[^>\s]+)>/gu, "$1")
+    .replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/gu, "$2")
+    .replace(/\*(?=\S)(.+?)(?<=\S)\*/gu, "$1")
+    .replace(/(^|[^\p{L}\p{N}_])_(?=\S)(.+?)(?<=\S)_(?![\p{L}\p{N}_])/gu, "$1$2");
+}
+export function plainNotificationText(markdown: string): string {
+  const lines: string[] = [];
+  for (const source of markdown.split(/\r?\n/u)) {
+    if (/^\s*(?:`{3,}|~{3,})/u.test(source) || /^\s*(?:(?:[-*_]\s*){3,}|\|?(?:\s*:?-+:?\s*\|)+\s*:?-*:?\s*)$/u.test(source)) continue;
+    let line = source.replace(/^\s*(?:>\s?)*(?:#{1,6}\s+)?(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?/u, "");
+    if (/^\|.*\|$/u.test(line.trim())) line = line.trim().slice(1, -1).split("|").map((cell) => cell.trim()).join(", ");
+    line = line.split(/(`+[^`]+?`+)/u).map((part, index) => index % 2 ? part.replace(/^`+|`+$/gu, "") : plainInline(part)).join("");
+    line = line.replace(/\s+/gu, " ").trim();
+    if (line) lines.push(line);
+  }
+  return lines.join("\n");
+}
 function boundedRoute(route: { sessionId: string; machineId: string } | undefined, sessionId: string) {
   if (route === undefined) return undefined;
   if (route.sessionId !== sessionId || !SESSION_ROUTE_ID.test(route.sessionId) || !route.machineId
@@ -607,7 +627,7 @@ export class NotificationService {
     route?: { sessionId: string; machineId: string };
     readOnAdmission?: boolean;
   }): Promise<NotificationAdmissionStatus> {
-    const message = boundedText(input.message, 512, "message");
+    const message = boundedText(plainNotificationText(input.message), 512, "message");
     const isHome = this.isHomeSession(input.sessionId);
     const title = isHome ? "Home"
       : input.title === undefined ? undefined : boundedText(input.title, 256, "title");
