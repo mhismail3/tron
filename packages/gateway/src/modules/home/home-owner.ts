@@ -498,7 +498,7 @@ export class HomeOwner {
   }
 
   triggerRoute() { return this.wakeRoute(); }
-  workerTask(sessionId: string): string | undefined { return this.unavailable ? undefined : this.tasks.workerTask(sessionId); }
+  workerTask(sessionId: string): string | undefined { return this.tasks.workerTask(sessionId); }
   async decisionWaiters() { return this.unavailable ? new Map<string, { taskId: string; title: string; since: string }>() : this.tasks.decisionWaiters(); }
   async deliverToTask(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker"): Promise<boolean> {
     return !this.unavailable && this.tasks.deliverToTask(taskId, text, from);

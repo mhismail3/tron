@@ -148,8 +148,7 @@ export async function admitSources(sources: readonly DecisionSource[], roots: re
 }
 
 export function refuseProblems(found: readonly string[]): void {
-  const problems = [...new Set(found)];
-  if (problems.length) throw new GatewayError("invalid_request", `decision refused, fix all ${problems.length}: ${problems.join("; ")}`);
+  if (found.length) throw new GatewayError("invalid_request", `decision refused, fix all ${found.length}: ${found.join("; ")}`);
 }
 
 export function admitRecord(record: Decision): Decision {

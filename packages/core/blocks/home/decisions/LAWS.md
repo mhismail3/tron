@@ -5,8 +5,8 @@ Block hash: `b4a041cac8775c4e` (over `blocks/home/decisions/Block.dfy`, `laws/ho
 
 | Gate | Status |
 |---|---|
-| Proof (pinned Dafny, --verify-included-files) | not run (--no-verify) |
-| Independent review | NOT ACCEPTED: STALE (reviewed 389943ccb0367a9c, current b4a041cac8775c4e); reviewer transcript never mentions the current block hash (it did not review this version); S3 withdraw authority: no verdict |
+| Proof (pinned Dafny, --verify-included-files) | PASS: blocks/home/decisions/Block.dfy: Dafny program verifier finished with 18 verified, 0 errors;  |
+| Independent review | ACCEPT by reviewer (run 80aeb6f5) (anthropic/claude-haiku-5-5, transcript-verified); writer parent (Home task, decisions hardening #2809/#2804) (anthropic/claude-opus-5-5); 2026-12-08 |
 | Mutation check | PASS: 95 valid mutants, 95 killed by laws, 0 survived, 0 accepted (blocks/home/decisions/MUTATION.json; statuses aa0bf4f036358ae2) |
 | Cut over | the only implementation: `packages/gateway/src/core/home/decisions` runs this block's compiled core (scripts/tron proof facade) |
 
@@ -22,7 +22,7 @@ lemma T1Transitions(i: Item, e: Event)
 
 **Mutation results.** kills 83 of 95 valid mutants; 29 killed by this law alone.
 
-**Reviewer notes.** ACCEPT: Step returns Next only when state is open, Allowed holds and, for an answer, seen equals revision (Block.dfy Step). Allowed matches Authorized term by term (Decisions.dfy Authorized). Target matches each branch, including CardSettle(a) to answered iff a. Checked by case analysis; Dafny not re-run.
+**Reviewer notes.** ACCEPT: ACCEPT: Step returns Next only when open, Allowed, and (for an answer) seen == revision. Target matches every branch, including CardSettle(a). The comment matches the statement.
 
 ## R1 refusals
 
@@ -37,7 +37,7 @@ lemma R1Refusals(i: Item, e: Event)
 
 **Mutation results.** kills 57 of 95 valid mutants; 6 killed by this law alone.
 
-**Reviewer notes.** ACCEPT: NotOpen is returned exactly when state is not open. Forbidden is returned exactly when open and not Allowed. Stale is returned exactly when open, Allowed, an answer, and seen differs from revision. Fresh is vacuous for non-answers, so the stale branch is answer-only. Matches the English.
+**Reviewer notes.** ACCEPT: ACCEPT: branch order NotOpen, Forbidden, Stale matches the three ensures; Stale is reachable only for answers, since Fresh is vacuous otherwise.
 
 ## S1 answer authority
 
@@ -60,7 +60,7 @@ lemma S1ExpiryDue(i: Item, now: Ms, due: Ms)
 
 **Mutation results.** kills 12 of 95 valid mutants; 0 killed by this law alone.
 
-**Reviewer notes.** ACCEPT: Next on an answer requires not card-backed and (device, or homeAgent on a choice addressed to home); expiry Next requires now >= due. The shell maps by:maintainer to device only through module.ts decision.answer, which refuses context.isLocal (module.ts:26-27, 60; decision-store.ts:171). Non-local identities are device identities (server.ts:1157, 1418). Poster is checked before homeAgent (decision-store.ts:171), so Home on its own item is poster, and a same-task worker is other. The comment change ('a paired device (device)') matches A1 and the shell; no law statement changed.
+**Reviewer notes.** ACCEPT: ACCEPT: Allowed for Answer equals the law. decision.answer is paired-only (module.ts paired()), answer() binds the actor from the calling session, poster checked before homeAgent so Home on its own item is refused.
 
 ## S3 withdraw authority
 
@@ -74,7 +74,7 @@ lemma S3WithdrawAuthority(i: Item, a: Answerer)
 
 **Mutation results.** kills 8 of 95 valid mutants; 0 killed by this law alone.
 
-**Reviewer notes.** (not reviewed)
+**Reviewer notes.** ACCEPT: ACCEPT: Allowed for Withdraw equals the law: poster, or homeAgent on a maintainer item. The shell binds poster, homeAgent or other from the calling session and refuses homeAgent while the poster session is a running worker before asking the block. A paired device cannot withdraw.
 
 ## S2 card authority
 
@@ -88,7 +88,7 @@ lemma S2CardAuthority(i: Item, e: Event)
 
 **Mutation results.** kills 19 of 95 valid mutants; 0 killed by this law alone.
 
-**Reviewer notes.** ACCEPT: Answer, Withdraw, Supersede and Expire all require not card-backed, so card items move only on CardSettle, and CardSettle moves only card items (Block.dfy Allowed else-branch). Residual: CardSettle exists in the generated facade (core/home/decisions/facade.ts:13) but has no shell caller in this worktree; the store posts only choice and action (decision-admission.ts:43).
+**Reviewer notes.** ACCEPT: ACCEPT: Answer, Withdraw, Supersede and Expire all require !Card; CardSettle is the only event for a card, and settleCard matches the exact tap triple.
 
 ## K1 open cap
 
@@ -102,7 +102,7 @@ lemma K1OpenCap(open: Count)
 
 **Mutation results.** kills 6 of 95 valid mutants; 4 killed by this law alone.
 
-**Reviewer notes.** ACCEPT: OpenCap is 200 and Admit(open) is Posted iff open < 200 (Block.dfy Admit). post() counts open queue items under the mutex and asks core.Admit before writing (decision-store.ts:136-137). Supersede nets zero, since card items are refused and the successor is an admitted queue kind. Not checked: the decisions-v1 migration refusal path (A2).
+**Reviewer notes.** ACCEPT: ACCEPT: OpenCap = 200, Admit is Posted iff open < 200; post() counts open queue items under the mutex; supersede nets zero; the decisions-v1 migration refuses past the cap (A2).
 
 ## Law kinds
 
@@ -201,4 +201,4 @@ ghost function Target(e: Event): State {
 
 ## Reviewer: general notes
 
-ACCEPT for packet 389943ccb0367a9c. All five laws hold against Block.dfy and match their English, and the one-line comment change is consistent with A1, module.ts and the store. Not re-run: Dafny and the mutation harness, which the packet claims as 17 verified and 93/93 killed. Not verified: the committed diff (watchdog_diff sees only uncommitted changes) and the migration path. P2 wording only: the Authorized comment says 'only the poster' where A1 includes same-task workers. Parent must confirm the reviewer model differs from anthropic/claude-opus-5-5. Round 4 re-reviewed the Answerer comment change (paired device only) at 389943ccb0367a9c; earlier rounds: b68ca614764f3412 (K1 rejected), 500c753fdf4a091d (K1 wording), aa69d10e7f27a247 (all ACCEPT).
+ACCEPT for packet b4a041cac8775c4e (6/6 laws). Compiled core.mjs Allowed/Step/Admit match Block.dfy. Not re-run by the reviewer: Dafny and the mutation harness (the writer ran proof check: 18 verified; mutation 95/95 killed). P2 notes: start-time supersede repair writes directly without asking the block (same outcome as Supersede by poster); packet line citations are stale.

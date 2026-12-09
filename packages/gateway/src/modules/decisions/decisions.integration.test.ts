@@ -119,7 +119,7 @@ it("posting an open key again with new content replaces the poster session's car
   expect(reopened.get(first.id)).toMatchObject({ state: "superseded", reason: `superseded by ${second.decision.id}` });
 });
 
-it("an id prefix resolves only among the caller's own decisions and never names another session's id", async () => {
+it("an id prefix resolves only among the caller's own decisions and never names another session's id; Home withdraws a maintainer item only once its poster is not a running worker", async () => {
   const root = await home();
   const store = new DecisionStore(root);
   await store.initialize();
@@ -133,6 +133,9 @@ it("an id prefix resolves only among the caller's own decisions and never names 
   });
   expect(refusals).toEqual([expect.stringMatching(/matches 2 of your decisions/u), expect.stringMatching(/no decision/u)]);
   for (const id of [mine, ...theirs]) expect(refusals.join(" ")).not.toContain(id);
+  const homeCaller = { sessionId: "home", toolCallId: "call-h", home: true };
+  await expect(store.withdraw(homeCaller, mine, "Moot", sessionId => sessionId === poster.sessionId)).rejects.toThrow(/belongs to a running task/u);
+  await expect(store.withdraw(homeCaller, mine, "Moot", () => false)).resolves.toMatchObject({ state: "withdrawn", reason: "Moot" });
 });
 
 it("two posts racing the first push send exactly one push, naming the first item", async () => {
