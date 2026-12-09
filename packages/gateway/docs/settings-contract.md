@@ -119,7 +119,7 @@ Record subjects (`RECORD_SUBJECTS`), changed per instance through the same path:
 | `subagents.agent` | workers | agent |
 <!-- /tron docs -->
 
-Install telemetry is not a setting: `gateway-main.ts` sets `PI_TELEMETRY=0` before any SDK work, so a hand-written `enableInstallTelemetry` cannot re-enable it; the pin also removes provider attribution headers and is inherited by child processes the Gateway starts.
+Install telemetry is not a setting: Pi has had none since 1.7.0. Its provider attribution headers (OpenRouter, NVIDIA NIM, OpenCode) are always sent.
 
 Other schema fields: `subgroup`, `type`, `options` or `optionsSource` (`catalog.models`,
 `catalog.thinkingLevels(model)`, `catalog.tools`, ...), `defaultValue`, `direction`, `tap`, `writers`

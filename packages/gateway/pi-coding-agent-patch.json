@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
   "package": "@earendil-works/pi-coding-agent",
-  "version": "1.6.0",
+  "version": "1.8.0",
   "artifact": {
-    "path": "third_party/pi-coding-agent/pi-coding-agent-1.6.0-tron.1.tgz",
-    "integrity": "sha512-GkiUlH1JAKalfICL8eum6md1rpd6FjLdyY/1/EK9XIl81FzZnh0eWXLhnsP1R4RK3QBdtpYpfj2A94zTXtvFOw=="
+    "path": "third_party/pi-coding-agent/pi-coding-agent-1.8.0-tron.1.tgz",
+    "integrity": "sha512-Pnob1aDiNkkqqGTTdKgk+gyxjuT9nUk/+mktiG9VyGAzB5NFV+aFyMxyd2362nYphKBAkBPizM/FeoNhSAQ/JQ=="
   },
   "patch": {
     "path": "third_party/pi-coding-agent/tron.patch",
-    "sha256": "d42cf801279f2d40b39a3d7a530f49424adbe6bbbc2eaaa569efa2151fee66e1"
+    "sha256": "641824b11e562b99ed8de2acc7c65c4ab79cb65654f3a9e49a1b0aaf385f5483"
   },
   "license": {
     "path": "third_party/pi-coding-agent/LICENSE",
@@ -16,16 +16,16 @@
   },
   "upstream": {
     "repository": "https://github.com/earendil-works/pi.git",
-    "tag": "v1.6.0",
-    "tagCommit": "faac585884ae2c013a6b1400f3e9e77f10b34bac",
-    "registryIntegrity": "sha512-zX1BVEsshx7A2MRuQ6jfr3RJGWw4Wn+vLq5ZfmlvS1RskhRmByaSZVXH/zcwRrWHO7qPgs98pNCbPOEti/t0fQ==",
+    "tag": "v1.8.0",
+    "tagCommit": "867444aa64f64a5dd69efe74a620530fa5fd37ea",
+    "registryIntegrity": "sha512-0ZsEDc+/Gl/ag6TNpPGecIWfC0DGsaVJonAT/8erGfBbSBwd8y/MQHZ+27uKT6SdWRsNjORQgcOz+dBILLep5g==",
     "proposalCommit": "7a795da1c69cbc2df30485c173d14d2266ead2ba",
     "proposalBase": "a447ba11f3e7760fcff91e924bda8c20033953ea"
   },
   "modelData": {
     "package": "@earendil-works/pi-ai",
-    "version": "1.6.0",
-    "integrity": "sha512-9hL+eygFDEiFp//cydeUfmFsKmEqpmvsNPb10Y1W8+m5K9O+sx1hMStfu6nukrBD5sl6mP4RykCYBBNEgsVLfw=="
+    "version": "1.8.0",
+    "integrity": "sha512-piJgd8RcoF4AmGB2wHXdefCa7ERua9bgnTZTTJNaEfgiTt8Q3mAcvVWSavEk43/S9WG58lK8O36RTJty6EFUDw=="
   },
   "toolchain": {
     "node": "22.22.0",

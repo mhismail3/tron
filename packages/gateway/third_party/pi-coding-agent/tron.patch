@@ -1,17 +1,17 @@
 diff --git a/packages/coding-agent/docs/mcp.md b/packages/coding-agent/docs/mcp.md
-index 5c6aa7d86d71cd9634fd0efff10f8784de84fb00..6b453902ac4a32ea7dafae6fc023d34ea2c1eccb 100644
+index 7ddec23b120c0762780da2a0a8dc83b0aa02db48..16e287e3f3de20f0f3c0b38225058b88194a48e8 100644
 --- a/packages/coding-agent/docs/mcp.md
 +++ b/packages/coding-agent/docs/mcp.md
-@@ -59,7 +59,7 @@ The format matches other MCP clients:
- }
- ```
+@@ -61,7 +61,7 @@ The format matches other MCP clients:
+ 
+ Add `"$schema": "https://pi.dev/schemas/mcp.schema.json"` to `mcp.json` for editor validation and completion. Pi keeps unknown fields at load time, so a mistyped field name changes behavior silently; the schema flags it in the editor.
  
 -Stdio servers use `command`, `args`, `env`, and `cwd`. Relative `cwd` values resolve against the session directory. A leading `~/` in `command`, an argument, or `cwd` names the home directory.
 +Stdio servers use `command`, `args`, `env`, and `cwd`. Servers start in the project directory, and relative `cwd` values resolve against it. The project directory is the working directory unless an SDK host sets [`projectDir`](sdk.md#session-management), which also selects the project `.pi/mcp.json` and is the root Pi reports to servers. A leading `~/` in `command`, an argument, or `cwd` names the home directory.
  
- HTTP servers use `url`, `headers`, and `oauth` (see [Authenticate with OAuth](#authenticate-with-oauth)). The legacy SSE transport is not supported.
+ HTTP servers use `url`, `headers`, `oauth` (see [Authenticate with OAuth](#authenticate-with-oauth)), and `auth` (see [Send a provider token instead of OAuth](#send-a-provider-token-instead-of-oauth)). The legacy SSE transport is not supported.
  
-@@ -83,6 +83,35 @@ Keep personal servers and servers with credentials in the user-level file. Use t
+@@ -86,6 +86,35 @@ Keep personal servers and servers with credentials in the user-level file. Use t
  
  `pi mcp add` and `pi mcp remove` cover common changes from a shell. See [MCP commands](cli.md#mcp-commands) for their options.
  
@@ -48,7 +48,7 @@ index 5c6aa7d86d71cd9634fd0efff10f8784de84fb00..6b453902ac4a32ea7dafae6fc023d34e
  
  `/mcp` lists configured servers with their state, tool count, exposure, and configuration source. Servers that need attention appear first. Select a server to inspect its tools and connection details, reconnect, sign in or out, change exposure, or enable and disable it.
 diff --git a/packages/coding-agent/docs/models-configuration.md b/packages/coding-agent/docs/models-configuration.md
-index 01315c9688527f5356050a2750d1ad27bf8e85ad..5be279c53d7d56bfc6a96344fff60a6e23ae0cc5 100644
+index c1c69ccfcaec2d6c3562f943d1a55c025b43a494..fdface652e2096301eb4a670d14b38313baa99d4 100644
 --- a/packages/coding-agent/docs/models-configuration.md
 +++ b/packages/coding-agent/docs/models-configuration.md
 @@ -14,7 +14,7 @@ Each key under `providers` is a provider ID. A built-in provider ID changes that
@@ -61,7 +61,7 @@ index 01315c9688527f5356050a2750d1ad27bf8e85ad..5be279c53d7d56bfc6a96344fff60a6e
  | `oauth` | `"radius"` |  | OAuth login flow. Requires baseUrl. |
  | `headers` | object |  | Request headers. Values resolve like apiKey. |
 diff --git a/packages/coding-agent/docs/models.md b/packages/coding-agent/docs/models.md
-index 803458a8b54a6e2350e3b24bed1f3612c3637279..3daccb7945f50df42d088da364bba7e4d8721324 100644
+index 80062e3932c535eb13fe1c8e458d344b58c8f288..7ca472f7f21b2c670a8392b14561ca77c42544cc 100644
 --- a/packages/coding-agent/docs/models.md
 +++ b/packages/coding-agent/docs/models.md
 @@ -62,7 +62,7 @@ Use [`models.json`](configuration.md#agent-directory) when an endpoint speaks an
@@ -74,7 +74,7 @@ index 803458a8b54a6e2350e3b24bed1f3612c3637279..3daccb7945f50df42d088da364bba7e4
  Opening `/model` reloads the file. A `models` entry adds or replaces a model with the same ID on that provider. Use `modelOverrides` to change metadata for an existing built-in or extension-provided model without replacing the provider's model list. Unknown override IDs are ignored.
  
 diff --git a/packages/coding-agent/docs/sdk.md b/packages/coding-agent/docs/sdk.md
-index 7d0883b3ff7926c077414ccce9b4f7aa31f7065b..4a60b534e35f3d411cfdda4b6191704755c3676b 100644
+index e6316bb1094de00d40d08f7c05df82ffd85f8ac7..030cb7b53912e0634d948625a7824b3175eca9b9 100644
 --- a/packages/coding-agent/docs/sdk.md
 +++ b/packages/coding-agent/docs/sdk.md
 @@ -29,7 +29,9 @@ The [complete minimal example](../examples/sdk/01-minimal.ts) also streams text
@@ -112,7 +112,7 @@ index 7d0883b3ff7926c077414ccce9b4f7aa31f7065b..4a60b534e35f3d411cfdda4b61917047
  <a id="codemode-mcp"></a>
  
 diff --git a/packages/coding-agent/src/core/agent-session-services.ts b/packages/coding-agent/src/core/agent-session-services.ts
-index 9673ba6a84a593d3a87d07a29649a747bf18c981..14923bf16c047983528f92207341e31545e58444 100644
+index 49c7e359424ce51e9901cfe827c2b668fc1afec5..e1f2551e4548224ad124e180a81600a2fc14cf71 100644
 --- a/packages/coding-agent/src/core/agent-session-services.ts
 +++ b/packages/coding-agent/src/core/agent-session-services.ts
 @@ -14,6 +14,7 @@ import {
@@ -178,7 +178,7 @@ index 9673ba6a84a593d3a87d07a29649a747bf18c981..14923bf16c047983528f92207341e315
  		agentDir,
  		settingsManager,
  	});
-@@ -196,6 +205,7 @@ export async function createAgentSessionServices(
+@@ -202,6 +211,7 @@ export async function createAgentSessionServices(
  
  	return {
  		cwd,
@@ -186,7 +186,7 @@ index 9673ba6a84a593d3a87d07a29649a747bf18c981..14923bf16c047983528f92207341e315
  		agentDir,
  		modelRuntime,
  		settingsManager,
-@@ -215,7 +225,11 @@ export async function createAgentSessionFromServices(
+@@ -221,7 +231,11 @@ export async function createAgentSessionFromServices(
  	options: CreateAgentSessionFromServicesOptions,
  ): Promise<CreateAgentSessionResult> {
  	return createAgentSession({
@@ -199,7 +199,7 @@ index 9673ba6a84a593d3a87d07a29649a747bf18c981..14923bf16c047983528f92207341e315
  		modelRuntime: options.services.modelRuntime,
  		settingsManager: options.services.settingsManager,
 diff --git a/packages/coding-agent/src/core/agent-session.ts b/packages/coding-agent/src/core/agent-session.ts
-index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79fc1f16b7 100644
+index d4c371c75963a8afe1c3a6dd611bd1143a092ded..9ca8b22338fdbe3b83a185d89e0e91e988c281e1 100644
 --- a/packages/coding-agent/src/core/agent-session.ts
 +++ b/packages/coding-agent/src/core/agent-session.ts
 @@ -25,6 +25,7 @@ import {
@@ -241,7 +241,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  	/** Models to cycle through with Ctrl+P (from --models flag) */
  	scopedModels?: Array<{ model: Model<any>; thinkingLevel?: ThinkingLevel }>;
  	/** Resource loader for extensions, skills, prompts, themes, context files, and system prompt */
-@@ -470,6 +479,7 @@ export class AgentSession {
+@@ -492,6 +501,7 @@ export class AgentSession {
  	private _customTools: ToolDefinition[];
  	private _baseToolDefinitions: Map<string, ToolDefinition> = new Map();
  	private _cwd: string;
@@ -249,7 +249,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  	private _extensionRunnerRef?: { current?: ExtensionRunner };
  	private _initialActiveToolNames?: string[];
  	/**
-@@ -515,11 +525,17 @@ export class AgentSession {
+@@ -537,11 +547,17 @@ export class AgentSession {
  	private _toolPromptSnippets: Map<string, string> = new Map();
  	private _toolPromptGuidelines: Map<string, string[]> = new Map();
  
@@ -267,7 +267,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  		this.agent = config.agent;
  		this.sessionManager = config.sessionManager;
  		this.settingsManager = config.settingsManager;
-@@ -527,6 +543,7 @@ export class AgentSession {
+@@ -549,6 +565,7 @@ export class AgentSession {
  		this._resourceLoader = config.resourceLoader;
  		this._customTools = config.customTools ?? [];
  		this._cwd = config.cwd;
@@ -275,7 +275,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  		this._modelRuntime = config.modelRuntime;
  		this._cacheWarmer = config.cacheWarmer;
  		if (this._cacheWarmer) {
-@@ -952,7 +969,9 @@ export class AgentSession {
+@@ -974,7 +991,9 @@ export class AgentSession {
  		const previousFinishTurn = this.agent.finishTurn;
  		this.agent.finishTurn = async (turn, signal) => {
  			this._boundaryDispatchedMessages.add(turn.message);
@@ -286,7 +286,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  			const previousDecision = await previousFinishTurn?.(turn, signal);
  			if (previousDecision?.action === "end") return previousDecision;
  			if (extensionContinue || previousDecision?.action === "continue") return { action: "continue" };
-@@ -960,6 +979,37 @@ export class AgentSession {
+@@ -982,6 +1001,37 @@ export class AgentSession {
  		};
  	}
  
@@ -324,7 +324,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  	private _installAgentNextTurnRefresh(): void {
  		const previousPrepareNextTurnWithContext =
  			this.agent.prepareNextTurnWithContext ??
-@@ -970,26 +1020,13 @@ export class AgentSession {
+@@ -992,26 +1042,13 @@ export class AgentSession {
  			const context = await this._compactBeforeNextAssistantResponse(turn.context);
  			const previousSnapshot = await previousPrepareNextTurnWithContext?.({ ...turn, context }, signal);
  			const nextContext = previousSnapshot?.context ?? context;
@@ -352,7 +352,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  				model: this.agent.state.model,
  				thinkingLevel: this.agent.state.thinkingLevel,
  			};
-@@ -1554,9 +1591,17 @@ export class AgentSession {
+@@ -1576,9 +1613,17 @@ export class AgentSession {
  		return !this._isAgentRunActive && !this.isCompacting;
  	}
  
@@ -372,7 +372,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  	}
  
  	/** Current retry attempt (0 if not retrying) */
-@@ -1607,13 +1652,15 @@ export class AgentSession {
+@@ -1629,13 +1674,15 @@ export class AgentSession {
  	setActiveToolsByName(toolNames: string[]): void {
  		const previous = this.getActiveToolNames();
  		this._setActiveTools(toolNames);
@@ -393,7 +393,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  		}
  	}
  
-@@ -1811,6 +1858,9 @@ export class AgentSession {
+@@ -1833,6 +1880,9 @@ export class AgentSession {
  		const loadedContextFiles = this._resourceLoader.getAgentsFiles().agentsFiles;
  
  		this._baseSystemPromptOptions = normalizeBuildSystemPromptOptions({
@@ -403,7 +403,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  			cwd: this._cwd,
  			skills: loadedSkills,
  			contextFiles: loadedContextFiles,
-@@ -1833,15 +1883,12 @@ export class AgentSession {
+@@ -1855,15 +1905,12 @@ export class AgentSession {
  	 * and persisted, and the forced text is projected onto the request by
  	 * {@link _installAgentForcedPromptProjection}.
  	 */
@@ -421,7 +421,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  			buildSystemPromptSections(options),
  		);
  		return sections ? { role: "system", content: "", sections, timestamp: Date.now() } : undefined;
-@@ -1891,7 +1938,7 @@ export class AgentSession {
+@@ -1913,7 +1960,7 @@ export class AgentSession {
  			const current = getCurrentSystemMessage(transformed);
  			const head: SystemMessage = {
  				role: "system",
@@ -430,7 +430,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  				...(current?.toolsAdded ? { toolsAdded: current.toolsAdded } : {}),
  				timestamp: current?.timestamp ?? Date.now(),
  			};
-@@ -1961,8 +2008,13 @@ export class AgentSession {
+@@ -1983,8 +2030,13 @@ export class AgentSession {
  		let messages: AgentMessage[];
  		try {
  			messages = await this._prepareRun(trigger);
@@ -444,7 +444,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  			this._flushPendingBashMessages();
  			this._flushPendingCustomMessages();
  			this._resolveIdleWaitIfIdle();
-@@ -1972,7 +2024,6 @@ export class AgentSession {
+@@ -1994,7 +2046,6 @@ export class AgentSession {
  		// have while idle. No run exists yet, so they cannot split a tool call from its result.
  		this._flushPendingBashMessages();
  		this._flushPendingCustomMessages();
@@ -452,7 +452,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  
  		// Compaction before the prompt may have scheduled a retry; the new prompt replaces it.
  		this._failedResponse = undefined;
-@@ -2606,6 +2657,11 @@ export class AgentSession {
+@@ -2654,6 +2705,11 @@ export class AgentSession {
  		return this._followUpMessages;
  	}
  
@@ -464,7 +464,7 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  	get resourceLoader(): ResourceLoader {
  		return this._resourceLoader;
  	}
-@@ -3811,6 +3867,7 @@ export class AgentSession {
+@@ -3863,6 +3919,7 @@ export class AgentSession {
  			this._cwd,
  			this.sessionManager,
  			new ModelRegistry(this._modelRuntime),
@@ -473,10 +473,10 @@ index 6a89c5b4133628bf1b39483b7af35d7fb6c26833..38e6ec828f84630ae1718251c5715d79
  		if (this._extensionRunnerRef) {
  			this._extensionRunnerRef.current = this._extensionRunner;
 diff --git a/packages/coding-agent/src/core/extensions/runner.ts b/packages/coding-agent/src/core/extensions/runner.ts
-index 937c9331385f7919d4cfab47063307d0af58bc7f..dbfed62ef12c0c472bf097184ea97185eb40cae8 100644
+index 0d034ceefa14d8273b6e435bf25ccdb41d46932f..571615e67a8f2338fceeacc6986cfec9532ada68 100644
 --- a/packages/coding-agent/src/core/extensions/runner.ts
 +++ b/packages/coding-agent/src/core/extensions/runner.ts
-@@ -367,6 +367,7 @@ export class ExtensionRunner {
+@@ -368,6 +368,7 @@ export class ExtensionRunner {
  	private uiContext: ExtensionUIContext;
  	private mode: ExtensionMode = "print";
  	private cwd: string;
@@ -484,7 +484,7 @@ index 937c9331385f7919d4cfab47063307d0af58bc7f..dbfed62ef12c0c472bf097184ea97185
  	private sessionManager: SessionManager;
  	private modelRegistry: ModelRegistry;
  	private errorListeners: Set<ExtensionErrorListener> = new Set();
-@@ -405,6 +406,7 @@ export class ExtensionRunner {
+@@ -406,6 +407,7 @@ export class ExtensionRunner {
  		cwd: string,
  		sessionManager: SessionManager,
  		modelRegistry: ModelRegistry,
@@ -492,7 +492,7 @@ index 937c9331385f7919d4cfab47063307d0af58bc7f..dbfed62ef12c0c472bf097184ea97185
  	) {
  		this.extensions = extensions;
  		this.runtime = runtime;
-@@ -414,6 +416,7 @@ export class ExtensionRunner {
+@@ -415,6 +417,7 @@ export class ExtensionRunner {
  		};
  		this.uiContext = noOpUIContext;
  		this.cwd = cwd;
@@ -500,7 +500,7 @@ index 937c9331385f7919d4cfab47063307d0af58bc7f..dbfed62ef12c0c472bf097184ea97185
  		this.sessionManager = sessionManager;
  		this.modelRegistry = modelRegistry;
  	}
-@@ -913,6 +916,10 @@ export class ExtensionRunner {
+@@ -915,6 +918,10 @@ export class ExtensionRunner {
  				runner.assertActive();
  				return runner.cwd;
  			},
@@ -511,7 +511,7 @@ index 937c9331385f7919d4cfab47063307d0af58bc7f..dbfed62ef12c0c472bf097184ea97185
  			get sessionManager() {
  				runner.assertActive();
  				return runner.sessionManager;
-@@ -1440,7 +1447,7 @@ export class ExtensionRunner {
+@@ -1442,7 +1449,7 @@ export class ExtensionRunner {
  		systemPromptOptions: BuildSystemPromptOptions,
  	): Promise<BeforeAgentStartCombinedResult> {
  		const currentOptions = normalizeBuildSystemPromptOptions(systemPromptOptions);
@@ -521,10 +521,10 @@ index 937c9331385f7919d4cfab47063307d0af58bc7f..dbfed62ef12c0c472bf097184ea97185
  			{},
  			Object.getOwnPropertyDescriptors(this.createContext()),
 diff --git a/packages/coding-agent/src/core/extensions/types.ts b/packages/coding-agent/src/core/extensions/types.ts
-index 9bcf4d25e6132bfb3ccc86288eb42beb4689210e..dfa822d2b16bc9f248d065f022ae39ed46bea69b 100644
+index f679b6d8dd80852c0ffaf171917ac8e7faf5633f..eac444b48c858a888453ba1ae239d952eab40891 100644
 --- a/packages/coding-agent/src/core/extensions/types.ts
 +++ b/packages/coding-agent/src/core/extensions/types.ts
-@@ -352,6 +352,11 @@ export interface ExtensionContext {
+@@ -358,6 +358,11 @@ export interface ExtensionContext {
  	hasUI: boolean;
  	/** Current working directory */
  	cwd: string;
@@ -536,7 +536,7 @@ index 9bcf4d25e6132bfb3ccc86288eb42beb4689210e..dfa822d2b16bc9f248d065f022ae39ed
  	/** Session manager (read-only) */
  	sessionManager: ReadonlySessionManager;
  	/** Model registry for API key resolution */
-@@ -667,6 +672,14 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
+@@ -673,6 +678,14 @@ export interface ToolDefinition<TParams extends TSchema = TSchema, TDetails = un
  	 */
  	executionMode?: ToolExecutionMode;
  
@@ -552,44 +552,36 @@ index 9bcf4d25e6132bfb3ccc86288eb42beb4689210e..dfa822d2b16bc9f248d065f022ae39ed
  	execute(
  		toolCallId: string,
 diff --git a/packages/coding-agent/src/core/mcp-servers.ts b/packages/coding-agent/src/core/mcp-servers.ts
-index 002cf56f519490522d81ab1f1f09fc8cc3d304f9..ca3dce659d3703719734a926894367c5ad56f479 100644
+index 88e436baf80110f3e341ab5efc1fd0b2575c73f7..3568eb9b1d2671c49eddd3f23dff99d3ed8acd0b 100644
 --- a/packages/coding-agent/src/core/mcp-servers.ts
 +++ b/packages/coding-agent/src/core/mcp-servers.ts
-@@ -13,6 +13,7 @@ import {
- 	type McpStdioServerConfig as McpStdioServerFields,
- 	validateMcpServerConfig as validateMcpServerFields,
- } from "@earendil-works/pi-mcp";
+@@ -9,6 +9,7 @@
+ 
+ import { validateMcpServerConfig as validateMcpServerFields } from "@earendil-works/pi-mcp";
+ import type { McpHttpServerEntry, McpStdioServerEntry } from "./mcp-config-schema.ts";
 +import { type ConfigValue, isCredentialReference } from "./resolve-config-value.ts";
  
- /**
-  * Regular expression for a tool name pattern where `*` matches any characters, as `toolExposure`,
-@@ -88,10 +89,10 @@ interface McpServerConfigBase {
- 	timeout?: number;
- }
+ export type { McpOAuthConfig } from "./mcp-config-schema.ts";
  
--export interface McpStdioServerConfig extends McpStdioServerFields, McpServerConfigBase {
-+export interface McpStdioServerConfig extends Omit<McpStdioServerFields, "env">, McpServerConfigBase {
- 	// Shared fields, declared again for pi's documentation.
- 	/** Values may reference environment variables (`${NAME}`) or commands (`!cmd`). */
--	env?: Record<string, string>;
-+	env?: Record<string, ConfigValue>;
- 	/** Relative paths resolve against the session working directory. */
- 	cwd?: string;
- }
-@@ -126,10 +127,10 @@ export function isClientMetadataDocumentCallback(callbackUrl: string | undefined
- 	return url.hostname !== "[::1]" && url.pathname === "/callback";
- }
+@@ -73,11 +74,13 @@ type Validated<Entry> = Omit<Entry, "exposure" | "toolExposure"> & {
+ 	toolExposure?: Record<string, McpExposure>;
+ };
  
--export interface McpHttpServerConfig extends McpHttpServerFields, McpServerConfigBase {
-+export interface McpHttpServerConfig extends Omit<McpHttpServerFields, "headers">, McpServerConfigBase {
- 	// `headers` is shared, declared again for pi's documentation; `oauth` narrows to pi's documented type.
- 	/** Values may reference environment variables (`${NAME}`) or commands (`!cmd`). */
--	headers?: Record<string, string>;
+-/** A server started as a local program that speaks MCP over stdin and stdout. */
+-export type McpStdioServerConfig = Validated<McpStdioServerEntry>;
++/** A server started as a local program that speaks MCP over stdin and stdout; `env` values may be credential references. */
++export type McpStdioServerConfig = Omit<Validated<McpStdioServerEntry>, "env"> & { env?: Record<string, ConfigValue> };
+ 
+-/** A server reached over Streamable HTTP. */
+-export type McpHttpServerConfig = Validated<McpHttpServerEntry>;
++/** A server reached over Streamable HTTP; `headers` values may be credential references. */
++export type McpHttpServerConfig = Omit<Validated<McpHttpServerEntry>, "headers"> & {
 +	headers?: Record<string, ConfigValue>;
- 	oauth?: McpOAuthConfig;
- 	/**
- 	 * Send the token of a pi provider (`/login <provider>`) instead of using OAuth. Not allowed in project
-@@ -211,7 +212,27 @@ function checkAuth(auth: unknown, url: string): string | undefined {
++};
+ 
+ /** One validated server entry: a stdio or a Streamable HTTP server. */
+ export type McpServerConfig = McpStdioServerConfig | McpHttpServerConfig;
+@@ -165,7 +168,27 @@ function checkAuth(auth: unknown, url: string): string | undefined {
   * copy of the config with exposure aliases resolved, or an error message.
   */
  export function validateMcpServerConfig(name: string, raw: unknown): McpServerConfig | string {
@@ -618,7 +610,7 @@ index 002cf56f519490522d81ab1f1f09fc8cc3d304f9..ca3dce659d3703719734a926894367c5
  		checkMetadataDocumentCallback: (callbackUrl) =>
  			isClientMetadataDocumentCallback(callbackUrl)
  				? undefined
-@@ -223,7 +244,7 @@ export function validateMcpServerConfig(name: string, raw: unknown): McpServerCo
+@@ -177,7 +200,7 @@ export function validateMcpServerConfig(name: string, raw: unknown): McpServerCo
  		(result.kind === "http" ? checkAuth(result.config.auth, result.config.url) : undefined);
  	if (error) return `server "${name}": ${error}`;
  	// The cast holds because pi's fields were checked above, which the types cannot express.
@@ -628,10 +620,10 @@ index 002cf56f519490522d81ab1f1f09fc8cc3d304f9..ca3dce659d3703719734a926894367c5
  
  /** A server an extension registered with `pi.registerMcpServer()`. */
 diff --git a/packages/coding-agent/src/core/messages.ts b/packages/coding-agent/src/core/messages.ts
-index 0641176eb48ed5fca52f61131b70fe87bd78634b..e5bc3f74fb4ed6d4b36ed42b68328e66aa08471f 100644
+index f4c3b25fe1f69a72715ca925cd9ddd013bc1bc89..1b8aec76035c98159271b39309b269f6a029b5c9 100644
 --- a/packages/coding-agent/src/core/messages.ts
 +++ b/packages/coding-agent/src/core/messages.ts
-@@ -146,6 +146,15 @@ export function createCustomMessage(
+@@ -155,6 +155,15 @@ export function createCustomMessage(
   * - Custom extensions and tools
   */
  export function convertToLlm(messages: AgentMessage[]): Message[] {
@@ -647,7 +639,7 @@ index 0641176eb48ed5fca52f61131b70fe87bd78634b..e5bc3f74fb4ed6d4b36ed42b68328e66
  	return messages
  		.map((m): Message | undefined => {
  			switch (m.role) {
-@@ -181,10 +190,11 @@ export function convertToLlm(messages: AgentMessage[]): Message[] {
+@@ -190,10 +199,11 @@ export function convertToLlm(messages: AgentMessage[]): Message[] {
  						],
  						timestamp: m.timestamp,
  					};
@@ -698,7 +690,7 @@ index 200cdeec0e18d6c0cc461bb93153cea6535f2ba8..c15ca7c40b4ea7f920e208a75264a3a9
  	api: Type.Optional(
  		Type.String({
 diff --git a/packages/coding-agent/src/core/model-runtime.ts b/packages/coding-agent/src/core/model-runtime.ts
-index ff5f42b3984a289c665855fe3ec676265bc8c4b9..c1dc062d30b29d74b366c3051045c395453cd68e 100644
+index 7ac69992dc3a12813bffe7da07387c3c85a53a48..ae1ae5c68eff0f714ed515ff6c21deda79b1d9d3 100644
 --- a/packages/coding-agent/src/core/model-runtime.ts
 +++ b/packages/coding-agent/src/core/model-runtime.ts
 @@ -184,6 +184,10 @@ export class ModelRuntime implements Models {
@@ -736,7 +728,7 @@ index ff5f42b3984a289c665855fe3ec676265bc8c4b9..c1dc062d30b29d74b366c3051045c395
  	}
  
  	listCredentials(options?: AuthOperationOptions): Promise<readonly CredentialInfo[]> {
-@@ -883,7 +895,14 @@ export class ModelRuntime implements Models {
+@@ -888,7 +900,14 @@ export class ModelRuntime implements Models {
  	}
  
  	async refresh(options: ModelsRefreshOptions = {}): Promise<ModelsRefreshResult> {
@@ -752,7 +744,7 @@ index ff5f42b3984a289c665855fe3ec676265bc8c4b9..c1dc062d30b29d74b366c3051045c395
  		this.configureRadiusProviders();
  		if (options.providers) {
  			for (const providerId of new Set(options.providers)) this.recomposeProvider(providerId);
-@@ -936,7 +955,7 @@ export class ModelRuntime implements Models {
+@@ -941,7 +960,7 @@ export class ModelRuntime implements Models {
  			configuredRequestAuthStatus(this.config.getProvider(provider.id), undefined),
  			provider.auth.oauth && !provider.auth.apiKey ? "oauth" : "api_key",
  		);
@@ -761,7 +753,7 @@ index ff5f42b3984a289c665855fe3ec676265bc8c4b9..c1dc062d30b29d74b366c3051045c395
  	}
  
  	/**
-@@ -982,7 +1001,7 @@ export class ModelRuntime implements Models {
+@@ -987,7 +1006,7 @@ export class ModelRuntime implements Models {
  			configuredRequestAuthStatus(this.config.getProvider(providerId), effective),
  			effective.oauth && !effective.apiKey ? "oauth" : "api_key",
  		);
@@ -770,7 +762,7 @@ index ff5f42b3984a289c665855fe3ec676265bc8c4b9..c1dc062d30b29d74b366c3051045c395
  	}
  
  	unregisterProvider(providerId: string): void {
-@@ -990,7 +1009,7 @@ export class ModelRuntime implements Models {
+@@ -995,7 +1014,7 @@ export class ModelRuntime implements Models {
  		this.nativeExtensionProviders.delete(providerId);
  		this.recomposeProvider(providerId);
  		this.updateModelSnapshot();
@@ -779,7 +771,7 @@ index ff5f42b3984a289c665855fe3ec676265bc8c4b9..c1dc062d30b29d74b366c3051045c395
  	}
  
  	/**
-@@ -1016,7 +1035,7 @@ export class ModelRuntime implements Models {
+@@ -1021,7 +1040,7 @@ export class ModelRuntime implements Models {
  			this.snapshot = { ...this.snapshot, auth, configuredProviders };
  		}
  		this.updateModelSnapshot();
@@ -788,7 +780,7 @@ index ff5f42b3984a289c665855fe3ec676265bc8c4b9..c1dc062d30b29d74b366c3051045c395
  	}
  
  	unregisterVirtualModel(providerId: string, id: string): void {
-@@ -1025,7 +1044,7 @@ export class ModelRuntime implements Models {
+@@ -1030,7 +1049,7 @@ export class ModelRuntime implements Models {
  		if (models.size === 0) this.virtualModels.delete(providerId);
  		this.recomposeProvider(providerId);
  		this.updateModelSnapshot();
@@ -883,7 +875,7 @@ index 8543d012d7ee99b72dbad0a9d04cede2bdc89d1a..5555ff3fe7dd6bce641562bda0ec3476
  		if (scope === "user") {
  			return this.agentDir;
 diff --git a/packages/coding-agent/src/core/provider-composer.ts b/packages/coding-agent/src/core/provider-composer.ts
-index 9bbde0aad86ebd113597ae292d3084dd8dce63f2..3a5d17243cc6f79c0641ab07a3947ee31ab9f926 100644
+index 651afca85a1f76b0f1e27deca876e7583ce25a4b..2fa3cb33bfebabe7c7a913920691e16452de278c 100644
 --- a/packages/coding-agent/src/core/provider-composer.ts
 +++ b/packages/coding-agent/src/core/provider-composer.ts
 @@ -30,10 +30,12 @@ import { getApiProvider } from "@earendil-works/pi-ai/compat";
@@ -899,8 +891,8 @@ index 9bbde0aad86ebd113597ae292d3084dd8dce63f2..3a5d17243cc6f79c0641ab07a3947ee3
  	resolveConfigValueOrThrow,
  	resolveHeadersOrThrow,
  } from "./resolve-config-value.ts";
-@@ -111,7 +113,14 @@ export interface ProviderConfigInput {
- 
+@@ -112,7 +114,14 @@ export interface ProviderConfigInput {
+ /** Whether and how a provider has auth. `configured: false` with `source: "stored"` is a stored credential that does not resolve. */
  export type AuthStatus = {
  	configured: boolean;
 -	source?: "stored" | "runtime" | "environment" | "fallback" | "models_json_key" | "models_json_command";
@@ -915,7 +907,7 @@ index 9bbde0aad86ebd113597ae292d3084dd8dce63f2..3a5d17243cc6f79c0641ab07a3947ee3
  	label?: string;
  };
  
-@@ -393,8 +402,8 @@ function withConfiguredAuth(
+@@ -395,8 +404,8 @@ function withConfiguredAuth(
  function configuredApiKey(
  	config: ModelsJsonProvider | undefined,
  	extension: ProviderConfigInput | undefined,
@@ -926,7 +918,7 @@ index 9bbde0aad86ebd113597ae292d3084dd8dce63f2..3a5d17243cc6f79c0641ab07a3947ee3
  }
  
  function configuredHeaders(
-@@ -448,7 +457,8 @@ function composeApiKeyAuth(
+@@ -450,7 +459,8 @@ function composeApiKeyAuth(
  				return resolved ? { type: "api_key", source: resolved.source } : undefined;
  			}
  			if (rawKey !== undefined) {
@@ -936,7 +928,7 @@ index 9bbde0aad86ebd113597ae292d3084dd8dce63f2..3a5d17243cc6f79c0641ab07a3947ee3
  				const envNames = getConfigValueEnvVarNames(rawKey);
  				for (const name of envNames) {
  					if ((await input.ctx.env(name)) === undefined) return undefined;
-@@ -468,8 +478,11 @@ function composeApiKeyAuth(
+@@ -470,8 +480,11 @@ function composeApiKeyAuth(
  						? { auth: { apiKey: input.credential.key }, env: input.credential.env, source: "stored credential" }
  						: undefined;
  			} else if (rawKey !== undefined) {
@@ -950,7 +942,7 @@ index 9bbde0aad86ebd113597ae292d3084dd8dce63f2..3a5d17243cc6f79c0641ab07a3947ee3
  				result = inherited
  					? await inherited.resolve({ ...input, credential: { type: "api_key", key } })
  					: { auth: { apiKey: key }, source: "configured API key" };
-@@ -734,6 +747,7 @@ export function configuredRequestAuthStatus(
+@@ -736,6 +749,7 @@ export function configuredRequestAuthStatus(
  ): AuthStatus | undefined {
  	const value = configuredApiKey(config, extension);
  	if (value === undefined) return undefined;
@@ -959,7 +951,7 @@ index 9bbde0aad86ebd113597ae292d3084dd8dce63f2..3a5d17243cc6f79c0641ab07a3947ee3
  	const names = getConfigValueEnvVarNames(value);
  	if (names.length > 0) {
 diff --git a/packages/coding-agent/src/core/resolve-config-value.ts b/packages/coding-agent/src/core/resolve-config-value.ts
-index 6d75b001e7c9e796484c1d09d59a5c81816397b3..8f6e2dbe9ca115eaba1fa1f985ff081338914572 100644
+index 7c2e54954c4e7896c281d2e29734b5fb60645de8..548658151e876e303e731ec167ea76f5602f5158 100644
 --- a/packages/coding-agent/src/core/resolve-config-value.ts
 +++ b/packages/coding-agent/src/core/resolve-config-value.ts
 @@ -3,7 +3,9 @@
@@ -970,7 +962,7 @@ index 6d75b001e7c9e796484c1d09d59a5c81816397b3..8f6e2dbe9ca115eaba1fa1f985ff0813
 +import { existsSync } from "node:fs";
 +import { isAbsolute } from "node:path";
 +import { execSync, spawn, spawnSync } from "child_process";
- import { getShellConfig } from "../utils/shell.ts";
+ import { getShellConfig, SHELL_COMMAND_ENV_VAR } from "../utils/shell.ts";
  
  // Cache for shell command results (persists for process lifetime)
 @@ -11,6 +13,108 @@ const commandResultCache = new Map<string, string | undefined>();
@@ -1256,7 +1248,7 @@ index 632ceeee11404b66c4b276ffefeac6de8b889daf..ff55f5ab9a8f40cc3c1cb89a3a7cc3f4
  			return projectPath;
  		}
 diff --git a/packages/coding-agent/src/core/sdk.ts b/packages/coding-agent/src/core/sdk.ts
-index dbab1d1d99f309ed9b3ebec3f2c3272520ef8d0b..9d06d42729859e290ec18828be46278f48102d9b 100644
+index bd5779f93634bcc84bcc98f3711077370094bb78..d40307347f50d80242b3a64a0f1643656e07ac77 100644
 --- a/packages/coding-agent/src/core/sdk.ts
 +++ b/packages/coding-agent/src/core/sdk.ts
 @@ -39,6 +39,7 @@ import {
@@ -1332,10 +1324,10 @@ index dbab1d1d99f309ed9b3ebec3f2c3272520ef8d0b..9d06d42729859e290ec18828be46278f
  		resourceLoader,
  		customTools: options.customTools,
 diff --git a/packages/coding-agent/src/core/skills.ts b/packages/coding-agent/src/core/skills.ts
-index 48df4536b9a62642855fdeed2ab44a6202968a96..62157b3ea1798b463bde54fa061ea7184aa7fc68 100644
+index 0c949db4a7e4f64bd16ff80d0a5e3fdd7734e7bb..6634183d5cc52caed2bcb523427e082f9ffd2b74 100644
 --- a/packages/coding-agent/src/core/skills.ts
 +++ b/packages/coding-agent/src/core/skills.ts
-@@ -355,24 +355,30 @@ function loadSkillFromFile(
+@@ -361,24 +361,30 @@ function copyString(value: string): string {
   * `fileReadTool` names the tool that loads skill files; `indirect` names none, for a reader that
   * is reachable only through another tool.
   */
@@ -1591,7 +1583,7 @@ index f0721efefd954e13c2b502168a2682e544298a2d..572cabf6e5b71b2721129f407d7c67e3
  		return true;
  	}
 diff --git a/packages/coding-agent/src/extensions/mcp/config.ts b/packages/coding-agent/src/extensions/mcp/config.ts
-index 8e8553c2354fe43b9ca9ef24a0ff45af5b4d8eaa..a85e9ca6fc8da27f6c382bfe9df19018ed519633 100644
+index 519efce63bfc2196eaf4f95b6cfa24416fac3207..2ed0a6a20f01322a2e0809c69955ddac99dac14f 100644
 --- a/packages/coding-agent/src/extensions/mcp/config.ts
 +++ b/packages/coding-agent/src/extensions/mcp/config.ts
 @@ -29,7 +29,7 @@
@@ -1603,7 +1595,7 @@ index 8e8553c2354fe43b9ca9ef24a0ff45af5b4d8eaa..a85e9ca6fc8da27f6c382bfe9df19018
  import { dirname, join } from "node:path";
  import { isMcpServerOverride, mcpNamespace } from "@earendil-works/pi-mcp";
  import { CONFIG_DIR_NAME } from "../../config.ts";
-@@ -80,13 +80,36 @@ interface McpConfigState {
+@@ -81,13 +81,36 @@ interface McpConfigState {
  	errors: string[];
  }
  
@@ -1643,7 +1635,7 @@ index 8e8553c2354fe43b9ca9ef24a0ff45af5b4d8eaa..a85e9ca6fc8da27f6c382bfe9df19018
  		errors.push(`${path}: ${error instanceof Error ? error.message : String(error)}`);
  		return;
  	}
-@@ -134,11 +157,16 @@ function readConfigFile(path: string, scope: "global" | "project", state: McpCon
+@@ -135,11 +158,16 @@ function readConfigFile(path: string, scope: "global" | "project", state: McpCon
   * Load global and (when trusted) project MCP configuration. Disabled servers are included with
   * `enabled: false`, so they can be enabled again.
   */
@@ -1817,7 +1809,7 @@ index d3ef248b48e280073fd3e88737a4af8c4d98b168..4ba60323e22f73a16104f66436a3ada2
  
  export default createMcpExtension();
 diff --git a/packages/coding-agent/src/extensions/mcp/runtime.ts b/packages/coding-agent/src/extensions/mcp/runtime.ts
-index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938d2034aa8 100644
+index 60448e6b4dccc0164b58665fc76ba8757157aee3..6a8b57bcc569b9b7cd552d8eb471e8b9da6bde7d 100644
 --- a/packages/coding-agent/src/extensions/mcp/runtime.ts
 +++ b/packages/coding-agent/src/extensions/mcp/runtime.ts
 @@ -17,6 +17,7 @@ import {
@@ -1826,9 +1818,9 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
  	McpError,
 +	type McpFetch,
  	McpHttpError,
- 	type McpRequestOptions,
- 	McpSessionExpiredError,
-@@ -35,13 +36,17 @@ import {
+ 	McpInitializeRejectedError,
+ 	type McpProtocolMode,
+@@ -39,13 +40,17 @@ import {
  	type OAuthChallenge,
  } from "@earendil-works/pi-mcp/oauth";
  import { VERSION } from "../../config.ts";
@@ -1848,10 +1840,10 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
  
  export { McpSignInCancelledError } from "@earendil-works/pi-mcp/oauth";
  export { McpServerLog } from "./log.ts";
-@@ -51,6 +56,57 @@ const DEFAULT_TIMEOUT_SECONDS = 60;
- const STDERR_TAIL_CHARS = 2_000;
- /** Delays between attempts to connect to an HTTP server that failed with a transient error. */
- const CONNECT_RETRY_DELAYS_MS = [250, 1_000];
+@@ -66,6 +71,57 @@ const LISTEN_RETRY_DELAYS_MS = [1_000, 5_000, 30_000];
+  * answered once; a legacy server that ignores the request must not hold up the error.
+  */
+ const RESTART_CONNECT_TIMEOUT_MS = 10_000;
 +/** MCP 2026-07-28 stateless requests, where a tools/call result may ask for input and the call is retried. */
 +const STATELESS_VERSION = "2026-07-28";
 +const META_VERSION = "io.modelcontextprotocol/protocolVersion";
@@ -1906,7 +1898,7 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
  
  /**
   * `disconnected`: the connection dropped (for example the stdio server exited); the next call
-@@ -62,7 +118,8 @@ export type McpTransportFactory = (
+@@ -77,7 +133,8 @@ export type McpTransportFactory = (
  	entry: McpServerEntry,
  	cwd: string,
  	authProvider: AuthProvider | undefined,
@@ -1916,7 +1908,7 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
  
  function errorMessage(error: unknown): string {
  	return error instanceof Error ? error.message : String(error);
-@@ -97,22 +154,44 @@ function expandHome(value: string): string {
+@@ -112,22 +169,44 @@ function expandHome(value: string): string {
  	return value;
  }
  
@@ -1965,7 +1957,7 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
  	}
  	return new StdioTransport({
  		command: expandHome(config.command),
-@@ -164,6 +243,9 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -179,6 +258,9 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  	private readonly onTools: (connection: McpServerConnection) => void;
  	private readonly onChange: ((connection: McpServerConnection) => void) | undefined;
  	private readonly log: McpServerLog | undefined;
@@ -1975,7 +1967,7 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
  
  	constructor(options: {
  		entry: McpServerEntry;
-@@ -177,7 +259,10 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -192,7 +274,10 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  		onChange?: (connection: McpServerConnection) => void;
  		/** Receives the server's log messages (`notifications/message`). */
  		log?: McpServerLog;
@@ -1986,7 +1978,7 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
  		this.entry = options.entry;
  		this.cwd = options.cwd;
  		this.createTransport = options.createTransport;
-@@ -245,8 +330,39 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -260,8 +345,40 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  		return this.opening;
  	}
  
@@ -2012,6 +2004,7 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
 +				const params = { name, arguments: args, ...retry, _meta: statelessMeta(clientName) };
 +				return client.request("tools/call", params, requestOptions);
 +			});
++			if (!stateless) return result as CallToolResult;
 +			if (!isRecord(result) || (result.content !== undefined && !Array.isArray(result.content))) {
 +				throw new McpError(JSON_RPC_ERROR_CODES.invalidRequest, "Invalid MCP tools/call result");
 +			}
@@ -2028,7 +2021,7 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
  	}
  
  	readResource(uri: string, options: McpRequestOptions): Promise<ReadResourceResult> {
-@@ -377,7 +493,11 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -415,7 +532,11 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  		this.shutdown.signal.addEventListener("abort", closeClient, { once: true });
  		let transport: McpTransport | undefined;
  		try {
@@ -2041,7 +2034,7 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
  			await client.connect(transport);
  			client.onNotification("notifications/tools/list_changed", () => {
  				void this.refreshTools(client);
-@@ -386,6 +506,13 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -424,6 +545,13 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  			client.onClose(() => this.handleClientClose(client, stdio));
  			// Servers without the tools capability (prompts or resources only) do not answer tools/list.
  			const tools = client.serverCapabilities?.tools ? await client.listTools() : [];
@@ -2055,7 +2048,7 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
  			if (this.closed) throw new Error("shut down while connecting");
  			if (client.connectionState !== "connected") throw new Error("connection closed during setup");
  			this.client = client;
-@@ -419,6 +546,24 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -460,6 +588,24 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  		return new Error(`MCP server "${this.entry.name}" failed to connect: ${this.error}`);
  	}
  
@@ -2081,7 +2074,7 @@ index 2e998f86ea52f90b38aa93fc1e93e9c6222b3ff5..2d78d31fe4a7569bb0dfccba843c6938
  	private handleClientClose(client: McpClient, stdio: StdioTransport | undefined): void {
  		if (this.client !== client || this.closed) return;
 diff --git a/packages/coding-agent/src/extensions/mcp/tools.ts b/packages/coding-agent/src/extensions/mcp/tools.ts
-index a484d21b22f6e0224b6e8d18ec3ce48c28a43fd4..6d0f460faec4d6068e06048494c1d407eaaa4203 100644
+index d25eea45fdb4926ef622c5755709eea8c1d63cfa..db3de6c141884e79a83a495534a58eb804dd085d 100644
 --- a/packages/coding-agent/src/extensions/mcp/tools.ts
 +++ b/packages/coding-agent/src/extensions/mcp/tools.ts
 @@ -25,6 +25,7 @@ import {
@@ -2092,7 +2085,7 @@ index a484d21b22f6e0224b6e8d18ec3ce48c28a43fd4..6d0f460faec4d6068e06048494c1d407
  	ToolAnnotations,
  	ToolDefinition,
  	ToolExposure,
-@@ -64,8 +65,36 @@ export function saveToTempFile(data: string | Uint8Array, extension: string): Pr
+@@ -63,8 +64,36 @@ export function saveToTempFile(data: string | Uint8Array, extension: string): Pr
  	return writeOutputFile("pi-mcp", extension, data);
  }
  
@@ -2130,7 +2123,7 @@ index a484d21b22f6e0224b6e8d18ec3ce48c28a43fd4..6d0f460faec4d6068e06048494c1d407
  }
  
  function textOf(content: readonly (TextContent | ImageContent)[]): string {
-@@ -256,6 +285,7 @@ export function createMcpToolDefinition(options: {
+@@ -128,6 +157,7 @@ export function createMcpToolDefinition(options: {
  	getClient: () => Promise<McpToolCaller>;
  	/** Whether `read_mcp_resource` can read the server's resources. */
  	readableResources?: () => boolean;
@@ -2138,7 +2131,7 @@ index a484d21b22f6e0224b6e8d18ec3ce48c28a43fd4..6d0f460faec4d6068e06048494c1d407
  }): ToolDefinition<TSchema, McpToolDetails> {
  	const { server, tool } = options;
  	const title = tool.title ?? tool.annotations?.title;
-@@ -272,10 +302,12 @@ export function createMcpToolDefinition(options: {
+@@ -145,10 +175,12 @@ export function createMcpToolDefinition(options: {
  		namespace: options.namespace,
  		...(annotations ? { annotations } : {}),
  		...createMcpToolRenderers(label),
@@ -2153,10 +2146,10 @@ index a484d21b22f6e0224b6e8d18ec3ce48c28a43fd4..6d0f460faec4d6068e06048494c1d407
  				onProgress: (progress) => {
  					const total = progress.total === undefined ? "" : `/${progress.total}`;
 diff --git a/packages/coding-agent/src/index.ts b/packages/coding-agent/src/index.ts
-index bfa256ab8808c5cdba852aedbfacabf2950a15e9..55a88c81bd4bc0891970976b2bf2567f88005f0a 100644
+index 935e593adef7cdc3d8c28e76b372a592924ae84e..8644b00de0230e01a06e2b83839a5e059d8dc3ca 100644
 --- a/packages/coding-agent/src/index.ts
 +++ b/packages/coding-agent/src/index.ts
-@@ -249,6 +249,13 @@ export type {
+@@ -250,6 +250,13 @@ export type {
  	ResolvedResource,
  } from "./core/package-manager.ts";
  export { DefaultPackageManager } from "./core/package-manager.ts";
@@ -2170,7 +2163,7 @@ index bfa256ab8808c5cdba852aedbfacabf2950a15e9..55a88c81bd4bc0891970976b2bf2567f
  export type { ResourceCollision, ResourceDiagnostic, ResourceLoader } from "./core/resource-loader.ts";
  export { DefaultResourceLoader, loadProjectContextFiles } from "./core/resource-loader.ts";
  // SDK for programmatic usage
-@@ -414,8 +421,21 @@ export {
+@@ -415,8 +422,21 @@ export {
  // Built-in extensions. The CLI loads them; SDK sessions add them to their extension factories.
  export { type CodemodeExtensionOptions, createCodemodeExtension } from "./extensions/codemode/index.ts";
  export type { CodemodeStoreEntryData, CodemodeToolDetails } from "./extensions/codemode/tool.ts";
@@ -2195,10 +2188,10 @@ index bfa256ab8808c5cdba852aedbfacabf2950a15e9..55a88c81bd4bc0891970976b2bf2567f
  // Main entry point
  export { type MainOptions, main } from "./main.ts";
 diff --git a/packages/coding-agent/src/modes/interactive/interactive-mode.ts b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
-index e8b8552b1e3b6b11447e86c667b505c403aa2d51..ef4d1816a3a0c3bf8b50646167c73f21ac906692 100644
+index 61da67353c3a67c92d473f1b57e0070927bc105b..41493fd24e269646b7b8c9349e4d6452fab115bb 100644
 --- a/packages/coding-agent/src/modes/interactive/interactive-mode.ts
 +++ b/packages/coding-agent/src/modes/interactive/interactive-mode.ts
-@@ -2448,6 +2448,7 @@ export class InteractiveMode {
+@@ -2495,6 +2495,7 @@ export class InteractiveMode {
  			mode: "tui",
  			hasUI: true,
  			cwd: this.sessionManager.getCwd(),
@@ -2207,7 +2200,7 @@ index e8b8552b1e3b6b11447e86c667b505c403aa2d51..ef4d1816a3a0c3bf8b50646167c73f21
  			modelRegistry: extensionRunner.getModelRegistry(),
  			model: this.session.model,
 diff --git a/packages/coding-agent/test/mcp-extension.test.ts b/packages/coding-agent/test/mcp-extension.test.ts
-index 1b22e32fd7bc5d56930fa9be9b84fca7ea992dce..d7352ce4bd2ea03344f6336e9b34ea32a0af83f2 100644
+index 7d68ac3965060758878675bbe710dd60099019df..3665930293651be92e7cbf8d307ea31fec4b0596 100644
 --- a/packages/coding-agent/test/mcp-extension.test.ts
 +++ b/packages/coding-agent/test/mcp-extension.test.ts
 @@ -1,8 +1,20 @@
@@ -2231,17 +2224,8 @@ index 1b22e32fd7bc5d56930fa9be9b84fca7ea992dce..d7352ce4bd2ea03344f6336e9b34ea32
 +import { setTimeout as sleep } from "node:timers/promises";
  import { renderToolOutputType } from "@earendil-works/pi-codemode/declarations";
  import {
- 	createMcpToolName,
-@@ -13,7 +25,7 @@ import {
- 	McpSessionExpiredError,
- } from "@earendil-works/pi-mcp";
- import { createInMemoryTransportPair, type InMemoryTransport } from "@earendil-works/pi-mcp/testing";
--import { afterEach, describe, expect, it } from "vitest";
-+import { afterEach, describe, expect, it, vi } from "vitest";
- import { InMemoryAuthStorageBackend } from "../src/core/auth-storage.ts";
- import {
- 	addMcpServerConfig,
-@@ -22,7 +34,7 @@ import {
+ 	createMcpResultSchema,
+@@ -23,7 +35,7 @@ import {
  	type McpServerEntry,
  	updateMcpServerConfig,
  } from "../src/extensions/mcp/config.ts";
@@ -2250,15 +2234,15 @@ index 1b22e32fd7bc5d56930fa9be9b84fca7ea992dce..d7352ce4bd2ea03344f6336e9b34ea32
  import {
  	createDefaultTransport,
  	McpOAuthCredentialStore,
-@@ -30,6 +42,7 @@ import {
+@@ -31,6 +43,7 @@ import {
  	McpServerLog,
  } from "../src/extensions/mcp/runtime.ts";
- import { convertMcpResult, createMcpResultSchema } from "../src/extensions/mcp/tools.ts";
+ import { convertMcpResult } from "../src/extensions/mcp/tools.ts";
 +import { loadMcpConfig as loadPublicMcpConfig } from "../src/index.ts";
  
  // Config values are resolved at connect time, so the literal reference must survive loading.
  // biome-ignore lint/suspicious/noTemplateCurlyInString: literal config value reference
-@@ -38,6 +51,8 @@ const TOKEN_HEADER = "Bearer ${TOKEN}";
+@@ -39,6 +52,8 @@ const TOKEN_HEADER = "Bearer ${TOKEN}";
  describe("MCP config", () => {
  	const dirs: string[] = [];
  	afterEach(() => {
@@ -2267,7 +2251,7 @@ index 1b22e32fd7bc5d56930fa9be9b84fca7ea992dce..d7352ce4bd2ea03344f6336e9b34ea32
  		for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
  	});
  
-@@ -183,6 +198,40 @@ describe("MCP config", () => {
+@@ -184,6 +199,40 @@ describe("MCP config", () => {
  		expect(trusted.errors).toContainEqual(expect.stringContaining("autoEnableCodemode must be a boolean"));
  	});
  
@@ -2308,7 +2292,7 @@ index 1b22e32fd7bc5d56930fa9be9b84fca7ea992dce..d7352ce4bd2ea03344f6336e9b34ea32
  	it("validates the OAuth callback URL, scope, and client name", () => {
  		const paths = setup(
  			{
-@@ -233,6 +282,22 @@ describe("MCP config", () => {
+@@ -234,6 +283,22 @@ describe("MCP config", () => {
  		]);
  	});
  
@@ -2331,7 +2315,7 @@ index 1b22e32fd7bc5d56930fa9be9b84fca7ea992dce..d7352ce4bd2ea03344f6336e9b34ea32
  	it("resolves per-tool exposure from exact names, then patterns in order", () => {
  		const paths = setup(
  			{
-@@ -572,6 +637,232 @@ for await (const line of createInterface({ input: process.stdin })) {
+@@ -573,6 +638,232 @@ for await (const line of createInterface({ input: process.stdin })) {
  		},
  	);
  
@@ -2564,7 +2548,7 @@ index 1b22e32fd7bc5d56930fa9be9b84fca7ea992dce..d7352ce4bd2ea03344f6336e9b34ea32
  	it("connects to servers without the tools capability without listing tools", async () => {
  		const methods: string[] = [];
  		const { connection } = connect({ name: "fake", config: { command: "unused" }, source: "test" }, [
-@@ -837,6 +1128,13 @@ describe("MCP servers section", () => {
+@@ -1009,6 +1300,13 @@ describe("MCP servers section", () => {
  		expect(renderServersSection([server("direct", "Declared.", "direct")])).toBeUndefined();
  	});
  
@@ -2579,7 +2563,7 @@ index 1b22e32fd7bc5d56930fa9be9b84fca7ea992dce..d7352ce4bd2ea03344f6336e9b34ea32
  		const servers = Array.from({ length: 40 }, (_, index) => server(`server${index}`, "x".repeat(400)));
  		const section = renderServersSection(servers) ?? "";
 diff --git a/packages/coding-agent/test/model-registry.test.ts b/packages/coding-agent/test/model-registry.test.ts
-index 13586226f347d183a176e4fd86991b106d5d84c2..fcebd18f063b6e2ef467a418633a7c306d86050a 100644
+index 89114333ee263b44d62471854bb6497ca41c3b8e..0250d153abc6fcd3179d12cbaed08a8419a94aa4 100644
 --- a/packages/coding-agent/test/model-registry.test.ts
 +++ b/packages/coding-agent/test/model-registry.test.ts
 @@ -1,4 +1,6 @@
@@ -2590,7 +2574,7 @@ index 13586226f347d183a176e4fd86991b106d5d84c2..fcebd18f063b6e2ef467a418633a7c30
  import { tmpdir } from "node:os";
  import { join } from "node:path";
  import { normalizeContext } from "@earendil-works/pi-ai";
-@@ -1568,7 +1570,7 @@ describe("ModelRegistry", () => {
+@@ -1569,7 +1571,7 @@ describe("ModelRegistry", () => {
  
  	describe("API key resolution", () => {
  		/** Create provider config with custom apiKey */
@@ -2599,7 +2583,7 @@ index 13586226f347d183a176e4fd86991b106d5d84c2..fcebd18f063b6e2ef467a418633a7c30
  			return {
  				baseUrl: "https://example.com/v1",
  				apiKey,
-@@ -1598,6 +1600,64 @@ describe("ModelRegistry", () => {
+@@ -1599,6 +1601,64 @@ describe("ModelRegistry", () => {
  			expect(apiKey).toBe("test-api-key-from-command");
  		});
  
@@ -2704,7 +2688,7 @@ index 8f38a9c18bb0913166a6d1cadb5ccb78a7451615..c7a052681b80d1a40de4c786d819544d
 +	});
  });
 diff --git a/packages/coding-agent/test/resolve-config-value.test.ts b/packages/coding-agent/test/resolve-config-value.test.ts
-index b202f1c89cfa93afe68c3a19df7ca6206b05d4b6..e88f974b2019e82df34916519ff06d4a6ec0f115 100644
+index 82a4ac3068cae97503260ae12e9367f75c6e104f..01d68d66a8fcb6bcc95df0f080348527f9756697 100644
 --- a/packages/coding-agent/test/resolve-config-value.test.ts
 +++ b/packages/coding-agent/test/resolve-config-value.test.ts
 @@ -1,10 +1,14 @@
@@ -3164,7 +3148,7 @@ index 0000000000000000000000000000000000000000..199f0930c9bd13c8d16bfafc02d97b2e
 +	});
 +});
 diff --git a/packages/coding-agent/test/system-prompt-updates.test.ts b/packages/coding-agent/test/system-prompt-updates.test.ts
-index bbe5fb9f0b12cc1cf38c4f1a3a51fce6aef3b8d5..77774c6ef6a58f07f2a42d02276cff9a20ed4b66 100644
+index 1cc9c8d1de42d6cf4d2252a7e45800f0c95ca14f..ccc742d8f2c56d03744a55c1e3d2f48924236188 100644
 --- a/packages/coding-agent/test/system-prompt-updates.test.ts
 +++ b/packages/coding-agent/test/system-prompt-updates.test.ts
 @@ -25,8 +25,8 @@ import type { ExtensionFactory } from "../src/index.ts";

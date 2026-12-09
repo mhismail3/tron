@@ -129,7 +129,7 @@ MCP extension's `renderServers` option (with the exported `serversSectionIntro`)
 (the Gateway passes its index renderer).
 Tools activated during a run are declared after the earlier tools, and their prompt sections are applied at the next run, so the system text is not rewritten inside a run. These bridges are listed in `removeWhen`. Earlier tarballs are not kept: git history restores
 them, and the SDK rollback check uses the registry release in `pi-sdk-baseline.json`. No installed
-runtime is changed by rebuilding or selecting `pi-coding-agent-1.6.0-tron.1.tgz` in a worktree. The reproducer's
+runtime is changed by rebuilding or selecting `pi-coding-agent-1.8.0-tron.1.tgz` in a worktree. The reproducer's
 `--write` mode alone may build an artifact that does not yet exist; every other check requires it.
 
 Pi activates newly registered declarable extension tools on a resumed branch, and the

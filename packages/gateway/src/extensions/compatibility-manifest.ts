@@ -89,7 +89,7 @@ export const extensionAPICompatibility = {
   registerShortcut: entry("pi-runtime", "registration.shortcuts"), registerFlag: entry("pi-runtime", "registration.flags"), getFlag: entry("pi-runtime", "control.flags"),
   registerMessageRenderer: entry("renderer", "renderer.message"), registerMarkdownTransformer: entry("renderer", "renderer.markdown"), registerEntryRenderer: entry("renderer", "renderer.entry"),
   registerToolRenderer: entry("renderer", "renderer.tool", "Tron's iOS and Mac clients render tool calls/results through native semantic transcript rows; Pi TUI tool renderer callbacks are not transported or hosted."),
-  sendMessage: entry("pi-runtime", "control.send-message"), sendUserMessage: entry("pi-runtime", "control.send-user-message"), appendEntry: entry("pi-runtime", "control.append-entry"),
+  sendMessage: entry("pi-runtime", "control.send-message"), sendUserMessage: entry("pi-runtime", "control.send-user-message"), appendEntry: entry("pi-runtime", "control.append-entry"), appendUsage: entry("pi-runtime", "control.append-usage"),
   setSessionName: entry("pi-runtime", "control.session-name"), getSessionName: entry("pi-runtime", "control.session-name"), setLabel: entry("pi-runtime", "control.label"),
   exec: entry("pi-runtime", "control.exec"), getActiveTools: entry("pi-runtime", "control.tools"), getAllTools: entry("pi-runtime", "control.tools"), setActiveTools: entry("pi-runtime", "control.tools"),
   getCommands: entry("pi-runtime", "control.commands"), setModel: entry("pi-runtime", "control.model"), getThinkingLevel: entry("pi-runtime", "control.thinking"), setThinkingLevel: entry("pi-runtime", "control.thinking"),
