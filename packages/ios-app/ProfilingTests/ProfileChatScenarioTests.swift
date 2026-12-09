@@ -348,7 +348,7 @@ enum ProfileTranscript {
             provider: role == .assistant ? "profile" : nil, modelId: role == .assistant ? "profile-model" : nil,
             thinkingLevel: nil, stopReason: role == .assistant ? "stop" : nil, errorMessage: nil, errorInfo: nil,
             toolCallId: toolCallId, toolName: toolName, toolLabel: nil, isError: role == .toolResult ? false : nil,
-            nestedCalls: nil, details: nil, display: nil, usage: nil, startedAt: nil, completedAt: nil, durationMs: nil,
+            nestedCalls: nil, details: nil, display: nil, view: nil, usage: nil, startedAt: nil, completedAt: nil, durationMs: nil,
             lastProgressAt: nil, progressSequence: nil, extensionOrigin: nil, toolSegmentId: nil,
             groupId: nil, groupIndex: nil, groupCount: nil, groupFinalized: nil
         )

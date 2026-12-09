@@ -643,7 +643,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long"]) { app in
             try await openManageHome(app)
             try await app.activate("home-manage-history")
-            try await app.until("History opens") { app.element("home-history-event-e0") != nil }
+            try await app.until("History opens") { app.element("home-history-window") != nil }
             try await app.waitForTopSheetToSettle()
             let depth = app.sheets.count
             try await sheetSearch(app, "history", query: "gate", hit: "home-history-event-h1") {
@@ -729,7 +729,9 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try bar().resignFirstResponder()
             stack.keyboard(nil)
             try await app.activate("tron-sheet-search-cancel")
-            try await app.until("\(name): search ends") { app.element("tron-sheet-search-results") == nil }
+            try await app.until("\(name): search ends") {
+                app.element("tron-sheet-search-field") == nil && app.element("tron-sheet-search-button") != nil
+            }
             XCTAssertEqual(app.sheets.last, controller, "\(name): ending search keeps the sheet open")
             hidden("after cancel")
         }

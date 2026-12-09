@@ -100,7 +100,7 @@ struct HomeSectionRowsSheet: View, Equatable {
                     accent: .tronPrimary
                 )
             }
-            list(rows)
+            list(rows, dated: section == .completed)
             archived(nil)
         } results: {
             let visible = SessionTitleSearch.filter(rows, query: query) { $0.session.title }
@@ -139,12 +139,23 @@ struct HomeSectionRowsSheet: View, Equatable {
         }
     }
 
-    @ViewBuilder private func list(_ rows: [Row]) -> some View {
+    @ViewBuilder private func list(_ rows: [Row], dated: Bool = false) -> some View {
         if section == .otherSessions && layout == .byProject {
             OtherSessionsProjectGroups(rows: rows, row: row)
         } else {
             LazyVStack(alignment: .leading, spacing: TronSpacing.md) {
-                ForEach(rows, id: \.session.dashboardID, content: row)
+                if dated {
+                    let groups = TronDateSections.group(rows, date: { GatewayTimestamp.parse($0.session.updatedAt) },
+                                                        title: { TronDateSections.recency($0) })
+                    ForEach(groups) { group in
+                        TronListSectionHeader(title: group.title, count: group.items.count)
+                            .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
+                            .padding(.top, group.id == groups.first?.id ? 0 : TronListMetrics.sectionGap - TronSpacing.md)
+                        ForEach(group.items, id: \.session.dashboardID, content: row)
+                    }
+                } else {
+                    ForEach(rows, id: \.session.dashboardID, content: row)
+                }
             }
         }
     }

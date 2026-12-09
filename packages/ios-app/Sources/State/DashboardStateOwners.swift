@@ -108,9 +108,11 @@ struct DashboardActivityClock: TimelineSchedule {
     static let changeSearchHorizon: TimeInterval = 400 * 86_400
 
     let updatedAt: Date?
+    let paused: Bool
 
-    init(updatedAt: String) {
+    init(updatedAt: String, paused: Bool) {
         self.updatedAt = GatewayTimestamp.parse(updatedAt)
+        self.paused = paused
     }
 
     func label(relativeTo reference: Date) -> String {
@@ -136,7 +138,7 @@ struct DashboardActivityClock: TimelineSchedule {
                 previous = start
                 return start
             }
-            guard let updatedAt = clock.updatedAt else { return nil }
+            guard !clock.paused, let updatedAt = clock.updatedAt else { return nil }
             let change = PresentationLabelChange.next(
                 after: previous,
                 horizon: DashboardActivityClock.changeSearchHorizon,

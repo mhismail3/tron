@@ -103,7 +103,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Search.** A sheet searches only through `tronSheetSearch` (`Theme/TronSheetSearch.swift`), applied
   inside the sheet's NavigationStack. Search is hidden by default: a magnifier sits in the top-trailing
   toolbar slot, just before the sheet's own trailing action (Done), with any top-leading actions
-  unchanged; a scoped search may pass `placement: .topBarLeading` (Home History, beside Chapters). Tapping it shows the field under the title, focuses it and swaps the sheet's content for
+  unchanged; a sheet may pass `placement: .topBarLeading` (Home History beside Chapters; every
+  `TronDashboardFilterSheet`, beside its leading actions). Tapping it fades the field, chips and results in
+  (8 pt drop; a plain fade under Reduce Motion, the transcript reveal timing), focuses the field once shown, and swaps the sheet's content for
   its results (optional scopes are chips under the field); the magnifier glyph, clear and cancel buttons
   and chips use the sheet tint (`TronSheetTint`), never system grey. On the iPhone stage the sheet keeps
   its frame while search is active (the stage neither refits nor lets the keyboard shorten it; results
@@ -323,7 +325,9 @@ selected primary theme; semantic statuses keep their colors.
 - Home and Manage Session list sheets share `Components/TronList.swift`. Every entry list (Tasks, Profile,
   History, its search, Chapters, a chapter's messages, Artifacts, Session and Subagent History) is a
   column of `TronListCard`s, the Tasks look: one bordered card per entry, 8 pt apart, under a
-  `TronListSectionHeader` per group (Profile area, History day). History shows each message's role
+  `TronListSectionHeader` per group (Profile area, History day; `TronDateSections`). History and a chapter's
+  messages run newest first, day sections included; a chapter's older pages load from the Older messages
+  button at the end. History shows each message's role
   (You, Home, Worker…) as the status pill and its kind (Decision, Task result) as a tag; a message sub
   sheet heads the text with the same card. Instructions keep a `TronListGroup`, one glass container.
   Feeds (Tasks, Session History, Subagent History) are a

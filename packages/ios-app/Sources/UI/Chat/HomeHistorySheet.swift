@@ -188,28 +188,30 @@ struct HomeHistoryBrowser: View {
 
     private func chapterEvents(_ chapter: HomeChapterSummary) -> some View {
         let total = eventPages.first?.total ?? 0
-        return eventList(eventPages.flatMap(\.events), identifier: "home-history-chapter", empty: "This chapter holds no messages", complete: false) {
+        return eventList(eventPages.flatMap(\.events), identifier: "home-history-chapter", empty: "This chapter holds no messages",
+                         complete: false, older: next != nil) {
             TronSettingsCaption(HomeChapterPresentation.dateRange(chapter) + " · " + total.formatted() + " messages")
-            if next != nil {
-                TronPaginationButton(label: "Earlier messages", loadingLabel: "Loading earlier…", icon: "arrow.up",
-                                     isLoading: store.loading, accent: accent, action: loadMore)
-                    .frame(maxWidth: .infinity)
-            }
         }
     }
 
     private func eventList<Header: View>(_ events: [HomeHistoryEvent], identifier: String, empty: String, complete: Bool,
-                                         @ViewBuilder header: () -> Header) -> some View {
+                                         older: Bool = false, @ViewBuilder header: () -> Header) -> some View {
         let header = header()
         return HomeHistoryFeed(identifier: identifier) {
             header
             if events.isEmpty { TronPlaceholderState(title: empty, icon: "text.bubble") }
-            ForEach(HomeHistoryDaySection.group(events)) { day in
-                TronListSectionHeader(title: day.title, count: day.events.count)
+            ForEach(TronDateSections.group(events.reversed(), date: { $0.at.flatMap(GatewayTimestamp.parse) },
+                                           title: { TronDateSections.day($0) })) { day in
+                TronListSectionHeader(title: day.title, count: day.items.count)
                     .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
-                ForEach(day.events) { event in
+                ForEach(day.items) { event in
                     eventCard(event) { child = .message(event, complete: complete) }
                 }
+            }
+            if older {
+                TronPaginationButton(label: "Older messages", loadingLabel: "Loading older…", icon: "arrow.down",
+                                     isLoading: store.loading, accent: accent, action: loadMore)
+                    .frame(maxWidth: .infinity)
             }
         }
     }
@@ -407,34 +409,6 @@ enum HomeHistoryRows {
     private static func time(_ event: HomeHistoryEvent, absolute: Bool) -> String? {
         guard let at = event.at, let date = GatewayTimestamp.parse(at) else { return nil }
         return absolute ? TronListTime.short(date) : date.formatted(date: .omitted, time: .shortened)
-    }
-}
-
-struct HomeHistoryDaySection: Identifiable {
-    let id: String
-    let title: String
-    let events: [HomeHistoryEvent]
-
-    static func group(_ events: [HomeHistoryEvent], now: Date = .now) -> [HomeHistoryDaySection] {
-        let calendar = Calendar.current
-        var keys: [Date?] = []
-        var grouped: [[HomeHistoryEvent]] = []
-        for event in events {
-            let day = event.at.flatMap(GatewayTimestamp.parse).map { calendar.startOfDay(for: $0) }
-            if let last = keys.last, last == day { grouped[grouped.count - 1].append(event) }
-            else { keys.append(day); grouped.append([event]) }
-        }
-        return zip(keys, grouped).enumerated().map { index, pair in
-            HomeHistoryDaySection(id: "\(index)-\(pair.0?.timeIntervalSince1970 ?? -1)", title: pair.0.map { title($0, now: now) } ?? "Undated", events: pair.1)
-        }
-    }
-
-    static func title(_ date: Date, now: Date = .now) -> String {
-        let calendar = Calendar.current
-        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Yesterday" }
-        let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
-        return date.formatted(sameYear ? .dateTime.weekday(.abbreviated).month(.abbreviated).day() : .dateTime.month(.abbreviated).day().year())
     }
 }
 

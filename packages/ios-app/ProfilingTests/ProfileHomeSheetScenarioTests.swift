@@ -10,7 +10,13 @@ import XCTest
 final class ProfileHomeSheetScenarioTests: XCTestCase {
     func testHomeCompletedSheet() throws {
         try profileScenario("home-sheet", defaultWindow: .seconds(14)) { _ in
-            try await ProfileHomeSheetRun.make()
+            try await ProfileHomeSheetRun.make(section: .completed)
+        }
+    }
+
+    func testOtherSessionsSheet() throws {
+        try profileScenario("other-sessions", defaultWindow: .seconds(20)) { _ in
+            try await ProfileHomeSheetRun.make(section: .otherSessions)
         }
     }
 }
@@ -20,17 +26,21 @@ final class ProfileHomeSheetRun: ProfileScenarioRun {
     static let completedCount = 40
     static let unreadCount = 8
     static let runningCount = 2
-    static let openLabels: Set<String> = ["View all sessions in Recently Completed", "View more sessions in Recently Completed"]
-    static let sheetRowPrefix = "home-completed-sheet-row-"
+    static let otherCount = 120
+    static let otherWorkspaces = 8
 
+    private let section: HomeDashboardSections.Section
     private let fixture: ProfileGatewayFixture
     private var sessions: [SessionSummary]
     private var host: UIHostingController<AnyView>?
     private var cycles = 0
     private let savedFilter = AppLocalBehaviorSettings.shared.dashboardFilter
     private let savedFilterData = UserDefaults.standard.data(forKey: DashboardServerFilterPreferences.documentKey)
+    private let savedLayout = UserDefaults.standard.string(forKey: OtherSessionsLayout.key)
+    private var openLabels: Set<String> { ["View all sessions in \(section.title)"] }
 
-    private init(fixture: ProfileGatewayFixture) {
+    private init(section: HomeDashboardSections.Section, fixture: ProfileGatewayFixture) {
+        self.section = section
         self.fixture = fixture
         let names = ["Settings model epic report", "Garden review email draft", "Kitchen countertop bids",
                      "Quarterly budget summary", "Push relay certificate check", "Raindrop triage"]
@@ -51,18 +61,29 @@ final class ProfileHomeSheetRun: ProfileScenarioRun {
                 summaryRevision: 1, completionRevision: unread ? 1 : 0, isUnread: unread
             ))
         }
+        for index in 0..<(section == .otherSessions ? Self.otherCount : 0) {
+            let ago = 600 * pow(1.06, Double(index))
+            rows.append(SessionSummary(
+                id: String(format: "other-%03d", index), name: "\(names[index % names.count]) chat \(index)",
+                cwd: "/workspace/project-\(index % Self.otherWorkspaces)", parentSessionId: nil,
+                createdAt: stamp(ago + 600), updatedAt: stamp(ago), messageCount: 4 + index,
+                firstMessage: "Other session fixture row \(index)", phase: .idle, summaryRevision: 1,
+                completionRevision: index % 5 == 0 ? 1 : 0, isUnread: index % 5 == 0
+            ))
+        }
         sessions = rows
     }
 
-    static func make() async throws -> ProfileHomeSheetRun {
+    static func make(section: HomeDashboardSections.Section) async throws -> ProfileHomeSheetRun {
         ProfileScenarioLedger.shared.reset()
         for name in ["sheet.opens", "sheet.open_ms", "sheet.open_missed_frames", "sheet.scroll_frames",
-                     "sheet.scroll_missed_frames", "sheet.scroll_missed_ms", "summaries.delivered"] {
+                     "sheet.scroll_missed_frames", "sheet.scroll_missed_ms", "summaries.delivered",
+                     "sheet.toggle_frames", "sheet.toggle_missed_frames", "sheet.toggle_missed_ms"] {
             ProfileScenarioLedger.shared.add(name, 0)
         }
         ProfileAccessibility.enableAutomation()
         let fixture = try ProfileGatewayFixture()
-        let run = ProfileHomeSheetRun(fixture: fixture)
+        let run = ProfileHomeSheetRun(section: section, fixture: fixture)
         AppLocalBehaviorSettings.shared.dashboardFilter = DashboardServerFilterState()
         do {
             let listed = JSONValue.array(try run.sessions.map { try JSONValue.wire($0.encode()) })
@@ -81,8 +102,8 @@ final class ProfileHomeSheetRun: ProfileScenarioRun {
 
     func ready() async throws {
         guard let view = host?.view else { throw ProfileScenarioError.notReady("dashboard is not mounted") }
-        try await profileWaitUntil("the Home view shows Recently Completed's sheet control") {
-            fixture.model.sessions.count == sessions.count && ProfileAccessibility.element(in: view, labels: Self.openLabels) != nil
+        try await profileWaitUntil("the Home view shows the \(section.title) sheet control") {
+            fixture.model.sessions.count == sessions.count && ProfileAccessibility.element(in: view, labels: openLabels) != nil
         }
         try await Task.sleep(for: .seconds(2))
     }
@@ -121,8 +142,11 @@ final class ProfileHomeSheetRun: ProfileScenarioRun {
 
     private func cycle() async throws {
         guard let view = host?.view,
-              let control = ProfileAccessibility.element(in: view, labels: Self.openLabels) else {
+              let control = ProfileAccessibility.element(in: view, labels: openLabels) else {
             throw ProfileScenarioError.workloadDiverged("the sheet control is not on screen")
+        }
+        if section == .otherSessions {
+            UserDefaults.standard.set((cycles % 2 == 0 ? OtherSessionsLayout.byProject : .recent).rawValue, forKey: OtherSessionsLayout.key)
         }
         let frames = ProfileFrameClock()
         frames.start()
@@ -157,6 +181,17 @@ final class ProfileHomeSheetRun: ProfileScenarioRun {
         ProfileScenarioLedger.shared.add("sheet.scroll_frames", missed.observed)
         ProfileScenarioLedger.shared.add("sheet.scroll_missed_frames", missed.frames)
         ProfileScenarioLedger.shared.add("sheet.scroll_missed_ms", missed.milliseconds)
+        if section == .otherSessions, let presented = host?.presentedViewController,
+           let layout = ProfileAccessibility.element(in: presented.view, labels: ["Layout"]) {
+            for _ in 0..<2 {
+                guard layout.accessibilityActivate() else { throw ProfileScenarioError.workloadDiverged("Layout refused activation") }
+                for _ in 0..<45 { await frames.nextFrame() }
+            }
+            let toggled = frames.takeMissed()
+            ProfileScenarioLedger.shared.add("sheet.toggle_frames", toggled.observed)
+            ProfileScenarioLedger.shared.add("sheet.toggle_missed_frames", toggled.frames)
+            ProfileScenarioLedger.shared.add("sheet.toggle_missed_ms", toggled.milliseconds)
+        }
         guard let presented = host?.presentedViewController,
               let done = ProfileAccessibility.element(in: presented.view, labels: ["Done"]) else {
             throw ProfileScenarioError.workloadDiverged("the sheet has no Done control")
@@ -184,6 +219,7 @@ final class ProfileHomeSheetRun: ProfileScenarioRun {
 
     func teardown() async {
         await fixture.teardown()
+        UserDefaults.standard.set(savedLayout, forKey: OtherSessionsLayout.key)
         AppLocalBehaviorSettings.shared.dashboardFilter = savedFilter
         if let savedFilterData {
             UserDefaults.standard.set(savedFilterData, forKey: DashboardServerFilterPreferences.documentKey)

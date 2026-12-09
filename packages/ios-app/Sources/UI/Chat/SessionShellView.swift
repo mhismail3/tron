@@ -974,19 +974,13 @@ struct HistoricalSessionRow: View {
     @State private var isVisible = false
 
     var body: some View {
-        let clock = DashboardActivityClock(updatedAt: session.updatedAt)
-        Group {
-            if PresentationClockPolicy.runs(
-                surfaceActive: presentationActivity.allowsContinuousAnimation,
-                sceneActive: scenePhase == .active,
-                viewportVisible: isVisible
-            ) {
-                TimelineView(clock) { timeline in
-                    row(relativeActivity: clock.label(relativeTo: max(timeline.date, .now)))
-                }
-            } else {
-                row(relativeActivity: clock.label(relativeTo: .now))
-            }
+        let clock = DashboardActivityClock(updatedAt: session.updatedAt, paused: !PresentationClockPolicy.runs(
+            surfaceActive: presentationActivity.allowsContinuousAnimation,
+            sceneActive: scenePhase == .active,
+            viewportVisible: isVisible
+        ))
+        TimelineView(clock) { timeline in
+            row(relativeActivity: clock.label(relativeTo: max(timeline.date, .now)))
         }
         .onAppear { isVisible = true }
         .onDisappear { isVisible = false }
