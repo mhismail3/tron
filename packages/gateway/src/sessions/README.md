@@ -85,6 +85,9 @@ through the registry.
    tool overlay while idle. Detached extension work is extension UI state.
 8. Fork and session replacement rekey the same slot and subscription token; a
    pre-commit rekey failure restores the source runtime and removes the fork's files.
+   A superseded runtime's close never cleans up for a live replacement; one landing during
+   a cold load of its id drops its interrupted mark at once (its markers are already
+   cleared) and defers the rest of its cleanup to that load, running it only if the load fails.
 9. Idle runtimes are evicted only while not busy and unsubscribed.
 10. Administrative restart waits for admitted runs to settle and needs an external
     supervisor; runtime memory never survives replacement.
