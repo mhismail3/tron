@@ -2372,6 +2372,7 @@ export class RuntimeRegistry implements SessionOperations {
     if (!removed && this.slots.has(sessionId)) return;
     const pending = removed ? undefined : this.pendingSlotStarts.get(sessionId);
     if (pending) {
+      this.interrupted.delete(sessionId);
       pending.closedPredecessor = slot;
       return;
     }
