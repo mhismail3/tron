@@ -35,7 +35,10 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
 - **Dashboard.** Rows are profile-qualified and only user sessions (subagent backing sessions
   stay hidden). Active rows first, held by `activeSince`; settled rows by `updatedAt`. The
   dashboard shows usage, Home's In Progress and Recently Completed workers, then Other Sessions;
-  each capped section's View All opens its full list in a sheet. The Other Sessions sheet's
+  each capped section's View All opens its full list in a sheet. Recently Completed's sheet groups
+  its rows under Today, Yesterday, Previous 7 Days, Previous 30 Days, then one header per month
+  (`TronDateSections.recency`). A session row keeps one `TimelineView` whose relative-time clock pauses
+  off screen, so scrolling never swaps a row's subtree. The Other Sessions sheet's
   leading toolbar button toggles Recent and By Project (folders per project and server, ten per
   folder by default, Settings › Appearance › **Chats per project**, 1–100), remembered on this
   iPhone (`dashboard.otherSessions.layout.v1`). Swipes:
@@ -266,6 +269,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   and all work. The list has no Reload: it re-reads its first page every 5 s while active and only that page is loaded (a second page ends the poll); a failed read waits
   for Retry. View all check-ins keeps Reload and does not poll. The Gateway owns grouping by explicit resume links, never by title.
 - Task check-ins use shared list insets and line/block spacing once per record: summary headline,
+  under a heading (Latest check-in) the body starts on the settings-row text column, past the icon,
   standard settings-size current-operation/attention metadata and labelled Done/Next/Blocked fields.
   Relative time shares the heading row with a full 44-point target and opens
   the exact date and operation, also available to accessibility. Canonical prose stays literal;
