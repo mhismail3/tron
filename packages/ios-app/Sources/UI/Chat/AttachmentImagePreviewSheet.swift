@@ -25,7 +25,6 @@ struct AttachmentImagePreviewSheet: View {
     @PresentationState private var isZoomed = false
 
     init(pages: [AttachmentImagePage], selection: String? = nil) {
-        precondition(!pages.isEmpty)
         self.pages = pages
         _selection = PresentationState(wrappedValue: selection ?? pages[0].id)
     }
@@ -328,7 +327,6 @@ private final class AttachmentImageZoomScrollView: UIScrollView, UIScrollViewDel
         let doubleTap = UITapGestureRecognizer(target: self, action: #selector(handleDoubleTap(_:)))
         doubleTap.numberOfTapsRequired = 2
         addGestureRecognizer(doubleTap)
-        updateZoomState()
     }
 
     func setImage(_ image: UIImage, accessibilityLabel: String, accessibilityValue: String?) {
@@ -374,7 +372,7 @@ private final class AttachmentImageZoomScrollView: UIScrollView, UIScrollViewDel
     private func centerImage() {
         imageView.center = CGPoint(
             x: contentSize.width * 0.5 + max((bounds.width - contentSize.width) * 0.5, 0),
-            y: contentSize.height * 0.5 + max((bounds.height - fittedBottomInset / zoomScale - contentSize.height) * 0.5, 0)
+            y: contentSize.height * 0.5 + max((bounds.height - fittedBottomInset - contentSize.height) * 0.5, 0)
         )
     }
 

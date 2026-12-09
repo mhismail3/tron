@@ -836,7 +836,7 @@ struct TranscriptImageChip: View {
         let attempt: Int
     }
 
-    struct GalleryItem: Hashable {
+    struct GalleryItem {
         let partID: String
         let blobID: String
     }

@@ -327,9 +327,9 @@ struct ChatView: View {
               let installed = transcriptPresentation.installed else { return command }
         let tools = installed.displayImageRun(containing: route.display.presentationIdentity)
         guard tools.count > 1 else { return command }
-        let details = installed.resolveToolDetails(callIDs: tools.map(\.id))
-        route.gallery = tools.enumerated().compactMap { offset, tool in
-            tool.display.map { DisplayRoute(sessionID: route.sessionID, display: $0, technicalTool: details?[offset]) }
+        route.gallery = tools.compactMap { tool in
+            tool.display.map { DisplayRoute(sessionID: route.sessionID, display: $0,
+                                            technicalTool: installed.resolveToolDetails(callIDs: [tool.id])?.first) }
         }
         return .showSheet(route)
     }
