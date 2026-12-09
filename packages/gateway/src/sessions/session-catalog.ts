@@ -25,8 +25,7 @@ export function delegatedSessionParentPath(sessionPath: string, catalogRoot: str
   } else if (basename(resolvedPath) === "session.jsonl"
     && SUBAGENT_RUN_DIRECTORY.test(basename(containingDirectory))) {
     const producerDirectory = dirname(containingDirectory);
-    const producer = basename(producerDirectory);
-    if (producer && producer !== "forks") expectedParent = resolve(`${dirname(producerDirectory)}.jsonl`);
+    expectedParent = resolve(`${dirname(producerDirectory)}.jsonl`);
   }
   if (!expectedParent) return undefined;
   const parentFromCatalog = relative(catalogRoot, expectedParent);

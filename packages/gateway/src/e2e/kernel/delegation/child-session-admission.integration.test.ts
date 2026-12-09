@@ -525,7 +525,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     )).total).toBeGreaterThan(0);
   });
 
-  it("rejects wrong-parent, unbound, and extra-depth fork or fresh child paths", async () => {
+  it("rejects wrong-parent, unbound, another run's, and extra-depth fork or fresh child paths", async () => {
     const fixture = await coldFixture("rejected-child-shapes");
     const slot = await fixture.registry.acquire(fixture.manager.getSessionId());
     const parentFile = slot.sessionFile!;
@@ -538,6 +538,10 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     wrongParentFork.appendMessage(fauxAssistantMessage("wrong parent fork"));
     const validParentFork = SessionManager.forkFrom(parentFile, fixture.cwd, forksDirectory);
     validParentFork.appendMessage(fauxAssistantMessage("unbound fork"));
+    const otherRunDirectory = join(childRoot, "forks", "other-run");
+    await mkdir(otherRunDirectory, { recursive: true });
+    const otherRunFork = SessionManager.forkFrom(parentFile, fixture.cwd, otherRunDirectory);
+    otherRunFork.appendMessage(fauxAssistantMessage("another run's fork"));
     const extraForkDirectory = join(forksDirectory, "extra");
     await mkdir(extraForkDirectory, { recursive: true });
     const extraDepthFork = SessionManager.forkFrom(parentFile, fixture.cwd, extraForkDirectory);
@@ -572,6 +576,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     expect(child(wrongParentFork.getSessionFile()!)).toBeUndefined();
     expect(child(validParentFork.getSessionFile()!, "artifact-child", false)).toBeUndefined();
     expect(child(extraDepthFork.getSessionFile()!)).toBeUndefined();
+    expect(child(otherRunFork.getSessionFile()!)).toBeUndefined();
     expect(child(extraDepthRunFile, "fresh-child")).toBeUndefined();
   });
 
