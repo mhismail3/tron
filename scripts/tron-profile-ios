@@ -90,6 +90,10 @@ SCENARIOS: dict[str, tuple[str, float, str]] = {
         "ProfileHomeSheetScenarioTests/testHomeCompletedSheet", 14.0,
         "Home view over 50 Home workers; opens Recently Completed's sheet, scrolls it end to end and closes it, repeatedly, while 2 running workers publish a summary each second.",
     ),
+    "other-sessions": (
+        "ProfileHomeSheetScenarioTests/testOtherSessionsSheet", 20.0,
+        "Home view over 120 other sessions in 8 projects; opens Other Sessions, alternating By Project and Recent, scrolls it end to end, toggles the layout twice and closes it, repeatedly.",
+    ),
     "summary-storm": (
         "ProfileDashboardScenarioTests/testSummaryStorm", 15.0,
         "Dashboard mounted; 5 running sessions each send a session.summary every 750 ms (snapshot rate).",
