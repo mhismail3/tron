@@ -64,10 +64,9 @@ final class TronSheetKeyboard {
         }
     }
 
-    var overlapsKeyWindow: Bool {
-        guard let window = UIApplication.shared.tronKeyWindow else { return false }
-        return top(in: window) < window.bounds.maxY
-    }
+    var overlapsKeyWindow: Bool { UIApplication.shared.tronKeyWindow.map(overlaps) ?? false }
+
+    func overlaps(_ view: UIView) -> Bool { top(in: view) < view.bounds.maxY }
 
     func top(in view: UIView) -> CGFloat {
         guard let screenFrame, let window = (view as? UIWindow) ?? view.window else { return .infinity }
@@ -126,7 +125,7 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private static let inset: CGFloat = 8
     private static let toolbarDrop: CGFloat = 16
     private static let dimming: CGFloat = 0.478
-    static let restingBottomRadius: CGFloat = 54
+    private static let restingBottomRadius: CGFloat = 54
     private static let keyboardCornerRadius: CGFloat = 27
     private static let scrubFling: CGFloat = 800
     private static let catchTime: TimeInterval = 0.2
@@ -348,9 +347,9 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
     private static func layoutStack(in window: UIWindow?) {
         let sheets = stack(in: window)
         guard let front = sheets.last else { return }
-        let lifted = front.keyboardTop < (front.containerView?.bounds.maxY ?? 0)
+        let lifted = front.containerView.map(TronSheetKeyboard.shared.overlaps) ?? false
         let bounds = front.containerView?.bounds ?? .zero
-        let bottom = bottomRadius(keyboardLifted: lifted, bounds: bounds)
+        let bottom = bottomRadius(lifted: lifted, width: bounds.width)
         for sheet in sheets { sheet.roundCorners(bottom: bottom) }
         if let scrub = front.scrubbing, !lifted { return layoutScrub(sheets, scrub, in: bounds) }
         let frontRect = front.restRect
@@ -406,10 +405,17 @@ final class TronSheetStage: NSObject, UIGestureRecognizerDelegate {
 
     static var bottomSafeArea: CGFloat { UIApplication.shared.tronKeyWindow?.safeAreaInsets.bottom ?? 0 }
 
-    static func bottomRadius(keyboardLifted: Bool, bounds: CGRect? = nil) -> CGFloat {
-        guard keyboardLifted else { return restingBottomRadius }
-        let width = bounds?.width ?? UIApplication.shared.tronKeyWindow?.bounds.width ?? 0
-        return keyboardCornerRadius / scale(CGRect(x: 0, y: 0, width: width, height: 0))
+    static func surfaceBottomRadius(minimum: CGFloat) -> CGFloat {
+        let width = UIApplication.shared.tronKeyWindow?.bounds.width ?? 0
+        return max(bottomRadius(lifted: TronSheetKeyboard.shared.overlapsKeyWindow, width: width) - TronSheetLayout.inset, minimum)
+    }
+
+    static func lastSurfaceClearance(cardRadius: CGFloat) -> CGFloat {
+        (max(restingBottomRadius - TronSheetLayout.inset - cardRadius, 0) * (1 - 1 / 2.squareRoot())).rounded()
+    }
+
+    private static func bottomRadius(lifted: Bool, width: CGFloat) -> CGFloat {
+        lifted ? keyboardCornerRadius / scale(CGRect(x: 0, y: 0, width: width, height: 0)) : restingBottomRadius
     }
 
     private static func scale(_ bounds: CGRect) -> CGFloat { (bounds.width - 2 * inset) / max(bounds.width, 1) }

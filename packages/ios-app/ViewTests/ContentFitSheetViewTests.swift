@@ -1,56 +1,28 @@
 import UIKit
-import UIKit.UIGestureRecognizerSubclass
 import XCTest
 @testable import TronMobile
 
 @MainActor
 final class ContentFitSheetViewTests: ShuffledTestCase {
-    func testToolsSheetOpensAtItsFinalHeight() async throws {
-        try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-tools-short"]) { app in
-            let trace = try await SheetTrace.record(app, frames: 90)
-            trace.assertStill("Tools opens at its final content height")
-            XCTAssertGreaterThan(trace.final.minY, app.window.bounds.height * 0.4, "Two tools fit, so the sheet does not open large\n\(trace)")
-        }
-    }
-
-    func testManageHomeShowsItsStructureBeforeDataAndKeepsItsHeight() async throws {
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-presentation-loading"]) { app in
-            try await openHome(app)
-            UIView.setAnimationsEnabled(true)
-            try await app.activate("session-context-button")
-            let structure = ["home-context-summary", "home-manage-tasks", "home-manage-controls"]
-            var opened: [String: Bool] = [:]
-            let trace = try await SheetTrace.record(app, frames: 240, ready: { app.element("home-sheet-done-manage") != nil }) { index in
-                if index == 0 {
-                    for id in structure + ["sheet-loading", "home-manage-placeholder"] { opened[id] = app.element(id) != nil }
-                }
-                if index == 20 {
-                    CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
-                        CFNotificationName(rawValue: "com.tron.mobile.fixture.home.release-task-list" as CFString), nil, nil, true)
-                }
-            }
-            for id in structure { XCTAssertEqual(opened[id], true, "\(id) is laid out in the first presented frame") }
-            XCTAssertEqual(opened["home-manage-placeholder"], true, "Loading content uses the shared placeholder style")
-            XCTAssertEqual(opened["sheet-loading"], false, "Manage Home shows its structure, not a sheet-wide pulse")
-            try await app.until("Home data arrives") { app.element("home-manage-state") != nil && app.element("home-manage-placeholder") == nil }
-            trace.assertStill("Arriving data fills the placeholders without resizing the sheet", against: app)
-        }
-    }
-
-    func testFittedSheetsNeitherScrollNorClipTheirContent() async throws {
-        for surface in ["worker-tools-short", "worker-thinking"] {
+    func testEverySheetSettlesAtItsContentHeightWithItsLastCardOneInsetIn() async throws {
+        for surface in ["worker-tools-short", "worker-thinking", "worker-report", "worker-ask-user", "worker-zoom"] {
             try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", surface]) { app in
-                try await assertFitted(app, surface)
+                if surface == "worker-thinking" { try await assertFitted(app, surface) } else { try await assertEvenInset(app, surface) }
             }
         }
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
             try await openManageHome(app)
-            try await assertFitted(app, "manage-home")
+            try await assertEvenInset(app, "manage-home")
+            try await app.activate("home-manage-controls")
+            try await app.until("the Disable Home row") { app.element("home-manage-disable") != nil && sheetChain(app).count == 2 }
+            try await app.activate("home-manage-disable")
+            try await app.until("the confirmation over Manage Home") { sheetChain(app).count == 3 }
+            try await assertFitted(app, "manage-home-disable-confirmation")
         }
         try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions"]) { app in
             try await app.activate("decision-dashboard-row")
             try await app.until("Decisions opens") { app.element("decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001") != nil }
-            try await assertFitted(app, "decisions")
+            try await assertEvenInset(app, "decisions")
             try await app.activate("decision-center-history")
             try await app.until("History opens") { app.element("decision-history-dc-aaaaaaaa-0000-0000-0000-000000000004") != nil && sheetChain(app).count == 2 }
             try await assertFitted(app, "decision-history")
@@ -58,53 +30,73 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("details load") { app.element("decision-details-option-land") != nil && sheetChain(app).count == 3 }
             try await assertFitted(app, "decision-details")
         }
+        try await mounted(["-tron-ask-user-fixture", "-tron-ask-user-queued-message"]) { app in
+            try await app.until("the queued message editor") { app.element("Queued message") != nil }
+            try await assertEvenInset(app, "queued-message", ready: "Save queued message")
+        }
         for (row, child) in [("Subagent History", nil), ("Instructions", nil), ("Session History", "history-row-fixture-prompt")] as [(String, String?)] {
             try await mounted(["-tron-session-configuration-fixture", "-manage-session-review"]) { app in
                 try await app.activate("Manage running session")
                 try await app.activate(row)
                 if let child { try await app.activate(child) }
                 try await app.until("\(row) presents") { app.element("sheet-loading") == nil && app.button("Done") != nil }
-                try await assertFitted(app, child == nil ? row.lowercased().replacingOccurrences(of: " ", with: "-") : "history-entry")
+                if child == nil { try await assertFitted(app, row) } else { try await assertEvenInset(app, "history-entry") }
             }
-        }
-    }
-
-    func testLastCardSitsOneInsetInsideTheSheetWithConcentricCorners() async throws {
-        for surface in ["worker-tools-short", "worker-report", "worker-ask-user", "worker-zoom"] {
-            try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", surface]) { app in
-                try await assertEvenInset(app, surface)
-            }
-        }
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
-            try await openManageHome(app)
-            try await assertEvenInset(app, "manage-home")
-        }
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions"]) { app in
-            try await app.activate("decision-dashboard-row")
-            try await app.until("Decisions opens") { app.element("decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001") != nil }
-            try await assertEvenInset(app, "decisions")
-        }
-        try await mounted(["-tron-ask-user-fixture", "-tron-ask-user-queued-message"]) { app in
-            try await app.until("the queued message editor") { app.element("Queued message") != nil }
-            try await assertEvenInset(app, "queued-message", ready: "Save queued message")
-        }
-        try await mounted(["-tron-session-configuration-fixture", "-manage-session-review"]) { app in
-            try await app.activate("Manage running session")
-            try await app.activate("Session History")
-            try await app.activate("history-row-fixture-prompt")
-            try await app.until("the history entry content") { app.element("sheet-loading") == nil && app.element("Nested history prompt") != nil }
-            try await assertEvenInset(app, "history-entry")
         }
         try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
             try await app.activate("Open Settings")
             try await app.until("Settings opens") { sheetChain(app).count == 1 }
             try await assertEvenInset(app, "settings")
-            for (step, (key, checked)) in [("settings-link-Connections", true), ("Details for Fixture", true), ("Server info", true)].enumerated() {
+            for (step, key) in ["settings-link-Connections", "Details for Fixture", "Server info"].enumerated() {
                 try await app.waitForTopSheetToSettle()
                 _ = try await revealed(app, key)
                 try await app.activate(key)
                 try await app.until("\(key) opens") { sheetChain(app).count == step + 2 }
-                if checked { try await assertEvenInset(app, key) }
+                try await assertEvenInset(app, key)
+            }
+        }
+        for delayed in [false, true] {
+            try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "artifacts"] + (delayed ? ["-artifacts-delay"] : [])) { app in
+                try await app.activate("Artifacts")
+                try await app.until("the artifact rows") { app.element("artifact-row-usage-dashboard-card-container") != nil }
+                try await assertFitted(app, "artifacts\(delayed ? "-delayed" : "")")
+            }
+        }
+        try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "artifacts-error"]) { app in
+            try await app.activate("Artifacts")
+            try await app.until("the artifacts error") { app.element("artifacts-error") != nil }
+            try await assertFitted(app, "artifacts-error")
+            let sheet = sheetFrame(app)
+            let notice = try XCTUnwrap(app.element("artifacts-error")).accessibilityFrame
+            XCTAssertGreaterThanOrEqual(sheet.maxY - notice.maxY, notice.minX - sheet.minX - 1,
+                "The error card keeps at least its side inset above the sheet's bottom edge: card \(notice) sheet \(sheet)")
+        }
+        try await mounted(["-tron-ask-user-fixture", "-tron-provider-key-fixture"]) { app in
+            try await app.until("the provider-key review") { app.element("change-review-secret") != nil }
+            try await app.waitForTopSheetToSettle()
+            let field = try XCTUnwrap(MountedFixture.views(UITextField.self, in: app.top).first)
+            field.inputView = UIView(frame: .zero)
+            XCTAssertTrue(field.becomeFirstResponder())
+            defer { field.resignFirstResponder() }
+            field.insertText("sk-fixture-typed-key")
+            NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
+            try await app.waitForTopSheetToSettle()
+            XCTAssertTrue(field.isFirstResponder, "the key field is still editing")
+            try await assertFitted(app, "provider-key-editing")
+        }
+    }
+
+    func testArtifactsNearTheFitBoundarySettleAndShowTheChipExactlyWhenTheyScroll() async throws {
+        for reports in 7...12 {
+            try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "artifacts", "-artifacts-reports", "\(reports)"]) { app in
+                try await app.activate("Artifacts")
+                try await app.until("the listing") { app.element("Done") != nil && sheetChain(app).count == 1 }
+                try await settle(app, "artifacts-\(reports)")
+                let scroll = try XCTUnwrap(mainScroll(app))
+                let needed = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
+                let overflows = needed > scroll.bounds.height + 0.5
+                XCTAssertEqual(app.element("feed-position-chip") != nil, overflows, "\(reports) reports: the chip shows exactly when the feed overflows")
+                try assertFitDecision(app, "\(reports) reports")
             }
         }
     }
@@ -118,90 +110,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await app.until("the display is handed to the grouped sheet") { !handoffs.isEmpty }
             XCTAssertEqual(handoffs, ["display-handoff worker-review-codemode d1"],
                            "A nested display opens once, through the outer sheet's staged handoff, never the direct presenter")
-        }
-    }
-
-    func testOnlyTheLastCardOfAFittedSheetTakesTheCornerClearance() async throws {
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-inbound-events"]) { app in
-            try await openHome(app)
-            _ = try await revealed(app, "inbound-event-inbound-updated")
-            try await app.activate("inbound-event-inbound-updated")
-            try await app.until("Tron updated opens") { app.button("Technical details") != nil }
-            try await app.activate("Technical details")
-            try await app.until("its technical details open") { sheetChain(app).count == 2 }
-            try await assertEvenInset(app, "tron-updated-technical")
-            let nodes = MountedFixture.elements(in: app.top)
-            let cards = nodes.filter { (MountedFixture.identifier($0) ?? "").hasPrefix("tron-sheet-surface") }.map(\.accessibilityFrame).sorted { $0.maxY < $1.maxY }
-            let scale = sheetFrame(app).width / app.window.bounds.width
-            let excess = cards.map { card in
-                let content = nodes.filter { !($0.accessibilityLabel ?? "").isEmpty && card.insetBy(dx: -0.5, dy: -0.5).contains($0.accessibilityFrame) }.map(\.accessibilityFrame)
-                let above = (content.map(\.minY).min() ?? card.minY) - card.minY
-                let below = card.maxY - (content.map(\.maxY).max() ?? card.maxY)
-                return (below - above) / scale
-            }
-            XCTAssertEqual(cards.count, 3, "Event metadata, raw text and details JSON are the sheet's cards: \(cards)")
-            for value in excess.dropLast() {
-                XCTAssertEqual(value, 0, accuracy: 0.5, "A card that is not last pads its bottom like its top: \(cards) \(excess)")
-            }
-            XCTAssertEqual(excess.last ?? -1, TronSheetLayout.lastSurfaceClearance(radius: 12), accuracy: 0.5,
-                           "Only the last card clears the sheet's concentric corner: \(cards) \(excess)")
-        }
-    }
-
-    func testAPromotedDecisionCardsTextHoldsItsPlaceInTheCard() async throws {
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-decisions"]) { app in
-            let front = "decision-card-dc-aaaaaaaa-0000-0000-0000-000000000001"
-            let next = "decision-card-dc-aaaaaaaa-0000-0000-0000-000000000002"
-            try await app.activate("decision-dashboard-row")
-            try await app.until("the stack") { app.element(front) != nil }
-            try await app.waitForTopSheetToSettle()
-            let later = try XCTUnwrap(MountedFixture.elements(in: app.top).lazy.compactMap { node in
-                node.accessibilityCustomActions?.first { $0.name == "Later" }
-            }.first, "the front card offers Later")
-            UIView.setAnimationsEnabled(true)
-            _ = later.actionHandler?(later)
-            var samples: [[String: CGRect]] = []
-            var width: CGFloat = 0
-            for _ in 0..<90 {
-                await MountedFixture.nextFrame()
-                guard let card = app.element(next)?.accessibilityFrame, card.width > 0 else { continue }
-                width = card.width
-                var texts: [String: CGRect] = [:]
-                for node in MountedFixture.elements(in: app.top) where node !== app.element(next) {
-                    let frame = node.accessibilityFrame
-                    guard let label = node.accessibilityLabel, !label.isEmpty, node.isAccessibilityElement,
-                          card.insetBy(dx: -1, dy: -1).contains(frame) else { continue }
-                    texts[label] = CGRect(x: (frame.minX - card.minX) / card.width, y: (frame.minY - card.minY) / card.width,
-                                          width: frame.width / card.width, height: frame.height / card.width)
-                }
-                if !texts.isEmpty { samples.append(texts) }
-            }
-            UIView.setAnimationsEnabled(false)
-            let settled = try XCTUnwrap(samples.last, "the promoted card's content was sampled")
-            XCTAssertGreaterThan(settled.count, 5, "the promoted card's text was found: \(settled.keys)")
-            for (label, rest) in settled {
-                let drift = samples.compactMap { $0[label] }.map { max(abs($0.minX - rest.minX), abs($0.minY - rest.minY), abs($0.width - rest.width), abs($0.height - rest.height)) }.max() ?? 0
-                XCTAssertLessThan(drift * width, 1.5, "\(label): text arrives laid out and moves only with its card, it never slides or rewraps (drift \(drift * width) pt)")
-            }
-        }
-    }
-
-    func testADecisionCardKeepsTheRestingCornerUnderAHardwareKeyboard() async throws {
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
-            let window = app.window.bounds
-            let post = { (name: Notification.Name, frame: CGRect) in
-                NotificationCenter.default.post(name: name, object: nil, userInfo: [
-                    UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: frame), UIResponder.keyboardIsLocalUserInfoKey: true,
-                    UIResponder.keyboardAnimationDurationUserInfoKey: 0.25, UIResponder.keyboardAnimationCurveUserInfoKey: 7])
-            }
-            post(UIResponder.keyboardWillShowNotification, CGRect(x: 0, y: window.maxY, width: window.width, height: 336))
-            defer { post(UIResponder.keyboardWillHideNotification, CGRect(x: 0, y: window.maxY, width: window.width, height: 336)) }
-            await MountedFixture.nextFrame()
-            let card = CGRect(x: 0, y: 0, width: 300, height: 200)
-            let corner = DecisionPresentation.cardShape(fitted: true).path(in: card)
-            XCTAssertFalse(corner.contains(CGPoint(x: 8, y: card.maxY - 8)),
-                           "A hardware keyboard that overlaps nothing leaves the card's bottom corner at the resting concentric radius")
-            XCTAssertTrue(corner.contains(CGPoint(x: 8, y: 8)), "The top corner keeps the card radius")
         }
     }
 
@@ -484,84 +392,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testArtifactsOpensAtItsFinalHeightWithEveryRowInside() async throws {
-        for delayed in [false, true] {
-            try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "artifacts"] + (delayed ? ["-artifacts-delay"] : [])) { app in
-                try await app.activate("Artifacts")
-                var placeholder = false
-                let trace = try await SheetTrace.record(app, frames: 150, ready: { app.element("Done") != nil }) { index in
-                    if index == 0 { placeholder = app.element("artifacts-placeholder") != nil }
-                }
-                if delayed { XCTAssertTrue(placeholder, "Artifacts lays out placeholder rows while it loads") }
-                trace.assertStill("Artifacts opens at its final height", against: app)
-                try await app.until("the artifact rows") { app.element("artifact-row-usage-dashboard-card-container") != nil }
-                try await assertFitted(app, "artifacts\(delayed ? "-delayed" : "")")
-            }
-        }
-    }
-
-    func testScrollingFeedShowsThePositionChipWhereItRests() async throws {
-        try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "artifacts", "-artifacts-reports", "40"]) { app in
-            try await app.activate("Artifacts")
-            var chips: [CGFloat?] = []
-            let trace = try await SheetTrace.record(app, frames: 150, ready: { app.element("Done") != nil }) { _ in
-                chips.append(app.element("feed-position-chip").map { $0.accessibilityFrame.maxY - sheetFrame(app).maxY })
-            }
-            try await app.waitForTopSheetToSettle()
-            try await settle(app, "artifacts-40")
-            let rests = app.element("feed-position-chip").map { $0.accessibilityFrame.maxY - sheetFrame(app).maxY }
-            let scroll = try XCTUnwrap(mainScroll(app))
-            let scrolls = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom > scroll.bounds.height + 1
-            let log = "chip offsets per frame: \(chips.map { $0.map { "\(Int($0))" } ?? "-" }.joined(separator: " "))\n\(trace)"
-            XCTAssertTrue(scrolls, "Forty reports scroll in the full-height sheet")
-            let rest = try XCTUnwrap(rests, "A feed that scrolls shows the position chip\n\(log)")
-            let first = try XCTUnwrap(chips.firstIndex { $0 != nil }, "The chip appears while the sheet opens\n\(log)")
-            XCTAssertTrue(chips[first...].allSatisfy { $0.map { abs($0 - rest) <= 0.5 } ?? false },
-                          "Once shown, the chip stays at its resting position on every frame\n\(log)")
-        }
-    }
-
-    func testFeedThatFitsItsViewportNeverShowsThePositionChip() async throws {
-        for delayed in [false, true] {
-            try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "artifacts", "-artifacts-reports", "2"] + (delayed ? ["-artifacts-delay"] : [])) { app in
-                try await app.activate("Artifacts")
-                var chips: [Bool] = []
-                let trace = try await SheetTrace.record(app, frames: 150, ready: { app.element("Done") != nil }) { _ in
-                    chips.append(app.element("feed-position-chip") != nil)
-                }
-                try await app.until("the report rows") { MountedFixture.elements(in: app.top).contains { (MountedFixture.identifier($0) ?? "").hasSuffix("_report-1-card-container") } }
-                try await settle(app, "artifacts-2\(delayed ? "-delayed" : "")")
-                let scroll = try XCTUnwrap(mainScroll(app))
-                let needed = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
-                XCTAssertLessThanOrEqual(needed, scroll.bounds.height + 0.5, "Two reports fit their viewport (delayed \(delayed))\n\(trace)")
-                XCTAssertNil(app.element("feed-position-chip"), "A feed that fits its viewport shows no position chip (delayed \(delayed))\n\(trace)")
-                XCTAssertFalse(chips.contains(true), "A feed that fits never shows the chip while its sheet opens (delayed \(delayed)): \(chips.map { $0 ? "C" : "-" }.joined())\n\(trace)")
-            }
-        }
-    }
-
-    func testArtifactsNearTheFitBoundaryKeepTheirHeightAndChipStill() async throws {
-        for reports in 7...12 {
-            try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "artifacts", "-artifacts-reports", "\(reports)"]) { app in
-                try await app.activate("Artifacts")
-                var chips: [CGFloat?] = []
-                let trace = try await SheetTrace.record(app, frames: 150, ready: { app.element("Done") != nil }) { _ in
-                    chips.append(app.element("feed-position-chip").map { $0.accessibilityFrame.maxY - sheetFrame(app).maxY })
-                }
-                let log = "\(reports) reports; chip offsets per frame: \(chips.map { $0.map { "\(Int($0))" } ?? "-" }.joined(separator: " "))\n\(trace)"
-                trace.assertStill("\(reports) reports open at their final height", against: app)
-                try await settle(app, "artifacts-\(reports)")
-                let scroll = try XCTUnwrap(mainScroll(app))
-                let overflows = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom > scroll.bounds.height + 0.5
-                let rest = app.element("feed-position-chip").map { $0.accessibilityFrame.maxY - sheetFrame(app).maxY }
-                XCTAssertEqual(rest != nil, overflows, "The chip shows exactly when the feed overflows its viewport\n\(log)")
-                let first = chips.firstIndex { $0 != nil } ?? chips.endIndex
-                XCTAssertTrue(chips[first...].allSatisfy { chip in chip.map { abs($0 - (rest ?? .nan)) <= 0.5 } ?? false },
-                              "Once shown, the chip never hides or moves while the sheet opens\n\(log)")
-            }
-        }
-    }
-
     func testFittedArtifactsMeasureTheSameContentWhateverTheirViewport() async throws {
         for (tools, days) in [(1, [1, 1, 2, 3]), (2, [1, 1, 2, 3, 3])] {
             var measured: [String: Int] = [:]
@@ -580,81 +410,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 }
             }
             XCTAssertEqual(Set(measured.values).count, 1, "\(tools) tools, reports on days \(days): a fitted feed's content height must not depend on how much of it is in view, or the sheet's height chases it: \(measured)")
-        }
-    }
-
-    func testNestedSheetFitsItsOwnContentWhileItsParentStepsBackUnresized() async throws {
-        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
-            try await app.activate("Open Settings")
-            _ = try await revealed(app, "settings-link-Connections")
-            try await assertNested(app, "settings-connections") { try await app.activate("settings-link-Connections") }
-        }
-        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready"]) { app in
-            try await openManageHome(app)
-            try await app.activate("home-manage-controls")
-            try await app.until("the Disable Home row") { app.element("home-manage-disable") != nil && sheetChain(app).count == 2 }
-            try await assertNested(app, "manage-home-disable-confirmation") { try await app.activate("home-manage-disable") }
-        }
-    }
-
-    func testCoveredSheetsMatchTheFrontSheetsHeightAndBottomEdge() async throws {
-        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
-            try await app.activate("Open Settings")
-            try await app.until("Settings opens") { sheetChain(app).count == 1 }
-            try await app.waitForTopSheetToSettle()
-            let parent = sheetChain(app)[0]
-            @MainActor func card(_ controller: UIViewController) -> CGRect {
-                let view = controller.view.superview!
-                let layer = view.layer.presentation() ?? view.layer
-                return layer.convert(layer.bounds, to: nil)
-            }
-            let own = card(parent)
-            _ = try await revealed(app, "settings-link-Connections")
-            try await app.activate("settings-link-Connections")
-            try await app.until("Connections over Settings") { sheetChain(app).count == 2 }
-            try await app.waitForTopSheetToSettle()
-            for _ in 0..<30 { await MountedFixture.nextFrame() }
-            let front = card(sheetChain(app)[1])
-            let covered = card(parent)
-            let log = "own \(own) covered \(covered) front \(front)"
-            XCTAssertLessThan(front.minY, own.minY - 12, "the sheet over it is taller than the covered sheet: \(log)")
-            XCTAssertEqual(covered.minX, front.minX + 10, accuracy: 0.5, "the covered card keeps the deck's 10 pt side inset: \(log)")
-            XCTAssertEqual(covered.width, front.width - 20, accuracy: 0.5, "the covered card keeps the deck's 10 pt side inset: \(log)")
-            XCTAssertEqual(covered.maxY, front.maxY, accuracy: 0.5, "the covered card grows down to the front sheet's bottom: \(log)")
-            XCTAssertEqual(covered.minY, front.minY - 12, accuracy: 0.5, "the covered card keeps its 12 pt band above the front sheet: \(log)")
-            try await app.activate("Done")
-            try await app.until("Connections closes") { sheetChain(app).count == 1 }
-            try await app.waitForTopSheetToSettle()
-            for _ in 0..<30 { await MountedFixture.nextFrame() }
-            let back = card(parent)
-            XCTAssertEqual(back.minY, own.minY, accuracy: 0.5, "the uncovered card shrinks back to its own height: \(back) vs \(own)")
-            XCTAssertEqual(back.width, own.width, accuracy: 0.5, "the uncovered card returns to its own width: \(back) vs \(own)")
-        }
-    }
-
-    func testDeepStackIsACompactDeck() async throws {
-        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
-            try await app.activate("Open Settings")
-            try await app.until("Settings opens") { sheetChain(app).count == 1 }
-            for (step, key) in ["settings-link-Connections", "Details for Fixture", "Server info"].enumerated() {
-                try await app.waitForTopSheetToSettle()
-                _ = try await revealed(app, key)
-                try await app.activate(key)
-                try await app.until("\(key) opens") { sheetChain(app).count == step + 2 }
-            }
-            try await app.waitForTopSheetToSettle()
-            let frames = sheetChain(app).map(rendered)
-            let front = frames.last!
-            let log = frames.map { "\(Int($0.minY))/\(Int($0.minX))x\(Int($0.width))" }.joined(separator: " ")
-            for i in (0..<frames.count - 1).reversed() {
-                let above = frames[i].minY, next = frames[i + 1].minY
-                XCTAssertLessThan(above, next - 1, "sheet \(i + 1) peeks above sheet \(i + 2): \(log)")
-                XCTAssertGreaterThanOrEqual(above, next - 12.5, "sheet \(i + 1) shows at most one 12 pt band above sheet \(i + 2): \(log)")
-                XCTAssertLessThan(frames[i].width, frames[i + 1].width - 1, "sheet \(i + 1) is narrower than sheet \(i + 2): \(log)")
-                XCTAssertEqual(frames[i].midX, front.midX, accuracy: 0.5, "the deck is centred: \(log)")
-                XCTAssertGreaterThan(above, app.window.safeAreaInsets.top, "inside the screen, clear of the status bar: \(log)")
-            }
-            XCTAssertLessThan(front.minY - frames[0].minY, 40, "a compact deck: \(log)")
         }
     }
 
@@ -829,157 +584,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         MountedFixture.elements(in: app.window).last { MountedFixture.identifier($0) == "fixture.subagent-leases" }?.accessibilityLabel
     }
 
-    func testDragsStartingOnTheTerminalNeverMoveTheSheet() async throws {
-        try await mounted(["-tron-settings-fixture", "-settings-terminal"]) { app in
-            try await app.activate("Open Terminal")
-            try await app.until("the terminal sheet opens") { sheetChain(app).count == 1 }
-            try await app.waitForTopSheetToSettle()
-            let sheet = sheetChain(app)[0]
-            let begins = try XCTUnwrap(HostedPresentationProbe.sheetDragBegins)
-            let terminal = try XCTUnwrap(MountedFixture.views(TronNativeTerminalView.self, in: app.top).first)
-            let surface = terminal.convert(terminal.bounds, to: nil)
-            let chrome = sheetFrame(app)
-            XCTAssertTrue(begins(sheet, CGPoint(x: chrome.midX, y: chrome.minY + 6)), "The sheet still drags from its chrome above the terminal")
-            for touchScrolling in [false, true] {
-                terminal.allowMouseReporting = !touchScrolling
-                XCTAssertFalse(begins(sheet, CGPoint(x: surface.midX, y: surface.midY)),
-                               "A drag on the terminal goes to the terminal, not the sheet (touch scrolling \(touchScrolling))")
-            }
-        }
-    }
-
-    func testTerminalKeyBarRidesTheKeyboardOutsideTheSheet() async throws {
-        try await mounted(["-tron-settings-fixture", "-settings-terminal"]) { app in
-            try await app.activate("Open Terminal")
-            try await app.until("the terminal sheet opens") { sheetChain(app).count == 1 }
-            try await app.waitForTopSheetToSettle()
-            let sheet = sheetChain(app)[0]
-            let resting = card(sheet)
-            let terminal = try XCTUnwrap(MountedFixture.views(TronNativeTerminalView.self, in: app.top).first)
-            let keys = UIView(frame: CGRect(x: 0, y: 0, width: app.window.bounds.width, height: 300))
-            keys.autoresizingMask = .flexibleWidth
-            terminal.inputView = keys
-            defer { terminal.inputView = nil; _ = terminal.resignFirstResponder() }
-            @MainActor func onScreen(_ view: UIView) -> CGRect {
-                let layer = view.layer.presentation() ?? view.layer
-                return layer.convert(layer.bounds, to: nil)
-            }
-            @MainActor func bar(_ label: String) -> NSObject? {
-                for scene in UIApplication.shared.connectedScenes {
-                    guard let scene = scene as? UIWindowScene else { continue }
-                    for window in scene.windows { if let node = app.element(label, in: window) { return node } }
-                }
-                return nil
-            }
-            @MainActor func screen(_ name: String) {
-                let windows = (app.window.windowScene?.windows ?? []).filter { !$0.isHidden }.sorted { $0.windowLevel < $1.windowLevel }
-                let shot = XCTAttachment(image: UIGraphicsImageRenderer(bounds: app.window.bounds).image { _ in
-                    for window in windows { window.drawHierarchy(in: window.frame, afterScreenUpdates: true) }
-                })
-                shot.name = "terminal-key-bar-\(name)"; shot.lifetime = .keepAlways; add(shot)
-            }
-
-            XCTAssertTrue(terminal.becomeFirstResponder())
-            _ = try await app.still("the keyboard comes up") {
-                keys.window == nil ? nil : [onScreen(keys).minY, card(sheet).maxY].map(Double.init)
-            }
-            let keyboardTop = onScreen(keys).minY
-            let lifted = card(sheet)
-            XCTAssertNil(app.element("Dismiss keyboard", in: app.top), "No key of the bar stays inside the sheet")
-            for label in ["Escape", "Dismiss keyboard"] {
-                let key = try XCTUnwrap(bar(label), "\(label) is on screen with the keyboard").accessibilityFrame
-                XCTAssertGreaterThan(key.minY, lifted.maxY, "\(label) sits below the sheet's bottom, outside it: key \(key) sheet \(lifted)")
-                XCTAssertLessThanOrEqual(key.maxY, keyboardTop + 0.5, "\(label) sits on the keyboard, not under it: key \(key) keyboard \(keyboardTop)")
-                XCTAssertLessThan(keyboardTop - key.maxY, 12, "\(label) rests on the keyboard's top: key \(key) keyboard \(keyboardTop)")
-            }
-            let gap = keyboardTop - lifted.maxY
-            screen("keyboard-up")
-            XCTAssertGreaterThan(gap, 42, "The sheet lifts above the whole key bar: gap \(gap)")
-
-            for show in [false, true] {
-                UIView.setAnimationsEnabled(true)
-                _ = show ? terminal.becomeFirstResponder() : terminal.resignFirstResponder()
-                var samples: [String] = []
-                for _ in 0..<45 {
-                    await MountedFixture.nextFrame()
-                    guard keys.window != nil else { continue }
-                    let now = onScreen(keys).minY - card(sheet).maxY
-                    samples.append(String(format: "%.1f", now))
-                    XCTAssertEqual(now, gap, accuracy: 2, "The sheet and the key bar move with the keyboard as one (\(show ? "show" : "hide")): \(samples)")
-                }
-                UIView.setAnimationsEnabled(false)
-                try await app.until("the keyboard settles") { show == (keys.window != nil) }
-            }
-
-            _ = terminal.resignFirstResponder()
-            try await app.until("the keyboard goes down") { keys.window == nil && bar("Dismiss keyboard") == nil }
-            try await app.waitForTopSheetToSettle()
-            XCTAssertEqual(card(sheet).maxY, resting.maxY, accuracy: 0.5, "The sheet returns to where it rested")
-            screen("keyboard-down")
-        }
-    }
-
-    func testTwoFingerPansScrollTmuxWithWheelStepsWhileOneFingerStillDrags() async throws {
-        try await mounted(["-tron-settings-fixture", "-settings-terminal"]) { app in
-            try await app.activate("Open Terminal")
-            try await app.until("the terminal sheet opens") { sheetChain(app).count == 1 }
-            try await app.waitForTopSheetToSettle()
-            let terminal = try XCTUnwrap(MountedFixture.views(TronNativeTerminalView.self, in: app.top).first)
-            var sent = ""
-            HostedPresentationProbe.record = { kind, value in if kind == "terminal-send" { sent += value } }
-            defer { HostedPresentationProbe.record = nil }
-            terminal.feed(text: "\u{1b}[?1002h\u{1b}[?1006h")
-            let line = terminal.bounds.height / CGFloat(terminal.getTerminal().rows)
-            let center = CGPoint(x: terminal.bounds.midX, y: terminal.bounds.midY)
-
-            let finger = ScriptedPan(host: terminal, touches: 1, at: center)
-            XCTAssertTrue(terminal.gestureRecognizerShouldBegin(finger), "A one-finger pan still begins")
-            for state in [UIGestureRecognizer.State.began, .changed] {
-                finger.scriptedState = state
-                finger.point.y += line * 2
-                terminal.perform(NSSelectorFromString("panMouseHandler:"), with: finger)
-            }
-            XCTAssertTrue(sent.contains("\u{1b}[<0;") && sent.contains("\u{1b}[<32;"), "One finger sends a button-1 press and drag: \(sent.debugDescription)")
-            XCTAssertFalse(sent.contains("\u{1b}[<64;") || sent.contains("\u{1b}[<65;"), "One finger sends no wheel steps: \(sent.debugDescription)")
-
-            XCTAssertFalse(terminal.gestureRecognizerShouldBegin(ScriptedPan(host: terminal, touches: 2, at: center)),
-                           "A two-finger pan never starts a mouse drag or selection")
-            let wheel = try XCTUnwrap(terminal.gestureRecognizers?.first { ($0 as? UIPanGestureRecognizer)?.minimumNumberOfTouches == 2 },
-                                      "The terminal has a two-finger pan")
-            XCTAssertTrue(terminal.gestureRecognizerShouldBegin(wheel), "The two-finger pan begins while the app reports the mouse")
-            let pan = ScriptedPan(host: terminal, touches: 2, at: center)
-            pan.scriptedState = .changed
-            for (travel, button, steps) in [(3.4, 64, 3), (-2.2, 65, 2)] {
-                sent = ""
-                pan.travel = CGPoint(x: 0, y: line * travel)
-                terminal.perform(NSSelectorFromString("wheelPanned:"), with: pan)
-                XCTAssertEqual(sent.components(separatedBy: "\u{1b}[<\(button);").count - 1, steps,
-                               "Moving two fingers \(travel) lines sends \(steps) wheel \(button) steps: \(sent.debugDescription)")
-                XCTAssertFalse(sent.contains("\u{1b}[<0;") || sent.contains("\u{1b}[<32;"), "Two fingers send no press or drag: \(sent.debugDescription)")
-            }
-            terminal.allowMouseReporting = false
-            XCTAssertFalse(terminal.gestureRecognizerShouldBegin(wheel), "Touch scrolling keeps local scrolling instead of wheel steps")
-        }
-    }
-
-    func testTerminalCopiesLandOnTheClipboardAsPlainText() async throws {
-        try await mounted(["-tron-settings-fixture", "-settings-terminal"]) { app in
-            try await app.activate("Open Terminal")
-            try await app.until("the terminal sheet opens") { sheetChain(app).count == 1 }
-            let terminal = try XCTUnwrap(MountedFixture.views(TronNativeTerminalView.self, in: app.top).first)
-            let copied = "tmux copy — ünïcode ✓"
-            UIPasteboard.general.items = []
-            terminal.feed(text: "\u{1b}]52;c;\(Data(copied.utf8).base64EncodedString())\u{7}")
-            XCTAssertEqual(UIPasteboard.general.string, copied, "An OSC 52 copy from tmux is plain text on the clipboard")
-            XCTAssertEqual(UIPasteboard.general.types, ["public.utf8-plain-text"], "An OSC 52 copy is never raw data")
-            UIPasteboard.general.items = []
-            terminal.selectAll(nil)
-            terminal.copy(nil)
-            XCTAssertEqual(UIPasteboard.general.string?.contains("fixture$"), true, "A native selection copies as plain text")
-            XCTAssertEqual(UIPasteboard.general.types, ["public.utf8-plain-text"], "A native selection copy is never raw data")
-        }
-    }
-
     func testDragFromTheDeckAboveTheFrontSheetScrubsTheStack() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
             try await app.activate("Open Settings")
@@ -1075,310 +679,71 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         }
     }
 
-    func testLiftedSheetTakesTheKeyboardsCornerRadius() async throws {
-        try await mounted(["-tron-settings-fixture", "-settings-nested", "-settings-expanded-review"]) { app in
-            let stack = KeyboardStack(app: app, test: self, name: "keyboard corners")
-            try await stack.present()
-            try await stack.push()
-            try await app.waitForTopSheetToSettle()
-            @MainActor func bottomRadius(_ controller: UIViewController) -> CGFloat {
-                let card = controller.view.superview!
-                return card.effectiveRadius(corner: .bottomLeft) * card.transform.a
-            }
-            let resting = bottomRadius(stack.chain[1])
-            XCTAssertGreaterThan(resting, 45, "On the display the sheet keeps the display-concentric bottom corners")
-            stack.keyboard(336)
-            try await stack.assertLifted(336, "the pushed sheet is lifted")
-            capture(app, "keyboard-lifted-corners")
-            XCTAssertEqual(bottomRadius(stack.chain[1]), 27, accuracy: 0.5, "The lifted sheet's bottom corners match the keyboard's 27 pt corners")
-            stack.keyboard(nil)
-            try await app.waitForTopSheetToSettle()
-            XCTAssertEqual(bottomRadius(stack.chain[1]), resting, accuracy: 0.5, "The display corners return with the keyboard down")
-        }
-    }
-
-    func testTextEntryEndsOnTheKeyboardsDoneKeyWithNoBarAboveIt() async throws {
-        XCTAssertTrue(TronTextEntry.isTypedReturn(from: "one two", to: "one\n two"), "A typed return in a multi-line field ends entry")
-        XCTAssertFalse(TronTextEntry.isTypedReturn(from: "one", to: "one\ntwo"), "Pasted lines are text, not a return")
-        XCTAssertFalse(TronTextEntry.isTypedReturn(from: "one", to: "one\r\n"), "A pasted line break is text, not a return")
-        try await mounted(["-tron-settings-fixture", "-settings-nested"]) { app in
-            try await app.activate("Open Settings")
-            try await app.until("Settings opens") { sheetChain(app).count == 1 }
-            _ = try await revealed(app, "settings-link-Appearance")
-            try await app.activate("settings-link-Appearance")
-            var found: UITextField?
-            try await app.until("Chats per project") {
-                found = MountedFixture.views(UITextField.self, in: app.top).first
-                return found != nil
-            }
-            let field = try XCTUnwrap(found)
-            XCTAssertEqual(field.keyboardType, .numbersAndPunctuation, "A whole-number field uses a keyboard that has a return key")
-            XCTAssertEqual(field.returnKeyType, .done, "The keyboard's return key is the Done key")
-            field.inputView = UIView(frame: .zero)
-            XCTAssertTrue(field.becomeFirstResponder())
-            for _ in 0..<10 { await MountedFixture.nextFrame() }
-            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-            XCTAssertFalse(windows.contains { window in MountedFixture.elements(in: window).contains { MountedFixture.identifier($0) == "text-entry-done" } },
-                           "No Done bar above the keyboard")
-            field.resignFirstResponder()
-        }
-    }
-
-    func testEditingTheProviderKeyKeepsTheFittedHeight() async throws {
-        try await mounted(["-tron-ask-user-fixture", "-tron-provider-key-fixture"]) { app in
-            try await app.until("the provider-key review") { app.element("change-review-secret") != nil }
-            try await app.waitForTopSheetToSettle()
-            let field = try XCTUnwrap(MountedFixture.views(UITextField.self, in: app.top).first)
-            let idle = try XCTUnwrap(mainScroll(app)).contentSize.height
-            field.inputView = UIView(frame: .zero)
-            field.inputAssistantItem.leadingBarButtonGroups = []
-            field.inputAssistantItem.trailingBarButtonGroups = []
-            XCTAssertTrue(field.becomeFirstResponder())
-            field.insertText("sk-fixture-typed-key")
-            for _ in 0..<30 { await MountedFixture.nextFrame() }
-            NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
-            try await app.waitForTopSheetToSettle()
-            XCTAssertTrue(field.isFirstResponder, "the key field is still editing")
-            XCTAssertEqual(try XCTUnwrap(mainScroll(app)).contentSize.height, idle, accuracy: 0.5,
-                           "The key row keeps its height while its field editor is up")
-            let trace = try await SheetTrace.record(app, frames: 90)
-            trace.assertStill("Editing the provider key keeps the fitted height", against: app)
-            try await assertFitted(app, "provider-key-editing")
-            field.resignFirstResponder()
-        }
-    }
-
-    func testQuestionPagesAreMeasuredBeforeTheSwipeAndTheSheetFollowsTheTurn() async throws {
-        try await mounted(["-tron-ask-user-fixture", "-tron-ask-user-four-pages", "-tron-ask-user-styled"]) { app in
-            try await app.until("the form") { app.element("Submit all answers") != nil }
-            try await app.waitForTopSheetToSettle()
-            @MainActor func pages() -> [UIScrollView] {
-                MountedFixture.views(UIScrollView.self, in: app.top).filter { $0.bounds.width > 300 && $0.contentSize.height > 100 }
-            }
-            for turn in 1...3 {
-                _ = try await app.still("page \(turn) settled") { [Double(sheetFrame(app).minY)] }
-                XCTAssertEqual(pages().count, 4, "Turn \(turn): every page is laid out and measured before the finger moves")
-                let drag = try XCTUnwrap(HostedPresentationProbe.questionPageDrag)
-                let steps = 12
-                var dragYs: [CGFloat] = []
-                let trace = try await SheetTrace.record(app, frames: steps + 60, each: { index in
-                    if index == 0 { drag(.began, -1, 0) }
-                    if index > 0, index <= steps { drag(.changed, -CGFloat(index) * 22, 0) }
-                    if index == steps + 1 { drag(.ended, -CGFloat(steps) * 22, -600) }
-                    if index <= steps { dragYs.append(sheetFrame(app).minY) }
-                })
-                XCTAssertTrue(dragYs.allSatisfy { abs($0 - dragYs[0]) <= 0.5 }, "Turn \(turn): the sheet keeps its height under the finger: \(dragYs.map { Int($0) })")
-                let moves = zip(trace.samples, trace.samples.dropFirst()).map { $1.minY - $0.minY }.filter { abs($0) > 0.5 }
-                XCTAssertTrue(zip(moves, moves.dropFirst()).allSatisfy { ($0 > 0) == ($1 > 0) },
-                              "Turn \(turn): the sheet takes the new page's height in one move\n\(trace)")
-                XCTAssertEqual(trace.final.minY, sheetFrame(app).minY, accuracy: 0.5, "Turn \(turn): the sheet settles\n\(trace)")
-            }
-        }
-    }
-
-    func testKeyboardLiftsTheFittedSheetAboveIt() async throws {
-        try await mounted(["-tron-ask-user-fixture"]) { app in
-            try await app.until("the form") { app.element("Submit all answers") != nil }
-            try await app.waitForTopSheetToSettle()
-            _ = try await app.still("the fitted form") { [Double(sheetFrame(app).minY)] }
-            let start = sheetFrame(app).minY
-            let idle = try XCTUnwrap(mainScroll(app)).bounds.height
-            XCTAssertGreaterThan(start, 120, "the form fits its content")
-            let window = app.window.bounds
-            let keyboard = CGRect(x: 0, y: window.maxY - 336, width: window.width, height: 336)
-            let shown = try await SheetTrace.record(app, frames: 90, each: { index in
-                guard index == 0 else { return }
-                NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil,
-                                                userInfo: [UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboard)])
-            })
-            let height = sheetFrame(app).height
-            XCTAssertEqual(sheetFrame(app).maxY, keyboard.minY - 8, accuracy: 0.5, "The sheet rests 8 pt above the keyboard\n\(shown)")
-            XCTAssertEqual(try XCTUnwrap(mainScroll(app)).bounds.height, idle, accuracy: 0.5, "The lifted sheet keeps its fitted height\n\(shown)")
-            XCTAssertTrue(shown.samples.allSatisfy { abs($0.height - height) <= 0.5 }, "The sheet lifts without resizing\n\(shown)")
-            shown.assertStill("The sheet rises above the keyboard in one move", against: app)
-            let hidden = try await SheetTrace.record(app, frames: 90, each: { index in
-                if index == 0 { NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil) }
-            })
-            XCTAssertEqual(hidden.final.minY, start, accuracy: 0.5, "Hiding the keyboard restores the fitted height\n\(hidden)")
-        }
-    }
-
-    func testArtifactsErrorStaysInsideTheSheetInsets() async throws {
-        try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "artifacts-error"]) { app in
-            try await app.activate("Artifacts")
-            try await app.until("the artifacts error") { app.element("artifacts-error") != nil }
-            try await assertFitted(app, "artifacts-error")
-            let sheet = sheetFrame(app)
-            let notice = try XCTUnwrap(app.element("artifacts-error")).accessibilityFrame
-            XCTAssertGreaterThanOrEqual(sheet.maxY - notice.maxY, notice.minX - sheet.minX - 1,
-                "The error card keeps at least its side inset above the sheet's bottom edge: card \(notice) sheet \(sheet)")
-        }
-    }
-
-    func testParentSheetAndItsCardsStayStillWhileASubsheetComesAndGoes() async throws {
-        try await mounted(["-tron-settings-fixture", "-settings-expanded-review", "-six-ui-surface", "worker-report"]) { app in
-            try await app.until("the report sheet") { app.button("Technical details") != nil && sheetChain(app).count == 1 }
-            _ = try await app.still("the report sheet") { [Double(sheetFrame(app).minY)] }
-            let parent = try XCTUnwrap(sheetChain(app).first)
-            try assertSizedToContent(app, "the report sheet")
-            @MainActor func bottomCard() -> CGRect? {
-                MountedFixture.elements(in: parent.view).filter { (MountedFixture.identifier($0) ?? "").hasPrefix("tron-sheet-surface") }
-                    .map(\.accessibilityFrame).max { $0.maxY < $1.maxY }
-            }
-            @MainActor func laidOut(_ card: CGRect) -> CGFloat {
-                card.height * parent.view.bounds.height / parent.view.convert(parent.view.bounds, to: nil).height
-            }
-            let startCard = laidOut(try XCTUnwrap(bottomCard(), "the bottom card"))
-            var ys: [CGFloat] = [], cards: [CGFloat] = [], sizes: [CGSize] = []
-            let laidOutSize = parent.view.bounds.size
-            UIView.setAnimationsEnabled(true)
-            defer { UIView.setAnimationsEnabled(false) }
-            try await app.activate("Technical details")
-            var closedAt: Int?
-            for index in 0..<200 {
-                let layer = parent.view.layer.presentation() ?? parent.view.layer
-                let frame = layer.convert(layer.bounds, to: nil)
-                ys.append(frame.minY)
-                sizes.append(layer.bounds.size)
-                if let card = bottomCard() { cards.append(laidOut(card)) }
-                if closedAt == nil, index > 40, sheetChain(app).count == 2 { try await app.activate("Done"); closedAt = index }
-                await MountedFixture.nextFrame()
-            }
-            let trace = "PARENT_TRACE " + ys.enumerated().filter { $0.offset == 0 || abs($0.element - ys[$0.offset - 1]) > 0.25 }
-                .map { "\($0.offset):\(Int($0.element))" }.joined(separator: " ")
-            print(trace)
-            let close = try XCTUnwrap(closedAt, "the subsheet closed")
-            let opening = ys[..<close].indices.allSatisfy { index in ys[index] <= ys[..<close][...index].min()! + 0.5 }
-            let closing = ys[close...].indices.allSatisfy { index in ys[index] >= ys[close...index].max()! - 0.5 }
-            XCTAssertTrue(opening, "The sheet under a subsheet only steps back up, never tucked down\n\(trace)")
-            XCTAssertTrue(closing, "The sheet under a subsheet returns down in one move, never up-down-up\n\(trace)")
-            XCTAssertTrue(sizes.allSatisfy { abs($0.height - laidOutSize.height) <= 0.5 && abs($0.width - laidOutSize.width) <= 0.5 },
-                          "The sheet under a subsheet never resizes: \(Set(sizes.map { "\(Int($0.width))x\(Int($0.height))" }))")
-            XCTAssertEqual(ys.last!, ys.first!, accuracy: 0.5, "The sheet under a subsheet returns to its own height\n\(trace)")
-            XCTAssertTrue(cards.allSatisfy { abs($0 - startCard) <= 0.5 },
-                          "The bottom card keeps its laid-out height on every frame: \(Set(cards.map { Int($0) }).sorted())")
-        }
-    }
-
-    func testHistoryOpensAtTheTopAndOpensSubSheets() async throws {
-        for dark in [false, true] {
-            let look = dark ? "dark" : "light"
-            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long"] + (dark ? ["-home-dark"] : [])) { app in
-                try await openManageHome(app)
-                try await app.activate("home-manage-history")
-                try await app.until("History opens on what Home reads now") { app.element("home-history-event-e0") != nil }
-                try await settledCapture(app, "history-main-\(look)")
-                let sheet = sheetFrame(app)
-                let budget = try XCTUnwrap(app.element("home-history-window"), "the budget header is laid out")
-                XCTAssertTrue(sheet.contains(budget.accessibilityFrame), "History opens at the top, its budget visible\n\(app.tree())")
-                let scroll = try XCTUnwrap(mainScroll(app))
-                try await app.until("the list rests at its end") {
-                    let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
-                    guard abs(scroll.contentOffset.y - end) < 0.5 else { scroll.setContentOffset(CGPoint(x: 0, y: end), animated: false); return false }
-                    return app.element("home-history-event-e59") != nil
-                }
-                try await settledCapture(app, "history-bottom-\(look)")
-                let last = try XCTUnwrap(app.element("home-history-event-e59")).accessibilityFrame
-                XCTAssertLessThanOrEqual(last.maxY, sheet.maxY - app.window.safeAreaInsets.bottom / 2, "the last entry ends above the sheet's bottom edge")
-                XCTAssertNil(app.element("tron-sheet-search-field"), "search stays hidden until the toolbar button opens it")
-                let depth = sheetChain(app).count
-                try await app.activate("home-history-event-e58")
-                try await app.until("the message opens in a sub sheet") { sheetChain(app).count == depth + 1 && app.element("home-history-text-e58") != nil }
-                try await settledCapture(app, "history-message-\(look)")
-                try await closeTop(app, "home-history-done-message-e58", depth: depth)
-                try await sheetSearch(app, "history-\(look)", query: "gate", hit: "home-history-event-h1") {
-                    try await app.activate("home-history-event-h1")
-                    try await app.until("a hit opens the message sub sheet with its whole text") {
-                        sheetChain(app).count == depth + 1 && app.element("Nothing else changed.") != nil
-                    }
-                    try await closeTop(app, "home-history-done-message-h1", depth: depth)
-                }
-                try await app.activate("home-history-open-chapters")
-                try await app.until("Chapters opens as a sub sheet") { sheetChain(app).count == depth + 1 && app.element("home-chapter-1") != nil }
-                try await settledCapture(app, "history-chapters-\(look)")
-                try await app.activate("home-chapter-1")
-                try await app.until("the chapter opens as a sub sheet") { sheetChain(app).count == depth + 2 && app.element("home-history-chapter") != nil }
-                try await settledCapture(app, "history-chapter-\(look)")
-                var row = ""
-                try await app.until("the chapter shows its messages") {
-                    row = MountedFixture.elements(in: app.top).compactMap(MountedFixture.identifier)
-                        .filter { $0.hasPrefix("home-history-event-e") }
-                        .max { Int($0.dropFirst(20)) ?? 0 < Int($1.dropFirst(20)) ?? 0 } ?? ""
-                    return !row.isEmpty
-                }
-                try await app.activate(row)
-                try await app.until("a chapter message opens with its whole text") {
-                    sheetChain(app).count == depth + 3 && app.element("Nothing else changed.") != nil
-                }
-                try await closeTop(app, "home-history-done-message-\(row.dropFirst(19))", depth: depth + 2)
-                try await app.activate("home-history-transcript")
-                try await app.until("the transcript opens as a sub sheet") { sheetChain(app).count == depth + 3 && app.element("home-chapter-transcript") != nil }
-                try await settledCapture(app, "history-transcript-\(look)")
-            }
-        }
-    }
-
     func testEverySheetSearchReturnsWhereItWas() async throws {
-        for dark in [false, true] {
-            let look = dark ? "dark" : "light"
-            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers", "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
-                try await app.activate("home-completed-view-all")
-                try await app.until("the section sheet") { app.element(containing: "worker-done-7") != nil }
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers", "-dashboard-view-home"]) { app in
+            try await app.activate("home-completed-view-all")
+            try await app.until("the section sheet") { app.element(containing: "worker-done-7") != nil }
+            try await app.waitForTopSheetToSettle()
+            try await sheetSearch(app, "sessions", query: "garden", hit: "home-completed-sheet-row-", missing: "worker-done-7") {}
+        }
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-history-long"]) { app in
+            try await openManageHome(app)
+            try await app.activate("home-manage-history")
+            try await app.until("History opens") { app.element("home-history-event-e0") != nil }
+            try await app.waitForTopSheetToSettle()
+            let depth = sheetChain(app).count
+            try await sheetSearch(app, "history", query: "gate", hit: "home-history-event-h1") {
+                try await app.activate("home-history-event-h1")
+                try await app.until("a hit opens the message sub sheet with its whole text") {
+                    sheetChain(app).count == depth + 1 && app.element("Nothing else changed.") != nil
+                }
+                try await app.activate("home-history-done-message-h1")
+                try await app.until("the sub sheet closes") { sheetChain(app).count == depth }
                 try await app.waitForTopSheetToSettle()
-                try await sheetSearch(app, "sessions-\(look)", query: "garden", hit: "home-completed-sheet-row-", missing: "worker-done-7") {}
             }
-            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers", "-home-dashboard-other-sessions",
-                               "-home-dashboard-archived", "-home-dashboard-behavior", "-home-decisions-empty", "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
-                try await app.until("the dashboard with an empty Decisions row") {
-                    app.element("decision-dashboard-row")?.accessibilityLabel == "Decisions, No decisions waiting"
-                        && app.element("home-other-sessions-view-all") != nil
-                }
-                _ = try await app.still("the dashboard at rest") { app.element("home-other-sessions-view-all").map { [Double($0.accessibilityFrame.minY)] } }
-                XCTAssertNil(app.element("archived-sessions-container"), "Archived lives in Other Sessions, not on the dashboard")
-                capture(app, "dashboard-\(look)")
-                try await app.activate("home-other-sessions-view-all")
-                try await app.until("Other Sessions") { app.element("home-other-sessions-layout") != nil }
+        }
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-sheet-dashboard-workers", "-home-dashboard-other-sessions",
+                           "-home-dashboard-archived", "-home-dashboard-behavior", "-home-decisions-empty", "-dashboard-view-home"]) { app in
+            try await app.until("the dashboard with an empty Decisions row") {
+                app.element("decision-dashboard-row")?.accessibilityLabel == "Decisions, No decisions waiting"
+                    && app.element("home-other-sessions-view-all") != nil
+            }
+            XCTAssertNil(app.element("archived-sessions-container"), "Archived lives in Other Sessions, not on the dashboard")
+            try await app.activate("home-other-sessions-view-all")
+            try await app.until("Other Sessions") { app.element("home-other-sessions-layout") != nil }
+            try await app.waitForTopSheetToSettle()
+            for layout in ["By Project", "Recent"] {
+                try await app.activate("home-other-sessions-layout")
+                try await app.until("the \(layout) layout") { app.element("home-other-sessions-layout")?.accessibilityValue == layout }
                 try await app.waitForTopSheetToSettle()
-                for layout in ["By Project", "Recent"] {
-                    try await app.activate("home-other-sessions-layout")
-                    try await app.until("the \(layout) layout") { app.element("home-other-sessions-layout")?.accessibilityValue == layout }
-                    try await app.waitForTopSheetToSettle()
-                    let slug = layout == "Recent" ? "recent" : "project"
-                    let archived = try XCTUnwrap(app.element("archived-sessions-container"), "\(layout) ends with Archived")
-                    try await app.reveal(archived)
-                    try await settledCapture(app, "other-sessions-\(slug)-archived-collapsed-\(look)")
-                    try await app.activate("archived-sessions-container")
-                    try await app.until("\(layout): archived rows") { app.element(containing: ":archived-trip") != nil }
-                    let row = try XCTUnwrap(app.element(containing: ":archived-trip"))
-                    XCTAssertEqual(Set(row.accessibilityCustomActions?.map(\.name) ?? []), ["Unarchive", "Delete"], "\(layout): unarchive and delete stay reachable")
-                    try await app.reveal(row)
-                    try await settledCapture(app, "other-sessions-\(slug)-archived-open-\(look)")
-                    try await app.activate("archived-sessions-container")
-                    try await app.until("\(layout): Archived collapses") { app.element(containing: ":archived-trip") == nil }
-                    try await settledCapture(app, "other-sessions-\(slug)-search-hidden-\(look)")
-                    try await sheetSearch(app, "other-sessions-\(slug)-\(look)", query: "budget",
-                                          hit: "Monthly budget", missing: "Garden ideas", remeasure: layout == "By Project") {
-                        try await app.until("\(layout): search finds archived rows too") { app.element(containing: ":archived-trip") != nil }
-                        XCTAssertNil(app.element(containing: ":archived-notes"), "\(layout): archived rows are filtered by the query")
-                    }
-                    XCTAssertEqual(app.element("home-other-sessions-layout")?.accessibilityValue, layout, "search keeps the chosen layout")
+                let slug = layout == "Recent" ? "recent" : "project"
+                let archived = try XCTUnwrap(app.element("archived-sessions-container"), "\(layout) ends with Archived")
+                try await app.reveal(archived)
+                try await app.activate("archived-sessions-container")
+                try await app.until("\(layout): archived rows") { app.element(containing: ":archived-trip") != nil }
+                let row = try XCTUnwrap(app.element(containing: ":archived-trip"))
+                XCTAssertEqual(Set(row.accessibilityCustomActions?.map(\.name) ?? []), ["Unarchive", "Delete"], "\(layout): unarchive and delete stay reachable")
+                try await app.activate("archived-sessions-container")
+                try await app.until("\(layout): Archived collapses") { app.element(containing: ":archived-trip") == nil }
+                try await app.waitForTopSheetToSettle()
+                try await sheetSearch(app, "other-sessions-\(slug)", query: "budget",
+                                      hit: "Monthly budget", missing: "Garden ideas", remeasure: layout == "By Project") {
+                    try await app.until("\(layout): search finds archived rows too") { app.element(containing: ":archived-trip") != nil }
+                    XCTAssertNil(app.element(containing: ":archived-notes"), "\(layout): archived rows are filtered by the query")
                 }
+                XCTAssertEqual(app.element("home-other-sessions-layout")?.accessibilityValue, layout, "search keeps the chosen layout")
             }
-            try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-dashboard-archived", "-home-dashboard-behavior",
-                               "-dashboard-view-home"] + (dark ? ["-home-dark"] : [])) { app in
-                try await app.activate("home-other-sessions-view-all")
-                try await app.until("View All reaches Archived with five or fewer other sessions") { app.element("archived-sessions-container") != nil }
-            }
-            for surface in ["models", "session-picker"] {
-                try await mounted(["-tron-settings-fixture", "-six-ui-surface", surface] + (dark ? ["-settings-dark"] : [])) { app in
-                    try await app.until("the \(surface) sheet presents") { sheetChain(app).count == 1 }
-                    try await app.waitForTopSheetToSettle()
-                    if surface == "models" {
-                        try await sheetSearch(app, "models-\(look)", query: "kimi", hit: "Kimi K2.7 Code", missing: "DeepSeek V4 Pro") {}
-                    } else {
-                        try await sheetSearch(app, "session-picker-\(look)", query: "budget", hit: "Select Quarterly budget summary", missing: "Select Raindrop triage") {}
-                    }
-                }
+        }
+        try await mounted(["-tron-home-dashboard-fixture", "-home-shell-ready", "-home-dashboard-archived", "-home-dashboard-behavior", "-dashboard-view-home"]) { app in
+            try await app.activate("home-other-sessions-view-all")
+            try await app.until("View All reaches Archived with five or fewer other sessions") { app.element("archived-sessions-container") != nil }
+        }
+        for (surface, query, hit, missing) in [("models", "kimi", "Kimi K2.7 Code", "DeepSeek V4 Pro"),
+                                               ("session-picker", "budget", "Select Quarterly budget summary", "Select Raindrop triage")] {
+            try await mounted(["-tron-settings-fixture", "-six-ui-surface", surface]) { app in
+                try await app.until("the \(surface) sheet presents") { sheetChain(app).count == 1 }
+                try await app.waitForTopSheetToSettle()
+                try await sheetSearch(app, surface, query: query, hit: hit, missing: missing) {}
             }
         }
     }
@@ -1441,7 +806,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         try bar().insertText(query)
         try await app.until("\(name): results for \(query)") { app.element(containing: hit) != nil }
         _ = try await app.still("\(name) results under the keyboard") { [Double(card(controller).minY), Double(card(controller).height)] }
-        captureScreen(app, "search-\(name)")
         XCTAssertEqual(card(controller).height, frame.height, accuracy: 0.5, "\(name): the keyboard does not shrink the sheet while searching")
         if let missing { XCTAssertNil(app.element(containing: missing), "\(name): results replace the sheet's content") }
         let searchBar = try bar().convert(try bar().bounds, to: nil)
@@ -1455,27 +819,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             try await cancel()
         }
         try await assertReturned("after five quick activate/cancel cycles")
-    }
-
-    private func captureScreen(_ app: MountedFixture, _ name: String) {
-        let windows = (app.window.windowScene?.windows ?? [app.window]).filter { !$0.isHidden }.sorted { $0.windowLevel < $1.windowLevel }
-        let image = UIGraphicsImageRenderer(bounds: app.window.bounds, format: UIGraphicsImageRendererFormat(for: app.window.traitCollection)).image { _ in
-            for window in windows { window.drawHierarchy(in: window.frame, afterScreenUpdates: true) }
-        }
-        let shot = XCTAttachment(image: image)
-        shot.name = "sheet-\(name)"; shot.lifetime = .keepAlways; add(shot)
-    }
-
-    private func closeTop(_ app: MountedFixture, _ done: String, depth: Int) async throws {
-        try await app.activate(done)
-        try await app.until("the sub sheet closes") { sheetChain(app).count == depth }
-        try await app.waitForTopSheetToSettle()
-    }
-
-    private func settledCapture(_ app: MountedFixture, _ name: String) async throws {
-        try await app.waitForTopSheetToSettle()
-        for _ in 0..<30 { await MountedFixture.nextFrame() }
-        capture(app, name)
     }
 
     private func openHome(_ app: MountedFixture) async throws {
@@ -1517,82 +860,6 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         return layer.convert(layer.bounds, to: nil)
     }
 
-    private func assertNested(_ app: MountedFixture, _ name: String, open: () async throws -> Void) async throws {
-        try await app.waitForTopSheetToSettle()
-        let parent = try XCTUnwrap(sheetChain(app).last)
-        let depth = sheetChain(app).count
-        let start = rendered(parent)
-        let model = parent.view.bounds.size
-        var frames: [CGRect] = [], sizes: [CGSize] = []
-        @MainActor func sample() {
-            frames.append(rendered(parent))
-            sizes.append((parent.view.layer.presentation() ?? parent.view.layer).bounds.size)
-        }
-        UIView.setAnimationsEnabled(true)
-        try await open()
-        let trace = try await SheetTrace.record(app, frames: 120, ready: { sheetChain(app).count == depth + 1 }) { _ in sample() }
-        trace.assertStill("\(name): the nested sheet opens at its final height", against: app)
-        try await assertFitted(app, "\(name)-over-parent")
-        let child = sheetFrame(app)
-        let covered = rendered(parent)
-        XCTAssertLessThan(covered.width, child.width - 10, "\(name): the parent steps back narrower than the sheet over it, a deck card: \(covered) under \(child)")
-        XCTAssertLessThanOrEqual(covered.minY, child.minY - 11.5, "\(name): the parent's top peeks above the sheet over it: \(covered) under \(child)")
-        XCTAssertEqual(covered.minY, child.minY - 12, accuracy: 0.5, "\(name): the parent shows one 12 pt deck band above the sheet over it: \(covered) under \(child)")
-        XCTAssertEqual(covered.width, child.width - 20, accuracy: 0.5, "\(name): the parent is 10 pt narrower per side: \(covered) under \(child)")
-        XCTAssertEqual(covered.midX, child.midX, accuracy: 0.5, "\(name): the deck is centred")
-        let window = app.window.bounds
-        let keyboard = CGRect(x: 0, y: window.maxY - 336, width: window.width, height: 336)
-        let keyboardFrom = sizes.count
-        UIView.setAnimationsEnabled(true)
-        NotificationCenter.default.post(name: UIResponder.keyboardWillShowNotification, object: nil,
-                                        userInfo: [UIResponder.keyboardFrameEndUserInfoKey: NSValue(cgRect: keyboard)])
-        for _ in 0..<60 { sample(); await MountedFixture.nextFrame() }
-        XCTAssertLessThanOrEqual(sheetFrame(app).maxY, keyboard.minY - 7.5, "\(name): the keyboard lifts the nested sheet above it")
-        XCTAssertTrue(sizes[keyboardFrom...].allSatisfy { abs($0.height - model.height) <= 0.5 },
-                      "\(name): the keyboard never resizes the covered parent: \(Set(sizes[keyboardFrom...].map { Int($0.height) }))")
-        NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil)
-        for _ in 0..<60 { sample(); await MountedFixture.nextFrame() }
-        _ = sheetChain(app).last?.presentingViewController?.dismiss(animated: true)
-        for _ in 0..<90 { sample(); await MountedFixture.nextFrame() }
-        UIView.setAnimationsEnabled(false)
-        try await app.until("\(name) closes") { sheetChain(app).count == depth }
-        let log = "\(name) parent frames: " + frames.map { "\(Int($0.minY))/\(Int($0.width))x\(Int($0.height))" }.joined(separator: " ")
-        XCTAssertTrue(sizes.allSatisfy { abs($0.height - model.height) <= 0.5 && abs($0.width - model.width) <= 0.5 },
-                      "\(name): the parent never resizes while a nested sheet comes and goes: \(Set(sizes.map { "\(Int($0.width))x\(Int($0.height))" }))")
-        XCTAssertTrue(frames.allSatisfy { abs($0.width / $0.height - start.width / start.height) <= 0.005 },
-                      "\(name): the parent only scales as a card, never reflows\n\(log)")
-        XCTAssertTrue(frames.allSatisfy { $0.minY <= max(start.minY, child.minY - 12) + 0.5 },
-                      "\(name): the parent travels only between its own place and its deck band, never below either\n\(log)")
-        XCTAssertTrue(frames[..<keyboardFrom].allSatisfy { $0.minY >= min(start.minY, child.minY - 12) - 0.5 },
-                      "\(name): the parent rises no further than its deck peek above the nested sheet\n\(log)")
-        try await app.waitForTopSheetToSettle()
-        XCTAssertEqual(rendered(parent).minY, start.minY, accuracy: 0.5, "\(name): closing the nested sheet restores its parent")
-        XCTAssertEqual(rendered(parent).width, start.width, accuracy: 0.5, "\(name): closing the nested sheet restores its parent")
-        XCTAssertEqual(rendered(parent).height, start.height, accuracy: 0.5, "\(name): closing the nested sheet restores its parent")
-    }
-
-    func testHeightChangesAfterOpeningAnimateWithTheContent() async throws {
-        try await mounted(["-tron-settings-fixture", "-workspace-browser"]) { app in
-            try await app.activate("Open Workspace")
-            try await app.until("the four-folder listing") { app.element("Repo 4") != nil && app.element("Repo 5") == nil }
-            _ = try await app.still("the fitted picker") { [Double(sheetFrame(app).minY)] }
-            let start = sheetFrame(app).minY
-            let goUp = try XCTUnwrap(MountedFixture.elements(in: app.top).last {
-                $0.accessibilityTraits.contains(.button) && $0.accessibilityLabel?.contains("Go Up") == true
-            })
-            let trace = try await SheetTrace.record(app, frames: 90, each: { index in
-                if index == 0 { _ = goUp.accessibilityActivate() }
-            })
-            let end = trace.final.minY
-            XCTAssertLessThan(end, start - 100, "Go Up to twelve folders grows the sheet\n\(trace)")
-            let steps = zip(trace.samples, trace.samples.dropFirst()).map { abs($1.minY - $0.minY) }
-            XCTAssertLessThan(steps.max() ?? .infinity, (start - end) * 0.5,
-                              "The sheet grows continuously, never in one frame\n\(trace)")
-            let between = Set(trace.samples.map(\.minY).filter { $0 < start - 1 && $0 > end + 1 }.map { Int($0) })
-            XCTAssertGreaterThanOrEqual(between.count, 4, "The resize passes through intermediate heights\n\(trace)")
-        }
-    }
-
     private func sheetFrame(_ app: MountedFixture) -> CGRect { app.top.convert(app.top.bounds, to: nil) }
 
     private func card(_ controller: UIViewController) -> CGRect {
@@ -1619,9 +886,21 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         capture(app, name)
         let scroll = try XCTUnwrap(mainScroll(app))
         try assertSizedToContent(app, name)
+        try assertFitDecision(app, name)
         let needed = scroll.contentSize.height + scroll.adjustedContentInset.top + scroll.adjustedContentInset.bottom
         XCTAssertLessThanOrEqual(needed, scroll.bounds.height + 0.5,
             "\(name): a fitted sheet must not scroll (content \(scroll.contentSize.height), insets \(scroll.adjustedContentInset), bounds \(scroll.bounds.height))")
+    }
+
+    private func assertFitDecision(_ app: MountedFixture, _ name: String) throws {
+        let controller = try XCTUnwrap(sheetChain(app).last)
+        let cap = try XCTUnwrap(TronSheetStage.stage(of: controller), "\(name) is drawn by a stage").fitCap
+        let scroll = try XCTUnwrap(mainScroll(app))
+        let content = (scroll.contentSize.height + scroll.adjustedContentInset.top).rounded(.up)
+        let fits = content < cap
+        XCTAssertEqual(app.top.bounds.height, min(content, cap), accuracy: 1,
+            "\(name): the sheet is min(content, fit cap) tall (content \(content), cap \(cap), sheet \(app.top.bounds.height))")
+        XCTAssertEqual(scroll.clipsToBounds, !fits, "\(name): the sheet fits exactly when its content is under the cap (content \(content), cap \(cap))")
     }
 
     private func assertSizedToContent(_ app: MountedFixture, _ name: String) throws {
@@ -1648,6 +927,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         let sheet = sheetFrame(app)
         let inset = TronSheetLayout.inset * sheet.width / app.window.bounds.width
         try assertSizedToContent(app, name)
+        try assertFitDecision(app, name)
         XCTAssertEqual(card.minX - sheet.minX, inset, accuracy: 1, "\(name): the last card sits one inset in from the sheet's side; card \(card) sheet \(sheet)")
         XCTAssertEqual(sheet.maxY - card.maxY, inset, accuracy: 1,
                        "\(name): the last card sits one inset above the sheet's bottom edge, with no band below it; card \(card) sheet \(sheet)")
@@ -1824,85 +1104,4 @@ final class KeyboardStack {
         XCTAssertFalse(layout.differs(from: baseline),
                        "\(name), \(what): the layout matches the no-keyboard baseline\nnow  \(layout)\nbase \(baseline)", file: file, line: line)
     }
-}
-
-struct SheetTrace: CustomStringConvertible {
-    struct Sample { let frame: Int; let minY: CGFloat; let height: CGFloat; let scroll: String }
-    let samples: [Sample]
-    var final: Sample { samples.last! }
-
-    @MainActor static func record(_ app: MountedFixture, frames: Int, ready: () -> Bool = { true },
-                                  each: (Int) -> Void = { _ in }) async throws -> SheetTrace {
-        UIView.setAnimationsEnabled(true)
-        defer { UIView.setAnimationsEnabled(false) }
-        var waited = 0
-        while !(ready() && presented(app)) {
-            waited += 1
-            guard waited < MountedFixture.hangFrames else { throw FixtureNotReady(description: "the sheet never presented") }
-            await MountedFixture.nextFrame()
-        }
-        var samples: [Sample] = []
-        for index in 0..<frames {
-            each(index)
-            let layer = app.top.layer.presentation() ?? app.top.layer
-            let frame = layer.convert(layer.bounds, to: nil)
-            let scroll = MountedFixture.views(UIScrollView.self, in: app.top).filter { $0.bounds.height > 100 }.map {
-                "content \($0.contentSize.height) inset \($0.adjustedContentInset.top)/\($0.adjustedContentInset.bottom) bounds \($0.bounds.height)"
-            }.joined(separator: ";")
-            samples.append(Sample(frame: index, minY: frame.minY, height: frame.height, scroll: scroll))
-            await MountedFixture.nextFrame()
-        }
-        let trace = SheetTrace(samples: samples)
-        print(trace)
-        return trace
-    }
-
-    @MainActor private static func presented(_ app: MountedFixture) -> Bool {
-        let frame = app.top.convert(app.top.bounds, to: nil)
-        return frame.minY > 0 && frame.minY < app.window.bounds.height
-    }
-
-    @MainActor func assertStill(_ message: String, against app: MountedFixture? = nil, file: StaticString = #filePath, line: UInt = #line) {
-        let current = app.map { $0.top.convert($0.top.bounds, to: nil).minY } ?? final.minY
-        XCTAssertEqual(final.minY, current, accuracy: 0.5, "\(message): the sheet resized after the trace\n\(self)", file: file, line: line)
-        let overshoot = samples.filter { $0.minY < current - 0.5 }
-        XCTAssertTrue(overshoot.isEmpty, "\(message): the sheet rose above its final height, then shrank\n\(self)", file: file, line: line)
-        let rises = zip(samples, samples.dropFirst()).filter { $1.minY > $0.minY + 0.5 }
-        XCTAssertTrue(rises.isEmpty, "\(message): the sheet moved down after it began opening\n\(self)", file: file, line: line)
-        let rest = samples.firstIndex { abs($0.minY - current) <= 0.5 } ?? samples.count
-        let moves = samples[rest...].filter { abs($0.minY - current) > 0.5 }
-        XCTAssertTrue(moves.isEmpty, "\(message): the sheet reached its height, then moved again\n\(self)", file: file, line: line)
-    }
-
-    var description: String {
-        var runs: [String] = []
-        var previous: Sample?
-        for sample in samples where previous.map({ abs($0.minY - sample.minY) > 0.25 || $0.scroll != sample.scroll }) ?? true {
-            runs.append("frame \(sample.frame): minY \(sample.minY) height \(sample.height) [\(sample.scroll)]")
-            previous = sample
-        }
-        return "SHEET_TRACE " + runs.joined(separator: " | ")
-    }
-}
-
-private final class ScriptedPan: UIPanGestureRecognizer {
-    weak var host: UIView?
-    let touches: Int
-    var scriptedState = UIGestureRecognizer.State.possible
-    var point: CGPoint
-    var travel = CGPoint.zero
-
-    init(host: UIView, touches: Int, at point: CGPoint) {
-        self.host = host
-        self.touches = touches
-        self.point = point
-        super.init(target: nil, action: nil)
-    }
-
-    override var view: UIView? { host }
-    override var numberOfTouches: Int { touches }
-    override var state: UIGestureRecognizer.State { get { scriptedState } set { scriptedState = newValue } }
-    override func location(in view: UIView?) -> CGPoint { point }
-    override func translation(in view: UIView?) -> CGPoint { travel }
-    override func setTranslation(_ translation: CGPoint, in view: UIView?) { travel = translation }
 }

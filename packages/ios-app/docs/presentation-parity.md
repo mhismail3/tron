@@ -183,7 +183,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   keyboard turns the scrub off. While the keyboard is up neither the drag nor the scrub begins. The keyboard
   lifts the front sheet above it at its own height on the keyboard's curve, capping it below the status
   bar, and every sheet card's bottom corners take the keyboard's 27 pt corner radius until it goes down
-  (`TronSheetStage.bottomRadius`); a fitted surface inside keeps its bottom corners concentric with that radius
+  (`TronSheetStage` owns the radius; surfaces read `surfaceBottomRadius`); a fitted surface inside keeps its bottom corners concentric with that radius
   minus the inset, never below its own radius. The lift counts only a keyboard that overlaps the sheet, so a
   hardware keyboard's zero-height frame leaves the resting layout. When the lifted sheet is shorter than its
   content and the focused field sits in its last screenful, the sheet scrolls to its end in the same animation,
@@ -211,13 +211,13 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   concentric corner is wider than the card's own radius, tables apply
   `TronSheetLastSurfaceClearance`: on the iPhone stage, in a fitted sheet, a `TronMetadataTable`, tool-view
   table, terminal or flat text block whose bottom is the content's bottom adds
-  `(stage radius − inset − card radius)·(1 − 1/√2)` below its last row, so dense table text clears the
+  `TronSheetStage.lastSurfaceClearance`, `(stage radius − inset − card radius)·(1 − 1/√2)`, below its last row, so dense table text clears the
   corner. Row containers, cards and fields take no clearance: their row padding already clears it.
   Feeds and their loading, empty and error states take the same `tronSheetContentInsets`, so a
   failure card keeps the same bottom inset as the rows it replaces.
   An empty feed (`TronFeedEmptyState`) is measured like any feed, so it fits its caption and
-  placeholder. Nested scrolls opt out through `tronSheetMeasuresContent`. `ContentFitSheetViewTests` samples the presented frame per display
-  frame and fails on any overshoot or post-open move.
+  placeholder. Nested scrolls opt out through `tronSheetMeasuresContent`. `ContentFitSheetViewTests` checks each surface at its settle
+  point: the sheet is min(content, `fitCap`) tall and fits (no clip) exactly when its content is under the cap.
 - **iPad sheets.** On iPad managed sheets stay native system sheets sized by `TronSheetDetentDriver`:
   one detent at the measured content height (plus the keyboard's height above the bottom safe area),
   or `.large`, changed through `UISheetPresentationController.animateChanges`; a nested sheet never
