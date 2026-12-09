@@ -125,9 +125,13 @@ its shell) and `proof wire` (the protocol's generated TypeScript and Swift codec
 
 ## Verify
 
-Each test file under `tools/proof/tests/` is its own contract: `test-proof.py` (install and pin,
-`scripts/tron test tooling`), `lawcheck.test.mjs`, `gates.test.mjs` (about 2 minutes), `wire.test.mjs`
-and `facade.test.mjs` (`scripts/tron-node exec node --test <file>`), each on fixtures under
-`tests/fixtures/`. `test-core.py` is the gate test of the real blocks: `proof check`, a fresh packet equal
-to each committed `LAWS.md` with proof PASS, current mutation PASS and every law ACCEPT, fresh façades,
-and every `method-mutants.json` change failing verification. An edit that skips any of these fails it.
+Each test file under `tools/proof/tests/` is its own contract:
+`scripts/tron test tooling tools/proof/tests/test-proof.py` (install and pin), and
+`lawcheck.test.mjs`, `gates.test.mjs` (about 2 minutes), `wire.test.mjs` and `facade.test.mjs` through
+`scripts/tron-node exec node --test <file>`, on fixtures under `tests/fixtures/` except the protocol test of
+`wire.test.mjs`, which reads the real `packages/core/wire/Protocol.dfy`.
+`scripts/tron test tooling tools/proof/tests/test-core.py` is the gate test of the real blocks and protocol:
+`proof check`, a fresh packet equal to each committed `LAWS.md` with proof PASS, current mutation PASS and
+every law ACCEPT, fresh façades, every `method-mutants.json` change failing verification, and the `^protocol`
+test of `wire.test.mjs` (generated protocol types; TypeScript and Swift codecs agree). An edit that skips any
+of these fails it.

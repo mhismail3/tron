@@ -103,7 +103,7 @@ External AGENTS.md, skills/prompts and Settings destinations remain drafts until
 
 ## Atomic publication and shared Changes
 
-Active per-area note limits are set in `profile-placement.ts`. The serialized file owner checks the entire after-state before
+Active note limits are set in `profile-placement.ts`. The serialized file owner checks the entire after-state before
 publication. Overflow refuses, never evicts. Exact Undo may restore an over-bound
 original state; subsequent writes cannot grow an exceeded dimension.
 

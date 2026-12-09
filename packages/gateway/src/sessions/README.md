@@ -93,7 +93,7 @@ through the registry.
     lock). A process lock is held per agent directory; canonical session files live
     under its `sessions` directory.
 
-**Capacity.** Live parent runtimes are capped at `DEFAULT_MAX_LIVE_RUNTIMES`
+**Capacity.** Live parent runtimes default to `DEFAULT_MAX_LIVE_RUNTIMES`
 (`config.ts`; `TRON_GATEWAY_MAX_LIVE_RUNTIMES` overrides it within the range `config.ts` validates),
 reservations included. At capacity the oldest reloadable idle runtimes are
 evicted; active work, subscribed sessions, command leases, unpersisted drafts and a
