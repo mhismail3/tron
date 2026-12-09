@@ -7,9 +7,7 @@ struct SessionRowRelativeTime: View {
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            ForEach(GatewayTimestamp.relativeDescriptionWidthTemplates, id: \.self) { template in
-                Text(template).hidden()
-            }
+            Text(GatewayTimestamp.relativeDescriptionWidthTemplate).hidden()
             Text(text)
                 .foregroundStyle(isWaiting ? Color.tronAmber : Color.tronTextMuted)
         }

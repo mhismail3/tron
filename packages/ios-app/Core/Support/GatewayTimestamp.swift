@@ -61,11 +61,12 @@ package enum GatewayTimestamp {
         relative.string(for: date, relativeTo: reference)
     }
 
-    package static let relativeDescriptionWidthTemplates: [String] = {
+    package static let relativeDescriptionWidthTemplate: String = {
         let reference = Date(timeIntervalSinceReferenceDate: 0)
         let day: TimeInterval = 86_400
         return [59, 59 * 60, 23 * 3_600, 6 * day, 4 * 7 * day, 11 * 30 * day, 10 * 365 * day]
             .map { relativeDescription(reference.addingTimeInterval(-$0), relativeTo: reference) }
+            .max { $0.count < $1.count } ?? ""
     }()
 }
 
