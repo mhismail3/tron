@@ -621,17 +621,24 @@ export class OwnedTurnOwner {
   }
 
 
-  async ownsSubagentRun(runId: string): Promise<boolean> {
+  async resolveOwnedSubagentRun(id: string): Promise<string | undefined> {
+    if (!id) return undefined;
     const facts = canonicalExtensionRunFacts(this);
-    if (facts.has(runId)) return true;
+    if (facts.has(id)) return id;
+    const owned = new Set(facts.keys());
     for (const fact of facts.values()) {
       const directory = fact.asyncDir === undefined ? undefined : this.canonicalExtensionArtifactDirectory(fact.asyncDir);
       if (directory === undefined) continue;
       const status = await this.artifacts.readExtensionStatusArtifact(directory, false).catch(() => undefined);
-      if (status?.mode === "workflow" && Array.isArray(status.steps)
-        && status.steps.some(step => (step as { runId?: unknown } | null)?.runId === runId)) return true;
+      if (status?.mode !== "workflow" || !Array.isArray(status.steps)) continue;
+      for (const step of status.steps) {
+        const runId = (step as { runId?: unknown } | null)?.runId;
+        if (typeof runId === "string") owned.add(runId);
+      }
     }
-    return false;
+    if (owned.has(id)) return id;
+    const matches = [...owned].filter(runId => runId.startsWith(id));
+    return matches.length === 1 ? matches[0] : undefined;
   }
 
 
@@ -639,7 +646,7 @@ export class OwnedTurnOwner {
     const request = this.operations.sessionManager.getBranch().findLast(entry => entry.type === "custom_message"
       && entry.customType === "subagent_supervisor_request" && (entry.details as { requestId?: unknown } | undefined)?.requestId === requestId);
     const runId = request?.type === "custom_message" ? (request.details as { runId?: unknown } | undefined)?.runId : undefined;
-    return typeof runId === "string" && await this.ownsSubagentRun(runId);
+    return typeof runId === "string" && await this.resolveOwnedSubagentRun(runId) === runId;
   }
   async reconcileProcessChildSessionBinding(processId: string): Promise<void> {
     if (this.operations.processChildSessionBinding(processId)) return;

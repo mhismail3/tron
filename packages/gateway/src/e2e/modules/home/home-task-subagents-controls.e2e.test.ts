@@ -315,7 +315,7 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     expect(await homeOwnerOf(f.registry).taskStatus(run.taskId)).toMatchObject({ subagents: { started: 2, stoppedAtEnd: 0 } });
   }, 60_000);
 
-  it("stops a child of its owned workflow through the workflow's run, and the workflow's child ends", async () => {
+  it("stops a child of its owned workflow by the 8-character prefix of the workflow's run, and the workflow's child ends (#2868)", async () => {
     const f = await fixture(false, false, undefined, true);
     const child = await childModel(f);
     await writeFile(join(f.cwd, "hold-workflow.js"), HELD_WORKFLOW_SCRIPT);
@@ -325,9 +325,15 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
       async (context: FauxContext) => {
         await waitFor(() => child.heldRequests() === 1, "workflow child live", bound);
         seen.workflowDir = launchedAsyncDir(context, "workflow-launch");
-        return fauxAssistantMessage([fauxToolCall("subagent", { action: "stop", id: basename(seen.workflowDir), index: 0 }, { id: "stop-child" })], { stopReason: "toolUse" });
+        const workflowRun = basename(seen.workflowDir);
+        return fauxAssistantMessage([
+          fauxToolCall("subagent", { action: "stop", id: workflowRun, runId: "unknown-run-id" }, { id: "dual-key-stop" }),
+          fauxToolCall("subagent", { action: "stop", id: "", index: 0 }, { id: "empty-stop" }),
+          fauxToolCall("subagent", { action: "stop", id: workflowRun.slice(0, 8), index: 0 }, { id: "stop-child" }),
+        ], { stopReason: "toolUse" });
       },
       async (context: FauxContext) => {
+        for (const id of ["dual-key-stop", "empty-stop"]) expect(toolResultText(context, id)).toMatchObject({ isError: true, text: HOME_TASK_PRODUCER_REFUSAL_REASON });
         seen.stop = toolResultText(context, "stop-child");
         const slot = await f.registry.acquire(run.sessionId);
         await waitFor(() => !slot.catalogHasActiveSubagents, "stopped workflow ended before the report", bound);
@@ -374,7 +380,7 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     expect(await asyncState(join(dirname(seen.workflowDir!), seen.childRunId!))).toBe("complete");
   }, 60_000);
 
-  it("refuses a control of a workflow child that another task's workflow owns, and of an unknown run id", async () => {
+  it("refuses a control of a workflow child that another task's workflow owns, by full id or prefix, and of an unknown run id", async () => {
     const f = await fixture(false, false, undefined, true);
     const child = await childModel(f);
     await writeFile(join(f.cwd, "hold-workflow.js"), HELD_WORKFLOW_SCRIPT);
@@ -386,11 +392,12 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
         assert.ok(seen.foreignChildRunId, "the first task must publish its workflow child ID before the foreign control");
         return fauxAssistantMessage([
           fauxToolCall("subagent", { action: "steer", id: seen.foreignChildRunId, message: "STEER-PROBE" }, { id: "foreign-steer" }),
+          fauxToolCall("subagent", { action: "stop", id: seen.foreignChildRunId.slice(0, 8) }, { id: "foreign-prefix-stop" }),
           fauxToolCall("subagent", { action: "stop", id: "unknown-run-id" }, { id: "unknown-stop" }),
         ], { stopReason: "toolUse" });
       },
       (context: FauxContext) => {
-        for (const id of ["foreign-steer", "unknown-stop"]) seen.results = { ...seen.results, [id]: toolResultText(context, id)! };
+        for (const id of ["foreign-steer", "foreign-prefix-stop", "unknown-stop"]) seen.results = { ...seen.results, [id]: toolResultText(context, id)! };
         return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
       },
     ]);
@@ -403,7 +410,7 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     const second = await dispatch(f, "task-two");
     const secondResult = await second.completion;
     expect(secondResult.terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
-    for (const id of ["foreign-steer", "unknown-stop"]) {
+    for (const id of ["foreign-steer", "foreign-prefix-stop", "unknown-stop"]) {
       expect(seen.results?.[id]).toMatchObject({ isError: true, text: HOME_TASK_PRODUCER_REFUSAL_REASON });
     }
     expect(child.steerProbeRequests()).toBe(0);
