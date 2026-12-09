@@ -349,14 +349,16 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     expect(child.abortedRequests()).toBe(1);
   }, 60_000);
 
-  it("steers a workflow child by its own run id, and the steer reaches the child's model", async () => {
+  it("steers a workflow child by its own run id, and the steer reaches the child's model, after a launch whose reuseFrom is a model's unset placeholder (#2869)", async () => {
     const f = await fixture(false, false, undefined, true);
     const child = await childModel(f);
     await writeFile(join(f.cwd, "steered-workflow.js"), STEERED_WORKFLOW_SCRIPT);
-    const seen: { workflowDir?: string; childRunId?: string; steer?: ReturnType<typeof toolResultText> } = {};
+    const seen: { workflowDir?: string; childRunId?: string; launch?: ReturnType<typeof toolResultText>; steer?: ReturnType<typeof toolResultText> } = {};
     f.faux.setResponses([
-      fauxAssistantMessage([fauxToolCall("subagent", { workflow: "./steered-workflow.js", async: true }, { id: "workflow-launch" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage([fauxToolCall("subagent", { workflow: "./steered-workflow.js", async: true, options: { reuseFrom: "null" } }, { id: "workflow-launch" })], { stopReason: "toolUse" }),
       async (context: FauxContext) => {
+        seen.launch = toolResultText(context, "workflow-launch");
+        if (seen.launch?.isError) return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
         await waitFor(() => child.heldRequests() === 1, "workflow child live", bound);
         seen.workflowDir = launchedAsyncDir(context, "workflow-launch");
         seen.childRunId = await workflowChildRunId(seen.workflowDir);
@@ -373,6 +375,7 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     ]);
     const run = await dispatch(f);
     const result = await run.completion;
+    expect(seen.launch).toMatchObject({ isError: false });
     expect(seen.steer).toMatchObject({ isError: false });
     expect(seen.steer?.text).not.toBe(HOME_TASK_PRODUCER_REFUSAL_REASON);
     expect(result.terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
