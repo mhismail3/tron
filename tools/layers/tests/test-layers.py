@@ -16,7 +16,7 @@ compiler resolves the import graph exactly as it does for the Gateway:
    add violations, a fixed violation must be tightened, and a baseline larger
    than the base revision's fails.
 4. A missing compiler or an ownership violation is an error (exit 2), never clean.
-4a. The Pi seam (decision D2): only `gateway/pi` imports or names `@earendil-works`;
+4a. The Pi seam: only `gateway/pi` imports or names `@earendil-works`;
    a type-only import, a value import and a resolution string elsewhere each fail
    without a baseline, and the seam's own re-exports pass.
 4b. `layers tests` reports, per module, the test files that reach another module's files, the

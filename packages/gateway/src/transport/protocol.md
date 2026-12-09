@@ -8,10 +8,9 @@ requests, cancellation, receipts, ordered delivery and liveness. Methods:
 
 ## HTTP admission
 
-- Limits: physical sockets 128 global / 64 per address; requests and pending upgrades
-  128 / 32 per address / 8 per connection; authenticated HTTP identity demand 16.
-  Headers 15 s, complete bodies 5 min, inactivity and upgrade authentication 30 s.
-  Attachment readers reserve their 32 slots before metadata I/O, display readers four.
+- Limits (socket, request, upgrade and identity caps; header, body, inactivity and upgrade
+  deadlines) are constants in `server.ts`. Attachment and display readers reserve their
+  slots before metadata I/O.
 - A cancelled credential waiter leaves ordered admission; active credential I/O keeps
   its mutex until it settles. Normal close and failed startup share one bounded
   retirement (observers fenced, one-second physical close). These disposable limits
@@ -87,15 +86,13 @@ Requests are `{type,id,method,params}`, answers `{type,id,ok,result|error}`.
 `{type:"cancel",id}` (no answer) abandons only `session.open`, `session.list`,
 `session.transcript`, `session.history.list`, `session.history.entry`,
 `model.list`, `provider.list` and `provider.usage`, recording `rpc.cancelled`; mutations, admitted prompts and
-`session.sync` are never cancelled. `DISPOSABLE_READ_DEADLINES_MS` (`server.ts`):
-`session.open` 10 s; `session.list`, the transcript/history pages and the Home memory
-browser 5 s. An expired read is aborted and answered `busy` with
+`session.sync` are never cancelled. `DISPOSABLE_READ_DEADLINES_MS` (`server.ts`) gives `session.open`,
+`session.list` and the transcript/history pages a deadline. An expired read is aborted and answered `busy` with
 `details.retryAfterMs` (`gateway.shed reason=deadline`); the phone retries once.
-Methods without an entry are never shed (`provider.usage` itself bounds each fetch at
-10 s). Concurrency caps queue rather than refuse: two cold runtime loads, one export,
-two workspace inspections. Above `HEAP_EVICTION_SHARE` (0.70) idle runtimes retire
+Methods without an entry are never shed (`provider.usage` bounds each fetch itself). Concurrency caps queue rather than refuse: two cold runtime loads, one export,
+two workspace inspections. Above `HEAP_EVICTION_SHARE` (`runtime-registry.ts`) idle runtimes retire
 largest first until the registry's own accounting is under it; above
-`HEAP_REFUSAL_SHARE` (0.85) a cold `open` or `import` is refused `busy`
+`HEAP_REFUSAL_SHARE` a cold `open` or `import` is refused `busy`
 (`gateway.shed reason=heap`). Protected runtimes are never retired to make room.
 
 A second `session.open` of one session on one connection joins the in-flight attempt

@@ -82,7 +82,7 @@ def gateway_graph(config: str = "tsconfig.json", roots: tuple[str, ...] = ("src/
 
 
 def pi_seam(owner: dict, files: set, pi_importers: set) -> list[str]:
-    """Decision D2: outside `gateway/pi`, a production file neither imports a Pi SDK file (any
+    """Pi seam: outside `gateway/pi`, a production file neither imports a Pi SDK file (any
     import kind, type-only included) nor names `@earendil-works` (a runtime resolution string).
     There is no baseline: every finding fails."""
     problems = []
