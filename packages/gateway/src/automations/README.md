@@ -22,7 +22,7 @@ calling proof blocks `schedule/occurrence` (once and interval triggers) and `sch
 back and holds no copy of that arithmetic (`schedule.test.ts` pins the text and shape of what its callers get
 back). Store: `state/automations/`, strict schema-version-2
 owner-only documents, each with one definition, one ordinary nonterminal run or a
-Home message outbox (`currentRun` plus `pendingHomeRuns`), and 64 retained terminal runs. Older shapes are not admitted, migrated or projected. Writes
+Home message outbox (`currentRun` plus `pendingHomeRuns`), and `MAXIMUM_AUTOMATION_HISTORY` retained terminal runs. Older shapes are not admitted, migrated or projected. Writes
 sync the file and its directory before acknowledgement.
 
 ## Contract
