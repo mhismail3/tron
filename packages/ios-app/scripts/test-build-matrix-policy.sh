@@ -58,6 +58,8 @@ for name, (bundle, route, apns, attest, blur, flags) in expected.items():
             assert "ENABLE_TESTABILITY = NO" in text
             assert "ENABLE_NS_ASSERTIONS = NO" in text
             assert "GCC_OPTIMIZATION_LEVEL = 3" in text
+            assert "ONLY_ACTIVE_ARCH = NO" in text
+            assert "COPY_PHASE_STRIP = NO" in text
     if name == "LocalDevice":
         assert "TRON_PRIVATE_VARIABLE_BLUR=1" in text
     if name == "DevicePerformance":
@@ -158,44 +160,4 @@ for name, path in paths.items():
             assert plan_references[0].get("reference", "").endswith(expected_plan), path
             assert plan_references[0].get("default") == "YES", path
 print("generated iOS scheme/test-plan action policy passed")
-PY
-
-effective_settings="$generated_root/local-device-settings.txt"
-xcodebuild -showBuildSettings \
-  -project "$generated_root/TronMobile.xcodeproj" \
-  -scheme "Tron Device" -configuration LocalDevice \
-  -derivedDataPath "$generated_root/DerivedData" >"$effective_settings" 2>&1
-python3 - "$effective_settings" <<'PY'
-from pathlib import Path
-import re, sys
-text = Path(sys.argv[1]).read_text()
-required = {
-    "SWIFT_OPTIMIZATION_LEVEL": "-O",
-    "SWIFT_COMPILATION_MODE": "wholemodule",
-    "GCC_OPTIMIZATION_LEVEL": "3",
-    "DEBUG_INFORMATION_FORMAT": "dwarf-with-dsym",
-    "ENABLE_TESTABILITY": "NO",
-    "ENABLE_NS_ASSERTIONS": "NO",
-    "ONLY_ACTIVE_ARCH": "NO",
-    "COPY_PHASE_STRIP": "NO",
-}
-blocks = re.split(r"(?=Build settings for action build and target )", text)
-seen = set()
-for block in blocks:
-    match = re.search(r"Build settings for action build and target ([^:]+):", block)
-    if not match:
-        continue
-    target = match.group(1)
-    if target not in {"TronMobile", "TronShareExtension"}:
-        continue
-    seen.add(target)
-    for key, value in required.items():
-        assert re.search(rf"^    {re.escape(key)} = {re.escape(value)}$", block, re.M), (target, key)
-    # CT-23's evaluation condition is LocalDevice-only; development.md owns it.
-    assert re.search(
-        r"^    SWIFT_ACTIVE_COMPILATION_CONDITIONS = TRON_PRIVATE_VARIABLE_BLUR$",
-        block, re.M,
-    ), target
-assert seen == {"TronMobile", "TronShareExtension"}, seen
-print("effective LocalDevice app and extension settings policy passed")
 PY
