@@ -6,15 +6,11 @@ export {
   Text,
   TruncatedText,
   truncateToWidth,
-  TUI_KEYBINDINGS,
   TuiMainScreen,
   visibleWidth,
 } from "@earendil-works/pi-tui";
 export type {
   Component,
-  Focusable,
-  OverlayHandle,
-  OverlayOptions,
   ProgramStatus,
   Terminal,
   TerminalCapabilities,
