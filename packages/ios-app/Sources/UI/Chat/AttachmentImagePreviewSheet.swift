@@ -345,6 +345,7 @@ private final class AttachmentImageZoomScrollView: UIScrollView, UIScrollViewDel
         if abs(fitted.width - fittedSize.width) > 0.5 || abs(fitted.height - fittedSize.height) > 0.5 {
             fittedSize = fitted
             zoomScale = minimumZoomScale
+            maximumZoomScale = max(5, fillScale * 2)
             imageView.frame = CGRect(origin: .zero, size: fitted)
             contentSize = fitted
             contentOffset = .zero
@@ -360,6 +361,11 @@ private final class AttachmentImageZoomScrollView: UIScrollView, UIScrollViewDel
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         centerImage()
         updateZoomState()
+    }
+
+    private var fillScale: CGFloat {
+        guard fittedSize.width > 0, fittedSize.height > 0 else { return 1 }
+        return max(bounds.width / fittedSize.width, bounds.height / fittedSize.height)
     }
 
     private func centerImage() {
@@ -383,7 +389,7 @@ private final class AttachmentImageZoomScrollView: UIScrollView, UIScrollViewDel
             setZoomScale(minimumZoomScale, animated: !reduceMotion)
             return
         }
-        let targetScale = min(2.5, maximumZoomScale)
+        let targetScale = min(max(fillScale, 2), maximumZoomScale)
         let location = recognizer.location(in: imageView)
         let targetSize = CGSize(width: bounds.width / targetScale, height: bounds.height / targetScale)
         zoom(
