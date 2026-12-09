@@ -3,7 +3,7 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "
 import { promisify } from "node:util";
 import { basename, join } from "node:path";
 import { tmpdir } from "node:os";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { GitWorktreeService } from "./git-worktree-service.js";
 import { waitFor } from "../../test-support/wait-for.js";
 
@@ -30,7 +30,6 @@ describe("GitWorktreeService", () => {
   it("creates and retires worktrees only in the selected repository despite inherited Git selectors", async () => {
     const selected = await repository();
     const foreign = await repository();
-    const saved = { ...process.env };
     let prepared: Awaited<ReturnType<GitWorktreeService["prepare"]>> | undefined;
     try {
       await writeFile(join(foreign.root, "README.md"), "foreign\n");
@@ -48,17 +47,17 @@ describe("GitWorktreeService", () => {
       await chmod(join(hooks, "post-checkout"), 0o755);
       await git(selected.root, "config", "--file", config, "core.hooksPath", hooks);
       try {
-        process.env.GIT_DIR = join(foreign.root, ".git");
-        process.env.GIT_WORK_TREE = foreign.root;
-        process.env.GIT_COMMON_DIR = join(foreign.root, ".git");
-        process.env.GIT_INDEX_FILE = join(foreign.root, ".git", "index");
-        process.env.GIT_OBJECT_DIRECTORY = join(foreign.root, ".git", "objects");
-        process.env.GIT_CONFIG_GLOBAL = config;
+        vi.stubEnv("GIT_DIR", join(foreign.root, ".git"));
+        vi.stubEnv("GIT_WORK_TREE", foreign.root);
+        vi.stubEnv("GIT_COMMON_DIR", join(foreign.root, ".git"));
+        vi.stubEnv("GIT_INDEX_FILE", join(foreign.root, ".git", "index"));
+        vi.stubEnv("GIT_OBJECT_DIRECTORY", join(foreign.root, ".git", "objects"));
+        vi.stubEnv("GIT_CONFIG_GLOBAL", config);
         prepared = await new GitWorktreeService(selected.tronHome).prepare(selected.root, {
           mode: "newBranchWorktree", branch: "feature/selected", base: "HEAD",
         });
       } finally {
-        process.env = { ...saved };
+        vi.unstubAllEnvs();
       }
       expect(await git(prepared.cwd, "rev-parse", "HEAD")).toBe(head);
       expect(await readFile(join(prepared.cwd, "README.md"), "utf8")).toBe("selected\n");
@@ -67,18 +66,18 @@ describe("GitWorktreeService", () => {
       expect(await git(foreign.root, "show-ref")).toBe(foreignRefs);
       expect(await readFile(join(foreign.root, ".git", "index"))).toEqual(foreignIndex);
       try {
-        process.env.GIT_DIR = join(foreign.root, ".git");
-        process.env.GIT_WORK_TREE = foreign.root;
+        vi.stubEnv("GIT_DIR", join(foreign.root, ".git"));
+        vi.stubEnv("GIT_WORK_TREE", foreign.root);
         await prepared.cleanup();
       } finally {
-        process.env = { ...saved };
+        vi.unstubAllEnvs();
       }
       await expect(lstat(prepared.cwd)).rejects.toMatchObject({ code: "ENOENT" });
       await expect(git(selected.root, "show-ref", "--verify", "--quiet", "refs/heads/feature/selected")).rejects.toThrow();
       expect(await git(foreign.root, "show-ref")).toBe(foreignRefs);
       prepared = undefined;
     } finally {
-      process.env = { ...saved };
+      vi.unstubAllEnvs();
       try { await prepared?.cleanup(); } finally {
         for (const fixture of [selected, foreign]) {
           await rm(fixture.root, { recursive: true, force: true });
@@ -111,19 +110,18 @@ describe("GitWorktreeService", () => {
   it("refuses ambient foreign objects but honors repository-owned alternates", async () => {
     const selected = await repository();
     const foreign = await repository();
-    const saved = { ...process.env };
     let prepared: Awaited<ReturnType<GitWorktreeService["prepare"]>> | undefined;
     try {
       await writeFile(join(foreign.root, "README.md"), "foreign-only\n");
       await git(foreign.root, "commit", "-qam", "foreign-only");
       const foreignHead = await git(foreign.root, "rev-parse", "HEAD");
       try {
-        process.env.GIT_ALTERNATE_OBJECT_DIRECTORIES = join(foreign.root, ".git", "objects");
+        vi.stubEnv("GIT_ALTERNATE_OBJECT_DIRECTORIES", join(foreign.root, ".git", "objects"));
         await expect(new GitWorktreeService(selected.tronHome).prepare(selected.root, {
           mode: "newBranchWorktree", branch: "feature/foreign-base", base: foreignHead,
         }).then(result => { prepared = result; })).rejects.toMatchObject({ code: "invalid_request" });
       } finally {
-        process.env = { ...saved };
+        vi.unstubAllEnvs();
       }
       expect(await git(selected.root, "branch", "--list", "feature/foreign-base")).toBe("");
       await writeFile(join(selected.root, ".git", "objects", "info", "alternates"), `${join(foreign.root, ".git", "objects")}\n`);
@@ -133,7 +131,7 @@ describe("GitWorktreeService", () => {
       expect(await git(prepared.cwd, "rev-parse", "HEAD")).toBe(foreignHead);
       expect(await readFile(join(prepared.cwd, "README.md"), "utf8")).toBe("foreign-only\n");
     } finally {
-      process.env = { ...saved };
+      vi.unstubAllEnvs();
       try { await prepared?.cleanup(); } finally {
         for (const fixture of [selected, foreign]) {
           await rm(fixture.root, { recursive: true, force: true });
