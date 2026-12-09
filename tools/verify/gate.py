@@ -234,7 +234,7 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
         ('docs', [sys.executable, 'scripts/check-documentation-policy.py'], tree),
         ('docs-generated', [sys.executable, 'tools/docs/docs.py', 'check'], tree),
         *[(f'ios-{name}', ['bash', f'packages/ios-app/scripts/test-{name}.sh'], tree)
-          for name in ('source-policy', 'verify-archive-privacy')],
+          for name in ('source-policy', 'build-matrix-policy', 'verify-archive-privacy')],
         ('agent-policy', [str(tree / 'scripts/check-agent-policy.sh')], tree),
         ('comments', [sys.executable, 'tools/verify/comments.py', '--base', base], tree),
         ('determinism', [sys.executable, 'tools/verify/determinism.py', '--base', base], tree),

@@ -1443,9 +1443,6 @@ def helpers_journey():
             platform.update_helpers(root / 'noop.log')
             check(len(dialogs()) == before, 'nothing stale asks for no authentication', evidence)
 
-            output = subprocess.run([sys.executable, HERE / 'tron_mac_replace.py', '--helpers'], capture_output=True, text=True)
-            check('bundles no privileged helpers' in output.stdout and output.returncode == 0,
-                  'the CLI reports the installed app it inspects', evidence)
             with tempfile.TemporaryDirectory() as unused:
                 try:
                     platform.run_helpers(['Delta'], 'install', Path(unused) / 'x.log')

@@ -18,7 +18,7 @@ Static checks that boot nothing:
 
 ```bash
 packages/ios-app/scripts/test-source-policy.sh        # orientation, sound, managed sheets, Core imports
-packages/ios-app/scripts/test-build-matrix-policy.sh  # optimized Tron Device settings, no compile
+packages/ios-app/scripts/test-build-matrix-policy.sh  # configuration identity, schemes and test plans
 scripts/tron-ios-device compile                       # unsigned LocalDevice compile, no device or lease
 ```
 
