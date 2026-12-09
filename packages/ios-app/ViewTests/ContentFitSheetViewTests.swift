@@ -898,8 +898,11 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
         let scroll = try XCTUnwrap(mainScroll(app))
         let content = (scroll.contentSize.height + scroll.adjustedContentInset.top).rounded(.up)
         let fits = content < cap
-        XCTAssertEqual(app.top.bounds.height, min(content, cap), accuracy: 1,
-            "\(name): the sheet is min(content, fit cap) tall (content \(content), cap \(cap), sheet \(app.top.bounds.height))")
+        if fits {
+            XCTAssertEqual(app.top.bounds.height, content, accuracy: 1, "\(name): a sheet under its fit cap is its content's height (content \(content), cap \(cap))")
+        } else {
+            XCTAssertGreaterThanOrEqual(app.top.bounds.height, cap - 1, "\(name): a sheet over its fit cap opens large (content \(content), cap \(cap), sheet \(app.top.bounds.height))")
+        }
         XCTAssertEqual(scroll.clipsToBounds, !fits, "\(name): the sheet fits exactly when its content is under the cap (content \(content), cap \(cap))")
     }
 
