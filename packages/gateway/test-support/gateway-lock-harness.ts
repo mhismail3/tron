@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import WebSocket from "ws";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { createProviderModelRuntime } from "../src/providers/provider-runtime.js";
 import {
   fauxAssistantMessage, fauxProvider, getCurrentSystemPrompt, getCurrentTools,
   type AssistantMessage, type SimpleStreamOptions, type TranscriptContext,
@@ -174,7 +175,7 @@ export async function startLockGateway(name: string, options: LockGatewayOptions
     runtime.registerNativeProvider(faux.provider);
     return runtime;
   };
-  const modelRuntime = await runtimeFactory();
+  const modelRuntime = await createProviderModelRuntime(agentDir, runtimeFactory);
   const trust = new TrustService(agentDir, options.home ? { standaloneDirectories: [homeWorkspaceDirectory(tronHome)] } : undefined);
   await trust.set(cwd, true);
 
