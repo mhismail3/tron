@@ -140,9 +140,23 @@ private struct AttachmentImagePageView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.tronPresentationActivity) private var presentationActivity
-    @State private var remoteImage: (identity: ChatMediaIdentity, image: UIImage)?
-    @State private var failed = false
-    @State private var leaseID = UUID()
+    @PresentationState private var remoteImage: (identity: ChatMediaIdentity, image: UIImage)?
+    @PresentationState private var failed: Bool
+    @PresentationState private var leaseID: UUID
+
+    init(page: AttachmentImagePage, position: String?, selected: Bool, near: Bool, fittedBottomInset: CGFloat,
+         corners: (top: CGFloat, bottom: CGFloat), onZoomStateChange: @escaping (Bool) -> Void) {
+        self.page = page
+        self.position = position
+        self.selected = selected
+        self.near = near
+        self.fittedBottomInset = fittedBottomInset
+        self.corners = corners
+        self.onZoomStateChange = onZoomStateChange
+        _remoteImage = PresentationState(wrappedValue: nil, key: page.id)
+        _failed = PresentationState(wrappedValue: false, key: page.id)
+        _leaseID = PresentationState(wrappedValue: UUID(), key: page.id)
+    }
 
     var body: some View {
         Group {
