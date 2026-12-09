@@ -93,12 +93,11 @@ partial failure). It never synchronizes empty metadata just to erase it immediat
 
 **Browser live view** (`browser-live-view.v1`). `agent_browser` stays the only
 automation owner. Its `get cdp-url` result carries an opaque `browser_live` source that
-`display` consumes without connecting; live sources default to floating. Authority is the nonreplaceable `builtin:agent-browser` factory backed by the
-pinned, digested native artifact, with engine 0.45.0. User Git/npm browser packages
-cannot replace that owner. Native launch records validate the actual loopback listener,
-process start identity, profile and issued launch nonce before attachment.
+`display` consumes without connecting; live sources default to floating. Authority is the nonreplaceable `builtin:agent-browser` factory with the pinned, digested
+engine 0.45.0 and its guard, which refuses attaching to any browser but Tron's own. User Git/npm
+browser packages cannot replace that owner.
 `browser-fork-receipts.integration.test.ts` exercises actual packaged open/get-CDP,
-unrecorded-endpoint refusal, twenty authenticated owned attaches and restart persistence,
+personal-browser refusal, authenticated reuse across a Gateway restart,
 parent resealing, cold reload and cancellation while a nested host tool is pending.
 Only an explicit `get cdp-url` result from that builtin admits a view; lifecycle
 metadata, `open` and raw endpoints grant nothing. The adapter seals the descriptor to

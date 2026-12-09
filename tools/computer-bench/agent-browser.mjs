@@ -7,8 +7,7 @@ import { pngSize, run } from "./process.mjs";
 
 function pinnedEngine() {
   const gateway = createRequire(new URL("../../packages/gateway/package.json", import.meta.url));
-  const native = dirname(gateway.resolve("pi-agent-browser-native/package.json"));
-  return join(dirname(createRequire(join(native, "package.json")).resolve("agent-browser/package.json")), "bin", "agent-browser.js");
+  return join(dirname(gateway.resolve("agent-browser/package.json")), "bin", `agent-browser-darwin-${process.arch}`);
 }
 
 export function agentBrowser() {

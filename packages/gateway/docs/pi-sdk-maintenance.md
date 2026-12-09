@@ -33,7 +33,6 @@ Approvals list. Neither is applied automatically.
 | Fork | Pin | Current patch form |
 | --- | --- | --- |
 | `pi-coding-agent` | `pi-coding-agent-patch.json` (`removeWhen`) | one numbered `third_party/pi-coding-agent/tron.patch`; queue form at its next bump |
-| `pi-agent-browser-native` | `pi-agent-browser-native-patch.json` | ownership admission over the exact native commit; no separate fork or loader |
 | `agent-browser` (engine) | `agent-browser-patch.json` (`removeWhen`) | `third_party/agent-browser/tron.patch` over tag v0.45.0: macOS Meta editing chords send CDP editing commands (#2481) |
 | `pi-subagents` | `pi-subagents-pin.json` | fork commits on v0.76.1, each with tests and a drop condition in TRON-PATCHES.md in the fork; queue form at its next bump |
 
@@ -148,64 +147,57 @@ tarball, the patched pack the committed SHA-512; `--upstream <path>`, `--write` 
 deliberate change). A patch that changes the upstream root `package-lock.json` is reinstalled
 from it before the patched build. When a release ships the APIs (`removeWhen`), remove in one change: restore
 the exact release version, delete the declaration, `third_party/pi-coding-agent/`,
-its SDK reproduction script (retain the shared builder while the native browser pin uses it), drop the SDK pin/artifact from
+its reproduction script, drop the SDK pin/artifact from
 `packages/mac-app/scripts/stage-gateway-app.sh` and `BUILD_INPUT_FILES` in
 `scripts/gateway-install-inputs.mjs`, then `npm install` and `update:pi-sdk`.
 
 Whole-prompt `before_agent_start` handlers see the prompt body without extension sections.
 The final assembler appends the run's sections once, including `mcp_servers` and
 the subagents section, even when a handler replaces the body. Forced provider projections
-use that same assembler. The pinned browser package registers its guidance as the
+use that same assembler. The browser package registers its guidance as the
 `agent_browser` section while that tool is declared, or as its deferred tool guidelines while
 only `tool_search` is.
 
-## Managed native browser artifact
+## Managed native browser
 
-`pi-agent-browser-native-patch.json` binds the native commit, patch SHA-256, exact
-Node/npm toolchain and packed SHA-512. The production file dependency and all Gateway
-browser journeys consume that artifact; no upstream-only fixture is provisioned.
-The existing builder also reproduces this carrier:
-
-```bash
-scripts/tron-node exec node packages/gateway/scripts/build-pi-coding-agent-patch.mjs \\
-  --pin pi-agent-browser-native-patch.json
-```
-
-`--upstream <checkout>` selects a local source, not a different revision; `--write`
-is only for an intentional pin update. Zero-context native patches avoid treating
-patch context as source whitespace; application still requires the exact pinned base.
-Mac payload staging carries the three patch pins and their confined artifacts. The engine is
-Tron's patched `agent-browser` 0.45.0: a direct `file:` dependency (the native package declares
-none), passed to the managed package as its executable, never PATH. Its tarball is the
+`pi-agent-browser-native` is the exact registry release in `package.json`, unpatched; Tron
+imports its extension factory from `dist/extensions/agent-browser/index.js` (typed by
+`kernel/host/pi-agent-browser-native.d.ts`) and supplies only its environment. The engine is
+Tron's patched `agent-browser` 0.45.0: a direct `file:` dependency whose darwin binary is passed
+as `PI_AGENT_BROWSER_BIN`, never PATH. Its tarball is the
 registry 0.45.0 package, its per-platform optionalDependencies stripped, with darwin arm64/x64 binaries (dashboard included) rebuilt from tag
 v0.45.0 plus `third_party/agent-browser/tron.patch`, which also fixes the dashboard's Next.js build
 ID so the build reproduces (other platforms dropped); reproduce or rewrite it with
 `scripts/tron-node exec node packages/gateway/scripts/build-agent-browser-engine.mjs [--write]`
 (needs the pinned Node, npm, pnpm, rustup with the pinned Rust and both darwin targets, and macOS SDK). The managed builtin
-refuses to load when either artifact or its lock entry differs from its pin; the engine's installed
+refuses to load when the engine artifact or its lock entry differs from its pin; the installed
 version check only catches a different release, since stock and patched both report 0.45.0.
 
-The nonreplaceable `builtin:agent-browser` registration supplies the owned persistent
-profile and engine executable. Native alone owns launch/restore/CDP admission and
-checks listener PID, process birth, profile argv and issued launch nonce. Generic
-`connect` accepts recorded native Electron and isolated external-producer launches;
-`owned-launch prepare|record|cleanup` gives those producers receipts without a second
-launcher. A persistent producer profile (the studio's signed-in Chrome) passes its absolute path to
-`prepare <path>` and `record <launchId> <pid> <path>`; it must be a private directory outside the
-owned profile and launch root holding an operator-placed `.tron-owned-profile` marker. Admission rests
-on that marker and the live launch checks (`prepare` stores no launch id); the receipt lapses when
-that browser exits, and `cleanup` never deletes it. Personal profiles, state imports and cookie/profile copying are unavailable, and `skills get electron`, `skills get --all`, `skills get core --full` and `skills get core --ref authentication` are refused because that engine guidance relaunches apps with a debug port or imports state;
-existing personal-Chrome logins do not transfer. New owned-profile logins persist across browser
-and Gateway restarts: the owned browser always launches under its profile-bound root session with
-native restore, saving cookie and storage state under the private browser HOME
-(`<agent dir>/browser/home/.agent-browser/sessions/`, below 0700 directories). Trade-off: session
-cookies now outlive browser close, so a session-only login lasts until the site expires it or the
-saved state is removed, rather than ending when the browser quits.
+`kernel/host/managed-browser.ts` owns the browser boundary. Everything lives under
+`<agent dir>/browser`: the package's shared persistent profile (`profile`), its tab markers, the
+engine's HOME and sockets (`home`), and `tron-config.json`, rewritten at each load and named as both
+the global and explicit config layer so `~/.pi/config` and project config are not read. That config
+sets a one-hour idle timeout, which keeps the shared host on the engine's launch path with its mock
+keychain (the profile's existing cookies stay readable) instead of upstream's direct real-keychain
+launch. Inherited `AGENT_BROWSER_{AUTO_CONNECT,CDP,CDP_HEADERS,PROFILE,STATE,PROVIDER,CONFIG,PLUGINS}`
+are dropped. Each root session gets its own pinned tab; persistent logins survive browser and
+Gateway restarts in the profile, while session-only cookies end when the shared browser exits.
+
+A `tool_call` guard, which also sees nested codemode calls, refuses with `owned_browser_required`
+any `agent_browser` call (or batch step) that attaches to another browser (`--auto-connect`,
+`--cdp`, `--cdp-headers`, `connect`, `--provider`/`-p`, `--config`), selects a profile
+(`--profile`, `profile`, `profiles`) other than a private directory outside `<agent dir>/browser`
+holding an operator-placed `.tron-owned-profile` marker (the studio's dedicated Chrome), imports
+state (`--state`, `state load`), runs plugins, flows, `inspect`, `dashboard` or `chat`, passes
+profile or debug-port `--args`, names another agent's `pi-*` session or namespace, closes `--all`,
+or loads the engine's debug-port relaunch guidance (`skills get electron`, `--all`, `core --full`,
+`core --ref authentication`). Personal-Chrome logins never transfer. Upstream has no Electron tool;
+Tron drives desktop apps through `computer`.
 Only a user-scope declaration of `pi-agent-browser-native` (npm or its GitHub fork source)
 enables the browser: `managedBrowserEnabled` then registers the managed builtin for ordinary
 sessions, Home (`builtin:agent-browser`) and the admin catalog. A session with managed subagents also
 registers it as a host-required child extension (`tron-agent-browser`, `kernel/host/agent-browser-child.ts`),
-so every child loads the same pinned wrapper, pinned engine and owned profile under the agent directory;
+so every child loads the same wrapper, pinned engine, guard and profile under the agent directory;
 an agent lists `agent_browser` in `tools` and needs no `extensions` or `subagentOnlyExtensions` path. The declared source itself is
 never loaded. While the builtin is loaded, `agent_browser*` tool names are reserved to it; without
 the declaration Tron registers no browser, reserves no browser names and never runs the builtin's

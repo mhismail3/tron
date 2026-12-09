@@ -3,7 +3,6 @@
   "owns": [
     "agent-browser-patch.json",
     "artifacts/**",
-    "pi-agent-browser-native-patch.json",
     "pi-coding-agent-patch.json",
     "pi-sdk-baseline.json",
     "pi-sdk.module.json",

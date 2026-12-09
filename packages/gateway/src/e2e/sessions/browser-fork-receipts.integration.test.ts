@@ -1,8 +1,6 @@
 import { createTestRegistry } from "../../../test-support/gateway-registry.js";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
-import { existsSync, readdirSync } from "node:fs";
-import { execFile, execFileSync, spawn } from "node:child_process";
-import WebSocket from "ws";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -16,13 +14,12 @@ import { TrustService } from "../../kernel/resources/trust-service.js";
 import { admitBrowserToolReference } from "../../display/browser-tool-reference.js";
 import { BrowserLiveViewRegistry } from "../../display/browser-live-view.js";
 import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
-import { awaitsWithin, HOOK_HANG_BOUND_MS, waitFor } from "../../../test-support/wait-for.js";
+import { waitFor } from "../../../test-support/wait-for.js";
 
 const require = createRequire(import.meta.url);
 const installedFork = dirname(require.resolve("pi-agent-browser-native/package.json"));
-const engineRoot = dirname(require.resolve("agent-browser/package.json", { paths: [installedFork] }));
-const executable = join(engineRoot, "bin", "agent-browser.js");
-const installedForkSource = "git:github.com/fitchmultz/pi-agent-browser-native@1136906d445d35df5bcbb5bcf051f1fcf69f61fb";
+const executable = join(dirname(require.resolve("agent-browser/package.json")), "bin", `agent-browser-darwin-${process.arch}`);
+const installedForkSource = "git:github.com/fitchmultz/pi-agent-browser-native@fc2b5357c842f8e5a6e0d67fc312c53f418d060e";
 const registries: RuntimeRegistry[] = [];
 const roots: string[] = [];
 const browserCleanups: Array<() => void> = [];
@@ -54,126 +51,92 @@ function toolResult(slot: Awaited<ReturnType<RuntimeRegistry["create"]>>, toolCa
     item.kind === "message" && item.role === "toolResult" && item.toolCallId === toolCallId);
 }
 
-function closeNative(agentDir: string, sockets: string | undefined): void {
-  if (!sockets) return;
-  let names: string[];
-  try { names = readdirSync(sockets); } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return;
-    throw error;
-  }
-  for (const name of names.filter(name => name.endsWith(".pid"))) {
-    execFileSync(executable, ["--session", name.slice(0,-4), "close"], {
-      env: {...process.env, HOME:join(agentDir,"browser","home"), AGENT_BROWSER_SOCKET_DIR:sockets, PI_AGENT_BROWSER_SOCKET_DIR:sockets},
-      timeout:15000, stdio:"pipe",
-    });
-    const deadline = Date.now() + HOOK_HANG_BOUND_MS;
-    while (existsSync(join(sockets, name))) {
-      if (Date.now() > deadline) throw new Error(`native daemon ${name} kept its pid file ${HOOK_HANG_BOUND_MS}ms after close`);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
-    }
-  }
-}
-
-async function closeProducer(child: ReturnType<typeof spawn>, exited: Promise<unknown>, endpoint: string|undefined): Promise<void> {
-  try {
-    if(child.exitCode===null && endpoint){const socket=new WebSocket(endpoint);try {await awaitsWithin(once(socket,"open"),"producer cleanup connection",HOOK_HANG_BOUND_MS);socket.send(JSON.stringify({id:1,method:"Browser.close"}));await awaitsWithin(exited,"producer graceful exit",HOOK_HANG_BOUND_MS);} finally {socket.terminate();}}
-  } finally {
-    // oxlint-disable-next-line no-unsafe-finally -- a cleanup failure must surface even when the guarded block already failed
-    if(child.exitCode===null){if(!child.pid || child.pid<=1) throw new Error("Producer cleanup has no owned child PID; profile retained");child.kill("SIGTERM");await awaitsWithin(exited,"owned producer child exit",HOOK_HANG_BOUND_MS);}
-  }
+function closeAll(agentDir: string): void {
+  execFileSync(executable, ["close", "--all"], { env: { ...process.env, HOME: join(agentDir, "browser", "home") }, timeout: 15000, stdio: "pipe" });
 }
 
 describe("packaged agent-browser receipts", () => {
-  describe("packaged owned-browser qualification", { concurrent: false, shuffle: false }, () => {
-    let root: string, agentDir: string, cwd: string, control: string, base: string, endpoint: string;
-    let sockets: string;
+  describe("packaged managed-browser qualification", { concurrent: false, shuffle: false }, () => {
+    let root: string, agentDir: string, cwd: string, control: string, base: string;
     let registry: RuntimeRegistry, slot: Awaited<ReturnType<RuntimeRegistry["create"]>>;
-    let cli: (...args: string[]) => Promise<any>, step: (id:string,args:string[],fresh?:boolean)=>Promise<any>;
-    let call: (id:string,name:string,params:Record<string,unknown>)=>Promise<any>;
+    let cli: (...args: string[]) => Promise<any>, step: (id:string,args:string[],stdin?:string)=>Promise<any>;
     let createRegistry: ()=>Promise<RuntimeRegistry>;
     let model: ReturnType<ReturnType<typeof fauxProvider>["getModel"]>;
-    const cookie=randomUUID(), receipts:string[]=[], timing:number[]=[];
+    const cookie=randomUUID(), receipts:string[]=[];
     let site: ReturnType<typeof createServer>;
     beforeAll(async () => {
-    root = await mkdtemp("/tmp/ob-");
-    agentDir = join(root,"agent"); cwd = join(root,"workspace"); control = join(root,"control");
-    await Promise.all([mkdir(agentDir),mkdir(cwd),mkdir(control)]);
-    cli = async (...args: string[]) => {
-      const result=await promisify(execFile)(executable, ["--json","--session","control",...args], {
-        env:{...process.env,AGENT_BROWSER_SOCKET_DIR:control,PI_AGENT_BROWSER_SOCKET_DIR:control},timeout:15000,
+      root = await mkdtemp("/tmp/ob-");
+      agentDir = join(root,"agent"); cwd = join(root,"workspace"); control = join(root,"control");
+      await Promise.all([mkdir(agentDir),mkdir(cwd),mkdir(control)]);
+      cli = async (...args: string[]) => {
+        const result=await promisify(execFile)(executable, ["--json","--session","control",...args], {env:{...process.env,HOME:control},timeout:15000});
+        const value=JSON.parse(result.stdout);
+        expect(value.success).toBe(true);
+        return value.data;
+      };
+      site=createServer((request,response)=>{
+        const url=new URL(request.url!, "http://127.0.0.1");
+        if(url.pathname==="/login"){response.setHeader("Set-Cookie",`fixture=${cookie}; HttpOnly; Path=/; Max-Age=3600`);response.end("<title>login granted</title>");return;}
+        if(url.pathname==="/editor"){response.end("<title>editor</title><input id=i value=old><div id=c contenteditable=true>old</div>");return;}
+        if(url.pathname!=="/protected"){response.writeHead(404);response.end();return;}
+        if(request.headers.cookie!==`fixture=${cookie}`){response.writeHead(401);response.end("<title>NOT AUTHENTICATED</title>");return;}
+        const nonce=url.searchParams.get("nonce")!; receipts.push(nonce);response.end(`<title>AUTH ${nonce}</title>`);
       });
-      const value=JSON.parse(result.stdout);
-      expect(value.success).toBe(true);
-      return value.data;
-    };
-    site=createServer((request,response)=>{
-      const url=new URL(request.url!, "http://127.0.0.1");
-      if(url.pathname==="/login"){response.setHeader("Set-Cookie",`fixture=${cookie}; HttpOnly; Path=/`);response.end("<title>login granted</title>");return;}
-      if(url.pathname==="/editor"){response.end("<title>editor</title><input id=i value=old><div id=c contenteditable=true>old</div>");return;}
-      if(url.pathname!=="/protected"){response.writeHead(404);response.end();return;}
-      if(request.headers.cookie!==`fixture=${cookie}`){response.writeHead(401);response.end("<title>NOT AUTHENTICATED</title>");return;}
-      const nonce=url.searchParams.get("nonce")!; receipts.push(nonce);response.end(`<title>AUTH ${nonce}</title>`);
+      site.listen(0,"127.0.0.1"); await once(site,"listening");
+      const address=site.address(); if(!address || typeof address==="string")throw new Error("No fixture address");
+      base=`http://127.0.0.1:${address.port}`;
+      const faux=fauxProvider({provider:"tron-owned-browser",tokensPerSecond:10000});
+      await writeFile(join(agentDir,"settings.json"),JSON.stringify({packages:[installedForkSource],defaultTools:["+agent_browser"]}));
+      const trust=new TrustService(agentDir);await trust.set(cwd,true);
+      createRegistry=async()=>{
+        const registry=await createTestRegistry({agentDir,tronHome:join(root,"tron"),trust,idleRuntimeMs:60000,
+          modelRuntimeFactory:async()=>{const runtime=await ModelRuntime.create({modelsPath:null,refreshOnCreate:false});runtime.registerNativeProvider(faux.provider);return runtime;},
+          broadcast:()=>{},sessionSummaryChanged:()=>{},sessionListChanged:()=>{}});
+        await registry.initialize();await registry.initializeBlobStorage();return registry;
+      };
+      registry=await createRegistry();
+      slot=await registry.create(cwd);model=faux.getModel();await slot.setModel(model.provider,model.id);
+      step=async(id,args,stdin)=>{
+        faux.setResponses([fauxAssistantMessage([fauxToolCall("agent_browser",{args,...(stdin===undefined?{}:{stdin})},{id})],{stopReason:"toolUse"}),fauxAssistantMessage("done")]);
+        await slot.prompt("Operate only on the isolated fixture");
+        await waitFor(()=>!slot.isBusy && toolResult(slot,id)!==undefined, id);
+        return toolResult(slot,id);
+      };
+      expect(await step("login",["open",base+"/login"])).toMatchObject({isError:false});
     });
-    site.listen(0,"127.0.0.1"); await once(site,"listening");
-    const address=site.address(); if(!address || typeof address==="string")throw new Error("No fixture address");
-    base=`http://127.0.0.1:${address.port}`;
-    const faux=fauxProvider({provider:"tron-owned-browser",tokensPerSecond:10000});
-    await writeFile(join(agentDir,"settings.json"),JSON.stringify({packages:[installedForkSource],defaultTools:["+agent_browser","+agent_browser_electron"]}));
-    const trust=new TrustService(agentDir);await trust.set(cwd,true);
-    createRegistry=async()=>{
-      const registry=await createTestRegistry({agentDir,tronHome:join(root,"tron"),trust,idleRuntimeMs:60000,
-        modelRuntimeFactory:async()=>{const runtime=await ModelRuntime.create({modelsPath:null,refreshOnCreate:false});runtime.registerNativeProvider(faux.provider);return runtime;},
-        broadcast:()=>{},sessionSummaryChanged:()=>{},sessionListChanged:()=>{}});
-      await registry.initialize();await registry.initializeBlobStorage();return registry;
-    };
-    registry=await createRegistry();
-    slot=await registry.create(cwd);model=faux.getModel();await slot.setModel(model.provider,model.id);
-    call=async(id,name,params)=>{
-      faux.setResponses([fauxAssistantMessage([fauxToolCall(name,params,{id})],{stopReason:"toolUse"}),fauxAssistantMessage("done")]);
-      await slot.prompt("Operate only on the isolated fixture");
-      await waitFor(()=>!slot.isBusy && toolResult(slot,id)!==undefined, id);
-      return toolResult(slot,id);
-    };
-    step=(id,args,fresh=false)=>call(id,"agent_browser",{args,...(fresh?{sessionMode:"fresh"}:{})});
-      expect(await step("login",["open",base+"/login"],true)).toMatchObject({isError:false});
-      const opened=await step("endpoint",["get","cdp-url"]);
-      expect(opened).toMatchObject({isError:false});
-      endpoint=opened.details.data.cdpUrl;
-      const launch=JSON.parse(await readFile(join(agentDir,"browser","profile.launches",`${new URL(endpoint).port}.json`),"utf8"));
-      expect(execFileSync("/bin/ps",["-o","command=","-p",String(launch.pid)],{encoding:"utf8"})).toMatch(/--disable-backgrounding-occluded-windows.*--disable-renderer-backgrounding.*--disable-background-timer-throttling/);
-      sockets=opened.details.managedSessionSocketDir;
-      expect(typeof sockets).toBe("string");
-    });
-    it("refuses a running debug-enabled browser without a recorded owned launch and leaves it running", async () => {
-      await cli("--profile",join(root,"unrecorded-profile"),"open","about:blank");
-      const unowned=(await cli("get","cdp-url")).cdpUrl;
-      const refusal=await step("unowned",["connect",unowned],true);
-      expect(refusal).toMatchObject({isError:true});
-      expect(JSON.stringify(refusal)).toContain("recorded Tron-owned launch");
-      expect(refusal.details.agentBrowserStarted).not.toBe(true);
-      expect((await cli("get","cdp-url")).cdpUrl).toBe(unowned);
-    });
-    it("refuses the engine's debug-port relaunch guidance and keeps other skills", async () => {
-      for(const args of [["skills","get","electron"],["skills","get","electron","--full"],["skills","get","--all"],["skills","get","core","--ref","authentication"],["skills","get","core","--full"]]){
-        const refused=JSON.stringify(await step("guidance-"+args.join("-"),args));
-        expect(refused).toContain("owned_launch_required");
-        expect(refused).not.toContain("remote-debugging-port");
+    it("refuses running browsers, foreign profiles, imports, foreign sessions and relaunch guidance and leaves them running", async () => {
+      await cli("open","about:blank");
+      const running=(await cli("get","cdp-url")).cdpUrl as string;
+      const port=new URL(running).port;
+      const cases:Array<[string[],string?]>=[
+        [["connect",running]],[["--cdp",port,"get","url"]],[["--auto-connect","get","url"]],[["--auto-connect=true","get","url"]],
+        [["--profile","Default","open","about:blank"]],[["--profile",join(root,"unmarked"),"open","about:blank"]],
+        [["--state",join(root,"state.json"),"open","about:blank"]],[["state","load",join(root,"state.json")]],[["profiles"]],
+        [["-p","browserbase","open","about:blank"]],[["--args","--user-data-dir=/tmp/x","open","about:blank"]],
+        [["--session","pi-root-00000000000000000000","get","url"]],[["close","--all"]],
+        [["skills","get","electron"]],[["skills","get","--all"]],[["skills","get","core","--full"]],[["skills","get","core","--ref","authentication"]],
+        [["batch","--bail"],JSON.stringify([["open","about:blank"],["connect",running]])],[["batch",`connect ${port}`]],[["batch"],"not json"],
+      ];
+      for(const [index,[args,stdin]] of cases.entries()){
+        const refused=await step("refused-"+index,args,stdin);
+        expect(refused,args.join(" ")).toMatchObject({isError:true});
+        expect(JSON.stringify(refused),args.join(" ")).toContain("owned_browser_required");
       }
+      expect((await cli("get","cdp-url")).cdpUrl).toBe(running);
       const slack=await step("guidance-slack",["skills","get","slack"]);
       expect(slack).toMatchObject({isError:false});
       expect(JSON.stringify(slack)).toContain("Slack");
     });
-    it.each([0,5,10,15])("admits five owned authenticated attaches starting at %i", async first => {
-      for(let i=first;i<first+5;i++){
-        const started=performance.now();
-        expect(await step("attach-"+i,["connect",endpoint],true)).toMatchObject({isError:false});
-        timing.push(performance.now()-started);
-        const nonce=randomUUID();
-        expect(await step("protected-"+i,["open",base+"/protected?nonce="+nonce])).toMatchObject({isError:false});
-        expect(JSON.stringify(await step("title-"+i,["get","title"]))).toContain("AUTH "+nonce);
-        expect(receipts.at(-1)).toBe(nonce);
-        expect(await step("detach-"+i,["close"])).toMatchObject({isError:false});
-      }
+    it("admits only a private operator-marked profile outside the browser root", async () => {
+      const profile=join(root,"Studio Chrome");
+      await mkdir(profile,{mode:0o700});
+      expect(JSON.stringify(await step("studio-unmarked",["--profile",profile,"open","about:blank"]))).toContain("owned_browser_required");
+      await writeFile(join(profile,".tron-owned-profile"),randomUUID(),{mode:0o600});
+      expect(await step("studio-open",["--profile",profile,"open",base+"/login"])).toMatchObject({isError:false});
+      expect(JSON.stringify(await step("studio-title",["--profile",profile,"get","title"]))).toContain("login granted");
+      expect(await step("studio-close",["--profile",profile,"close"])).toMatchObject({isError:false});
+      await chmod(profile,0o755);
+      expect(JSON.stringify(await step("studio-shared",["--profile",profile,"open","about:blank"]))).toContain("owned_browser_required");
     });
     it("replaces an input and a contenteditable with Meta+a then typing through the managed engine", async () => {
       const caption="Tron \u00b7 \u201cquoted\u201d https://example.test/a?b=1 \ud83d\ude80 done";
@@ -186,119 +149,24 @@ describe("packaged agent-browser receipts", () => {
       const read=await step("editor-read",["eval","JSON.stringify([document.getElementById('i').value,document.getElementById('c').textContent])"]);
       expect(JSON.stringify(read)).toContain(JSON.stringify(JSON.stringify([caption,caption])).slice(1,-1));
     });
-    it("retains authentication through a native and Gateway runtime restart", async () => {
-      closeNative(agentDir,sockets);
-      expect((await readdir(sockets)).filter(name=>name.endsWith(".pid"))).toEqual([]);
+    it("keeps profile logins across a Gateway restart and a browser restart", async () => {
+      const authenticated=async(label:string)=>{
+        const nonce=randomUUID();
+        expect(await step(label,["open",base+"/protected?nonce="+nonce])).toMatchObject({isError:false});
+        expect(JSON.stringify(await step(label+"-title",["get","title"]))).toContain("AUTH "+nonce);
+        expect(receipts.at(-1)).toBe(nonce);
+      };
+      await authenticated("first");
       await registry.dispose();
       registry=await createRegistry();slot=await registry.create(cwd);await slot.setModel(model.provider,model.id);
-      const nonce=randomUUID();
-      expect(await step("restart",["open",base+"/protected?nonce="+nonce])).toMatchObject({isError:false});
-      expect(JSON.stringify(await step("restart-title",["get","title"]))).toContain("AUTH "+nonce);
-      expect(timing.every(ms=>ms<2000)).toBe(true);
-      expect(receipts).toHaveLength(21);
-      expect(receipts.at(-1)).toBe(nonce);
-    });
-    it("records an isolated external Chrome producer before generic connect and cleans its retired profile", async () => {
-      const prepared=await step("producer-prepare",["owned-launch","prepare"]);
-      expect(prepared).toMatchObject({isError:false});
-      const {launchId,profile,args}=prepared.details.data;
-      const chrome=process.env.AGENT_BROWSER_EXECUTABLE_PATH;
-      if(!chrome) throw new Error("Chrome for Testing is required");
-      const child=spawn(chrome,["--headless=new","--password-store=basic","--use-mock-keychain",...args,"about:blank"],{stdio:"ignore"});
-      const exited=once(child,"exit");
-      let endpoint:string|undefined;
-      try {
-        await waitFor(async()=>{try{return (await readFile(join(profile,"DevToolsActivePort"),"utf8")).includes("/devtools/browser/");}catch{return false;}},"owned external Chrome endpoint");
-        const [port,path]=(await readFile(join(profile,"DevToolsActivePort"),"utf8")).trim().split("\n");
-        endpoint=`ws://127.0.0.1:${port}${path}`;
-        expect(await step("producer-live-cleanup",["owned-launch","cleanup",launchId])).toMatchObject({isError:true});
-        expect(await step("producer-record",["owned-launch","record",launchId,String(child.pid)])).toMatchObject({isError:false,details:{data:{endpoint}}});
-        expect(await step("producer-connect",["connect",`http://127.0.0.1:${port}`],true)).toMatchObject({isError:false});
-        expect(await step("producer-verify",["get","url"])).toMatchObject({isError:false});
-        expect(await step("producer-read",["get","cdp-url"])).toMatchObject({isError:false,details:{data:{cdpUrl:endpoint}}});
-        expect(await step("producer-detach",["close"])).toMatchObject({isError:false});
-      } finally {
-        await closeProducer(child,exited,endpoint);
-      }
-      expect(await step("producer-cleanup",["owned-launch","cleanup",launchId])).toMatchObject({isError:false,details:{data:{cleaned:true}}});
-      await expect(readFile(join(profile,"DevToolsActivePort"))).rejects.toMatchObject({code:"ENOENT"});
-    });
-    it("admits only an operator-marked persistent producer profile, relaunches it and never cleans it", async () => {
-      const chrome=process.env.AGENT_BROWSER_EXECUTABLE_PATH;
-      if(!chrome) throw new Error("Chrome for Testing is required");
-      const profile=join(root,"Studio Chrome");
-      await mkdir(profile,{mode:0o700});
-      const unmarked=JSON.stringify(await step("persistent-unmarked",["owned-launch","prepare",profile]));
-      expect(unmarked).toContain("owned_launch_required");
-      expect(unmarked).toContain("owned-launch prepare <profileDir>");
-      await writeFile(join(profile,".tron-owned-profile"),randomUUID(),{mode:0o600});
-      const launch=async(label:string,probe=false)=>{
-        const prepared=await step(label+"-prepare",["owned-launch","prepare",profile]);
-        expect(prepared).toMatchObject({isError:false,details:{data:{profile}}});
-        const {launchId,args}=prepared.details.data;
-        expect(args).toEqual(expect.arrayContaining(["--disable-backgrounding-occluded-windows","--disable-renderer-backgrounding","--disable-background-timer-throttling"]));
-        const child=spawn(chrome,["--headless=new","--password-store=basic","--use-mock-keychain",...args,"about:blank"],{stdio:"ignore"});
-        const exited=once(child,"exit");
-        let endpoint:string|undefined;
-        try {
-          await waitFor(async()=>{try{return (await readFile(join(profile,"DevToolsActivePort"),"utf8")).includes("/devtools/browser/");}catch{return false;}},"persistent producer endpoint");
-          const [port,path]=(await readFile(join(profile,"DevToolsActivePort"),"utf8")).trim().split("\n");
-          endpoint=`ws://127.0.0.1:${port}${path}`;
-          expect(await step(label+"-record",["owned-launch","record",launchId,String(child.pid),profile])).toMatchObject({isError:false,details:{data:{endpoint}}});
-          expect(await step(label+"-connect",["connect",`http://127.0.0.1:${port}`],true)).toMatchObject({isError:false});
-          expect(await step(label+"-verify",["get","url"])).toMatchObject({isError:false});
-          expect(await step(label+"-read",["get","cdp-url"])).toMatchObject({isError:false,details:{data:{cdpUrl:endpoint}}});
-          expect(await step(label+"-detach",["close"])).toMatchObject({isError:false});
-          if(probe){
-            const again=JSON.stringify(await step(label+"-prepare-live",["owned-launch","prepare",profile]));
-            expect(again).toContain("owned_launch_live");
-            expect(again).toContain(endpoint);
-            const moved=profile+" moved";
-            await rename(profile,moved);
-            await chmod(root,0o500);
-            try {
-              const refused=JSON.stringify(await step(label+"-renamed",["connect",endpoint],true));
-              expect(refused).toContain("owned_launch_required");
-              expect(refused).not.toContain("ENOENT");
-            } finally { await chmod(root,0o700); await rename(moved,profile); }
-          }
-        } finally {
-          await closeProducer(child,exited,endpoint);
-        }
-        return {launchId,endpoint:endpoint!};
-      };
-      const first=await launch("persistent-first",true);
-      expect(await step("persistent-cleanup",["owned-launch","cleanup",first.launchId])).toMatchObject({isError:true});
-      expect(JSON.stringify(await step("persistent-exited",["connect",first.endpoint],true))).toContain("owned_launch_required");
-      expect(await readdir(join(agentDir,"browser","profile.launches"))).not.toContain(`${new URL(first.endpoint).port}.json`);
-      await launch("persistent-second");
-      await expect(readFile(join(profile,".tron-owned-profile"),"utf8")).resolves.toMatch(/^[0-9a-f-]{36}$/);
-    });
-    it("hands a native Electron launch fixture to the recorded-owner engine without touching an installed app", async () => {
-      const appPath=join(root,"OwnedFixture.app"), contents=join(appPath,"Contents");
-      await Promise.all(["MacOS","Frameworks/Electron Framework.framework","Resources/app"].map(path=>mkdir(join(contents,path),{recursive:true})));
-      const chrome=process.env.AGENT_BROWSER_EXECUTABLE_PATH;
-      if(!chrome) throw new Error("Chrome for Testing is required");
-      const launcher=join(contents,"MacOS","OwnedFixture");
-      const execute=`exec ${JSON.stringify(chrome)} --headless=new --password-store=basic --use-mock-keychain "$@"\n`;
-      await writeFile(launcher,`#!/bin/sh\nfor arg do shift; case "$arg" in --tron-owned-launch=*) ;; *) set -- "$@" "$arg" ;; esac; done\n${execute}`,{mode:0o755});
-      await writeFile(join(contents,"Resources/app/package.json"),JSON.stringify({name:"owned-fixture",main:"index.js"}));
-      try {
-        const stripped=await call("electron-stripped-nonce","agent_browser_electron",{action:"launch",appPath,handoff:"connect"});
-        expect(stripped).toMatchObject({isError:true});
-        expect(JSON.stringify(stripped)).toContain("owned_launch_required");
-        await writeFile(launcher,`#!/bin/sh\n${execute}`,{mode:0o755});
-        const launched=await call("electron-launch","agent_browser_electron",{action:"launch",appPath,handoff:"connect"});
-        expect(launched).toMatchObject({isError:false});
-        expect(await step("electron-verify",["get","url"])).toMatchObject({isError:false});
-        expect(await step("electron-endpoint",["get","cdp-url"])).toMatchObject({isError:false});
-      } finally {
-        expect(await call("electron-cleanup","agent_browser_electron",{action:"cleanup",all:true})).toMatchObject({isError:false});
-      }
+      await authenticated("gateway-restart");
+      closeAll(agentDir);
+      await authenticated("browser-restart");
+      expect(receipts).toHaveLength(3);
     });
     afterAll(async () => {
       const failures: unknown[]=[];
-      for(const cleanup of [()=>registry?.dispose(),()=>closeNative(agentDir,sockets),()=>cli("close"),()=>{site.closeAllConnections();return new Promise<void>(resolve=>site.close(()=>resolve()));}]){
+      for(const cleanup of [()=>registry?.dispose(),()=>closeAll(agentDir),()=>cli("close"),()=>{site.closeAllConnections();return new Promise<void>(resolve=>site.close(()=>resolve()));}]){
         try {await cleanup();} catch(error) {failures.push(error);}
       }
       if(failures.length) throw new AggregateError(failures,`Browser qualification cleanup failed; retained ${root}`);
@@ -307,7 +175,7 @@ describe("packaged agent-browser receipts", () => {
   });
   it("registers direct and parent-sealed packaged native views, reloads the parent receipt, and clears aborted stash", async () => {
     const forkStat = await readFile(join(installedFork, "package.json"), "utf8");
-    expect(JSON.parse(forkStat)).toMatchObject({ name: "pi-agent-browser-native", version: "0.9.47-tron.1" });
+    expect(JSON.parse(forkStat)).toMatchObject({ name: "pi-agent-browser-native", version: "0.9.65" });
     const root = await mkdtemp("/tmp/nb-");
     roots.push(root);
     const agentDir = join(root, "agent");
@@ -318,8 +186,7 @@ describe("packaged agent-browser receipts", () => {
     await Promise.all([mkdir(agentDir), mkdir(sessionDir), mkdir(extensions, {recursive:true}), mkdir(fakeBin)]);
     const callsPath = join(root, "cli-calls.jsonl");
     const fakeExecutable = `#!${process.execPath}\nrequire("node:fs").appendFileSync(${JSON.stringify(callsPath)}, "unexpected PATH engine execution"); process.exit(1);\n`;
-    let sockets: string | undefined;
-    browserCleanups.push(() => closeNative(agentDir,sockets));
+    browserCleanups.push(() => closeAll(agentDir));
     const fakePath = join(fakeBin, "agent-browser");
     await writeFile(fakePath, fakeExecutable, { mode: 0o755 });
     await chmod(fakePath, 0o755);
@@ -390,8 +257,6 @@ describe("packaged agent-browser receipts", () => {
     await slot.prompt("run direct browser");
     await waitFor(() => toolResult(slot, "browser-direct") !== undefined && !slot.isBusy, "the direct browser tool result and an idle slot");
     const direct = toolResult(slot, "browser-direct");
-    sockets=direct.details.managedSessionSocketDir;
-    expect(typeof sockets).toBe("string");
     let frameBytes=0;
     expect(direct?.details).toMatchObject({ browserLiveView: { schema: "tron.browser-live-view.v1" }, tronBrowserReference: { toolCallId: "browser-direct" } });
     expect(admitBrowserToolReference("agent_browser", "browser-direct", direct.details, slot.id))
@@ -462,7 +327,7 @@ describe("packaged agent-browser receipts", () => {
     const artifactPath = join(process.cwd(), "test-results", "pi-sdk-099-browser-fork-native.json");
     await mkdir(dirname(artifactPath), { recursive: true });
     await writeFile(artifactPath, `${JSON.stringify({
-      package: { version: JSON.parse(forkStat).version, source: browserExtensions[0]!.path, runtime: "pinned file artifact" },
+      package: { version: JSON.parse(forkStat).version, source: browserExtensions[0]!.path, runtime: "registry release" },
       cli: { mode: "native", forgedRawLifecycleRejected: toolResult(slot,"browser-forged")?.isError===true, nativeFrameObserved: frameBytes>0, frameBytes },
       proof: {
         direct: { toolCallId: direct.toolCallId, registered: true, receiptAuthorized: true },

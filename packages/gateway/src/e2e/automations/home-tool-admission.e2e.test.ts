@@ -408,7 +408,7 @@ console.log(JSON.stringify({ status: 'completed', ...window }));
 
 it("real Gateway: Home uses the packaged managed browser", async () => {
   const source = "builtin";
-  const declaration = "git:github.com/fitchmultz/pi-agent-browser-native@1136906d445d35df5bcbb5bcf051f1fcf69f61fb";
+  const declaration = "git:github.com/fitchmultz/pi-agent-browser-native@fc2b5357c842f8e5a6e0d67fc312c53f418d060e";
   const gateway = await startLockGateway("home-browser", { ...options, settings: { packages: [declaration] } });
   owned.push(gateway);
   const ambientProbe = join(gateway.cwd, "ambient-browser-probe.txt");

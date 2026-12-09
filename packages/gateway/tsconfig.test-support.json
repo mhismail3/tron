@@ -13,5 +13,5 @@
     "tsBuildInfoFile": "node_modules/.cache/tron/test-support.tsbuildinfo",
     "rootDir": "."
   },
-  "include": ["test-support/**/*.ts", "test-fixtures/pi-sdk/record-corpus.integration.test.ts"]
+  "include": ["src/**/*.d.ts", "test-support/**/*.ts", "test-fixtures/pi-sdk/record-corpus.integration.test.ts"]
 }

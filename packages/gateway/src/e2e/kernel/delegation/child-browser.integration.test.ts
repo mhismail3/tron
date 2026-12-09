@@ -12,9 +12,9 @@ import { ManagedSubagents } from "../../../kernel/delegation/managed-subagents.j
 import { delegatedArtifactRoot, delegatedProviderEnvironment, DELEGATED_PROVIDER_ROOT_ENV } from "../../../kernel/delegation/delegated-provider.js";
 import type { RuntimeRegistry } from "../../../kernel/session/runtime-registry.js";
 
-const PACKAGE = "git:github.com/fitchmultz/pi-agent-browser-native@1136906d445d35df5bcbb5bcf051f1fcf69f61fb";
+const PACKAGE = "git:github.com/fitchmultz/pi-agent-browser-native@fc2b5357c842f8e5a6e0d67fc312c53f418d060e";
 
-it("a subagent child gets the pinned managed browser and its owned launch from the Gateway, with no agent extension path", async () => {
+it("a subagent child gets the managed browser and its profile from the Gateway, with no agent extension path", async () => {
   const root = await mkdtemp("/tmp/cb-");
   const agentDir = join(root, "agent"); const cwd = join(root, "project"); const tronHome = join(root, "tron");
   const envKeys = ["PI_CODING_AGENT_DIR", DELEGATED_PROVIDER_ROOT_ENV, "PI_SUBAGENTS_PI_CODING_AGENT_PACKAGE_ROOT", "PI_SUBAGENT_CHILD", "AGENT_BROWSER_SOCKET_DIR"];
@@ -51,7 +51,7 @@ it("a subagent child gets the pinned managed browser and its owned launch from t
     expect(observed).toHaveLength(3);
     for (const result of observed) expect(result).toMatchObject({ role: "toolResult", toolName: "agent_browser", isError: false });
     expect(JSON.stringify(observed[1])).toContain("child browser fixture");
-    expect((await stat(join(agentDir, "browser", "profile.launches"))).isDirectory()).toBe(true);
+    expect((await stat(join(agentDir, "browser", "profile"))).isDirectory()).toBe(true);
     expect(JSON.stringify(observed)).not.toContain("unsupported");
     const launch = SessionManager.open(slot.sessionFile!).getEntries().find(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === "subagent");
     if (launch?.type !== "message" || launch.message.role !== "toolResult") throw new Error("Missing launch receipt");

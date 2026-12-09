@@ -24,11 +24,12 @@ export function observeTrustedAgentBrowserResult(input: {
     || !input.views.isLoadActive(input.sessionId, input.loadToken)) return input.result;
   const result = record(input.result);
   const details = record(result?.details);
-  const data = record(details?.data);
-  if (!result || !Array.isArray(result.content) || !details || details.agentBrowserStarted !== true
-    || result.isError === true || details.exitCode !== 0 || details.resultCategory !== "success"
-    || details.command !== "get" || details.subcommand !== "cdp-url"
-    || typeof details.sessionName !== "string" || !details.sessionName || typeof data?.cdpUrl !== "string") return input.result;
+  const structured = record(result?.structuredContent);
+  const data = record(structured?.data);
+  const args = Array.isArray(details?.args) ? details.args : [];
+  if (!result || !Array.isArray(result.content) || !details || result.isError === true || details.exitCode !== 0
+    || structured?.ok !== true || details.command !== "get" || !args.some((token, index) => token === "get" && args[index + 1] === "cdp-url")
+    || typeof details.session !== "string" || !details.session || typeof data?.cdpUrl !== "string") return input.result;
   try {
     const endpoint = browserCDPEndpoint(data.cdpUrl);
     const descriptor = input.views.register({
