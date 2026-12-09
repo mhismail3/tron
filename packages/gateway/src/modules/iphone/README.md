@@ -25,7 +25,7 @@ see the Tron app's screen on his iPhone while he allows it, and let iPhone event
   anything else refused `invalid_request`). Event to the phone: `device.invoke {invocationId,
   capabilityId, input, deadline}`. Types live in `packages/core/wire/Protocol.dfy`.
 - `iphone_shortcut_run {name, device: iphone|mac, input?, timeoutSeconds?}` shows one native card
-  per shortcut name and device per session (first use, D6); a declined card runs nothing.
+  per shortcut name and device per session (on first use); a declined card runs nothing.
 - `iphone_screen_capture {}` invokes `screen.broadcast` (the whole screen, from the iPhone's ReplayKit
   broadcast extension on its own connection) when a connected iPhone hosts it, else `screen.capture` (the
   Tron app's own window), 15 s deadline, only while a connected iPhone's manifest lists one. A device's
@@ -39,7 +39,7 @@ see the Tron app's screen on his iPhone while he allows it, and let iPhone event
   passed or the call was stopped after delivery: never retried automatically); `unavailable`
   (no connected iPhone hosts it: returned at once with no approval card, nothing is queued, and the
   fixed push "Tron needs your iPhone" is enqueued at most once per session per 10-minute clock
-  window, D7). A result after the deadline is refused `not_found`.
+  window). A result after the deadline is refused `not_found`.
 - The same inbox carries the Gateway's own `gateway.version-changed` trigger (`trigger.kind: gateway`,
   `versionChanged`), with the same delivery rules.
 - `device.event` is refused `conflict` while Home is disabled. An accepted event is delivered to
