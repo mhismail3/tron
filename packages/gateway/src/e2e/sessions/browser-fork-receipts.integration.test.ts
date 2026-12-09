@@ -147,7 +147,7 @@ describe("packaged agent-browser receipts", () => {
         expect(await step("type"+target,["keyboard","type",caption])).toMatchObject({isError:false});
       }
       const read=await step("editor-read",["eval","JSON.stringify([document.getElementById('i').value,document.getElementById('c').textContent])"]);
-      expect(JSON.stringify(read)).toContain(JSON.stringify(JSON.stringify([caption,caption])).slice(1,-1));
+      expect(JSON.parse(read.content[0].text).result).toBe(JSON.stringify([caption,caption]));
     });
     it("keeps profile logins across a Gateway restart and a browser restart", async () => {
       const authenticated=async(label:string)=>{
