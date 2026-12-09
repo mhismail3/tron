@@ -84,7 +84,7 @@ command-receipt pruning, and attachment/display-artifact maintenance.
 ## Signals
 
 Also the rows of `src/` modules that have no README yet: process lifecycle
-(`gateway-main.ts`, `index.ts`, `lifecycle/`), `client/` and `integrations/`.
+(`gateway-main.ts`, `index.ts`, `lifecycle/`), and `client/`.
 
 | Signal | Level | Meaning |
 |---|---|---|

@@ -40,20 +40,15 @@ Approvals list. Neither is applied automatically.
 ## Version authority and checks
 
 `packages/gateway/package.json` is the sole version authority: `pi-agent-core`, `pi-ai`,
-`pi-coding-agent` and `pi-tui` exact and equal. pi-ai no longer re-exports TypeBox, so
-the Pi seam (`src/kernel/pi/ai.ts`) takes `Type`, `Static` and `TSchema` from the exact
-`typebox` pi-coding-agent pins and defines the TypeBox-typed `StringEnum` Pi gives
-extensions; Gateway tool schemas stay TypeBox. `npm run check:pi-sdk` (offline) validates the
-lockfile and installed tree against that cohort and requires `node_modules/.bin/pi` to link to
-`pi-coding-agent`'s `bin.pi`; staged payloads use `node scripts/check-pi-sdk.mjs --runtime-tree <app>`. The updater preflights each package (version, revision, integrity, engine), resolves
-all four in one `npm install --package-lock-only --save-exact --engine-strict`, installs with
-`npm ci`, runs `npm audit signatures`, restores
-on failure, and writes the upstream changelog delta to `<git-dir>/work/issue-<N>/` (no delta
-fails). `pi-sdk-baseline.json` records the prior runtime and accepted `knownOneWayDeltas`
-(exact entries; unobserved ones fail as stale). `test:pi-sdk-rollback` seeds and rereads, both
-ways, JSONL, settings, auth, `mcp.json` and MCP OAuth credentials.
-`node scripts/compare-pi-sdk-graph.mjs BASE HEAD` compares the family's dependency closure;
-when it changes run the rollback matrix and `scripts/ios-gateway-e2e-test` directly.
+`pi-coding-agent` and `pi-tui` exact and equal. The Pi seam (`src/kernel/pi/ai.ts`) takes `Type`,
+`Static` and `TSchema` from the `typebox` pi-coding-agent pins and defines the TypeBox-typed
+`StringEnum`; Gateway tool schemas stay TypeBox. `npm run check:pi-sdk` (offline; `node scripts/check-pi-sdk.mjs --runtime-tree <app>` for staged payloads) is the
+authority on lockfile, installed tree and bin link; `packages/gateway/scripts/update-pi-sdk.mjs` owns preflight,
+install, signature audit, restore and the changelog delta under `<git-dir>/work/issue-<N>/`.
+`pi-sdk-baseline.json` records the prior runtime and accepted `knownOneWayDeltas` (unobserved entries fail as stale);
+`test:pi-sdk-rollback` rereads persisted state both ways. When
+`node scripts/compare-pi-sdk-graph.mjs BASE HEAD` reports a changed dependency closure, run the
+rollback matrix and `scripts/ios-gateway-e2e-test` directly.
 
 ## Claude subscriptions
 
@@ -115,18 +110,18 @@ at that turn's end it records each settled result in the session (and `turn_end`
 without one interrupted, and `convertToLlm` drops results of aborted or failed responses, which are
 never replayed. Providers that run their own tools (the Antigravity ACP provider's display-only
 `antigravity_tool`) use it so a cancel keeps finished calls completed or failed as reported, instead
-of every card reading failed. `aborted-display-only-outcome.test.ts` proves it.
+of every card reading failed. The patch's `aborted-display-only-outcome.test.ts` proves it.
 
 `createAgentSession` and `createAgentSessionFromServices` accept a host `preamble` that replaces
 Pi's generic identity without suppressing tool snippets, tool guidelines or docs; a custom system
 prompt then renders as a separate `role` section. The Gateway supplies its common core this way.
-`system-prompt-updates.test.ts` proves the retained preamble across requests and the separate role.
+The patch's `system-prompt-updates.test.ts` proves the retained preamble across requests and the separate role.
 The bridge is removed when upstream offers an equivalent host identity option.
 
 Sections render by stability: preamble, role, tools, rules, docs, addendum, `global_context` (the
 agent directory's AGENTS file, flagged `global` by the loader) and user-scope `skills`, then
 `project_context`, `project_skills` (list only when global skills already carry the instructions),
-`cwd` and extension sections. `system-prompt.test.ts` proves two projects share the prefix up to
+`cwd` and extension sections. The patch's `system-prompt.test.ts` proves two projects share the prefix up to
 `project_context`. A host `renderSkills` option renders both skill sections in place; the Gateway
 passes the context index renderer, so Pi's skills block remains only for hosts that pass none. A host
 `renderDocs` option renders the docs section (the Gateway passes a short README pointer), and the
@@ -215,12 +210,6 @@ an agent lists `agent_browser` in `tools` and needs no `extensions` or `subagent
 never loaded. While the builtin is loaded, `agent_browser*` tool names are reserved to it; without
 the declaration Tron registers no browser, reserves no browser names and never runs the builtin's
 artifact checks. Browser live views are admitted only from `builtin:agent-browser` either way.
-
-## Signals
-
-| Signal | One-step diagnosis / surviving oracle |
-| --- | --- |
-| `ENOTEMPTY` removing a fixture's `agent` directory, or SDK files reappearing after removal | Run `scripts/tron test gateway src/e2e/sessions/model-runtime-config-lifetime.integration.test.ts`. Its real filesystem gate distinguishes an older detached config read from the later awaited Gateway readiness, then checks actual registry disposal/root removal; a second case holds a registration refresh with no live session and requires the fixture's settle to join it before root removal. MCP OAuth and other downstream lock lifetimes still require their own writer trace. |
 
 ## Tron-owned `pi-subagents` build
 

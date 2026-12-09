@@ -14,6 +14,10 @@ BACKTICK = re.compile(r"`([^`]+)`")
 FENCED_PATH = re.compile(
     r"(?<![\w.])((?:scripts|packages|docs|config|\.agents|\.github)/[A-Za-z0-9_./-]+)"
 )
+PACKAGE_FENCED_PATH = re.compile(r"(?<![\w./])((?:src|test-support|test-fixtures)/[A-Za-z0-9_./-]+)")
+PACKAGE_PREFIXES = ("src/", "test-support/", "test-fixtures/")
+DECISION_LABEL = re.compile(r"(?<![\w./#-])([DB]\d{1,2})(?!\w|[.-]\w)")
+DECISION_DEFINITION = re.compile(r"^(?:\|\s*|#+\s+|\s*(?:[-*]\s+)?\*\*)([DB]\d{1,2})\b", re.M)
 REPOSITORY_PREFIXES = (
     "packages/", "scripts/", "docs/", "config/", ".agents/", ".github/",
 )
@@ -120,7 +124,10 @@ def validate_repository_literal(
     candidate: str, *, source: Path, line_number: int, files: set[str],
     check_directories: bool = False,
 ) -> None:
-    candidate = candidate.split()[0].rstrip(".,;:)")
+    candidate = re.sub(r":\d+(-\d+)?$", "", candidate.split()[0].rstrip(".,;:)"))
+    package = source.relative_to(ROOT).parts[:2]
+    if source.suffix in {".md", ".mdx"} and package[0] == "packages" and candidate.startswith(PACKAGE_PREFIXES):
+        candidate = f"{package[0]}/{package[1]}/{candidate}"
     if not candidate.startswith(REPOSITORY_PREFIXES):
         return
     if any(marker in candidate for marker in ("<", ">", "*", "[", "]", "{", "}", "=")):
@@ -152,11 +159,16 @@ def main() -> None:
     anchors = {path: heading_anchors(source) for path, source in sources.items()}
     for path, source in sources.items():
         relative_source = path.relative_to(ROOT)
+        defined = set(DECISION_DEFINITION.findall(source))
+        generated = path.name == "LAWS.md"
         in_fence = False
         for line_number, line in enumerate(source.splitlines(), 1):
             if line.lstrip().startswith(("```", "~~~")):
                 in_fence = not in_fence
                 continue
+            for label in [] if in_fence or generated else DECISION_LABEL.findall(BACKTICK.sub("", line)):
+                if label not in defined:
+                    fail(f"{relative_source}:{line_number}: decision label {label} is defined nowhere in this file; state the rule instead")
             for destination in MARKDOWN_LINK.findall(line):
                 target = destination.split()[0].strip("<>")
                 if re.match(r"^[A-Za-z][\w+.-]*:", target):
@@ -180,7 +192,7 @@ def main() -> None:
                     literal, source=path, line_number=line_number, files=files
                 )
             if in_fence:
-                for candidate in FENCED_PATH.findall(line):
+                for candidate in FENCED_PATH.findall(line) + PACKAGE_FENCED_PATH.findall(line):
                     validate_repository_literal(
                         candidate, source=path, line_number=line_number, files=files
                     )

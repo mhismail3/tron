@@ -6,7 +6,7 @@ Current behavior: [settings contract](settings-contract.md).
 
 ## Resolution and ownership
 
-- One registry, resolver and audited change path. Precedence is **Session override > Project > Global** (D23: the most specific explicit choice wins);
+- One registry, resolver and audited change path. Precedence is **Session override > Project > Global** (the most specific explicit choice wins);
   Home uses its Profile as the Session override, has no Project, and no second chapter override.
 - Global is the saved machine configuration with release defaults underneath, presented as one
   editable scope. Keep existing owned Pi/Gateway/credential stores; merging the concept does not

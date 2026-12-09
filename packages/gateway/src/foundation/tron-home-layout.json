@@ -63,8 +63,6 @@
     "state/integrations": {"owner": "gateway/integrations", "subtree": true},
     "cache/history.sqlite": {"owner": "gateway/history", "class": "rebuild"},
     "cache/history.sqlite-*": {"owner": "gateway/history", "class": "scratch"},
-    "cache/session-search.sqlite": {"owner": "gateway/history", "class": "rebuild"},
-    "cache/session-search.sqlite-*": {"owner": "gateway/history", "class": "scratch"},
     "cache/catalog-metadata-v3": {"owner": "gateway/session-catalog", "class": "rebuild", "subtree": true, "prune": {"when": "manifest-driven shards"}},
     "state/session-archive.json": {"owner": "gateway/session-catalog", "prune": {"when": "pruned to existing sessions"}},
     "state/session-attention.json": {"owner": "gateway/projection", "prune": {"when": "pruned to existing sessions"}},

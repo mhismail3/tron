@@ -83,7 +83,7 @@ For each pair of distinct modules A → B with at least one file edge:
 An edge into an L0 (platform) or L1 (contracts) module is never upward or
 undeclared: every module may import them. A cycle through one is still two-way.
 
-**Pi seam** (Gateway, decision D2 of [K-0](../../packages/gateway/docs/kernel.md#4-k8-pi-seam)):
+**Pi seam** (Gateway, [kernel](../../packages/gateway/docs/kernel.md#rules-that-span-the-kernel)):
 a production file not owned by `gateway/pi` (`src/kernel/pi/`) must neither import a
 `@earendil-works/*` file (any import kind the compiler reports, type-only included) nor
 name `@earendil-works` in its text (a runtime resolution such as `import.meta.resolve`).
@@ -101,38 +101,13 @@ code inside an already-violating pair never fails. Edge counts are reported
 
 ## Baseline
 
-`packages/<package>/layer-baseline.json` lists today's upward and two-way pair
-rules (`violations`) and, for iOS, each module's unindexed file count
-(`unindexed`). An `undeclared` entry left in a base revision's baseline bounds
-nothing.
-It only shrinks:
-- a pair rule missing from the baseline, or an unindexed count above it, fails;
-- a rule fixed or a count reduced fails until `--update` tightens the baseline;
-- `--update` refuses to add or raise anything, and writes a full baseline only
-  when none exists;
-- a baseline entry above the base revision's baseline fails, so a hand-edited or
-  committed increase is caught. The base must exist (exit 2 otherwise), and a
-  deleted baseline cannot be rebuilt by `--update` while the base has one.
-
-The committed Gateway and iOS `layer-baseline.json` files are the authority for
-permitted pairs and unindexed files. The checker reports the observed graph;
-allowances shrink with each slice that removes one, rather than being copied here.
+`packages/<package>/layer-baseline.json` lists the permitted upward and two-way pairs and, for
+iOS, each module's unindexed file count. It only shrinks: `layers.py` refuses a new or raised
+entry, an entry above the base revision's, and an unapplied fix until `--update` tightens it.
+The committed baselines are the authority; this page copies none of their entries.
 
 ## Verify
 
-`scripts/tron test tooling tools/layers/tests/test-layers.py` builds fixture
-TypeScript projects with the real `tsconfig.json` and installed compiler, and
-fixture Swift packages indexed by `swiftc -index-store-path` and stamped by the
-real identity script. It covers:
-- declared, type-only and dynamic TypeScript edges;
-- the Pi seam: type-only and value imports and a resolution string outside it fail,
-  its own re-exports pass;
-- the test-boundary report: own-module, cross-module (type-only included), test-support and
-  registry reach, exit 0, and no temporary config left behind;
-- upward, re-export, two-way and same-layer cycle mutations, which fail; undeclared
-  downward pairs and imports into L0/L1, which pass; and a move-only split inside a
-  baselined pair, which passes;
-- units of renamed files, and a new unindexed file;
-- stale, dirty and missing-store refusals;
-- baseline shrink-only rules and error exits. Output is kept in
-`test-results/layers-cli/`.
+`scripts/tron test tooling tools/layers/tests/test-layers.py` runs the real compiler and
+index store on fixture projects; its cases are the checker's behavioural contract. Output is
+kept in `test-results/layers-cli/`.
