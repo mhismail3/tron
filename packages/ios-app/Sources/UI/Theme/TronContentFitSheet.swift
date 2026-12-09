@@ -251,8 +251,19 @@ private struct TronSheetWindowMetrics {
     }
 }
 
+@MainActor private final class TronSheetFitDelivery {
+    private var height: CGFloat?
+
+    func send(_ next: CGFloat, to deliver: @escaping @MainActor (CGFloat) -> Void) {
+        guard next != height else { return }
+        height = next
+        Task { if let height { deliver(height) } }
+    }
+}
+
 struct TronSheetFitScrollModifier: ViewModifier {
     @State private var needed: CGFloat?
+    @State private var delivery = TronSheetFitDelivery()
     @Environment(\.tronSheetMeasuresContent) private var measures
     @Environment(\.tronSheetFitsContent) private var fits
     @Environment(\.tronSheetKeyboardLifts) private var lifts
@@ -265,12 +276,12 @@ struct TronSheetFitScrollModifier: ViewModifier {
                 .contentMargins(.bottom, fits || lifts && TronSheetStage.isEnabled && TronSheetKeyboard.shared.overlapsKeyWindow ? 0 : TronSheetWindowMetrics.current.bottomInset)
                 .scrollBounceBehavior(.basedOnSize, axes: .vertical)
                 .scrollClipDisabled(fits)
-                .onScrollGeometryChange(for: [CGFloat]?.self) { geometry in
+                .onScrollGeometryChange(for: Bool.self) { geometry in
                     let insets = geometry.contentInsets
-                    return insets.top > 0 || insets.bottom > 0 ? [insets.top + geometry.contentSize.height, geometry.bounds.height] : nil
-                } action: { _, next in
-                    if let next { needed = next[0] }
-                }
+                    guard insets.top > 0 || insets.bottom > 0 else { return false }
+                    delivery.send(insets.top + geometry.contentSize.height) { needed = $0 }
+                    return true
+                } action: { _, _ in }
                 .preference(key: TronSheetFitKey.self, value: needed)
         } else {
             content
