@@ -175,8 +175,8 @@ scripts/tron-node exec node packages/gateway/scripts/build-pi-coding-agent-patch
 is only for an intentional pin update. Zero-context native patches avoid treating
 patch context as source whitespace; application still requires the exact pinned base.
 Mac payload staging carries the three patch pins and their confined artifacts. The engine is
-Tron's patched `agent-browser` 0.45.0: a direct `file:` dependency that an npm override also
-imposes under the native package, resolved from the managed package, never PATH. Its tarball is the
+Tron's patched `agent-browser` 0.45.0: a direct `file:` dependency (the native package declares
+none), passed to the managed package as its executable, never PATH. Its tarball is the
 registry 0.45.0 package, its per-platform optionalDependencies stripped, with darwin arm64/x64 binaries (dashboard included) rebuilt from tag
 v0.45.0 plus `third_party/agent-browser/tron.patch`, which also fixes the dashboard's Next.js build
 ID so the build reproduces (other platforms dropped); reproduce or rewrite it with

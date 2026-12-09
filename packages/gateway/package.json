@@ -58,7 +58,6 @@
     "vitest": "5.1.2"
   },
   "overrides": {
-    "agent-browser": "$agent-browser",
     "cross-spawn": "7.1.2",
     "minimatch": "11.0.8",
     "undici": "8.12.4"
