@@ -137,7 +137,10 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   starting at medium per fresh presentation. Every tool sheet is the Gateway's `tron.toolview.v1` view
   (`TranscriptItem.view`, built by `kernel/projection/tool-view.ts`): `ToolViewBody` draws its title,
   summary, status and blocks (key-value, markdown, code, diff, terminal, table, list, image, link,
-  JSON) in one serif sheet with flat containers; the app never reads a tool's payload to lay it out.
+  JSON, messages) in one serif sheet with flat containers; the app never reads a tool's payload to lay it out.
+  A `messages` block (History find and read) draws each message as a card: actor or tool pill, kind tag,
+  relative time, the text with the query highlighted, then id, absolute time and a quiet "+N characters";
+  a focused message is outlined and its neighbours dimmed; its note is one caption below.
   A running call without a view shows its input and live output as code. The top-leading info button
   opens one **Technical details** sheet (`ToolTechnicalDetails`): execution facts, then raw input,
   output and details JSON inline. Links open only for http, https and mailto. [Display

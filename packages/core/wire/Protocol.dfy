@@ -426,6 +426,20 @@ module Protocol {
   // @wire
   datatype ToolViewListItem = ToolViewListItem(title: string, detail: Option<string>, url: Option<string>)
 
+  /// One message of a `messages` block: who wrote it and when, the tool it belongs to, its text and how many
+  /// characters of it are not shown; `focus` marks the message the call asked for.
+  // @wire
+  datatype ToolViewMessage = ToolViewMessage(
+      id: string,
+      at: Option<string>,
+      actor: HomeHistoryActor,
+      kind: Option<HomeHistoryEventKind>,
+      tool: Option<string>,
+      text: string,
+      omitted: Option<nat>,
+      focus: Option<bool>
+    )
+
   /// One block of a tool view. The Gateway selects and formats fields into these; a client draws
   /// each kind with one shared renderer and never interprets a tool's payload itself. `image` names
   /// the blob of an image content part of the same row; `display` is an admitted display the row's
@@ -443,6 +457,7 @@ module Protocol {
     | {:wire "link"} Link(title: Option<string>, url: string, detail: Option<string>)
     | {:wire "json"} Json(title: Option<string>, value: JsonValue)
     | {:wire "display"} Display(display: DisplayProjection)
+    | {:wire "messages"} Messages(title: Option<string>, highlight: Option<string>, empty: Option<string>, note: Option<string>, items: seq<ToolViewMessage>)
 
   /// `tron.toolview.v1`: the finished level-2 sheet of one tool result or inbound event. Its technical
   /// sheet's raw input, output, JSON and execution facts come from the row itself, never from here.

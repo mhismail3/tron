@@ -1,5 +1,5 @@
 import type { DisplayProjection } from "../../modules/display/contract.js";
-import type { JsonValue, ToolView, ToolViewBlock, ToolViewListItem, ToolViewRow, ToolViewSource } from "../../protocol/types.js";
+import { decodeToolViewMessage, type JsonValue, type ToolView, type ToolViewBlock, type ToolViewListItem, type ToolViewMessage, type ToolViewRow, type ToolViewSource } from "../../protocol/types.js";
 import { boundedUtf8Prefix, TRUNCATION_MARKER } from "../../util/bounded-text.js";
 
 export const TOOL_VIEW_LIMITS = { blocks: 12, rows: 24, items: 50, columns: 6, textBytes: 8_192, formatBytes: 1_024, viewBytes: 32_768 } as const;
@@ -16,7 +16,8 @@ export type ToolViewTemplateBlock =
   | { kind: "list"; title?: Format; items: Path; item: { title: Format; detail?: Format; url?: Format } }
   | { kind: "table"; title?: Format; rows: Path; columns: { label: Format; value: Format }[] }
   | { kind: "link"; title?: Format; url: Format; detail?: Format }
-  | { kind: "json"; title?: Format; value: Path };
+  | { kind: "json"; title?: Format; value: Path }
+  | { kind: "messages"; title?: Format; items: Path; highlight?: Format; empty?: Format; note?: Format };
 
 export interface ToolViewTemplate {
   title?: Format;
@@ -54,6 +55,7 @@ const FILTERS = {
     } catch { return text; }
   },
   yes: (text: string) => text === "true" ? "Yes" : "",
+  plus: (text: string) => text === "true" ? "+" : "",
   humanize: (text: string) => {
     const spaced = text.replace(/([a-z0-9])([A-Z])/gu, "$1 $2").replace(/[_-]+/gu, " ").trim().toLowerCase();
     return spaced ? spaced[0]!.toUpperCase() + spaced.slice(1) : "";
@@ -143,6 +145,11 @@ export function validateToolViewTemplate(value: unknown): ToolViewTemplate {
         break;
       case "link": keys(at, block, ["kind", "title", "url", "detail"], ["url"]); for (const name of ["title", "url", "detail"]) format(`${at}.${name}`, block[name]); break;
       case "json": keys(at, block, ["kind", "title", "value"], ["value"]); format(`${at}.title`, block.title); path(`${at}.value`, block.value, false); break;
+      case "messages":
+        keys(at, block, ["kind", "title", "items", "highlight", "empty", "note"], ["items"]);
+        for (const name of ["title", "highlight", "empty", "note"]) format(`${at}.${name}`, block[name]);
+        path(`${at}.items`, block.items, false);
+        break;
       default: problems.push(`${at}.kind: unknown block kind ${JSON.stringify(block.kind)}`);
     }
   });
@@ -169,17 +176,23 @@ function lookup(scope: Scope, path: Path): JsonValue | undefined {
   return value;
 }
 
+const MESSAGE_BYTES = 160;
+
 class Budget {
   private remaining = TOOL_VIEW_LIMITS.viewBytes - 2_048;
 
   get spent(): boolean { return this.remaining <= 0; }
 
-  take(text: string): string {
+  share(count: number, overhead: number): number {
+    return Math.max(0, Math.floor(this.remaining / count) - overhead);
+  }
+
+  take(text: string, cap: number = TOOL_VIEW_LIMITS.textBytes, overhead = 14): string {
     if (!text || this.spent) return "";
-    const limit = Math.min(TOOL_VIEW_LIMITS.textBytes, this.remaining);
+    const limit = Math.min(cap, this.remaining);
     const prefix = boundedUtf8Prefix(text, limit);
     const clipped = prefix === text ? text : `${boundedUtf8Prefix(text, Math.max(0, limit - 3))}${TRUNCATION_MARKER}`;
-    this.remaining -= Buffer.byteLength(JSON.stringify(clipped)) + 14;
+    this.remaining -= Buffer.byteLength(JSON.stringify(clipped)) + overhead;
     return clipped;
   }
 
@@ -274,6 +287,22 @@ function applyBlock(block: ToolViewTemplateBlock, scope: Scope, budget: Budget):
       const value = lookup(scope, block.value);
       const empty = value === undefined || value === null || (typeof value === "object" && Object.keys(value).length === 0);
       return empty ? undefined : budget.json(value, title);
+    }
+    case "messages": {
+      const source = lookup(scope, block.items);
+      if (!Array.isArray(source)) return undefined;
+      let messages: ToolViewMessage[];
+      try { messages = source.slice(0, TOOL_VIEW_LIMITS.items).map(item => decodeToolViewMessage(item)); } catch { return undefined; }
+      const highlight = optional("highlight", render(block.highlight, scope, budget));
+      const note = optional("note", render(block.note, scope, budget));
+      const items = messages.map((message, index): ToolViewMessage => {
+        const text = budget.take(message.text, Math.min(TOOL_VIEW_LIMITS.textBytes, budget.share(messages.length - index, MESSAGE_BYTES)), MESSAGE_BYTES);
+        const omitted = (message.omitted ?? 0) + message.text.length - (text === message.text ? text.length : Math.max(0, text.length - TRUNCATION_MARKER.length));
+        return { ...message, text, ...(omitted > 0 ? { omitted } : {}) };
+      });
+      const empty = items.length ? "" : render(block.empty, scope, budget);
+      if (!items.length && !empty) return undefined;
+      return { kind: "messages", ...title, ...highlight, ...optional("empty", empty), ...note, items };
     }
   }
 }

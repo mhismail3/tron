@@ -165,6 +165,8 @@ struct ToolViewBlockView: View {
             section(title) { ToolViewFlatText(text: JSONValue(value).prettyPrinted, accent: accent) }
         case let .display(display):
             ToolViewDisplayLink(display: display, accent: accent)
+        case let .messages(title, highlight, empty, note, items):
+            section(title) { ToolViewMessages(items: items, highlight: highlight, empty: empty, note: note, accent: accent) }
         }
     }
 
@@ -210,6 +212,111 @@ struct ToolViewDisplayLink: View {
         } else {
             label.foregroundStyle(Color.tronTextSecondary)
         }
+    }
+}
+
+struct ToolViewMessages: View {
+    let items: [ToolViewMessage]
+    let highlight: String?
+    let empty: String?
+    let note: String?
+    let accent: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: TronSpacing.sm) {
+            if items.isEmpty, let empty {
+                TronPlaceholderState(title: empty, icon: "text.magnifyingglass", accent: .tronSlate)
+                    .frame(maxWidth: .infinity)
+            }
+            ForEach(items, id: \.id) { item in
+                ToolViewMessageRow(item: item, highlight: highlight, accent: accent, dimmed: items.contains { $0.focus == true } && item.focus != true)
+            }
+            if let note { TronSettingsCaption(note) }
+        }
+    }
+}
+
+struct ToolViewMessageRow: View {
+    let item: ToolViewMessage
+    let highlight: String?
+    let accent: Color
+    let dimmed: Bool
+
+    private var date: Date? { item.at.flatMap(GatewayTimestamp.parse) }
+    private var role: (text: String, tone: Color) {
+        if let tool = item.tool { return (tool, .tronSlate) }
+        return (HomeHistoryPresentation.actor(item.actor), HomeHistoryRows.tone(item.actor))
+    }
+    private var tag: String? {
+        item.tool == nil ? HomeHistoryPresentation.kind(item.kind, actor: item.actor) : HomeHistoryPresentation.actor(item.actor)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                TronListStatusPill(status: TronListStatus(text: role.text, tone: role.tone))
+                if let tag { TronListTagPill(tag: TronListTag(text: tag)) }
+                Spacer(minLength: 8)
+                if let date {
+                    Text(TronListTime.short(date))
+                        .font(TronTypography.bodySM)
+                        .foregroundStyle(Color.tronTextMuted)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+            Text(excerpt)
+                .font(TronTypography.subheadline)
+                .foregroundStyle(Color.tronTextPrimary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 6) {
+                Text(verbatim: "#\(item.id)").font(TronTypography.code(size: TronTypography.sizeSecondary))
+                if let date { Text(date.formatted(date: .abbreviated, time: .shortened)) }
+                Spacer(minLength: 8)
+                if let omitted = item.omitted, omitted > 0 { Text("+\(omitted.formatted()) characters") }
+            }
+            .font(TronTypography.caption)
+            .foregroundStyle(Color.tronTextMuted)
+            .lineLimit(1)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .tronGlassSurface(accent: item.focus == true ? accent : .tronSlate, tintOpacity: item.focus == true ? 0.16 : 0.06)
+        .overlay {
+            if item.focus == true {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(accent.opacity(0.5), lineWidth: 1)
+            }
+        }
+        .opacity(dimmed ? 0.78 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityAddTraits(item.focus == true ? .isSelected : [])
+        .accessibilityIdentifier("tool-view-message-\(item.id)")
+    }
+
+    private var excerpt: AttributedString {
+        var text = AttributedString(item.text)
+        guard let highlight = highlight?.trimmingCharacters(in: .whitespacesAndNewlines), !highlight.isEmpty else { return text }
+        var cursor = text.startIndex
+        while cursor < text.endIndex, let found = text[cursor...].range(of: highlight, options: [.caseInsensitive, .diacriticInsensitive]) {
+            text[found].backgroundColor = accent.opacity(0.22)
+            text[found].font = TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)
+            cursor = found.upperBound
+        }
+        return text
+    }
+
+    private var accessibilityText: String {
+        var parts = [role.text]
+        if let tag { parts.append(tag) }
+        if let date { parts.append(date.formatted(date: .abbreviated, time: .shortened)) }
+        if item.focus == true { parts.append("Requested message") }
+        parts.append(item.text)
+        if let omitted = item.omitted, omitted > 0 { parts.append("\(omitted) more characters") }
+        parts.append("Message \(item.id)")
+        return parts.joined(separator: ", ")
     }
 }
 
