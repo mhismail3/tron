@@ -95,8 +95,8 @@ The iPhone pins the private host identity at enrollment
   per-generation socket the Native Host owns; the Gateway gets only a read-only
   `{socket, generation}` bootstrap and accepts no endpoint, environment or session
   from model input. Refused, malformed, non-zero or disconnected results are refusal
-  or `outcomeUnknown`, never success or replay. Every driver process has a 10 s deadline
-  (`type_text` 125 s, past the driver's own 120 s request bound); a call that never answers
+  or `outcomeUnknown`, never success or replay. Every driver process has a deadline
+  (`cua-client.ts`; `type_text`'s exceeds the driver's own request bound); a call that never answers
   is killed and reported as an uncertain effect; Stop kills an in-flight driver call at once
   with the same uncertain result;
   `close()` gives up after 10 s. Help strips the reserved
