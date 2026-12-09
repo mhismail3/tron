@@ -132,144 +132,144 @@ payload_meets_current_runtime_contract() {
 }
 
 payload_for() {
-  local home="$1" channel="$2" bundled="$3" current version manifest fingerprint actual
-  current="$home/state/payloads/$channel/current.json"
+  local selection="$HOME/.tron/state/payloads/stable" current version manifest fingerprint actual
+  current="$selection/current.json"
   if regular_file "$current"; then
     version="$(plist_value version "$current")"
     if [[ "$version" =~ ^[A-Za-z0-9._-]+$ && "$version" != . && "$version" != .. ]]; then
-      manifest="$home/state/payloads/$channel/versions/$version/manifest.json"
+      manifest="$selection/versions/$version/manifest.json"
       if regular_file "$manifest"; then
         fingerprint="$(plist_value payloadFingerprint "$manifest")"
         if [[ "$(plist_value schema "$current")" == 1 ]] && [[ "$(plist_value kind "$current")" == tron-gateway-selection ]] \
           && [[ "$(plist_value schema "$manifest")" == 1 ]] && [[ "$(plist_value kind "$manifest")" == tron-gateway-payload ]] \
-          && [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]] && [[ "$(plist_value channel "$current")" == "$channel" ]] \
-          && [[ "$(plist_value channel "$manifest")" == "$channel" ]] \
+          && [[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]] && [[ "$(plist_value channel "$current")" == stable ]] \
+          && [[ "$(plist_value channel "$manifest")" == stable ]] \
           && [[ "$(plist_value protocolVersion "$manifest")" == "$APP_PROTOCOL_VERSION" ]] \
           && [[ "$(plist_value minProtocolVersion "$manifest")" == "$APP_MIN_PROTOCOL_VERSION" ]] \
           && [[ "$(plist_value payloadFingerprint "$current")" == "$fingerprint" ]]; then
-          actual="$(hash_payload "$home/state/payloads/$channel/versions/$version" 2>/dev/null || true)"
+          actual="$(hash_payload "$selection/versions/$version" 2>/dev/null || true)"
           if [[ "$actual" == "$fingerprint" ]] \
-            && payload_meets_current_runtime_contract "$home/state/payloads/$channel/versions/$version"; then
-            printf '%s\n' "$home/state/payloads/$channel/versions/$version"
+            && payload_meets_current_runtime_contract "$selection/versions/$version"; then
+            printf '%s\n' "$selection/versions/$version"
             return 0
           fi
         fi
       fi
     fi
   fi
-  printf '%s\n' "$bundled"
+  printf '%s\n' "$BUNDLED"
 }
 
 verify_payload() {
-  local label="$1" home="$2" channel="$3" bundled="$4" payload manifest expected actual selected_version
-  if [[ "$ARTIFACT_ONLY" == true ]]; then payload="$bundled"; else
-    payload="$(payload_for "$home" "$channel" "$bundled")"
+  local payload manifest expected actual selected_version
+  if [[ "$ARTIFACT_ONLY" == true ]]; then payload="$BUNDLED"; else
+    payload="$(payload_for)"
   fi
-  if [[ "$REQUIRE_BUNDLED" == true && "$label" == stable && "$payload" != "$bundled" ]]; then
+  if [[ "$REQUIRE_BUNDLED" == true && "$payload" != "$BUNDLED" ]]; then
     fail "Stable must run the installed app's bundled payload for this reinstall"
   fi
   manifest="$payload/manifest.json"
-  if ! regular_file "$manifest"; then fail "$label payload manifest missing"; return; fi
+  if ! regular_file "$manifest"; then fail "stable payload manifest missing"; return; fi
   selected_version=""
-  if [[ "$ARTIFACT_ONLY" == false ]] && regular_file "$home/state/payloads/$channel/current.json"; then
-    selected_version="$(plist_value version "$home/state/payloads/$channel/current.json")"
+  if [[ "$ARTIFACT_ONLY" == false ]] && regular_file "$HOME/.tron/state/payloads/stable/current.json"; then
+    selected_version="$(plist_value version "$HOME/.tron/state/payloads/stable/current.json")"
     if [[ -n "$selected_version" ]]; then
-      if [[ "$payload" == "$bundled" ]]; then
-        pass "$label incompatible or invalid external selection rejected; bundled payload selected"
+      if [[ "$payload" == "$BUNDLED" ]]; then
+        pass "stable incompatible or invalid external selection rejected; bundled payload selected"
       else
         [[ "$(plist_value version "$manifest")" == "$selected_version" ]] \
-          && pass "$label selection version matches manifest" \
-          || fail "$label selection version does not match selected manifest"
+          && pass "stable selection version matches manifest" \
+          || fail "stable selection version does not match selected manifest"
       fi
     fi
   fi
   expected="$(plist_value payloadFingerprint "$manifest")"
-  if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then fail "$label payload manifest fingerprint invalid"; return; fi
+  if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then fail "stable payload manifest fingerprint invalid"; return; fi
   actual="$(hash_payload "$payload" 2>/dev/null || true)"
-  [[ "$actual" == "$expected" ]] && pass "$label selected payload fingerprint matches" || fail "$label selected payload fingerprint mismatch"
+  [[ "$actual" == "$expected" ]] && pass "stable selected payload fingerprint matches" || fail "stable selected payload fingerprint mismatch"
   [[ "$(plist_value protocolVersion "$manifest")" == "$APP_PROTOCOL_VERSION" \
       && "$(plist_value minProtocolVersion "$manifest")" == "$APP_MIN_PROTOCOL_VERSION" ]] \
-    && pass "$label selected payload protocol matches installed app" \
-    || fail "$label selected payload protocol differs from installed app"
+    && pass "stable selected payload protocol matches installed app" \
+    || fail "stable selected payload protocol differs from installed app"
   local pi_cli="${payload}/app/node_modules/.bin/pi" pi_package="${payload}/app/node_modules/@earendil-works/pi-coding-agent"
   local pi_real="" pi_package_real="" pi_node_modules_real=""
   pi_real="$(/bin/realpath "$pi_cli" 2>/dev/null || true)"; pi_package_real="$(/bin/realpath "$pi_package" 2>/dev/null || true)"; pi_node_modules_real="$(/bin/realpath "${payload}/app/node_modules" 2>/dev/null || true)"
-  [[ -L "$pi_cli" && ! -L "$pi_package" && "$pi_package_real" == "$pi_node_modules_real"/* && "$pi_real" == "$pi_package_real"/* && -f "$pi_real" && -x "$pi_real" ]] && pass "$label npm Pi projection executable" || fail "$label npm Pi projection missing/substituted"
+  [[ -L "$pi_cli" && ! -L "$pi_package" && "$pi_package_real" == "$pi_node_modules_real"/* && "$pi_real" == "$pi_package_real"/* && -f "$pi_real" && -x "$pi_real" ]] && pass "stable npm Pi projection executable" || fail "stable npm Pi projection missing/substituted"
   local xcodegen="${payload}/runtime/xcodegen/bin/xcodegen"
   local xcodegen_presets="${payload}/runtime/xcodegen/share/xcodegen/SettingPresets/base.yml"
   local xcodegen_arches
   if regular_file "$xcodegen" && [[ -x "$xcodegen" ]] && regular_file "$xcodegen_presets"; then
-    pass "$label bundled XcodeGen toolchain is complete"
+    pass "stable bundled XcodeGen toolchain is complete"
   else
-    fail "$label bundled XcodeGen toolchain is missing/substituted"
+    fail "stable bundled XcodeGen toolchain is missing/substituted"
   fi
   if codesign --verify --strict "$xcodegen" >/dev/null 2>&1 \
     || [[ "$(shasum -a 256 "$xcodegen" 2>/dev/null | awk '{print $1}')" == "$TRON_CI_XCODEGEN_BINARY_SHA256" ]]; then
-    pass "$label XcodeGen signature valid or pinned upstream digest"
+    pass "stable XcodeGen signature valid or pinned upstream digest"
   else
-    fail "$label XcodeGen signature invalid and digest is not the pinned upstream binary"
+    fail "stable XcodeGen signature invalid and digest is not the pinned upstream binary"
   fi
   xcodegen_arches="$(lipo -archs "$xcodegen" 2>/dev/null || true)"
   [[ " $xcodegen_arches " == *" arm64 "* && " $xcodegen_arches " == *" x86_64 "* ]] \
-    && pass "$label bundled XcodeGen is universal arm64/x86_64" \
-    || fail "$label bundled XcodeGen architecture is invalid"
+    && pass "stable bundled XcodeGen is universal arm64/x86_64" \
+    || fail "stable bundled XcodeGen architecture is invalid"
   [[ "$("$xcodegen" --version 2>/dev/null || true)" == "Version: $TRON_CI_XCODEGEN_VERSION" ]] \
-    && pass "$label bundled XcodeGen version is canonical" \
-    || fail "$label bundled XcodeGen version mismatch"
+    && pass "stable bundled XcodeGen version is canonical" \
+    || fail "stable bundled XcodeGen version mismatch"
   for architecture in arm64 x64; do
     local runtime="${payload}/runtime/node-${architecture}" alias="${payload}/runtime/bin-${architecture}/node" npm_runtime="${payload}/runtime/npm-${architecture}/bin/npm-cli.js" npm_alias="${payload}/runtime/bin-${architecture}/npm" pi_alias="${payload}/runtime/bin-${architecture}/pi" expected_arch archs version_output entitlements native_arch
-    [[ -x "$runtime" ]] && pass "$label Node $architecture runtime executable" || fail "$label Node $architecture runtime missing/non-executable"
+    [[ -x "$runtime" ]] && pass "stable Node $architecture runtime executable" || fail "stable Node $architecture runtime missing/non-executable"
     if codesign --verify --deep --strict "$runtime" >/dev/null 2>&1; then
       entitlements="$(codesign -d --entitlements :- "$runtime" 2>/dev/null || true)"
       if [[ "$entitlements" == *'<key>com.apple.security.cs.allow-jit</key>'*'<true/>'* ]]; then
-        pass "$label Node $architecture runtime has exact allow-jit=true entitlement"
+        pass "stable Node $architecture runtime has exact allow-jit=true entitlement"
       else
-        fail "$label Node $architecture runtime lacks exact allow-jit=true entitlement"
+        fail "stable Node $architecture runtime lacks exact allow-jit=true entitlement"
       fi
     else
-      fail "$label Node $architecture runtime signature invalid"
+      fail "stable Node $architecture runtime signature invalid"
     fi
     expected_arch="$architecture"
     [[ "$architecture" == x64 ]] && expected_arch="x86_64"
     archs="$(lipo -archs "$runtime" 2>/dev/null || true)"
-    grep -Eq "(^| )${expected_arch}( |$)" <<<"$archs" && pass "$label Node $architecture runtime architecture $expected_arch" || fail "$label Node $architecture runtime lacks architecture $expected_arch"
+    grep -Eq "(^| )${expected_arch}( |$)" <<<"$archs" && pass "stable Node $architecture runtime architecture $expected_arch" || fail "stable Node $architecture runtime lacks architecture $expected_arch"
     native_arch="$HOST_ARCH"
     [[ "$native_arch" == x86_64 ]] && native_arch=x64
     if [[ "$architecture" == "$native_arch" ]]; then
       version_output="$("$runtime" --version 2>/dev/null | head -n 1 || true)"
-      [[ "$version_output" == v* ]] && pass "$label Node $architecture runtime executes --version" || fail "$label Node $architecture runtime --version failed"
+      [[ "$version_output" == v* ]] && pass "stable Node $architecture runtime executes --version" || fail "stable Node $architecture runtime --version failed"
     else
-      pass "$label Node $architecture runtime is cross-architecture; execution deferred"
+      pass "stable Node $architecture runtime is cross-architecture; execution deferred"
     fi
     [[ -L "$alias" && "$(/usr/bin/readlink "$alias")" == "../node-$architecture" \
         && "$(/bin/realpath "$alias")" == "$(/bin/realpath "$runtime")" && -x "$alias" ]] \
-      && pass "$label Node $architecture command alias resolves to the signed runtime" \
-      || fail "$label Node $architecture command alias is invalid"
+      && pass "stable Node $architecture command alias resolves to the signed runtime" \
+      || fail "stable Node $architecture command alias is invalid"
     [[ -f "$npm_runtime" && ! -L "$npm_runtime" && -x "$npm_runtime" \
         && "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "${payload}/runtime/npm-${architecture}/package.json" 2>/dev/null)" == "$TRON_NODE_NPM_VERSION" ]] \
-      && pass "$label npm $architecture runtime is the pinned CLI" \
-      || fail "$label npm $architecture runtime is missing, substituted, or stale"
+      && pass "stable npm $architecture runtime is the pinned CLI" \
+      || fail "stable npm $architecture runtime is missing, substituted, or stale"
     [[ -L "$npm_alias" && "$(/usr/bin/readlink "$npm_alias")" == "../npm-${architecture}/bin/npm-cli.js" \
         && "$(/bin/realpath "$npm_alias")" == "$(/bin/realpath "$npm_runtime")" && -x "$npm_alias" ]] \
-      && pass "$label npm $architecture command alias resolves to the pinned CLI" \
-      || fail "$label npm $architecture command alias is invalid"
+      && pass "stable npm $architecture command alias resolves to the pinned CLI" \
+      || fail "stable npm $architecture command alias is invalid"
     if [[ "$architecture" == "$native_arch" ]]; then
       [[ "$(PATH="$(dirname "$alias"):/usr/bin:/bin:/usr/sbin:/sbin" node --version 2>/dev/null | head -n 1 || true)" == "$version_output" ]] \
-        && pass "$label Node $architecture command executes through a launchd-style PATH" \
-        || fail "$label Node $architecture command failed through a launchd-style PATH"
+        && pass "stable Node $architecture command executes through a launchd-style PATH" \
+        || fail "stable Node $architecture command failed through a launchd-style PATH"
     else
-      pass "$label Node $architecture command alias is cross-architecture; execution deferred"
+      pass "stable Node $architecture command alias is cross-architecture; execution deferred"
     fi
     [[ -L "$pi_alias" && "$(/usr/bin/readlink "$pi_alias")" == "../../app/node_modules/.bin/pi" \
         && "$(/bin/realpath "$pi_alias")" == "$pi_real" && -x "$pi_alias" ]] \
-      && pass "$label Pi $architecture command alias resolves to npm projection" \
-      || fail "$label Pi $architecture command alias is invalid"
+      && pass "stable Pi $architecture command alias resolves to npm projection" \
+      || fail "stable Pi $architecture command alias is invalid"
     if [[ "$architecture" == "$native_arch" ]]; then
       PATH="$(dirname "$pi_alias"):/usr/bin:/bin:/usr/sbin:/sbin" pi --version >/dev/null 2>&1 \
-        && pass "$label Pi $architecture command executes through a launchd-style PATH" \
-        || fail "$label Pi $architecture command failed through a launchd-style PATH"
+        && pass "stable Pi $architecture command executes through a launchd-style PATH" \
+        || fail "stable Pi $architecture command failed through a launchd-style PATH"
     else
-      pass "$label Pi $architecture command alias is cross-architecture; execution deferred"
+      pass "stable Pi $architecture command alias is cross-architecture; execution deferred"
     fi
   done
   STABLE_FINGERPRINT="$expected"
@@ -280,7 +280,7 @@ verify_payload() {
 
 STABLE_FINGERPRINT="" STABLE_REVISION="" STABLE_EPOCH="" STABLE_PAYLOAD_ROOT=""
 BUNDLED="$APP/Contents/Resources/Gateway"
-verify_payload stable "$HOME/.tron" stable "$BUNDLED"
+verify_payload
 if [[ "$ARTIFACT_ONLY" == true ]]; then
   (( failures == 0 )) || exit 1
   printf 'Signed Release artifact verified; no live service checks performed.\n'
@@ -294,13 +294,13 @@ else
 fi
 
 authenticated_system_info() {
-  local host="$1" port="$2" home="$3" payload_root="$4" token node_runtime url_host
-  token="$(plist_value bearerToken "$home/state/local-auth.json")"
+  local host="$1" token node_runtime url_host
+  token="$(plist_value bearerToken "$HOME/.tron/state/local-auth.json")"
   [[ -n "$token" ]] || return 1
-  node_runtime="$payload_root/runtime/node-arm64"
-  [[ "$(uname -m)" == x86_64 ]] && node_runtime="$payload_root/runtime/node-x64"
+  node_runtime="$STABLE_PAYLOAD_ROOT/runtime/node-arm64"
+  [[ "$(uname -m)" == x86_64 ]] && node_runtime="$STABLE_PAYLOAD_ROOT/runtime/node-x64"
   url_host="$host"; [[ "$url_host" == *:* ]] && url_host="[$url_host]"
-  NODE_PATH="$payload_root/app/node_modules" VERIFY_URL="ws://$url_host:$port/v1/socket" VERIFY_TOKEN="$token" \
+  NODE_PATH="$STABLE_PAYLOAD_ROOT/app/node_modules" VERIFY_URL="ws://$url_host:9847/v1/socket" VERIFY_TOKEN="$token" \
     VERIFY_PROTOCOL_VERSION="$APP_PROTOCOL_VERSION" VERIFY_MIN_PROTOCOL_VERSION="$APP_MIN_PROTOCOL_VERSION" \
     "$node_runtime" <<'NODE' 2>/dev/null
 const WebSocket = require("ws");
@@ -323,52 +323,50 @@ NODE
 }
 
 check_owner() {
-  local label="$1" port="$2" home="$3" helper="$4"
-  local plist="$APP/Contents/Library/LaunchAgents/$label.plist" output pid command_line listener_pids listener host info payload_root launch_arguments index argument
-  regular_file "$plist" || { fail "$label LaunchAgent plist missing"; return; }
-  [[ "$(plist_value Label "$plist")" == "$label" ]] && pass "$label plist label" || fail "$label plist label mismatch"
+  local plist="$APP/Contents/Library/LaunchAgents/com.tron.server.plist" output pid command_line listener_pids listener host info launch_arguments index argument
+  regular_file "$plist" || { fail "com.tron.server LaunchAgent plist missing"; return; }
+  [[ "$(plist_value Label "$plist")" == com.tron.server ]] && pass "com.tron.server plist label" || fail "com.tron.server plist label mismatch"
   [[ "$(plist_json AssociatedBundleIdentifiers "$plist")" == '["com.tron.mac"]' ]] \
-    && pass "$label has only the installed Release parent" || fail "$label parent association is not exactly installed Release"
-  [[ "$(plist_value BundleProgram "$plist")" == "Contents/Library/LoginItems/$helper.app/Contents/MacOS/tron" ]] \
-    && pass "$label exact helper path" || fail "$label helper path mismatch"
-  [[ "$(plist_value EnvironmentVariables.TRON_GATEWAY_SUPERVISED "$plist")" == 1 ]] && pass "$label supervision marker" || fail "$label supervision marker"
-  [[ "$(plist_value EnvironmentVariables.TRON_GATEWAY_CHANNEL "$plist")" == stable ]] && pass "$label channel marker" || fail "$label channel marker"
-  [[ -z "$(plist_value EnvironmentVariables.TRON_HOME_NAME "$plist")" ]] && pass "$label stable home marker absent" || fail "$label has Debug home marker"
-  output="$(launchctl print "gui/$UID_VALUE/$label" 2>/dev/null || true)"
+    && pass "com.tron.server has only the installed Release parent" || fail "com.tron.server parent association is not exactly installed Release"
+  [[ "$(plist_value BundleProgram "$plist")" == "Contents/Library/LoginItems/Tron Agent.app/Contents/MacOS/tron" ]] \
+    && pass "com.tron.server exact helper path" || fail "com.tron.server helper path mismatch"
+  [[ "$(plist_value EnvironmentVariables.TRON_GATEWAY_SUPERVISED "$plist")" == 1 ]] && pass "com.tron.server supervision marker" || fail "com.tron.server supervision marker"
+  [[ "$(plist_value EnvironmentVariables.TRON_GATEWAY_CHANNEL "$plist")" == stable ]] && pass "com.tron.server channel marker" || fail "com.tron.server channel marker"
+  [[ -z "$(plist_value EnvironmentVariables.TRON_HOME_NAME "$plist")" ]] && pass "com.tron.server stable home marker absent" || fail "com.tron.server has Debug home marker"
+  output="$(launchctl print "gui/$UID_VALUE/com.tron.server" 2>/dev/null || true)"
   if [[ -z "$output" ]]; then
-    fail "$label is not registered with launchd"; return
+    fail "com.tron.server is not registered with launchd"; return
   fi
-  pass "$label is registered with launchd"
-  grep -q 'state = running' <<<"$output" && pass "$label is running" || fail "$label is not running"
+  pass "com.tron.server is registered with launchd"
+  grep -q 'state = running' <<<"$output" && pass "com.tron.server is running" || fail "com.tron.server is not running"
   grep -q 'parent bundle identifier = com\.tron\.mac$' <<<"$output" \
-    && pass "$label runtime parent is installed Release" || fail "$label runtime parent is not installed Release"
+    && pass "com.tron.server runtime parent is installed Release" || fail "com.tron.server runtime parent is not installed Release"
   pid="$(awk '/^[[:space:]]*pid =/{print $3; exit}' <<<"$output")"
-  [[ "$pid" =~ ^[0-9]+$ ]] || { fail "$label has no running PID"; return; }
+  [[ "$pid" =~ ^[0-9]+$ ]] || { fail "com.tron.server has no running PID"; return; }
   command_line="$(ps -ww -o command= -p "$pid" 2>/dev/null || true)"
-  payload_root="$STABLE_PAYLOAD_ROOT"
   launch_arguments=""
   index=1
   while argument="$(plist_value "ProgramArguments.$index" "$plist")"; [[ -n "$argument" ]]; do
     launch_arguments+=" $argument"
     index=$((index + 1))
   done
-  [[ "$command_line" == "$(launcher_command "$payload_root" "$launch_arguments")" ]] \
-    && pass "$label PID runs the launcher's exact command for the selected payload" \
-    || fail "$label PID command is not the launcher's command for the selected payload: $command_line"
-  [[ "$output" == *"TRON_GATEWAY_SUPERVISED => 1"* || "$output" == *"TRON_GATEWAY_SUPERVISED = 1"* ]] || fail "$label runtime supervision marker missing"
-  [[ "$output" == *"TRON_GATEWAY_CHANNEL => stable"* || "$output" == *"TRON_GATEWAY_CHANNEL = stable"* ]] || fail "$label runtime channel marker missing"
-  [[ "$output" != *TRON_HOME_NAME* ]] || fail "$label runtime has Debug home marker"
-  listener_pids="$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | sed '/^$/d' || true)"
+  [[ "$command_line" == "$(launcher_command "$STABLE_PAYLOAD_ROOT" "$launch_arguments")" ]] \
+    && pass "com.tron.server PID runs the launcher's exact command for the selected payload" \
+    || fail "com.tron.server PID command is not the launcher's command for the selected payload: $command_line"
+  [[ "$output" == *"TRON_GATEWAY_SUPERVISED => 1"* || "$output" == *"TRON_GATEWAY_SUPERVISED = 1"* ]] || fail "com.tron.server runtime supervision marker missing"
+  [[ "$output" == *"TRON_GATEWAY_CHANNEL => stable"* || "$output" == *"TRON_GATEWAY_CHANNEL = stable"* ]] || fail "com.tron.server runtime channel marker missing"
+  [[ "$output" != *TRON_HOME_NAME* ]] || fail "com.tron.server runtime has Debug home marker"
+  listener_pids="$(lsof -nP -tiTCP:"9847" -sTCP:LISTEN 2>/dev/null | sed '/^$/d' || true)"
   [[ "$listener_pids" == "$pid" ]] \
-    && pass "$label is the exact listener PID on port $port" \
-    || { fail "$label listener PID set does not exactly match launchd PID"; return; }
-  listeners="$(lsof -nP -a -p "$pid" -iTCP:"$port" -sTCP:LISTEN 2>/dev/null | awk 'NR>1 {print $9}')"
-  [[ -n "$listeners" ]] || { fail "$label has no listening socket on port $port"; return; }
+    && pass "com.tron.server is the exact listener PID on port 9847" \
+    || { fail "com.tron.server listener PID set does not exactly match launchd PID"; return; }
+  listeners="$(lsof -nP -a -p "$pid" -iTCP:"9847" -sTCP:LISTEN 2>/dev/null | awk 'NR>1 {print $9}')"
+  [[ -n "$listeners" ]] || { fail "com.tron.server has no listening socket on port 9847"; return; }
   info=""
   while IFS= read -r listener; do
-    host="${listener%:$port}"; host="${host#TCP }"; host="${host#[}"; host="${host%]}"
+    host="${listener%:9847}"; host="${host#TCP }"; host="${host#[}"; host="${host%]}"
     [[ "$host" == '*' || "$host" == '0.0.0.0' || "$host" == '::' ]] && host=127.0.0.1
-    info="$(authenticated_system_info "$host" "$port" "$home" "$payload_root" || true)"
+    info="$(authenticated_system_info "$host" || true)"
     [[ -n "$info" ]] && break
   done <<< "$listeners"
   INFO="$info" CHANNEL=stable FINGERPRINT="$STABLE_FINGERPRINT" REVISION="$STABLE_REVISION" EPOCH="$STABLE_EPOCH" python3 - <<'PY'
@@ -383,11 +381,11 @@ except Exception: ok=False
 sys.exit(0 if ok else 1)
 PY
   [[ $? -eq 0 ]] \
-    && pass "$label authenticated system.info matches selected payload and channel on $host" \
-    || fail "$label authenticated system.info identity/channel mismatch on listening host $host"
+    && pass "com.tron.server authenticated system.info matches selected payload and channel on $host" \
+    || fail "com.tron.server authenticated system.info identity/channel mismatch on listening host $host"
 }
 
-check_owner com.tron.server 9847 "$HOME/.tron" "Tron Agent"
+check_owner
 
 for installer in "$APP"/Contents/Library/Privileged/*.bundle/Contents/Resources/install.sh; do
   [[ -e "$installer" && "$REQUIRE_BUNDLED" == false ]] || continue
