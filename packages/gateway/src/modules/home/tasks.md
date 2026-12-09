@@ -79,10 +79,9 @@ present, must agree with that layout. Root chats, unrelated children and ambiguo
 
 ## Worker progress check-ins
 
-`checkin` (current worker operation only; never seals): `step` (256 bytes), `done`,
-`next`, optional `blocker` (512 each), `refs` (`branch`, `commit`, `issue`),
-`heavy` (`start` | `done`) and `waitFor`; ≤ 4 KiB. Each operation keeps twelve and shows three of
-its own; a resume starts empty. Check-ins never wake or push; a worker that needs an answer posts a
+`checkin` (current worker operation only; never seals; schema and bounds in
+`kernel/delegation/task-checkin.ts`): `step`, `done`, `next`, optional `blocker`, `refs`, `heavy`
+and `waitFor`. Each operation keeps the newest `HOME_TASK_CHECKIN_LIMIT`; a resume starts empty. Check-ins never wake or push; a worker that needs an answer posts a
 Decision Center item (`modules/decisions`). Progress is never success evidence.
 
 ### In-session waits
@@ -100,7 +99,7 @@ task ID, operation and worker slot.
   operation in a heavy phase or holding a released claim; oldest waiter first). The release is
   one gateway steer with `authority: none`; a steer that is refused (for example while Home's
   steer is starting a turn) is kept: taken when the current turn ends with `stop`, or redelivered by
-  the 60 s sweep while parked; an accepted steer ends the wait and drops it.
+  the stall sweep while parked; an accepted steer ends the wait and drops it.
   Any wait is refused while the worker is in a heavy phase. Waiting on itself or an unknown task is refused, a cycle is refused by reply (checked synchronously as the wait opens), and a target already terminal (not merely pending) continues at once.
 - Any accepted steer ends the wait. Stop, the 24-hour ceiling or a drain settle
   an open wait as `needs-input` (`wait-stopped`, `wait-deadline`, `wait-drained`, else `wait-ended`)
@@ -115,10 +114,10 @@ task ID, operation and worker slot.
 
 ### Stall wake
 
-Every 60 s the dispatcher asks `kernel/delegation/progress-liveness.ts`, the one stall owner,
+Every `HOME_TASK_STALL_SWEEP_MS` the dispatcher asks `kernel/delegation/progress-liveness.ts`, the one stall owner,
 whether each running, unparked operation made progress: a canonical entry, running-tool output, a
 check-in or CPU time of the task's commands (summed from the command sweep's `ps time=` sample).
-One silent on all four for 10 minutes stores a `stall` outbox (`task-stall-<digest>`: operation,
+One silent on all four for `PROGRESS_SILENCE_MS` stores a `stall` outbox (`task-stall-<digest>`: operation,
 silent since, running tool) and wakes Home once per silent span (`home.task.stall`); a new entry
 re-arms it.
 
@@ -135,7 +134,7 @@ Only the enabled Home's active chapter calls `delegate` with a stable `taskId`, 
 dispatcher records pending intent, authorizes the snapshot, creates the worker through
 `DelegationOperations` and binds its operation before prompting; a task ID never replays.
 
-- Each admission step has a 60 s deadline and follows the delegating turn's Stop; a refused
+- Each admission step has a deadline (`HOME_TASK_DISPATCH_STAGE_DEADLINE_MS`) and follows the delegating turn's Stop; a refused
   step fails `delegate` and a pending task settles `unknown` (`admission-cancelled`,
   `admission-timeout`); slow steps log `home.task.dispatch-stage`. There is no worker count:
   `hostAdmission()` (`foundation/host-memory.ts`) refuses a new task only while kernel memory
@@ -228,7 +227,7 @@ next startup; it is not treated as a successful cleanup.
   every admitted operation (including empty resumes) and accepted check-in. Refused
   admissions keep their records but neither emit an operation nor consume a resume number. Pages default to 20,
   max 50, with total and namespace/lineage-bound cursors. Canonical `checkin` tool-result
-  details recover history beyond the twelve recent snapshots; snapshots cover an accepted
+  details recover history beyond the retained recent snapshots; snapshots cover an accepted
   check-in whose tool result is not yet appended. IDs deduplicate inherited copies.
   Text and whitespace remain verbatim: this read never guesses missing producer spaces.
   `complete` is false if older nested calls lack exact retained records: codemode records
