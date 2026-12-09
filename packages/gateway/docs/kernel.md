@@ -9,7 +9,7 @@ span them. The charter's
 
 | Primitive | Directory | Owns |
 |---|---|---|
-| K1 session | `kernel/session/runtime-registry.ts` ([run README](../src/kernel/run/README.md)) | live runtimes per session, serialized session mutation, acquire/cold load/eviction, archive/delete, drain |
+| K1 session | `kernel/session/` ([run README](../src/kernel/run/README.md) for `runtime-registry.ts`, [session README](../src/kernel/session/README.md) for canonical reads) | live runtimes per session, serialized session mutation, acquire/cold load/eviction, archive/delete, drain |
 | K2 run | `kernel/run/` ([README](../src/kernel/run/README.md)) | prompt admission, queue/steer/follow-up, abort, compaction, receipts, request pipeline, direct bash |
 | K3 host | `kernel/host/` ([README](../src/kernel/host/README.md)) | module descriptors, hook dispatch, extension registration, semantic UI, remote extension host |
 | K4 resources | `kernel/resources/` ([README](../src/kernel/resources/README.md)) | executable resource admission, trust, Project-root identity |
@@ -27,18 +27,18 @@ and K5 share.
   `main/modules.ts`; per-runtime facts come from `SessionContext`, peers through declared
   `dependsOn` contracts. The kernel imports no module's policy; `ModuleHost` refuses a second
   policy-hook implementer, an undeclared contract read and a doubly served RPC.
-- **Hooks resolve at call time** (D6): policy hooks have one implementer, observer hooks run in
+- **Hooks resolve at call time**: policy hooks have one implementer, observer hooks run in
   composition order. A hook keeps the sync/async shape and ordering of the call site it
   serves; adding an `await` or reordering work around one is a behaviour change.
-- **Profiles are recipes** (D7): a `SessionProfile` (`kernel/host/session-profile.ts`), never a
+- **Profiles are recipes**: a `SessionProfile` (`kernel/host/session-profile.ts`), never a
   kernel-known `"home"` name. Home is a module that supplies the `home` profile and its hooks.
-- **Pi seam** (D2): production code reaches Pi only through `kernel/pi`, type-only imports
+- **Pi seam**: production code reaches Pi only through `kernel/pi`, type-only imports
   included; `scripts/tron layers gateway` reports any other import or resolution as a failure
   (on demand, not in the gate; [layers](../../../tools/layers/README.md)).
-- **Generic versus Home** (D4): K5 owns worker lifecycle, reports and subagent settlement used by
+- **Generic versus Home**: K5 owns worker lifecycle, reports and subagent settlement used by
   Home and automations alike; Home's task ledger, wake inbox, authorization and worker choice
   stay in `modules/home`.
-- **RPC routing** (D5): a module's `rpc` handlers are routed before `GatewayService`'s switch.
+- **RPC routing**: a module's `rpc` handlers are routed before `GatewayService`'s switch.
 - **Preserved through moves:** per-profile extension order, names, schemas and model-visible
   text; persisted names, paths and formats; wire shapes; one live runtime per session;
   credential, trust and exposure paths.

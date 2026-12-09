@@ -28,7 +28,7 @@ One file per Pi package, each an explicit export list of the names the Gateway u
 ## Contract
 
 - **One seam.** Outside this folder, production code imports Pi only from these files,
-  type-only imports included (decision D2), and finds Pi packages on disk only through
+  type-only imports included, and finds Pi packages on disk only through
   `packages.ts`. Tests and `test-support` import Pi directly:
   the faux provider is Pi's.
 - **Re-exports, not wrappers.** A name here is Pi's own value or type, unchanged; the
