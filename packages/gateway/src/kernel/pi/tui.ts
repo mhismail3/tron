@@ -1,7 +1,6 @@
 export {
   Box,
   CURSOR_MARKER,
-  KeybindingsManager,
   setCapabilities,
   Text,
   TruncatedText,

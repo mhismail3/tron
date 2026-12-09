@@ -56,7 +56,6 @@ export type {
   ExtensionUIContext,
   FileEntry,
   InlineExtension,
-  KeybindingsManager,
   LoadExtensionsResult,
   McpElicitation,
   McpElicitationRequest,
