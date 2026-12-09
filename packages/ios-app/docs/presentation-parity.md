@@ -360,7 +360,9 @@ selected primary theme; semantic statuses keep their colors.
   Instructions subsheet entries are `TronSettingsRow`s: centred icon, trailing source tag. Chapters
   names the active chapter's soft-limit share: the larger of bytes/24 MiB and entries/50,000.
   Reads are revisioned snapshots, labelled as such, read once per open: live Home session events never
-  reload an open feed. Home Tasks (no Reload) re-reads its first page every 5 s while the sheet is
+  reload an open feed. A reconnect or foreground re-reads a one-page feed's page in place; a feed with more
+  pages loaded reloads from its newest page, so no rows go missing between pages, and a failed re-read
+  shows at the feed's end with Retry. Home Tasks (no Reload) re-reads its first page every 5 s while the sheet is
   active while only that page is loaded (loading a second page ends the poll until the list resets), the same cadence as the Home status and delegation polls. A
   failed read waits for Retry; a load-more reached during a re-read runs after it. Task check-in history
   keeps Reload and does not poll. Each

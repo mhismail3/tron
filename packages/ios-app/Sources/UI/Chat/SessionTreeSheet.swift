@@ -192,7 +192,7 @@ struct SessionTreeSheet: View {
     }
 
     private var tail: TronFeedTail {
-        if let error = store.error, store.failed != .reset { return .failed(error) }
+        if let error = store.error { return .failed(error) }
         if store.loading { return .loading }
         guard let last = store.pages.last?.page else { return .idle }
         if last.older == nil {
