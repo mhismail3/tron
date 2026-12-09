@@ -507,7 +507,6 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
         workerTurns++;
         if (workerTurns === 1) return fauxAssistantMessage([fauxToolCall("decision", ask("home"))], { stopReason: "toolUse" });
         if (workerTurns === 2) return fauxAssistantMessage([fauxToolCall("checkin", { step: "Choosing branch", done: "Mapped both", next: "Implement", waitFor: { decision: postedId(context)! } })], { stopReason: "toolUse" });
-        if (workerTurns === 3) return fauxAssistantMessage("Waiting for the decision.");
         return fauxAssistantMessage([reportCall("answered", "Used the release branch")], { stopReason: "toolUse" });
       }
       homeTurns++;
@@ -519,7 +518,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     };
     f.faux.setResponses(Array.from({ length: 16 }, () => respond));
     const run = await start(f, "asks-home", "Finite work with a question");
-    await waitFor(async () => workerTurns >= 3 && await parked(f, run.sessionId), "the worker parks on its decision");
+    await waitFor(async () => workerTurns === 2 && await parked(f, run.sessionId), "the worker parks on its decision; the Gateway ends its turn");
     const row = (await owner.taskTool(f.home.sessionId, { action: "status", taskId: run.taskId }) as { control: Record<string, unknown> }).control;
     expect(row).toMatchObject({ state: "running", waitingFor: { decision: expect.stringMatching(/^dc-/u) } });
     await dispatcher(f).sweepStalls(Date.now() + 46 * 60 * 1000);
@@ -527,7 +526,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     hold.open();
     const final = await run.completion;
     expect(final).toMatchObject({ taskId: run.taskId, operationId: run.operationId, terminalEvidence: { outcome: "final", reason: "explicit-report" } });
-    expect(workerTurns).toBe(4);
+    expect(workerTurns).toBe(3);
     const home = await f.registry.acquire(f.home.sessionId);
     const asked = (home.canonicalSessionEntries() as Array<Entry & { content?: unknown }>).filter(entry => entry.type === "custom_message" && JSON.stringify(entry.content).includes("asks Home"));
     expect(asked).toHaveLength(1);
@@ -601,7 +600,6 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
       if (isWorker(context)) {
         waiterTurns++;
         if (waiterTurns === 1) return fauxAssistantMessage([fauxToolCall("checkin", { step: "Waiting on B", done: "Prepared", next: "Integrate B", waitFor: { task: "wait-b", until: "settled" } })], { stopReason: "toolUse" });
-        if (waiterTurns === 2) return fauxAssistantMessage("Parked until B settles.");
         return fauxAssistantMessage([reportCall("a-done", "Integrated B")], { stopReason: "toolUse" });
       }
       return fauxAssistantMessage("Result noted.");
@@ -610,7 +608,7 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const b = await start(f, "wait-b", "Blocking work B");
     const a = await start(f, "wait-a", "Waiting work A");
     await waitFor(() => parked(f, a.sessionId), "A parks on B");
-    expect(waiterTurns).toBe(2);
+    expect(waiterTurns).toBe(1);
     expect((await settledTask(f, a.taskId)).lifecycle).toBe("active");
     const delegation = f.registry.delegation;
     const steer = delegation.steerWorker.bind(delegation);
@@ -649,7 +647,6 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
       if (isWorker(context)) {
         waiterTurns++;
         if (waiterTurns === 1) return fauxAssistantMessage([fauxToolCall("checkin", { step: "Need a slot", done: "Ready", next: "Run", waitFor: { heavy: true } })], { stopReason: "toolUse" });
-        if (waiterTurns === 2) return fauxAssistantMessage("Parked for a heavy slot.");
         return fauxAssistantMessage([reportCall("waiter-done", "Ran in the freed slot")], { stopReason: "toolUse" });
       }
       return fauxAssistantMessage("Noted.");
@@ -676,10 +673,9 @@ describe("Workers wait in place and stalls wake Home once (#2695, #2696)", () =>
     const respond: FauxResponseFactory = context => {
       if (isWorker(context) && briefed(context, "Tron was updated from aaa1111 to bbb2222")) return fauxAssistantMessage([reportCall("released", "Continued after the update")], { stopReason: "toolUse" });
       if (isWorker(context)) {
-        const phase = ++turns % 3;
+        const phase = ++turns % 2;
         if (phase === 1) return fauxAssistantMessage([fauxToolCall("decision", { ...ask("maintainer"), key: `mini-${turns}` })], { stopReason: "toolUse" });
-        if (phase === 2) return fauxAssistantMessage([fauxToolCall("checkin", { step: "Need the mini", done: "Built", next: "Run suite", waitFor: { decision: postedId(context)! } })], { stopReason: "toolUse" });
-        return fauxAssistantMessage("Waiting.");
+        return fauxAssistantMessage([fauxToolCall("checkin", { step: "Need the mini", done: "Built", next: "Run suite", waitFor: { decision: postedId(context)! } })], { stopReason: "toolUse" });
       }
       return fauxAssistantMessage("Noted.");
     };

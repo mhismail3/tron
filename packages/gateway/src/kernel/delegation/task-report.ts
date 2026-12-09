@@ -95,10 +95,15 @@ export class HomeTaskReportOwner {
     this.admission = { interrupt };
   }
 
-  private wait: { request: HomeTaskWaitFor; release?: string; parked?: true; delivered?: true } | undefined;
+  private wait: { request: HomeTaskWaitFor; release?: string; parked?: true; delivered?: true; opened?: true } | undefined;
   get waiting(): HomeTaskWaitFor | undefined { return this.wait?.request; }
   get waitReleased(): boolean { return this.wait?.release !== undefined; }
-  openWait(request: HomeTaskWaitFor): void { this.setWait({ request }); }
+  openWait(request: HomeTaskWaitFor): void { this.setWait({ request, opened: true }); }
+  takeOpenedWait(): boolean {
+    const opened = this.wait?.opened === true;
+    if (this.wait) delete this.wait.opened;
+    return opened;
+  }
   endWait(): void { this.setWait(undefined); }
   private setWait(next: HomeTaskReportOwner["wait"]): void {
     const ended = this.wait?.request.decision;
