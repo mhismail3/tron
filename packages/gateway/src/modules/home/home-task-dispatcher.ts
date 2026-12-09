@@ -8,7 +8,7 @@ import type { FileEntry } from "../../kernel/pi/coding-agent.js";
 import type { GatewayWorkHandle } from "../../kernel/run/gateway-work-registry.js";
 import type { SessionOperations } from "../../kernel/session/runtime-registry.js";
 import { TASK_STOP_WAITING, type OwnedOperationTerminal } from "../../kernel/delegation/owned-operation-terminal.js";
-import type { OwnedOperationDeadline } from "../../kernel/delegation/delegation-operations.js";
+import { steeringTitle, type OwnedOperationDeadline } from "../../kernel/delegation/delegation-operations.js";
 import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../../kernel/receipts/invocation-receipts.js";
 import { GatewayError } from "../../errors.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
@@ -548,7 +548,7 @@ export class HomeTaskDispatcher {
       }, async text => {
         const live = this.live.get(task.taskId);
         if (!live) return true;
-        try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId: task.taskId, operationId }, text, "gateway"); return true; }
+        try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId: task.taskId, operationId }, text, "gateway", "Wait released"); return true; }
         catch { return false; }
       }, decisionId => this.decisionWaitChanged(decisionId));
       admissionReport = reports;
@@ -894,10 +894,10 @@ export class HomeTaskDispatcher {
     return waiters;
   }
 
-  async deliverToTask(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker"): Promise<boolean> {
+  async deliverToTask(taskId: string, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", title: string): Promise<boolean> {
     const live = this.live.get(taskId);
     if (!live || !this.running.has(taskId)) return false;
-    try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId, operationId: live.operationId }, text, from); return true; }
+    try { await this.sessions.delegation.steerWorker(live.sessionId, { taskId, operationId: live.operationId }, text, from, title); return true; }
     catch { return false; }
   }
 
@@ -906,7 +906,7 @@ export class HomeTaskDispatcher {
       const task = await this.activeControl(control);
       if (!this.running.has(task.taskId)) throw new GatewayError("conflict", "Task has no live worker; stop settles it");
       if (typeof control.text !== "string" || !control.text.trim() || Buffer.byteLength(control.text) > 65536) throw new GatewayError("invalid_request", "Invalid task steering text");
-      await this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, from);
+      await this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, from, steeringTitle(from));
     });
   }
 

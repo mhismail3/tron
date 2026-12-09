@@ -133,6 +133,10 @@ struct InboundEventPresentation: Equatable {
         return try? inbound.decodeWire(InboundEvent.decode)
     }
 
+    static func isGatewayPrompt(_ item: TranscriptItem) -> Bool {
+        item.kind == .message && item.role == .user && item.semantic?.origin.kind == .gateway && item.semantic?.origin.confidence == .boundary
+    }
+
     static func body(_ text: String) -> String {
         guard text.hasPrefix("[from: "), let newline = text.firstIndex(of: "\n"),
               text[..<newline].hasSuffix("]") else { return text }

@@ -18,7 +18,7 @@ export interface DecisionDeliveryPorts {
   homeSession(): string | undefined;
   isHome(sessionId: string): boolean;
   workerTask(sessionId: string): string | undefined;
-  deliverToTask(taskId: string, text: string, from: From | "worker"): Promise<boolean>;
+  deliverToTask(taskId: string, text: string, from: From | "worker", title: string): Promise<boolean>;
   prompt(sessionId: string, decisionId: string, text: string): Promise<"sent" | "busy" | "gone">;
   wakeHome(): void;
   log(message: string, metadata: Record<string, unknown>): void;
@@ -106,7 +106,7 @@ export class DecisionDelivery implements InputTriggerInbox {
 
   async messageTask(from: string, to: string, text: string): Promise<void> {
     if (from === to) throw new GatewayError("invalid_request", "A task does not message itself");
-    if (!await this.ports.deliverToTask(to, `Message from task ${from}: ${text}`, "worker")) {
+    if (!await this.ports.deliverToTask(to, `Message from task ${from}: ${text}`, "worker", "Task message")) {
       throw new GatewayError("conflict", `Task ${to} has no live worker to take a message; message home instead, or park with checkin waitFor {task: "${to}", until: "settled"}`);
     }
   }
@@ -226,7 +226,7 @@ export class DecisionDelivery implements InputTriggerInbox {
     const { from, authority } = speaker(decision);
     const poster = decision.poster;
     const worker = this.ports.workerTask(poster.sessionId);
-    if (worker && await this.ports.deliverToTask(worker, body, from)) {
+    if (worker && await this.ports.deliverToTask(worker, body, from, "Decision")) {
       this.inflight.set(decision.id, { sessionId: poster.sessionId, taskId: worker, at: Date.now() });
       return;
     }
