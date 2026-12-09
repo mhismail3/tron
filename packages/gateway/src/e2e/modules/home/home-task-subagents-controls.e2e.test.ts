@@ -101,6 +101,28 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     expect(await homeOwnerOf(f.registry).taskStatus(run.taskId)).toMatchObject({ subagents: { started: 1, stoppedAtEnd: 0 } });
   }, 60_000);
 
+  it("lets a subagent wake into a worker parked on a decision run its tool batches until it reports (#2864)", async () => {
+    const f = await fixture(false, false, undefined, true);
+    const child = await childModel(f);
+    let afterWake = 0;
+    const posted = (context: FauxContext) => /(dc-[0-9a-f]{8}-[0-9a-f-]{27})/u.exec(JSON.stringify(context.messages.filter(message => message.role === "toolResult" && message.toolName === "decision")))?.[1];
+    f.faux.setResponses([
+      holdingAsyncLaunch("async-launch"),
+      fauxAssistantMessage([fauxToolCall("decision", { action: "post", key: "wake-while-parked", kind: "choice", audience: "maintainer", category: "scope", pattern: "one-off",
+        title: "Which branch?", question: "Main or release?", context: "Both are green.", recommended: "main", why: "Default", blocks: { text: "The landing" },
+        options: [{ id: "main", label: "Main", consequence: "Next train" }, { id: "release", label: "Release", consequence: "Today" }] })], { stopReason: "toolUse" }),
+      (context: FauxContext) => fauxAssistantMessage([fauxToolCall("checkin", { step: "Waiting", done: "Asked", next: "Continue", waitFor: { decision: posted(context)! } })], { stopReason: "toolUse" }),
+      () => { afterWake++; return fauxAssistantMessage([fauxToolCall("bash", { command: "echo woke" })], { stopReason: "toolUse" }); },
+      () => { afterWake++; return fauxAssistantMessage([reportCall("report-after-wake")], { stopReason: "toolUse" }); },
+    ]);
+    const run = await dispatch(f);
+    const slot = await f.registry.acquire(run.sessionId);
+    await waitFor(() => child.heldRequests() === 1 && slot.ownedTurns.waitingTask !== undefined && slot.ownedTurns.worker?.waiting?.decision !== undefined, "parked on its decision with a live child", bound);
+    child.releaseHeld();
+    await waitFor(() => afterWake === 2, "the wake turn runs its tool batch and continues to the report", bound);
+    expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
+  });
+
   it("continues the waiting task from Home's steering and the maintainer's message in one ordered lane (#929)", async () => {
     const f = await fixture(false, false, undefined, true);
     const child = await childModel(f);

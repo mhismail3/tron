@@ -540,8 +540,7 @@ describe("workers stopped by a Mac app replacement (#984)", () => {
           pattern: "one-off", title: "Which branch?", question: "Main or release?", context: "Both are green.", recommended: "main", why: "Default", blocks: { text: "The landing" },
           options: [{ id: "main", label: "Main", consequence: "Next train" }, { id: "release", label: "Release", consequence: "Today" }] })], { stopReason: "toolUse" });
         const id = /(dc-[0-9a-f]{8}-[0-9a-f-]{27})/u.exec(brief)?.[1];
-        return parkedTurns === 2 || parkedTurns === 4 ? fauxAssistantMessage([fauxToolCall("checkin", { step: "Waiting", done: "Ready", next: "Continue", waitFor: { decision: id! } })], { stopReason: "toolUse" })
-          : fauxAssistantMessage("Waiting for the decision.");
+        return fauxAssistantMessage([fauxToolCall("checkin", { step: "Waiting", done: "Ready", next: "Continue", waitFor: { decision: id! } })], { stopReason: "toolUse" });
       }
       if (lastUser(context).includes("The Mac app was replaced")) {
         seen.push(lastUser(context));
@@ -551,7 +550,7 @@ describe("workers stopped by a Mac app replacement (#984)", () => {
     };
     f.faux.setResponses(Array.from({ length: 20 }, () => respond));
     const parked = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "parked-worker", intent: "Parked work", target: f.cwd });
-    await waitFor(async () => parkedTurns === 3 && (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.some(row => row.taskId === "parked-worker" && row.waitingFor?.decision?.startsWith("dc-")), "parked worker lists its open wait");
+    await waitFor(async () => parkedTurns === 2 && (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.some(row => row.taskId === "parked-worker" && row.waitingFor?.decision?.startsWith("dc-")), "parked worker lists its open wait");
     const running = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "replace-worker", intent: "Long work", target: f.cwd });
     await waitFor(() => entered.count === 1, "worker turn");
     const operation = randomUUID();
@@ -596,7 +595,7 @@ print(json.dumps([task['taskId'] for task in stopped]))
     const announcements = () => f.events.filter(event => event.topic === "decision.changed" && (event.payload as { ids: string[] }).ids.includes(waitedOn)).length;
     expect(announcements(), "the post, then the worker parking on it, each announce the decision").toBe(2);
     await homeOwnerOf(f.registry).maintainTask({ taskId: parked.taskId, operationId: parked.operationId, text: "Keep waiting" });
-    await waitFor(async () => parkedTurns === 5 && (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.some(row => row.taskId === "parked-worker" && row.waitingFor?.decision === waitedOn), "the steered worker parks again");
+    await waitFor(async () => parkedTurns === 3 && (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.some(row => row.taskId === "parked-worker" && row.waitingFor?.decision === waitedOn), "the steered worker parks again");
     expect(announcements(), "a steer ending the wait and the worker parking again each announce the decision").toBe(4);
     expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });
     expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });

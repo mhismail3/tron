@@ -25,7 +25,7 @@ export function workerFinishTurn(worker: WorkerTurnRuntime, created: { readonly 
           content: injectedText(release, "gateway", "steer", "none"), display: true, details: { inbound: { kind: "wait-released" } } }, { triggerTurn: true });
         return { action: "continue" };
       }
-      if (taskWorker.waiting) return decision ?? undefined;
+      if (taskWorker.waiting) return taskWorker.takeOpenedWait() && turn.message.stopReason === "toolUse" && !created.session.agent.hasQueuedMessages() ? { action: "end" } : decision ?? undefined;
       if (!decision && turn.message.stopReason === "stop" && !signal?.aborted
         && !created.session.agent.hasQueuedMessages() && !worker.hasDetachedDashboardWork()
         && taskWorker.takeReportReminder()) {

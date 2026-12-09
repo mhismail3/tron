@@ -1135,7 +1135,7 @@ export class HomeTaskDispatcher {
     const page = await this.store.page({ ...input, lineages: true }, signal);
     const items: HomeTaskSummary[] = [];
     for (const { task, pendingGrant } of page.items) {
-      const { waitingFor, lastEntryAt } = this.activity(task.taskId, task.operationId);
+      const { waitingFor, lastEntryAt } = task.lifecycle === "active" ? this.activity(task.taskId, task.operationId) : {};
       items.push({
         taskId: task.taskId, createdAt: task.createdAt, updatedAt: rowUpdatedAt(task, lastEntryAt), sessionId: task.sessionId, target: task.target,
         lifecycle: task.lifecycle, outcome: task.terminalEvidence?.outcome ?? null, spend: task.spend,
