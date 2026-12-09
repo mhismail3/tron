@@ -57,28 +57,34 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     expect(await homeOwnerOf(f.registry).taskStatus(run.taskId)).toMatchObject({ subagents: { started: 1, stoppedAtEnd: 0 } });
   }, 60_000);
 
-  it("lists a live subagent run in task status until settlement, then lists none", async () => {
+  it("lists a live subagent run in task status until settlement, then lists none, though the worker read its status (#2867)", async () => {
     const f = await fixture(false, false, undefined, true);
     const child = await childModel(f);
-    const seen: { live?: any; runId?: string } = {};
+    const seen: { live?: any; ended?: any; runId?: string } = {};
     f.faux.setResponses([
       holdingAsyncLaunch("async-launch"),
       async (context: FauxContext) => {
         await waitFor(() => child.heldRequests() === 1, "async child live", bound);
         seen.runId = basename(launchedAsyncDir(context, "async-launch"));
         seen.live = await homeOwnerOf(f.registry).taskStatus("task-one");
+        return fauxAssistantMessage([fauxToolCall("subagent", { action: "status", id: seen.runId }, { id: "run-status" })], { stopReason: "toolUse" });
+      },
+      async () => {
         child.releaseHeld();
-        const slot = await f.registry.acquire(run.sessionId);
-        await waitFor(() => !slot.catalogHasActiveSubagents, "async run ended before the report", bound);
+        seen.ended = await waitFor(async () => {
+          const status = await homeOwnerOf(f.registry).taskStatus("task-one") as any;
+          return status.subagentRuns.total === 0 && status;
+        }, "task status lists the ended run as live", bound);
         return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
       },
     ]);
     const run = await dispatch(f);
-    await run.completion;
+    const result = await run.completion;
     expect(seen.live).toMatchObject({ subagentRuns: { total: 1, runs: [
       { runId: seen.runId, agent: "task-child", state: "running", startedAt: expect.any(String) },
     ] } });
-    expect(await homeOwnerOf(f.registry).taskStatus(run.taskId)).toMatchObject({ subagentRuns: { total: 0, runs: [] } });
+    expect(seen.ended).toMatchObject({ subagentRuns: { total: 0, runs: [] } });
+    expect(result.terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
   }, 60_000);
   it("waits between turns for a live async run, and the run's completion starts the task's next turn", async () => {
     const f = await fixture(false, false, undefined, true);
