@@ -249,25 +249,34 @@ extension HomeTaskPresentation {
         switch row.lifecycle {
         case .pending: return TronListStatus(text: "Pending", tone: .tronSlate)
         case .active:
-            return row.pendingGrant ? TronListStatus(text: "Needs Input", tone: .tronAmber)
-                : TronListStatus(text: "Running", tone: .tronEmerald, live: true)
+            if row.pendingGrant { return TronListStatus(text: "Needs Input", tone: .tronAmber) }
+            return row.waitingFor == nil ? TronListStatus(text: "Running", tone: .tronEmerald, live: true)
+                : TronListStatus(text: "Waiting", tone: .tronAmber)
         case .terminal:
             return switch row.outcome.value {
             case .final: TronListStatus(text: "Completed", tone: .tronSuccess)
             case .limited: TronListStatus(text: "Limited", tone: .tronAmber)
             case .interrupted, .needsInput: TronListStatus(text: "Stopped", tone: .tronSlate)
-            case .progress, .unknown, nil: TronListStatus(text: "Finished", tone: .tronSlate)
+            case .progress: TronListStatus(text: "Partial", tone: .tronAmber)
+            case .unknown, nil: TronListStatus(text: "Finished", tone: .tronSlate)
             }
         }
     }
 
     static func subtext(_ row: HomeTaskSummary) -> String? {
+        if let wait = row.waitingFor { return waitText(wait) }
         if let checkin = row.checkins.last {
-            if let blocker = checkin.blocker, !blocker.isEmpty { return "\(checkin.step) — blocked: \(blocker)" }
+            if row.lifecycle != .terminal, let blocker = checkin.blocker, !blocker.isEmpty { return "\(checkin.step) — blocked: \(blocker)" }
             return checkin.next.isEmpty ? checkin.step : "\(checkin.step) — next: \(checkin.next)"
         }
         if row.pendingGrant { return "Waiting for a grant" }
         return nil
+    }
+
+    static func waitText(_ wait: HomeTaskWaitFor) -> String {
+        if wait.decision != nil { return "Waiting for a decision" }
+        if let task = wait.task { return wait.until == .heavyDone ? "Waiting for \(task) to finish its heavy run" : "Waiting for \(task) to settle" }
+        return "Waiting for a heavy slot"
     }
 
     static func rowContent(_ row: HomeTaskSummary, now: Date = .now) -> TronListRowContent {
