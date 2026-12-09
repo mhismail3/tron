@@ -4370,7 +4370,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     if (outcome.state === "failed") throw outcome.error;
     if (outcome.state === "settled") return;
 
-    this.dependencies.runtimeDisposalTimedOut?.(graceMs);
+    try { this.dependencies.runtimeDisposalTimedOut?.(graceMs); } catch { }
     this.runtime.session.dispose();
     this.dependencies.abandonRuntimeDisposal(disposal);
   }
