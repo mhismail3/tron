@@ -27,6 +27,8 @@ const refuse = (code: "invalid_request" | "not_found" | "conflict", message: str
 const queueItem = (decision: Decision) => decision.kind === "choice" || decision.kind === "action";
 const order = (a: Decision, b: Decision) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
 const closedOrder = (a: Decision, b: Decision) => (b.closedAt ?? b.createdAt).localeCompare(a.closedAt ?? a.createdAt) || b.id.localeCompare(a.id);
+export const visibleTo = (caller: DecisionCaller, decision: Decision) => caller.home || decision.poster.sessionId === caller.sessionId;
+const byPoster = (caller: DecisionCaller, decision: Decision) => caller.sessionId === decision.poster.sessionId;
 const poster = (caller: DecisionCaller): DecisionPoster => ({ sessionId: caller.sessionId, ...(caller.taskId ? { taskId: caller.taskId } : {}),
   ...(caller.operationId ? { operationId: caller.operationId } : {}), toolCallId: caller.toolCallId });
 
@@ -138,13 +140,13 @@ export class DecisionStore {
     return { name, mimeType: item.mimeType, data: (await readFile(path)).toString("base64") };
   }
 
-  async post(caller: DecisionCaller, input: DecisionPostInput, roots: readonly string[], problems: readonly string[] = []): Promise<{ decision: Decision; existing: boolean; replaced?: string }> {
-    const prepared = await this.prepare(caller, input, roots, problems);
+  async post(caller: DecisionCaller, input: DecisionPostInput, roots: readonly string[]): Promise<{ decision: Decision; existing: boolean; replaced?: string }> {
+    const prepared = await this.prepare(caller, input, roots);
     return this.settle(prepared, () => this.locked(async () => {
       const same = this.openKey(input.key);
       if (same) {
         if (this.records.get(same.id)!.digest === prepared.digest) return { decision: structuredClone(same), existing: true };
-        if (!this.byPoster(caller, same)) refuse("conflict", `key ${input.key} is another poster's open decision ${same.id}; use your own key`);
+        if (!byPoster(caller, same)) refuse("conflict", `key ${input.key} is another poster's open decision ${same.id}; use your own key`);
         return { decision: await this.replace(caller, same, prepared), existing: false, replaced: same.id };
       }
       const open = this.values().filter(decision => decision.state === "open" && queueItem(decision)).length;
@@ -153,9 +155,9 @@ export class DecisionStore {
     }));
   }
 
-  async supersede(caller: DecisionCaller, id: string, input: DecisionPostInput, roots: readonly string[], problems: readonly string[] = []): Promise<Decision> {
-    this.decide(this.record(id), { $: "Supersede", byPoster: this.byPoster(caller, this.record(id)) });
-    const prepared = await this.prepare(caller, input, roots, problems, id);
+  async supersede(caller: DecisionCaller, id: string, input: DecisionPostInput, roots: readonly string[]): Promise<Decision> {
+    this.decide(this.record(id), { $: "Supersede", byPoster: byPoster(caller, this.record(id)) });
+    const prepared = await this.prepare(caller, input, roots, id);
     return this.settle(prepared, () => this.locked(async () => {
       const old = this.record(id);
       const other = this.openKey(input.key);
@@ -165,17 +167,19 @@ export class DecisionStore {
   }
 
   private async replace(caller: DecisionCaller, old: Decision, prepared: Prepared): Promise<Decision> {
-    this.decide(old, { $: "Supersede", byPoster: this.byPoster(caller, old) });
+    this.decide(old, { $: "Supersede", byPoster: byPoster(caller, old) });
     const decision = this.compose(caller, prepared, old.id);
     const [written] = await this.write([decision, { ...old, state: "superseded", reason: `superseded by ${decision.id}`, closedAt: decision.createdAt }], prepared.digest);
     return written!;
   }
 
-  async withdraw(caller: DecisionCaller, id: string, reason: string): Promise<Decision> {
+  async withdraw(caller: DecisionCaller, id: string, reason: string, posterWorking: (sessionId: string) => boolean): Promise<Decision> {
     if (!reason.trim() || [...reason].length > 280) refuse("invalid_request", "reason is required (at most 280 characters)");
     return this.locked(async () => {
       const item = this.record(id);
-      const state = this.decide(item, { $: "Withdraw", byPoster: this.byPoster(caller, item) });
+      const actor: Answerer = byPoster(caller, item) ? "poster" : caller.home ? "homeAgent" : "other";
+      const state = this.decide(item, { $: "Withdraw", actor });
+      if (actor === "homeAgent" && posterWorking(item.poster.sessionId)) refuse("conflict", `decision ${id} belongs to a running task; steer it to withdraw its own item`);
       return (await this.write([{ ...item, state, reason, closedAt: new Date().toISOString() }]))[0]!;
     });
   }
@@ -251,9 +255,9 @@ export class DecisionStore {
     });
   }
 
-  private async prepare(caller: DecisionCaller, raw: DecisionPostInput, roots: readonly string[], problems: readonly string[], replaces?: string): Promise<Prepared> {
+  private async prepare(caller: DecisionCaller, raw: DecisionPostInput, roots: readonly string[], replaces?: string): Promise<Prepared> {
     const input = redactInput(raw);
-    const found = [...problems, ...admitPost(input, Date.now())];
+    const found = admitPost(input, Date.now());
     input.sources = await admitSources(input.sources, roots, found);
     const images: string[] = [];
     for (const item of input.evidence) {
@@ -306,8 +310,7 @@ export class DecisionStore {
   }
 
   resolveId(caller: DecisionCaller, prefix: string): string {
-    if (this.records.has(prefix)) return prefix;
-    const matches = this.values().filter(item => caller.home || item.poster.sessionId === caller.sessionId || (!!caller.taskId && item.poster.taskId === caller.taskId))
+    const matches = this.values().filter(item => visibleTo(caller, item))
       .map(item => item.id).filter(id => id.startsWith(prefix) || id.startsWith(`dc-${prefix}`));
     if (matches.length > 1) refuse("invalid_request", `id ${prefix} matches ${matches.length} of your decisions; give more of the id`);
     return matches[0] ?? refuse("not_found", `no decision ${prefix}`);
@@ -316,10 +319,6 @@ export class DecisionStore {
   private record(id: string): Decision { return this.records.get(id)?.decision ?? refuse("not_found", `no decision ${id}`); }
   private values(): Decision[] { return [...this.records.values()].map(entry => entry.decision); }
   private openKey(key: string): Decision | undefined { return this.values().find(decision => decision.state === "open" && decision.key === key); }
-
-  private byPoster(caller: DecisionCaller, item: Decision): boolean {
-    return caller.sessionId === item.poster.sessionId || (!caller.home && !!caller.taskId && caller.taskId === item.poster.taskId);
-  }
 
   private decide(item: Decision, event: Event): Decision["state"] {
     const outcome = core.Step({ kind: item.kind, audience: item.audience, state: item.state, revision: item.revision }, event);
