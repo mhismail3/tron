@@ -2752,6 +2752,7 @@ export class RuntimeRegistry implements SessionOperations {
   }
 
   async delete(sessionId: string, initiatingWorkToken?: string): Promise<void> {
+    await this.taskLedger().assertWorkersKnown();
     return this.serializeSessionMutation(sessionId, () => this.deleteSerialized(sessionId, initiatingWorkToken));
   }
 
@@ -2774,6 +2775,9 @@ export class RuntimeRegistry implements SessionOperations {
         }
         if (entry?.structuralSubagent) {
           throw new GatewayError("conflict", "Delete the originating user session instead of mutating its runtime-owned subagent session");
+        }
+        if (this.delegation.hasWorkerAttribution(sessionId)) {
+          throw new GatewayError("conflict", "A Home task worker session can't be deleted; archive it instead");
         }
         const cwd = entry?.cwd ?? slot?.cwd;
         if (!cwd) throw new GatewayError("not_found", "Tron session was not found");

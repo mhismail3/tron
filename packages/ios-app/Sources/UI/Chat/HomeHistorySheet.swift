@@ -172,7 +172,8 @@ struct HomeHistoryBrowser: View {
             case .chapters: chapterList
             case .chapter(let chapter): chapterEvents(chapter)
             case .transcript:
-                HomeChapterTranscriptView(pages: transcriptPages, routes: routes, loadEarlier: next == nil ? nil : { loadMore() }, loading: store.loading)
+                HomeChapterTranscriptView(pages: transcriptPages, routes: routes, loadEarlier: next == nil ? nil : { loadMore() }, loading: store.loading,
+                                          failure: failure)
             case .message: citedMessage
             }
         }
@@ -213,7 +214,12 @@ struct HomeHistoryBrowser: View {
                                      isLoading: store.loading, accent: accent, action: loadMore)
                     .frame(maxWidth: .infinity)
             }
+            failure
         }
+    }
+
+    private var failure: TronSettingsNotice? {
+        store.error.map { TronSettingsNotice(message: $0) { retry(store, initial: mode.initialQuery) } }
     }
 
     private func eventCard(_ event: HomeHistoryEvent, source: HomeHistorySourceKind? = nil, absoluteTime: Bool = false,
@@ -232,6 +238,7 @@ struct HomeHistoryBrowser: View {
                 }
                 .task(id: "\(chapter.sessionId)|\(active)") { await loadOpening(chapter) }
             }
+            failure
         }
     }
 
@@ -281,6 +288,9 @@ struct HomeHistoryBrowser: View {
                     TronPaginationButton(label: "More matches", loadingLabel: "Loading…", icon: "arrow.down",
                                          isLoading: results.loading, accent: accent, action: loadMoreMatches)
                         .frame(maxWidth: .infinity)
+                }
+                if let error = results.error {
+                    TronSettingsNotice(message: error) { retry(results, initial: .historySearch(submitted, source: source, cursor: nil)) }
                 }
             } else {
                 TronLoadingState(label: "Searching…").frame(maxWidth: .infinity, minHeight: 60)
@@ -417,6 +427,7 @@ struct HomeChapterTranscriptView: View {
     let routes: ChatTranscriptSheetRouteOwner
     let loadEarlier: (() -> Void)?
     let loading: Bool
+    let failure: TronSettingsNotice?
 
     var body: some View {
         let items = pages.flatMap(\.items)
@@ -425,6 +436,7 @@ struct HomeChapterTranscriptView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: ChatTranscriptLayoutConstants.rowSpacing) {
                 TronSettingsCaption("Read-only. A sealed chapter refuses changes.")
+                failure
                 if let loadEarlier {
                     TronPaginationButton(label: "Load earlier messages", loadingLabel: "Loading earlier…", icon: "arrow.up",
                                          isLoading: loading, accent: .tronPrimary, action: loadEarlier)

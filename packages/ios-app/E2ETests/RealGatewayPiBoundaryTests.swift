@@ -692,7 +692,6 @@ final class RealGatewayPiBoundaryTests: XCTestCase {
         let afterRecoveryConnectionID = await client.activeConnectionID()
         XCTAssertEqual(afterRecoveryConnectionID, originalConnectionID)
 
-        try await control("unshape", port: port, token: proxyToken)
         let diagnostics = await client.diagnostics()
         XCTAssertFalse(diagnostics.contains { $0.outcome == .failure && $0.stage == .liveness })
         let finalConnectionID = await client.activeConnectionID()
