@@ -56,12 +56,6 @@ const FILTERS = {
   },
   yes: (text: string) => text === "true" ? "Yes" : "",
   plus: (text: string) => text === "true" ? "+" : "",
-  count: (text: string) => {
-    try {
-      const value = JSON.parse(text) as unknown;
-      return Array.isArray(value) && value.length ? String(value.length) : "";
-    } catch { return ""; }
-  },
   humanize: (text: string) => {
     const spaced = text.replace(/([a-z0-9])([A-Z])/gu, "$1 $2").replace(/[_-]+/gu, " ").trim().toLowerCase();
     return spaced ? spaced[0]!.toUpperCase() + spaced.slice(1) : "";
@@ -190,7 +184,7 @@ class Budget {
   get spent(): boolean { return this.remaining <= 0; }
 
   share(count: number, overhead: number): number {
-    return Math.floor(this.remaining / count) - overhead;
+    return Math.max(0, Math.floor(this.remaining / count) - overhead);
   }
 
   take(text: string, cap: number = TOOL_VIEW_LIMITS.textBytes, overhead = 14): string {
@@ -299,6 +293,8 @@ function applyBlock(block: ToolViewTemplateBlock, scope: Scope, budget: Budget):
       if (!Array.isArray(source)) return undefined;
       let messages: ToolViewMessage[];
       try { messages = source.slice(0, TOOL_VIEW_LIMITS.items).map(item => decodeToolViewMessage(item)); } catch { return undefined; }
+      const highlight = optional("highlight", render(block.highlight, scope, budget));
+      const note = optional("note", render(block.note, scope, budget));
       const items = messages.map((message, index): ToolViewMessage => {
         const text = budget.take(message.text, Math.min(TOOL_VIEW_LIMITS.textBytes, budget.share(messages.length - index, MESSAGE_BYTES)), MESSAGE_BYTES);
         const omitted = (message.omitted ?? 0) + message.text.length - (text === message.text ? text.length : Math.max(0, text.length - TRUNCATION_MARKER.length));
@@ -306,8 +302,7 @@ function applyBlock(block: ToolViewTemplateBlock, scope: Scope, budget: Budget):
       });
       const empty = items.length ? "" : render(block.empty, scope, budget);
       if (!items.length && !empty) return undefined;
-      return { kind: "messages", ...title, ...optional("highlight", render(block.highlight, scope, budget)), ...optional("empty", empty),
-        ...optional("note", render(block.note, scope, budget)), items };
+      return { kind: "messages", ...title, ...highlight, ...optional("empty", empty), ...note, items };
     }
   }
 }
