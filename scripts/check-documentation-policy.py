@@ -16,8 +16,8 @@ FENCED_PATH = re.compile(
 )
 PACKAGE_FENCED_PATH = re.compile(r"(?<![\w./])((?:src|test-support|test-fixtures)/[A-Za-z0-9_./-]+)")
 PACKAGE_PREFIXES = ("src/", "test-support/", "test-fixtures/")
-DECISION_LABEL = re.compile(r"(?<![\w./#-])([DB]\d{1,2})(?![\w.-])")
-DECISION_DEFINITION = re.compile(r"^(?:\|\s*|#+\s+|.*\*\*)([DB]\d{1,2})\b", re.M)
+DECISION_LABEL = re.compile(r"(?<![\w./#-])([DB]\d{1,2})(?!\w|[.-]\w)")
+DECISION_DEFINITION = re.compile(r"^(?:\|\s*|#+\s+|\s*(?:[-*]\s+)?\*\*)([DB]\d{1,2})\b", re.M)
 REPOSITORY_PREFIXES = (
     "packages/", "scripts/", "docs/", "config/", ".agents/", ".github/",
 )
@@ -166,8 +166,8 @@ def main() -> None:
             if line.lstrip().startswith(("```", "~~~")):
                 in_fence = not in_fence
                 continue
-            for label in DECISION_LABEL.findall(BACKTICK.sub("", line)):
-                if label not in defined and not generated:
+            for label in [] if in_fence or generated else DECISION_LABEL.findall(BACKTICK.sub("", line)):
+                if label not in defined:
                     fail(f"{relative_source}:{line_number}: decision label {label} is defined nowhere in this file; state the rule instead")
             for destination in MARKDOWN_LINK.findall(line):
                 target = destination.split()[0].strip("<>")
