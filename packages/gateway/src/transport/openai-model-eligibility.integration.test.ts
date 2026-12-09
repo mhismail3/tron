@@ -19,7 +19,7 @@ import { fauxProvider } from "@earendil-works/pi-ai";
 const client = { id: "openai-catalog", identity: "device:openai-catalog", isLocal: false, isSubscribed: () => false, isRevoked: () => false, revokeDevice: () => {} } as unknown as ClientContext;
 const models = [
   { slug: "gpt-5.5", visibility: "list", display_name: "GPT 5.5" },
-  { slug: "gpt-4", visibility: "hidden", display_name: "Hidden GPT-4" },
+  { slug: "gpt-4.1", visibility: "hidden", display_name: "Hidden GPT-4.1" },
   { slug: "gpt-5.6-sol", visibility: "list", display_name: "GPT 5.6 Sol" },
   { slug: "account-only-unknown", visibility: "list", display_name: "Unknown" },
 ];
@@ -364,7 +364,7 @@ describe("OpenAI model eligibility through Gateway and SDK runtime", () => {
     const subscribedClient = { ...client, isSubscribed: () => true };
     await expect(service.invoke(subscribedClient, "settings.change", sessionSettingChange("model", {
       commandId: "hidden-model-choice", sessionId: "historical-session", expectedRuntimeGeneration: "generation",
-      expectedModel: { provider: "openai-codex", id: "gpt-5.6-sol" }, provider: "openai", modelId: "gpt-4",
+      expectedModel: { provider: "openai-codex", id: "gpt-5.6-sol" }, provider: "openai", modelId: "gpt-4.1",
     }))).rejects.toBeInstanceOf(GatewayError);
     expect(slot.setModel).not.toHaveBeenCalled();
     expect(slot.snapshot().model).toEqual({ provider: "openai-codex", id: "gpt-5.6-sol" });
@@ -379,7 +379,7 @@ describe("OpenAI model eligibility through Gateway and SDK runtime", () => {
 
     await expect(service.invoke(client, "settings.change", {
       commandId: "hidden-default-model", target: { kind: "global" },
-      changes: [{ key: "model.ref[role=chat]", layer: "global", op: "set", value: { provider: "openai", id: "gpt-4" } }],
+      changes: [{ key: "model.ref[role=chat]", layer: "global", op: "set", value: { provider: "openai", id: "gpt-4.1" } }],
     })).rejects.toMatchObject({ code: "invalid_request" });
   });
 

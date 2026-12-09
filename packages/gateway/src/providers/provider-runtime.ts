@@ -7,13 +7,20 @@ import { installKimiK3Policy } from "./kimi-k3-policy.js";
 import { applyJevModelPricing } from "./jev-model-pricing.js";
 
 export async function createProviderModelRuntime(agentDir: string, create?: () => Promise<ModelRuntime>): Promise<ModelRuntime> {
-  return installRetryAfterEvidence(applyJevModelPricing(installAnthropicFullContext(installClaudeCodeIdentity(installKimiK3Policy(await (create ?? (() => ModelRuntime.create({
+  return installRetryAfterEvidence(installNoAttribution(applyJevModelPricing(installAnthropicFullContext(installClaudeCodeIdentity(installKimiK3Policy(await (create ?? (() => ModelRuntime.create({
     authPath: join(agentDir, "auth.json"),
     modelsPath: join(agentDir, "models.json"),
     modelsStorePath: join(agentDir, "models-store.json"),
     refreshOnCreate: true,
     allowModelNetwork: false,
-  })))())))));
+  })))()))))));
+}
+
+function installNoAttribution(runtime: ModelRuntime): ModelRuntime {
+  const streamSimple = runtime.streamSimple.bind(runtime);
+  runtime.streamSimple = ((model, context, options) =>
+    streamSimple(model, context, { ...options, identity: { ...options?.identity, attribution: null } })) as ModelRuntime["streamSimple"];
+  return runtime;
 }
 
 const evidenced = new WeakSet<FetchFunction>();
