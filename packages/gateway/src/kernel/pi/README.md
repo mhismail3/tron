@@ -2,7 +2,7 @@
 
 ## Purpose
 
-K8, the Pi seam ([K-0 §4](../../../docs/kernel.md#4-k8-pi-seam)):
+K8, the Pi seam ([kernel](../../../docs/kernel.md)):
 the one place Gateway production code reaches the pinned Pi SDK (`@earendil-works/*`).
 
 ## Owns
@@ -34,12 +34,9 @@ One file per Pi package, each an explicit export list of the names the Gateway u
 - **Re-exports, not wrappers.** A name here is Pi's own value or type, unchanged; the
   seam adds no behavior, so extension order, tool schemas and model-visible text are
   Pi's (B1/B2).
-- **Patch-removal checklist.** A `// patch N` note marks a name the Gateway uses through
-  an API of Tron's patched `pi-coding-agent` tarball (`pi-coding-agent-patch.json`
-  `removeWhen`, items 1-5: `projectDir`, idle `systemPrompt` sections, revocable run start,
-  serialized `ModelRuntime` config reads, explicitly requested pending tool names; also the host
-  `preamble`, stability section order and `renderSkills`). When a release ships them, the
-  noted names are where the Gateway's use is rechecked
+- **Patch-removal checklist.** The names exported here are where the Gateway's use of
+  Tron's patched `pi-coding-agent` (`pi-coding-agent-patch.json` `removeWhen`) is rechecked
+  when a release ships those APIs
   ([Pi SDK maintenance](../../../docs/pi-sdk-maintenance.md#tron-patched-pi-coding-agent)).
 - **The list is the usage.** A name the Gateway stops using leaves its file; a new use
   adds it here first.
