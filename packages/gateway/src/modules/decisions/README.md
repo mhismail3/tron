@@ -32,7 +32,7 @@ iPhone, and whose answers wake whoever waits.
 
 - `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics) in ordinary,
   worker and Home sessions. Its schema states the field budgets and shapes (a refusal names the limits it does not show, such as the expiry and log range), per-kind source and evidence shapes and
-  which fields post requires; a post's field, path and source checks run at execution and refuse once with every problem. Defaults: `kind` choice, `audience` maintainer,
+  which fields post requires; the schema refuses a value over its bound first, then a post's field, path and source checks run at execution and refuse once with every problem. Defaults: `kind` choice, `audience` maintainer,
   a source `label` from its kind
   and ids, `blocks.taskId` the caller's task unless `proceeding`. A post whose key is the caller's own open item with new content
   replaces it in place (an atomic supersede; the reply names `replaced`); another poster's open key is

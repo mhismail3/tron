@@ -178,8 +178,8 @@ export class DecisionStore {
     return this.locked(async () => {
       const item = this.record(id);
       const actor: Answerer = byPoster(caller, item) ? "poster" : caller.home ? "homeAgent" : "other";
-      if (actor === "homeAgent" && posterWorking(item.poster.sessionId)) refuse("conflict", `decision ${id} belongs to a running task; steer it to withdraw its own item`);
       const state = this.decide(item, { $: "Withdraw", actor });
+      if (actor === "homeAgent" && posterWorking(item.poster.sessionId)) refuse("conflict", `decision ${id} belongs to a running task; steer it to withdraw its own item`);
       return (await this.write([{ ...item, state, reason, closedAt: new Date().toISOString() }]))[0]!;
     });
   }

@@ -7,10 +7,9 @@ import { HOME_TASK_REPORT } from "../../kernel/delegation/task-report.js";
 import type { FileEntry } from "../../kernel/pi/coding-agent.js";
 import type { Decision, DecisionContext, DecisionPatternAnswer, DecisionResolvedSource, DecisionSource, HomeTaskCheckin } from "../../protocol/types.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
-import { ONE_OFF } from "./decision-admission.js";
+import { DECISION_BUDGET, ONE_OFF } from "./decision-admission.js";
 
 const EXCERPT_BYTES = 600;
-const LOG_LINES = 40;
 const LOG_SCAN_BYTES = 8 * 1024 * 1024;
 const run = promisify(execFile);
 
@@ -44,7 +43,7 @@ async function logLines(path: string, from: number, to: number): Promise<string>
     for await (const line of reader) {
       number += 1;
       if (number >= from) lines.push(line.slice(0, EXCERPT_BYTES));
-      if (number >= Math.min(to, from + LOG_LINES - 1)) break;
+      if (number >= Math.min(to, from + DECISION_BUDGET.logLines - 1)) break;
     }
   } finally {
     reader.close();
