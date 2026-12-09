@@ -39,7 +39,8 @@ export function historyTool(store: () => HistoryStore | undefined): ToolDefiniti
       await history.refresh().catch(() => undefined);
       if (request.action === "find") {
         if (!request.query) return answer("find needs a query.", { status: "invalid" });
-        const until = request.until === undefined ? undefined : Date.parse(request.until.replace(/^(\d{4}-\d{2}-\d{2}T[\d:.]+)$/u, "$1Z"));
+        const iso = request.until === undefined ? undefined : /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/u.exec(request.until);
+        const until = iso === undefined ? undefined : iso === null ? NaN : Date.parse(iso[1] && !iso[4] ? `${iso[0]}Z` : iso[0]);
         if (Number.isNaN(until)) return answer("until: not a date.", { status: "invalid" });
         const found = await history.find(request.query, { ...(until === undefined ? {} : { before: new Date(until).toISOString() }), ...(request.limit ? { limit: request.limit } : {}) });
         const lines = found.hits.map(hit => `${hit.id} · ${hit.ts.slice(0, 16)}Z · ${hit.scope} · ${hit.origin} · ${hit.snippet}`);
