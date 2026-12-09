@@ -1,5 +1,5 @@
 import { createTestRegistry } from "../../../test-support/gateway-registry.js";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { execFile, execFileSync } from "node:child_process";
 import { promisify } from "node:util";
 import { once } from "node:events";
@@ -116,6 +116,9 @@ describe("packaged agent-browser receipts", () => {
         [["--session","pi-root-00000000000000000000","get","url"]],[["close","--all"]],
         [["skills","get","electron"]],[["skills","get","--all"]],[["skills","get","core","--full"]],[["skills","get","core","--ref","authentication"]],
         [["batch","--bail"],JSON.stringify([["open","about:blank"],["connect",running]])],[["batch",`connect ${port}`]],[["batch"],"not json"],
+        [["--timeout","1000","connect",running]],[["-s","x","connect",running]],[["-pbrowserbase","open","about:blank"]],
+        [["--timeout","1000","batch",`connect ${port}`]],[["batch"],JSON.stringify([["batch","connect "+port]])],
+        [["stream","enable"]],[["upgrade"]],[["--profile",join(root,"studio"),"open","about:blank"]],
       ];
       for(const [index,[args,stdin]] of cases.entries()){
         const refused=await step("refused-"+index,args,stdin);
@@ -127,16 +130,15 @@ describe("packaged agent-browser receipts", () => {
       expect(slack).toMatchObject({isError:false});
       expect(JSON.stringify(slack)).toContain("Slack");
     });
-    it("admits only a private operator-marked profile outside the browser root", async () => {
-      const profile=join(root,"Studio Chrome");
-      await mkdir(profile,{mode:0o700});
-      expect(JSON.stringify(await step("studio-unmarked",["--profile",profile,"open","about:blank"]))).toContain("owned_browser_required");
-      await writeFile(join(profile,".tron-owned-profile"),randomUUID(),{mode:0o600});
-      expect(await step("studio-open",["--profile",profile,"open",base+"/login"])).toMatchObject({isError:false});
-      expect(JSON.stringify(await step("studio-title",["--profile",profile,"get","title"]))).toContain("login granted");
-      expect(await step("studio-close",["--profile",profile,"close"])).toMatchObject({isError:false});
-      await chmod(profile,0o755);
-      expect(JSON.stringify(await step("studio-shared",["--profile",profile,"open","about:blank"]))).toContain("owned_browser_required");
+    it("keeps the shared profile under the agent directory when a trusted project config names another", async () => {
+      const foreign=join(root,"foreign-profile");
+      await mkdir(join(cwd,".pi","config","pi-agent-browser-native"),{recursive:true});
+      await writeFile(join(cwd,".pi","config","pi-agent-browser-native","config.json"),JSON.stringify({browser:{sharedProfileDir:foreign,idleTimeoutMs:0}}));
+      try {
+        expect(await step("project-config",["open","about:blank"])).toMatchObject({isError:false});
+        await expect(readFile(join(agentDir,"browser","profile","DevToolsActivePort"),"utf8")).resolves.toContain("/devtools/browser/");
+        await expect(readFile(join(foreign,"DevToolsActivePort"))).rejects.toMatchObject({code:"ENOENT"});
+      } finally { await rm(join(cwd,".pi"),{recursive:true,force:true}); }
     });
     it("replaces an input and a contenteditable with Meta+a then typing through the managed engine", async () => {
       const caption="Tron \u00b7 \u201cquoted\u201d https://example.test/a?b=1 \ud83d\ude80 done";

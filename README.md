@@ -170,7 +170,7 @@ are owned by the embedded runtime under `~/.tron/agent` for Stable and
 `~/.tron-dev/agent` for separately isolated Debug. An explicit absolute
 `PI_CODING_AGENT_DIR` is supported for an intentionally custom Gateway
 invocation; the managed Debug supervisor strips it to preserve profile isolation.
-Tron's managed browser keeps its profile, engine state and configuration under `<agent dir>/browser` and reads no `~/.pi/config/pi-agent-browser-native` or project browser configuration ([managed native browser](packages/gateway/docs/pi-sdk-maintenance.md#managed-native-browser)). Use the Settings Import action for supported JSON/JSONL session exports. Retained documents in `workspace/files` can be presented in chat through
+Tron's managed browser keeps its profile, engine state and configuration under `<agent dir>/browser` and reads no `~/.pi/config/pi-agent-browser-native`; a project's browser configuration cannot move that profile ([managed native browser](packages/gateway/docs/pi-sdk-maintenance.md#managed-native-browser)). Use the Settings Import action for supported JSON/JSONL session exports. Retained documents in `workspace/files` can be presented in chat through
 `display` without changing the session directory. See the
 [workspace ownership and recovery contract](packages/gateway/docs/internal-workspace.md).
 

@@ -174,25 +174,31 @@ refuses to load when the engine artifact or its lock entry differs from its pin;
 version check only catches a different release, since stock and patched both report 0.45.0.
 
 `kernel/host/managed-browser.ts` owns the browser boundary. Everything lives under
-`<agent dir>/browser`: the package's shared persistent profile (`profile`), its tab markers, the
-engine's HOME and sockets (`home`), and `tron-config.json`, rewritten at each load and named as both
-the global and explicit config layer so `~/.pi/config` and project config are not read. That config
-sets a one-hour idle timeout, which keeps the shared host on the engine's launch path with its mock
-keychain (the profile's existing cookies stay readable) instead of upstream's direct real-keychain
-launch. Inherited `AGENT_BROWSER_{AUTO_CONNECT,CDP,CDP_HEADERS,PROFILE,STATE,PROVIDER,CONFIG,PLUGINS}`
-are dropped. Each root session gets its own pinned tab; persistent logins survive browser and
-Gateway restarts in the profile, while session-only cookies end when the shared browser exits.
+`<agent dir>/browser`: the package's shared persistent profile (`profile`, or a named
+`profiles/<slug>` from the tool's `profile` parameter), its tab markers, the engine's HOME and
+sockets (`home`), and `tron-config.json`, rewritten at each load and named as both the global and
+the last-merged explicit config layer. It pins `sharedProfileDir`, the one-hour idle timeout and
+disabled web search, so `~/.pi/config` is never read and a trusted project's
+`.pi/config/pi-agent-browser-native/config.json` cannot move the profile; its `executablePath` stays
+trust-gated like other executable project resources. The idle timeout keeps the shared host on the
+engine's launch path with its mock keychain (the profile's existing cookies stay readable) instead of
+upstream's direct real-keychain launch. Inherited `AGENT_BROWSER_*` variables are dropped except
+`EXECUTABLE_PATH`, `ARGS` and `SOCKET_DIR`. Each root session gets its own pinned tab in the one
+shared browser; as before, a session can list and select another root's tabs over CDP. Persistent
+logins survive browser and Gateway restarts in the profile; session-only cookies end when the shared
+browser exits.
 
 A `tool_call` guard, which also sees nested codemode calls, refuses with `owned_browser_required`
 any `agent_browser` call (or batch step) that attaches to another browser (`--auto-connect`,
 `--cdp`, `--cdp-headers`, `connect`, `--provider`/`-p`, `--config`), selects a profile
-(`--profile`, `profile`, `profiles`) other than a private directory outside `<agent dir>/browser`
-holding an operator-placed `.tron-owned-profile` marker (the studio's dedicated Chrome), imports
-state (`--state`, `state load`), runs plugins, flows, `inspect`, `dashboard` or `chat`, passes
-profile or debug-port `--args`, names another agent's `pi-*` session or namespace, closes `--all`,
-or loads the engine's debug-port relaunch guidance (`skills get electron`, `--all`, `core --full`,
-`core --ref authentication`). Personal-Chrome logins never transfer. Upstream has no Electron tool;
-Tron drives desktop apps through `computer`.
+(`--profile`, `profile`, `profiles`), imports state (`--state`, `state load`), runs plugins, flows,
+`inspect`, `dashboard`, `chat`, `stream` or `upgrade`, passes profile or debug-port `--args`, names
+another agent's `pi-*` session or namespace, closes `--all`, nests a batch, or loads the engine's
+debug-port relaunch guidance (`skills get electron`, `--all`, `core --full`,
+`core --ref authentication`). It treats every bare word up to the first word not preceded by a flag
+as a possible command, so it needs no table of the engine's value flags. Personal-Chrome logins never
+transfer. Upstream has no Electron tool; Tron drives desktop apps through `computer`.
+
 Only a user-scope declaration of `pi-agent-browser-native` (npm or its GitHub fork source)
 enables the browser: `managedBrowserEnabled` then registers the managed builtin for ordinary
 sessions, Home (`builtin:agent-browser`) and the admin catalog. A session with managed subagents also

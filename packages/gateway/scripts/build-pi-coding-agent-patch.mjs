@@ -22,9 +22,8 @@ function argument(name) {
 }
 
 const write = process.argv.includes("--write");
-const pinFile = PATCH_PIN_FILE;
 const { value: pin, issues } = readPiCodingAgentPatch(gatewayDir, { requireSources: !write, requireArtifact: !write });
-if (!pin) throw new Error(`${pinFile} is not valid:\n- ${issues.join("\n- ")}`);
+if (!pin) throw new Error(`${PATCH_PIN_FILE} is not valid:\n- ${issues.join("\n- ")}`);
 if (!write && sha256File(join(gatewayDir, pin.patch.path)) !== pin.patch.sha256) throw new Error("patch digest differs from pin");
 const node = process.versions.node;
 const npm = run("npm", ["--version"], { capture: true });
@@ -83,10 +82,10 @@ try {
   const report = { upstream, tagCommit: commit, baseIntegrity: base, patchSha256: sha256File(patchPath), integrity, expected: pin.artifact.integrity };
   if (write) {
     copyFileSync(built, committed);
-    const document = JSON.parse(readFileSync(join(gatewayDir, pinFile), "utf8"));
+    const document = JSON.parse(readFileSync(join(gatewayDir, PATCH_PIN_FILE), "utf8"));
     document.artifact.integrity = integrity;
     document.patch.sha256 = report.patchSha256;
-    writeFileSync(join(gatewayDir, pinFile), `${JSON.stringify(document, null, 2)}\n`);
+    writeFileSync(join(gatewayDir, PATCH_PIN_FILE), `${JSON.stringify(document, null, 2)}\n`);
     console.log(JSON.stringify({ ...report, wrote: pin.artifact.path }, null, 2));
     console.log("Update package-lock.json with npm install, then run npm run check:pi-sdk.");
   } else {

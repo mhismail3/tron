@@ -149,7 +149,7 @@ Projection reads the persisted details live and after cold reload.
 
 | Signal | One-step diagnosis / boundary |
 | --- | --- |
-| Chrome attached but no live source | Only builtin GUID-bearing browser endpoints promote a sealed active-load receipt; GUID-less and user-package sources are refused. For `owned_launch_required`, run `scripts/tron test gateway src/e2e/sessions/browser-fork-receipts.integration.test.ts` to check native launch admission. |
+| Chrome attached but no live source | Only builtin GUID-bearing browser endpoints promote a sealed active-load receipt; GUID-less and user-package sources are refused. For `owned_browser_required`, run `scripts/tron test gateway src/e2e/sessions/browser-fork-receipts.integration.test.ts` to check the browser guard. |
 | Maintenance durable-write work | Run `scripts/tron test gateway src/e2e/display/display-image-lifetime.integration.test.ts -t 'durably removes unowned'`: the real fsync counter must record two retained metadata publications plus one deletion-directory sync, independent of the removed set's size. The same journey checks reader lifetime and cold-reopen authority. |
 
 ## Verify
