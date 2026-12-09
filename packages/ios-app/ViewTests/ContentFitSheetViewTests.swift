@@ -681,7 +681,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
                 try await app.until("\(layout): Archived collapses") { app.element(containing: ":archived-trip") == nil }
                 try await app.waitForTopSheetToSettle()
                 try await sheetSearch(app, "other-sessions-\(slug)", query: "budget",
-                                      hit: "Monthly budget", missing: "Garden ideas") {
+                                      hit: "Monthly budget", missing: "Garden ideas", remeasure: layout == "By Project") {
                     try await app.until("\(layout): search finds archived rows too") { app.element(containing: ":archived-trip") != nil }
                     XCTAssertNil(app.element(containing: ":archived-notes"), "\(layout): archived rows are filtered by the query")
                 }
@@ -703,7 +703,7 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
     }
 
     private func sheetSearch(_ app: MountedFixture, _ name: String, query: String, hit: String, missing: String? = nil,
-                             pick: () async throws -> Void) async throws {
+                             remeasure: Bool = false, pick: () async throws -> Void) async throws {
         let stack = KeyboardStack(app: app, name: name)
         defer { stack.keyboard(nil) }
         let controller = try XCTUnwrap(app.sheets.last)
@@ -736,6 +736,10 @@ final class ContentFitSheetViewTests: ShuffledTestCase {
             hidden("after cancel")
         }
         hidden("before search")
+        if remeasure {
+            try await activate()
+            try await cancel()
+        }
         let end = scroll.contentSize.height + scroll.adjustedContentInset.bottom - scroll.bounds.height
         if end > -scroll.adjustedContentInset.top { scroll.setContentOffset(CGPoint(x: 0, y: min(end, 160)), animated: false) }
         _ = try await app.still("\(name) at rest") { [Double(scroll.contentOffset.y), Double(card(controller).minY), Double(card(controller).height)] }
