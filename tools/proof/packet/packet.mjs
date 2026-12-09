@@ -161,7 +161,7 @@ if (args[0] === "--batch") {
       ["REVIEW.json", "an independent law review", readJson(join(dir, "REVIEW.json"))?.packetHash === hash],
       ["LAWS.md", "scripts/tron proof packet --write", existsSync(join(dir, "LAWS.md")) && readFileSync(join(dir, "LAWS.md"), "utf8").includes(`Block hash: \`${hash}\``)],
       ["LAWS.md", "scripts/tron proof packet --write", existsSync(join(dir, "LAWS.md")) && readFileSync(join(dir, "LAWS.md"), "utf8").includes(cutOver(readJson(join(dir, "block.json")).shell)), "does not name block.json's shell in its cut-over row"],
-      ["block.json", "impl equal to mutate.json's and no deps, or block-hash inputs for them", ((b) => JSON.stringify(b.impl) === JSON.stringify([cfg.impl]) && b.deps.length === 0)(readJson(join(dir, "block.json"))), "names an impl or deps the block hash does not cover"]]
+      ["block.json", "impl equal to mutate.json's and no deps", ((b) => JSON.stringify(b.impl) === JSON.stringify([cfg.impl]) && b.deps.length === 0)(readJson(join(dir, "block.json"))), "names an impl or deps the block hash does not cover"]]
       .filter(([, , ok]) => !ok).map(([what, fix, , problem]) => `${cfg.block}: ${what} ${problem ?? `is not for block hash ${hash}`}; needs ${fix} (tools/proof/README.md)`);
   });
   if (stale.length) { console.error(stale.join("\n")); process.exit(1); }
