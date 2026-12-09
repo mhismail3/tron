@@ -155,9 +155,9 @@ its SDK reproduction script (retain the shared builder while the native browser 
 Whole-prompt `before_agent_start` handlers see the prompt body without extension sections.
 The final assembler appends the run's sections once, including `mcp_servers` and
 the subagents section, even when a handler replaces the body. Forced provider projections
-use that same assembler. The pinned browser package already registers
-its guidance as an unconditional `agent_browser` section; the old installed package's
-prompt-keyword handler is not part of that pin.
+use that same assembler. The pinned browser package registers its guidance as the
+`agent_browser` section while that tool is declared, or as its deferred tool guidelines while
+only `tool_search` is.
 
 ## Managed native browser artifact
 
@@ -175,8 +175,8 @@ scripts/tron-node exec node packages/gateway/scripts/build-pi-coding-agent-patch
 is only for an intentional pin update. Zero-context native patches avoid treating
 patch context as source whitespace; application still requires the exact pinned base.
 Mac payload staging carries the three patch pins and their confined artifacts. The engine is
-Tron's patched `agent-browser` 0.45.0: a direct `file:` dependency that an npm override also
-imposes under the native package, resolved from the managed package, never PATH. Its tarball is the
+Tron's patched `agent-browser` 0.45.0: a direct `file:` dependency (the native package declares
+none), passed to the managed package as its executable, never PATH. Its tarball is the
 registry 0.45.0 package, its per-platform optionalDependencies stripped, with darwin arm64/x64 binaries (dashboard included) rebuilt from tag
 v0.45.0 plus `third_party/agent-browser/tron.patch`, which also fixes the dashboard's Next.js build
 ID so the build reproduces (other platforms dropped); reproduce or rewrite it with

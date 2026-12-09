@@ -12,7 +12,7 @@ import { ManagedSubagents } from "../../../kernel/delegation/managed-subagents.j
 import { delegatedArtifactRoot, delegatedProviderEnvironment, DELEGATED_PROVIDER_ROOT_ENV } from "../../../kernel/delegation/delegated-provider.js";
 import type { RuntimeRegistry } from "../../../kernel/session/runtime-registry.js";
 
-const PACKAGE = "git:github.com/fitchmultz/pi-agent-browser-native@6346982c0fec9e00b9f3ef6997cfb2d6f6893c6d";
+const PACKAGE = "git:github.com/fitchmultz/pi-agent-browser-native@1136906d445d35df5bcbb5bcf051f1fcf69f61fb";
 
 it("a subagent child gets the pinned managed browser and its owned launch from the Gateway, with no agent extension path", async () => {
   const root = await mkdtemp("/tmp/cb-");
