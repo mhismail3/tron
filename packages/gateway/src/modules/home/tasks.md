@@ -89,8 +89,9 @@ Decision Center item (`modules/decisions`). Progress is never success evidence.
 ### In-session waits
 
 `waitFor` is exactly one of `{decision}` (an open Decision Center item this task posted),
-`{task, until: settled|heavy-done}` or `{heavy: true}`. The `HomeTaskReportOwner` holds the open wait; `workerFinishTurn` sends no
-report reminder and `OwnedTurnOwner` parks the operation in its `waitingTask` slot, keeping the
+`{task, until: settled|heavy-done}` or `{heavy: true}`. The `HomeTaskReportOwner` holds the open wait; `workerFinishTurn` ends the turn after the
+tool batch that opened it (unless input is queued; a later turn, such as a subagent wake into the parked
+operation, runs on until it stops), sends no report reminder, and `OwnedTurnOwner` parks the operation in its `waitingTask` slot, keeping the
 task ID, operation and worker slot.
 - `decision` is refused for an item another task posted, and continues at once for a closed one.
   The decision's delivery (`decision-delivery.ts`) is the release: its answer arrives as a gateway

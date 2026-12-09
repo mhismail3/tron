@@ -158,8 +158,10 @@ export class OwnedTurnOwner {
   private taskTurnAwaitsWake(terminal: OwnedOperationTerminal): boolean {
     if (terminal.lifecycle !== "completed" || !this.worker?.acceptsSteering) return false;
     const last = this.operations.sessionManager.getBranch().findLast(entry => entry.type === "message" && entry.message.role === "assistant");
-    return last?.type === "message" && last.message.role === "assistant" && last.message.stopReason === "stop"
-      && (this.operations.hasDetachedDashboardWork() || (this.worker.waiting !== undefined && !this.operations.lifecycle.isDraining));
+    if (last?.type !== "message" || last.message.role !== "assistant") return false;
+    const waiting = this.worker.waiting !== undefined && !this.operations.lifecycle.isDraining;
+    return (last.message.stopReason === "stop" && (this.operations.hasDetachedDashboardWork() || waiting))
+      || (last.message.stopReason === "toolUse" && waiting);
   }
 
   async releaseWaitingTaskForDrain(): Promise<void> {

@@ -93,12 +93,13 @@ export class RunTerminalOwner {
     const invocation = this.operations.runInvocations.invocationForOperation(operationId);
     const sourceId = entry?.id ?? (invocation ? `terminal:${invocation.invocationId}` : operationId);
     const reason = assistant?.role === "assistant" ? assistant.stopReason : undefined;
-    const reportCompleted = reason === "toolUse" && this.operations.ownedTurns.worker?.reportSealed === true
-      && this.operations.ownedTurns.worker.identity.operationId === operationId;
+    const worker = this.operations.ownedTurns.worker;
+    const taskTurnEnded = reason === "toolUse" && worker !== undefined && (worker.reportSealed || worker.waiting !== undefined)
+      && this.operations.ownedTurns.taskTurnOperationId(operationId) === worker.identity.operationId;
     const outcome: AgentTerminalOutcome = this.operations.runAbort.abortedOperations.has(operationId) || reason === "aborted" ? "stopped"
       : reason === "error" ? "failed"
       : reason === "length" ? "limited"
-      : reason === "stop" || reportCompleted ? "completed"
+      : reason === "stop" || taskTurnEnded ? "completed"
       : "unknown";
     this.completionObserved(sourceId);
     const text = assistant?.role !== "assistant" || outcome === "stopped" ? undefined : outcome === "failed" ? assistant.errorMessage && redactProcessText(assistant.errorMessage)
