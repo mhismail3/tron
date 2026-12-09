@@ -12,11 +12,8 @@ fixtures. Its manifest is `../test-support.module.json` (it also owns fixtures u
 `wait-for.ts`, `network-isolation.ts`, `fixture-process-owner.mjs`,
 `runtime-registry-fixture.ts`, `gateway-lock-harness.ts`, `gateway-process.ts`, `gateway-registry.ts`, `scenario-lock.ts` (trace normalization),
 the Tron-home environment guard and preflight, and the Home task
-and crash fixtures. `settings-action-crash-child.ts` runs the real approval engine
-against a file-backed action, exposing the effect/before-settlement cut so its parent
-can kill and reopen it to prove interrupted actions are not replayed. Its lifecycle
-mode holds a real pending-read return to prove concurrent start and disposal join
-one accepted recovery through the existing work owner.
+and crash fixtures (`*-crash-child.ts`: each runs a real owner to a named cut so its
+parent can kill and reopen it, proving interrupted work is recovered, never replayed).
 
 `gateway-process.ts` runs one real source Gateway process (`src/index.ts`) on an
 isolated root with a scripted OpenAI-compatible HTTP provider as its only scripted
@@ -102,9 +99,6 @@ SIGKILL lands at an arbitrary point of a sharded catalog save.
   supplies it directly to Home and native installation, and starts expiry explicitly.
   `f.settings` reads the current Root-created actual owners, not Registry readback;
   cold restart constructs and exposes the successor. Registry disposal joins expiry before stores.
-- `settings-outcome-crash-child.ts` owns the SDK session only after the parent Registry
-  is disposed. Its before/after canonical-append cuts use process loss, not graceful
-  disposal, to test native outcome recovery; the parent stops and joins that child.
 - Browser receipt journeys declare the browser package, so the builtin loads the
   production pinned artifact with its managed engine and the runner's repo-owned Chrome
   for Testing fixture (tools/verify/README.md); no user installation, upstream-only fork
