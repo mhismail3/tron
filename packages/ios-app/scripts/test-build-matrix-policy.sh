@@ -58,6 +58,8 @@ for name, (bundle, route, apns, attest, blur, flags) in expected.items():
             assert "ENABLE_TESTABILITY = NO" in text
             assert "ENABLE_NS_ASSERTIONS = NO" in text
             assert "GCC_OPTIMIZATION_LEVEL = 3" in text
+            assert "ONLY_ACTIVE_ARCH = NO" in text
+            assert "COPY_PHASE_STRIP = NO" in text
     if name == "LocalDevice":
         assert "TRON_PRIVATE_VARIABLE_BLUR=1" in text
     if name == "DevicePerformance":
