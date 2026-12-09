@@ -98,8 +98,8 @@ sweep. Startup, a
 watcher error, a nameless event and `EXTENSION_DISCOVERY_FULL_SWEEP_MS` start a full sweep; an unwatchable
 root is swept back to back. With an installed watcher and outside a sweep, observing
 a post-inventory rewrite of a terminal run exercises the event path; initial inventory
-publication does not. Directories a pass's entry or status-read budget (`MAX_EXTENSION_ROOT_ENTRIES`,
-`MAX_EXTENSION_DISCOVERY_WORK`) does not reach stay
+publication does not. Directories a pass's entry or work budget (`MAX_EXTENSION_ROOT_ENTRIES`,
+`MAX_EXTENSION_DISCOVERY_WORK`, which also caps status reads) does not reach stay
 queued, so no root size hides an artifact. Disposal joins the in-flight pass, then
 closes the watchers.
 Native process rows, exact process-to-child projection bindings, canonical append and
