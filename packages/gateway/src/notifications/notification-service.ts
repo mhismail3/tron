@@ -102,6 +102,41 @@ function boundedText(value: string, maximumBytes: number, field: "message" | "ti
   }
   return normalized;
 }
+const EMPHASIS = ["***", "**", "*", "__", "_", "~~"].map((marker) => {
+  const mark = marker.replaceAll("*", "\\*");
+  const kind = mark.slice(0, 2);
+  return new RegExp(`(^|[^\\p{L}\\p{N}${kind}])${mark}(?![\\s${kind}])(.+?)(?<![\\s${kind}])${mark}(?![\\p{L}\\p{N}${kind}]|\\.\\p{L})`, "gu");
+});
+function plainEmphasis(text: string): string {
+  const stripped = EMPHASIS.reduce((value, pattern) => value.replace(pattern, "$1$2"), text);
+  return stripped === text ? text : plainEmphasis(stripped);
+}
+export function plainNotificationText(markdown: string): string {
+  const lines: string[] = [];
+  let fence: string | undefined;
+  for (const source of markdown.split(/\r?\n/u)) {
+    const closer = fence && /^\s*(`{3,}|~{3,})\s*$/u.exec(source)?.[1];
+    const opener = !fence && /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:(`{3,})[^`]*|(~{3,}).*)$/u.exec(source);
+    if (closer && closer[0] === fence![0] && closer.length >= fence!.length || opener) {
+      fence = opener ? opener[1] ?? opener[2] : undefined;
+      continue;
+    }
+    if (fence) {
+      if (source.trim()) lines.push(source.replace(/\s+/gu, " ").trim());
+      continue;
+    }
+    if (/^\s*(?:(?:[-*_]\s*){3,}|\|?(?:\s*:?-+:?\s*\|)+\s*:?-*:?\s*)$/u.test(source)) continue;
+    let line = source.replace(/^\s*(?:>\s?)*(?:#{1,6}\s+)?(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?/u, "");
+    if (/^\|.*\|$/u.test(line.trim())) line = line.trim().slice(1, -1).split("|").map((cell) => cell.trim()).join(", ");
+    line = line.replace(/!?\[([^\]]*)\]\((?:[^()\s]|\([^()\s]*\))*\)/gu, "$1").replace(/<(https?:\/\/[^>\s]+)>/gu, "$1");
+    const spans: string[] = [];
+    line = plainEmphasis(line.replace(/`+([^`]+?)`+/gu, (_, code: string) => `\uE000${spans.push(code) - 1}\uE001`))
+      .replace(/\uE000(\d+)\uE001/gu, (_, index: string) => spans[Number(index)]!);
+    line = line.replace(/\s+/gu, " ").trim();
+    if (line) lines.push(line);
+  }
+  return lines.join("\n");
+}
 function boundedRoute(route: { sessionId: string; machineId: string } | undefined, sessionId: string) {
   if (route === undefined) return undefined;
   if (route.sessionId !== sessionId || !SESSION_ROUTE_ID.test(route.sessionId) || !route.machineId
@@ -607,10 +642,10 @@ export class NotificationService {
     route?: { sessionId: string; machineId: string };
     readOnAdmission?: boolean;
   }): Promise<NotificationAdmissionStatus> {
-    const message = boundedText(input.message, 512, "message");
+    const message = boundedText(plainNotificationText(input.message), 512, "message");
     const isHome = this.isHomeSession(input.sessionId);
     const title = isHome ? "Home"
-      : input.title === undefined ? undefined : boundedText(input.title, 256, "title");
+      : input.title === undefined ? undefined : boundedText(plainNotificationText(input.title), 256, "title");
     const route = boundedRoute(input.route, input.sessionId);
     if (!input.sessionId || !input.sourceId) throw new GatewayError("invalid_request", "Notification identity is missing");
     const now = this.now();
