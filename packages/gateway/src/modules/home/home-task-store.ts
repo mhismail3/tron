@@ -145,6 +145,10 @@ export class HomeTaskStore {
     });
   }
 
+  present(): Promise<boolean> {
+    return this.run(() => this.assertNamespace());
+  }
+
   async restoreEpoch(): Promise<string> {
     return this.run(async () => {
       if (!(await this.inspectAuthority())) throw new HomeTaskStoreError("not-initialized");

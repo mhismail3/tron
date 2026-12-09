@@ -949,6 +949,17 @@ describe("Home task cold reconciliation", () => {
     evidence.push({ case: "cold-catalog-readiness", task: await homeOwnerOf(recovered).taskResult(run.taskId) });
   }, 20_000);
 
+  it("refuses deleting a settled worker session across a cold start, retryably until task recovery", async () => {
+    const f = await fixture();
+    f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
+    const run = await dispatch(f); await run.completion;
+    const cold = await f.restartToReadiness();
+    await expect(cold.delete(run.sessionId)).rejects.toMatchObject({ code: "busy", retryable: true });
+    await homeOwnerOf(cold).recoverTasks();
+    await expect(cold.delete(run.sessionId)).rejects.toMatchObject({ code: "conflict" });
+    expect((await cold.catalog("user")).sessions.find(row => row.id === run.sessionId)?.homeTaskId).toBe(run.taskId);
+  }, 20_000);
+
   it("reaches readiness before a cold task recovery joins the catalog cut", async () => {
     const f = await fixture();
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);

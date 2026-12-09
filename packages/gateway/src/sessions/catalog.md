@@ -69,6 +69,8 @@ starts reserve capacity atomically and initialize outside the registry mutex.
 history until Pi offers a seekable open seam. Delete re-proves path, inode and
 classification before inode-safe quarantine, and refuses `conflict` for a Home task
 worker (a row with `homeTaskId`, running or settled); iOS offers no Delete on those rows.
+While existing task records are not yet recovered it refuses every delete (`busy`,
+retryable; `conflict` if recovery failed), since workers can't yet be told apart.
 
 Startup binds the listener first, then loads attention and markers (`starting`),
 waits for the first reconcile (`catalog-warming`), reconciles attention and markers

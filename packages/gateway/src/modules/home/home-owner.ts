@@ -424,6 +424,13 @@ export class HomeOwner {
     return { ready: true, started: started !== undefined, text, ...(started === undefined ? {} : { operation: started }) };
   }
 
+  async assertTaskWorkersKnown(): Promise<void> {
+    const status = await this.tasks.recoveryStatus();
+    if (status.available || !await this.tasks.store.present()) return;
+    if (status.reason === "not-started") throw new GatewayError("busy", "Home is still loading its tasks; try again in a moment", true);
+    throw new GatewayError("conflict", "Home task records are unavailable, so worker sessions can't be told apart", false, { reason: status.reason });
+  }
+
   async latestWorkerTask(sessionId: string): Promise<{ taskId: string; lifecycle: string; operationId: string | null } | undefined> {
     const task = await (await this.taskOwner()).latestTaskForSession(sessionId);
     return task ? { taskId: task.taskId, lifecycle: task.lifecycle, operationId: task.operationId } : undefined;

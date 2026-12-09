@@ -2752,6 +2752,7 @@ export class RuntimeRegistry implements SessionOperations {
   }
 
   async delete(sessionId: string, initiatingWorkToken?: string): Promise<void> {
+    await this.taskLedger().assertWorkersKnown();
     return this.serializeSessionMutation(sessionId, () => this.deleteSerialized(sessionId, initiatingWorkToken));
   }
 
