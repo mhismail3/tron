@@ -91,7 +91,8 @@ enum HomeManageRowPresentation {
         guard admitted, let page else { return "Unavailable while task recovery is closed" }
         let counts = page.counts
         if counts.active + counts.finished == 0 { return "No tasks yet" }
-        return "\(Int(counts.active).formatted()) running · \(Int(counts.since ?? 0).formatted()) today · \(Int(counts.active + counts.finished).formatted()) total"
+        return ["\(Int(counts.active).formatted()) running", counts.since.map { "\(Int($0).formatted()) today" },
+                "\(Int(counts.active + counts.finished).formatted()) total"].compactMap { $0 }.joined(separator: " · ")
     }
 }
 

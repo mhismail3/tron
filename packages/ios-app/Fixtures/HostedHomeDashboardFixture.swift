@@ -534,7 +534,7 @@ private actor HostedHomeShellGateway {
             if HostedHomeTaskHistoryFixture.enabled {
                 let active = HostedHomeTaskHistoryFixture.row(taskSummary("active"))
                 return (.object(["items": .array(params["filter"]?.stringValue == "finished" ? [] : [active]),
-                                 "counts": .object(["active": .number(1), "finished": .number(0)])]), nil)
+                                 "counts": .object(["active": .number(1), "finished": .number(0), "since": .number(1)])]), nil)
             }
             if sheetState == "tasks-error", taskListReads == 2 {
                 return (nil, .object(["code": .string("busy"), "message": .string("Task list unavailable"), "retryable": .bool(true)]))
