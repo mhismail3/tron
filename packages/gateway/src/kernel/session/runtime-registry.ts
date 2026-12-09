@@ -2370,9 +2370,9 @@ export class RuntimeRegistry implements SessionOperations {
   private closeRuntime(sessionId: string, slot: RuntimeSlot): void {
     const removed = this.slots.get(sessionId) === slot;
     if (!removed && this.slots.has(sessionId)) return;
+    this.interrupted.delete(sessionId);
     const pending = removed ? undefined : this.pendingSlotStarts.get(sessionId);
     if (pending) {
-      this.interrupted.delete(sessionId);
       pending.closedPredecessor = slot;
       return;
     }
@@ -2387,7 +2387,6 @@ export class RuntimeRegistry implements SessionOperations {
     }
     this.cancelIdleEviction(sessionId, slot);
     this.presentationPresence.removeSession(sessionId);
-    this.interrupted.delete(sessionId);
     if (removedLiveOnlySession) {
       this.summaryRevisions.delete(sessionId);
       this.latestSummaries.delete(sessionId);
