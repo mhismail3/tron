@@ -1,4 +1,4 @@
-import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { spawn, execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { once } from "node:events";
@@ -696,7 +696,10 @@ describe("typed changes and exact native acceptance", () => {
     const f = await nativeChange();
     try {
       const workerID = (await homeOwnerOf(f.registry).taskStatus("diff-worker")).sessionId!;
-      await f.registry.delete(workerID);
+      (f.registry as any).options.idleRuntimeMs = 0;
+      await waitFor(async () => { await (f.registry as any).evictIdle(); return !(f.registry as any).slots.has(workerID); }, "the settled worker's runtime is evicted");
+      await rm((await f.registry.sessionFile(workerID))!);
+      await waitFor(async () => !(await f.registry.catalog("all")).sessions.some(row => row.id === workerID), "the removed worker leaves the catalog");
       await expect(f.answer(true)).rejects.toBeDefined();
       await f.prompting;
       expect((await f.settings.settingsChanges.history({ key: "tools.shell.path" }, { kind: "ui", id: "maintainer" })).entries).toEqual([]);

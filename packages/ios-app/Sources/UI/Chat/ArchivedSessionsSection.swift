@@ -84,12 +84,16 @@ struct ArchivedSessionsSection: View {
             .contextMenu {
                 Button("Unarchive", systemImage: "arrow.uturn.backward") { onUnarchive(session) }
                     .accessibilityIdentifier("session-unarchive-action-\(session.dashboardID)")
-                Button("Delete", systemImage: "trash", role: .destructive) { onDelete(session) }
-                    .accessibilityIdentifier("session-delete-action-\(session.dashboardID)")
+                if !session.isHomeWorker {
+                    Button("Delete", systemImage: "trash", role: .destructive) { onDelete(session) }
+                        .accessibilityIdentifier("session-delete-action-\(session.dashboardID)")
+                }
             }
             .accessibilityIdentifier("archived-session-row-\(session.dashboardID)")
-            .accessibilityAction(named: "Unarchive") { onUnarchive(session) }
-            .accessibilityAction(named: "Delete") { onDelete(session) }
+            .accessibilityActions {
+                Button("Unarchive") { onUnarchive(session) }
+                if !session.isHomeWorker { Button("Delete") { onDelete(session) } }
+            }
             .transition(.opacity)
         }
         ForEach(unavailableServerNames, id: \.self) { name in
