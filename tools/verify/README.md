@@ -17,7 +17,7 @@ policy (skill catalog, platform guards, exact dependency pins), no added code co
 validator refusal controls (`scripts/test-cua-assets.sh`, `scripts/test-ios-artifact-validator.sh`),
 Gateway production and test-support typecheck, oxlint and its rule fixtures, the Gateway `node --test` script checks
 (Tron-home environment preflight, device binding), and the fixed Gateway suite named in
-`gate.py` (`GATEWAY_TESTS`, where `.lock.integration.test.ts` selects every lock file, and `PROCESS_TESTS` in one nested
+`gate.py` (`GATEWAY_TESTS` and `PROCESS_TESTS` in one nested
 Vitest run, one worker per file; read from the merged tree, not the invoking checkout), under a temporary HOME with a
 separate TMPDIR: caught regressions (extension artifact discovery,
 Home task tool), authorization and privacy, migrations, crash recovery, concurrency/receipts, and real
