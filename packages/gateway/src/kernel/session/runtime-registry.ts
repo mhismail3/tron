@@ -138,6 +138,7 @@ interface PendingColdLoad {
   operation: Promise<RuntimeSlot>;
   readonly controller: AbortController;
   waiters: number;
+  closedPredecessor?: RuntimeSlot;
 }
 
 export interface CapacityShedRecord {
@@ -805,33 +806,7 @@ export class RuntimeRegistry implements SessionOperations {
         const result = await this.attention.complete(sessionId, completion.id, read);
         if (result.changed) await this.publishAttentionSummary(sessionId, result.projection);
       }),
-      closed: (sessionId: string, slot: RuntimeSlot) => {
-        const removed = this.slots.get(sessionId) === slot;
-        if (!removed && this.slots.has(sessionId)) return;
-        const persistedPath = slot.persistedSessionFile;
-        const removedLiveOnlySession = removed && persistedPath === undefined;
-        const persistedPathWasIndexed = persistedPath !== undefined
-          && this.sessionCatalog.rows().some((row) => row.id === sessionId
-            && resolve(row.path) === resolve(persistedPath));
-        if (removed) {
-          this.slots.delete(sessionId);
-          this.recordRuntimeEviction(sessionId, "closed");
-        }
-        this.cancelIdleEviction(sessionId, slot);
-        this.presentationPresence.removeSession(sessionId);
-        this.interrupted.delete(sessionId);
-        if (removedLiveOnlySession) {
-          this.summaryRevisions.delete(sessionId);
-          this.latestSummaries.delete(sessionId);
-          this.invalidateCatalogAdmission();
-          this.revision += 1;
-          this.options.sessionListChanged();
-        } else if (removed && persistedPath !== undefined && !persistedPathWasIndexed) {
-          this.invalidateCatalogAcquisition();
-          void this.sessionCatalog.refresh(persistedPath);
-        }
-        this.options.sessionClosed?.(sessionId);
-      },
+      closed: (sessionId: string, slot: RuntimeSlot) => this.closeRuntime(sessionId, slot),
       rekey: async (
         previousId: string,
         nextId: string,
@@ -2392,6 +2367,39 @@ export class RuntimeRegistry implements SessionOperations {
     return selected.operation;
   }
 
+  private closeRuntime(sessionId: string, slot: RuntimeSlot): void {
+    const removed = this.slots.get(sessionId) === slot;
+    if (!removed && this.slots.has(sessionId)) return;
+    const pending = removed ? undefined : this.pendingSlotStarts.get(sessionId);
+    if (pending) {
+      pending.closedPredecessor = slot;
+      return;
+    }
+    const persistedPath = slot.persistedSessionFile;
+    const removedLiveOnlySession = removed && persistedPath === undefined;
+    const persistedPathWasIndexed = persistedPath !== undefined
+      && this.sessionCatalog.rows().some((row) => row.id === sessionId
+        && resolve(row.path) === resolve(persistedPath));
+    if (removed) {
+      this.slots.delete(sessionId);
+      this.recordRuntimeEviction(sessionId, "closed");
+    }
+    this.cancelIdleEviction(sessionId, slot);
+    this.presentationPresence.removeSession(sessionId);
+    this.interrupted.delete(sessionId);
+    if (removedLiveOnlySession) {
+      this.summaryRevisions.delete(sessionId);
+      this.latestSummaries.delete(sessionId);
+      this.invalidateCatalogAdmission();
+      this.revision += 1;
+      this.options.sessionListChanged();
+    } else if (removed && persistedPath !== undefined && !persistedPathWasIndexed) {
+      this.invalidateCatalogAcquisition();
+      void this.sessionCatalog.refresh(persistedPath);
+    }
+    this.options.sessionClosed?.(sessionId);
+  }
+
   private joinColdLoad(pending: PendingColdLoad, signal: AbortSignal | undefined): Promise<RuntimeSlot> {
     pending.waiters += 1;
     if (signal !== undefined) {
@@ -2494,9 +2502,9 @@ export class RuntimeRegistry implements SessionOperations {
       throw error;
     } finally {
       await this.mutex.run(() => {
-        if (this.pendingSlotStarts.get(sessionId) !== undefined) {
-          this.pendingSlotStarts.delete(sessionId);
-        }
+        const pending = this.pendingSlotStarts.get(sessionId);
+        this.pendingSlotStarts.delete(sessionId);
+        if (pending?.closedPredecessor) this.closeRuntime(sessionId, pending.closedPredecessor);
         if (!reservationReleased) {
           this.reservedSlotStarts = Math.max(0, this.reservedSlotStarts - 1);
         }

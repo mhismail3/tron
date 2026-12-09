@@ -1980,7 +1980,7 @@ export default function (pi) {
     });
   });
 
-  it("keeps a replacement runtime registered when its superseded runtime finishes closing", async () => {
+  it.each(["published", "publishing", "failing"] as const)("settles a superseded runtime's close against a replacement cold load that is %s", async (load) => {
     const root = await temporaryRoot("tron-superseded-close-");
     const agentDir = join(root, "agent");
     const cwd = join(root, "closing");
@@ -2015,13 +2015,33 @@ export default function (pi) {
       return originalClear(id, operationId);
     });
 
+    let settleLoad!: (failure?: Error) => void;
+    const loadHeld = new Promise<void>((resolve, reject) => {
+      settleLoad = (failure) => failure ? reject(failure) : resolve();
+    });
+    const admission = vi.spyOn(registry as unknown as { admitColdLoadUnderHeapPressure: () => Promise<void> },
+      "admitColdLoadUnderHeapPressure").mockImplementationOnce(() => loadHeld);
+
     await superseded.prompt("/close-owning-session");
     await waitFor(() => superseded.isDisposed && clear.mock.calls.some(([, operationId]) => operationId === undefined),
       "the superseded runtime to dispose with its close held");
-    const replacement = await registry.acquire(sessionId);
-    expect(replacement).not.toBe(superseded);
+    const acquired = registry.acquire(sessionId);
+    if (load === "published") settleLoad();
+    else await waitFor(() => admission.mock.calls.length === 1, "the replacement cold load to start");
+    const published = load === "published" ? await acquired : undefined;
     releaseClear();
     await waitFor(() => closeEvents === 1, "the superseded runtime to finish closing");
+    expect(closed).toEqual([]);
+    if (load === "failing") {
+      settleLoad(new Error("replacement load failed"));
+      await expect(acquired).rejects.toThrow("replacement load failed");
+      expect(registry.liveRuntime(sessionId)).toBeUndefined();
+      expect(closed).toEqual([sessionId]);
+      return;
+    }
+    settleLoad();
+    const replacement = published ?? await acquired;
+    expect(replacement).not.toBe(superseded);
     expect(registry.liveRuntime(sessionId)).toBe(replacement);
     expect(closed).toEqual([]);
   });
