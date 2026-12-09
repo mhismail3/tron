@@ -50,7 +50,26 @@ enum HostedInboundEventFixture {
         "models": ###"{"schema": "tron.toolview.v1", "source": "template", "title": "No worker model is available", "body": [{"kind": "list", "title": "Models", "items": [{"title": "openai/gpt-6-luna", "detail": "usage-limit error: Monthly usage 100%"}, {"title": "anthropic/claude-haiku-5-5", "detail": "not registered"}]}]}"###,
     ]
 
-    static var transcript: [TranscriptItem] {
+    static let prompts: [(id: String, origin: String?, text: String)] = [
+        ("decision-steer", "Decision", "[from: maintainer; kind: steer; authority: task]\nDecision dc-77bc3750 answered by the maintainer (\"Branch cleanup\"): Approve. This answer covers this decision's scope only."),
+        ("home-steer", "Home steering", "[from: tron-home; kind: steer; authority: task]\nHome: keep your diff away from the evidence image pager."),
+        ("resume", "Home task", "[from: tron-home; kind: brief; authority: task]\nContinue Home task ios-chips in place. It stopped (progress: explicit-report); pick up exactly where it stopped."),
+        ("plain", nil, "Can you also check dark mode?"),
+    ]
+
+    static var transcript: [TranscriptItem] { events + prompts.enumerated().map { index, prompt in
+        let origin: JSONValue = prompt.origin.map { .object(["kind": .string("gateway"), "confidence": .string("boundary"), "ownerId": .string("ios-chips"), "title": .string($0)]) }
+            ?? .object(["kind": .string("user"), "confidence": .string("boundary")])
+        return try! JSONValue.object([
+            "kind": .string("message"), "role": .string("user"), "id": .string("inbound-\(prompt.id)"), "parentId": .null,
+            "timestamp": .string(String(format: "2026-12-05T06:%02d:00Z", index)),
+            "content": .array([.object(["id": .string("inbound-\(prompt.id)-text"), "ordinal": .number(0), "type": .string("text"), "text": .string(prompt.text)])]),
+            "semantic": .object(["version": .number(1), "direction": .string("inboundContext"), "contextEffect": .string("modelInput"), "delivery": .string("stored"),
+                                 "visibility": .string("visible"), "kind": .string(prompt.origin == nil ? "prompt" : "resourcePrompt"), "sequence": .number(0), "origin": origin]),
+        ]).decodeWire(TranscriptItem.decode)
+    } }
+
+    private static var events: [TranscriptItem] {
         rows.enumerated().map { index, row in
             var object: [String: JSONValue] = [
                 "kind": .string("customMessage"), "id": .string("inbound-\(row.id)"), "parentId": .null,

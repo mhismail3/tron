@@ -1,7 +1,7 @@
 import XCTest
 
 final class InboundEventCardsUITests: XCTestCase {
-    private let kinds = ["models", "released", "subagent", "automation", "device", "updated", "pending", "silent", "noreport", "result",
+    private let kinds = ["resume", "home-steer", "decision-steer", "models", "released", "subagent", "automation", "device", "updated", "pending", "silent", "noreport", "result",
                          "ask", "expired", "answered", "generic"]
 
     @MainActor
@@ -17,7 +17,9 @@ final class InboundEventCardsUITests: XCTestCase {
             let home = app.buttons["dashboard.menu"]
             XCTAssertTrue(home.waitForExistence(timeout: 30), app.debugDescription)
             home.tap()
-            XCTAssertTrue(app.buttons["inbound-event-inbound-models"].waitForExistence(timeout: 20), app.debugDescription)
+            XCTAssertTrue(app.staticTexts["Can you also check dark mode?"].waitForExistence(timeout: 20), app.debugDescription)
+            keep(app, "prompts-\(suffix)")
+            XCTAssertFalse(app.buttons["inbound-event-inbound-plain"].exists, "A typed prompt stays a bubble")
             for kind in kinds {
                 let pill = app.buttons["inbound-event-inbound-\(kind)"]
                 var swipes = 0
