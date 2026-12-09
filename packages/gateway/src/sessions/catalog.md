@@ -143,7 +143,7 @@ or `only` (newest archived first).
 - `session.tree`: a flat outline of ≤ 1,000 nodes and 700 KiB, every entry validated
   first; summaries preview 240 characters.
 - `session.history.list`/`entry` (`session-history-pages.v1`) need a subscription and
-  exact `runtimeGeneration`: pages of `HISTORY_PAGE_SIZE` previews (`kernel/projection/history.ts`) in reverse append order over all
-  branches, cursors anchored by ordinal and entry ID; entry reads of `HISTORY_TEXT_CHARS`
+  exact `runtimeGeneration`: pages of ≤ `HISTORY_PAGE_SIZE` previews (`kernel/projection/history.ts`) in reverse append order over all
+  branches, cursors anchored by ordinal and entry ID; entry reads ≤ `HISTORY_TEXT_CHARS`
   UTF-16 units with offsets, never splitting a surrogate. Context edits, system messages and
   `usage` (Cache warmed) entries appear here but not as chat rows.
