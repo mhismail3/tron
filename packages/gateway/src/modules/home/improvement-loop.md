@@ -44,7 +44,7 @@ It is not a complete-history aggregate, nor resumes per landed slice.
 One store pass validates all records and resume links; the existing namespace epoch and
 write counter fence awaits. Any change refuses rather than merging snapshots. There is
 no cache or incremental counter. Scan, row and response bounds are validated in
-`home-task-metrics.ts`; `coverage.more` names omitted lineages. Per-lineage operation/park
+`home-task-metrics.ts`; `coverage.more` flags omitted lineages. Per-lineage operation/park
 arrays retain at most the latest 50 with counts/truncation metadata. An oversized response
 refuses; reduce limit or select a task. Arbitrarily large histories are
 not hidden behind a misleading complete flag. A long-term retention/index decision
