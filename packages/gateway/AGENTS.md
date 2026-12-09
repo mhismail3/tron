@@ -22,8 +22,7 @@ scripts/tron chat [--session <id>]   # terminal chat attached to the Gateway run
 
 - `npm run check` type-checks production and test-support/corpus scopes without
   emitting, using TypeScript's incremental data in `node_modules/.cache/tron/`;
-  `npm run build` always emits. `npm run test:typescript-build` proves both
-  (`test-results/typescript-build/report.json`).
+  `npm run build` always emits.
 - `npm test` runs the parallel pass, then the nested pass
   ([test-support](test-support/README.md#contract)).
 - `scripts/tron chat` never opens JSONL; a concurrent `pi --session` on the same file is

@@ -11,7 +11,6 @@
     "package.module.json",
     "scripts/measure-projection.mjs",
     "scripts/oxlint-rules.integration.test.mjs",
-    "scripts/typescript-build.integration.test.mjs",
     "tsconfig.json",
     "tsconfig.test-support.json",
     "vitest.config.ts",
