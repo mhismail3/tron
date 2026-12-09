@@ -54,7 +54,7 @@ and before worker controls, reading canonical fixed settings and the worker fact
   reports `unavailable`.
   Custom base URLs are unsupported and never sent to a first-party endpoint. Values a
   provider omits stay absent. Exhaustion is a readable window at 100%; no usage read
-  skips a model-queue entry. At most 16 providers, 16 windows, 4 balances; successes
+  skips a model-queue entry. Provider, window and balance counts are bounded (`provider-usage.ts`); successes
   cache 60 s keyed by provider and auth fingerprint, failures back off.
 - `provider.list` reports `usageSupported` (the same predicate) and `localOnly` (every
   model and provider base URL host is loopback, so clients show unlimited). A
@@ -88,7 +88,7 @@ and before worker controls, reading canonical fixed settings and the worker fact
   full-context policy (`anthropic-full-context.ts`) turns Pi's Anthropic message threads off, so
   every Anthropic Messages request resends its whole conversation.
   The registry receives this factory from composition; injected raw factories use the same policies.
-- **Moonshot Kimi K3** caps the completion reservation at 32,768 tokens via
+- **Moonshot Kimi K3** caps the completion reservation (`kimi-k3-policy.ts`) via
   `max_completion_tokens` (Moonshot TPM counts the reservation). Account and org quota
   errors are non-retryable; max-concurrency with explicit guidance gets one bounded
   retry; transient overload stays retryable.
