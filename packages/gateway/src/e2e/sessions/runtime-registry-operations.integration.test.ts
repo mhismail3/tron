@@ -2034,7 +2034,7 @@ export default function (pi) {
     });
   });
 
-  it("re-admits a subagent wake that attention refused once the session settles (#2865)", async () => {
+  it("re-admits a subagent wake that attention refused once the pending completion settles, even by persistence failure (#2865)", async () => {
     const root = await temporaryRoot("tron-subagent-wake-readmission-");
     const agentDir = join(root, "agent");
     const cwd = join(root, "workspace");
@@ -2054,18 +2054,14 @@ export default function (pi) {
     const slot = await registry.create(cwd);
     const model = faux.getModel();
     await slot.setModel(model.provider, model.id);
-    const attention = (slot as unknown as { runAttention: { attentionBarrier?: Promise<void>; pendingAssistantCompletion?: unknown } }).runAttention;
-    const rejectedBarrier = Promise.reject(new Error("injected blocked completion"));
-    void rejectedBarrier.catch(() => {});
-    attention.pendingAssistantCompletion = { id: "pending-completion", completedAt: new Date().toISOString() };
-    attention.attentionBarrier = rejectedBarrier;
+    const attention = (slot as unknown as { runAttention: { pendingAssistantCompletion?: unknown; settleCompletionPersistenceFailure(completion: unknown, error: unknown): void } }).runAttention;
+    const completion = { id: "pending-completion", completedAt: new Date().toISOString() };
+    attention.pendingAssistantCompletion = completion;
     const refusals = vi.spyOn(slot, "attentionPendingError");
     const wake = slot.admitSubagentWake("Subagent updates above.", { deliverAs: "steer" },
       { id: "pi-subagents", title: "Subagents", source: "npm:pi-subagents", kind: "subagent" }, []);
     await waitFor(() => refusals.mock.calls.length > 0, "attention refuses the wake");
-    attention.attentionBarrier = undefined;
-    attention.pendingAssistantCompletion = undefined;
-    slot.publishSnapshot();
+    attention.settleCompletionPersistenceFailure(completion, new Error("injected persistence failure"));
     await wake;
     await awaitsWithin(wakeRan, "the refused wake runs once the session settles");
     await waitFor(() => !slot.isBusy, "the wake run settles");

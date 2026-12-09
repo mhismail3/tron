@@ -151,6 +151,7 @@ export class RunAttentionOwner {
     const pendingOwnerId = this.operations.runTerminal.completionOperationId(completion.id);
     if (pendingOwnerId) delete this.operations.runTerminal.operationObservations.get(pendingOwnerId)!.pendingCompletionId;
     if (this.pendingAssistantCompletion?.id === completion.id) this.pendingAssistantCompletion = undefined;
+    this.operations.publishSnapshot();
   }
 
   private admitCompletionObservation(item: CompletionOwnershipItem): void {

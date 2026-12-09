@@ -3571,7 +3571,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       });
       return;
     } catch (error) {
-      if (error instanceof GatewayError && error.code === "busy" && error.retryable && !this.lifecycle.isDraining && !this.disposed && !this.shuttingDown) {
+      if (error instanceof GatewayError && error.diagnosticReason === "attention-pending" && !this.lifecycle.isDraining && !this.disposed && !this.shuttingDown) {
         await this.waitForStateChange();
         continue;
       }
