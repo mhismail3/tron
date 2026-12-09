@@ -26,8 +26,7 @@ that can be deleted at any time and is rebuilt from the files.
   names the sender of user and custom messages, and one claiming the maintainer is recorded as
   `relayed`, because only the maintainer's own typed Home messages are his words. This includes
   a steer the maintainer sent to a worker (`kernel/delegation/worker-control.ts` wraps it as
-  `from: maintainer`): it ranks with worker text, not first. Whether such steers should rank as
-  his words is open.
+  `from: maintainer`): it ranks with worker text, not first.
 - `stats()`: searchable messages, sessions and date span per kind of session (home, worker: a
   session holding a `tron-home` envelope, subagent: a `run-N/session.jsonl`, chat), from per-source
   counts read once per process in 20 ms slices and kept current by every insert and drop;
@@ -54,8 +53,6 @@ that can be deleted at any time and is rebuilt from the files.
 background refresh at start; `history.refresh-failed` and `history.index-unavailable` (warning).
 A History sheet read that holds the loop for a second or more shows as `gateway.event-loop-delay`; a slow one as an `rpc.completed`
 warning naming the method and its stages ([transport](../transport/README.md)).
-`cache/session-search.sqlite` rows stay registered to this owner so the retired index file is
-classified as rebuildable until it is deleted (#2812).
 
 ## Dependencies
 

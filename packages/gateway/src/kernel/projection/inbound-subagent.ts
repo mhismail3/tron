@@ -1,3 +1,4 @@
+import { boundedUtf8Prefix } from "../../util/bounded-text.js";
 import type { InboundEvent, InboundSubagentNotice, JsonValue } from "../../protocol/types.js";
 
 const NOTICES: Readonly<Record<string, InboundSubagentNotice>> = {
@@ -10,7 +11,7 @@ const NOTICES: Readonly<Record<string, InboundSubagentNotice>> = {
 };
 
 function text(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() ? value : undefined;
+  return typeof value === "string" && value.trim() ? boundedUtf8Prefix(value, 256) : undefined;
 }
 
 function notice(customType: string, details: Record<string, unknown>): InboundSubagentNotice | undefined {
