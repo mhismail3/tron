@@ -122,7 +122,7 @@ struct HostedSettingsFixture: View {
             }
         }
         .environment(model)
-        .preferredColorScheme(HostedLaunch.arguments.contains("-settings-dark") ? .dark : .light)
+        .preferredColorScheme(.light)
         .tronPresentation()
         .tronSettingsLayout()
         .task {

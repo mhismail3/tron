@@ -8,13 +8,13 @@ final class TerminalSheetViewTests: ShuffledTestCase {
     func testDragsStartingOnTheTerminalNeverMoveTheSheet() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-terminal"]) { app in
             try await app.activate("Open Terminal")
-            try await app.until("the terminal sheet opens") { sheetChain(app).count == 1 }
+            try await app.until("the terminal sheet opens") { app.sheets.count == 1 }
             try await app.waitForTopSheetToSettle()
-            let sheet = sheetChain(app)[0]
+            let sheet = app.sheets[0]
             let begins = try XCTUnwrap(HostedPresentationProbe.sheetDragBegins)
             let terminal = try XCTUnwrap(MountedFixture.views(TronNativeTerminalView.self, in: app.top).first)
             let surface = terminal.convert(terminal.bounds, to: nil)
-            let chrome = sheetFrame(app)
+            let chrome = app.sheetFrame
             XCTAssertTrue(begins(sheet, CGPoint(x: chrome.midX, y: chrome.minY + 6)), "The sheet still drags from its chrome above the terminal")
             for touchScrolling in [false, true] {
                 terminal.allowMouseReporting = !touchScrolling
@@ -27,7 +27,7 @@ final class TerminalSheetViewTests: ShuffledTestCase {
     func testTwoFingerPansScrollTmuxWithWheelStepsWhileOneFingerStillDrags() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-terminal"]) { app in
             try await app.activate("Open Terminal")
-            try await app.until("the terminal sheet opens") { sheetChain(app).count == 1 }
+            try await app.until("the terminal sheet opens") { app.sheets.count == 1 }
             try await app.waitForTopSheetToSettle()
             let terminal = try XCTUnwrap(MountedFixture.views(TronNativeTerminalView.self, in: app.top).first)
             var sent = ""
@@ -70,7 +70,7 @@ final class TerminalSheetViewTests: ShuffledTestCase {
     func testTerminalCopiesLandOnTheClipboardAsPlainText() async throws {
         try await mounted(["-tron-settings-fixture", "-settings-terminal"]) { app in
             try await app.activate("Open Terminal")
-            try await app.until("the terminal sheet opens") { sheetChain(app).count == 1 }
+            try await app.until("the terminal sheet opens") { app.sheets.count == 1 }
             let terminal = try XCTUnwrap(MountedFixture.views(TronNativeTerminalView.self, in: app.top).first)
             let copied = "tmux copy — ünïcode ✓"
             UIPasteboard.general.items = []
@@ -83,15 +83,6 @@ final class TerminalSheetViewTests: ShuffledTestCase {
             XCTAssertEqual(UIPasteboard.general.string?.contains("fixture$"), true, "A native selection copies as plain text")
             XCTAssertEqual(UIPasteboard.general.types, ["public.utf8-plain-text"], "A native selection copy is never raw data")
         }
-    }
-
-    private func sheetFrame(_ app: MountedFixture) -> CGRect { app.top.convert(app.top.bounds, to: nil) }
-
-    private func sheetChain(_ app: MountedFixture) -> [UIViewController] {
-        var chain: [UIViewController] = []
-        var next = app.window.rootViewController?.presentedViewController
-        while let controller = next, !controller.isBeingDismissed { chain.append(controller); next = controller.presentedViewController }
-        return chain
     }
 }
 

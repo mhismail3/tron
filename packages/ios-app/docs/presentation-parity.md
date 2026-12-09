@@ -217,7 +217,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   failure card keeps the same bottom inset as the rows it replaces.
   An empty feed (`TronFeedEmptyState`) is measured like any feed, so it fits its caption and
   placeholder. Nested scrolls opt out through `tronSheetMeasuresContent`. `ContentFitSheetViewTests` checks each surface at its settle
-  point: a sheet whose content is under `fitCap` is its content's height and does not clip; one over it opens large and scrolls.
+  point: a sheet whose content is under `fitCap` is its content's height and does not clip; one over it opens large and clips.
 - **iPad sheets.** On iPad managed sheets stay native system sheets sized by `TronSheetDetentDriver`:
   one detent at the measured content height (plus the keyboard's height above the bottom safe area),
   or `.large`, changed through `UISheetPresentationController.animateChanges`; a nested sheet never

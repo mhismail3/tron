@@ -56,6 +56,15 @@ final class MountedFixture {
         return controller.view
     }
 
+    var sheets: [UIViewController] {
+        var chain: [UIViewController] = []
+        var next = host.presentedViewController
+        while let controller = next, !controller.isBeingDismissed { chain.append(controller); next = controller.presentedViewController }
+        return chain
+    }
+
+    var sheetFrame: CGRect { top.convert(top.bounds, to: nil) }
+
     var settled: Bool {
         var controller: UIViewController? = host
         while let current = controller {

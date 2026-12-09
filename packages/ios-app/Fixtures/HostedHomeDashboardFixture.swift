@@ -4,7 +4,6 @@ import TronMobileCore
 
 @MainActor
 final class HostedHomeFixtureRelease {
-    static let taskList = HostedHomeFixtureRelease(notification: "com.tron.mobile.fixture.home.release-task-list")
     static let newWorker = HostedHomeFixtureRelease(notification: "com.tron.mobile.fixture.home.release-worker")
     private var permits = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -41,7 +40,6 @@ struct HostedHomeDashboardFixture: View {
     @State private var homeStatusCount = 0
     @State private var taskListReads = 0
     @State private var taskStatusReads = 0
-    @State private var sheetReadPeak = 0
     @State private var homeReads = ""
     @State private var reconnectRequested = false
     @State private var configuredModel = "none"
@@ -70,7 +68,6 @@ struct HostedHomeDashboardFixture: View {
             emptyContext: arguments.contains("-home-context-empty"),
             sheetState: arguments.first(where: { $0.hasPrefix("-home-sheet-") })?.replacingOccurrences(of: "-home-sheet-", with: ""))
         self.gateway = gateway
-        if arguments.contains("-home-sheet-presentation-loading") { _ = HostedHomeFixtureRelease.taskList }
         if arguments.contains("-home-dashboard-held-worker") { _ = HostedHomeFixtureRelease.newWorker }
         let store = AutomationFixtureProfileStore()
         let profiles = GatewayProfileStore(metadata: store, tokens: store)
@@ -117,8 +114,6 @@ struct HostedHomeDashboardFixture: View {
                                 .accessibilityIdentifier("fixture.home-status-count")
                             Text("task-list-reads:\(taskListReads)")
                                 .accessibilityIdentifier("fixture.home-task-list-reads")
-                            Text("sheet-read-peak:\(sheetReadPeak)")
-                                .accessibilityIdentifier("fixture.home-sheet-read-peak")
                             Text("home-reads:\(homeReads)").accessibilityIdentifier("fixture.home-read-counts")
                             Text("home-session-revision:\(model.selectedSnapshot?.revision ?? 0)")
                                 .accessibilityIdentifier("fixture.home-session-revision")
@@ -211,7 +206,6 @@ struct HostedHomeDashboardFixture: View {
                 homeStatusCount = await gateway.statusCount()
                 taskListReads = await gateway.taskListReadCount()
                 taskStatusReads = await gateway.taskStatusReadCount()
-                sheetReadPeak = await gateway.sheetReadPeakCount()
                 (controlCount, abortCount) = await gateway.controlCounts()
                 configuredModel = await gateway.configuredModelIdentity()
                 promptRoute = await gateway.lastPromptRoute()
@@ -263,8 +257,6 @@ private actor HostedHomeShellGateway {
     private var refusedTaskPage = false
     private var taskListReads = 0
     private var taskStatusReads = 0
-    private var sheetReadsInFlight = 0
-    private var sheetReadPeak = 0
     private var configuredModels: [String] = HostedSettingsReviewSchema.scopeReview
         ? ["anthropic/claude-haiku-5-5", "openai/gpt-6-luna", "opencode-go/deepseek-v4.1-flash"] : []
     private var foreground = HostedForegroundSheetScenario()
@@ -324,7 +316,6 @@ private actor HostedHomeShellGateway {
     func taskListReadCount() -> Int { taskListReads }
     func taskStatusReadCount() -> Int { taskStatusReads }
 
-    func sheetReadPeakCount() -> Int { sheetReadPeak }
     private static let historyScript: [(actor: String, kind: String?, text: String)] = [
         ("you", nil, "Retire the summary memory, but keep a backup I can restore."),
         ("home", nil, "Done: the backup is in files/home-memory-2026-12-07 and the restore command is in the card."),
@@ -429,14 +420,6 @@ private actor HostedHomeShellGateway {
                              "userMessages": .number(6), "homeReplies": .number(6), "tasksDelegated": .number(1)])]),
             ]),
         ])
-    }
-    private func heldSheetRead<Value>(_ value: () -> Value) async throws -> Value {
-        guard sheetState == "presentation-loading" else { return value() }
-        sheetReadsInFlight += 1
-        sheetReadPeak = max(sheetReadPeak, sheetReadsInFlight)
-        defer { sheetReadsInFlight -= 1 }
-        try await Task.sleep(for: .seconds(1))
-        return value()
     }
     func controlCounts() -> (Int, Int) { (controlCount, abortCount) }
     func configuredModelIdentity() -> String { configuredModels.isEmpty ? "none" : configuredModels.joined(separator: ",") }
@@ -552,7 +535,6 @@ private actor HostedHomeShellGateway {
                 let active = HostedHomeTaskHistoryFixture.row(taskSummary("active"))
                 return (.object(["items": .array(params["filter"]?.stringValue == "finished" ? [] : [active])]), nil)
             }
-            if sheetState == "presentation-loading" { await HostedHomeFixtureRelease.taskList.wait() }
             if sheetState == "tasks-error", taskListReads == 2 {
                 return (nil, .object(["code": .string("busy"), "message": .string("Task list unavailable"), "retryable": .bool(true)]))
             }
@@ -619,9 +601,9 @@ private actor HostedHomeShellGateway {
         case "home.profileList":
             return (.object(["items": try JSONValue.encode(profileItems), "unclassified": .number(0)]), nil)
         case "home.chapterList":
-            return (try await heldSheetRead { chapterListFixture() }, nil)
+            return (chapterListFixture(), nil)
         case "home.history":
-            return (try await heldSheetRead { historyFixture() }, nil)
+            return (historyFixture(), nil)
         case "home.historySearch":
             return (historySearchFixture(params), nil)
         case "home.historyRead":
@@ -631,7 +613,7 @@ private actor HostedHomeShellGateway {
         case "home.chapterTranscript":
             return (chapterTranscriptFixture(), nil)
         case "home.context":
-            return (try await heldSheetRead { contextProjection() }, nil)
+            return (contextProjection(), nil)
         case "home.prompt":
             if let resources = params["resourceInvocations"]?.arrayValue, !resources.isEmpty {
                 let names = resources.compactMap { $0.objectValue }.map {
