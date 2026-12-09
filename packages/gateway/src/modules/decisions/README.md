@@ -25,19 +25,20 @@ iPhone, and whose answers wake whoever waits.
   2–4 options with a recommended one, a `pattern` from the closed vocabulary `PATTERNS` (each named
   pattern bound to one category; `one-off` fits any category and never earns a rule or quotes earlier answers), evidence for the details sheet (8 images and 1 excerpt of 4 × 60), a one-line `context` (120), up to 12
   sources, `log`, `commit` and image paths resolved against the poster's working directory and
-  admitted only under it or the internal workspace `files/`, expiry within 14 days, 64 KiB per
+  admitted only under it or the internal workspace `files/`, an expiry and log range bounded by `DECISION_BUDGET`, 64 KiB per
   record, and a `rule` card's summary holding a line `Moves: <metric> from <baseline>; check after
   <yyyy-mm-dd>` that the weekly self-check reads back. It collects every problem and refuses once, naming each field, its length and limit, and
   a path's resolved form and the allowed roots.
 
 - `decision-tool.ts`: the `decision` tool (post, list, withdraw, supersede, answer, metrics) in ordinary,
-  worker and Home sessions. Its schema states the field budgets and shapes (a refusal names the limits it does not show, such as the 14-day expiry and the 40-line log range), per-kind source and evidence shapes and
-  which fields post requires; a post's field checks run in `prepareArguments`, before schema
-  validation, and its path and source checks at execution, each refusing once with every problem. Defaults: `kind` choice, `audience` maintainer,
+  worker and Home sessions. Its schema states the field budgets and shapes (a refusal names the limits it does not show, such as the expiry and log range), per-kind source and evidence shapes and
+  which fields post requires; a post's field, path and source checks run at execution and refuse once with every problem. Defaults: `kind` choice, `audience` maintainer,
   a source `label` from its kind
   and ids, `blocks.taskId` the caller's task unless `proceeding`. A post whose key is the caller's own open item with new content
   replaces it in place (an atomic supersede; the reply names `replaced`); another poster's open key is
-  refused. `supersede` takes the replaced
+  refused. Ownership is the poster session: a resumed task keeps its worker session, so its earlier items stay its own.
+  `withdraw` is the poster's, and Home's for a `maintainer` item whose poster session is not a running task's worker
+  (a running worker withdraws its own). `supersede` takes the replaced
   item's fields (stored evidence copied) and only the changed ones. `id` accepts a prefix unique among the caller's own items (Home: all); an ambiguous one is refused
   with a count, never other ids.
   The Gateway binds the caller (session, Home task id, tool call, whether it is a Home chapter); a
@@ -51,8 +52,8 @@ iPhone, and whose answers wake whoever waits.
   task has no live worker. Home answers with `task steer`. Messages are in memory: one lost to a
   Gateway restart before Home's turn admitted it is not replayed.
 - `decision-context.ts`: the details sheet. Each typed source resolves through its owner (canonical
-  entry, task check-in or report, `git show`, `gh issue view`, a log line range of at most 40
-  lines, another decision); every excerpt is capped at 600 bytes and passes `redactCredentials`;
+  entry, task check-in or report, `git show`, `gh issue view`, a log line range of at most
+  `DECISION_BUDGET.logLines` lines, another decision); every excerpt is capped at 600 bytes and passes `redactCredentials`;
   a missing source is `unavailable` with its reason.
 - `module.ts`: the `tron-decisions` module (ordinary and Home sessions) and its RPCs:
   `decision.list` (open or history, ≤50 a page), `decision.get`, `decision.evidence`,
@@ -61,8 +62,8 @@ iPhone, and whose answers wake whoever waits.
   `decision.changed {revision, openCount, ids}`.
 
 - `decision-delivery.ts`: the delivery outbox. An answer (or a non-proceeding expiry) is written with
-  `delivery.state = "pending"` in the same store write; this owner then routes it by its poster: a
-  running task worker gets it as a gateway steer (which also releases a parked wait), an ordinary
+  `delivery.state = "pending"` in the same store write; this owner then routes it by its poster session: a
+  running task worker in that session gets it as a gateway steer (which also releases a parked wait), an ordinary
   session gets an owned prompt (`decision:<id>:…`, skipped while the session is busy), and
   everything else (Home's own posts, a settled task, a deleted session) goes to Home as an
   attributed trigger message through Home's input-admission trigger sources: into a running Home

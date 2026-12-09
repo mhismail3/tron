@@ -54,7 +54,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
   const home = createHomeModules(() => {
     const composition = owners().home;
     return { composition: { ...composition, triggerSources: () => [...composition.triggerSources?.() ?? [], ...decisions ? [decisions] : []],
-      decisionWait: (decisionId, taskId) => decisions?.waitState(decisionId, taskId) ?? "foreign",
+      decisionWait: (decisionId, sessionId) => decisions?.waitState(decisionId, sessionId) ?? "foreign",
       decisionWaitChanged: decisionId => decisions?.announce(decisionId) }, sessions: registry(), history: () => owners().history };
   });
   const projects = projectsModule(new ProjectLifecycle(() => owners().home.trust, projectRuntimePort(registry, () => home.owner().activeTaskTargets()), projectOptions));
@@ -94,7 +94,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
         },
         homeSession: () => { const route = home.owner().triggerRoute(); return route?.enabled ? route.sessionId : undefined; },
         isHome: sessionId => home.owner().isHomeChapter(sessionId),
-        taskRunning: taskId => home.owner().taskRunning(taskId),
+        workerTask: sessionId => home.owner().workerTask(sessionId),
         deliverToTask: (taskId, text, from) => home.owner().deliverToTask(taskId, text, from),
         prompt: async (sessionId, decisionId, text) => {
           const gone = (error: unknown) => { if (error instanceof GatewayError && (error.code === "not_found" || error.code === "conflict")) return undefined; throw error; };

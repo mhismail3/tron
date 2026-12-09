@@ -2,10 +2,10 @@ import { StringEnum, Type } from "../../kernel/pi/ai.js";
 import type { ToolDefinition } from "../../kernel/pi/coding-agent.js";
 import { GatewayError } from "../../errors.js";
 import type { Decision, DecisionOption, DecisionSource } from "../../protocol/types.js";
-import { admitPost, CATEGORIES, DECISION_BUDGET as B, PATTERNS, refuseProblems, type DecisionEvidenceInput, type DecisionPostInput } from "./decision-admission.js";
+import { CATEGORIES, DECISION_BUDGET as B, PATTERNS, type DecisionEvidenceInput, type DecisionPostInput } from "./decision-admission.js";
 import { patternAnswers } from "./decision-context.js";
 import { decisionMetrics, ruleCandidates } from "./decision-metrics.js";
-import type { DecisionCaller, DecisionStore } from "./decision-store.js";
+import { visibleTo, type DecisionCaller, type DecisionStore } from "./decision-store.js";
 
 const text = (maxLength: number, description?: string) => Type.String({ minLength: 1, maxLength, ...(description ? { description } : {}) });
 const label = Type.Optional(text(120, "Defaults to the kind and its ids."));
@@ -55,7 +55,7 @@ const PARAMETERS = Type.Object({
 }, { additionalProperties: false });
 type Request = Partial<Record<string, unknown>> & { action: "post" | "list" | "withdraw" | "supersede" | "answer" | "metrics" };
 
-const DESCRIPTION = "Decision Center: what waits on the maintainer, or an objective question a worker asks Home (audience home). post creates a card and does not block; the card face is the question, one context line and the options, and proof goes on the details sheet (summary, evidence, sources). post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede takes the replaced item's value for each one it omits. One card per piece of work: post the same key again to replace your open card, or withdraw it when the question became moot. The reply lists the pattern's last answers; when they all took the recommendation, act and post with proceeding: true so he can revert. Steps hold everything he must do by hand, one exact command per step, the last one how he checks it worked. list shows your items (Home sees all); withdraw and supersede are the poster's; answer is Home's, for an audience-home choice another session posted; metrics (Home) returns 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
+const DESCRIPTION = "Decision Center: what waits on the maintainer, or an objective question a worker asks Home (audience home). post creates a card and does not block; the card face is the question, one context line and the options; proof goes on the details sheet (summary, evidence, sources). post requires title, question, context, options, recommended, why, blocks, category, pattern and key; supersede takes the replaced item's value for each one it omits. One card per piece of work: post its key again to replace your open card. The reply lists the pattern's last answers; if all took the recommendation, act and post with proceeding: true so he can revert. Steps hold everything he must do by hand, one exact command per step, the last one how he checks it worked. list shows your items (Home sees all); withdraw and supersede are the poster's, and Home may withdraw a settled poster's maintainer item; answer is Home's, for an audience-home choice another session posted; metrics (Home) returns 30-day counts by category, pattern and day, and ruleCandidates to propose through profile learn kind standing-decision. A task worker waits with checkin waitFor {decision: id}; any other session ends its turn and the answer arrives as its next turn.";
 
 function required<T>(request: Request, field: string): T {
   if (request[field] === undefined) throw new GatewayError("invalid_request", `decision ${request.action} needs ${field}`);
@@ -74,17 +74,10 @@ function sourceLabel(source: DecisionSource): string {
   }
 }
 
-function postInput(request: Request, caller: DecisionCaller, base?: Decision): { input: DecisionPostInput; problems: string[] } {
-  const problems: string[] = [];
-  const field = <T>(name: keyof DecisionPostInput & string, fallback?: T): T => {
-    const value = (request[name] ?? base?.[name as keyof Decision] ?? fallback) as T | undefined;
-    if (value === undefined) problems.push(`${name} is required`);
-    return value as T;
-  };
-  const category = field<string>("category") ?? "";
-  const key = field<string>("key") ?? "";
+function postInput(request: Request, caller: DecisionCaller, base?: Decision): DecisionPostInput {
+  const field = <T>(name: keyof DecisionPostInput & string, fallback: T): T => (request[name] ?? base?.[name as keyof Decision] ?? fallback) as T;
   const proceeding = request.proceeding === true || (request.proceeding === undefined && base?.proceeding === true);
-  const blocks = field<{ text: string; taskId?: string }>("blocks") ?? { text: "" };
+  const blocks = field<{ text: string; taskId?: string }>("blocks", { text: "" });
   const sources = (request.sources as Array<Omit<DecisionSource, "label"> & { label?: string }> | undefined)
     ?.map(source => ({ ...source, label: source.label ?? sourceLabel(source as DecisionSource) }) as DecisionSource) ?? base?.sources ?? [];
   const evidence: DecisionEvidenceInput[] = (request.evidence as DecisionEvidenceInput[] | undefined)
@@ -92,14 +85,13 @@ function postInput(request: Request, caller: DecisionCaller, base?: Decision): {
   const summary = (request.summary ?? base?.summary) as string | undefined;
   const steps = (request.steps ?? base?.steps) as DecisionPostInput["steps"];
   const expiresAt = (request.expiresAt ?? base?.expiresAt) as string | undefined;
-  return { problems, input: {
-    key, kind: field("kind", "choice"), audience: field("audience", "maintainer"), category: category as DecisionPostInput["category"],
-    pattern: field("pattern") ?? "",
-    title: field("title") ?? "", question: field("question") ?? "", context: field("context") ?? "", evidence,
-    options: field<DecisionOption[]>("options") ?? [], recommended: field("recommended") ?? "", why: field("why") ?? "",
+  return {
+    key: field("key", ""), kind: field("kind", "choice"), audience: field("audience", "maintainer"), category: field("category", "" as DecisionPostInput["category"]),
+    pattern: field("pattern", ""), title: field("title", ""), question: field("question", ""), context: field("context", ""), evidence,
+    options: field<DecisionOption[]>("options", []), recommended: field("recommended", ""), why: field("why", ""),
     blocks: { ...blocks, ...(!blocks.taskId && !proceeding && caller.taskId ? { taskId: caller.taskId } : {}) },
     ...(proceeding ? { proceeding: true as const } : {}), ...(summary ? { summary } : {}), ...(steps ? { steps } : {}), sources, ...(expiresAt ? { expiresAt } : {}),
-  } };
+  };
 }
 
 function row(decision: Decision) {
@@ -118,23 +110,12 @@ function postReply(store: DecisionStore, decision: Decision, existing: boolean, 
     ...(recent.length === 5 && took === 5 && !decision.proceeding && decision.category !== "rule" ? { suggestion: "His last 5 answers in this pattern took the recommendation; for a reversible path, act and supersede this as proceeding: true." } : {}) };
 }
 
-export function decisionTool(store: () => DecisionStore, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[]): ToolDefinition {
+export function decisionTool(store: () => DecisionStore, working: (sessionId: string) => boolean, caller: (toolCallId: string) => DecisionCaller, roots: () => readonly string[]): ToolDefinition {
   return {
     name: "decision", label: "Decision", executionMode: "sequential", annotations: { openWorldHint: false },
     description: DESCRIPTION,
     promptSnippet: "Post what waits on the maintainer as a decision and keep working; never ask in prose.",
     parameters: PARAMETERS,
-    prepareArguments: raw => {
-      const request = raw as Request;
-      if (request?.action !== "post") return raw as never;
-      let found: string[];
-      try {
-        const { input, problems } = postInput(request, { sessionId: "", toolCallId: "", home: false });
-        found = [...problems, ...admitPost(input, Date.now())];
-      } catch { return raw as never; }
-      refuseProblems(found);
-      return raw as never;
-    },
     execute: async (toolCallId, raw) => {
       const request = raw as Request;
       const who = caller(toolCallId);
@@ -143,19 +124,17 @@ export function decisionTool(store: () => DecisionStore, caller: (toolCallId: st
       let result: unknown;
       switch (request.action) {
         case "post": {
-          const { input, problems } = postInput(request, who);
-          const { decision, existing, replaced } = await owner.post(who, input, roots(), problems);
+          const { decision, existing, replaced } = await owner.post(who, postInput(request, who), roots());
           result = postReply(owner, decision, existing, who.home, replaced);
           break;
         }
         case "supersede": {
           const id = target();
-          const { input, problems } = postInput(request, who, owner.get(id));
-          result = postReply(owner, await owner.supersede(who, id, input, roots(), problems), false, who.home);
+          result = postReply(owner, await owner.supersede(who, id, postInput(request, who, owner.get(id)), roots()), false, who.home);
           break;
         }
         case "withdraw":
-          result = row(await owner.withdraw(who, target(), required(request, "reason")));
+          result = row(await owner.withdraw(who, target(), required(request, "reason"), working));
           break;
         case "answer":
           result = await owner.answer({ by: "agent", caller: who, commandId: `tool:${who.sessionId}:${toolCallId}` }, target(), required(request, "revision"),
@@ -168,8 +147,7 @@ export function decisionTool(store: () => DecisionStore, caller: (toolCallId: st
           break;
         }
         case "list": {
-          const mine = (decision: Decision) => who.home || decision.poster.sessionId === who.sessionId || (!!who.taskId && decision.poster.taskId === who.taskId);
-          const visible = owner.all().filter(mine);
+          const visible = owner.all().filter(decision => visibleTo(who, decision));
           const closed = visible.filter(decision => decision.state !== "open").sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? "")).slice(0, 20);
           result = { open: visible.filter(decision => decision.state === "open").map(row), recent: closed.map(row) };
           break;

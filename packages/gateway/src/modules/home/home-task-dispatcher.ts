@@ -209,7 +209,7 @@ export class HomeTaskDispatcher {
   constructor(readonly store: HomeTaskStore, readonly authorization: HomeTaskAuthorization,
     private readonly sessions: SessionOperations, private readonly diagnostic: ((record: HomeTaskDiagnostic) => void) | undefined,
     private readonly inbox: WakeInboxOwner, private readonly policy: HomeTaskPolicy,
-    private readonly decisionWait: (decisionId: string, taskId: string) => "open" | "closed" | "foreign" = () => "foreign",
+    private readonly decisionWait: (decisionId: string, sessionId: string) => "open" | "closed" | "foreign" = () => "foreign",
     private readonly decisionWaitChanged: (decisionId: string) => void = () => {}) {
     this.pressure = new HostPressure(record => this.diagnostic?.(record));
     this.commands = new TaskCommandSweep({ running: taskId => this.running.has(taskId),
@@ -738,7 +738,7 @@ export class HomeTaskDispatcher {
       if (checkin.heavy === "done") op.heavyDone += 1;
     }
     const wait = checkin.waitFor;
-    const decision = wait?.decision === undefined ? undefined : this.decisionWait(wait.decision, taskId);
+    const decision = wait?.decision === undefined ? undefined : this.decisionWait(wait.decision, checkin.sessionId);
     let reply = "Check-in saved.";
     if (!wait) reply += " Continue working.";
     else if (op?.heavy) reply += " Wait refused: this task is in a heavy phase; check in heavy done first. Continue working.";
@@ -877,7 +877,9 @@ export class HomeTaskDispatcher {
     });
   }
 
-  taskRunning(taskId: string): boolean { return this.running.has(taskId); }
+  workerTask(sessionId: string): string | undefined {
+    return [...this.live.values()].find(op => op.sessionId === sessionId && this.running.has(op.taskId))?.taskId;
+  }
 
   async decisionWaiters(): Promise<Map<string, { taskId: string; title: string; since: string }>> {
     const waiters = new Map<string, { taskId: string; title: string; since: string }>();
