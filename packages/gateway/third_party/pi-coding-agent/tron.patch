@@ -1809,7 +1809,7 @@ index d3ef248b48e280073fd3e88737a4af8c4d98b168..4ba60323e22f73a16104f66436a3ada2
  
  export default createMcpExtension();
 diff --git a/packages/coding-agent/src/extensions/mcp/runtime.ts b/packages/coding-agent/src/extensions/mcp/runtime.ts
-index 60448e6b4dccc0164b58665fc76ba8757157aee3..6a8b57bcc569b9b7cd552d8eb471e8b9da6bde7d 100644
+index 60448e6b4dccc0164b58665fc76ba8757157aee3..c99b95085edede7365d57ed7722a7bcace6948f5 100644
 --- a/packages/coding-agent/src/extensions/mcp/runtime.ts
 +++ b/packages/coding-agent/src/extensions/mcp/runtime.ts
 @@ -17,6 +17,7 @@ import {
@@ -1978,7 +1978,7 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..6a8b57bcc569b9b7cd552d8eb471e8b9
  		this.entry = options.entry;
  		this.cwd = options.cwd;
  		this.createTransport = options.createTransport;
-@@ -260,8 +345,40 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -260,8 +345,39 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  		return this.opening;
  	}
  
@@ -2004,12 +2004,11 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..6a8b57bcc569b9b7cd552d8eb471e8b9
 +				const params = { name, arguments: args, ...retry, _meta: statelessMeta(clientName) };
 +				return client.request("tools/call", params, requestOptions);
 +			});
-+			if (!stateless) return result as CallToolResult;
 +			if (!isRecord(result) || (result.content !== undefined && !Array.isArray(result.content))) {
 +				throw new McpError(JSON_RPC_ERROR_CODES.invalidRequest, "Invalid MCP tools/call result");
 +			}
 +			const { resultType, inputRequests, requestState, ...complete } = result;
-+			if (resultType !== "input_required") return { ...complete, content: complete.content ?? [] } as CallToolResult;
++			if (resultType !== "input_required") return { ...result, content: complete.content ?? [] } as CallToolResult;
 +			if (!elicit || !stateless || round >= MAX_ELICITATION_ROUNDS) {
 +				throw new Error(`MCP server "${this.entry.name}" still requires input for ${name}`);
 +			}
@@ -2021,7 +2020,7 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..6a8b57bcc569b9b7cd552d8eb471e8b9
  	}
  
  	readResource(uri: string, options: McpRequestOptions): Promise<ReadResourceResult> {
-@@ -415,7 +532,11 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -415,7 +531,11 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  		this.shutdown.signal.addEventListener("abort", closeClient, { once: true });
  		let transport: McpTransport | undefined;
  		try {
@@ -2034,7 +2033,7 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..6a8b57bcc569b9b7cd552d8eb471e8b9
  			await client.connect(transport);
  			client.onNotification("notifications/tools/list_changed", () => {
  				void this.refreshTools(client);
-@@ -424,6 +545,13 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -424,6 +544,13 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  			client.onClose(() => this.handleClientClose(client, stdio));
  			// Servers without the tools capability (prompts or resources only) do not answer tools/list.
  			const tools = client.serverCapabilities?.tools ? await client.listTools() : [];
@@ -2048,7 +2047,7 @@ index 60448e6b4dccc0164b58665fc76ba8757157aee3..6a8b57bcc569b9b7cd552d8eb471e8b9
  			if (this.closed) throw new Error("shut down while connecting");
  			if (client.connectionState !== "connected") throw new Error("connection closed during setup");
  			this.client = client;
-@@ -460,6 +588,24 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
+@@ -460,6 +587,24 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
  		return new Error(`MCP server "${this.entry.name}" failed to connect: ${this.error}`);
  	}
  

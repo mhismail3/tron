@@ -9,7 +9,7 @@ import type { KernelLifecycleObserver, TaskLedgerPolicy } from "../host/kernel-l
 import type { ManagedSubagents } from "../delegation/managed-subagents.js";
 import { createHash, randomUUID } from "node:crypto";
 import { getHeapStatistics } from "node:v8";
-import { realpathSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import { lstat, open, realpath, rename, rm, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -1245,7 +1245,9 @@ export class RuntimeRegistry implements SessionOperations {
 
   sessionDirectory(cwd: string): string {
     const safePath = `--${resolve(cwd).replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
-    return join(this.options.agentDir, "sessions", safePath);
+    const directory = join(this.options.agentDir, "sessions", safePath);
+    mkdirSync(directory, { recursive: true });
+    return directory;
   }
 
   private catalogDirectory(): string {
