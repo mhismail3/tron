@@ -51,7 +51,11 @@ def provision_chrome_for_testing(node: str) -> Path:
     return target / stamp.read_text()
 
 
-def browser_fixture_environment(node: str) -> dict[str, str]:
+def browser_fixture_environment(arguments: list[str], node: str) -> dict[str, str]:
+    files = ('browser-fork-receipts.integration.test.ts', 'home-tool-admission.e2e.test.ts', 'child-browser.integration.test.ts')
+    named = [word for word in arguments if '.test.' in word]
+    if named and not any(name in word for word in named for name in files):
+        return {}
     binary = provision_chrome_for_testing(node)
     return {'AGENT_BROWSER_EXECUTABLE_PATH': str(binary), 'AGENT_BROWSER_ARGS': '--password-store=basic,--use-mock-keychain'}
 
@@ -94,7 +98,7 @@ def main() -> int:
     if not vitest.is_file():
         raise SystemExit("Gateway Vitest is missing; prepare this worktree's pinned dependencies first")
     arguments = sys.argv[1:]
-    browser = browser_fixture_environment(node)
+    browser = browser_fixture_environment(arguments, node)
     signal.signal(signal.SIGTERM, lambda signum, _frame: sys.exit(128 + signum))
     with tempfile.TemporaryDirectory(prefix="tron-gateway-tests-", dir="/tmp") as temporary:
         root = Path(temporary)

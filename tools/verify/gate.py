@@ -235,6 +235,7 @@ def checks(gate: Gate, tree: Path, base: str, merged: str) -> None:
         ('determinism', [sys.executable, 'tools/verify/determinism.py', '--base', base], tree),
         ('context-lint', [sys.executable, 'tools/verify/context_lint.py', '--base', base], tree),
         ('gate-tests', [sys.executable, 'tools/verify/tests/test-gate.py'], tree),
+        ('lane-tests', [sys.executable, 'tools/verify/tests/test-gateway-isolation.py'], tree),
         ('cua-assets', ['bash', 'scripts/test-cua-assets.sh'], tree),
         ('ios-artifact', ['bash', 'scripts/test-ios-artifact-validator.sh'], tree),
         ('typecheck', [node, 'node_modules/typescript/bin/tsc', '-p', 'tsconfig.json', '--noEmit'], gateway),

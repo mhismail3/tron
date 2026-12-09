@@ -77,7 +77,6 @@ describe("GitWorktreeService", () => {
       expect(await git(foreign.root, "show-ref")).toBe(foreignRefs);
       prepared = undefined;
     } finally {
-      vi.unstubAllEnvs();
       try { await prepared?.cleanup(); } finally {
         for (const fixture of [selected, foreign]) {
           await rm(fixture.root, { recursive: true, force: true });
@@ -131,7 +130,6 @@ describe("GitWorktreeService", () => {
       expect(await git(prepared.cwd, "rev-parse", "HEAD")).toBe(foreignHead);
       expect(await readFile(join(prepared.cwd, "README.md"), "utf8")).toBe("foreign-only\n");
     } finally {
-      vi.unstubAllEnvs();
       try { await prepared?.cleanup(); } finally {
         for (const fixture of [selected, foreign]) {
           await rm(fixture.root, { recursive: true, force: true });

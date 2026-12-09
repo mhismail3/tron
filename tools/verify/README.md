@@ -13,7 +13,7 @@ linked worktree shares, and a second gate refuses at once, naming the holder's P
 seconds).
 
 Checks: the privacy guard, the shrink-only determinism baseline (no new `.skip`/`.only`/sleeps/snapshot oracles), the context lint (`context_lint.py`: rule text names no missing hyphenated skill, bare or backticked, and no sentence or `;`-clause of eight or more words repeats across project AGENTS.md, Home rules (all of `tron-home-extension.ts`, `home-task-actions.ts`, `home-task-dispatcher.ts`, `home-request-policy.ts` and `task-worker-extension.ts`), core and other tool text (sources that register tools or prompt guidelines, or define a tool with `executionMode` sequential or parallel); global skill names, kept by hand from `~/.tron/agent/skills`, in `context-lint-globals.txt`; known pairs in `context-lint-baseline.json`, which may not grow past the merge base; each layer file's string-literal bytes, import lines excluded, equal to its entry in `context-budgets.json`, where `--write-budgets` only adds new files, lowers shrunk ones and drops gone ones and raising an entry is the maintainer's instruction-change decision; a changed file prints its bytes and tokens per request; outside the gate, `context_lint.py --profile <Profile.json>` lists active Profile notes whose text names Home, Tron, workers, subagents or agents, candidates the weekly scout judges and proposes moving to their owning layer), `scripts/tron ownership`, the protocol contract, generated wire freshness (`proof wire --protocol --check`), proof freshness (`proof packet --fresh`), generated documentation blocks (`docs check`), the iOS source, build-matrix and archive-privacy policies (`packages/ios-app/scripts/test-*.sh`), documentation and agent
-policy (skill catalog, platform guards, exact dependency pins), no added code comments, the gate's own tests, the Cua driver asset and iOS artifact
+policy (skill catalog, platform guards, exact dependency pins), no added code comments, the gate's own tests and the gateway lane's isolation tests, the Cua driver asset and iOS artifact
 validator refusal controls (`scripts/test-cua-assets.sh`, `scripts/test-ios-artifact-validator.sh`),
 Gateway production and test-support typecheck, oxlint and its rule fixtures, the Gateway `node --test` script checks
 (TypeScript build, Tron-home environment preflight, device binding), and the fixed Gateway suite named in
@@ -57,6 +57,6 @@ over `security -i` stdin before the lane; another ssh session unlocks it the sam
 
 Everything else is proof an agent runs when it chooses, never admission:
 `scripts/tron test gateway <files>` (isolated HOME/TMPDIR under `/tmp`, scratch processes reaped,
-Chrome for Testing provisioned once per clone for every run), `scripts/tron test mac`,
+Chrome for Testing provisioned once per clone when a run names no test file or a browser journey), `scripts/tron test mac`,
 `scripts/tron test ios` and `scripts/ios-gateway-e2e-test` (simulator journeys), and
 `scripts/tron determinism` / `scripts/tron context audit`. See the [oracle policy](test-oracles.md).
