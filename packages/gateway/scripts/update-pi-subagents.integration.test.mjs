@@ -9,6 +9,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 const gateway = dirname(dirname(fileURLToPath(import.meta.url)));
 const updater = join(gateway, "scripts/update-pi-subagents.mjs");
+const RELEASE = JSON.parse(readFileSync(join(gateway, "pi-subagents-pin.json"), "utf8")).upstream.release.slice(1);
 function command(bin, args, options = {}) {
   const result = spawnSync(bin, args, { encoding: "utf8", timeout: 30_000, ...options });
   assert.equal(result.status, 0, result.error?.message || result.stderr || result.stdout);
@@ -35,11 +36,11 @@ function fixture(run, usable = false) {
     const ancestor = git(fork, "rev-parse", "HEAD");
     const pin = JSON.parse(readFileSync(join(target, "pi-subagents-pin.json"), "utf8"));
     pin.fork = { repository: null, commit: pin.fork.commit };
-    pin.upstream = { package: "pi-subagents", release: "v0.76.1", tagCommit: ancestor };
+    pin.upstream = { package: "pi-subagents", release: `v${RELEASE}`, tagCommit: ancestor };
     writeFileSync(join(target, "pi-subagents-pin.json"), JSON.stringify(pin, null, 2) + "\n");
     writeFileSync(join(target, "package.json"), JSON.stringify({ type: "module", scripts: { "check:pi-subagents": "node scripts/check-pi-subagents.mjs" } }));
     git(target, "add", "."); git(target, "commit", "-qm", "initial pin");
-    const version = "0.76.1-tron.99";
+    const version = `${RELEASE}-tron.99`;
     const manifest = { name: "pi-subagents", version, dependencies: {}, scripts: { prepack: "node build.mjs" } };
     writeFileSync(join(fork, "package.json"), JSON.stringify(manifest));
     writeFileSync(join(fork, "build.mjs"), 'import { writeFileSync } from "node:fs"; writeFileSync("index.js", "export default () => {};\\n");\n');
@@ -56,8 +57,8 @@ function fixture(run, usable = false) {
     git(fork, "add", "."); git(fork, "commit", "-qm", "candidate");
     const commit = git(fork, "rev-parse", "HEAD");
     const spawn = (bin, args, options) => {
-      if (bin === "git" && args[0] === "ls-remote") return { status: 0, stdout: `${ancestor}\trefs/tags/v0.76.1\n`, stderr: "" };
-      if (bin === "npm" && args[0] === "view") return { status: 0, stdout: JSON.stringify(args[1] === "pi-subagents" ? "0.77.0" : { version: "0.76.1", gitHead: ancestor, "dist.integrity": `sha512-${Buffer.alloc(64).toString("base64")}` }), stderr: "" };
+      if (bin === "git" && args[0] === "ls-remote") return { status: 0, stdout: `${ancestor}\trefs/tags/v${RELEASE}\n`, stderr: "" };
+      if (bin === "npm" && args[0] === "view") return { status: 0, stdout: JSON.stringify(args[1] === "pi-subagents" ? "0.77.0" : { version: RELEASE, gitHead: ancestor, "dist.integrity": `sha512-${Buffer.alloc(64).toString("base64")}` }), stderr: "" };
       return spawnSync(bin, args, { ...options, env: { ...env, ...options?.env }, timeout: 120_000 });
     };
     return run({ target, fork, git, commit, pin, spawn, env, root });
@@ -86,7 +87,7 @@ test("packs committed objects, builds a closure and retains current as previous"
     const result = runUpdate({ gatewayDir: target, forkRepo: fork, commit, spawn: beforePublication });
     assert.deepEqual(executed, ["src/e2e/kernel/delegation/managed-subagents.rollback.integration.test.ts"]);
     const candidate = JSON.parse(readFileSync(join(target, "pi-subagents-pin.json"), "utf8"));
-    assert.equal(candidate.version, "0.76.1-tron.99");
+    assert.equal(candidate.version, `${RELEASE}-tron.99`);
     assert.deepEqual(candidate.fork, { repository: null, commit });
     const { previous: _olderPin, ...retainedPin } = pin;
     assert.deepEqual(candidate.previous, retainedPin);
@@ -121,7 +122,7 @@ test("one staging owner excludes overlapping updates without changing its candid
     };
     assert.throws(() => runUpdate({ gatewayDir: target, forkRepo: fork, commit, spawn: duringBuild }), /rollback probe/);
     assert.equal(overlapped, true);
-    assert.notEqual(JSON.parse(readFileSync(join(target, "pi-subagents-pin.json"), "utf8")).version, "0.76.1-tron.99");
+    assert.notEqual(JSON.parse(readFileSync(join(target, "pi-subagents-pin.json"), "utf8")).version, `${RELEASE}-tron.99`);
     assert.equal(readdirSync(target).some((name) => name.startsWith(".pi-subagents-update-")), false);
   });
 });
@@ -138,7 +139,7 @@ for (const failure of ["ancestor", "version", "missing-source", "dirty", "late-c
         commit = git(fork, "rev-parse", "HEAD");
       }
       if (failure === "version") {
-        const manifest = JSON.parse(readFileSync(join(fork, "package.json"), "utf8")); manifest.version = "0.76.1";
+        const manifest = JSON.parse(readFileSync(join(fork, "package.json"), "utf8")); manifest.version = RELEASE;
         writeFileSync(join(fork, "package.json"), JSON.stringify(manifest));
         const lock = JSON.parse(readFileSync(join(fork, "package-lock.json"), "utf8")); lock.version = manifest.version; lock.packages[""].version = manifest.version;
         writeFileSync(join(fork, "package-lock.json"), JSON.stringify(lock));
@@ -177,7 +178,7 @@ for (const failure of ["ancestor", "version", "missing-source", "dirty", "late-c
           return result;
         }
         if (failure === "late-check" && bin === "npm" && args.join(" ") === "run check:pi-subagents") {
-          assert.equal(JSON.parse(readFileSync(join(target, "pi-subagents-pin.json"), "utf8")).version, "0.76.1-tron.99");
+          assert.equal(JSON.parse(readFileSync(join(target, "pi-subagents-pin.json"), "utf8")).version, `${RELEASE}-tron.99`);
           return { status: 1, stderr: "injected offline check failure" };
         }
         return spawn(bin, args, options);
