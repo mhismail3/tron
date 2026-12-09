@@ -354,11 +354,18 @@ struct TranscriptRow: View, Equatable {
         }
     }
 
+    private var displayedImages: [TranscriptImageChip.GalleryItem] {
+        displayedAttachments.compactMap { part in
+            guard part.type == .image, let blobID = part.blobId else { return nil }
+            return TranscriptImageChip.GalleryItem(partID: part.id, blobID: blobID)
+        }
+    }
+
     private var attachmentStrip: some View {
         ChatChipStrip(alignment: item.role == .user ? .trailing : .leading) {
             ForEach(displayedAttachments) { part in
                 if part.type == .image, let id = part.blobId {
-                    TranscriptImageChip(partID: part.id, blobID: id)
+                    TranscriptImageChip(partID: part.id, blobID: id, gallery: displayedImages)
                 } else if let attachment = part.attachment {
                     TranscriptFileChip(
                         partID: part.id,
@@ -837,18 +844,21 @@ struct TranscriptImageChip: View {
         let attempt: Int
     }
 
-    private struct PreviewRequest: Identifiable {
-        let identity: ChatMediaIdentity
-        let leaseID: UUID
-        let initialImage: UIImage
+    struct GalleryItem {
+        let partID: String
+        let blobID: String
+    }
 
-        var id: UUID { leaseID }
+    private struct PreviewRequest: Identifiable {
+        let id = UUID()
+        let pages: [AttachmentImagePage]
     }
 
     @Environment(AppModel.self) private var model
     @Environment(\.tronPresentationActivity) private var presentationActivity
     let partID: String
     let blobID: String
+    var gallery: [GalleryItem] = []
     @State private var thumbnail: UIImage?
     @State private var thumbnailIdentity: ChatMediaIdentity?
     @State private var previewRequest: PreviewRequest?
@@ -878,11 +888,7 @@ struct TranscriptImageChip: View {
     var body: some View {
         Button {
             if let currentThumbnail, let identity = selectionIdentity {
-                previewRequest = PreviewRequest(
-                    identity: identity,
-                    leaseID: UUID(),
-                    initialImage: currentThumbnail
-                )
+                previewRequest = PreviewRequest(pages: galleryPages(selected: identity, thumbnail: currentThumbnail))
             } else if loadFailed {
                 loadAttempt &+= 1
             }
@@ -946,10 +952,18 @@ struct TranscriptImageChip: View {
             instance: partID,
             identity: { "chat.image-preview.\($0.id)" }
         ) { request in
-            AttachmentImagePreviewSheet(remote: request.identity, leaseID: request.leaseID,
-                                        title: "Photo", accessibilityLabel: "Preview photo",
-                                        initialImage: request.initialImage)
+            AttachmentImagePreviewSheet(pages: request.pages, selection: partID)
                 .onDisappear { if previewRequest?.id == request.id { previewRequest = nil } }
+        }
+    }
+
+    private func galleryPages(selected identity: ChatMediaIdentity, thumbnail: UIImage) -> [AttachmentImagePage] {
+        let own = AttachmentImagePage(id: partID, source: .remote(identity, placeholder: thumbnail))
+        guard gallery.count > 1 else { return [own] }
+        return gallery.compactMap { item in
+            guard item.partID != partID else { return own }
+            guard let sibling = model.chatMediaDestinationIdentity(blobID: item.blobID) else { return nil }
+            return AttachmentImagePage(id: item.partID, source: .remote(sibling, placeholder: model.chatMedia.cachedThumbnail(for: sibling)))
         }
     }
 }

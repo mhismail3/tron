@@ -9,6 +9,7 @@ struct DisplayRoute: Identifiable, Hashable, Sendable {
     let sessionID: String
     let display: DisplayProjection
     var technicalTool: ChatToolPresentation? = nil
+    var gallery: [DisplayRoute] = []
 
     var id: String { "\(sessionID):\(display.presentationIdentity)" }
     var sheetPresentationID: String { "chat.display.\(id)" }
@@ -1340,8 +1341,7 @@ struct DisplaySheet: View {
     let route: DisplayRoute
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @PresentationState private var showingTechnicalDetails = false
-    @PresentationState private var imageLeaseID = UUID()
+    @PresentationState private var technicalTool: ChatToolPresentation?
     @PresentationState private var documentLeaseID = UUID()
 
     @ViewBuilder
@@ -1376,22 +1376,11 @@ struct DisplaySheet: View {
             TronSafariView(url: url)
                 .ignoresSafeArea(.container, edges: .all)
                 .accessibilityLabel(route.display.altText)
-        } else if let artifact = route.display.artifact,
-                  route.display.kind == .image,
-           let identity = model.chatMediaDestinationIdentity(blobID: artifact.id, sessionID: route.sessionID) {
-            AttachmentImagePreviewSheet(
-                remote: identity,
-                leaseID: imageLeaseID,
-                title: route.display.title,
-                accessibilityLabel: route.display.altText,
-                initialImage: nil,
-                onTechnicalDetails: route.technicalTool == nil ? nil : { showingTechnicalDetails = true }
-            )
-            .tronManagedSheet(isPresented: $showingTechnicalDetails, identity: "\(route.sheetPresentationID).technical") {
-                if let tool = route.technicalTool {
+        } else if let page = imagePage(route) {
+            AttachmentImagePreviewSheet(pages: route.gallery.isEmpty ? [page] : route.gallery.compactMap(imagePage), selection: page.id)
+                .tronManagedSheet(item: $technicalTool, identity: { "\(route.sheetPresentationID).technical.\($0.id)" }) { tool in
                     ToolDetailSheet.technicalDetails(tool)
                 }
-            }
         } else if let artifact = route.display.artifact,
                   [.markdown, .text, .code, .pdf, .document].contains(route.display.kind),
                   let identity = model.chatMediaDestinationIdentity(blobID: artifact.id, sessionID: route.sessionID) {
@@ -1418,5 +1407,13 @@ struct DisplaySheet: View {
                 }
             }
         }
+    }
+
+    private func imagePage(_ route: DisplayRoute) -> AttachmentImagePage? {
+        guard let artifact = route.display.artifact, route.display.kind == .image,
+              let identity = model.chatMediaDestinationIdentity(blobID: artifact.id, sessionID: route.sessionID) else { return nil }
+        return AttachmentImagePage(id: route.id, source: .remote(identity, placeholder: model.chatMedia.cachedThumbnail(for: identity)), title: route.display.title,
+                                   accessibilityLabel: route.display.altText,
+                                   onTechnicalDetails: route.technicalTool.map { tool in { technicalTool = tool } })
     }
 }

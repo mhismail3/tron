@@ -281,7 +281,7 @@ struct ChatView: View {
             presentPendingExtensionInteraction(interaction)
         }
         .environment(\.displayPresentationHandler) { command in
-            sessionPresentation.presentDisplay(command)
+            sessionPresentation.presentDisplay(withImageGallery(command))
         }
         .environment(\.chatProviders, providers)
         .onChange(of: transcriptPresentation.installed?.tag) { _, _ in
@@ -320,6 +320,18 @@ struct ChatView: View {
 
     private var completedDisplayPresentations: [DisplayProjection] {
         transcriptPresentation.installed?.completedDisplayPresentations ?? []
+    }
+
+    private func withImageGallery(_ command: DisplayPresentationCommand) -> DisplayPresentationCommand {
+        guard case .showSheet(var route) = command, route.display.kind == .image,
+              let installed = transcriptPresentation.installed else { return command }
+        let tools = installed.displayImageRun(containing: route.display.presentationIdentity)
+        guard tools.count > 1 else { return command }
+        route.gallery = tools.compactMap { tool in
+            tool.display.map { DisplayRoute(sessionID: route.sessionID, display: $0,
+                                            technicalTool: installed.resolveToolDetails(callIDs: [tool.id])?.first) }
+        }
+        return .showSheet(route)
     }
 
     private func reconcileFloatingDisplayCompletion() {

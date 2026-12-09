@@ -293,23 +293,10 @@ struct DecisionEvidenceImages: View {
             }
         }
         .tronManagedSheet(item: $preview, instance: decision.id, identity: { "decision.evidence.\(decision.id).\($0.id)" }) { request in
-            DecisionEvidenceViewer(images: request.images, selection: request.id)
+            AttachmentImagePreviewSheet(pages: request.images.map {
+                AttachmentImagePage(id: $0.name, source: .local($0.image), title: "Evidence", accessibilityLabel: "Evidence image")
+            }, selection: request.id)
         }
-    }
-}
-
-private struct DecisionEvidenceViewer: View {
-    let images: [(name: String, image: UIImage)]
-    @PresentationState var selection: String
-
-    var body: some View {
-        TabView(selection: $selection) {
-            ForEach(Array(images.enumerated()), id: \.element.name) { index, item in
-                AttachmentImagePreviewSheet(image: item.image, title: images.count == 1 ? "Evidence" : "Evidence \(index + 1) of \(images.count)")
-                    .tag(item.name)
-            }
-        }
-        .tabViewStyle(.page(indexDisplayMode: images.count > 1 ? .always : .never))
     }
 }
 
