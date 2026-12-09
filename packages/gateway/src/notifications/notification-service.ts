@@ -113,8 +113,18 @@ function plainEmphasis(text: string): string {
 }
 export function plainNotificationText(markdown: string): string {
   const lines: string[] = [];
+  let fence: string | undefined;
   for (const source of markdown.split(/\r?\n/u)) {
-    if (/^\s*(?:`{3,}|~{3,})/u.test(source) || /^\s*(?:(?:[-*_]\s*){3,}|\|?(?:\s*:?-+:?\s*\|)+\s*:?-*:?\s*)$/u.test(source)) continue;
+    const marker = /^\s*(`{3,}|~{3,})/u.exec(source)?.[1];
+    if (marker && (!fence || marker[0] === fence[0] && marker.length >= fence.length)) {
+      fence = fence ? undefined : marker;
+      continue;
+    }
+    if (fence) {
+      if (source.trim()) lines.push(source.replace(/\s+/gu, " ").trim());
+      continue;
+    }
+    if (/^\s*(?:(?:[-*_]\s*){3,}|\|?(?:\s*:?-+:?\s*\|)+\s*:?-*:?\s*)$/u.test(source)) continue;
     let line = source.replace(/^\s*(?:>\s?)*(?:#{1,6}\s+)?(?:(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)?/u, "");
     if (/^\|.*\|$/u.test(line.trim())) line = line.trim().slice(1, -1).split("|").map((cell) => cell.trim()).join(", ");
     line = line.replace(/!?\[([^\]]*)\]\((?:[^()\s]|\([^()\s]*\))*\)/gu, "$1").replace(/<(https?:\/\/[^>\s]+)>/gu, "$1");
