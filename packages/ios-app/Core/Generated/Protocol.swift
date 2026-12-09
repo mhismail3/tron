@@ -7627,20 +7627,24 @@ package struct HomeStatus: Hashable, Sendable {
 package struct HomeTaskCounts: Hashable, Sendable {
   package var active: Double
   package var finished: Double
-  package init(active: Double, finished: Double) {
+  package var since: Double?
+  package init(active: Double, finished: Double, since: Double? = nil) {
     self.active = active
     self.finished = finished
+    self.since = since
   }
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> HomeTaskCounts {
     let o = try wObj(v, p)
     let f_active: Double = wAbsent(o.value("active")) ? 0 : try wNum(o.value("active")!, p + ".active")
     let f_finished: Double = wAbsent(o.value("finished")) ? 0 : try wNum(o.value("finished")!, p + ".finished")
-    return HomeTaskCounts(active: f_active, finished: f_finished)
+    let f_since: Double? = wAbsent(o.value("since")) ? nil : try wNum(o.value("since")!, p + ".since")
+    return HomeTaskCounts(active: f_active, finished: f_finished, since: f_since)
   }
   package func encode() -> String {
     var s = ""
     s += ",\"active\":" + wFormat(self.active)
     s += ",\"finished\":" + wFormat(self.finished)
+    s += (self.since == nil ? "" : ",\"since\":" + wFormat(self.since!))
     return "{" + String(s.dropFirst()) + "}"
   }
 }

@@ -1105,8 +1105,8 @@ export class HomeTaskDispatcher {
     }
   }
 
-  async list(input: { limit?: number; cursor?: string; filter?: "all" | "open" | "finished" }, signal?: AbortSignal): Promise<HomeTaskPage> {
-    const key = JSON.stringify([input.limit ?? null, input.cursor ?? null, input.filter ?? "all"]);
+  async list(input: { limit?: number; cursor?: string; filter?: "all" | "open" | "finished"; since?: number }, signal?: AbortSignal): Promise<HomeTaskPage> {
+    const key = JSON.stringify([input.limit ?? null, input.cursor ?? null, input.filter ?? "all", input.since ?? null]);
     let flight = this.listFlights.get(key);
     if (!flight) {
       const controller = new AbortController();
@@ -1132,7 +1132,7 @@ export class HomeTaskDispatcher {
     return this.store.activeTargets();
   }
 
-  private async readList(input: { limit?: number; cursor?: string; filter?: "all" | "open" | "finished" }, signal: AbortSignal): Promise<HomeTaskPage> {
+  private async readList(input: { limit?: number; cursor?: string; filter?: "all" | "open" | "finished"; since?: number }, signal: AbortSignal): Promise<HomeTaskPage> {
     const page = await this.store.page({ ...input, lineages: true }, signal);
     const items: HomeTaskSummary[] = [];
     for (const { task, pendingGrant } of page.items) {

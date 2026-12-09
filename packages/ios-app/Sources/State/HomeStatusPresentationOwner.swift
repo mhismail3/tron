@@ -89,10 +89,9 @@ enum HomeManageRowPresentation {
 
     static func tasks(_ page: HomeTaskPage?, admitted: Bool) -> String {
         guard admitted, let page else { return "Unavailable while task recovery is closed" }
-        if page.items.isEmpty { return "No tasks yet" }
-        let active = page.items.filter { $0.lifecycle != .terminal }.count
-        let finished = page.items.count - active
-        return "\(active) active · \(finished)\(page.nextCursor == nil ? "" : "+") finished"
+        let counts = page.counts
+        if counts.active + counts.finished == 0 { return "No tasks yet" }
+        return "\(Int(counts.active).formatted()) running · \(Int(counts.since ?? 0).formatted()) today · \(Int(counts.active + counts.finished).formatted()) total"
     }
 }
 

@@ -533,7 +533,8 @@ private actor HostedHomeShellGateway {
             taskListReads += 1
             if HostedHomeTaskHistoryFixture.enabled {
                 let active = HostedHomeTaskHistoryFixture.row(taskSummary("active"))
-                return (.object(["items": .array(params["filter"]?.stringValue == "finished" ? [] : [active])]), nil)
+                return (.object(["items": .array(params["filter"]?.stringValue == "finished" ? [] : [active]),
+                                 "counts": .object(["active": .number(1), "finished": .number(0)])]), nil)
             }
             if sheetState == "tasks-error", taskListReads == 2 {
                 return (nil, .object(["code": .string("busy"), "message": .string("Task list unavailable"), "retryable": .bool(true)]))
@@ -555,11 +556,13 @@ private actor HostedHomeShellGateway {
                     row["updatedAt"] = row["createdAt"]
                     return .object(row)
                 }
-                var page: [String: JSONValue] = ["items": .array(items)]
+                var page: [String: JSONValue] = ["items": .array(items), "counts": .object(["active": .number(1), "finished": .number(44), "since": .number(3)])]
                 if end < 45 { page["nextCursor"] = .string(String(end)) }
                 return (.object(page), nil)
             }
-            return (.object(["items": .array(sheetState == "tasks-empty" ? [] : [taskSummary("active"), taskSummary("terminal")])]), nil)
+            let empty = sheetState == "tasks-empty"
+            return (.object(["items": .array(empty ? [] : [taskSummary("active"), taskSummary("terminal")]),
+                             "counts": .object(["active": .number(empty ? 0 : 1), "finished": .number(empty ? 0 : 1), "since": .number(empty ? 0 : 2)])]), nil)
         case "home.taskStatus":
             taskStatusReads += 1
             guard let id = params["taskId"]?.stringValue,
