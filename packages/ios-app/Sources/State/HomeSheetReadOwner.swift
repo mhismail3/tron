@@ -264,7 +264,7 @@ struct HomeSheetReadIdentity: Hashable {
 
 enum HomeSheetReadQuery: Hashable, Sendable {
     case manage
-    case tasks(String?, filter: HomeTaskFilter = .open), task(String), permissions
+    case tasks(String?, filter: HomeTaskFilter = .all), task(String), permissions
     case taskHistory(String, cursor: String?)
     case history
     case chapters

@@ -13,7 +13,7 @@ struct HomePagedListSheet: View {
     @Environment(\.tronSettingsVisualTheme) private var theme
     @PresentationState private var store = FeedStore<HomeSheetContent, HomeSheetReadQuery, ReadIdentity>()
     @PresentationState private var child: HomeSheetDestination?
-    @PresentationState private var filter: HomeTaskFilter = .open
+    @PresentationState private var filter: HomeTaskFilter = .all
     @PresentationState private var deferredMore = false
     @PresentationState private var polling = false
 
@@ -115,11 +115,11 @@ struct HomePagedListSheet: View {
                         Menu {
                             ForEach(HomeTaskFilter.allCases, id: \.self) { option in
                                 Button { filter = option } label: {
-                                    if filter == option { Label(option.title, systemImage: "checkmark") }
-                                    else { Text(option.title) }
+                                    Label(option.title, systemImage: filter == option ? "checkmark" : option.symbol)
                                 }
                             }
                         } label: { Image(systemName: "line.3.horizontal.decrease.circle").tronToolbarAction(accent: accent) }
+                        .menuOrder(.fixed)
                         .accessibilityLabel("Task filter: \(filter.title)")
                         .accessibilityIdentifier("home-tasks-filter")
                         .disabled(!active || identity == nil)
