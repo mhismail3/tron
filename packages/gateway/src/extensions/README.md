@@ -37,10 +37,11 @@ lookup live in K3, not a second registry here.
   returns the hook fields `session.resources` returns for one scope. No `cwd` is the global scope against an untrusted home;
   a `cwd` loads project extensions only while the canonical trust decision is true,
   re-read during the load. It never starts a session or replays provider
-  registrations, serializes on one mutex as drain-aware admin work, and is bounded
-  to 256 KiB (an extension-module load cannot be cancelled, so no deadline is
+  registrations, serializes on one mutex as drain-aware admin work, and its projection is bounded
+  (`MAX_HOOK_PROJECTION_BYTES`, `kernel/projection/hook-projection.ts`; an extension-module load cannot be cancelled, so no deadline is
   claimed). The package inventory adds per package what it `provides` (skills, prompts,
-  themes, subagents, tools, commands; at most 256 per kind, partial results with one
+  themes, subagents, tools, commands; at most `MAX_PROVIDES_NAMES_PER_KIND` per kind
+  (`admin/package-provides.ts`), partial results with one
   `providesDiagnostic`) and `nodeRequirement {range, runtime, status}` from
   `engines.node`, judged against the running Node: a warning, never a refusal.
 - **Compatibility inventory.** `compatibility-manifest.ts` classifies every Pi
