@@ -7,6 +7,7 @@ const READ_ONLY_ACTIONS = new Set(["guide", "children.list", "status", "list", "
 const OWN_RUN_ACTIONS = new Set(["steer", "resume", "interrupt", "stop", "command.status", "command.yield", "command.cancel"]);
 
 type ResolveRun = (id: string) => Promise<string | undefined>;
+const UNSET_PLACEHOLDER = "null";
 
 async function resolveOwnedId(holder: Record<string, unknown>, key: string, resolveRun: ResolveRun): Promise<HomeTaskProducerRefusal | undefined> {
   const id = holder[key];
@@ -19,7 +20,7 @@ async function resolveOwnedId(holder: Record<string, unknown>, key: string, reso
 async function launchRefusal(input: Record<string, unknown>, resolveRun: ResolveRun): Promise<HomeTaskProducerRefusal | undefined> {
   const options = input.options !== null && typeof input.options === "object" ? input.options as Record<string, unknown> : {};
   for (const holder of [input, options]) {
-    if (holder.reuseFrom !== undefined && await resolveOwnedId(holder, "reuseFrom", resolveRun)) return "subagent-mutation";
+    if (holder.reuseFrom !== undefined && holder.reuseFrom !== UNSET_PLACEHOLDER && await resolveOwnedId(holder, "reuseFrom", resolveRun)) return "subagent-mutation";
   }
   return undefined;
 }
