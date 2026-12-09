@@ -115,9 +115,10 @@ export function plainNotificationText(markdown: string): string {
   const lines: string[] = [];
   let fence: string | undefined;
   for (const source of markdown.split(/\r?\n/u)) {
-    const marker = /^\s*(`{3,}|~{3,})/u.exec(source)?.[1];
-    if (marker && (!fence || marker[0] === fence[0] && marker.length >= fence.length)) {
-      fence = fence ? undefined : marker;
+    const closer = fence && /^\s*(`{3,}|~{3,})\s*$/u.exec(source)?.[1];
+    const opener = !fence && /^\s*(?:(?:[-*+]|\d+[.)])\s+)?(?:(`{3,})[^`]*|(~{3,}).*)$/u.exec(source);
+    if (closer && closer[0] === fence![0] && closer.length >= fence!.length || opener) {
+      fence = opener ? opener[1] ?? opener[2] : undefined;
       continue;
     }
     if (fence) {
