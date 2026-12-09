@@ -340,7 +340,7 @@ struct SessionScenarioBuilder: Sendable {
             presentationId: id(seed: seed, index: index), content: [text],
             provider: provider, modelId: modelId, thinkingLevel: nil, stopReason: stopReason, errorMessage: nil, errorInfo: nil,
             toolCallId: toolCallId, toolName: toolName, toolLabel: nil, isError: isError, nestedCalls: nil, details: nil,
-            display: nil, usage: nil, startedAt: startedAt, completedAt: completedAt, durationMs: durationMs,
+            display: nil, view: nil, usage: nil, startedAt: startedAt, completedAt: completedAt, durationMs: durationMs,
             lastProgressAt: nil, progressSequence: nil, extensionOrigin: nil, toolSegmentId: nil,
             groupId: nil, groupIndex: nil, groupCount: nil, groupFinalized: nil
         )
