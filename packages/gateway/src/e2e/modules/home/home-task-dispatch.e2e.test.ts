@@ -962,7 +962,7 @@ describe("Home task cold reconciliation", () => {
     await homeOwnerOf(cold).recoverTasks();
     await expect(cold.delete(run.sessionId)).rejects.toMatchObject({ code: "conflict" });
     expect((await cold.catalog("user")).sessions.find(row => row.id === run.sessionId)?.homeTaskId).toBe(run.taskId);
-  }, 20_000);
+  });
 
   it("reaches readiness before a cold task recovery joins the catalog cut", async () => {
     const f = await fixture();
