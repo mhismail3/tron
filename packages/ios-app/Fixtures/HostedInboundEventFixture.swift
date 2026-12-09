@@ -61,7 +61,7 @@ enum HostedInboundEventFixture {
         let origin: JSONValue = prompt.origin.map { .object(["kind": .string("gateway"), "confidence": .string("boundary"), "ownerId": .string("ios-chips"), "title": .string($0)]) }
             ?? .object(["kind": .string("user"), "confidence": .string("boundary")])
         return try! JSONValue.object([
-            "kind": .string("message"), "role": .string("user"), "id": .string("inbound-\(prompt.id)"), "parentId": .null,
+            "kind": .string("message"), "role": .string("user"), "id": .string("inbound-\(prompt.id)"), "presentationId": .string("inbound-\(prompt.id)"), "parentId": .null,
             "timestamp": .string(String(format: "2026-12-05T06:%02d:00Z", index)),
             "content": .array([.object(["id": .string("inbound-\(prompt.id)-text"), "ordinal": .number(0), "type": .string("text"), "text": .string(prompt.text)])]),
             "semantic": .object(["version": .number(1), "direction": .string("inboundContext"), "contextEffect": .string("modelInput"), "delivery": .string("stored"),
