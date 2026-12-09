@@ -270,7 +270,7 @@ struct ToolRunView: View {
                         )
                     case .displays(let tools):
                         ChatChipStrip {
-                            ForEach(tools, id: \.id) { tool in stripDisplayView(tool, gallery: tools) }
+                            ForEach(tools, id: \.id) { tool in stripDisplayView(tool) }
                         }
                         .accessibilityIdentifier("tool-run-display-strip")
                     case .wideDisplay(let tool):
@@ -291,23 +291,22 @@ struct ToolRunView: View {
         }
     }
 
-    private func displayView(_ tool: ChatToolDescriptor, gallery: [ChatToolDescriptor] = []) -> some View {
+    private func displayView(_ tool: ChatToolDescriptor) -> some View {
         DisplayToolView(
             tool: tool,
             onOpenTechnicalDetails: { openDetails(singleCallRun(tool)) }
         )
-        .environment(\.displayPresentationHandler, displayHandler(for: tool, gallery: gallery))
+        .environment(\.displayPresentationHandler, displayHandler(for: tool))
     }
 
     @ViewBuilder
-    private func stripDisplayView(_ tool: ChatToolDescriptor, gallery: [ChatToolDescriptor]) -> some View {
-        let images = gallery.filter { $0.display?.kind == .image && !$0.error && !$0.isRunning }
+    private func stripDisplayView(_ tool: ChatToolDescriptor) -> some View {
         if let display = tool.display, display.kind == .image, !tool.error, !tool.isRunning,
            DisplayPresentationPolicy.effectiveSurface(for: display) == .inline {
-            displayView(tool, gallery: images)
+            displayView(tool)
         } else {
             DisplayStripThumbnail(tool: tool, onOpenTechnicalDetails: { openDetails(singleCallRun(tool)) })
-                .environment(\.displayPresentationHandler, displayHandler(for: tool, gallery: images))
+                .environment(\.displayPresentationHandler, displayHandler(for: tool))
         }
     }
 
@@ -315,16 +314,10 @@ struct ToolRunView: View {
         run.tools.count == 1 ? run : ChatToolRunPresentation(tools: [tool], anchorID: "\(run.anchorID)~\(tool.id)", visibleCallsOnly: true)
     }
 
-    private func displayHandler(for tool: ChatToolDescriptor, gallery: [ChatToolDescriptor] = []) -> DisplayPresentationHandler {
+    private func displayHandler(for tool: ChatToolDescriptor) -> DisplayPresentationHandler {
         { command in
             var route = command.route
             route.technicalTool = resolveDetails([tool.id], installationTag)?.first
-            if gallery.count > 1, route.display.kind == .image {
-                let details = resolveDetails(gallery.map(\.id), installationTag)
-                route.gallery = gallery.enumerated().compactMap { offset, item in
-                    item.display.map { DisplayRoute(sessionID: route.sessionID, display: $0, technicalTool: details?[offset]) }
-                }
-            }
             presentDisplay?(DisplayPresentationPolicy.activationSurface(for: route.display) == .floating
                 ? .showFloating(route) : .showSheet(route))
         }

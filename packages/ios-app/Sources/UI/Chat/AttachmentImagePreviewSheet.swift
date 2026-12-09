@@ -82,29 +82,32 @@ struct AttachmentImagePreviewSheet: View {
         let fittedBottomInset = pages.count > 1 ? AttachmentImagePreviewLayout.pageControlHeight + pageControlBottom - margin : 0
         let corners = (top: TronSheetStage.topRadius - margin,
                        bottom: TronSheetStage.surfaceBottomRadius(minimum: AttachmentImagePreviewLayout.photoCornerRadius, inset: margin))
-        return ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
-                ForEach(Array(pages.enumerated()), id: \.element.id) { offset, page in
-                    AttachmentImagePageView(
-                        page: page,
-                        position: pages.count > 1 ? "\(offset + 1) of \(pages.count)" : nil,
-                        selected: offset == index,
-                        fittedBottomInset: fittedBottomInset,
-                        corners: corners,
-                        onZoomStateChange: { isZoomed = $0 }
-                    )
-                    .padding(margin)
-                    .containerRelativeFrame([.horizontal, .vertical])
+        return ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(Array(pages.enumerated()), id: \.element.id) { offset, page in
+                        AttachmentImagePageView(
+                            page: page,
+                            position: pages.count > 1 ? "\(offset + 1) of \(pages.count)" : nil,
+                            selected: offset == index,
+                            fittedBottomInset: fittedBottomInset,
+                            corners: corners,
+                            onZoomStateChange: { isZoomed = $0 }
+                        )
+                        .padding(margin)
+                        .containerRelativeFrame([.horizontal, .vertical])
+                    }
                 }
+                .scrollTargetLayout()
             }
-            .scrollTargetLayout()
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $selection)
+            .scrollDisabled(isZoomed)
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            .scrollIndicators(.hidden)
+            .scrollEdgeEffectHidden(true, for: .all)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in proxy.scrollTo(pages[index].id) }
         }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $selection)
-        .scrollDisabled(isZoomed)
-        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-        .scrollIndicators(.hidden)
-        .scrollEdgeEffectHidden(true, for: .all)
         .overlay(alignment: .bottom) {
             if pages.count > 1 {
                 AttachmentImagePageControl(count: pages.count, index: index) { next in
