@@ -273,7 +273,7 @@ artifact checks. Browser live views are admitted only from `builtin:agent-browse
 - **Proof:** `delegation.lock.integration.test.ts` (a real child runs to completion and returns its answer),
   `managed-subagents.install.integration.test.ts`,
   `managed-subagents-warm-process.e2e.test.ts` (fresh home, real Gateway process),
-  `npm run test:pi-subagents-rollback` (previous → candidate → previous with resume; original
+  `npm run test:pi-subagents-rollback` (previous → candidate → previous; the rollback leg resumes its own run, and a foreground run made under 0.90 reads as not found because 0.90 keeps per-run foreground records, an accepted one-way change; original
   JSONL prefixes unchanged; each provider runs with its own Gateway source, the previous one
   exported from the commit that pinned it (the updater names its Gateway repository through
   `TRON_SUBAGENTS_SOURCE_GATEWAY`), because a rollback moves Gateway and provider together; every
