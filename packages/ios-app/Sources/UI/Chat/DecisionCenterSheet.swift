@@ -222,11 +222,14 @@ struct DecisionHistorySheet: View {
                     .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
                     Text(decision.title).font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
                     if let answer = decision.answer {
-                        if let label = decision.options.first(where: { $0.id == answer.optionId })?.label {
+                        if answer.optionId != nil {
                             HStack(spacing: 6) {
-                                Text(label).foregroundStyle(Color.tronTextPrimary)
+                                if let label = decision.options.first(where: { $0.id == answer.optionId })?.label {
+                                    Text(label).foregroundStyle(Color.tronTextPrimary).lineLimit(1)
+                                }
                                 Text(answer.optionId == decision.recommended ? "Recommended" : "Override")
                                     .foregroundStyle(answer.optionId == decision.recommended ? Color.tronPrimary : Color.tronAmber)
+                                    .fixedSize()
                             }
                             .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
                         }
