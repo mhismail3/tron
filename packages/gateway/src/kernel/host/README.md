@@ -88,7 +88,7 @@ semantic form adapters, including their exact audited package admission.
   owns physical-choice decoding and its post-module ordinary-session registrations.
   `registrations(names, session)` keeps each profile's exact order and optionality;
   `summaries(names)` reads those same descriptors' metadata.
-- **Profiles (D7).** Started instances own named recipes; `profile(name)` reads
+- **Profiles.** Started instances own named recipes; `profile(name)` reads
   those definitions, not a second store. `ordinary` and `unrecorded` are reserved.
   Admission freezes recipe metadata, including model-selection metadata and its admission
   operation. Concrete profiles own model constraints; the host knows no provider API marker.
@@ -96,7 +96,7 @@ semantic form adapters, including their exact audited package admission.
   runtime build and canonical append; only `unrecorded` uses a same-id one-shot
   creation recipe, consumed after selection. The runtime retains its selected
   object. Its request-policy selector resolves the live K3 hook at the original cut.
-- **RPC (D5).** A module's `rpc` methods are routed before `GatewayService`'s
+- **RPC.** A module's `rpc` methods are routed before `GatewayService`'s
   switch, through the one host its session registry holds (`RuntimeRegistry.moduleHost`). `read` handlers are admitted while the Gateway drains; `mutation`
   handlers run under the command receipt and are refused while draining.
   Handlers receive transport-owned authenticated identity, never a params actor;
@@ -109,7 +109,7 @@ semantic form adapters, including their exact audited package admission.
   preview calls it after the awaited root description and trust fences, using live tools.
   `commonCore` renders the fixed core (`tron-context.ts`) that every runtime receives as
   the SDK host `preamble` at creation.
-- **Hooks (D6).** A `policy` hook has one implementer; `observers` hooks run every
+- **Hooks.** A `policy` hook has one implementer; `observers` hooks run every
   implementer in composition order. Dispatch reads each module's `hooks` at the
   call, never a copy taken at start. Notification hooks resolve optional owner
   availability before the run samples terminal or interaction facts; notifications
