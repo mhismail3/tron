@@ -413,7 +413,7 @@ describe("Tron Home research tools", () => {
 
     await f.history.refresh();
     const [sessions] = await toolAnswers(f, "find that chat", [{ name: "history", args: { action: "find", query: "research-needle-alpha" } }]);
-    expect(sessions!.details).toMatchObject({ status: "ok" });
+    expect(sessions!.details).toMatchObject({ status: "ok", capped: false, hits: expect.arrayContaining([expect.objectContaining({ actor: "agent", text: expect.stringContaining("RESEARCH-NEEDLE-ALPHA") })]) });
     expect(sessions!.text, "the ordinary chat's words are found from Home").toContain("RESEARCH-NEEDLE-ALPHA");
     const persistedSearch = (await readFile(f.slot.persistedSessionFile!, "utf8")).trim().split("\n")
       .map(line => JSON.parse(line))

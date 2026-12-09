@@ -39,6 +39,9 @@ export interface HistoryHit {
   origin: string;
   role: string;
   snippet: string;
+  event: HomeHistoryEvent;
+  tool?: string;
+  omitted: number;
 }
 
 export interface HistoryMessage {
@@ -48,6 +51,8 @@ export interface HistoryMessage {
   role: string;
   origin: string;
   text: string;
+  event: HomeHistoryEvent;
+  tool?: string;
 }
 
 export interface HistorySourceCount {
@@ -67,7 +72,7 @@ export interface HistoryRefresh {
   failed: number;
 }
 
-interface Part { index: number; role: string; origin: string; text: string }
+interface Part { index: number; role: string; origin: string; text: string; tool?: string }
 
 interface SourceCount { path: string; scope: string; n: number; first?: string; last?: string; worker: boolean }
 
@@ -138,7 +143,7 @@ function partsOf(entry: Record<string, unknown>, home: boolean, cap = TOOL_TEXT_
     return [{ index: 0, role: "custom", origin: originOf("custom", text, home), text }];
   }
   if (entry.type !== "message") return [];
-  const message = entry.message as { role?: unknown; content?: unknown } | undefined;
+  const message = entry.message as { role?: unknown; content?: unknown; toolName?: unknown } | undefined;
   const role = typeof message?.role === "string" ? message.role : "";
   if (!["user", "assistant", "toolResult"].includes(role)) return [];
   const content = typeof message?.content === "string" ? [{ type: "text", text: message.content }] : Array.isArray(message?.content) ? message.content : [];
@@ -146,9 +151,9 @@ function partsOf(entry: Record<string, unknown>, home: boolean, cap = TOOL_TEXT_
   content.forEach((part: { type?: unknown; text?: unknown; name?: unknown; arguments?: unknown }, index: number) => {
     if (part?.type === "text" && typeof part.text === "string" && part.text.length > 0) {
       const text = role === "toolResult" ? redacted(part.text).slice(0, cap) : part.text;
-      parts.push({ index, role, origin: originOf(role, part.text, home), text });
+      parts.push({ index, role, origin: originOf(role, part.text, home), text, ...(role === "toolResult" && typeof message?.toolName === "string" ? { tool: message.toolName } : {}) });
     } else if (part?.type === "toolCall") {
-      parts.push({ index, role, origin: "tool", text: redacted(`${String(part.name)} ${JSON.stringify(part.arguments ?? {})}`).slice(0, cap) });
+      parts.push({ index, role, origin: "tool", text: redacted(`${String(part.name)} ${JSON.stringify(part.arguments ?? {})}`).slice(0, cap), tool: String(part.name) });
     }
   });
   return parts;
@@ -480,12 +485,19 @@ export class HistoryStore {
     const folded = foldHistoryText(query.trim());
     if (folded.length === 0) return { total: 0, capped: false, hits: [] };
     const limit = Math.max(1, Math.min(options.limit ?? 20, 20));
+    await this.countSources();
     const rows = await this.matches(folded, options.before);
     const hits: HistoryHit[] = [];
     for (const row of rows.slice(0, limit)) {
-      const flat = (await this.rawPart(row.path, row.line_offset, row.part) ?? "").replace(/\s+/g, " ");
+      const part = await this.rawPart(row.path, row.line_offset, row.part);
+      const flat = (part?.text ?? "").replace(/\s+/g, " ");
       const at = Math.max(0, foldHistoryText(flat).indexOf(folded) - 150);
-      hits.push({ id: row.id, ts: row.ts, session: row.session, scope: row.scope, origin: row.origin, role: row.role, snippet: flat.slice(at, at + 360) });
+      const event = historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, this.kindOf(row.source, row.path, row.scope)), row.role, part?.text ?? "");
+      const body = event.text.replace(/\s+/g, " ");
+      const from = Math.max(0, foldHistoryText(body).indexOf(folded) - 150);
+      const excerpt = body.slice(from, from + 360);
+      hits.push({ id: row.id, ts: row.ts, session: row.session, scope: row.scope, origin: row.origin, role: row.role, snippet: flat.slice(at, at + 360),
+        event: { ...event, text: (from > 0 ? "…" : "") + excerpt }, ...(part?.tool ? { tool: part.tool } : {}), omitted: body.length - excerpt.length });
     }
     return { total: Math.min(rows.length, TOTAL_CAP), capped: rows.length > TOTAL_CAP, hits };
   }
@@ -547,7 +559,7 @@ export class HistoryStore {
     const out: Array<string | undefined> = [];
     let slice = performance.now();
     for (const row of rows) {
-      out.push(await this.rawPart(...cite(row)));
+      out.push((await this.rawPart(...cite(row)))?.text);
       if (performance.now() - slice >= SLICE_MS) { await yieldToEventLoop(); slice = performance.now(); }
     }
     return out;
@@ -594,26 +606,31 @@ export class HistoryStore {
   async read(id: number, options: { before?: number; after?: number } = {}): Promise<HistoryMessage[]> {
     const cited = this.sql("SELECT source, line_offset, part FROM message WHERE id = ?").get(id) as { source: number; line_offset: number; part: number } | undefined;
     if (!cited) return [];
+    await this.countSources();
     const before = Math.max(0, Math.min(options.before ?? 2, 10));
     const after = Math.max(0, Math.min(options.after ?? 2, 10));
     const rows = this.sql(`
-      SELECT * FROM (SELECT m.id, m.ts, s.session, s.path, m.line_offset, m.part, m.role, m.origin FROM message m JOIN source s ON s.id = m.source
+      SELECT * FROM (SELECT m.id, m.ts, s.session, s.path, s.scope, m.line_offset, m.part, m.role, m.origin FROM message m JOIN source s ON s.id = m.source
         WHERE m.source = ? AND (m.line_offset, m.part) <= (?, ?) ORDER BY m.line_offset DESC, m.part DESC LIMIT ?)
       UNION ALL
-      SELECT * FROM (SELECT m.id, m.ts, s.session, s.path, m.line_offset, m.part, m.role, m.origin FROM message m JOIN source s ON s.id = m.source
+      SELECT * FROM (SELECT m.id, m.ts, s.session, s.path, s.scope, m.line_offset, m.part, m.role, m.origin FROM message m JOIN source s ON s.id = m.source
         WHERE m.source = ? AND (m.line_offset, m.part) > (?, ?) ORDER BY m.line_offset, m.part LIMIT ?)
       ORDER BY line_offset, part`).all(cited.source, cited.line_offset, cited.part, before + 1, cited.source, cited.line_offset, cited.part, after) as
-      Array<{ id: number; ts: string; session: string; path: string; line_offset: number; part: number; role: string; origin: string }>;
+      Array<{ id: number; ts: string; session: string; path: string; scope: string; line_offset: number; part: number; role: string; origin: string }>;
     const budget = Math.floor(READ_CHARS / Math.max(1, rows.length));
+    const kind = rows[0] ? this.kindOf(cited.source, rows[0].path, rows[0].scope) : "chat";
     const out: HistoryMessage[] = [];
     for (const row of rows) {
-      const text = await this.rawPart(row.path, row.line_offset, row.part);
-      if (text !== undefined) out.push({ id: row.id, ts: row.ts, session: row.session, role: row.role, origin: row.origin, text: text.slice(0, budget) });
+      const part = await this.rawPart(row.path, row.line_offset, row.part);
+      if (part === undefined) continue;
+      const text = part.text.slice(0, budget);
+      out.push({ id: row.id, ts: row.ts, session: row.session, role: row.role, origin: row.origin, text,
+        event: historyEvent(String(row.id), row.ts || undefined, originActor(row.origin, kind), row.role, text), ...(part.tool ? { tool: part.tool } : {}) });
     }
     return out;
   }
 
-  private async rawPart(path: string, offset: number, index: number): Promise<string | undefined> {
+  private async rawPart(path: string, offset: number, index: number): Promise<Part | undefined> {
     const handle = await open(path, "r").catch(() => undefined);
     if (!handle) return undefined;
     try {
@@ -630,7 +647,7 @@ export class HistoryStore {
       }
       const entry = JSON.parse(Buffer.concat(chunks).toString("utf8")) as Record<string, unknown>;
       const part = partsOf(entry, false, Number.POSITIVE_INFINITY).find(candidate => candidate.index === index);
-      return part ? redacted(part.text) : undefined;
+      return part ? { ...part, text: redacted(part.text) } : undefined;
     } catch {
       return undefined;
     } finally {

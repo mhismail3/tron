@@ -1872,6 +1872,50 @@ package struct ToolViewListItem: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package struct ToolViewMessage: Hashable, Sendable {
+  package var id: String
+  package var at: String?
+  package var actor: HomeHistoryActor
+  package var kind: HomeHistoryEventKind?
+  package var tool: String?
+  package var text: String
+  package var omitted: Int?
+  package var focus: Bool?
+  package init(id: String, at: String? = nil, actor: HomeHistoryActor, kind: HomeHistoryEventKind? = nil, tool: String? = nil, text: String, omitted: Int? = nil, focus: Bool? = nil) {
+    self.id = id
+    self.at = at
+    self.actor = actor
+    self.kind = kind
+    self.tool = tool
+    self.text = text
+    self.omitted = omitted
+    self.focus = focus
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolViewMessage {
+    let o = try wObj(v, p)
+    let f_id: String = wAbsent(o.value("id")) ? "" : try wStr(o.value("id")!, p + ".id")
+    let f_at: String? = wAbsent(o.value("at")) ? nil : try wStr(o.value("at")!, p + ".at")
+    let f_actor: HomeHistoryActor = wAbsent(o.value("actor")) ? try wMissing(p + ".actor") : try HomeHistoryActor.decode(o.value("actor")!, p + ".actor")
+    let f_kind: HomeHistoryEventKind? = wAbsent(o.value("kind")) ? nil : try HomeHistoryEventKind.decode(o.value("kind")!, p + ".kind")
+    let f_tool: String? = wAbsent(o.value("tool")) ? nil : try wStr(o.value("tool")!, p + ".tool")
+    let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+    let f_omitted: Int? = wAbsent(o.value("omitted")) ? nil : try wInt(o.value("omitted")!, p + ".omitted", nat: true)
+    let f_focus: Bool? = wAbsent(o.value("focus")) ? nil : try wBool(o.value("focus")!, p + ".focus")
+    return ToolViewMessage(id: f_id, at: f_at, actor: f_actor, kind: f_kind, tool: f_tool, text: f_text, omitted: f_omitted, focus: f_focus)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"id\":" + wEscape(self.id)
+    s += (self.at == nil ? "" : ",\"at\":" + wEscape(self.at!))
+    s += ",\"actor\":" + self.actor.encode()
+    s += (self.kind == nil ? "" : ",\"kind\":" + self.kind!.encode())
+    s += (self.tool == nil ? "" : ",\"tool\":" + wEscape(self.tool!))
+    s += ",\"text\":" + wEscape(self.text)
+    s += (self.omitted == nil ? "" : ",\"omitted\":" + String(self.omitted!))
+    s += (self.focus == nil ? "" : ",\"focus\":" + (self.focus! ? "true" : "false"))
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package indirect enum ToolViewBlock: Hashable, Sendable {
   case keyValue(title: String?, rows: [ToolViewRow])
   case markdown(title: String?, text: String)
@@ -1884,6 +1928,7 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
   case link(title: String?, url: String, detail: String?)
   case json(title: String?, value: JsonValue)
   case display(display: DisplayProjection)
+  case messages(title: String?, highlight: String?, empty: String?, note: String?, items: [ToolViewMessage])
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> ToolViewBlock {
     let o = try wObj(v, p)
     switch o.value("kind") {
@@ -1935,6 +1980,13 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
     case .string("display")?:
       let f_display: DisplayProjection = wAbsent(o.value("display")) ? try wMissing(p + ".display") : try DisplayProjection.decode(o.value("display")!, p + ".display")
       return .display(display: f_display)
+    case .string("messages")?:
+      let f_title: String? = wAbsent(o.value("title")) ? nil : try wStr(o.value("title")!, p + ".title")
+      let f_highlight: String? = wAbsent(o.value("highlight")) ? nil : try wStr(o.value("highlight")!, p + ".highlight")
+      let f_empty: String? = wAbsent(o.value("empty")) ? nil : try wStr(o.value("empty")!, p + ".empty")
+      let f_note: String? = wAbsent(o.value("note")) ? nil : try wStr(o.value("note")!, p + ".note")
+      let f_items: [ToolViewMessage] = wAbsent(o.value("items")) ? [] : try wSeq(o.value("items")!, p + ".items") { x, q in try ToolViewMessage.decode(x, q) }
+      return .messages(title: f_title, highlight: f_highlight, empty: f_empty, note: f_note, items: f_items)
     default: throw WireError(path: p + ".kind", message: "unknown variant")
     }
   }
@@ -1998,6 +2050,14 @@ package indirect enum ToolViewBlock: Hashable, Sendable {
     case .display(let display):
       var s = "{\"kind\":" + wEscape("display")
       s += ",\"display\":" + display.encode()
+      return s + "}"
+    case .messages(let title, let highlight, let empty, let note, let items):
+      var s = "{\"kind\":" + wEscape("messages")
+      s += (title == nil ? "" : ",\"title\":" + wEscape(title!))
+      s += (highlight == nil ? "" : ",\"highlight\":" + wEscape(highlight!))
+      s += (empty == nil ? "" : ",\"empty\":" + wEscape(empty!))
+      s += (note == nil ? "" : ",\"note\":" + wEscape(note!))
+      s += ",\"items\":" + "[" + items.map { $0.encode() }.joined(separator: ",") + "]"
       return s + "}"
     }
   }

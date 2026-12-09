@@ -7,6 +7,7 @@ const str = (v: unknown, p: string): string => { if (typeof v !== "string") thro
 const bool = (v: unknown, p: string): boolean => { if (typeof v !== "boolean") throw new WireError(p, "expected boolean"); return v; };
 const num = (v: unknown, p: string): number => { if (typeof v !== "number" || !Number.isFinite(v)) throw new WireError(p, "expected number"); return v; };
 const int = (v: unknown, p: string): number => { if (!Number.isSafeInteger(v)) throw new WireError(p, "expected integer"); return v as number; };
+const nat = (v: unknown, p: string): number => { if (!Number.isSafeInteger(v) || (v as number) < 0) throw new WireError(p, "expected natural number"); return v as number; };
 const seq = <T>(v: unknown, p: string, f: (x: unknown, p: string) => T): T[] => { if (!Array.isArray(v)) throw new WireError(p, "expected array"); return v.map((x, i) => f(x, `${p}[${i}]`)); };
 const dict = <T>(v: unknown, p: string, f: (x: unknown, p: string) => T, key?: (k: unknown, p: string) => unknown): Record<string, T> => { const o = obj(v, p); const r: Record<string, T> = {}; for (const k of Object.keys(o)) if (key) key(k, `${p}[${JSON.stringify(k)}]`); for (const k of Object.keys(o)) Object.defineProperty(r, k, { value: f(o[k], `${p}[${JSON.stringify(k)}]`), enumerable: true, writable: true, configurable: true }); return r; };
 // An own property only: inherited names (constructor, toString, __proto__) are never fields.
@@ -650,6 +651,28 @@ export function encodeToolViewListItem(v: ToolViewListItem): string {
   return "{" + (',"title":' + JSON.stringify(v.title) + (v.detail === undefined ? "" : ',"detail":' + JSON.stringify(v.detail)) + (v.url === undefined ? "" : ',"url":' + JSON.stringify(v.url))).slice(1) + "}";
 }
 /**
+ * One message of a `messages` block: who wrote it and when, the tool it belongs to, its text and how many
+ * characters of it are not shown; `focus` marks the message the call asked for.
+ */
+export interface ToolViewMessage {
+  id: string;
+  at?: string;
+  actor: HomeHistoryActor;
+  kind?: HomeHistoryEventKind;
+  tool?: string;
+  text: string;
+  omitted?: number;
+  focus?: boolean;
+}
+export function decodeToolViewMessage(v: unknown, p = "$"): ToolViewMessage {
+  const o = obj(v, p);
+  only(o, p, ["id","at","actor","kind","tool","text","omitted","focus"]);
+  return { id: str(own(o, "id"), p + ".id"), ...(own(o, "at") === undefined ? {} : { at: str(own(o, "at"), p + ".at") }), actor: decodeHomeHistoryActor(own(o, "actor"), p + ".actor"), ...(own(o, "kind") === undefined ? {} : { kind: decodeHomeHistoryEventKind(own(o, "kind"), p + ".kind") }), ...(own(o, "tool") === undefined ? {} : { tool: str(own(o, "tool"), p + ".tool") }), text: str(own(o, "text"), p + ".text"), ...(own(o, "omitted") === undefined ? {} : { omitted: nat(own(o, "omitted"), p + ".omitted") }), ...(own(o, "focus") === undefined ? {} : { focus: bool(own(o, "focus"), p + ".focus") }) };
+}
+export function encodeToolViewMessage(v: ToolViewMessage): string {
+  return "{" + (',"id":' + JSON.stringify(v.id) + (v.at === undefined ? "" : ',"at":' + JSON.stringify(v.at)) + ',"actor":' + encodeHomeHistoryActor(v.actor) + (v.kind === undefined ? "" : ',"kind":' + encodeHomeHistoryEventKind(v.kind)) + (v.tool === undefined ? "" : ',"tool":' + JSON.stringify(v.tool)) + ',"text":' + JSON.stringify(v.text) + (v.omitted === undefined ? "" : ',"omitted":' + encNum(v.omitted)) + (v.focus === undefined ? "" : ',"focus":' + JSON.stringify(v.focus))).slice(1) + "}";
+}
+/**
  * One block of a tool view. The Gateway selects and formats fields into these; a client draws
  * each kind with one shared renderer and never interprets a tool's payload itself. `image` names
  * the blob of an image content part of the same row; `display` is an admitted display the row's
@@ -672,7 +695,15 @@ export type ToolViewBlock =
   | { kind: "image"; title?: string; blobId: string; altText: string }
   | { kind: "link"; title?: string; url: string; detail?: string }
   | { kind: "json"; title?: string; value: JsonValue }
-  | { kind: "display"; display: DisplayProjection };
+  | { kind: "display"; display: DisplayProjection }
+  | {
+    kind: "messages";
+    title?: string;
+    highlight?: string;
+    empty?: string;
+    note?: string;
+    items: ToolViewMessage[];
+  };
 export function decodeToolViewBlock(v: unknown, p = "$"): ToolViewBlock {
   const o = obj(v, p);
   switch (own(o, "kind")) {
@@ -687,6 +718,7 @@ export function decodeToolViewBlock(v: unknown, p = "$"): ToolViewBlock {
     case "link": only(o, p, ["kind","title","url","detail"]); return { kind: "link", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), url: str(own(o, "url"), p + ".url"), ...(own(o, "detail") === undefined ? {} : { detail: str(own(o, "detail"), p + ".detail") }) };
     case "json": only(o, p, ["kind","title","value"]); return { kind: "json", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), value: decodeJsonValue(own(o, "value"), p + ".value") };
     case "display": only(o, p, ["kind","display"]); return { kind: "display", display: decodeDisplayProjection(own(o, "display"), p + ".display") };
+    case "messages": only(o, p, ["kind","title","highlight","empty","note","items"]); return { kind: "messages", ...(own(o, "title") === undefined ? {} : { title: str(own(o, "title"), p + ".title") }), ...(own(o, "highlight") === undefined ? {} : { highlight: str(own(o, "highlight"), p + ".highlight") }), ...(own(o, "empty") === undefined ? {} : { empty: str(own(o, "empty"), p + ".empty") }), ...(own(o, "note") === undefined ? {} : { note: str(own(o, "note"), p + ".note") }), items: seq(own(o, "items"), p + ".items", (x, q) => decodeToolViewMessage(x, q)) };
     default: throw new WireError(p + ".kind", `unknown variant ${JSON.stringify(own(o, "kind"))}`);
   }
 }
@@ -703,6 +735,7 @@ export function encodeToolViewBlock(v: ToolViewBlock): string {
     case "link": return "{\"kind\":\"link\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"url":' + JSON.stringify(v.url) + (v.detail === undefined ? "" : ',"detail":' + JSON.stringify(v.detail)) + "}";
     case "json": return "{\"kind\":\"json\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + ',"value":' + encodeJsonValue(v.value) + "}";
     case "display": return "{\"kind\":\"display\"" + ',"display":' + encodeDisplayProjection(v.display) + "}";
+    case "messages": return "{\"kind\":\"messages\"" + (v.title === undefined ? "" : ',"title":' + JSON.stringify(v.title)) + (v.highlight === undefined ? "" : ',"highlight":' + JSON.stringify(v.highlight)) + (v.empty === undefined ? "" : ',"empty":' + JSON.stringify(v.empty)) + (v.note === undefined ? "" : ',"note":' + JSON.stringify(v.note)) + ',"items":' + "[" + v.items.map((x) => encodeToolViewMessage(x)).join(",") + "]" + "}";
   }
 }
 /**
