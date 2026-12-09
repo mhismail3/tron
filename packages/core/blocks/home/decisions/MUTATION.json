@@ -4,35 +4,40 @@
   "tier": "high-stakes",
   "laws": "blocks/home/decisions/Block.dfy",
   "toolHash": "ac4ab6d9eb34842e",
-  "mutants": 100,
+  "mutants": 102,
   "stillborn": 7,
-  "valid": 93,
-  "killed": 93,
+  "valid": 95,
+  "killed": 95,
   "survived": 0,
   "accepted": 0,
-  "seconds": 37,
+  "seconds": 125,
   "score": 1,
   "unknown": 0,
-  "stillbornRatio": 0.07,
+  "stillbornRatio": 0.069,
   "filter": null,
-  "generated": 100,
+  "generated": 102,
   "pass": true,
-  "inputsHash": "389943ccb0367a9c"
+  "inputsHash": "b4a041cac8775c4e"
  },
  "perLaw": [
   {
    "law": "T1 transitions",
-   "killed": 81,
+   "killed": 83,
    "only": 29
   },
   {
    "law": "R1 refusals",
-   "killed": 55,
+   "killed": 57,
    "only": 6
   },
   {
    "law": "S1 answer authority",
    "killed": 12,
+   "only": 0
+  },
+  {
+   "law": "S3 withdraw authority",
+   "killed": 8,
    "only": 0
   },
   {
@@ -46,6 +51,6 @@
    "only": 4
   }
  ],
- "statuses": "16eabc3fe8b9a9c9ca4851e54e7bb3d5f20d99e8552ded9599e702cfb6720859",
+ "statuses": "aa0bf4f036358ae21e666d1b37de241847f80ef8a3513671f2365ebc2b8a21bf",
  "notKilled": []
 }

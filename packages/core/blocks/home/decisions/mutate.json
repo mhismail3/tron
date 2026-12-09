@@ -1,7 +1,7 @@
 {
   "block": "home/decisions",
   "tier": "high-stakes",
-  "tierReason": "authority: decides who may answer, withdraw, supersede or expire a Decision Center item, and that a native change card's item moves only when its card settles (an answer carries maintainer authority for its decision)",
+  "tierReason": "authority: decides who may answer, withdraw (the poster, or Home for a maintainer item), supersede or expire a Decision Center item, and that a native change card's item moves only when its card settles (an answer carries maintainer authority for its decision)",
   "impl": "blocks/home/decisions/Block.dfy",
   "symbols": [
     "Card",
@@ -23,6 +23,9 @@
       "HomeDecisions.S1AnswerAuthority",
       "HomeDecisions.S1ExpiryDue"
     ],
+    "S3 withdraw authority": [
+      "HomeDecisions.S3WithdrawAuthority"
+    ],
     "S2 card authority": [
       "HomeDecisions.S2CardAuthority"
     ],
@@ -36,6 +39,7 @@
   "kinds": {
     "safety": [
       "S1 answer authority",
+      "S3 withdraw authority",
       "S2 card authority",
       "K1 open cap",
       "R1 refusals"

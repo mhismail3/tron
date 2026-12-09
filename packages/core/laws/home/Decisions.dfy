@@ -22,14 +22,14 @@ abstract module HomeDecisionsLaws {
   datatype State = open | answered | withdrawn | superseded | expired
   // Item: the stored item the event names: its kind, audience, state and current revision.
   datatype Item = Item(kind: Kind, audience: Audience, state: State, revision: Rev)
-  // Answerer: who answers: a paired device (device); Home answering an item another session posted
+  // Answerer: who answers or withdraws: a paired device (device); Home acting on an item another session posted
   // (homeAgent); the session that posted the item, Home included (poster); any other session, tool, trigger, wake or
   // automation (other).
   datatype Answerer = device | homeAgent | poster | other
-  // Event: an answer by an answerer naming the revision it saw; a withdrawal or supersede, stating whether the caller
-  // is the poster; an expiry asked at time now of an item whose deadline is due; the settlement of the mirrored
+  // Event: an answer by an answerer naming the revision it saw; a withdrawal by an answerer; a supersede, stating
+  // whether the caller is the poster; an expiry asked at time now of an item whose deadline is due; the settlement of the mirrored
   // native card (answered: approved or declined; else expired).
-  datatype Event = Answer(actor: Answerer, seen: Rev) | Withdraw(byPoster: bool) | Supersede(byPoster: bool)
+  datatype Event = Answer(actor: Answerer, seen: Rev) | Withdraw(actor: Answerer) | Supersede(byPoster: bool)
     | Expire(now: Ms, due: Ms) | CardSettle(settledAnswered: bool)
   // Outcome: refused because the item is not open, because the actor may not do this, or because the answer names
   // a revision that is not current; else the item moves to a state.
@@ -40,9 +40,10 @@ abstract module HomeDecisionsLaws {
   // Assumption A1: the shell passes the stored item the event names (an id it does not hold is refused before the
   // block is asked) and binds the answerer from the transport and calling session, never from a parameter: device only
   // for a paired UI client's decision.answer, homeAgent only for Home's tool on an item whose poster session is not
-  // Home's, poster when the calling session posted the item, other otherwise. byPoster is true only when the calling
-  // session is the poster session or a worker session of the same Home task (equal taskId: a resume of that task);
-  // Home, which dispatched the task, is not its poster. A command id already answered replays its stored receipt before the
+  // Home's, poster when the calling session posted the item, other otherwise; a withdrawal binds its actor the same way.
+  // byPoster is true only when the calling session is the poster session (a resumed Home task keeps its worker
+  // session); Home, which dispatched the task, is not its poster. Before asking for Home's withdrawal, the shell has
+  // refused it when the poster session is a running task's worker, which withdraws its own items. A command id already answered replays its stored receipt before the
   // block is asked, so a retried answer is never refused as not open. Before asking, the shell has refused an answer
   // with neither an option nor text, an option the item does not offer, or text over 4 KiB. Expire carries the
   // Gateway clock and the item's stored expiresAt (an item without one is never expired). CardSettle is asked only by
@@ -71,12 +72,13 @@ abstract module HomeDecisionsLaws {
 
   // Authorized: who may cause each event. A paired device answers any queue item (the maintainer may also answer one
   // addressed to Home); Home answers only a choice addressed to Home; never the poster, any other session, and never
-  // a card-backed item. Only the poster withdraws or supersedes, and only a queue item. A queue item expires only once
+  // a card-backed item. Only the poster supersedes, and only a queue item; the poster withdraws its queue item, and Home
+  // also withdraws a moot one addressed to the maintainer. A queue item expires only once
   // its deadline is due; a card-backed item only through its card.
   ghost predicate Authorized(i: Item, e: Event) {
     match e
     case Answer(a, _) => !CardBacked(i.kind) && (a == device || (a == homeAgent && HomeAnswerable(i)))
-    case Withdraw(p) => p && !CardBacked(i.kind)
+    case Withdraw(a) => !CardBacked(i.kind) && (a == poster || (a == homeAgent && i.audience == Audience.maintainer))
     case Supersede(p) => p && !CardBacked(i.kind)
     case Expire(now, due) => !CardBacked(i.kind) && now >= due
     case CardSettle(_) => CardBacked(i.kind)
@@ -124,6 +126,13 @@ abstract module HomeDecisionsLaws {
   // S1 expiry: an expiry moves an item only once its deadline is due, so nothing closes a queue item early.
   lemma S1ExpiryDue(i: Item, now: Ms, due: Ms)
     ensures Step(i, Expire(now, due)).Next? ==> now >= due
+
+  // S3 withdraw authority: a withdrawal moves an item only when its poster withdraws it, or Home withdraws an item
+  // addressed to the maintainer; never a paired device or any other session, never Home for an item addressed to
+  // Home, and never for a card-backed item.
+  lemma S3WithdrawAuthority(i: Item, a: Answerer)
+    ensures Step(i, Withdraw(a)).Next? ==>
+      !CardBacked(i.kind) && (a == poster || (a == homeAgent && i.audience == Audience.maintainer))
 
   // S2 card authority: a card-backed item moves only when its card settles, and a card settlement moves only a
   // card-backed item; the queue cannot answer, withdraw, supersede or expire a card.

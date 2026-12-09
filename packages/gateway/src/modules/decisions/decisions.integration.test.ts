@@ -66,7 +66,7 @@ it("an answer or expiry that reaches Home carries the typed decision event the a
   const expiring = (await store.post(orphan, post("expiring", { expiresAt: new Date(Date.now() + 1_500).toISOString() }), [])).decision;
   await store.answer({ by: "maintainer", deviceId: "phone", commandId: "answer" }, answered.id, 1, "together", "Keep one landing.");
   await waitFor(() => store.get(expiring.id).state === "expired", "the item expires");
-  const delivery = new DecisionDelivery(store, { entries: async () => [], homeSession: () => "home", isHome: id => id === "home", taskRunning: () => false,
+  const delivery = new DecisionDelivery(store, { entries: async () => [], homeSession: () => "home", isHome: id => id === "home", workerTask: () => undefined,
     deliverToTask: async () => false, prompt: async () => "gone", wakeHome: () => {}, log: () => {} });
   onTestFinished(() => delivery.dispose());
   delivery.start();
@@ -100,17 +100,17 @@ it("an action card is refused without numbered steps, and its steps with exact c
   expect(reopened.get(decision.id).steps).toEqual(steps);
 });
 
-it("posting an open key again with new content replaces the poster's card in place, survives a restart, and is refused for another poster", async () => {
+it("posting an open key again with new content replaces the poster session's card in place, survives a restart, and is refused for another session of the same task", async () => {
   const root = await home();
   const store = new DecisionStore(root);
   await store.initialize();
   onTestFinished(() => store.dispose());
   const first = (await store.post(poster, post("work"), [])).decision;
   expect(await store.post({ ...poster, toolCallId: "call-again" }, post("work"), [])).toMatchObject({ existing: true, decision: { id: first.id } });
-  const resumed = { ...poster, sessionId: "worker-1-resumed", toolCallId: "call-2" };
+  const resumed = { ...poster, taskId: "task-1.resume-1", toolCallId: "call-2" };
   const second = await store.post(resumed, post("work", { title: "Split the slice now?" }), []);
   expect(second).toMatchObject({ existing: false, replaced: first.id, decision: { supersedes: first.id, title: "Split the slice now?", state: "open" } });
-  await expect(store.post({ sessionId: "worker-2", toolCallId: "call-3", home: false }, post("work", { title: "Mine now?" }), []))
+  await expect(store.post({ sessionId: "worker-2", taskId: "task-1", toolCallId: "call-3", home: false }, post("work", { title: "Mine now?" }), []))
     .rejects.toThrow(/another poster's open decision/u);
   const reopened = new DecisionStore(root);
   await reopened.initialize();
@@ -119,7 +119,7 @@ it("posting an open key again with new content replaces the poster's card in pla
   expect(reopened.get(first.id)).toMatchObject({ state: "superseded", reason: `superseded by ${second.decision.id}` });
 });
 
-it("an id prefix resolves only among the caller's own decisions and never names another session's id", async () => {
+it("an id prefix resolves only among the caller's own decisions and never names another session's id; Home withdraws a maintainer item only once its poster is not a running worker", async () => {
   const root = await home();
   const store = new DecisionStore(root);
   await store.initialize();
@@ -133,6 +133,9 @@ it("an id prefix resolves only among the caller's own decisions and never names 
   });
   expect(refusals).toEqual([expect.stringMatching(/matches 2 of your decisions/u), expect.stringMatching(/no decision/u)]);
   for (const id of [mine, ...theirs]) expect(refusals.join(" ")).not.toContain(id);
+  const homeCaller = { sessionId: "home", toolCallId: "call-h", home: true };
+  await expect(store.withdraw(homeCaller, mine, "Moot", sessionId => sessionId === poster.sessionId)).rejects.toThrow(/belongs to a running task/u);
+  await expect(store.withdraw(homeCaller, mine, "Moot", () => false)).resolves.toMatchObject({ state: "withdrawn", reason: "Moot" });
 });
 
 it("two posts racing the first push send exactly one push, naming the first item", async () => {
@@ -256,7 +259,7 @@ it("a write whose publication is uncertain stops the store: the retry is refused
 });
 
 describe("decision authority at the real tool and RPC boundaries", () => {
-  it("only a paired device answers a maintainer item, at its current revision; no session answers its own post; Home answers only a home choice another session posted", async () => {
+  it("only a paired device answers a maintainer item, at its current revision; no session answers its own post; Home answers only a home choice another session posted and withdraws only a maintainer item", async () => {
     const gateway = await startLockGateway("decisions", { root: await mkdtemp("/tmp/tron-decisions-lock-"), home: true });
     onTestFinished(() => gateway.dispose());
     const ids: Record<string, string> = {};
@@ -274,9 +277,13 @@ describe("decision authority at the real tool and RPC boundaries", () => {
       ], { stopReason: "toolUse" });
       if (said === "answer own") return answer("for-home", "own");
       if (said === "answer other") return fauxAssistantMessage([fauxToolCall("decision", { action: "answer", id: ids["for-home"], revision: 1, optionId: "alone" }, { id: "other-home" }),
-        fauxToolCall("decision", { action: "answer", id: ids["for-him-2"], revision: 1, optionId: "alone" }, { id: "other-maintainer" })], { stopReason: "toolUse" });
+        fauxToolCall("decision", { action: "answer", id: ids["for-him-2"], revision: 1, optionId: "alone" }, { id: "other-maintainer" }),
+        fauxToolCall("decision", { action: "withdraw", id: ids["for-him-2"], reason: "Moot" }, { id: "other-withdraw" })], { stopReason: "toolUse" });
+      if (said !== "home answers") return fauxAssistantMessage("Done.");
       return fauxAssistantMessage([fauxToolCall("decision", { action: "answer", id: ids["for-him-2"], revision: 1, optionId: "alone" }, { id: "home-maintainer" }),
-        fauxToolCall("decision", { action: "answer", id: ids["for-home"], revision: 1, optionId: "together", text: "Objective: keep one landing." }, { id: "home-home" })], { stopReason: "toolUse" });
+        fauxToolCall("decision", { action: "withdraw", id: ids["for-home"], reason: "Moot" }, { id: "home-withdraw-home" }),
+        fauxToolCall("decision", { action: "answer", id: ids["for-home"], revision: 1, optionId: "together", text: "Objective: keep one landing." }, { id: "home-home" }),
+        fauxToolCall("decision", { action: "withdraw", id: ids["for-him-2"], reason: "Done by the reinstall" }, { id: "home-withdraw-maintainer" })], { stopReason: "toolUse" });
     }));
     const phone = await gateway.connect("phone", { clientRole: "mobile" });
     const mac = await gateway.connect("mac", { local: true });
@@ -302,7 +309,8 @@ describe("decision authority at the real tool and RPC boundaries", () => {
     await turn(poster, "answer own");
     await turn(other, "answer other");
     const refused = [...await results(poster), ...await results(other)].filter(result => result.error).map(result => [result.id, result.text]);
-    expect(refused).toEqual([["own", expect.stringMatching(/may not answer/u)], ["other-home", expect.stringMatching(/may not answer/u)], ["other-maintainer", expect.stringMatching(/may not answer/u)]]);
+    expect(refused).toEqual([["own", expect.stringMatching(/may not answer/u)], ["other-home", expect.stringMatching(/no decision/u)], ["other-maintainer", expect.stringMatching(/no decision/u)],
+      ["other-withdraw", expect.stringMatching(/no decision/u)]]);
 
     expect(await mac.request("decision.answer", { commandId: gateway.commandId(), id: ids["for-him"], revision: 1, optionId: "alone" })).toMatchObject({ ok: false, error: { code: "auth_required" } });
     expect(await mac.request("decision.context", { id: ids["for-him"] })).toMatchObject({ ok: false, error: { code: "auth_required" } });
@@ -322,10 +330,10 @@ describe("decision authority at the real tool and RPC boundaries", () => {
     expect((await phone.request("session.sync", { sessionId: home, syncToken: opened.result.syncToken })).ok).toBe(true);
     const prompted = await phone.request("home.prompt", { commandId: gateway.commandId(), text: "home answers" });
     expect(prompted.ok, JSON.stringify(prompted)).toBe(true);
-    await waitFor(async () => (await results(home)).length === 2, "Home's two answers");
-    expect((await results(home)).map(result => [result.id, result.error])).toEqual([["home-maintainer", true], ["home-home", false]]);
+    await waitFor(async () => (await results(home)).length === 4, "Home's four calls");
+    expect((await results(home)).map(result => [result.id, result.error])).toEqual([["home-maintainer", true], ["home-withdraw-home", true], ["home-home", false], ["home-withdraw-maintainer", false]]);
     expect((await phone.request("decision.get", { id: ids["for-home"] })).result).toMatchObject({ state: "answered", answer: { optionId: "together", by: "home" } });
-    expect((await phone.request("decision.get", { id: ids["for-him-2"] })).result.state).toBe("open");
+    expect((await phone.request("decision.get", { id: ids["for-him-2"] })).result).toMatchObject({ state: "withdrawn", reason: "Done by the reinstall" });
   });
 });
 

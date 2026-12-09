@@ -55,7 +55,7 @@ its own owner; the displaced unadmitted request is rejected `busy` for explicit 
 Settings projections fail closed before projection would truncate. Trust changes reload idle runtimes
 before acknowledgement. Custom model providers change one provider at a time through `accounts.models.provider`.
 Each change validates the whole candidate `models.json` with a temporary pinned runtime
-before an atomic write (≤ 768 KiB, bounded depth and nodes); a file the runtime cannot load
+before an atomic write (size, depth and node bounds in `model-config-service.ts`); a file the runtime cannot load
 is refused and never written. Reads redact secrets; updates never restore placeholders, and a
 provider that carries a credential is edited in `models.json` or the app.
 
@@ -111,7 +111,7 @@ Adding and removing packages is a `sources.packages` change (install card).
   (`<tronHome>/cache/model-release-dates.json`, ≤ 32 MiB, ETag/Last-Modified) on
   `packages/gateway/src/providers/model-release-dates.json`, with aliases in
   `model-release-date-aliases.json`. Reads never do network I/O. Refresh after listen
-  and every 12 h, outside restart/stop drain (shutdown aborts it); `models.refresh` (60 s) adds `releaseDates: {updated[, error]}`
+  and every `REFRESH_INTERVAL_MS` (`model-release-date-catalog.ts`), outside restart/stop drain (shutdown aborts it); `models.refresh` (60 s) adds `releaseDates: {updated[, error]}`
   without failing the provider refresh; `force: true` bypasses freshness; `PI_OFFLINE`
   disables fetching; `models.catalogChanged` on change. Baseline:
   `scripts/models/update-model-release-dates.mjs` (`--check`).

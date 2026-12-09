@@ -7,7 +7,7 @@ export type Answerer = "device" | "homeAgent" | "poster" | "other";
 export type Audience = "maintainer" | "home";
 export type Event =
   | { readonly $: "Answer"; readonly actor: Answerer; readonly seen: number }
-  | { readonly $: "Withdraw"; readonly byPoster: boolean }
+  | { readonly $: "Withdraw"; readonly actor: Answerer }
   | { readonly $: "Supersede"; readonly byPoster: boolean }
   | { readonly $: "Expire"; readonly now: number; readonly due: number }
   | { readonly $: "CardSettle"; readonly settledAnswered: boolean };
@@ -36,7 +36,7 @@ export function bind(M: any): Core {
   const toAnswerer = (v: Answerer): unknown => theAnswerer[v] ?? unknown("Answerer", v);
   const theAudience: Record<string, unknown> = Object.assign(Object.create(null), { maintainer: M.Audience.create_maintainer(), home: M.Audience.create_home() });
   const toAudience = (v: Audience): unknown => theAudience[v] ?? unknown("Audience", v);
-  const toEvent = (v: Event): unknown => { switch (v?.$) { case "Answer": return M.Event.create_Answer(toAnswerer(v.actor), inRev(v.seen)); case "Withdraw": return M.Event.create_Withdraw(bool(v.byPoster)); case "Supersede": return M.Event.create_Supersede(bool(v.byPoster)); case "Expire": return M.Event.create_Expire(inMs(v.now), inMs(v.due)); case "CardSettle": return M.Event.create_CardSettle(bool(v.settledAnswered)); default: return unknown("Event", v); } };
+  const toEvent = (v: Event): unknown => { switch (v?.$) { case "Answer": return M.Event.create_Answer(toAnswerer(v.actor), inRev(v.seen)); case "Withdraw": return M.Event.create_Withdraw(toAnswerer(v.actor)); case "Supersede": return M.Event.create_Supersede(bool(v.byPoster)); case "Expire": return M.Event.create_Expire(inMs(v.now), inMs(v.due)); case "CardSettle": return M.Event.create_CardSettle(bool(v.settledAnswered)); default: return unknown("Event", v); } };
   const toItem = (v: Item): unknown => { if (typeof v !== "object" || v === null) return unknown("Item", v); return M.Item.create_Item(toKind(v.kind), toAudience(v.audience), toState(v.state), inRev(v.revision)); };
   const theKind: Record<string, unknown> = Object.assign(Object.create(null), { choice: M.Kind.create_choice(), action: M.Kind.create_action(), tap: M.Kind.create_tap(), rule: M.Kind.create_rule() });
   const toKind = (v: Kind): unknown => theKind[v] ?? unknown("Kind", v);

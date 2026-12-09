@@ -37,7 +37,7 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
       const ports = () => owners().delivery;
       const delivery = new DecisionDelivery(store, {
         entries: sessionId => ports().entries(sessionId), homeSession: () => ports().homeSession(), isHome: sessionId => ports().isHome(sessionId),
-        taskRunning: taskId => ports().taskRunning(taskId), deliverToTask: (...args) => ports().deliverToTask(...args),
+        workerTask: sessionId => ports().workerTask(sessionId), deliverToTask: (...args) => ports().deliverToTask(...args),
         prompt: (...args) => ports().prompt(...args), wakeHome: () => ports().wakeHome(),
         log: (message, metadata) => host.log.log("warning", message, { source: "decisions", ...metadata }) });
       const push = new DecisionPush(store, { quietHours: () => owners().push.quietHours(), push: (sourceId, message) => owners().push.push(sourceId, message),
@@ -108,7 +108,7 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
           } },
         },
         extension: session => pi => {
-          pi.registerTool(decisionTool(() => store, toolCallId => ({
+          pi.registerTool(decisionTool(() => store, sessionId => ports().workerTask(sessionId) !== undefined, toolCallId => ({
             sessionId: session.sessionId(), toolCallId, home: session.profile().chapter,
             ...(session.workerTaskId() ? { taskId: session.workerTaskId()! } : {}),
           }), () => [session.cwd(), tronHomePath(host.tronHome, "workspace/files")]));

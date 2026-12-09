@@ -8,7 +8,7 @@ module HomeDecisions refines HomeDecisionsLaws {
 
   predicate Allowed(i: Item, e: Event) {
     if e.Answer? then !Card(i.kind) && (e.actor.device? || (e.actor.homeAgent? && i.kind.choice? && i.audience.home?))
-    else if e.Withdraw? then e.byPoster && !Card(i.kind)
+    else if e.Withdraw? then !Card(i.kind) && (e.actor.poster? || (e.actor.homeAgent? && i.audience.maintainer?))
     else if e.Supersede? then e.byPoster && !Card(i.kind)
     else if e.Expire? then !Card(i.kind) && e.now >= e.due
     else Card(i.kind)
@@ -36,6 +36,8 @@ module HomeDecisions refines HomeDecisionsLaws {
   lemma S1AnswerAuthority(i: Item, a: Answerer, seen: Rev) {}
 
   lemma S1ExpiryDue(i: Item, now: Ms, due: Ms) {}
+
+  lemma S3WithdrawAuthority(i: Item, a: Answerer) {}
 
   lemma S2CardAuthority(i: Item, e: Event) {}
 
