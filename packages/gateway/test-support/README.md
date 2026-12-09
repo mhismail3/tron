@@ -12,8 +12,8 @@ fixtures. Its manifest is `../test-support.module.json` (it also owns fixtures u
 `wait-for.ts`, `network-isolation.ts`, `fixture-process-owner.mjs`,
 `runtime-registry-fixture.ts`, `gateway-lock-harness.ts`, `gateway-process.ts`, `gateway-registry.ts`, `scenario-lock.ts` (trace normalization),
 the Tron-home environment guard and preflight, and the Home task
-and crash fixtures (`*-crash-child.ts`: each runs a real owner to a named cut so its
-parent can kill and reopen it, proving interrupted work is recovered, never replayed).
+and crash fixtures (`*-crash-child.ts`: each runs a real owner until its parent kills it, at a named cut or,
+for the catalog child, an arbitrary point, then reopens it to prove recovery).
 
 `gateway-process.ts` runs one real source Gateway process (`src/index.ts`) on an
 isolated root with a scripted OpenAI-compatible HTTP provider as its only scripted

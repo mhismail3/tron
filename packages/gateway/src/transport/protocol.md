@@ -86,11 +86,11 @@ Requests are `{type,id,method,params}`, answers `{type,id,ok,result|error}`.
 `{type:"cancel",id}` (no answer) abandons only `session.open`, `session.list`,
 `session.transcript`, `session.history.list`, `session.history.entry`,
 `model.list`, `provider.list` and `provider.usage`, recording `rpc.cancelled`; mutations, admitted prompts and
-`session.sync` are never cancelled. `DISPOSABLE_READ_DEADLINES_MS` (`server.ts`) gives each of these reads
-its deadline. An expired read is aborted and answered `busy` with
+`session.sync` are never cancelled. `DISPOSABLE_READ_DEADLINES_MS` (`server.ts`) gives `session.open`,
+`session.list` and the transcript/history pages a deadline. An expired read is aborted and answered `busy` with
 `details.retryAfterMs` (`gateway.shed reason=deadline`); the phone retries once.
 Methods without an entry are never shed (`provider.usage` bounds each fetch itself). Concurrency caps queue rather than refuse: two cold runtime loads, one export,
-two workspace inspections. Above `HEAP_EVICTION_SHARE` idle runtimes retire
+two workspace inspections. Above `HEAP_EVICTION_SHARE` (`runtime-registry.ts`) idle runtimes retire
 largest first until the registry's own accounting is under it; above
 `HEAP_REFUSAL_SHARE` a cold `open` or `import` is refused `busy`
 (`gateway.shed reason=heap`). Protected runtimes are never retired to make room.
