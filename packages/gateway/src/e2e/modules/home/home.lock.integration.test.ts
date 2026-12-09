@@ -259,7 +259,7 @@ describe("gateway/home scenario lock", () => {
       taskId: TASK_ID, terminalEvidence: { outcome: "final", reason: "explicit-report" }, title: "Lock task", updatedAt: "<timestamp>",
       wake: { delivery: TASK.wake.delivery, routeGeneration: 1, state: "acknowledged" }, workerModel: { id: "<id>", provider: LOCK_PROVIDER } } });
     expect(answers[10], "the task list").toEqual({ error: null, ok: true, result: { counts: { active: 0, finished: 1 }, items: [{
-      attention: false, checkins: [], createdAt: "<timestamp>", lifecycle: "terminal", outcome: "final", pendingGrant: false, project: "workspace", sessionId: "<id>",
+      checkins: [], createdAt: "<timestamp>", lifecycle: "terminal", outcome: "final", pendingGrant: false, project: "workspace", sessionId: "<id>",
       spend: SPEND, target: "<tmp>/workspace", taskId: TASK_ID, title: "Lock task", updatedAt: "<timestamp>" }] } });
     const CONTEXT = { activationOpen: false, activationStartEntryId: "<entry>", available: true, contextWindow: 128000, effectiveTokens: "<size>", viewBytes: "<size>", viewLines: 9,
       breakdown: { activation: { kind: "wake", startedAt: "<timestamp>", state: "settled" }, contextWindow: 128000, effectiveTokens: "<size>", sections: [

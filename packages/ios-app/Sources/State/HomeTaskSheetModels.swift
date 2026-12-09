@@ -203,7 +203,7 @@ enum HomeTaskPresentation {
         case .pending: return "Pending"
         case .active: return "Active"
         case .terminal:
-            if outcome == .interrupted { return "Stopped" }
+            if outcome == .interrupted || outcome == .needsInput { return "Stopped" }
             return "Finished · \((outcome?.rawValue ?? "unknown").replacingOccurrences(of: "-", with: " ").capitalized)"
         }
     }

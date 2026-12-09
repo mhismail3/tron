@@ -422,7 +422,7 @@ struct HomeTaskDetailView: View {
         switch lifecycle {
         case .pending: .tronSlate
         case .active: .tronEmerald
-        case .terminal: outcome == .final ? .tronSuccess : outcome == .interrupted ? .tronSlate : .tronAmber
+        case .terminal: outcome == .final ? .tronSuccess : outcome == .interrupted || outcome == .needsInput ? .tronSlate : .tronAmber
         }
     }
 

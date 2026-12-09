@@ -7822,11 +7822,10 @@ package struct HomeTaskSummary: Hashable, Sendable {
   package var lifecycle: HomeTaskLifecycle
   package var outcome: Nullable<HomeTaskOutcome>
   package var spend: Nullable<HomeTaskSummarySpend>
-  package var attention: Bool
   package var checkins: [HomeTaskCheckin]
   package var pendingGrant: Bool
   package var waitingFor: HomeTaskWaitFor?
-  package init(title: String, project: String, taskId: String, createdAt: Int, updatedAt: Int, sessionId: Nullable<String>, target: String, lifecycle: HomeTaskLifecycle, outcome: Nullable<HomeTaskOutcome>, spend: Nullable<HomeTaskSummarySpend>, attention: Bool, checkins: [HomeTaskCheckin], pendingGrant: Bool, waitingFor: HomeTaskWaitFor? = nil) {
+  package init(title: String, project: String, taskId: String, createdAt: Int, updatedAt: Int, sessionId: Nullable<String>, target: String, lifecycle: HomeTaskLifecycle, outcome: Nullable<HomeTaskOutcome>, spend: Nullable<HomeTaskSummarySpend>, checkins: [HomeTaskCheckin], pendingGrant: Bool, waitingFor: HomeTaskWaitFor? = nil) {
     self.title = title
     self.project = project
     self.taskId = taskId
@@ -7837,7 +7836,6 @@ package struct HomeTaskSummary: Hashable, Sendable {
     self.lifecycle = lifecycle
     self.outcome = outcome
     self.spend = spend
-    self.attention = attention
     self.checkins = checkins
     self.pendingGrant = pendingGrant
     self.waitingFor = waitingFor
@@ -7854,11 +7852,10 @@ package struct HomeTaskSummary: Hashable, Sendable {
     let f_lifecycle: HomeTaskLifecycle = wAbsent(o.value("lifecycle")) ? try wMissing(p + ".lifecycle") : try HomeTaskLifecycle.decode(o.value("lifecycle")!, p + ".lifecycle")
     let f_outcome: Nullable<HomeTaskOutcome> = o.value("outcome") == nil ? .null : try wNullable(o.value("outcome")!) { x in try HomeTaskOutcome.decode(x, p + ".outcome") }
     let f_spend: Nullable<HomeTaskSummarySpend> = o.value("spend") == nil ? .null : try wNullable(o.value("spend")!) { x in try HomeTaskSummarySpend.decode(x, p + ".spend") }
-    let f_attention: Bool = wAbsent(o.value("attention")) ? false : try wBool(o.value("attention")!, p + ".attention")
     let f_checkins: [HomeTaskCheckin] = wAbsent(o.value("checkins")) ? [] : try wSeq(o.value("checkins")!, p + ".checkins") { x, q in try HomeTaskCheckin.decode(x, q) }
     let f_pendingGrant: Bool = wAbsent(o.value("pendingGrant")) ? false : try wBool(o.value("pendingGrant")!, p + ".pendingGrant")
     let f_waitingFor: HomeTaskWaitFor? = wAbsent(o.value("waitingFor")) ? nil : try HomeTaskWaitFor.decode(o.value("waitingFor")!, p + ".waitingFor")
-    return HomeTaskSummary(title: f_title, project: f_project, taskId: f_taskId, createdAt: f_createdAt, updatedAt: f_updatedAt, sessionId: f_sessionId, target: f_target, lifecycle: f_lifecycle, outcome: f_outcome, spend: f_spend, attention: f_attention, checkins: f_checkins, pendingGrant: f_pendingGrant, waitingFor: f_waitingFor)
+    return HomeTaskSummary(title: f_title, project: f_project, taskId: f_taskId, createdAt: f_createdAt, updatedAt: f_updatedAt, sessionId: f_sessionId, target: f_target, lifecycle: f_lifecycle, outcome: f_outcome, spend: f_spend, checkins: f_checkins, pendingGrant: f_pendingGrant, waitingFor: f_waitingFor)
   }
   package func encode() -> String {
     var s = ""
@@ -7872,7 +7869,6 @@ package struct HomeTaskSummary: Hashable, Sendable {
     s += ",\"lifecycle\":" + self.lifecycle.encode()
     s += ",\"outcome\":" + self.outcome.encode { $0.encode() }
     s += ",\"spend\":" + self.spend.encode { $0.encode() }
-    s += ",\"attention\":" + (self.attention ? "true" : "false")
     s += ",\"checkins\":" + "[" + self.checkins.map { $0.encode() }.joined(separator: ",") + "]"
     s += ",\"pendingGrant\":" + (self.pendingGrant ? "true" : "false")
     s += (self.waitingFor == nil ? "" : ",\"waitingFor\":" + self.waitingFor!.encode())

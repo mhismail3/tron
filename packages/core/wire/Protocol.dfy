@@ -2230,7 +2230,6 @@ module Protocol {
       /// `inputTokens` is fresh input; cache read/write are separate (#1250). Records
       /// from before that omit both cache fields and count cache inside `inputTokens`.
       spend: Nullable<HomeTaskSummarySpend>,
-      attention: bool,
       checkins: seq<HomeTaskCheckin>,
       pendingGrant: bool,
       /// The open wait a running worker is parked on.
