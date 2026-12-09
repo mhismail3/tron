@@ -3306,15 +3306,16 @@ export function encodeHomeTaskDisplay(v: HomeTaskDisplay): string {
 /**
  * Exact counts over the queried catalog, independent of any page: taskList counts
  * current lineages; the task tool counts operation records. `active` is non-terminal.
+ * `since` counts those created at or after the request's `since` instant; present only when requested.
  */
-export interface HomeTaskCounts { active: number; finished: number }
+export interface HomeTaskCounts { active: number; finished: number; since?: number }
 export function decodeHomeTaskCounts(v: unknown, p = "$"): HomeTaskCounts {
   const o = obj(v, p);
-  only(o, p, ["active","finished"]);
-  return { active: num(own(o, "active"), p + ".active"), finished: num(own(o, "finished"), p + ".finished") };
+  only(o, p, ["active","finished","since"]);
+  return { active: num(own(o, "active"), p + ".active"), finished: num(own(o, "finished"), p + ".finished"), ...(own(o, "since") === undefined ? {} : { since: num(own(o, "since"), p + ".since") }) };
 }
 export function encodeHomeTaskCounts(v: HomeTaskCounts): string {
-  return "{" + (',"active":' + encNum(v.active) + ',"finished":' + encNum(v.finished)).slice(1) + "}";
+  return "{" + (',"active":' + encNum(v.active) + ',"finished":' + encNum(v.finished) + (v.since === undefined ? "" : ',"since":' + encNum(v.since))).slice(1) + "}";
 }
 export interface HomeTaskCheckinRequestRefs { branch?: string; commit?: string; issue?: string }
 export function decodeHomeTaskCheckinRequestRefs(v: unknown, p = "$"): HomeTaskCheckinRequestRefs {

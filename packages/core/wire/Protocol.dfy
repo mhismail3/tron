@@ -2168,8 +2168,9 @@ module Protocol {
 
   /// Exact counts over the queried catalog, independent of any page: taskList counts
   /// current lineages; the task tool counts operation records. `active` is non-terminal.
+  /// `since` counts those created at or after the request's `since` instant; present only when requested.
   // @wire
-  datatype HomeTaskCounts = HomeTaskCounts(active: real, finished: real)
+  datatype HomeTaskCounts = HomeTaskCounts(active: real, finished: real, since: Option<real>)
 
   // @wire
   datatype HomeTaskCheckinRequestRefs = HomeTaskCheckinRequestRefs(branch: Option<string>, commit: Option<string>, issue: Option<string>)

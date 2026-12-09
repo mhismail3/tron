@@ -220,7 +220,8 @@ next startup; it is not treated as a successful cleanup.
 
 - `home.taskList` pages one current operation per explicit resume lineage by `createdAt`
   desc, ID asc. Separate delegations stay separate even with the same title. Exact
-  `counts: { active, finished }` count these current operations, not superseded records.
+  `counts: { active, finished }` count these current operations, not superseded records; an
+  optional `since` (epoch ms) adds `counts.since`, those created at or after it.
   `filter` is `all` (API default), `open` (non-terminal), or `finished`;
   cursors bind that filter. Rows retain the current task ID, dates, title, project, worker
   session, lifecycle, outcome, spend, pending grant and recent check-ins from

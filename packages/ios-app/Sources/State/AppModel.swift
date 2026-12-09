@@ -3950,7 +3950,8 @@ extension AppModel {
             let context = try HomeContextProjection.validated(try await contextValue)
             let history = try HomeHistory.validated(try await historyValue)
             let tasks = status.admitsTaskReads ? try await optionalRead {
-                try HomeTaskPage.validated(try await read("home.taskList", .object(["limit": .number(20)])))
+                try HomeTaskPage.validated(try await read("home.taskList", .object(["limit": .number(1),
+                    "since": .number((Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000).rounded())])))
             } : nil
             return .manage(HomeManageDTO(status: status, context: context, history: history, tasks: tasks,
                                          profile: try await profileList))

@@ -464,7 +464,7 @@ export class HomeOwner {
       text: entry?.type === "custom" ? JSON.stringify(entry.data) : JSON.stringify({ evidence: task.terminalEvidence, spend: task.spend }) };
   }
 
-  async taskList(input: { limit?: number; cursor?: string; filter?: "all" | "open" | "finished" }, signal?: AbortSignal) {
+  async taskList(input: { limit?: number; cursor?: string; filter?: "all" | "open" | "finished"; since?: number }, signal?: AbortSignal) {
     const owner = await this.taskOwner();
     if (this.unavailable) throw new GatewayError("conflict", "Home is unavailable", false, { reason: this.unavailable });
     try { return await owner.list(input, signal); }

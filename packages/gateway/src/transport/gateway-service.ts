@@ -541,11 +541,13 @@ export class GatewayService {
         return safeJson(await this.requireHome().profileList());
       }
       case "home.taskList": {
-        rejectUnknownFields(params, ["limit", "cursor", "filter"], method);
+        rejectUnknownFields(params, ["limit", "cursor", "filter", "since"], method);
+        if (params.since !== undefined && (!Number.isSafeInteger(params.since) || (params.since as number) < 0)) throw new GatewayError("invalid_request", "Invalid task count instant");
         if (params.filter !== undefined && !["all", "open", "finished"].includes(params.filter as string)) throw new GatewayError("invalid_request", "Invalid task filter");
         if (params.limit !== undefined && (!Number.isSafeInteger(params.limit) || (params.limit as number) < 1 || (params.limit as number) > 50)) throw new GatewayError("invalid_request", "Invalid task page limit");
         return safeJson(await this.requireHome().taskList({ ...(params.limit === undefined ? {} : { limit: params.limit as number }),
           ...(params.filter === undefined ? {} : { filter: params.filter as "all" | "open" | "finished" }),
+          ...(params.since === undefined ? {} : { since: params.since as number }),
           ...(params.cursor === undefined ? {} : { cursor: string(params.cursor, "cursor", { max: 1024 }) }) }, client.signal));
       }
       case "home.taskHistory": {

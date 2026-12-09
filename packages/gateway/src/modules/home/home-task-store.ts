@@ -392,14 +392,15 @@ export class HomeTaskStore {
     });
   }
 
-  async page(input: { limit?: number; cursor?: string; lineages?: boolean; filter?: "all" | "open" | "finished" }, signal?: AbortSignal): Promise<{ items: HomeTaskPageItem[]; nextCursor?: string; counts: HomeTaskCounts }> {
+  async page(input: { limit?: number; cursor?: string; lineages?: boolean; filter?: "all" | "open" | "finished"; since?: number }, signal?: AbortSignal): Promise<{ items: HomeTaskPageItem[]; nextCursor?: string; counts: HomeTaskCounts }> {
     return this.run(async () => {
       const limit = input.limit ?? 20;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) invalid();
+      const counts: HomeTaskCounts = { active: 0, finished: 0, ...(input.since === undefined ? {} : { since: 0 }) };
       const authority = await this.inspectAuthority();
       if (!authority) {
         if (input.cursor) invalid();
-        return { items: [], counts: { active: 0, finished: 0 } };
+        return { items: [], counts };
       }
       const epoch = await this.directoryEpoch();
       let after: TaskName | undefined;
@@ -412,12 +413,12 @@ export class HomeTaskStore {
           after = { createdAt: value.createdAt as number, taskId: value.taskId as string };
         } catch { invalid(); }
       }
-      const counts: HomeTaskCounts = { active: 0, finished: 0 };
       const selected: HomeTaskRecord[] = [];
       const lineageRecords: HomeTaskRecord[] = [];
       const select = (task: HomeTaskRecord) => {
         if (task.lifecycle === "terminal") counts.finished += 1;
         else counts.active += 1;
+        if (counts.since !== undefined && task.createdAt >= input.since!) counts.since += 1;
         const open = task.lifecycle !== "terminal";
         if ((input.filter === "open" && !open) || (input.filter === "finished" && open)) return;
         if (after && compareTaskNames(task, after) <= 0) return;
