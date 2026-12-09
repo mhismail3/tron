@@ -119,9 +119,9 @@ cannot follow a reused port without the original browser GUID.
 A viewer makes one read-only CDP attachment
 to the exact loopback browser endpoint; target changes are followed; more than eight page
 targets, ambiguous visibility, a failed command or a 5 s setup/command/first-frame
-deadline ends observation. It never silently reconnects a failed source. No phone input becomes a CDP command. ACK credits one per
-200 ms, at most four pending, one replaceable frame; frames ≤ 2 MiB, 2,560 px edge,
-4 Mpx (requests cap at 1,280); 64 registrations, four viewers per view, 16 total.
+deadline ends observation. It never silently reconnects a failed source. No phone input becomes a CDP command. ACK credits, pending
+frames, frame size/edge/pixel bounds, the screencast request size and the command deadline
+are bounded in `browser-live-cdp.ts`; registration and viewer caps in `browser-live-view.ts`.
 Last-viewer close, revocation, runtime replacement or transport disposal stops
 observation, never the browser; idle leases expire after 15 s. Reopen reconnects only
 the original endpoint. Frames are never persisted. Children use `agent_browser` through

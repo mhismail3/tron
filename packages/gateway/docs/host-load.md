@@ -76,8 +76,8 @@ from the busy share of all CPUs and the event-loop utilisation:
 - Busy CPU is the tick delta between two readings: user, nice, sys and irq over
   total ticks, summed across CPUs. Load average does not track busy CPUs on this Mac
   (#1096), so it is displayed only and never sets the level.
-- Both measures are taken over windows of at least 2 s, and reads within 2 s reuse
-  the last sample. A window of a few milliseconds is mostly the reading tick itself
+- Both measures are taken over a minimum window, and reads within it reuse the last
+  sample (`host-pressure.ts`). A window of a few milliseconds is mostly the reading tick itself
   and reads about 0.95 on an idle process, so until the first full window after a
   start both parts read 0 (#1000).
 - A window that cannot be measured reads busy CPU 0: the CPU count changed (hotplug),
