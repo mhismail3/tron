@@ -42,13 +42,13 @@ Approvals list. Neither is applied automatically.
 `packages/gateway/package.json` is the sole version authority: `pi-agent-core`, `pi-ai`,
 `pi-coding-agent` and `pi-tui` exact and equal. The Pi seam (`src/kernel/pi/ai.ts`) takes `Type`,
 `Static` and `TSchema` from the `typebox` pi-coding-agent pins and defines the TypeBox-typed
-`StringEnum`. `npm run check:pi-sdk` (offline; `--runtime-tree <app>` for staged payloads) is the
+`StringEnum`; Gateway tool schemas stay TypeBox. `npm run check:pi-sdk` (offline; `node scripts/check-pi-sdk.mjs --runtime-tree <app>` for staged payloads) is the
 authority on lockfile, installed tree and bin link; `packages/gateway/scripts/update-pi-sdk.mjs` owns preflight,
 install, signature audit, restore and the changelog delta under `<git-dir>/work/issue-<N>/`.
-`pi-sdk-baseline.json` records the prior runtime and accepted `knownOneWayDeltas`;
+`pi-sdk-baseline.json` records the prior runtime and accepted `knownOneWayDeltas` (unobserved entries fail as stale);
 `test:pi-sdk-rollback` rereads persisted state both ways. When
 `node scripts/compare-pi-sdk-graph.mjs BASE HEAD` reports a changed dependency closure, run the
-rollback matrix and `scripts/ios-gateway-e2e-test`.
+rollback matrix and `scripts/ios-gateway-e2e-test` directly.
 
 ## Claude subscriptions
 

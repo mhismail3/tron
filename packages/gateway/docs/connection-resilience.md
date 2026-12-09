@@ -11,14 +11,14 @@ reconnect never replays a prompt blindly. Wire bounds, receipts and the outbound
   supersession by `session.summary`/`session.rebaseline`, fences never dropped): a peer over
   either bound loses admission and is force-closed after one second; other peers and accepted
   commands continue.
-- **WebSocket admission:** live sockets are capped globally (`server.ts`) and per identity
-  (`perIdentitySocketCap`, `transport/connection-policy.ts`). A new socket from an
+- **WebSocket admission:** live sockets are capped globally and per identity by the `config.ts`
+  defaults (`maxConnections`, `maxConnectionsPerIdentity`), enforced in `transport/server.ts`. A new socket from an
   identity at its cap supersedes that identity's least recently active sockets (close 4000,
   `connection.superseded`) instead of a 503; other identities are never displaced.
 - **Heartbeat** (`GATEWAY_CONNECTION_POLICY`): each tick counts a miss per socket and any inbound
   frame resets it; `missedHeartbeatLimit` misses terminate (`connection.heartbeat-timeout`), so a dead client goes on the tick after the limit.
   The Gateway pings only clients that sent nothing during the interval (a foreground phone
-  pings every 10 s itself); the first quiet tick may skip its ping, so that pong has one tick less.
+  pings every 10 s itself); the first quiet tick may skip its ping, so that pong has two ticks instead of three.
   `INBOUND_SILENCE_WARNING_MS` without expected liveness logs `connection.inbound-silent`
   with the Tailscale path; the next frame logs `connection.inbound-resumed` (`silentMs`).
   Pong-only clients are idle, never silent (`server-heartbeat.integration.test.ts`).
