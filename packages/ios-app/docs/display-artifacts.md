@@ -72,6 +72,14 @@ High-depth PNGs downsample to fit rather than being rejected solely for exceedin
 at that edge. The actual decoded-byte check and 25 MiB encoded cap still apply. Load or decode
 failure says “The photo could not be loaded for preview”; it does not claim deletion.
 
+`AttachmentImagePreviewSheet` is the one photo viewer: a fixed toolbar whose title reads “N of M”
+and a horizontal pager of zoomable pages, a single photo being the one-page case. Each page is
+inset by a thin uniform margin and clipped concentric with the sheet's corners; zooming stays
+inside that page, hides the page dots and disables paging. Only the selected page holds a
+full-resolution image. A prompt's image attachments page together, and so do consecutive
+transcript rows whose display results are all completed images; decision evidence pages through
+the card's images.
+
 ## Ownership and lifecycle
 
 `ChatTranscriptProjectionKernel` keeps a display invocation in an isolated one-tool run so generic neighboring tools retain their identities. A finalized parallel group owns one physical row: each consecutive display stretch renders the shared `DisplayThumbnailButton` in the horizontal `ChatChipStrip`, with the normal 8-point spacing. Non-images use a kind icon/title on the same card; preparing and failed calls keep progress/warning faces. Generic stretches retain their own counted chips, while completed inline non-images retain their full-width card. Segment keys and canonical/live row reconciliation are unchanged. The selected call's bounded payload is resolved only on activation and travels with its read-only preview route, so info never opens another call's trace.
