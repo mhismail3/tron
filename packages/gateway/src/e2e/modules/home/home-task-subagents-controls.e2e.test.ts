@@ -380,11 +380,13 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     expect(await asyncState(join(dirname(seen.workflowDir!), seen.childRunId!))).toBe("complete");
   }, 60_000);
 
-  it("refuses a control of a workflow child that another task's workflow owns, by full id or prefix, and of an unknown run id", async () => {
+  it("refuses a control of a workflow child, or a reuseFrom of the workflow, that another task owns, by full id or prefix, and of an unknown or empty run id (#2869)", async () => {
     const f = await fixture(false, false, undefined, true);
     const child = await childModel(f);
     await writeFile(join(f.cwd, "hold-workflow.js"), HELD_WORKFLOW_SCRIPT);
-    const seen: { foreignChildRunId?: string; results?: Record<string, { isError: boolean; text: string }> } = {};
+    const seen: { foreignChildRunId?: string; foreignWorkflowRunId?: string; results?: Record<string, { isError: boolean; text: string }> } = {};
+    const refused = ["foreign-steer", "foreign-prefix-stop", "unknown-stop", "foreign-reuse", "foreign-prefix-reuse", "unknown-reuse", "empty-reuse"];
+    const reuse = (reuseFrom: string, id: string) => fauxToolCall("subagent", { workflow: "./hold-workflow.js", async: true, options: { reuseFrom } }, { id });
     f.faux.setResponses([
       holdingWorkflowLaunch("workflow-launch"),
       fauxAssistantMessage("Launched the search; waiting for it."),
@@ -394,10 +396,14 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
           fauxToolCall("subagent", { action: "steer", id: seen.foreignChildRunId, message: "STEER-PROBE" }, { id: "foreign-steer" }),
           fauxToolCall("subagent", { action: "stop", id: seen.foreignChildRunId.slice(0, 8) }, { id: "foreign-prefix-stop" }),
           fauxToolCall("subagent", { action: "stop", id: "unknown-run-id" }, { id: "unknown-stop" }),
+          reuse(seen.foreignWorkflowRunId!, "foreign-reuse"),
+          reuse(seen.foreignWorkflowRunId!.slice(0, 8), "foreign-prefix-reuse"),
+          reuse("unknown-run-id", "unknown-reuse"),
+          reuse("", "empty-reuse"),
         ], { stopReason: "toolUse" });
       },
       (context: FauxContext) => {
-        for (const id of ["foreign-steer", "foreign-prefix-stop", "unknown-stop"]) seen.results = { ...seen.results, [id]: toolResultText(context, id)! };
+        for (const id of refused) seen.results = { ...seen.results, [id]: toolResultText(context, id)! };
         return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
       },
     ]);
@@ -407,10 +413,11 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     await waitBetweenTurns(firstSlot);
     const [launch] = (await launchResults(f.registry, first.sessionId)).filter(item => item.toolCallId === "workflow-launch");
     seen.foreignChildRunId = await workflowChildRunId(launch!.details!.asyncDir as string);
+    seen.foreignWorkflowRunId = basename(launch!.details!.asyncDir as string);
     const second = await dispatch(f, "task-two");
     const secondResult = await second.completion;
     expect(secondResult.terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
-    for (const id of ["foreign-steer", "foreign-prefix-stop", "unknown-stop"]) {
+    for (const id of refused) {
       expect(seen.results?.[id]).toMatchObject({ isError: true, text: HOME_TASK_PRODUCER_REFUSAL_REASON });
     }
     expect(child.steerProbeRequests()).toBe(0);
