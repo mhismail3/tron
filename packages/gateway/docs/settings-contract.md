@@ -119,7 +119,7 @@ Record subjects (`RECORD_SUBJECTS`), changed per instance through the same path:
 | `subagents.agent` | workers | agent |
 <!-- /tron docs -->
 
-Install telemetry is not a setting: Pi has had none since 1.7.0. Its provider attribution headers (OpenRouter, NVIDIA NIM, OpenCode) are always sent.
+Install telemetry is not a setting: Pi has had none since 1.7.0. Pi's provider attribution headers (OpenRouter, NVIDIA NIM, OpenCode) are never sent: `createProviderModelRuntime` sets every request's identity attribution to `null`, so an old `enableInstallTelemetry` value has no effect.
 
 Other schema fields: `subgroup`, `type`, `options` or `optionsSource` (`catalog.models`,
 `catalog.thinkingLevels(model)`, `catalog.tools`, ...), `defaultValue`, `direction`, `tap`, `writers`

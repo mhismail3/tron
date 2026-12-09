@@ -87,6 +87,7 @@ and before worker controls, reading canonical fixed settings and the worker fact
   (`claude-code-identity.json`) as the `user-agent` of stored-OAuth `anthropic` requests. The
   full-context policy (`anthropic-full-context.ts`) turns Pi's Anthropic message threads off, so
   every Anthropic Messages request resends its whole conversation.
+  Every request's identity carries no provider attribution headers (`attribution: null`).
   The registry receives this factory from composition; injected raw factories use the same policies.
 - **Moonshot Kimi K3** caps the completion reservation (`kimi-k3-policy.ts`) via
   `max_completion_tokens` (Moonshot TPM counts the reservation). Account and org quota
