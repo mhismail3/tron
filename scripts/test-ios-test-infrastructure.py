@@ -3162,7 +3162,8 @@ class ReclaimFixture(LaneHarness, unittest.TestCase):
        command left with no metadata - behind.
     3. `prune` deletes a run inside the retention window, or one of the newest 50
        runs of its worktree.
-    4. `prune` keeps an unbounded pile of old runs of one busy worktree.
+    4. `prune` keeps an unbounded pile of old runs of one busy worktree, or
+       keeps 50 old runs of every deleted worktree forever.
     5. `prune` deletes the products of a worktree that still exists, or keeps the
        products of a worktree that is gone.
     6. `prune` deletes inside a root that does not carry the runner's ownership
@@ -3274,6 +3275,19 @@ class ReclaimFixture(LaneHarness, unittest.TestCase):
         again = self.runner("prune")
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertNotIn("removed result run", again.stdout)
+
+    def test_prune_keeps_only_the_young_runs_of_a_deleted_worktree(self) -> None:
+        """Failure mode 4: a deleted worktree's runs leave after 7 days, not after 50 more runs."""
+        now = time.time()
+        gone = self.root / "gone-worktree"
+        young = self.write_run(worktree=gone, started=now - 3600)
+        old = [self.write_run(worktree=gone, started=now - (8 + index) * 86400) for index in range(3)]
+
+        result = self.runner("prune")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(young.exists())
+        self.assertFalse(any(run.exists() for run in old))
+        self.assertEqual(result.stdout.count("removed result run"), 3)
 
     def test_prune_deletes_the_products_of_a_deleted_worktree_only(self) -> None:
         """Failure mode 5: only a stamp naming a missing worktree proves no owner."""
