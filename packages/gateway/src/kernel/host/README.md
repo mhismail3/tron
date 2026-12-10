@@ -24,7 +24,7 @@ then commits that original message's receipt before source acknowledgement and m
 The producer owns recovery and stale-route disposition; the host owns no trigger queue.
 `injected-text.ts` owns the shared `[from: …; kind: …; authority: none|task]`
 text envelope. Producers label notices at canonical admission; the request pipeline
-projects at most 8,192 UTF-8 body bytes per message across text parts, including a
+projects at most `INJECTED_TEXT_BODY_BYTES` UTF-8 body bytes per message across text parts, including a
 full-text reference when bounded. Home result and trigger producers reference their
 native task-report/status or automation readers; other notices reference the canonical
 session file. Trigger references travel in custom-message details so admission charges the
@@ -61,7 +61,7 @@ Gateway-attributed owner name. `presentation/` owns the
 remote Pi host, component generations, bounded terminal capture and the single
 presentation epoch. `extension-lifecycle-coordinator.ts` derives quiescence from
 that epoch; the runtime replaces its activity source when rotating the host.
-`pi-builtins.ts` assembles the actual SDK factories for runtime and session-free loads. `mcp-elicitation.ts` turns an MCP server's form elicitation into the existing form card; dismissal, a 15-minute timeout or a card error (including another form already pending) answer `cancel`, and no UI, a task worker or an automation answer `decline`, both of which the server treats as a denial.
+`pi-builtins.ts` assembles the SDK factories for runtime and session-free loads. `mcp-elicitation.ts` turns an MCP server's form elicitation into the existing form card; dismissal, an `ELICITATION_TIMEOUT_MS` timeout or a card error (including another form already pending) answer `cancel`, and no UI, a task worker or an automation answer `decline`, both of which the server treats as a denial.
 `extension-adapters.ts` owns the single MCP authorization context and foreign-package
 semantic form adapters, including their exact audited package admission.
 
