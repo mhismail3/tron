@@ -4,91 +4,60 @@
 
 Gateway-owned execution primitives layered on Pi's session loop.
 
-The K1 native Registry (`../session/runtime-registry.ts`) implements `SessionOperations` directly: one canonical
-map/construction/mutation authority, shared synchronous `liveRuntime` read and
-mutex-ordered `orderedRuntime` read. Canonical sessions use the SDK's project-specific
-folders under `<agentDir>/sessions`; no settings value redirects this root. Profile modules supply domain recipes over
-those operations; no Registry-produced Home provider exists. The actual K2 frame is
-`runtime-slot.ts`; the runtime pair retains the `gateway/run` logical owner.
-Worker binding/control is K5-owned, separate from physical native ownership.
-Its control identity and shared diagnostics are K5 contracts (`worker-contract.ts`),
-not dependencies on a module's dispatcher. K5's `WorkerSettlement` owns task-end waiters
-and bounded joins; native activity/canonical publications wake that same owner. Provider
-control execution is K5-owned; native admission and canonical receipt ordering remain here.
-K5 owns the canonical worker-attribution map; native catalog/attention batching
-keeps its original publication/acknowledgement order and reads that single index.
-The registry composes one real K5 DelegationOperations shared by Home/automations;
-its single native interruption operation preserves K2 abort-reason identity and
-capture/steer/abort ordering. Home has no native control I/O binding.
-K5 owns worker report/reminder finish-turn policy and resumed-worker
-lease/bind/failure-release orchestration. Native pipeline installation passes the
-same frame, SDK runtime object and captured report owner, without copied state or
-an early diagnostic-sink read. The existing K5 `OwnedTurnOwner` holds the single live
-worker binding and validates/rebinds it in the actual native lane. Creation seeds that
-owner once; every native reader uses it directly. Native SDK rebuild and publication
-remain backend I/O, with no Slot bind route or Registry worker-resume wrapper.
-Home uses the actual SessionOperations
-for canonical worker reads, leases and mutation ordering, with no duplicate worker input.
-K5 owns cold artifact proof and the actual live artifact/run maps, watches, read generations,
-receipt joins, canonical correlation and run/supervisor/Stop authority in the existing
-`OwnedTurnOwner`. Bounded K5 status-reader, reconciliation and activity algorithms use that
-same owner and actual native frame, not copied contexts or Native forwarding methods.
-Native branch/disposal cuts call its reset/retirement operations at the original ordering
-points. Native supplies the admitted resource input, physical SDK/canonical/work I/O and
-process projection, not a proof wrapper. Canonical subagent settlement reads K5's actual
-controller/Stop selection and native work owner, then calls native canonical append;
-no Slot settlement wrapper or duplicate token index exists.
-Worker steering packets and Stop/Interrupt identity fences are K5-owned as well; the
-former Slot-specific control methods are absent. Generic per-tool interruption stays Run-owned.
-The frame composes one K5 `OwnedTurnOwner`: its sole observer map and held-task
-continuation state replace native held-turn ownership. Admission and disposal address
-that owner directly; canonical terminal classification/receipt and SDK abort I/O stay
-native. The Slot has no task-cancellation forwarding route.
-Failed project-trust compensation is cancellation, not a successful resource
-publication. Registry's acquired project fence closes the affected native frames,
-then its existing retirement authority disposes them and releases project admission.
-An abort before acquisition is a no-op and never interrupts unrelated active work.
+The K1 Registry (`../session/runtime-registry.ts`) implements `SessionOperations` directly: one
+canonical map/construction/mutation authority, a shared synchronous `liveRuntime` read and a
+mutex-ordered `orderedRuntime` read. Canonical sessions use the SDK's project-specific folders
+under `<agentDir>/sessions`; no settings value redirects this root. Profile modules supply domain
+recipes over those operations. The K2 frame is `runtime-slot.ts`.
 
-Ordinary extension registration reads the composition-configured order on the
-actual K3 host; native frames do not select product modules or keep another list.
+K5 (delegation) owns worker binding and control, worker attribution, task-end waiters and bounded
+joins (`WorkerSettlement`), report/reminder finish-turn policy, steering packets and Stop/Interrupt
+identity fences, and the single live worker binding and live task state in `OwnedTurnOwner`. Native
+admission, canonical receipt ordering, canonical terminal classification, SDK abort I/O and generic
+per-tool interruption stay here. The Registry composes one K5 `DelegationOperations` shared by Home
+and automations; its native interruption preserves K2 abort-reason identity and capture/steer/abort
+ordering. Native catalog/attention batching keeps its publication/acknowledgement order and reads
+K5's single attribution index. Native branch/disposal cuts call K5's reset/retirement operations at
+their original ordering points. Canonical subagent settlement reads K5's controller/Stop selection
+and the native work owner, then calls native canonical append. The Slot has no
+task-cancellation forwarding route.
+
+Failed project-trust compensation is cancellation, not a successful resource publication: the
+Registry's acquired project fence closes the affected native frames, then its retirement authority
+disposes them and releases project admission. An abort before acquisition is a no-op and never
+interrupts unrelated active work. Ordinary extension registration reads the composition-configured
+order on the K3 host; native frames do not select product modules or keep another list.
 
 ## Owns
 
-- `../session/runtime-registry.ts`: actual K1 runtime membership, acquisition,
+- `../session/runtime-registry.ts`: K1 runtime membership, acquisition,
   mutation lanes, eviction and disposal; catalog parsing has its separate owner.
-- `runtime-slot.ts`: actual K2 Pi/native frame, extending the same `RunOperations`.
-
+- `runtime-slot.ts`: the K2 Pi/native frame, extending `RunOperations`.
 - `run-operations.ts`: shared run state, peer lifetimes, public admission/queue/Stop/
-  compaction routes, configuration/idle admission gates and actual model/thinking/context/tools/bash algorithms.
+  compaction routes, configuration/idle admission gates and model/thinking/context/tools/bash algorithms.
 - `run-events.ts`: agent, compaction and retry transitions, exact foreground/receipt
   settlement and successor fencing on the same run authority.
 - `run-runtime.ts`: native frame contract and canonical SDK readers; settings provenance stays opaque.
   Selected-branch projections include the header; worker state and sealed task evidence remain file-wide.
-  Native SDK reconstruction, canonical evidence and physical publication stay with the concrete frame;
-  the single K5 owned-turn authority holds worker binding and live task state.
 - `bounded-tool-cancellation.ts`: per-call abort controllers, bounded cancellation
   settlement and rejection of late results.
 - `direct-bash-process-owner.ts`: foreground shell process trees, timeout and abort
   cleanup, output settlement, private-environment filtering and the lowered agent-command
-  niceness for the bash tool (`nice -n 10` before the shell execs; user `!` commands keep
-  default priority; docs/host-load.md).
-- `task-command-scope.ts`: a bound Home task worker's command scope under
-  `$TMPDIR/tron-task-commands/<session>`: each shell's recorded process group and an
-  inherited anchor descriptor (fd 19). Owned processes are recorded-group members started after recording, anchor holders and their descendants, so background
+  niceness for the bash tool ([host load](../../../docs/host-load.md#agent-command-priority)).
+- `task-command-scope.ts`: a bound Home task worker's command scope: each shell's recorded
+  process group and an inherited anchor descriptor. Owned processes are recorded-group members started after recording, anchor holders and their descendants, so background
   and `setsid` children stay owned after re-parenting to launchd; the reap freezes, re-reads
-  and kills them, then removes the scope and the commands' short `TMPDIR`,
-  `$TMPDIR/tron-tc/<10-hex session digest>` (fixtures nest under it and embed it in
-  byte-bounded data, #2260). Before removing that temporary tree, the reaper restores
+  and kills them, then removes the scope and the commands' short `TMPDIR`. Before removing that temporary tree, the reaper restores
   owner write/search permission on its directories, skips symlinks and leaves their
   targets untouched. Permission or removal failures keep the existing `remove-failed`
   refusal. Interactive sessions have no scope.
 
 - `context-delivery.ts`: canonical inbox delivery; Run owns terminal decisions and writes.
-  Pure parsing/folding and encoded bounds live in [Receipts](../receipts/README.md); persisted bytes remain stable.
-  Settings wakes bind the actual admitted input and use `gateway:settings` attribution.
+  Pure parsing/folding and encoded bounds live in [Receipts](../receipts/README.md).
+  Settings wakes bind the admitted input and use `gateway:settings` attribution.
   Home selects outcomes through its bounded, cancellable input envelope for both user
   turns and wakes; the native before-agent-start hook selects only ordinary requesters.
-  A wake captures its actual request-policy cancellation cell and epoch before
+  A wake captures its request-policy cancellation cell and epoch before
   asynchronous selection. Native Stop and retirement invalidate that same logical
   lifetime across physical frame replacement; lane and SDK-send cuts reject stale
   preparation. Ordinary sessions retain their physical cancellation lifetime.
@@ -96,19 +65,17 @@ actual K3 host; native frames do not select product modules or keep another list
   canonical-message callback; a pre-append refusal stays pending without an idle retry.
   Ordinary outcome acknowledgement requires the bounded canonical reader's durable
   file-and-directory proof; failed proof defers without refusing the prompt.
-  Root supplies its actual settings instances directly to Home and installs the
-  same owners in Registry; there is no public Registry settings read detour.
-  Root starts expiry after initialization/observer setup. Registry disposal joins
+  Root supplies its settings instances directly to Home and installs the
+  same owners in Registry. Root starts expiry after initialization/observer setup. Registry disposal joins
   that installed engine before releasing shared stores or Home's workspace.
 - `run-markers.ts`: durable per-operation crash/interruption evidence.
 - `run-persistence.ts`: sole pending-receipt join and durable-write fence, bounded
-  retry/retention, conflicts and actual SDK stop/diagnostic cuts through the native frame.
-  Its 20 s write and disposal windows are `StallTolerantDeadline`s: time the event loop
+  retry/retention, conflicts and SDK stop/diagnostic cuts through the native frame.
+  Its write and disposal windows are `StallTolerantDeadline`s: time the event loop
   spent blocked does not expire a write that completed meanwhile.
 - `gateway-work-registry.ts`: bounded admission/drain tokens and joined settlement.
 - `run-work-owner.ts`: exact per-operation handles, retirement and marker-before-token
   orphan repair, with live retained-owner rechecks after persistence.
-
 - `compaction-policy.ts`: operation-bound settings budgets, signal-fenced summary
   generation, provider 413 classification and the `tron-compaction-policy` descriptor.
 - `run-abort-owner.ts`: foreground cancellation intent, exact settlement and accepted
@@ -147,7 +114,7 @@ actual K3 host; native frames do not select product modules or keep another list
   setup and result-only streams for ordinary responses and summarization.
   `RuntimeSlot` composes task-worker policy at this boundary: admitted workers request
   one-hour Anthropic cache retention, including cold-resumed tasks. Ordinary interactive
-  sessions and subagent children retain Pi's default five-minute retention. Other providers
+  sessions and subagent children retain Pi's default retention. Other providers
   are unchanged; this policy does not enable cache warming. For Anthropic the pipeline moves the system
   cache mark to the end of the sections every project of a role shares (core through user-scope
   skills) by splitting the marked system block there, so another project's first request
@@ -176,10 +143,8 @@ actual K3 host; native frames do not select product modules or keep another list
   byte size and the first 16 hex digits of an HMAC-SHA-256 of the SHA-256 of all units up to and including one point: the end
   of tools, each system unit, each cache mark (with its lifetime) and the whole request.
   `params` is the same pair over every other top-level field, keys sorted. System text that
-  an API carries inside the conversation (OpenAI completions and Responses) is part of
-  `request`, and `system` is empty. The key is 32 random bytes held in process memory.
-  One record costs one synchronous pass over the payload.
-  A failure to compute a record never fails the request. A provider adapter's own payload
+  an API carries inside the conversation is part of `request`, and `system` is empty. The key
+  is held only in process memory. A failure to compute a record never fails the request. A provider adapter's own payload
   normalization (Kimi) runs below this boundary. Subagent children are separate Pi processes
   and are not recorded.
 
@@ -191,13 +156,11 @@ registry. It is not a second runtime owner or membership cache. `retireIdleRunti
 keeps physical retirement and exact resource checks native; Home supplies its uncertain-
 publication selection, eligibility and refusal policy over those operations.
 
-`RuntimeSlot` extends the kernel's `RunOperations`: one actual runtime object, not a
-binding DTO or forwarded run algorithm. Peer owners read that authority directly;
-there are no per-owner context interfaces, accessor/callback bundles or binding factories.
-The native frame supplies SDK resources, physical publication and full Home policy/
+`RuntimeSlot` extends the kernel's `RunOperations`: one runtime object that peer owners
+read directly; no run state is copied into it. The native frame supplies SDK resources, physical publication and full Home policy/
 identity effects. Explicit model changes ask the live profile’s constraint before SDK
 publication; native admission reads its physical-selection metadata. No provider API marker
-or Home-specific model refusal lives in the run engine. No run state is copied into it. Per-attempt observer registration
+or Home-specific model refusal lives in the run engine. Per-attempt observer registration
 retains its raw promises and one live queue-decision callback, never a rebuilt context.
 `RuntimeSlot` installs bounded tool cancellation on its Pi session and owns one
 `DirectBashProcessOwner`. The process owner exposes the existing bash definition,
@@ -248,8 +211,7 @@ artifacts are written to `packages/gateway/test-results/kernel-run-lifecycle.jso
 ## Entry points
 
 [`RuntimeSlot`](runtime-slot.ts), the native frame in this module, installs these
-primitives. `direct-bash-process-owner.integration.test.ts` exercises real shells,
-detached descendants, timeout, Stop and environment boundaries.
+primitives.
 
 ## Resource freshness
 
@@ -261,7 +223,7 @@ live project's `.pi`, SDK-selected context files (including new ancestor files),
 and resolved external resource paths and symlink targets are watched. Only `.pi`
 and enabled resource directories use recursive watches; context files use exact-name
 parent watches. Discovery never broadens an ancestor or project root into a recursive
-whole-tree watch. Events settle for 150 ms; busy slots wait for their next idle edge. The
+whole-tree watch. Events settle briefly; busy slots wait for their next idle edge. The
 slot's work-settle observer is that edge: when the last session-bound work settles
 (including an accepted settings mutation's token) and nothing else runs, a pending reload
 redrives at once, so a reload refused as busy is never stranded.
@@ -289,8 +251,6 @@ public fence; application and compensation use the same reload owner. The regist
 pauses and joins the freshness owner's in-flight reload before acquiring the slot
 trust fence, retaining pending invalidations until commit or retirement resumes it.
 This prevents an automatic reload from racing a trust undo as unrelated busy work.
-The existing
-Global settings roundtrip and project-lifecycle compensation tests protect this boundary.
 
 ## Signals
 
@@ -302,11 +262,11 @@ Compaction diagnostics remain with the
 | Signal | Meaning / diagnosis |
 |---|---|
 | `logs/requests.jsonl` line (not a logger record) | One per provider request: `sessionId`, `kind` (`home`, `worker`, `ordinary`), provider, model, API, `hashKey`, `params`, `tools`, `system[]`, `marks[]` (`at`, `ttl`, `bytes`, `hash`), `sections[]` (each named system-prompt section's `name`, `bytes` and keyed `hash`), `request`, `usage`, `stop`, and `skillIndex` (the role had `read` and an advertised skill). To explain a cache miss, compare the line with the session's previous line under the same `hashKey`: the first prefix whose hash differs is the layer that changed, a changed `sections[]` hash names the system section within it (Home requests carry none: the Home frame is one unsectioned system message), and a changed `params` hash is a changed request option. With every earlier prefix and `params` equal and `cacheRead` 0, the cause is outside the request (lifetime expiry or provider eviction). Across Gateway runs only the sizes compare. |
-| `logs/observations/<UTC day>.json` (not a logger record) | Content-free daily counts per request `kind` (`home`, `worker`, `ordinary`), owned by `transport/observation-counts.ts`: `requests`; `skillIndexRequests` (requests whose role had `read` and an advertised skill index); `gaps` between a session's consecutive requests in this Gateway process (`lt5m`, `lt1h`, `gte1h`; a session's first request after a start has none); `calls` per tool name, nested calls included; `skillOpens` per skill name for a successful direct `read` of an advertised skill file. Opens through `bash`, codemode or a non-advertised path are not counted, so a kind with `skillIndexRequests` 0 has no open evidence rather than zero opens. `since` marks the first observation of a day, so a day that started late is explicit; downtime later in a day is not marked. Restarts reload the day; the 30 newest days are kept. A fourteen-day window is ready fourteen full days after the Gateway that writes it is running. `observation-counts.integration.test.ts` proves one real tool call and skill open. |
+| `logs/observations/<UTC day>.json` (not a logger record) | Content-free daily counts per request `kind` (`home`, `worker`, `ordinary`), owned by `transport/observation-counts.ts`: `requests`; `skillIndexRequests` (requests whose role had `read` and an advertised skill index); `gaps` between a session's consecutive requests in this Gateway process (`lt5m`, `lt1h`, `gte1h`; a session's first request after a start has none); `calls` per tool name, nested calls included; `skillOpens` per skill name for a successful direct `read` of an advertised skill file. Opens through `bash`, codemode or a non-advertised path are not counted, so a kind with `skillIndexRequests` 0 has no open evidence rather than zero opens. `since` marks the first observation of a day, so a day that started late is explicit; downtime later in a day is not marked. Restarts reload the day. A fourteen-day window is ready fourteen full days after the Gateway that writes it is running. |
 | `capability.usage` | info: actual SDK completion count, registered capability name (otherwise `unknown`), execution `ok`/`error`, preparation `refused`, or unknown tool; execute-latency bucket only (`lt100ms`, `lt1s`, `lt10s`, `gte10s`, `unknown`). Preparation refusals have no execute duration. Includes nested calls; never records arguments, results, paths, queries or call/session IDs. |
-| `runtime-prompt-failed` with repeated [`home.task.inbox`](../../modules/home/README.md#signals) `admission-aborted`/claim transitions | With zero provider calls and no intervening user activation, memory resume or new source event, diagnose premature pre-append wake acceptance. `input-admission.integration.test.ts` in Home injects SDK rejection, proves retained pending input and then explicit-resume delivery. |
+| `runtime-prompt-failed` with repeated [`home.task.inbox`](../../modules/home/README.md#signals) `admission-aborted`/claim transitions | With zero provider calls and no intervening user activation, memory resume or new source event, diagnose premature pre-append wake acceptance. |
 | Project-trust error details `failure` / `rollbackFailure` | Inspect both on a failed-compensation error. `Project trust is being reconfigured` from the reload itself indicates a public-read fence was re-entered by its transaction owner; the project-lifecycle successful-compensation case distinguishes this from an actual resource-loader failure. |
-| `terminal-receipt-persistence-failed` | A completion ownership write failed. For a terminal Home task whose socket snapshot still says `running` without an operation, compare its canonical replies and task marker: a root task marker must not own an individual reply completion. `home-task-continuity.e2e.test.ts` reproduces the conflicting-stamp ordering and proves same-session resume. |
+| `terminal-receipt-persistence-failed` | A completion ownership write failed. For a terminal Home task whose socket snapshot still says `running` without an operation, compare its canonical replies and task marker: a root task marker must not own an individual reply completion. |
 
 `session.resources-reload` records `completed`, `unchanged`, `deferred`, `failed` or
 `watch-failed` with an optional session ID, never resource paths or content. A `failed` record carries
