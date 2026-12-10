@@ -177,7 +177,7 @@ custom-model changes publish bounded global invalidations.
 - `session.commands`: runtime order, ≤ 1,000 rows and 700 KiB, unique `source:name`;
   a skill row carries its SKILL.md frontmatter `title` when set (display only);
   `session.commandDetail` returns one source document ≤ 96 KiB;
-  `session.prompt.resourceInvocations` (#311): up to 16 skills and prompts once each
+  `session.prompt.resourceInvocations`: up to 16 skills and prompts once each
   with empty arguments, or one extension command whose arguments equal the text
   (no attachments). RuntimeSlot composes expansions then the visible prompt with Pi
   expansion off; names ≤ 512 bytes, arguments ≤ 5,000. Start receipts keep the typed

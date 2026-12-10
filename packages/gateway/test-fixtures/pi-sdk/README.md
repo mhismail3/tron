@@ -3,7 +3,7 @@
 ## Persisted-state upgrade corpus (`corpus/`)
 
 `corpus/` is the committed persisted-state corpus for the Pi SDK upgrade
-boundary (epic #468, layer L1). It is **generated**, never hand-authored: the
+boundary (layer L1). It is **generated**, never hand-authored: the
 recorder drives the real Gateway — `RuntimeRegistry` with the faux provider,
 Pi's own MCP fixture servers, Tron's `SettingsService`, `AuthBroker` and
 `GatewayService` — under the **installed** Pi SDK and writes the state Tron and

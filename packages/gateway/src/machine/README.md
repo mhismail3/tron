@@ -109,7 +109,7 @@ The iPhone pins the private host identity at enrollment
   assets disable only this tool. Before foreground input, inspect the whole desktop
   for system dialogs; the agent handles permission prompts itself under the operating
   context (`workspace/tron-core-extension.ts`).
-- **Console admission** (`console-probe.ts`, #1195): before every `computer` dispatch,
+- **Console admission** (`console-probe.ts`): before every `computer` dispatch,
   again before publishing any observation image, and before `native_capture`
   catalog/view, one bounded (<1 s) read of `CGSSessionScreenIsLocked` and main-display
   sleep refuses with a typed `mac_locked` or `display_asleep` error: nothing is sent and

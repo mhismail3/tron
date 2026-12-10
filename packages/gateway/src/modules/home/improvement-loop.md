@@ -35,7 +35,7 @@ The TypeScript result type is exported as `HomeTaskMetrics`. The projection incl
 | Prompt/output tokens | Existing operation spend; `homeTaskPromptTokens` preserves legacy inclusive-input semantics; null spend stays missing; partial totals identify their operation denominator |
 | Delegate→landed, steer count, full-suite/lock/reviewer wait, USD | Null with explicit reasons: records have no trustworthy endpoint/interval/control/billing owner; never classify prose or chat gaps as durations |
 
-Five #2135 scorecard fields are present: approval→main, deploy lag, main reds,
+Five scorecard fields are present: approval→main, deploy lag, main reds,
 flake rate and resumes/task. The first four remain unavailable in this record-only
 view; it does not copy a Git/verify/install classifier. Resumes/task exposes the mean and denominator of terminal
 recorded root lineages, **partial** because canonical history completeness is not checked.
@@ -58,7 +58,7 @@ The investigation's private packet is evidence for this task, not a runtime depe
 
 ## Slice 2: consume signals through Automations
 
-Reuse #2156's generic Automations definitions, durable run/outbox and Home target,
+Reuse the generic Automations definitions, durable run/outbox and Home target,
 not a new monitor owner. A maintainer-authorized Home Automation sends a finite,
 attributed self-check objective at an agreed cadence/expiry. No cadence or definition
 is installed by this slice. A trigger cannot renew task grants, approve changes or
