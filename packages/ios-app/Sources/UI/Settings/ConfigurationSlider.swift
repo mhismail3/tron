@@ -239,7 +239,7 @@ struct ConfigurationSliderContainer<Content: View>: View {
     }
 
     private var headerTitle: some View {
-        Text(title).foregroundStyle(colorScheme == .dark ? Color.white : Color.tronTextSecondary)
+        Text(title).foregroundStyle(colorScheme == .dark ? Color.white : Color.tronPrimary)
     }
     private var headerValue: some View {
         Text(value).monospacedDigit().tronSettingsButtonForeground(anchor.accent)
@@ -325,7 +325,7 @@ struct ConfigurationSliderTrack: View {
         let emphasized: Bool = stop == emphasizedStop
         let diameter: CGFloat = emphasized ? 5 : 3
         let x: CGFloat = Self.inset + CGFloat(stop) * width
-        return Circle().fill(emphasized ? accent : Color.tronTextSecondary.opacity(0.4))
+        return Circle().fill(emphasized ? accent : Color.tronTextMuted.opacity(0.4))
             .frame(width: diameter, height: diameter)
             .position(x: x, y: 26)
     }

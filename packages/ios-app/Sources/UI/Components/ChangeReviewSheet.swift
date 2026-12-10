@@ -134,12 +134,12 @@ struct ChangeReviewSheet: View {
         VStack(alignment: .leading, spacing: 9) {
             Text(verbatim: presentation.title)
                 .font(TronTypography.summaryHeadline)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             if let reason = presentation.reason {
                 Text(verbatim: reason)
                     .font(TronTypography.settingsRowSubtext)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -153,10 +153,10 @@ struct ChangeReviewSheet: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(label)
                 .font(TronTypography.settingsRowSubtext)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
             Text(verbatim: text)
                 .font(TronTypography.body)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }

@@ -35,7 +35,7 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
         switch behavior {
         case .steer: return .tronPrimary
         case .followUp: return .tronPurple
-        case .ordinary, .unknown: return .tronTextSecondary
+        case .ordinary, .unknown: return .tronPrimary
         }
     }
 
@@ -68,7 +68,7 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
             HStack(alignment: .center, spacing: 10) {
                 Text(title)
                     .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .bold))
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .lineLimit(1)
                     .layoutPriority(1)
 
@@ -76,7 +76,7 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
                 if let detail {
                     Text(detail)
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .multilineTextAlignment(.trailing)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
@@ -144,7 +144,7 @@ struct ChatPendingPromptRow: View, Equatable {
                     CanonicalResourceChips(owner: presentation.id, resources: presentation.resourceInvocations)
                     Label(presentation.statusTitle, systemImage: "clock.arrow.circlepath")
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .accessibilityLabel(presentation.statusTitle)
                     if !displayText.isEmpty {
                         ChatUserPromptContent(text: displayText)
@@ -156,7 +156,7 @@ struct ChatPendingPromptRow: View, Equatable {
                         attachments: presentation.attachments
                     )
                     if !attachmentChips.isEmpty {
-                        QueuedMessageAttachmentChipRow(chips: attachmentChips, accent: .tronTextSecondary)
+                        QueuedMessageAttachmentChipRow(chips: attachmentChips, accent: .tronPrimary)
                     }
                 }
             }

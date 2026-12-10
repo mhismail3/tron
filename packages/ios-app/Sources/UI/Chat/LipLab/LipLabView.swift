@@ -413,7 +413,7 @@ struct LipLabView: View {
         .onDisappear { model.disappear() }
     }
 
-    private func label(_ text: String, _ color: Color = .tronTextSecondary) -> some View {
+    private func label(_ text: String, _ color: Color = .tronPrimary) -> some View {
         Text(text).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(color)
     }
 
@@ -515,7 +515,7 @@ struct LipLabView: View {
             Circle().fill(fill)
             Circle().strokeBorder(index == model.sentence ? Color.tronPrimary : Color.tronBorder, lineWidth: index == model.sentence ? 3 : 1.5)
             Text("\(index + 1)").font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .semibold))
-                .foregroundStyle(state == .todo ? Color.tronTextSecondary : Color.white)
+                .foregroundStyle(state == .todo ? Color.tronPrimary : Color.white)
         }
         .frame(height: 24)
     }
@@ -737,7 +737,7 @@ struct LipLabView: View {
                 HStack {
                     Text("Model").font(TronTypography.headline)
                     Spacer()
-                    label(model.modelStatus, model.loaded != nil ? .tronSuccess : .tronTextSecondary)
+                    label(model.modelStatus, model.loaded != nil ? .tronSuccess : .tronPrimary)
                 }
                 if let progress = model.downloadProgress { ProgressView(value: progress) }
                 Picker("Model", selection: Binding(get: { model.variant }, set: { model.variant = $0 })) {
@@ -781,7 +781,7 @@ struct LipLabView: View {
                     }
                     .buttonStyle(TronActionButtonStyle(role: .standard))
                     .disabled(model.benchmarking || model.recording)
-                    if let status = model.benchStatus { Text(status).font(TronFont.mono(11)).foregroundStyle(Color.tronTextSecondary) }
+                    if let status = model.benchStatus { Text(status).font(TronFont.mono(11)).foregroundStyle(Color.tronPrimary) }
                     label(String(format: "Face tracking %.1f ms per frame", model.live.visionMillis), .tronTextMuted)
                 }
                 .padding(.top, 10)

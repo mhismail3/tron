@@ -72,7 +72,7 @@ struct OnboardingPage<Content: View>: View {
             TronSettingsSections(alignment: .leading, spacing: TronSpacing.section) {
                 Text(subtitle)
                     .font(TronTypography.body)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                 content
@@ -101,8 +101,8 @@ struct OnboardingInfoRow: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: icon).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary).frame(width: 26, height: 26)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronTextPrimary).fixedSize(horizontal: false, vertical: true)
-                Text(subtitle).font(TronTypography.bodySM).foregroundStyle(Color.tronTextSecondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

@@ -13,12 +13,12 @@ struct ToolDiffCountChip: View {
                 if diff.sourceIsTruncated {
                     Text("Partial")
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                 }
             } else {
                 Text("Line counts unavailable")
                     .font(TronTypography.settingsRowSubtext)
-                    .foregroundStyle(Color.tronTextMuted)
+                    .foregroundStyle(Color.tronPrimary)
             }
         }
         .font(TronTypography.code(size: TronTypography.sizeBodySM, weight: .semibold))
@@ -108,7 +108,7 @@ struct ToolDiffView: View {
         case .hunk: .tronBlue
         case .omitted: .tronAmber
         case .metadata: .tronTextMuted
-        case .context: .tronTextSecondary
+        case .context: .tronTextMuted
         }
     }
 

@@ -282,23 +282,23 @@ struct ProviderUsageSummaryView: View {
                             Text(window.label)
                             Spacer()
                             Text(ProviderUsagePresentation.detailValue(window)).monospacedDigit()
-                                .foregroundStyle(ProviderUsagePresentation.level(window).accent ?? Color.tronTextSecondary)
+                                .foregroundStyle(ProviderUsagePresentation.level(window).accent ?? Color.tronPrimary)
                         }
                         .font(detailFont)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         if let percent = window.usedPercent {
                             ProviderUsageProgress(percent: percent, accent: ProviderUsagePresentation.level(window).accent ?? .tronPrimary)
                         }
                         if let quantities = ProviderUsagePresentation.quantityDetail(window) {
                             Text(quantities)
                                 .font(detailFont)
-                                .foregroundStyle(Color.tronTextSecondary)
+                                .foregroundStyle(Color.tronPrimary)
                         }
                         if let resetsAt = window.resetsAt,
                            let date = GatewayTimestamp.parse(resetsAt) {
                             Text("Resets \(date.formatted(date: .abbreviated, time: .shortened))")
                                 .font(detailFont)
-                                .foregroundStyle(Color.tronTextSecondary)
+                                .foregroundStyle(Color.tronTextMuted)
                         }
                     }
                 }
@@ -312,17 +312,17 @@ struct ProviderUsageSummaryView: View {
                                 .monospacedDigit()
                         }
                         .font(detailFont)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         if index > 0, let primaryBalance {
                             if let share = ProviderUsagePresentation.balanceShare(balance, of: primaryBalance) {
                                 ProviderUsageProgress(percent: share, accent: .tronPrimary)
                                 Text(ProviderUsagePresentation.balanceShareCaption(share, of: primaryBalance))
                                     .font(detailFont)
-                                    .foregroundStyle(Color.tronTextSecondary)
+                                    .foregroundStyle(Color.tronPrimary)
                             } else if balance.amount < 0 {
                                 Text(ProviderUsagePresentation.balanceDeficitCopy)
                                     .font(detailFont)
-                                    .foregroundStyle(Color.tronTextSecondary)
+                                    .foregroundStyle(Color.tronPrimary)
                             }
                         }
                     }
@@ -330,7 +330,7 @@ struct ProviderUsageSummaryView: View {
                 if let retry = ProviderUsagePresentation.retryCopy(snapshot) {
                     Text(retry)
                         .font(detailFont)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                 }
             }
         }
@@ -346,14 +346,14 @@ struct ProviderUsageSummaryHeader: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(ProviderUsagePresentation.styledSummary(snapshot))
                 .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Account usage: \(ProviderUsagePresentation.summary(snapshot))")
             if let updated = ProviderUsagePresentation.updatedCopy(snapshot) {
                 Text(updated)
                     .font(TronTypography.sans(size: TronTypography.sizeSecondary + secondaryTextSizeAdjustment))
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronTextMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

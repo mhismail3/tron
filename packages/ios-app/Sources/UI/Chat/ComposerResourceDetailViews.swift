@@ -59,7 +59,7 @@ struct ComposerResourceContentBody: View {
             if source == .extension {
                 Text(preview.text)
                     .font(TronTypography.codeContent)
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
@@ -69,7 +69,7 @@ struct ComposerResourceContentBody: View {
             if preview.isTruncated {
                 Label("Content truncated", systemImage: "text.badge.minus")
                     .font(TronTypography.sans(size: TronTypography.sizeSecondary + TronSettingsLayoutPolicy.metadataSizeAdjustment))
-                    .foregroundStyle(Color.tronTextMuted)
+                    .foregroundStyle(Color.tronPrimary)
             }
         }
     }

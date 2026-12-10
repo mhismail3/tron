@@ -14,13 +14,13 @@ struct DashboardListRow<Leading: View, Trailing: View>: View {
             VStack(alignment: .leading, spacing: subtitle == nil ? 0 : 2) {
                 Text(title)
                     .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .medium))
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let subtitle {
                     Text(subtitle)
                         .font(TronTypography.code(size: TronTypography.sizeCaption))
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }

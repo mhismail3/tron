@@ -237,7 +237,7 @@ struct InboundProducerMessageView: View {
     private var footnote: some View {
         Label(presentation.title, systemImage: presentation.icon)
             .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .medium))
-            .foregroundStyle(Color.tronTextMuted)
+            .foregroundStyle(Color.tronPrimary)
             .padding(.horizontal, TronSpacing.sm)
     }
 

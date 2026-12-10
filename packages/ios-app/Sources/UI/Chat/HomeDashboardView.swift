@@ -264,7 +264,7 @@ struct OtherSessionsProjectGroups<RowContent: View>: View {
                 if let serverName = group.profileLabel, !serverName.isEmpty {
                     Text(serverName)
                         .font(TronTypography.code(size: TronTypography.sizeBodySM))
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }

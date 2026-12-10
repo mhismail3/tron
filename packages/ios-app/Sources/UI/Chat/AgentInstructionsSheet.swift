@@ -323,7 +323,7 @@ private struct AgentInstructionsSectionSheet: View {
                 TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
                     Text(copy.purpose)
                         .font(TronTypography.body)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -377,7 +377,7 @@ private struct AgentInstructionsSectionSheet: View {
         return TronSettingsGroup("Content", surfaceStyle: .scrollOptimized) {
             Text(verbatim: long ? String(section.text.prefix(600)) + "…" : section.text)
                 .font(TronTypography.codeJSON)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(14)

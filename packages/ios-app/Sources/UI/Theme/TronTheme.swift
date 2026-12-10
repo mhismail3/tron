@@ -41,8 +41,6 @@ extension Color {
     static let tronSurface = Color(lightHex: "#FFFFFF", darkHex: "#16181D")
     static let tronSurfaceElevated = Color(lightHex: "#EEF2F6", darkHex: "#252A32")
     static let tronBorder = Color(lightHex: "#D8DEE6", darkHex: "#3B424D")
-    static let tronTextPrimary = Color(lightHex: "#111827", darkHex: "#E8E9EA")
-    static let tronTextSecondary = Color(lightHex: "#4B5563", darkHex: "#AAB2BF")
     static let tronTextMuted = Color(lightHex: "#6B7280", darkHex: "#8B949E")
     @MainActor static var userMessageText: Color { .tronPrimary }
     @MainActor static var inputText: Color { .tronPrimary }

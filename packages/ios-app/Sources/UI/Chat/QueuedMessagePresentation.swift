@@ -523,7 +523,7 @@ struct QueuedMessageEditorSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Message")
                             .tronSectionHeading()
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                             .accessibilityAddTraits(.isHeader)
                         TextEditor(text: $text)
                             .frame(minHeight: 160)
@@ -536,7 +536,7 @@ struct QueuedMessageEditorSheet: View {
                                 systemImage: "paperclip"
                             )
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                         }
                     }
                 }

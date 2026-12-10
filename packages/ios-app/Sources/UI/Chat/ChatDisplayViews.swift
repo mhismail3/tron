@@ -404,7 +404,7 @@ private struct DisplayThumbnailSurface: View {
                 } else if failed {
                     Image(systemName: "photo.badge.exclamationmark")
                         .font(TronTypography.sans(size: 28, weight: .semibold))
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                 } else {
                     ProgressView()
                         .tint(.tronPrimary)
@@ -413,10 +413,10 @@ private struct DisplayThumbnailSurface: View {
                 VStack(spacing: 8) {
                     Image(systemName: symbol)
                         .font(TronTypography.sans(size: 28, weight: .semibold))
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                     Text(title)
                         .font(TronTypography.secondaryDescription)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                 }
@@ -503,12 +503,12 @@ private struct DisplayInlineContainer: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(display.title)
                         .font(TronTypography.buttonSM)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                     if let caption = display.caption {
                         Text(caption)
                             .font(TronTypography.secondaryDescription)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                             .lineLimit(2)
                     }
                 }
@@ -853,10 +853,10 @@ private struct DisplayDocumentSummary: View {
                 .foregroundStyle(Color.tronPrimary)
             Text(display.artifact?.name ?? display.title)
                 .font(TronTypography.buttonSM)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
             Text(display.fallbackText)
                 .font(TronTypography.secondaryDescription)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .multilineTextAlignment(.center)
         }
         .padding(24)
@@ -1171,7 +1171,7 @@ private struct DisplayUnavailableView: View {
         if context == .floating {
             Text(text)
                 .font(TronTypography.secondaryDescription)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .multilineTextAlignment(.center)
                 #if HOSTED_TEST
                 .background(ChatHostedNativeRowProbe(physicalID: "floating-unavailable", semanticID: "floating-unavailable", identity: UUID()))

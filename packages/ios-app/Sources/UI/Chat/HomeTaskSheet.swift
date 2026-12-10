@@ -213,7 +213,7 @@ struct HomeTaskSheet: View {
             Button(action: action) {
                 TronSettingsRow(icon: icon, title: title, subtitle: subtitle,
                                 accent: destructive ? .tronError : accent,
-                                titleColor: destructive ? .tronError : .tronTextPrimary)
+                                titleColor: destructive ? .tronError : .tronPrimary)
             }
             .buttonStyle(.plain)
             .disabled(!enabled)
@@ -292,14 +292,14 @@ struct HomeTaskDetailView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(title)
                         .font(SessionSummaryTypography.headline)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     TronStatusPill(text: status.text, accent: status.tone)
                 }
                 Text([task.project.isEmpty ? nil : task.project, dateLine(created: task.createdAt, updated: task.updatedAt)].compactMap { $0 }.joined(separator: " · "))
                     .font(SessionSummaryTypography.detail)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronTextMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(14)

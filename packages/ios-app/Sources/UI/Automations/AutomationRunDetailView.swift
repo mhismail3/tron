@@ -65,7 +65,7 @@ struct AutomationRunDetailView: View {
                 }
             }
         }
-        .foregroundStyle(Color.tronTextPrimary)
+        .foregroundStyle(Color.tronPrimary)
         .tronSettingsLayout()
         .tronSettingsVisualTheme(accent: .tronPrimary)
         .tronTopBlur(.sheet)

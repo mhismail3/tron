@@ -263,7 +263,7 @@ struct ProviderConfigurationSheet: View {
                     if usageController.didFail {
                         Text("Refresh unavailable. Showing last known usage.")
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextMuted)
+                            .foregroundStyle(Color.tronPrimary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -687,7 +687,7 @@ struct ModelPicker: View {
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
             .font(ModelPickerLayout.headerFont)
-            .foregroundStyle(Color.tronTextSecondary)
+            .foregroundStyle(Color.tronPrimary)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -727,7 +727,7 @@ struct ModelPicker: View {
                     .lineLimit(1)
                 Text("\(section.models.count)")
                     .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .medium))
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                 Spacer(minLength: 8)
                 TronDisclosureChevron(
                     isExpanded: isExpanded,

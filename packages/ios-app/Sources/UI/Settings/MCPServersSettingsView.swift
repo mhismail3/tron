@@ -261,7 +261,7 @@ struct MCPServersSettingsView: View {
         if MCPServerPresentationPolicy.isNeedsAuth(server.state) { return .tronAmber }
         if server.state == "failed" || server.error != nil { return .tronError }
         if server.state == "connected" { return .tronEmerald }
-        return .tronTextSecondary
+        return .tronTextMuted
     }
 
     private func reload() { generation &+= 1 }

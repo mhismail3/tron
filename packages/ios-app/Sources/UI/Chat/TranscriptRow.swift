@@ -124,7 +124,7 @@ private struct ModelAttributionFooter: View {
         Text(ChatModelAttribution.text(provider: provider, model: model, thinkingLevel: thinkingLevel,
                                        providers: providers))
             .font(TronFont.mono(10))
-            .foregroundStyle(Color.tronTextSecondary)
+            .foregroundStyle(Color.tronPrimary)
     }
 }
 
@@ -656,7 +656,7 @@ private struct ThinkingBlock: View {
         ChatStreamingInlineText(
             inline: inline,
             identity: traceIdentity,
-            baseColor: Color.tronTextSecondary,
+            baseColor: Color.tronTextMuted,
             streaming: animatesInsertion
         )
         .font(TronFont.body(12))
@@ -781,11 +781,11 @@ struct ThinkingTraceDetailSheet: View {
                         ChatStreamingInlineText(
                             inline: inline,
                             identity: "detail:\(identity)",
-                            baseColor: Color.tronTextSecondary,
+                            baseColor: Color.tronTextMuted,
                             streaming: false
                         )
                         .font(TronTypography.body)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .id(Self.traceID)

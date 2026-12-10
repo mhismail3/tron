@@ -446,12 +446,12 @@ struct WorkspaceInspectorSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: fileIcon(entry))
                     .font(TronTypography.body)
-                    .foregroundStyle(entry.kind == .directory ? Color.tronPrimary : Color.tronTextSecondary)
+                    .foregroundStyle(entry.kind == .directory ? Color.tronPrimary : Color.tronPrimary)
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.name)
                         .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                     if entry.size != nil || owner.changesByPath[entry.path] != nil || entry.kind == .symlink {
                         HStack(spacing: 6) {
@@ -462,7 +462,7 @@ struct WorkspaceInspectorSheet: View {
                             if entry.kind == .symlink { Text("Symbolic link") }
                         }
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                     }
                 }
                 Spacer(minLength: 8)
@@ -489,7 +489,7 @@ struct WorkspaceInspectorSheet: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(group.title.uppercased())
                                 .tronSectionHeading()
-                                .foregroundStyle(Color.tronTextMuted)
+                                .foregroundStyle(Color.tronPrimary)
                             ForEach(group.rows) { change in changeRow(change) }
                         }
                     }
@@ -512,12 +512,12 @@ struct WorkspaceInspectorSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(change.path)
                         .font(TronTypography.codeContent)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                     if let originalPath = change.originalPath {
                         Text("from \(originalPath)")
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextMuted)
+                            .foregroundStyle(Color.tronPrimary)
                             .lineLimit(1)
                     }
                 }
@@ -611,7 +611,7 @@ struct WorkspaceInspectorSheet: View {
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Text(commit.subject.isEmpty ? "Untitled commit" : commit.subject)
                             .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                             .lineLimit(1)
                         Spacer(minLength: 4)
                         Text(commit.shortOid)
@@ -627,7 +627,7 @@ struct WorkspaceInspectorSheet: View {
                         }
                     }
                     .font(TronTypography.sans(size: TronTypography.sizeBody2, weight: .medium))
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     if !commit.decorations.isEmpty {
                         Text(commit.decorations.joined(separator: " · "))
                             .font(TronTypography.sans(size: TronTypography.sizeBody2, weight: .semibold))
@@ -819,11 +819,11 @@ private struct WorkspaceCommitDetailSheet: View {
                     VStack(alignment: .leading, spacing: 7) {
                         Text(detail.subject.isEmpty ? "Untitled commit" : detail.subject)
                             .font(TronTypography.headline)
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                         if let messageBody {
                             Text(MarkdownPresentation.reflowProse(messageBody))
                                 .font(TronTypography.bodySM)
-                                .foregroundStyle(Color.tronTextSecondary)
+                                .foregroundStyle(Color.tronPrimary)
                                 .textSelection(.enabled)
                         }
                         Text("\(detail.authorName) · \(detail.shortOid) · \(GatewayTimestamp.relativeDescription(detail.authoredAt, relativeTo: .now))")
@@ -837,7 +837,7 @@ private struct WorkspaceCommitDetailSheet: View {
                     if !detail.changes.isEmpty {
                         Text("CHANGED FILES")
                             .tronSectionHeading()
-                            .foregroundStyle(Color.tronTextMuted)
+                            .foregroundStyle(Color.tronPrimary)
                         ForEach(detail.changes) { change in
                             Button { openDiff(change) } label: {
                                 HStack(spacing: 12) {
@@ -847,12 +847,12 @@ private struct WorkspaceCommitDetailSheet: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(change.path)
                                             .font(TronTypography.codeContent)
-                                            .foregroundStyle(Color.tronTextPrimary)
+                                            .foregroundStyle(Color.tronPrimary)
                                             .lineLimit(2)
                                             .truncationMode(.middle)
                                         Text(change.kind.rawValue.capitalized)
                                             .font(TronTypography.settingsRowSubtext)
-                                            .foregroundStyle(Color.tronTextMuted)
+                                            .foregroundStyle(Color.tronPrimary)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 }

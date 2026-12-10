@@ -89,7 +89,7 @@ struct SettingsView: View {
     ) -> some View {
         TronProgressiveSheetLink(accessibilityLabel: title, destination: destination) {
             TronGlassCard {
-                TronSettingsRow(icon: icon, title: title, subtitle: summary, subtitleColor: .tronTextSecondary)
+                TronSettingsRow(icon: icon, title: title, subtitle: summary, subtitleColor: .tronPrimary)
                     .contentShape(Rectangle())
             }
         }

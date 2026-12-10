@@ -13,7 +13,7 @@ struct AppearanceSettingsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Color Mode")
                         .tronSectionHeading()
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .accessibilityAddTraits(.isHeader)
                     TronSegmentedControl(
                         options: AppearanceMode.allCases.map { (label: $0.label, value: $0) },
@@ -76,7 +76,7 @@ struct AppearanceSettingsView: View {
                         TronSettingsDivider(accent: .tronPurple)
                         Text("The quick brown fox jumps over the lazy dog.")
                             .font(TronFont.body(16))
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(14)
                     }
@@ -239,7 +239,7 @@ private struct ThemeColorPicker: View {
                     .foregroundStyle(color.ink)
                 Text(color.label)
                     .font(TronTypography.bodySM)
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)

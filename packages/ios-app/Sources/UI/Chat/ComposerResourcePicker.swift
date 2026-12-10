@@ -514,7 +514,7 @@ struct ComposerResourcePicker: View {
                     if !query.isEmpty {
                         Text("· \"\(query)\"")
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                     }
                 }
                 .foregroundStyle(accent)
@@ -522,7 +522,7 @@ struct ComposerResourcePicker: View {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark.circle.fill")
                         .font(TronTypography.sans(size: TronTypography.sizeXL))
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                         .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
                 }
@@ -539,7 +539,7 @@ struct ComposerResourcePicker: View {
                     Text("No \(title.lowercased()) found")
                 }
                 .font(TronTypography.settingsRowSubtext)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
             } else {
@@ -593,7 +593,7 @@ struct ComposerResourcePicker: View {
                         HStack(spacing: 5) {
                             Text(entry.friendlyName)
                                 .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .bold))
-                                .foregroundStyle(Color.tronTextPrimary)
+                                .foregroundStyle(Color.tronPrimary)
                                 .lineLimit(1)
                             ComposerResourceBadges(
                                 origin: entry.resourceOrigin, scope: entry.resourceScope,
@@ -604,7 +604,7 @@ struct ComposerResourcePicker: View {
                             in: entry.description ?? entry.argumentHint ?? "No description"
                         ))
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                             .lineLimit(1)
                             .tronListMarker(.subtext)
                     }
@@ -818,7 +818,7 @@ struct ComposerResourceDetailSheet: View {
         if let description = resolvedDescription, !description.isEmpty {
             Text(ComposerResourceContentPresentation.normalizingSoftWraps(in: description))
                 .font(TronTypography.body)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -837,7 +837,7 @@ struct ComposerResourceDetailSheet: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(loadError)
                             .font(TronTypography.bodySM)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                         Button("Try Again", systemImage: "arrow.clockwise") { loadRevision &+= 1 }
                             .font(TronTypography.buttonSM)
                             .foregroundStyle(accent)
@@ -845,11 +845,11 @@ struct ComposerResourceDetailSheet: View {
                 } else if sessionID == nil {
                     Text("Source content is unavailable for this session.")
                         .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                 } else if detail != nil {
                     Text("This resource does not expose body content.")
                         .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                 } else {
                     TronLoadingState(label: "Loading resource content…", accent: accent)
                 }
@@ -943,7 +943,7 @@ struct ComposerStagedChip<Accessory: View>: View {
                 Button(action: onRemove) {
                     Image(systemName: "xmark.circle.fill")
                         .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                         .frame(width: 18, height: 18)
                         .contentShape(Rectangle())
                 }

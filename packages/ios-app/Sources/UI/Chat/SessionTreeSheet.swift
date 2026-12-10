@@ -75,18 +75,18 @@ struct SessionHistoryRowPresentation: Identifiable {
     @MainActor var icon: (String, Color) {
         if node.role == .user { return ("person", .tronPrimary) }
         if node.role == .assistant { return ("text.bubble", .tronPrimary) }
-        if node.role == .toolResult { return ("arrow.uturn.left", .tronSlate) }
+        if node.role == .toolResult { return ("arrow.uturn.left", .tronPrimary) }
         return switch node.kind {
         case .branchSummary: ("arrow.triangle.branch", .tronPurple)
         case .label_: ("bookmark", .tronAmber)
         case .compaction: ("archivebox", .tronPurple)
-        case .modelChange: ("cpu", .tronSlate)
-        case .thinkingChange: ("brain", .tronSlate)
-        case .bash: ("apple.terminal", .tronSlate)
+        case .modelChange: ("cpu", .tronPrimary)
+        case .thinkingChange: ("brain", .tronPrimary)
+        case .bash: ("apple.terminal", .tronPrimary)
         case .sessionInfo: ("bolt", .tronAmber)
         case .contextEdit: ("scissors", .tronInfo)
         case .systemMessage: ("gearshape", .tronInfo)
-        default: ("doc.text", .tronSlate)
+        default: ("doc.text", .tronPrimary)
         }
     }
 
@@ -497,7 +497,7 @@ struct HistoryEntryDetailsSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 8) {
                 Image(systemName: row.icon.0).foregroundStyle(row.icon.1).frame(width: 22)
-                Text(row.kindLabel).font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
+                Text(row.kindLabel).font(TronTypography.headline).foregroundStyle(Color.tronPrimary)
                 Spacer(minLength: 8)
                 if let status = row.content(current: current).status { TronListStatusPill(status: status) }
             }
@@ -514,10 +514,10 @@ struct HistoryEntryDetailsSheet: View {
 
     private func detailLine(_ name: String, _ value: String, mono: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(name).foregroundStyle(Color.tronTextSecondary)
+            Text(name).foregroundStyle(Color.tronPrimary)
             Spacer(minLength: 12)
             Text(value).font(mono ? TronTypography.code(size: TronTypography.sizeSecondary) : TronTypography.bodySM)
-                .foregroundStyle(Color.tronTextPrimary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                .foregroundStyle(Color.tronPrimary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
         }
         .font(TronTypography.bodySM)
         .padding(.leading, 22 + 8)
@@ -538,9 +538,9 @@ struct HistoryEntryDetailsSheet: View {
             rows.append(ActionRow(id: "bookmark", icon: "bookmark", tone: .tronAmber, title: title,
                                   detail: node.label.map { "Rename or remove “\($0)”" } ?? "Label this entry to find it again", run: actions.bookmark))
         }
-        rows.append(ActionRow(id: "copy", icon: "doc.on.doc", tone: .tronSlate, title: "Copy Text", detail: "The entry's full text", run: actions.copy))
+        rows.append(ActionRow(id: "copy", icon: "doc.on.doc", tone: .tronPrimary, title: "Copy Text", detail: "The entry's full text", run: actions.copy))
         return VStack(alignment: .leading, spacing: 7) {
-            Text("Actions").tronSectionHeading().foregroundStyle(Color.tronTextPrimary).padding(.horizontal, 4)
+            Text("Actions").tronSectionHeading().foregroundStyle(Color.tronPrimary).padding(.horizontal, 4)
             TronListGroup(rows, hasLeading: true, identifier: "history-entry-actions") { action in
                 TronListButton(TronListRowContent(leading: .icon(action.icon, action.tone), title: action.title, subtext: action.detail),
                                identifier: "history-entry-action-\(action.id)", action: action.run)
@@ -553,9 +553,9 @@ struct HistoryEntryDetailsSheet: View {
     @ViewBuilder private var content: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text("Content").tronSectionHeading().foregroundStyle(Color.tronTextPrimary)
+                Text("Content").tronSectionHeading().foregroundStyle(Color.tronPrimary)
                 Spacer()
-                if let page = store.page { Text("\(page.totalCharacters.formatted()) characters").font(TronTypography.bodySM).foregroundStyle(Color.tronTextMuted) }
+                if let page = store.page { Text("\(page.totalCharacters.formatted()) characters").font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary) }
             }
             .padding(.horizontal, 4)
             if let page = store.page, readable {

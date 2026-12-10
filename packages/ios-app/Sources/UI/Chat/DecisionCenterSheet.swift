@@ -215,17 +215,17 @@ struct DecisionHistorySheet: View {
                         Circle().fill(DecisionPresentation.color(decision.category)).frame(width: 6, height: 6)
                         Text(DecisionPresentation.label(decision.category))
                             .foregroundStyle(DecisionPresentation.color(decision.category))
-                        Text("· \(DecisionPresentation.state(decision))").foregroundStyle(Color.tronTextMuted)
+                        Text("· \(DecisionPresentation.state(decision))").foregroundStyle(Color.tronPrimary)
                         Spacer()
                         Text(TronListTime.short(iso: decision.closedAt ?? decision.createdAt) ?? "").foregroundStyle(Color.tronTextMuted)
                     }
                     .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                    Text(decision.title).font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
+                    Text(decision.title).font(TronTypography.headline).foregroundStyle(Color.tronPrimary)
                     if let answer = decision.answer {
                         if answer.optionId != nil {
                             HStack(spacing: 6) {
                                 if let label = decision.options.first(where: { $0.id == answer.optionId })?.label {
-                                    Text(label).foregroundStyle(Color.tronTextPrimary).lineLimit(1)
+                                    Text(label).foregroundStyle(Color.tronPrimary).lineLimit(1)
                                 }
                                 Text(answer.optionId == decision.recommended ? "Recommended" : "Override")
                                     .foregroundStyle(answer.optionId == decision.recommended ? Color.tronPrimary : Color.tronAmber)
@@ -234,11 +234,11 @@ struct DecisionHistorySheet: View {
                             .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
                         }
                         if let note = answer.text {
-                            Text(note).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary)
+                            Text(note).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                                 .lineLimit(2).truncationMode(.tail)
                         }
                     } else if let reason = decision.reason {
-                        Text(reason).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary)
+                        Text(reason).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                     }
                 }
                 .padding(14)
@@ -266,8 +266,8 @@ struct DecisionHistorySheet: View {
 
     private func tile(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(TronTypography.sans(size: TronTypography.sizeXL, weight: .bold)).foregroundStyle(Color.tronTextPrimary)
-            Text(label).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextSecondary)
+            Text(value).font(TronTypography.sans(size: TronTypography.sizeXL, weight: .bold)).foregroundStyle(Color.tronPrimary)
+            Text(label).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -292,8 +292,8 @@ struct DecisionDashboardRow: View {
         Button(action: open) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Decisions").font(TronTypography.sans(size: HomeUsageCardLayout.nameSize, weight: .semibold)).foregroundStyle(Color.tronTextPrimary)
-                    Text(subtitle).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextSecondary)
+                    Text("Decisions").font(TronTypography.sans(size: HomeUsageCardLayout.nameSize, weight: .semibold)).foregroundStyle(Color.tronPrimary)
+                    Text(subtitle).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronPrimary)
                 }
                 Spacer(minLength: 0)
                 if count > 0 {

@@ -20,7 +20,7 @@ enum TerminalConnectionPhase: Equatable {
         case .connected: .tronEmerald
         case .connecting: .tronAmber
         case .unavailable: .tronError
-        case .notConnected: .tronTextSecondary
+        case .notConnected: .tronTextMuted
         }
     }
 }

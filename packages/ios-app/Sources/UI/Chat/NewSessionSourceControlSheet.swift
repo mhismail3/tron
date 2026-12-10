@@ -35,10 +35,10 @@ struct NewSessionSourceControlSheet: View {
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(mode.title)
                                                 .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                                                .foregroundStyle(Color.tronTextPrimary)
+                                                .foregroundStyle(Color.tronPrimary)
                                             Text(mode.summary)
                                                 .font(TronTypography.secondaryDescription)
-                                                .foregroundStyle(Color.tronTextSecondary)
+                                                .foregroundStyle(Color.tronPrimary)
                                                 .fixedSize(horizontal: false, vertical: true)
                                         }
                                         Spacer(minLength: 0)

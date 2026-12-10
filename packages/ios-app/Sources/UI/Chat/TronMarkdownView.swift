@@ -104,9 +104,9 @@ struct TronMarkdownView: View {
                         inlineBlock(
                             value,
                             identity: "block:\(index)",
-                            style: ChatSelectableTextStyle(size: textStyle.size, weight: textStyle.weight, color: .tronTextSecondary)
+                            style: ChatSelectableTextStyle(size: textStyle.size, weight: textStyle.weight, color: .tronTextMuted)
                         )
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                     }
                 case .list(let items):
                     VStack(alignment: .leading, spacing: 5) {
@@ -274,7 +274,7 @@ private struct CodeBlock<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(language?.isEmpty == false ? language! : "code")
-                    .font(TronFont.body(10, weight: .medium)).foregroundStyle(Color.tronTextMuted)
+                    .font(TronFont.body(10, weight: .medium)).foregroundStyle(Color.tronPrimary)
                 Spacer()
                 if streaming { TronPulseLoadingIndicator(accent: .tronPrimary, size: 16) }
                 Button {

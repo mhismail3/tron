@@ -31,7 +31,7 @@ struct HomeTaskCheckinView: View {
                     HStack(spacing: TronSpacing.xl) {
                         Image(systemName: "text.bubble").foregroundStyle(accent)
                             .frame(width: TronSettingsLayoutPolicy.iconSize)
-                        Text(heading).foregroundStyle(Color.tronTextPrimary)
+                        Text(heading).foregroundStyle(Color.tronPrimary)
                     }
                     .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
                     Spacer(minLength: 0)
@@ -43,7 +43,7 @@ struct HomeTaskCheckinView: View {
                             .tronListMarker(.title)
                     }
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronTextMuted)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -77,12 +77,12 @@ struct HomeTaskCheckinView: View {
             VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
                 Text(verbatim: checkin.step)
                     .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .tronListMarker(.title)
                 if let metadata {
                     Text(verbatim: metadata)
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .tronListMarker(.subtext)
                 }
             }
@@ -111,11 +111,11 @@ struct HomeTaskCheckinView: View {
         VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
             Text(title)
                 .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .tronListMarker(.title)
             Text(verbatim: text)
                 .font(TronTypography.subheadline)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .tronListMarker(.subtext)
         }
         .fixedSize(horizontal: false, vertical: true)

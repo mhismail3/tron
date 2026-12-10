@@ -271,7 +271,7 @@ struct PairedDeviceDetailView: View {
                         icon: "hammer.circle",
                         title: "Installer Unavailable",
                         detail: "Rebuild the supervised Gateway from source to add iOS installation support.",
-                        accent: .tronSlate
+                        accent: .tronPrimary
                     )
                 } else {
                     sourceRepositoryRow

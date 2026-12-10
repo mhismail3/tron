@@ -108,7 +108,7 @@ struct ProjectSettingsSections: View {
                     TronProgressiveSheetLink(accessibilityLabel: "Project Trust", identity: "project.settings.trust.\(profileID).\(cwd)",
                                              destination: { TrustSettingsView(target: TrustTarget(cwd: cwd)) }) {
                         TronSettingsRow(icon: trust?.stateIcon ?? "shield", title: trust?.stateTitle ?? "Trust",
-                                        subtitle: trust?.stateDetail ?? " ", subtitleColor: .tronTextSecondary) {
+                                        subtitle: trust?.stateDetail ?? " ", subtitleColor: .tronPrimary) {
                         }
                         .contentShape(Rectangle())
                     }
@@ -119,7 +119,7 @@ struct ProjectSettingsSections: View {
                         TronSettingsRow(icon: "arrow.triangle.branch", title: "Workspace",
                                         subtitle: git.map { !$0.isRepository ? "Not a Git repository"
                                             : $0.isDirty ? "Uncommitted changes" : "No uncommitted changes" } ?? " ",
-                                        subtitleColor: .tronTextSecondary) {
+                                        subtitleColor: .tronPrimary) {
                             TronDynamicValue(text: git.map { $0.isRepository ? ($0.branch ?? "Detached HEAD") : "—" } ?? "")
                         }
                     }

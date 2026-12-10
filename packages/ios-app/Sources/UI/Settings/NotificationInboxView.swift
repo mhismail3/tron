@@ -139,7 +139,7 @@ struct NotificationInboxView: View {
             TronGlassCard {
                 Label("View More", systemImage: "clock.arrow.circlepath")
                     .font(TronTypography.buttonSM)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .frame(maxWidth: .infinity)
                     .padding(TronSpacing.lg)
             }
@@ -264,7 +264,7 @@ private struct NotificationInboxOlderPageRow: View {
             systemImage: "arrow.down.circle"
         )
         .font(TronTypography.secondaryDescription)
-        .foregroundStyle(Color.tronTextSecondary)
+        .foregroundStyle(Color.tronPrimary)
         .frame(maxWidth: .infinity)
         .padding(.vertical, TronSpacing.md)
         .accessibilityLabel(isLoading ? "Loading older notifications" : "Scroll for older notifications")
@@ -376,8 +376,8 @@ private struct NotificationInboxRow: View {
                 subtitleLineLimit: 1,
                 accent: isUnread ? .tronPrimary : .tronTextMuted,
                 titleFont: TronTypography.sans(size: TronTypography.sizeBodyLG, weight: isUnread ? .semibold : .medium),
-                titleColor: isUnread ? .tronTextPrimary : .tronTextSecondary,
-                subtitleColor: isUnread ? .tronTextSecondary : .tronTextMuted,
+                titleColor: isUnread ? .tronPrimary : .tronTextMuted,
+                subtitleColor: isUnread ? .tronPrimary : .tronTextMuted,
                 feedTrailing: showsGateway ? "\(item.profileLabel) · \(relativeTime)" : relativeTime
             )
         }
@@ -415,10 +415,10 @@ private struct NotificationInboxDetailView: View {
                     VStack(alignment: .leading, spacing: TronSpacing.md) {
                         Label(item.notification.title, systemImage: item.notification.kind.icon)
                             .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                         Text(item.notification.message)
                             .font(TronTypography.input)
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                             .textSelection(.enabled)
                         Text(formattedDate)

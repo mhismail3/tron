@@ -93,7 +93,7 @@ struct HomeUsageSummaryCard: View {
                             if shownProviders.isEmpty && !isLoading {
                                 Text("No providers shown · Tap to choose")
                                     .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .medium))
-                                    .foregroundStyle(Color.tronTextMuted)
+                                    .foregroundStyle(Color.tronPrimary)
                                     .transition(.opacity)
                             }
                             ForEach(shownProviders, id: \.id) { provider in
@@ -153,7 +153,7 @@ struct HomeUsageSummaryCard: View {
     private func providerName(_ provider: ProviderSummary) -> some View {
         Text(provider.displayName)
             .font(TronTypography.sans(size: HomeUsageCardLayout.nameSize, weight: .medium))
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .lineLimit(2)
             .minimumScaleFactor(0.85)
             .fixedSize(horizontal: false, vertical: true)
@@ -190,7 +190,7 @@ struct HomeUsageSummaryCard: View {
                         if let note = ProviderUsagePresentation.windowPartsNote(snapshot) {
                             Text(note)
                                 .font(TronTypography.sans(size: HomeUsageCardLayout.usageSize, weight: .medium))
-                                .foregroundStyle(Color.tronTextMuted)
+                                .foregroundStyle(Color.tronPrimary)
                         }
                     }
                 }

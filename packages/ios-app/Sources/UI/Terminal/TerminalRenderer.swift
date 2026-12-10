@@ -393,7 +393,7 @@ struct TerminalControlBar: View {
                 .frame(minWidth: 30, minHeight: 36)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(selected ? Color.tronPrimary : Color.tronTextPrimary)
+        .foregroundStyle(selected ? Color.tronPrimary : Color.tronPrimary)
         .contentShape(Rectangle())
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -411,7 +411,7 @@ struct TerminalControlBar: View {
                 .frame(minWidth: 30, minHeight: 36)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(selected ? Color.tronPrimary : Color.tronTextPrimary)
+        .foregroundStyle(selected ? Color.tronPrimary : Color.tronPrimary)
         .contentShape(Rectangle())
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])

@@ -53,14 +53,14 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   icon and the terminal accent only.
   Glass carries no tint: `tronGlassSurface`, buttons, pills and fields use clear `.regular` glass,
   and `Color.tronPrimary` is the system label color (white in dark mode, black in light) for title,
-  text and icon ink. Semantic colors (warning, error, success, follow-up, subagent) keep their hues.
-  `TronSettingsVisualTheme` carries foreground and surface accents together through inherited
-  destinations; an explicit semantic accent keeps its own surface unless one is supplied.
+  text and icon ink, including former secondary text and neutral icons. `tronTextMuted` is the one
+  neutral gray, kept for timestamps, placeholders, disabled controls, read inbox rows, unselected
+  radio marks and transcript trace/quote/diff-context text. Semantic colors (warning, error,
+  success, follow-up, subagent, paused/finished slate) keep their hues.
+  `TronSettingsVisualTheme` carries one accent through inherited destinations.
   Semantic status and resource identities stay independent. UIKit inputs refresh primary ink
   on update, not only creation. Home and session composer placeholders share `inputPlaceholder`,
-  primary ink at 60% opacity; typed text and controls retain full primary ink. This preserves theme
-  hue rather than using neutral muted text; dark Burgundy inherits the palette's low-contrast
-  small-text exception and is not a WCAG AA placeholder. Normal usage labels, context-ring arcs and Changes states use primary;
+  primary ink at 60% opacity; typed text and controls retain full primary ink. Normal usage labels, context-ring arcs and Changes states use primary;
   warning and failure colors remain semantic. Memory kind icons use smaller primary symbols.
   `ProcessActivityOrb` defaults to primary ink for both solving dots and thinking strands;
   dashboard activity and the composer's active/recent activity and extension-content glyph

@@ -1835,7 +1835,7 @@ struct ChatView: View {
                 .font(TronTypography.body)
             Text(message)
                 .font(TronTypography.bodySM)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .multilineTextAlignment(.center)
             Button("Retry") { Task { await retryRecovery() } }
                 .buttonStyle(.plain)
@@ -2520,7 +2520,7 @@ struct ChatView: View {
             if case let .failed(message) = model.transcriptLoadState {
                 Text(message)
                     .font(TronTypography.settingsRowSubtext)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .multilineTextAlignment(.center)
                     .padding(.top, 42)
             }

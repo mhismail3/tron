@@ -7,7 +7,7 @@ struct TronSettingsCaption: View {
     var body: some View {
         Text(text)
             .font(TronTypography.settingsRowSubtext)
-            .foregroundStyle(Color.tronTextSecondary)
+            .foregroundStyle(Color.tronPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, inset)
@@ -154,7 +154,7 @@ struct TronCatalogOptionRow: View {
         Button(action: action) {
             TronSettingsRow(icon: isSelected ? "checkmark.circle.fill" : icon,
                             title: title, subtitle: summary, accent: accent,
-                            subtitleColor: .tronTextSecondary,
+                            subtitleColor: .tronPrimary,
                             footnote: detail, footnoteIsIdentifier: detailIsIdentifier,
                             iconIsLoading: isSelected && isApplying) {
                 if let badge { TronStatusPill(text: badge, accent: .tronCyan) }
@@ -212,7 +212,7 @@ struct TronNumberSettingRow: View {
             if invalid {
                 Text(Self.invalidInputMessage)
                     .font(TronTypography.secondaryDescription)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
                     .padding(.bottom, 12)
             }
@@ -279,7 +279,7 @@ struct TronSettingsCodeRow: View {
     var body: some View {
         Text(verbatim: text)
             .font(TronTypography.code(size: TronTypography.sizeBodySM))
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)

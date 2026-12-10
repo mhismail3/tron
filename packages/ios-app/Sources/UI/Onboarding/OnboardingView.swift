@@ -263,10 +263,10 @@ struct OnboardingView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Scan the Mac QR code")
                             .font(TronTypography.sans(size: TronTypography.sizeTitle, weight: .semibold))
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                         Text("This transfers only a short-lived enrollment code.")
                             .font(TronTypography.bodySM)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
@@ -312,10 +312,10 @@ struct OnboardingView: View {
                     Text("This project contains executable agent resources.")
                         .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
                     Text("Trust allows them to run with your Mac user authority. It is not a sandbox.")
-                        .font(TronTypography.bodySM).foregroundStyle(Color.tronTextSecondary)
+                        .font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
                     if let root = NewSessionTrustPolicy.sharedProjectRoot(trustInspection) {
                         Text("The decision applies to the whole project at \(root).")
-                            .font(TronTypography.bodySM).foregroundStyle(Color.tronTextSecondary)
+                            .font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
                     }
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: TronSpacing.sm) { trustActions }
@@ -522,7 +522,7 @@ struct OnboardingView: View {
         } catch { surfaceOnboardingError(error) }
     }
     @ViewBuilder private func pairingField(_ title: String, text: Binding<String>, numberPad: Bool = false) -> some View {
-        TextField(text: text, prompt: Text(title).foregroundStyle(Color.tronTextSecondary)) { Text(title) }
+        TextField(text: text, prompt: Text(title).foregroundStyle(Color.tronPrimary)) { Text(title) }
             .keyboardType(numberPad ? .numbersAndPunctuation : .URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             .tronField(monospaced: true)
             .tronTextEntryDone(focus: $pairingFieldFocused).accessibilityLabel(title)

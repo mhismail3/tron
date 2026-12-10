@@ -145,10 +145,10 @@ struct WorkspaceBrowser: View {
                         VStack(spacing: TronSpacing.md) {
                             Image(systemName: "folder")
                                 .font(TronTypography.sans(size: TronTypography.sizeXL, weight: .medium))
-                                .foregroundStyle(Color.tronTextMuted)
+                                .foregroundStyle(Color.tronPrimary)
                             Text(includeHidden ? "No folders here" : "No visible folders here")
                                 .font(TronTypography.bodySM)
-                                .foregroundStyle(Color.tronTextSecondary)
+                                .foregroundStyle(Color.tronPrimary)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 28)
@@ -163,7 +163,7 @@ struct WorkspaceBrowser: View {
                                         .frame(width: 18)
                                     Text(entry.name)
                                         .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .medium))
-                                        .foregroundStyle(Color.tronTextPrimary)
+                                        .foregroundStyle(Color.tronPrimary)
                                         .lineLimit(1)
                                     Spacer(minLength: TronSpacing.md)
                                 }
@@ -190,7 +190,7 @@ struct WorkspaceBrowser: View {
         VStack(alignment: .leading, spacing: TronSpacing.md) {
             Text(title.uppercased())
                 .tronSectionHeading()
-                .foregroundStyle(Color.tronTextMuted)
+                .foregroundStyle(Color.tronPrimary)
             content()
         }
     }

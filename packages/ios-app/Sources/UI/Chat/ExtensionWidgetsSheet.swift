@@ -134,7 +134,7 @@ private struct ActivitySectionHeader: View {
     var body: some View {
         Text(title)
             .tronSectionHeading()
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .padding(.top, 4)
             .accessibilityAddTraits(.isHeader)
     }
@@ -159,7 +159,7 @@ private struct ExtensionContentEntryCard: View {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text(line)
                         .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -171,7 +171,7 @@ private struct ExtensionContentEntryCard: View {
         case .status(let text):
             Text(text)
                 .font(TronTypography.bodySM)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,10 +187,10 @@ private struct ExtensionContentNotice: View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: "info.circle")
                 .font(TronTypography.caption)
-                .foregroundStyle(Color.tronTextMuted)
+                .foregroundStyle(Color.tronPrimary)
             Text(text)
                 .font(TronTypography.settingsRowSubtext)
-                .foregroundStyle(Color.tronTextMuted)
+                .foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

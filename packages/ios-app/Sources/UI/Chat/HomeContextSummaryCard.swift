@@ -27,7 +27,7 @@ struct HomeContextSummaryCard: View {
             }
             .padding(TronSpacing.xxl)
         }
-        .foregroundStyle(Color.tronTextPrimary)
+        .foregroundStyle(Color.tronPrimary)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(usage.accessibilityLabel)
         .accessibilityIdentifier("home-context-summary")
@@ -108,7 +108,7 @@ struct HomeContextSummaryCard: View {
             ForEach(lines, id: \.self) { Text($0).multilineTextAlignment(alignment == .trailing ? .trailing : .leading) }
         }
         .font(SessionSummaryTypography.usageValue)
-        .foregroundStyle(Color.tronTextSecondary)
+        .foregroundStyle(Color.tronPrimary)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }

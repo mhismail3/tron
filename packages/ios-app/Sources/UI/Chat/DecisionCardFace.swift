@@ -17,7 +17,7 @@ enum DecisionPresentation {
         case .land: .tronSuccess
         case .spend, .publish, .delete, .delivery, .access, .personal: .tronAmber
         case .deviceTest, .handsOn: .tronBlue
-        default: .tronTextMuted
+        default: .tronPrimary
         }
     }
 
@@ -87,12 +87,12 @@ struct DecisionCardFace: View {
             DecisionWaitingBadge(decision: decision)
             Text(decision.question)
                 .font(TronTypography.headline)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .accessibilityAddTraits(.isHeader)
             if !decision.context.isEmpty {
                 Text(decision.context)
                     .font(TronTypography.sans(size: TronTypography.sizeBody3))
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
             }
             if DecisionPresentation.cardBacked(decision) {
                 Button(action: onOpenCard) {
@@ -135,7 +135,7 @@ struct DecisionCardFace: View {
                 .foregroundStyle(DecisionPresentation.color(decision.category))
             Text("· \(DecisionPresentation.poster(decision))")
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM))
-                .foregroundStyle(Color.tronTextMuted)
+                .foregroundStyle(Color.tronPrimary)
                 .lineLimit(1)
             if DecisionPresentation.needsPick(decision) && decision.state == .open { tasteChip }
             Spacer(minLength: 4)
@@ -202,11 +202,11 @@ struct DecisionCardFace: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(option.label)
                     .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                 (recommended
                     ? Text("Recommended").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundColor(.tronPrimary)
-                        + Text(" · \(option.consequence)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary)
-                    : Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary))
+                        + Text(" · \(option.consequence)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronPrimary)
+                    : Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronPrimary))
             }
             Spacer(minLength: 0)
         }
@@ -265,7 +265,7 @@ struct DecisionBlocksLine: View {
         } else {
             Text("Blocks: \(decision.blocks.text)")
                 .font(TronTypography.sans(size: TronTypography.sizeBody3))
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
         }
     }
 }

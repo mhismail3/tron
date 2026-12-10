@@ -252,7 +252,7 @@ struct AutomationFormView: View {
                 }
             }
         }
-        .foregroundStyle(Color.tronTextPrimary)
+        .foregroundStyle(Color.tronPrimary)
         .tronSettingsLayout()
         .tronSettingsVisualTheme(accent: .tronPrimary)
         .tronTopBlur(.sheet)
@@ -951,7 +951,7 @@ struct AutomationFormView: View {
                 Text("\(count.formatted()) / \(limit.formatted())")
                     .font(TronTypography.settingsRowSubtext)
                     .monospacedDigit()
-                    .foregroundStyle(count > limit ? Color.tronError : Color.tronTextMuted)
+                    .foregroundStyle(count > limit ? Color.tronError : Color.tronPrimary)
             }
             field()
                 .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)

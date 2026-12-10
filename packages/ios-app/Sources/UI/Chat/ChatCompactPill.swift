@@ -417,7 +417,7 @@ struct ChatCompactPillLabel<Trailing: View>: View {
                         ? TronTypography.sans(size: TronTypography.sizeBodySM, weight: .medium)
                         : TronTypography.code(size: TronTypography.sizeCaption, weight: .semibold))
                     .foregroundStyle(detailStyle == .summary
-                        ? Color.tronTextSecondary : (foregroundOverride ?? tone.secondaryColor))
+                        ? Color.tronPrimary : (foregroundOverride ?? tone.secondaryColor))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -497,7 +497,7 @@ enum UserPromptTextTone: Hashable {
     @MainActor var color: Color {
         switch self {
         case .user: .userMessageText
-        case .standard: .tronTextPrimary
+        case .standard: .tronPrimary
         }
     }
 }

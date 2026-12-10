@@ -399,7 +399,7 @@ struct SessionContextSheet: View {
             : (compacting || snapshot.phase == .compacting) ? "In progress" : "")
     }
 
-    private var exportRowAccent: Color { .tronSlate }
+    private var exportRowAccent: Color { .tronPrimary }
 
     private func processHistoryRow(_ snapshot: SessionContextPresentation) -> some View {
         let overview = snapshot.processOverview

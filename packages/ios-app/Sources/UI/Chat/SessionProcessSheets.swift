@@ -649,7 +649,7 @@ struct ReadOnlySubagentSessionSheet: View {
     private func transcriptStatus(_ store: ReadOnlySubagentSessionStore) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if case .failed(let message) = store.status {
-                Text(message).font(TronTypography.bodySM).foregroundStyle(Color.tronTextMuted)
+                Text(message).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
                 Button("Retry", action: store.retry)
                     .accessibilityIdentifier("retry-subagent-session-button")
             }

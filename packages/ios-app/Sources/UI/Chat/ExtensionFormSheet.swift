@@ -160,7 +160,7 @@ struct ExtensionFormSheet: View {
         return HStack(spacing: 10) {
             Text(instruction)
                 .font(TronTypography.bodySM)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
 
             Spacer(minLength: 8)
 
@@ -201,7 +201,7 @@ struct ExtensionFormSheet: View {
                     textStyle: ChatSelectableTextStyle(
                         size: TronTypography.sizeBodyLG,
                         weight: .semibold,
-                        color: .tronTextPrimary
+                        color: .tronPrimary
                     ),
                     selectableText: true
                 )
@@ -212,7 +212,7 @@ struct ExtensionFormSheet: View {
                         streaming: false,
                         textStyle: ChatSelectableTextStyle(
                             size: TronTypography.sizeBody3,
-                            color: .tronTextSecondary
+                            color: .tronPrimary
                         ),
                         selectableText: true
                     )
@@ -288,11 +288,11 @@ struct ExtensionFormSheet: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(option.label)
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                     if let description = option.description, !description.isEmpty {
                         Text(description)
                             .font(TronTypography.sans(size: TronTypography.sizeBody3))
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -337,7 +337,7 @@ struct ExtensionFormSheet: View {
                         .foregroundStyle(selected ? Color.tronAmber : Color.tronTextMuted)
                     Text("Other")
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                     Spacer(minLength: 0)
                 }
                 .padding(.top, 14)

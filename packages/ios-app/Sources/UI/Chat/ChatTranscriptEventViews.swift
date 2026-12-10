@@ -159,7 +159,7 @@ struct ChatNotificationDetailSheet: View {
                     if let detail = presentation.detail(providers: providers) {
                         Text(detail)
                             .font(TronTypography.bodySM)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                     }
                     if let body = presentation.body {
                         ChatPreparedMarkdownDetail(text: body, detailID: detailID)
@@ -230,7 +230,7 @@ private struct ChatPreparedMarkdownDetail: View {
             } else {
                 Text("Preparing details…")
                     .font(TronTypography.secondaryDescription)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .frame(maxWidth: .infinity, minHeight: 72, alignment: .center)
                     .accessibilityLabel("Preparing details")
             }

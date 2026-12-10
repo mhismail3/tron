@@ -73,7 +73,7 @@ struct TronRailCardLabel: View {
                 if let secondary {
                     Text(secondary)
                         .font(TronTypography.secondaryDescription)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                 }
             }

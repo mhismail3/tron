@@ -763,7 +763,7 @@ private struct ToolRunSummaryRow: View {
                         .frame(width: 22)
                     Text(presentation.title)
                         .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .trailing, spacing: 3) {
@@ -779,7 +779,7 @@ private struct ToolRunSummaryRow: View {
                         if let invocation = ToolInvocationTimestamp.text(for: tool.startedAt) {
                             Text(invocation)
                                 .font(TronTypography.secondaryCodeDescription)
-                                .foregroundStyle(Color.tronTextSecondary)
+                                .foregroundStyle(Color.tronTextMuted)
                         }
                     }
                     .foregroundStyle(accent)
@@ -794,7 +794,7 @@ private struct ToolRunSummaryRow: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(primaryLabel.uppercased())
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextMuted)
+                            .foregroundStyle(Color.tronPrimary)
                         ToolRowPreviewViewport(
                             edge: .bottom,
                             sourceIsBounded: primaryPreview.isBounded,
@@ -809,7 +809,7 @@ private struct ToolRunSummaryRow: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(presentation.isRunning ? "LIVE OUTPUT" : (presentation.error ? "ERROR" : "RESULT"))
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(presentation.isRunning ? Color.tronEmerald : Color.tronTextMuted)
+                            .foregroundStyle(presentation.isRunning ? Color.tronEmerald : Color.tronPrimary)
                         ToolRowPreviewViewport(
                             edge: .top,
                             sourceIsBounded: output.isBounded || presentation.outputTruncated,
@@ -820,13 +820,13 @@ private struct ToolRunSummaryRow: View {
                                     size: TronTypography.sizeBody2,
                                     weight: .medium
                                 ))
-                                .foregroundStyle(Color.tronTextSecondary)
+                                .foregroundStyle(Color.tronPrimary)
                         }
                     }
                 } else if presentation.hasStructuredResult {
                     Label("Structured result available in details", systemImage: "list.bullet.rectangle")
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                 }
             }
             .padding(.horizontal, 12)
@@ -895,13 +895,13 @@ private struct ToolRunSummaryRow: View {
         } else {
             Text(preview.text)
                 .font(TronTypography.code(size: TronTypography.sizeBodySM, weight: .medium))
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
         }
     }
 
     private func pathText(_ path: ToolPathPresentation) -> some View {
         let text = path.directory.map {
-            let directory = Text($0).foregroundColor(Color.tronTextSecondary)
+            let directory = Text($0).foregroundColor(Color.tronPrimary)
             let basename = Text(path.basename).foregroundColor(accent)
             return Text("\(directory)\(basename)")
         } ?? Text(path.basename).foregroundColor(accent)

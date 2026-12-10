@@ -135,12 +135,12 @@ struct ExtensionInteractionSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(interaction.title)
                 .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .semibold))
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             if let message = interaction.message, !message.isEmpty {
                 Text(message)
                     .font(TronTypography.body)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -172,7 +172,7 @@ struct ExtensionInteractionSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Select one")
                     .font(TronTypography.bodySM)
-                    .foregroundStyle(Color.tronTextMuted)
+                    .foregroundStyle(Color.tronPrimary)
                 ForEach(Array((interaction.options ?? []).enumerated()), id: \.offset) { _, option in
                     semanticOptionRow(option, selected: selectedOption == option) {
                         selectedOption = option
@@ -183,7 +183,7 @@ struct ExtensionInteractionSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Choose an answer")
                     .font(TronTypography.bodySM)
-                    .foregroundStyle(Color.tronTextMuted)
+                    .foregroundStyle(Color.tronPrimary)
                 semanticOptionRow("Confirm", selected: confirmValue == true) { confirmValue = true }
                 semanticOptionRow("Decline", selected: confirmValue == false, destructive: true) { confirmValue = false }
             }
@@ -191,7 +191,7 @@ struct ExtensionInteractionSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(interaction.method == .editor ? "Response" : "Answer")
                     .font(TronTypography.bodySM)
-                    .foregroundStyle(Color.tronTextMuted)
+                    .foregroundStyle(Color.tronPrimary)
                 TextField(interaction.placeholder ?? "Response", text: Binding(
                     get: { text },
                     set: { value in
@@ -216,7 +216,7 @@ struct ExtensionInteractionSheet: View {
                     .foregroundStyle(selected ? (destructive ? Color.tronError : Color.tronAmber) : Color.tronTextMuted)
                 Text(label)
                     .font(TronTypography.body)
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
             }

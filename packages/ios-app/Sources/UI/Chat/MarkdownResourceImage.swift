@@ -44,7 +44,7 @@ struct MarkdownResourceImage: View {
                     .accessibilityLabel(label)
             } else if failed || identity == nil {
                 Text("\(label): image unavailable.")
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
             } else {
                 TronLoadingState(label: "Loading image…", accent: .tronPrimary)
                     .frame(height: 160)

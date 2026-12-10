@@ -56,11 +56,9 @@ enum TronLongContentPolicy {
 
 struct TronSettingsVisualTheme {
     let accent: Color
-    let informationalAccent: Color
 
     init(accent: Color) {
         self.accent = accent
-        informationalAccent = accent.mix(with: .tronSlate, by: 0.58)
     }
 }
 
@@ -137,7 +135,7 @@ private struct TronPresentationModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .font(TronTypography.body)
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .tint(Color.tronPrimary)
     }
 }
@@ -412,7 +410,7 @@ private struct TronFieldSurfaceModifier: ViewModifier {
         content
             .textFieldStyle(.plain)
             .font(monospaced ? TronTypography.code(size: TronTypography.sizeBody) : TronTypography.input)
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .tint(settingsTheme?.accent ?? .tronPrimary)
             .padding(.horizontal, compact ? TronSpacing.md : TronSpacing.section)
             .padding(.vertical, dense ? TronSpacing.xs : compact ? TronSpacing.sm : TronSpacing.md)
@@ -441,7 +439,7 @@ private struct TronInlineFieldModifier: ViewModifier {
         content
             .textFieldStyle(.plain)
             .font(font)
-            .foregroundStyle(composer ? accent : Color.tronTextPrimary)
+            .foregroundStyle(composer ? accent : Color.tronPrimary)
             .tint(accent)
     }
 }
@@ -454,7 +452,7 @@ private struct TronTextEditorSurfaceModifier: ViewModifier {
         let shape = TronSurfaceShape.resolve(cornerRadius: TronSpacing.cornerMD, inFittedSheet: fits)
         content
             .font(monospaced ? TronTypography.codeBlock : TronTypography.body)
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .tint(settingsTheme?.accent ?? .tronPrimary)
             .scrollContentBackground(.hidden)
             .padding(TronSpacing.md)
@@ -614,7 +612,7 @@ struct TronReadOnlyTextView: UIViewRepresentable {
         if view.font?.fontName != font.fontName || view.font?.pointSize != font.pointSize {
             view.font = font
         }
-        let textColor = UIColor(Color.tronTextPrimary)
+        let textColor = UIColor(Color.tronPrimary)
         if view.textColor != textColor { view.textColor = textColor }
         let tintColor = UIColor(Color.tronPrimary)
         if view.tintColor != tintColor { view.tintColor = tintColor }
@@ -843,12 +841,12 @@ struct TronDashboardFilterSectionTitle: View {
         VStack(alignment: .leading, spacing: TronSpacing.xs) {
             Text(title)
                 .font(TronTypography.sheetSectionHeader)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .accessibilityAddTraits(.isHeader)
             if let detail {
                 Text(detail)
                     .font(TronTypography.secondaryDescription)
-                    .foregroundStyle(Color.tronTextMuted)
+                    .foregroundStyle(Color.tronPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -877,12 +875,12 @@ struct TronDashboardFilterOption: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                     if let detail {
                         Text(detail)
                             .font(TronTypography.bodySM)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                             .lineLimit(1)
                     }
                 }
@@ -1016,7 +1014,7 @@ struct TronConfirmationSheet: View {
                             .accessibilityHidden(true)
                         Text(title)
                             .font(TronTypography.largeTitle)
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: centersTitle ? .infinity : nil, alignment: .center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1025,7 +1023,7 @@ struct TronConfirmationSheet: View {
                                 if let messageContent { messageContent } else { Text(message) }
                             }
                             .font(TronTypography.body)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                         }
@@ -1107,7 +1105,7 @@ struct TronConfirmationButtonStyle: PrimitiveButtonStyle {
         }
         .buttonStyle(TronActionButtonStyle(
             role: configuration.role == .destructive ? .destructive : .primary,
-            accent: configuration.role == .cancel ? .tronTextMuted : nil
+            accent: configuration.role == .cancel ? .tronPrimary : nil
         ))
     }
 }
@@ -1188,7 +1186,7 @@ private struct TronToolbarActionAccent: ViewModifier {
         return switch role {
         case .standard: TronSheetTint.resolve(accent, theme: settingsTheme)
         case .destructive: .tronError
-        case .neutral: .tronTextSecondary
+        case .neutral: .tronPrimary
         }
     }
 }
@@ -1336,7 +1334,7 @@ struct TronSettingsGroup<Content: View>: View {
                                 Spacer(minLength: TronSpacing.md)
                                 Text(trailingDetail)
                                     .font(TronTypography.settingsRowSubtext)
-                                    .foregroundStyle(Color.tronTextSecondary)
+                                    .foregroundStyle(Color.tronPrimary)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .multilineTextAlignment(.trailing)
                             }
@@ -1361,9 +1359,9 @@ struct TronSettingsGroup<Content: View>: View {
 
     private var heading: Text? {
         guard sectionCount != 1, let title else { return nil }
-        let label = Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronTextPrimary)
+        let label = Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronPrimary)
         guard let inlineDetail else { return label }
-        let note = Text(" (\(inlineDetail))").font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronTextSecondary)
+        let note = Text(" (\(inlineDetail))").font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronPrimary)
         return Text("\(label)\(note)")
     }
 }
@@ -1400,8 +1398,8 @@ struct TronSettingsRow<Trailing: View>: View {
         titleIsIdentifier: Bool = false,
         accent: Color = .tronPrimary,
         titleFont: Font = TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold),
-        titleColor: Color = .tronTextPrimary,
-        subtitleColor: Color = .tronTextPrimary,
+        titleColor: Color = .tronPrimary,
+        subtitleColor: Color = .tronPrimary,
         subtitleFont: Font? = nil,
         feedTrailing: String? = nil,
         footnote: String? = nil,
@@ -1520,7 +1518,7 @@ struct TronSettingsRow<Trailing: View>: View {
                         .font(footnoteIsIdentifier
                             ? TronTypography.code(size: TronTypography.sizeSecondary + secondaryTextSizeAdjustment)
                             : TronTypography.settingsSubtext(adjustment: secondaryTextSizeAdjustment))
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .tronListMarker(.metadata)
@@ -1626,7 +1624,7 @@ struct TronSetupCardLabel: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(caption)
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -1649,8 +1647,8 @@ extension TronSettingsRow where Trailing == EmptyView {
         titleIsIdentifier: Bool = false,
         accent: Color = .tronPrimary,
         titleFont: Font = TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold),
-        titleColor: Color = .tronTextPrimary,
-        subtitleColor: Color = .tronTextPrimary,
+        titleColor: Color = .tronPrimary,
+        subtitleColor: Color = .tronPrimary,
         subtitleFont: Font? = nil,
         feedTrailing: String? = nil
     ) {
@@ -1680,7 +1678,7 @@ struct TronInfoCard: View {
 
     private var resolvedAccent: Color {
         guard !usesSemanticAccent else { return accent }
-        return settingsTheme?.informationalAccent ?? accent
+        return settingsTheme?.accent ?? accent
     }
 
     var body: some View {
@@ -1692,7 +1690,7 @@ struct TronInfoCard: View {
                 .accessibilityHidden(true)
             Text(text)
                 .font(TronTypography.bodySM)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1729,7 +1727,7 @@ enum TronSettingsRowSemantics {
 
 struct TronDynamicValue: View {
     let text: String
-    var color: Color = .tronTextPrimary
+    var color: Color = .tronPrimary
     @Environment(\.tronSettingsSecondaryTextSizeAdjustment) private var secondaryTextSizeAdjustment
 
     var body: some View {
@@ -2024,7 +2022,7 @@ struct TronCaption: View {
     var body: some View {
         Text(text)
             .font(TronTypography.settingsRowSubtext)
-            .foregroundStyle(Color.tronTextMuted)
+            .foregroundStyle(Color.tronPrimary)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -2272,16 +2270,16 @@ struct TronPlaceholderState: View {
             VStack(spacing: TronSpacing.md) {
                 Image(systemName: icon)
                     .font(TronTypography.sans(size: 34, weight: .medium))
-                    .foregroundStyle(accent ?? settingsTheme?.accent ?? .tronSlate)
+                    .foregroundStyle(accent ?? settingsTheme?.accent ?? .tronPrimary)
                     .symbolRenderingMode(.hierarchical)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(TronTypography.headline)
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                 if let detail, !detail.isEmpty {
                     Text(detail)
                         .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                 }
             }
             .multilineTextAlignment(.center)

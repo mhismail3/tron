@@ -8,7 +8,7 @@ struct ToolDetailCodeBlock: View {
     var body: some View {
         Text(verbatim: text)
             .font(TronTypography.code(size: TronTypography.sizeBodySM))
-            .foregroundStyle(Color.tronTextSecondary)
+            .foregroundStyle(Color.tronPrimary)
             .textSelection(.enabled)
             .padding(12)
             .fixedSize(horizontal: false, vertical: true)
