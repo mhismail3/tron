@@ -29,9 +29,7 @@ development](../../../mac-app/docs/development.md).
   checked by each builder. The device keeps its own source/target binding; no
   persisted configuration is merged or rewritten. Rejections name the path and
   missing/linked marker, and Mac replacement preserves that diagnosis rather than
-  treating invalid configuration as absent. `src/e2e/admin/source-repository.integration.test.ts`
-  proves admission against the real checkout and filesystem plus the Gateway/Mac
-  RPC error parity over a real socket.
+  treating invalid configuration as absent.
 - Source mode imports `buildSourcePayload` from the configured checkout's
   `scripts/gateway-payload-deploy.mjs` (so builder changes apply to that rebuild;
   `deploy.source-builder` records its SHA-256); the installed helper keeps locking,
@@ -41,14 +39,14 @@ development](../../../mac-app/docs/development.md).
 - The checkout's install must match its lock structurally (locked names and versions
   for this platform, no extras, no package symlinks; not a rehash). On drift the
   builder runs `npm ci` with the active payload's Node and npm, only when the lock
-  equals the running payload's (#1010; `deploy.source-install-repair[ed]`); failure
+  equals the running payload's (`deploy.source-install-repair[ed]`); failure
   stops the rebuild with the command to run. `app/build-inputs.json` binds the exact
   build inputs, so a dirty build is never reused for a clean revision.
 - Source updates reuse the selected payload's fingerprinted `node_modules` (byte-equal
   lock and declarations; never npm); dependency changes need a signed app or artifact.
   The delegated provider is the exception: its `pi-subagents-pin.json`, scripts and
   digest-verified artifacts are staged. Fingerprints cover sorted `app/**` and
-  `runtime/**` in batches of 16 reads, identical to the Mac hash script and launcher.
+  `runtime/**`, identical to the Mac hash script and launcher.
   The capture addon belongs to the Mac app, not the payload.
 - A planned restart publishes `draining` without a deadline; the startup deadline (60 s
   default, 2,000–300,000 ms override) starts when the exact old PID/start identity is
@@ -117,7 +115,7 @@ not the worker session being resumed.
   supervised signals exit 75; an intentional stop exits 0 (the LaunchAgent's
   `KeepAlive.SuccessfulExit=false` relaunches everything else). The final exit
   `execve`s `/bin/sh -c 'exit <code>'` after Node's `exit` listeners, avoiding the
-  libuv threadpool join that Darwin can wedge (libuv#5280, #1120); a non-zero exit is
+  libuv threadpool join that Darwin can wedge (libuv#5280); a non-zero exit is
   backed by a watcher that SIGKILLs the exact PID after `EXIT_STALL_GRACE_MS` (5 s,
   `gateway.exit-stalled`). A settled stop writes `state/stop-completed.json`
   (`{version:1,pid,drainId}`); Mac Quit waits five seconds after it and may boot out
