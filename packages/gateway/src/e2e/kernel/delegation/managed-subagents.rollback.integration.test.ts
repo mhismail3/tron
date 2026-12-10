@@ -18,7 +18,6 @@ import { copyPayload, gatewaySourceForSubagentsVersion, refuseUnjoinedFixture, r
 
 const gatewayRoot = fileURLToPath(new URL("../../../..", import.meta.url));
 const leg = process.env.TRON_SUBAGENTS_ROLLBACK_LEG;
-const FOREGROUND_RECORDS_UNREAD_BY = "0.76.1-tron.32";
 interface Completion { parentId: string; parentFile: string; childId: string; childFile: string; runId: string; processId?: string }
 
 it("executes previous → candidate → previous with detached resume through the selected Gateway host", async () => {
@@ -214,16 +213,10 @@ async function runLeg(): Promise<void> {
       facts.retainedStatusResult = result;
       if (!result || result.type !== "message" || result.message.role !== "toolResult") throw new Error("Missing retained candidate status");
       const text = result.message.content.filter((block) => block.type === "text").map((block) => block.text).join("\n");
-      if (receipt.version === FOREGROUND_RECORDS_UNREAD_BY) {
-        expect(result.message.isError).toBe(true);
-        expect(text).toContain("Async run not found");
-        facts.candidateStatus = { isError: true, runId: candidate.completion.runId, knownOneWayDelta: "foreground-history" };
-      } else {
-        expect(result.message.isError, JSON.stringify(result)).toBe(false);
-        expect(text).toContain(candidate.completion.runId);
-        expect(text).toContain("CHILD_CANDIDATE_COMPLETE");
-        facts.candidateStatus = { isError: false, runId: candidate.completion.runId, retainedOutput: "CHILD_CANDIDATE_COMPLETE" };
-      }
+      expect(result.message.isError, JSON.stringify(result)).toBe(false);
+      expect(text).toContain(candidate.completion.runId);
+      expect(text).toContain("CHILD_CANDIDATE_COMPLETE");
+      facts.candidateStatus = { isError: false, runId: candidate.completion.runId, retainedOutput: "CHILD_CANDIDATE_COMPLETE" };
     }
     const slot = await registry.create(cwd);
     await slot.setModel(model.provider, model.id);
@@ -258,10 +251,9 @@ async function runLeg(): Promise<void> {
     facts.ownerSource = (ownerReceipt as { data: { owner: { source: string } } }).data.owner.source;
     if (leg === "rollback") {
       const candidate = JSON.parse(await readFile(join(root, "candidate.json"), "utf8")) as { completion: Completion };
-      const oneWay = receipt.version === FOREGROUND_RECORDS_UNREAD_BY;
-      const target = oneWay ? { runId: details.runId, childFile: relative(root, result.sessionFile), childId: child.getSessionId() } : candidate.completion;
+      const target = candidate.completion;
       candidateTarget = target.runId;
-      const old = oneWay ? slot : await registry.acquire(candidate.completion.parentId);
+      const old = await registry.acquire(candidate.completion.parentId);
       await old.prompt("Resume the retained candidate child through the selected previous provider");
       const resumed = await waitFor(() => SessionManager.open(old.sessionFile!).getEntries().find((entry) => entry.type === "message"
         && entry.message.role === "toolResult" && entry.message.toolCallId === "rollback-resume"), "accepted rollback revival");
@@ -304,7 +296,7 @@ async function runLeg(): Promise<void> {
       expect(revived.getSessionId()).toBe(target.childId);
       expect(revived.getEntries().some((entry) => entry.type === "message" && entry.message.role === "assistant"
         && entry.message.content.some((block) => block.type === "text" && block.text === "CHILD_ROLLBACK_RESUMED"))).toBe(true);
-      facts.candidateResume = { runId: detail.asyncId, childId: revived.getSessionId(), ownRun: oneWay, exitCode: 0,
+      facts.candidateResume = { runId: detail.asyncId, childId: revived.getSessionId(), ownRun: false, exitCode: 0,
         output: "CHILD_ROLLBACK_RESUMED", canonicalChildRetained: true, processesExited: true };
     }
     facts.passed = true;
