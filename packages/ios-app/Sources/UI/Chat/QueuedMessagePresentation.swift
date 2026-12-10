@@ -502,7 +502,7 @@ struct QueuedMessageEditorSheet: View {
         NavigationStack {
             ScrollView(.vertical, showsIndicators: true) {
                 TronSettingsSections(alignment: .leading, spacing: 18) {
-                    TronGlassCard(accent: accent) {
+                    TronGlassCard {
                         TronSelectionRow(
                             icon: "arrow.turn.up.right",
                             title: "Delivery",

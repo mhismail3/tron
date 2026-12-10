@@ -276,7 +276,7 @@ private struct CodeBlock<Content: View>: View {
                 Text(language?.isEmpty == false ? language! : "code")
                     .font(TronFont.body(10, weight: .medium)).foregroundStyle(Color.tronTextMuted)
                 Spacer()
-                if streaming { TronPulseLoadingIndicator(accent: .tronEmerald, size: 16) }
+                if streaming { TronPulseLoadingIndicator(accent: .tronPrimary, size: 16) }
                 Button {
                     UIPasteboard.general.string = code
                     TronHaptics.shared.play(.copied)

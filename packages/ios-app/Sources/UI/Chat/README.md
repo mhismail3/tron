@@ -42,7 +42,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   leading toolbar button toggles Recent and By Project (folders per project and server, ten per
   folder by default, Settings › Appearance › **Chats per project**, 1–100), remembered on this
   iPhone (`dashboard.otherSessions.layout.v1`). Swipes:
-  Archive/Unarchive (gray, `session-archive.v1`), Rename (emerald), Mark Read/Unread (gray), Delete
+  Archive/Unarchive (gray, `session-archive.v1`), Rename (slate), Mark Read/Unread (gray), Delete
   (red, no destructive role); every one confirms through the shared sheet and nothing is staged
   locally. **Archived (N)** is not on the dashboard: it is the last section of the Other Sessions sheet (View All) in
   both layouts, only for a non-zero count, collapsed until tapped (a non-zero count keeps the Other
@@ -83,7 +83,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   obstruction never shrink it, then scrolls smoothly (#330). A detached reader keeps one frozen installed commit until it returns.
   UIKit owns keyboard motion and the composer's single first responder; the composer is the
   ScrollView's sole bottom safe-area inset. Exactly one scroll owns the status-bar gesture.
-- **Spatial roles.** User prompts right-anchored (≤ 364 points, emerald glass), agent prose and
+- **Spatial roles.** User prompts right-anchored (≤ 364 points, clear glass), agent prose and
   tools left, system events centered. Entrances follow the role once per semantic identity;
   existing rows never animate stack-wide. An outgoing prompt installs at full natural size and
   only fades and rises 20 points over 280 ms, keeping its physical row through canonical

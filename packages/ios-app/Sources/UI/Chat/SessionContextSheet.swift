@@ -427,7 +427,7 @@ struct SessionContextSheet: View {
     }
 
     private func sessionSection(_ snapshot: SessionContextPresentation) -> some View {
-        TronGlassCard(accent: .tronPrimary) {
+        TronGlassCard {
             VStack(spacing: 0) {
                 if snapshot.archivedAt != nil {
                     archiveRow
@@ -460,7 +460,7 @@ struct SessionContextSheet: View {
     }
 
     private var exportSection: some View {
-        TronGlassCard(accent: exportRowAccent) {
+        TronGlassCard {
             VStack(spacing: 0) {
                 exportRow(
                     format: "html",

@@ -661,7 +661,7 @@ struct HistoryForkSheet: View {
             ScrollView {
                 VStack(spacing: 16) {
                     Text(SessionHistoryPreview.preview(node)).font(TronTypography.bodySM)
-                    TronSettingsGroup("New Session", accent: .tronPurple) {
+                    TronSettingsGroup("New Session") {
                         VStack {
                             if SessionForkChoicePolicy.supportsBefore(node.role) {
                                 choice("Fork and edit prompt", detail: "Exclude this prompt and restore it to the composer.", value: .before)

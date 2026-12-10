@@ -177,7 +177,7 @@ struct PairedDeviceDetailView: View {
                 icon: "iphone.and.arrow.forward",
                 onConfirm: { Task { await requestInstall() } },
                 additionalContent: AnyView(
-                    TronSettingsGroup("Build", detail: "Fast debug uses incremental, unoptimized compilation for UI iteration.", accent: .tronPrimary) {
+                    TronSettingsGroup("Build", detail: "Fast debug uses incremental, unoptimized compilation for UI iteration.") {
                         TronToggleRow(
                             icon: "hare",
                             title: "Fast debug rebuild",
@@ -205,7 +205,7 @@ struct PairedDeviceDetailView: View {
     }
 
     private var deviceGroup: some View {
-        TronSettingsGroup("Authorized Device", accent: .tronPurple) {
+        TronSettingsGroup("Authorized Device") {
             VStack(spacing: 0) {
                 TronValueRow(
                     icon: "iphone",
@@ -229,9 +229,7 @@ struct PairedDeviceDetailView: View {
     private var serverSelectionGroup: some View {
         TronSettingsGroup(
             "Device Installation",
-            detail: "Administrative changes require this paired server to be the active connection.",
-            accent: .tronPrimary
-        ) {
+            detail: "Administrative changes require this paired server to be the active connection.") {
             Button { Task { await useServer() } } label: {
                 TronValueRow(
                     icon: "arrow.right.circle",
@@ -250,9 +248,7 @@ struct PairedDeviceDetailView: View {
     private var installationGroup: some View {
         TronSettingsGroup(
             "Source Build and Install",
-            detail: "A supervised Mac performs a development-signed LocalDevice overwrite install for this authorized device.",
-            accent: .tronPrimary
-        ) {
+            detail: "A supervised Mac performs a development-signed LocalDevice overwrite install for this authorized device.") {
             VStack(spacing: 0) {
                 if loading {
                     TronValueRow(

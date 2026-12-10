@@ -136,7 +136,7 @@ struct NotificationInboxView: View {
 
     private var viewMoreRow: some View {
         Button { showsHistory = true } label: {
-            TronGlassCard(accent: .tronTextMuted) {
+            TronGlassCard {
                 Label("View More", systemImage: "clock.arrow.circlepath")
                     .font(TronTypography.buttonSM)
                     .foregroundStyle(Color.tronTextSecondary)
@@ -411,7 +411,7 @@ private struct NotificationInboxDetailView: View {
     var body: some View {
         NavigationStack {
             ScrollView(.vertical, showsIndicators: true) {
-                TronGlassCard(accent: item.notification.isUnread ? .tronPrimary : .tronTextMuted) {
+                TronGlassCard {
                     VStack(alignment: .leading, spacing: TronSpacing.md) {
                         Label(item.notification.title, systemImage: item.notification.kind.icon)
                             .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))

@@ -25,15 +25,15 @@ otherwise. Feature-specific layouts belong to their module README.
 ## App-wide boundary
 
 `TronPresentation.swift` is the app-wide presentation boundary. The app root installs the
-selected type family and the emerald interaction tint. Every app-owned Form/List uses the Tron
+selected type family and the system-primary interaction tint. Every app-owned Form/List uses the Tron
 collection surface; section headers, titles, search, segmented choices, fields, editors, toolbar
 typography, row actions, icon buttons, loading labels and prominent actions use shared semantic
-components. Toolbar and sheet action icons are emerald while their container geometry and
+components. Toolbar and sheet action icons are system primary while their container geometry and
 Liquid Glass stay default iOS styling, never a second app-drawn container.
 
 - **Surfaces.** App-owned rows, cards, composer surfaces, chips, tool details, structured-data
-  rows, Manage Session content and ordinary settings groups use Tron's tinted Liquid Glass.
-  High-cardinality or very tall collections use the shared static scroll surface (same tint,
+  rows, Manage Session content and ordinary settings groups use clear Liquid Glass.
+  High-cardinality or very tall collections use the shared static scroll surface (same
   border, geometry and hit regions, no live backdrop filter per row). Long settings screens use
   lazy outer stacks; small divider-owned sections stay eager. Bounded card stacks that host a
   presenter (Settings sections, Manage Session) stay in an ordinary stack, because lazy eviction
@@ -60,9 +60,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   five-point gap. Only a pill with real detail is an interactive Liquid Glass button; no-detail
   pills use a flat tinted fill with identical type and geometry. Tones are `Sendable` semantic
   values resolved to colors only at the view boundary. Every tappable pill/chip opening a sheet
-  uses tinted Liquid Glass through its shared surface. Provider-error runs retain centered
-  alignment and semantic red glass with contrast-safe error ink; no flat error override.
-- **Role palette.** User input emerald, commands indigo, tools emerald, attributed extension
+  uses clear Liquid Glass through its shared surface. Provider-error runs retain centered
+  alignment and clear glass with contrast-safe red error ink; no flat error override.
+- **Role palette.** User input and tools system primary, commands indigo, attributed extension
   context violet, informational notifications primary-themed, unknown context slate, warnings amber,
   failures red. Producer and category stay in text so color is never the only signal.
 
@@ -93,7 +93,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Toolbar tint.** Every sheet a row opens inherits its card's accent through
   `TronProgressiveSheetLink`. Every toolbar action uses `tronToolbarAction(accent:role:)` with the
   accent the sheet gives `TronSheetTitle`; both resolve through `TronSheetTint` (inherited Settings
-  tint, else the sheet's accent, else emerald). Only `.destructive` (red) and `.neutral`
+  tint, else the sheet's accent, else system primary). Only `.destructive` (red) and `.neutral`
   Close/Cancel (grey) differ, and a disabled action greys itself; never paint toolbar icons
   directly.
 - **Dismissal.** Modal detail flows dismiss with the native top-right check; top-left dismissal is

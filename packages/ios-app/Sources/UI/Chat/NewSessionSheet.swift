@@ -168,7 +168,7 @@ struct NewSessionSheet: View {
                 NavigationStack {
                     ScrollView(.vertical, showsIndicators: true) {
                         TronSettingsSections(alignment: .leading, spacing: 16) {
-                            TronSettingsGroup("Paired Servers", detail: "New sessions will be created on the selected server.", accent: .tronPrimary) {
+                            TronSettingsGroup("Paired Servers", detail: "New sessions will be created on the selected server.") {
                                 VStack(spacing: 0) {
                                     ForEach(Array(pairedServers.enumerated()), id: \.element.id) { index, profile in
                                         if index > 0 { TronSettingsDivider() }

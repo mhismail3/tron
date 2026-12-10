@@ -174,7 +174,7 @@ private struct SessionProcessPlaceholder: View {
     let icon: String
 
     var body: some View {
-        TronGlassCard(accent: .tronSlate) {
+        TronGlassCard {
             TronPlaceholderState(title: title, detail: detail, icon: icon, accent: .tronPrimary)
         }
     }

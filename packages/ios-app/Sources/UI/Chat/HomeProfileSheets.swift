@@ -53,7 +53,7 @@ extension HomeSheet {
     func profileItemDetail(_ item: HomeProfileListItem) -> some View {
         TronSettingsSections(alignment: .leading, spacing: 18) {
             profileEditNotices()
-            TronGlassCard(accent: accent) {
+            TronGlassCard {
                 VStack(alignment: .leading, spacing: 0) {
                     TronSettingsRow(icon: HomeProfilePresentation.kindIcon(item.kind), title: HomeProfilePresentation.kindTitle(item.kind),
                                     subtitle: HomeProfilePresentation.stateLine(item), accent: accent) {
@@ -72,7 +72,7 @@ extension HomeSheet {
             if item.path == "prior" {
                 TronSettingsCaption("Prior organization is read-only until its exact placement has been reviewed.").containerValue(\.tronSettingsSection, false)
             }
-            TronSettingsGroup("Knowledge note", accent: accent) {
+            TronSettingsGroup("Knowledge note") {
                 VStack(spacing: 0) {
                     TronSettingsRow(icon: "number", title: "Note ID", subtitle: item.id, subtitleLineLimit: nil, accent: accent)
                         .accessibilityIdentifier("home-profile-item-note-id")
@@ -89,7 +89,7 @@ extension HomeSheet {
     }
 
     private func profileItemActions(_ item: HomeProfileListItem) -> some View {
-        TronSettingsGroup("Change", accent: accent) {
+        TronSettingsGroup("Change") {
             VStack(spacing: 0) {
                 if !item.confirmed {
                     Button { confirm(item) } label: {
@@ -129,7 +129,7 @@ extension HomeSheet {
 
     @ViewBuilder func profileEditNotices() -> some View {
         if let undo = profileEdit.undo {
-            TronGlassCard(accent: accent) {
+            TronGlassCard {
                 HStack(spacing: 0) {
                     TronSettingsRow(icon: "checkmark.circle", title: undo.summary,
                                     subtitle: "Applies from Home's next activation", accent: accent)
@@ -264,7 +264,7 @@ struct HomeProfileItemEditor: View {
     var body: some View {
         ScrollView {
             TronSettingsSections(alignment: .leading, spacing: 18) {
-                TronSettingsGroup("Text", detail: "One line, as Home applies it.", accent: accent) {
+                TronSettingsGroup("Text", detail: "One line, as Home applies it.") {
                     TextField("Item text", text: $text, axis: .vertical)
                         .lineLimit(2...8)
                         .tronTextEntryDone(lines: $text)
@@ -277,12 +277,12 @@ struct HomeProfileItemEditor: View {
                         .frame(minHeight: 52)
                         .accessibilityIdentifier("home-profile-editor-text")
                 }
-                TronSettingsGroup("Kind", accent: accent) {
+                TronSettingsGroup("Kind") {
                     TronChoiceRow(icon: HomeProfilePresentation.kindIcon(kind), title: "Kind",
                                   choices: HomeProfileListItemKind.allCases.map { TronChoice(id: $0, label: HomeProfilePresentation.kindTitle($0)) },
                                   selected: kind, accent: accent) { kind = $0 }
                 }
-                TronSettingsGroup("Replace", accent: accent) {
+                TronSettingsGroup("Replace") {
                     TronToggleRow(icon: "arrow.triangle.2.circlepath", title: "Replace this item",
                                   detail: "Save a new item and keep this one as superseded. Use it when the meaning changes, not to fix wording.",
                                   accent: accent, isOn: $replaces)
@@ -321,11 +321,11 @@ struct HomeProfileRetireEditor: View {
     var body: some View {
         ScrollView {
             TronSettingsSections(alignment: .leading, spacing: 18) {
-                TronSettingsGroup("Item", accent: accent) {
+                TronSettingsGroup("Item") {
                     TronSettingsRow(icon: HomeProfilePresentation.kindIcon(item.kind), title: HomeProfilePresentation.kindTitle(item.kind),
                                     subtitle: item.text, subtitleLineLimit: 4, accent: accent)
                 }
-                TronSettingsGroup("Reason", detail: "Optional. Shown with the change in Changes.", accent: accent) {
+                TronSettingsGroup("Reason", detail: "Optional. Shown with the change in Changes.") {
                     TextField("Why it no longer holds", text: $reason, axis: .vertical)
                         .lineLimit(1...4)
                         .tronTextEntryDone(lines: $reason)

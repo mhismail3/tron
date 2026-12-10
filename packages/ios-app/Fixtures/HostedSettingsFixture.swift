@@ -48,7 +48,7 @@ struct HostedSettingsFixture: View {
 
     private var providerReview: some View {
         ScrollView {
-            TronSettingsGroup("Configured", accent: .tronPurple, surfaceStyle: .glass) {
+            TronSettingsGroup("Configured", surfaceStyle: .glass) {
                 ForEach(["openai-codex", "opencode-go"], id: \.self) { id in
                     ProviderSetupRow(surfaceStyle: .grouped, provider: try! JSONDecoder.gateway.decode(ProviderSummary.self, from: Data("""
                         {"id":"\(id)","name":"\(id == "opencode-go" ? "OpenCode Go" : "OpenAI Codex")","configured":true,"authMethods":[],"modelCount":1}

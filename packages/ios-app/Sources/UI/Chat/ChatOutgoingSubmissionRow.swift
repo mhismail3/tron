@@ -198,7 +198,7 @@ struct ChatPendingPromptRow: View, Equatable {
                     if !chips.isEmpty {
                         QueuedMessageAttachmentChipRow(
                             chips: chips,
-                            accent: presentation.cardBehavior == .followUp ? .tronPurple : .tronEmerald
+                            accent: presentation.cardBehavior == .followUp ? .tronPurple : .tronPrimary
                         )
                     }
                 },
@@ -279,7 +279,7 @@ struct ChatOutgoingSubmissionRow: View, Equatable {
         if !chips.isEmpty {
             QueuedMessageAttachmentChipRow(
                 chips: chips,
-                accent: presentation.cardBehavior == .followUp ? .tronPurple : .tronEmerald
+                accent: presentation.cardBehavior == .followUp ? .tronPurple : .tronPrimary
             )
         }
     }

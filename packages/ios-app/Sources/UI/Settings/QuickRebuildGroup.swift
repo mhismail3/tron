@@ -80,7 +80,7 @@ struct QuickRebuildGroup: View {
     private var isRunning: Bool { deviceState == .running || replacementRunning }
 
     var body: some View {
-        TronSettingsGroup("Quick Rebuild", detail: "Rebuild from source on \(profile.label).", accent: .tronPrimary) {
+        TronSettingsGroup("Quick Rebuild", detail: "Rebuild from source on \(profile.label).") {
             VStack(spacing: 0) {
                 row(
                     icon: "iphone",

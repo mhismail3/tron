@@ -25,7 +25,7 @@ struct AppearanceSettingsView: View {
                     .accessibilityLabel("Color Mode")
                 }
 
-                TronSettingsGroup("Theme color", accent: .tronPrimary, surfaceStyle: .uncontained) {
+                TronSettingsGroup("Theme color", surfaceStyle: .uncontained) {
                     ThemeColorPicker(selection: appearance.themeColor, isApplying: appearance.isApplyingAppIcon) { color in
                         Task { @MainActor in
                             iconChangeFailed = false
@@ -42,7 +42,7 @@ struct AppearanceSettingsView: View {
                         .accessibilityIdentifier("theme-icon-error")
                 }
 
-                TronSettingsGroup("Text Font", accent: .tronPurple) {
+                TronSettingsGroup("Text Font") {
                     VStack(alignment: .leading, spacing: 0) {
                         TronSelectionSheetRow(icon: "textformat", title: "Font", value: fonts.selectedFamily.displayName,
                                               accessibilityLabel: "Text Font", accent: .tronPurple) {
@@ -82,7 +82,7 @@ struct AppearanceSettingsView: View {
                     }
                 }
 
-                TronSettingsGroup("Code Font", accent: .tronCyan) {
+                TronSettingsGroup("Code Font") {
                     VStack(alignment: .leading, spacing: 0) {
                         TronSelectionSheetRow(icon: "curlybraces", title: "Font", value: fonts.selectedMonoFamily.displayName,
                                               accessibilityLabel: "Code Font", accent: .tronCyan) {
@@ -124,7 +124,7 @@ struct AppearanceSettingsView: View {
 
                 .tronSettingsCaption("Text and code font choices match the established Tron experience. Terminal themes on the Mac remain independent.")
 
-                TronSettingsGroup("Dashboard", accent: .tronPrimary) {
+                TronSettingsGroup("Dashboard") {
                     TronSelectionSheetRow(icon: "server.rack", title: "Visible Servers",
                         value: behavior.dashboardFilter.isAllSelected ? "All servers" : "\(behavior.dashboardFilter.selectedProfileIDs.count) server\(behavior.dashboardFilter.selectedProfileIDs.count == 1 ? "" : "s")") {
                         VisibleServersSettingsView(settings: behavior)
@@ -140,7 +140,7 @@ struct AppearanceSettingsView: View {
                 .tronSettingsVisualTheme(inheriting: .tronPrimary)
                 .tronSettingsCaption("Choose 1–100 chats (default 10). Show more reveals another batch of this size. Applies to every project on this iPhone.")
 
-                TronSettingsGroup("Subagent Activity", accent: .tronPrimary) {
+                TronSettingsGroup("Subagent Activity") {
                     TronValueRow(
                         icon: "circle.dotted",
                         title: "Show finished subagents",
@@ -161,7 +161,7 @@ struct AppearanceSettingsView: View {
                 .tronSettingsVisualTheme(inheriting: .tronPrimary)
                 .tronSettingsCaption("Only active hides the button as soon as all subagents finish. This applies to every session on this iPhone. Finished subagents are always available in Manage Session’s Subagent History.")
 
-                TronSettingsGroup("Notifications", accent: .tronPrimary) {
+                TronSettingsGroup("Notifications") {
                     TronToggleRow(
                         icon: "text.bubble",
                         title: "Show previews",
@@ -268,7 +268,7 @@ struct FontFamilySelectionView: View {
     let previewsMonospacedVariant: Bool
     var body: some View {
         ScrollView(.vertical, showsIndicators: true) {
-            TronGlassCard(accent: .tronPurple) {
+            TronGlassCard {
                 VStack(spacing: 0) {
                     ForEach(Array(families.enumerated()), id: \.element.id) { index, family in
                         if index > 0 { TronSettingsDivider(accent: .tronPurple) }

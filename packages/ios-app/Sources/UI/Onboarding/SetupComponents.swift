@@ -199,7 +199,7 @@ struct ProviderConfigurationSheet: View {
     private var configurationContent: some View {
         ScrollView(.vertical, showsIndicators: true) {
             TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
-                TronGlassCard(accent: provider.configured ? .tronEmerald : .tronSlate) {
+                TronGlassCard {
                     TronSettingsRow(
                         icon: provider.configured ? "checkmark.seal.fill" : "key",
                         title: provider.configured ? "Connected" : "Not Configured",
@@ -221,7 +221,7 @@ struct ProviderConfigurationSheet: View {
     }
 
     @ViewBuilder private var usageSection: some View {
-        TronSettingsGroup("Account Usage", accent: .tronPrimary) {
+        TronSettingsGroup("Account Usage") {
             if provider.isLocalOnly {
                 TronSettingsRow(
                     icon: "infinity",

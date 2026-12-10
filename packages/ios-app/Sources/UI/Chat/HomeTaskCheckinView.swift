@@ -6,7 +6,7 @@ struct HomeTaskCheckinSheet: View {
     var body: some View {
         ChatDetailSheet(title: "Check-in", accent: .tronPrimary) {
             if let checkin = item.checkin {
-                TronSettingsGroup("Check-in", accent: .tronPrimary) {
+                TronSettingsGroup("Check-in") {
                     HomeTaskCheckinView(checkin: checkin, identifier: "home-history-checkin",
                                         context: "\(item.operationLabel) · \(item.stateLabel)")
                 }

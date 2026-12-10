@@ -32,7 +32,7 @@ struct ManageModelConfigurationCard: View {
     }
 
     var body: some View {
-        TronGlassCard(accent: .tronPrimary) {
+        TronGlassCard {
             VStack(spacing: 0) {
                 if let ref {
                     modelRow(ref)

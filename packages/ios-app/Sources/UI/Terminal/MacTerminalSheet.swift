@@ -89,7 +89,7 @@ struct MacTerminalSheet: View {
                     Text(status.fingerprint).font(.caption.monospaced()).textSelection(.enabled)
                         .accessibilityIdentifier("mac-terminal-host-fingerprint")
                     Button("Trust and Enroll") { Task { await controller.trustHost(model: model) } }
-                        .buttonStyle(.borderedProminent).tint(accent)
+                        .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(Color(uiColor: .systemBackground))
                     Button("Decline", role: .cancel) { controller.declineHost() }
                 }.padding()
             }

@@ -104,7 +104,7 @@ struct ProjectSettingsSections: View {
                     Task { await model.switchGateway(profile) }
                 }
             } else {
-                TronSettingsGroup("Project", detail: cwd, accent: .tronPrimary) {
+                TronSettingsGroup("Project", detail: cwd) {
                     TronProgressiveSheetLink(accessibilityLabel: "Project Trust", identity: "project.settings.trust.\(profileID).\(cwd)",
                                              destination: { TrustSettingsView(target: TrustTarget(cwd: cwd)) }) {
                         TronSettingsRow(icon: trust?.stateIcon ?? "shield", title: trust?.stateTitle ?? "Trust",

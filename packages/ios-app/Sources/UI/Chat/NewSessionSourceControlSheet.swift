@@ -22,9 +22,7 @@ struct NewSessionSourceControlSheet: View {
                 TronSettingsSections(alignment: .center, spacing: 12, hidesLoneHeading: true) {
                     TronSettingsGroup(
                         "Checkout Strategy",
-                        detail: inspectionDetail,
-                        accent: .tronPrimary
-                    ) {
+                        detail: inspectionDetail) {
                         VStack(spacing: 0) {
                             ForEach(Array(SessionSourceControlMode.allCases.enumerated()), id: \.element) { index, mode in
                                 if index > 0 { TronSettingsDivider() }
@@ -59,7 +57,6 @@ struct NewSessionSourceControlSheet: View {
                         TronSettingsGroup(
                             selection.mode == .newBranchWorktree ? "New Branch" : "Existing Branch",
                             detail: branchDetail,
-                            accent: .tronPrimary,
                             surfaceStyle: .uncontained
                         ) {
                             VStack(alignment: .leading, spacing: 10) {

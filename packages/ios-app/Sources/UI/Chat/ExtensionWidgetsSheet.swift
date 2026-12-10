@@ -42,7 +42,7 @@ struct SessionActivitySheet: View {
                             }
                         }
                         if sections.active.isEmpty && sections.recent.isEmpty && extensionContent.isEmpty {
-                            TronGlassCard(accent: .tronSlate) {
+                            TronGlassCard {
                                 TronPlaceholderState(
                                     title: "No activity",
                                     detail: "Running subagents and retained extension content appear here.",
@@ -144,7 +144,7 @@ private struct ExtensionContentEntryCard: View {
     let entry: ExtensionRetainedContent.Entry
 
     var body: some View {
-        TronGlassCard(accent: .tronPrimary, cornerRadius: 14) {
+        TronGlassCard(cornerRadius: 14) {
             entryContent
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)

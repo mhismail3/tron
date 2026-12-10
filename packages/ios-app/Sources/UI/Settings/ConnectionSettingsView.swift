@@ -125,9 +125,7 @@ struct ConnectionsSettingsView: View {
 
                 TronSettingsGroup(
                     "Authorized Devices",
-                    detail: "Devices authorized for each paired Mac.",
-                    accent: .tronPurple
-                ) {
+                    detail: "Devices authorized for each paired Mac.") {
                     VStack(spacing: 0) {
                         if authorizedDevices.isEmpty {
                             TronValueRow(
@@ -160,7 +158,7 @@ struct ConnectionsSettingsView: View {
                     }
                 }
 
-                TronSettingsGroup("Screen", accent: .tronPrimary) {
+                TronSettingsGroup("Screen") {
                     TronToggleRow(
                         icon: "eye",
                         title: "Let Tron see this screen",
@@ -175,9 +173,7 @@ struct ConnectionsSettingsView: View {
 
                 TronSettingsGroup(
                     "Logs",
-                    detail: "The newest records from this iPhone. Works without a Mac.",
-                    accent: .tronPrimary
-                ) {
+                    detail: "The newest records from this iPhone. Works without a Mac.") {
                     Button {
                         Task { UIPasteboard.general.string = await model.offlineLogText() }
                     } label: {
@@ -523,7 +519,7 @@ struct GatewayConnectionDetailView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: true) {
             TronSettingsSections(alignment: .leading, spacing: 18, lazy: true, hidesLoneHeading: true) {
-                TronSettingsGroup("Status", accent: statusColor) {
+                TronSettingsGroup("Status") {
                     VStack(spacing: 0) {
                         TronValueRow(
                             icon: status.icon,
@@ -822,7 +818,7 @@ struct GatewayConnectionDetailView: View {
     }
 
     private func gatewayUpdateGroup(config: GatewayUpdateConfig?) -> some View {
-        TronSettingsGroup("Gateway Maintenance", accent: .tronPrimary) {
+        TronSettingsGroup("Gateway Maintenance") {
             TronSettingsRow(icon: "folder", title: "Source repository", accent: .tronPrimary) {
                 Button { configuringSourceRepository = true } label: {
                     TronInlineActionLabel(GatewayConnectionDetailPresentation.sourceRepositoryDetail(config), accent: .tronPrimary)

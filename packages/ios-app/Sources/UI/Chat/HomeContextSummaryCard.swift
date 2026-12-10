@@ -13,7 +13,7 @@ struct HomeContextSummaryCard: View {
     }
 
     var body: some View {
-        TronGlassCard(accent: .tronPrimary) {
+        TronGlassCard {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: TronSpacing.xl) {
                     identity

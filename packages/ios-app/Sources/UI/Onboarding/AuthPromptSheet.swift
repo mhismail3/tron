@@ -72,7 +72,7 @@ struct ProviderChoiceGroup: View {
     let onSelect: (String) -> Void
 
     var body: some View {
-        TronSettingsGroup(title, accent: .tronPrimary) {
+        TronSettingsGroup(title) {
             VStack(spacing: 0) {
                 ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
                     if index > 0 { TronSettingsDivider(accent: .tronPrimary) }

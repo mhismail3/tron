@@ -1272,19 +1272,15 @@ private struct TronTitleLabel: UIViewRepresentable {
 }
 
 struct TronGlassCard<Content: View>: View {
-    let accent: Color
     let cornerRadius: CGFloat
     let interactive: Bool
     let content: Content
-    @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
     init(
-        accent: Color = .tronPrimary,
         cornerRadius: CGFloat = 12,
         interactive: Bool = false,
         @ViewBuilder content: () -> Content
     ) {
-        self.accent = accent
         self.cornerRadius = cornerRadius
         self.interactive = interactive
         self.content = content()
@@ -1293,10 +1289,7 @@ struct TronGlassCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .tronGlassSurface(
-                cornerRadius: cornerRadius,
-                interactive: interactive
-            )
+            .tronGlassSurface(cornerRadius: cornerRadius, interactive: interactive)
     }
 }
 
@@ -1311,18 +1304,15 @@ struct TronSettingsGroup<Content: View>: View {
     let detail: String?
     let inlineDetail: String?
     let trailingDetail: String?
-    let accent: Color
     let surfaceStyle: TronSettingsGroupSurfaceStyle
     @Environment(\.tronSettingsSectionCount) private var sectionCount
     let content: Content
-    @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
     init(
         _ title: String?,
         detail: String? = nil,
         inlineDetail: String? = nil,
         trailingDetail: String? = nil,
-        accent: Color = .tronPrimary,
         surfaceStyle: TronSettingsGroupSurfaceStyle = .glass,
         @ViewBuilder content: () -> Content
     ) {
@@ -1330,7 +1320,6 @@ struct TronSettingsGroup<Content: View>: View {
         self.detail = detail
         self.inlineDetail = inlineDetail
         self.trailingDetail = trailingDetail
-        self.accent = accent
         self.surfaceStyle = surfaceStyle
         self.content = content()
     }
@@ -1360,7 +1349,7 @@ struct TronSettingsGroup<Content: View>: View {
             case .uncontained:
                 content
             case .glass:
-                TronGlassCard(accent: settingsTheme?.accent ?? accent) { content }
+                TronGlassCard { content }
             case .scrollOptimized:
                 VStack(alignment: .leading, spacing: 0) { content }
                     .frame(maxWidth: .infinity, alignment: .leading)

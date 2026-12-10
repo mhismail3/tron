@@ -28,7 +28,7 @@ struct ProvidersSettingsView: View {
                     TronSettingsCaption("Showing providers for \(profile.label)").containerValue(\.tronSettingsSection, false)
                         .padding(.bottom, 6)
                 }
-                TronGlassCard(accent: .tronPrimary) {
+                TronGlassCard {
                     modelCatalogRow
                 }
                 .padding(.bottom, TronSpacing.section)
@@ -157,7 +157,6 @@ struct ProvidersSettingsView: View {
     ) -> some View {
         TronSettingsGroup(
             title,
-            accent: .tronPurple,
             surfaceStyle: .glass
         ) {
             ForEach(Array(providers.enumerated()), id: \.element.id) { index, provider in

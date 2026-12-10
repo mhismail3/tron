@@ -350,7 +350,7 @@ private struct AgentInstructionsSectionSheet: View {
     }
 
     private var sourceGroup: some View {
-        TronSettingsGroup("Source", accent: accent) {
+        TronSettingsGroup("Source") {
             if let source = section.source {
                 TronSettingsRow(
                     icon: "shippingbox",
@@ -374,7 +374,7 @@ private struct AgentInstructionsSectionSheet: View {
 
     private var bodyGroup: some View {
         let long = section.text.count > Self.inlineLimit
-        return TronSettingsGroup("Content", accent: accent, surfaceStyle: .scrollOptimized) {
+        return TronSettingsGroup("Content", surfaceStyle: .scrollOptimized) {
             Text(verbatim: long ? String(section.text.prefix(600)) + "…" : section.text)
                 .font(TronTypography.codeJSON)
                 .foregroundStyle(Color.tronTextPrimary)
@@ -404,7 +404,6 @@ private struct AgentInstructionsSectionSheet: View {
         TronSettingsGroup(
             entryGroupTitle,
             detail: section.id == "rules" ? AgentInstructionsPresentation.summary(for: section) : nil,
-            accent: accent,
             surfaceStyle: .scrollOptimized
         ) {
             ForEach(Array(section.entries.enumerated()), id: \.element.id) { index, entry in
@@ -440,7 +439,7 @@ private struct AgentInstructionsSectionSheet: View {
                 icon: "doc.text",
                 title: entry.name ?? "Instructions",
                 subtitle: [path, "\(entry.text.count.formatted()) characters"].compactMap { $0 }.joined(separator: " · "),
-                accent: .tronEmerald
+                accent: .tronPrimary
             )
         }
         .buttonStyle(.plain)
