@@ -177,7 +177,8 @@ not depend on the Transport logger implementation. Optional logging and metadata
   `session.processTranscript.abort` (`process-transcript-abort.v1`) needs the live lease and
   routes through a receipt to the parent's settled abort (synchronous, bound to the captured
   operation) or the installed controller with exact run and child (async); `canAbort` says
-  which. Closing the parent presentation retires every lease.
+  which. A controller refusal re-reads the run's artifact; Stop succeeds once that leaves the
+  row inactive (the run had already ended), otherwise it fails as a retryable `conflict`. Closing the parent presentation retires every lease.
 - Proof: `child-session-admission`, `managed-workflow-children`
   (`test-results/managed-workflow-resume.json`), and `home-task-subagents-controls.e2e.test.ts`.
 

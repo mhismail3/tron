@@ -5,10 +5,10 @@ import { GatewayError } from "../../errors.js";
 export async function controlSubagentRun(session: AgentSession, tool: ToolDefinition, input: Record<string, unknown>): Promise<void> {
   const toolCallId = `tron-control-${randomUUID()}`;
   const signal = new AbortController().signal;
-  const result = await tool.execute(toolCallId, input, signal, undefined,
-    session.extensionRunner.createToolContext(toolCallId, signal));
-  if ((result as typeof result & { isError?: boolean }).isError === true) {
-    const message = result.content.find(content => content.type === "text")?.text;
-    throw new GatewayError("conflict", message?.slice(0, 512) || "The subagent controller rejected the request", true);
+  try {
+    await tool.execute(toolCallId, input, signal, undefined, session.extensionRunner.createToolContext(toolCallId, signal));
+  } catch (error) {
+    throw new GatewayError("conflict", (error instanceof Error ? error.message : String(error)).slice(0, 512)
+      || "The subagent controller rejected the request", true);
   }
 }

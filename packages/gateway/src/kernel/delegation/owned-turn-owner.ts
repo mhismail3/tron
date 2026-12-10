@@ -14,6 +14,7 @@ import type { ExtensionRunActivity, ExtensionToolOrigin } from "../../protocol/t
 import { safeJson } from "../projection/projection.js";
 import { terminalLifecycleStates, type ExtensionArtifactRejectionReason } from "../projection/extension-run-projection.js";
 import { subagentAbortRoute } from "../projection/process-activity.js";
+import { isActiveProcessLifecycle } from "../projection/process-activity-recency.js";
 import { type OwnedTurnRuntime, type ArtifactReceiptOwner } from "./owned-turn-runtime.js";
 import { SubagentArtifactStatus, WORKFLOW_CHILD_ARTIFACT_DIRECTORIES } from "./subagent-artifact-status.js";
 import { refreshSubagentActivityFromArtifact, refreshExtensionActivityFromArtifact } from "./subagent-artifact-reconcile.js";
@@ -617,7 +618,14 @@ export class OwnedTurnOwner {
     }
 
     if (!tool) throw new GatewayError("unsupported", "The installed subagent controller is unavailable");
-    await controlSubagentRun(this.operations.runtime.session, tool, { action: "stop", id: route.runId, childId: route.childId });
+    try {
+      await controlSubagentRun(this.operations.runtime.session, tool, { action: "stop", id: route.runId, childId: route.childId });
+    } catch (error) {
+      const ownership = this.extensionRunOwnership.get(route.runId);
+      if (ownership?.asyncDir) await refreshExtensionActivityFromArtifact(this, ownership.toolCallId, ownership.asyncDir);
+      const process = this.operations.processActivities.get(processId);
+      if (!process || isActiveProcessLifecycle(process.lifecycle)) throw error;
+    }
   }
 
 
