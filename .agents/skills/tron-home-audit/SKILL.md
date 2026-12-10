@@ -6,8 +6,7 @@ description: Audit bounded Home behavior, memory, orchestration and provider cos
 # Home audit
 
 Use this for a recurring Home health report or a focused cache/memory investigation.
-Apply [project rules](../../../AGENTS.md), [code health](../tron-code-health/SKILL.md)
-and, for performance claims, [performance](../tron-performance/SKILL.md).
+Apply [project rules](../../../AGENTS.md).
 An audit is read-only; creating this report does not authorize a runtime fix,
 paid model experiment, worker launch, restart, or a change to Home's memory.
 
