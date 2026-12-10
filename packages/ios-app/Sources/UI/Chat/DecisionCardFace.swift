@@ -63,6 +63,8 @@ enum DecisionPresentation {
         }
     }
 
+    static func submitID(_ id: String) -> String { "decision-submit-\(id)" }
+
     static func answerLine(_ decision: Decision) -> String? {
         guard let answer = decision.answer else { return nil }
         let label = decision.options.first { $0.id == answer.optionId }?.label
@@ -186,6 +188,7 @@ struct DecisionCardFace: View {
         }
         .buttonStyle(.plain)
         .disabled(submitting)
+        .id(DecisionPresentation.submitID(decision.id))
         .accessibilityIdentifier("decision-submit-\(decision.id)")
     }
 

@@ -161,17 +161,20 @@ struct DecisionSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if let decision {
-                        DecisionCard(decision: decision, note: $note, swipe: nil, onAnswered: { dismiss() }, onOpenSession: open)
-                    } else if let failure {
-                        TronPlaceholderState(title: "Decision unavailable", detail: failure, icon: "exclamationmark.triangle", accent: .tronAccent)
-                    } else {
-                        TronSheetLoadingState(label: "Loading decision…")
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if let decision {
+                            DecisionCard(decision: decision, note: $note, swipe: nil, onAnswered: { dismiss() }, onOpenSession: open)
+                        } else if let failure {
+                            TronPlaceholderState(title: "Decision unavailable", detail: failure, icon: "exclamationmark.triangle", accent: .tronAccent)
+                        } else {
+                            TronSheetLoadingState(label: "Loading decision…")
+                        }
                     }
+                    .tronSheetContentInsets(top: 2)
                 }
-                .tronSheetContentInsets(top: 2)
+                .onChange(of: note) { proxy.scrollTo(DecisionPresentation.submitID(decisionID), anchor: .bottom) }
             }
             .tronScrollEdgeChrome()
             .tronNavigationTitle("Decision")
