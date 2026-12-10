@@ -177,9 +177,11 @@ struct HomeTaskSheet: View {
         }
     }
 
+    private var taskRow: HomeTaskSummary? { if case .task(let row) = destination { row } else { nil } }
+
     private func taskDetail(_ task: HomeTaskStatusResult, status: HomeStatus) -> some View {
         TronSettingsSections(alignment: .leading, spacing: 18) {
-            HomeTaskDetailView(task: task, accent: accent, open: { reading = $0 },
+            HomeTaskDetailView(task: task, status: HomeTaskPresentation.status(task, row: taskRow), accent: accent, open: { reading = $0 },
                                viewCheckins: { checkinHistory = .taskHistory(task.taskId) })
             redeliverCard(task, status: status)
         }
@@ -279,6 +281,7 @@ struct HomeTaskSheet: View {
 
 struct HomeTaskDetailView: View {
     let task: HomeTaskStatusResult
+    let status: TronListStatus
     let accent: Color
     let open: (HomeTextReading) -> Void
     var viewCheckins: (() -> Void)?
@@ -293,8 +296,7 @@ struct HomeTaskDetailView: View {
                         .foregroundStyle(Color.tronTextPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                    TronStatusPill(text: HomeTaskPresentation.stateLabel(lifecycle: task.lifecycle, outcome: task.terminalEvidence.value?.outcome),
-                                   accent: Self.taskAccent(task.lifecycle, outcome: task.terminalEvidence.value?.outcome))
+                    TronStatusPill(text: status.text, accent: status.tone)
                 }
                 Text([task.project.isEmpty ? nil : task.project, dateLine(created: task.createdAt, updated: task.updatedAt)].compactMap { $0 }.joined(separator: " · "))
                     .font(SessionSummaryTypography.detail)
