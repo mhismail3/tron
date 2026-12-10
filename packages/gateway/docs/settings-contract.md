@@ -126,7 +126,7 @@ Each record subject's value shape is validated in `src/kernel/settings/`; the au
   (`redactCredentials`) or secret-named token, are refused without echo; an existing record with
   fields outside the closed set is refused for change and edited by hand. Adding or enabling a
   server, changing its command or address, adding its bearer reference, or raising its visibility
-  (hidden, then codemode, then direct) taps; disabling, removing or lowering visibility applies.
+  (hidden, then codemode or deferred, then direct) taps; disabling, removing or lowering visibility applies.
   Absent exposure means codemode. Effect `reload`: live sessions reload at idle.
 - **`accounts.models.provider`** (Global only; writers `ui`, `home`): `apiKey` may only be this
   provider's `tron.provider` Keychain reference or a 1Password `op://` reference; any other
@@ -136,12 +136,15 @@ Each record subject's value shape is validated in `src/kernel/settings/`; the au
   (intent `provider-api-key`), carried once by the approving answer and handed to the Keychain
   owner before `models.json` is written; it never enters the review, the record, the result or a
   log, and an approval without it is refused. A 1Password card shows the `op://` path and takes no
-  key. Effect `next-request`: the shared runtime refreshes before the change returns.
+  key. Pi resolves either reference at request time with direct arguments (`/usr/bin/security` or
+  `op read`), never a shell. Effect `next-request`: the shared runtime refreshes before the change returns.
 - **`subagents.settings`** and **`subagents.agent`** (Global only; writers `ui`, `home`): closed to
   the fields pi-subagents accepts and refused when carrying a credential shape or secret-named
   field. Setting or adding taps; unsetting or removing applies; effect at the next subagent launch.
   Outside edits compare by digest and are recorded redacted when `carriesSecret` flags them; a
-  flagged stored value is not changed through this path.
+  flagged stored value is not changed through this path. Symlinked `agents/*.md` files are read as
+  pi-subagents reads them; directories and dangling links are skipped; an unreadable entry skips
+  only that store's comparison.
 
 ## Timing
 
@@ -271,7 +274,7 @@ unchanged. SDK effects share the recipe's audit identity, not a second chapter e
 `ModelQueueOwner` (`src/providers/model-queue.ts`) skips unregistered, virtual or
 uncredentialed models; a model whose usage-limit or 429 error names when it ends until that time,
 else for `UNKNOWN_LIMIT_END_MS`, and not at all when that time has passed; and a model whose usage
-window is full until the window's `resetsAt`, or past `MODEL_QUEUE_SKIP_PERCENT` when it names no
+window is full until the window's `resetsAt`, or at or past `MODEL_QUEUE_SKIP_PERCENT` when it names no
 future reset. Billing is declared once per usage adapter
 (`billing` in `src/providers/provider-usage.ts`): `metered` (Moonshot balance, OpenRouter key spend) is
 always metered; `overage` (Anthropic extra usage, Codex credits) is metered only once every
@@ -312,5 +315,7 @@ equal/false/zero values. Applied Project values serve their exact file/key; igno
 bounded value-free diagnostics. Untrusted/unreadable Project notices name their file and never
 make a Session editor look Project-owned. A key's canonical type, validation and runtime clamping
 apply to every change. Changes is permanent history, not a pending-request inbox. Project is
-inspection only; a row whose value comes from Project stays editable as a Session override. Audit
+inspection only; a row whose value comes from Project stays editable as a Session override. Its
+Project file and key (`projectSetting`) are served in resolve rows for the `settings` tool; the app
+does not show them. Audit
 history and Undo are the `settings` tool's; the app has no Changes entry.
