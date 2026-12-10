@@ -162,7 +162,7 @@ record per decision, so a healthy launch of a committed selection records nothin
 | `deploy.source-install-repair` | warning | The checkout's `node_modules` did not match its lock, so the builder runs `npm ci` with the pinned runtime: `commandId`, `drift` (first mismatch) |
 | `deploy.source-install-repaired` | info | That `npm ci` finished with manifest and lock unchanged and the install verified: `durationMs` (repair time) |
 | `deploy.old-process-exited` | info | The drained process disappeared: `commandId`, `durationMs` |
-| `deploy.old-process-stalled` | warning | The old Gateway released its listener `DRAIN_EXIT_STALL_LIMIT_MS` (30 s) ago and its exact identity still exists; the deploy SIGKILLs it: `pid`, `releasedForMs` |
+| `deploy.old-process-stalled` | warning | The old Gateway released its listener `DRAIN_EXIT_STALL_LIMIT_MS` ago and its exact identity still exists; the deploy SIGKILLs it: `pid`, `releasedForMs` |
 | `deploy.finished` | info on success; error otherwise | Every terminal path, exactly once: `commandId`, `durationMs`, `outcome`, `error` |
 | `Debug native payload package identity differs: <package-lock key> (version\|integrity); rebuild and install a signed app before staging` | staging stderr | `stagePayload` refuses before publication: a Mach-O file's owning-package identity differs or is missing; rebuild and install the signed app |
 | `Debug native payload installed Mach-O file is missing or substituted: <payload-relative path>; rebuild and install a signed app before staging` | staging stderr | The installed snapshot cannot supply the candidate's native file |

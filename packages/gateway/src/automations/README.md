@@ -94,7 +94,7 @@ uses those same identity codecs as the scheduler, executor and cold catalog.
 - **Host admission.** There is no automation count. Each scan starts every due run while
   `hostAdmission()` (`foundation/host-memory.ts`) admits; under warn or critical kernel memory
   pressure due runs stay `waiting` with reason `memory-pressure` and the next scan (at most 60 s)
-  takes a fresh reading. `MAXIMUM_DISPATCHES_PER_SCAN` (64) bounds one scan's work.
+  takes a fresh reading. `MAXIMUM_DISPATCHES_PER_SCAN` bounds one scan's work.
 - **Settlement.** Occurrences and runs are durable before dispatch. Pre-admission
   transient failures retry with bounded backoff (five attempts); a `busy` refusal waits exactly
   its `retryAfterMs` (else about 5 s) without spending an attempt; accepted agent failures do not.

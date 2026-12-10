@@ -27,7 +27,7 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
   membership source for `session.list`, cold open, attention, automation admission,
   workspace lookup, delete and storage maintenance; no request walks the folder. It
   updates from Gateway commit points, a recursive watcher on the canonical realpath
-  root, and a whole-folder reconcile every `CATALOG_RECONCILE_INTERVAL_MS` (30 min) in
+  root, and a whole-folder reconcile every `CATALOG_RECONCILE_INTERVAL_MS` in
   batches that yield to the background scheduler. The watcher's debounce bounds delay
   after a hint, not OS delivery.
 - Bounds: 50,001 directory entries, 25,001 directories / 8 MiB of paths, 25,000

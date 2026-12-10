@@ -124,7 +124,7 @@ that sent `device.manifest`, answered by the RPC `device.result`. The iPhone als
 - Bounds: one response frame plus 4 KiB per receipt; 32,768 entries and 64 MiB
   aggregate, reserving one maximum completion before a mutation runs; full capacity
   is retryable `busy`. Usage is kept in process and reconciled after a prune; the
-  background scheduler prunes every `COMMAND_RECEIPT_PRUNE_INTERVAL_MS` (1 min) and
+  background scheduler prunes every `COMMAND_RECEIPT_PRUNE_INTERVAL_MS` and
   admission forces one pass only at capacity. Only expired valid completed receipts
   are reclaimed (editor updates and device log batches: ten minutes); pending, malformed or mismatched
   evidence is never pruned. Interrupted temporaries are scavenged only when no lane
