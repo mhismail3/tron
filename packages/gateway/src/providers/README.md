@@ -55,7 +55,7 @@ and before worker controls, reading canonical fixed settings and the worker fact
   Custom base URLs are unsupported and never sent to a first-party endpoint. Values a
   provider omits stay absent. Exhaustion is a readable window at 100%; no usage read
   skips a model-queue entry. Provider, window and balance counts are bounded (`provider-usage.ts`); successes
-  cache 60 s keyed by provider and auth fingerprint, failures back off.
+  cache for `FRESH_MS` keyed by provider and auth fingerprint, failures back off.
 - `provider.list` reports `usageSupported` (the same predicate) and `localOnly` (every
   model and provider base URL host is loopback, so clients show unlimited). A
   credential-only provider may list `modelCount: 0`.
@@ -68,8 +68,8 @@ and before worker controls, reading canonical fixed settings and the worker fact
   OpenAI and Codex OAuth (both use callback port 1455).
 - **OpenAI OAuth eligibility.** One Gateway-wide `OpenAIModelEligibility` owner (Home
   borrows it through the composition-supplied `sessionRuntimeView`; method overrides stay
-  session-local, with the view and Home cache policy created only on lazy acquisition) reads the same token's `GET https://api.openai.com/v1/models` (paged, 5 s
-  bound, fresh 60 s) and keeps only `visibility: "list"` slugs the SDK registers, in
+  session-local, with the view and Home cache policy created only on lazy acquisition) reads the same token's `GET https://api.openai.com/v1/models` (paged, bounded by
+  `REQUEST_TIMEOUT_MS`, fresh for `SUCCESS_TTL_MS`) and keeps only `visibility: "list"` slugs the SDK registers, in
   account order. That list is the only authority for first-party OAuth choices; before
   a success, or after a failure without a same-token success, OAuth OpenAI offers no
   choices. API-key OpenAI and custom endpoints are unchanged, and a provider with any
@@ -114,7 +114,7 @@ and before worker controls, reading canonical fixed settings and the worker fact
   counters in `<tronHome>/state/model-usage.json` (version 1, 0600, included in backups).
   Missing initializes empty; malformed, oversized, non-regular or unreadable data refuses
   startup or the next call before dispatch, never resets. Durable atomic publications
-  serialize, fsync and prune oldest first: newest 30 days, at most 10,000 rows and 8 MiB,
+  serialize, fsync and prune oldest first to `RETENTION_MS`, `MAX_RECORDS` rows and `MAX_BYTES`,
   enforced on startup and completion; idle files are pruned on next startup/completion.
   An accounting failure after completion diagnoses but preserves the completed model
   reply or original thrown error, without replay. That call may have missing usage;
