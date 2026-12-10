@@ -7,10 +7,9 @@ owns. No standing audit worker, second task database, model judge, new queue, sc
 or implicit permission.
 The source owners remain authoritative; projections are disposable and never write back.
 
-Read-only task metrics are available through the existing Home `task` tool. The Home-owned
-self-check Automation and brief changes below are design only.
-Nothing here creates an Automation, modifies live Profile/AGENTS, restarts or installs.
-It becomes available only after the maintainer's next rebuild.
+Read-only task metrics are implemented in the existing Home `task` tool and go live with the
+maintainer's next rebuild. The Home-owned self-check Automation and brief changes below are design
+only. Nothing here creates an Automation, modifies live Profile/AGENTS, restarts or installs.
 
 ## Signal: one record projection
 
@@ -61,7 +60,7 @@ The investigation's private packet is evidence for this task, not a runtime depe
 Reuse the generic Automations definitions, durable run/outbox and Home target,
 not a new monitor owner. A maintainer-authorized Home Automation sends a finite,
 attributed self-check objective at an agreed cadence/expiry. No cadence or definition
-is installed by this slice. A trigger cannot renew task grants, approve changes or
+is installed here. A trigger cannot renew task grants, approve changes or
 override pauses.
 
 On that wake, Home reads the task metrics, then:
