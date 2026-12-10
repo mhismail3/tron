@@ -129,7 +129,8 @@ Each record subject's value shape is validated in `src/kernel/settings/`; the au
   (hidden, then codemode or deferred, then direct) taps; disabling, removing or lowering visibility applies.
   Absent exposure means codemode. Effect `reload`: live sessions reload at idle.
 - **`accounts.models.provider`** (Global only; writers `ui`, `home`): `apiKey` may only be this
-  provider's `tron.provider` Keychain reference or a 1Password `op://` reference; any other
+  provider's `tron.provider` Keychain reference or a 1Password `op://` reference (Pi's
+  `isCredentialReference` shape, no `format`, with no credential-shaped text in the path); any other
   credential, `oauth`, `compat` and `modelOverrides` are refused without echo, as is an existing
   provider carrying any of them. Adding a provider, changing its address or API, or setting a new
   key reference taps; other changes apply. A Keychain key is typed on the iPhone into the card
@@ -194,7 +195,8 @@ size; corrupt indexed segments refuse rather than restoring a partial group. **A
 
 **Package update** (the settings tool's Home-only `update` action, `PackageService.updatePackage`)
 installs one exact version of one configured user-scope package: an npm version `x.y.z[-pre][+build]`
-for `npm:` sources (pinned or ranged), or a full 40-character commit SHA for git sources. Tags,
+for `npm:` sources (pinned or ranged), or a full 40-character commit SHA for git sources (`git:` or
+hosted URLs, unpinned or pinned). Tags,
 ranges, local sources, sources with URL credentials, repository-scope packages and the managed
 pi-subagents source are refused. The card shows the package, the installed version or commit, the
 exact target and, when the configured entry changes, a `Configured source` before/after item. Only
@@ -202,7 +204,7 @@ the native tap confirms it; the apply re-derives the candidate under the owner m
 changed digest. The configured entry is pinned atomically before the install (other entries and
 filter metadata kept), inside the outside-write bracket. Git installs refuse a checkout whose origin
 differs or that has tracked local edits. The record writes `started` then `applied` or `failed` under
-`package.update`, never undoable; a partial failure is `failed` with an uncertain outcome and nothing
+`package.update` marked `action`, never undoable; a partial failure is `failed` with an uncertain outcome and nothing
 is rolled back. Home reloads on success or uncertain outcome.
 
 ## Native review
@@ -260,6 +262,11 @@ observed state only when its root no longer exists on disk. A comparison that ch
 read instant writes nothing, so reads never queue behind a durable write. Each differing instance is one `outside`
 entry (with `HEAD` and branch for repository files); MCP servers, custom providers and subagent definitions
 compare by digest and report only added/changed/removed, then `mcp.changed` or `settings.changed`. Tron's own `mcp.json` writes are bracketed (`begin`/`end`); a provider written through the change path is bracketed the same way and refreshes the runtime before the change returns.
+
+## Project git state
+
+Tron never writes `.pi/`. Badges: matches `HEAD` → Project; else **Staged** or
+**Uncommitted**; **Local only** outside a repository or when ignored.
 
 ## Home profile
 
