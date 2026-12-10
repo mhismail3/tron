@@ -26,7 +26,7 @@ swaps a uniquely identified fixture app and asks Launch Services which copies it
 AppKit handoff only: --quit-only (writes test-results/mac-replace-quit-e2e.json;
 compiles a standalone app using the production termination/handoff owners).
 Retention only: --retention-only (writes test-results/mac-replace-retention-e2e.json; a finished full
-replacement keeps only its journal, previous app and payloads, through real git and read-only payloads).
+replacement keeps only its operation and installed build, through real git and read-only payloads).
 Snapshot only: --snapshot-only (writes test-results/mac-replace-snapshot-e2e.json; the staged runner
 clones a fixture home: what the Tron-home registry backs up and every unknown path, nothing else).
 Helpers only: --helpers-only (writes test-results/mac-replace-helpers-e2e.json; bundled fixture installers
@@ -964,7 +964,7 @@ def checkout_journey():
 
 
 def retention_journey():
-    """A finished full replacement keeps only its own journal, previous app and payloads (#2276 cleanup): real
+    """A finished full replacement keeps only its own operation and installed build (#2276 cleanup): real
     files sealed read-only as bundle-gateway.sh seals payloads, and a real build worktree."""
     evidence, started, passed = [], time.time(), False
     report = REPO / 'test-results/mac-replace-retention-e2e.json'
@@ -1017,7 +1017,7 @@ def retention_journey():
                                        capture_output=True, text=True, check=True).stdout
             record(not old_build.exists() and str(old_build) not in worktrees,
                    'a superseded build worktree with a sealed payload is deleted and unregistered')
-            record(not current_build.exists(), 'the installed build is deleted too: nothing reads it after verify')
+            record((current_build / 'Gateway/app/dist/index.js').is_file(), 'the installed build is kept')
             record(not older.exists() and 'git worktree remove failed' not in notes,
                    'an older rollback copy is removed without treating a copied .git file as a worktree')
             record(sorted(p.name for p in foreign.iterdir()) == ['failed-app-2', 'knowledge-cutover-1'],

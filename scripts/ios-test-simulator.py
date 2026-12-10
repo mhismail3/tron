@@ -1383,7 +1383,8 @@ def prune_runs(root: Path) -> int:
                 continue
             print(
                 f"removed result run {run.name} of {worktree} "
-                f"({human_duration(int(now - started))} old, beyond the newest {kept})"
+                f"({human_duration(int(now - started))} old, "
+                + (f"beyond the newest {kept})" if kept else "its worktree is deleted)")
             )
     return failures
 

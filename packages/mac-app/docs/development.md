@@ -255,8 +255,8 @@ scripts/tron mac replace --status --follow
   replacement's own `verify --require-bundled` leaves helpers to this step, so a pending helper never
   rolls back the app.
 - **Retention.** After a full replacement is journaled `succeeded`, it keeps only its own operation
-  (journal and every attempt's app and payload copies). It deletes every build (regenerable; nothing
-  reads one after verify), its own `state-snapshot-<n>` unless a migration ran (rollback never reads
+  (journal and every attempt's app and payload copies) and the build it installed (`scripts/tron
+  checkpoint` and `mac reinstall --app` read it). It deletes every other build, its own `state-snapshot-<n>` unless a migration ran (rollback never reads
   it, and a migration keeps it as the pre-migration copy), and every older operation's journal
   and rollback set (`previous-app-<n>`, `retired-stable-payloads-<n>`, `state-snapshot-<n>`, an interrupted `partial-state-snapshot-<n>`,
   `failed-*`): those are superseded, because rollback restores only this operation's set and a

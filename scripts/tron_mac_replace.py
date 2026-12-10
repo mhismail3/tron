@@ -542,7 +542,7 @@ class Runner:
         if self.data['path'] != 'full':
             return
         try:
-            failures = prune_store(self.platform, self.journal.directory, self.data.get('migrations', []))
+            failures = prune_store(self.platform, self.journal.directory, self.revision, self.data.get('migrations', []))
         except Exception as error:  # noqa: BLE001
             failures = [f'{self.platform.store}: {type(error).__name__}: {error}']
         with contextlib.suppress(OSError):
@@ -672,15 +672,15 @@ SNAPSHOT = re.compile(r'(partial-)?state-snapshot-\d+')
 ROLLBACK_SET = re.compile(rf'{SNAPSHOT.pattern}|(previous-app|retired-stable-payloads|failed-app|failed-stable-payloads)-\d+')
 
 
-def prune_store(platform, operation, migrations):
-    """After a full replacement, keep only this operation's journal and previous app and payloads.
+def prune_store(platform, operation, revision, migrations):
+    """After a full replacement, keep only this operation and the build it installed.
 
-    Builds are regenerable and nothing reads them after verify. Older rollback sets are superseded:
+    Older rollback sets are superseded:
     rollback restores only this operation's previous app and payloads, and a selected home-state snapshot
     is never restored over newer data, so this operation's snapshot stays only when a migration ran.
     Returns the paths it could not delete, with the reason."""
     builds = platform.store / 'builds'
-    targets = sorted(builds.iterdir()) if builds.is_dir() else []
+    targets = [entry for entry in sorted(builds.iterdir()) if entry.name != revision] if builds.is_dir() else []
     snapshots = [] if migrations else [entry for entry in sorted(operation.iterdir()) if SNAPSHOT.fullmatch(entry.name)]
     operations = [other for other in sorted(platform.store.iterdir())
                   if other != operation and not other.is_symlink() and (other / 'journal.json').is_file()]
