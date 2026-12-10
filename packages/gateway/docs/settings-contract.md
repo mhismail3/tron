@@ -137,13 +137,13 @@ Each record subject's value shape is validated in `src/kernel/settings/`; the au
   (intent `provider-api-key`), carried once by the approving answer and handed to the Keychain
   owner before `models.json` is written; it never enters the review, the record, the result or a
   log, and an approval without it is refused. A 1Password card shows the `op://` path and takes no
-  key. Pi resolves either reference at request time with direct arguments (`/usr/bin/security` or
+  key and has no intent. Pi resolves either reference at request time with direct arguments (`/usr/bin/security` or
   `op read`), never a shell. Effect `next-request`: the shared runtime refreshes before the change returns.
 - **`subagents.settings`** and **`subagents.agent`** (Global only; writers `ui`, `home`): closed to
   the fields pi-subagents accepts and refused when carrying a credential shape or secret-named
   field. Setting or adding taps; unsetting or removing applies; effect at the next subagent launch.
-  Outside edits compare by digest and are recorded redacted when `carriesSecret` flags them; a
-  flagged stored value is not changed through this path. Symlinked `agents/*.md` files are read as
+  Outside edits compare by digest and are recorded redacted when `carriesSecret` flags them (a
+  secret in a shape it does not detect is recorded as written); a flagged stored value is not changed through this path. Symlinked `agents/*.md` files are read as
   pi-subagents reads them; directories and dangling links are skipped; an unreadable entry skips
   only that store's comparison.
 
@@ -286,7 +286,7 @@ unchanged. SDK effects share the recipe's audit identity, not a second chapter e
 uncredentialed models; a model whose usage-limit or 429 error names when it ends until that time,
 else for `UNKNOWN_LIMIT_END_MS`, and not at all when that time has passed; and a model whose usage
 window is full until the window's `resetsAt`, or at or past `MODEL_QUEUE_SKIP_PERCENT` when it names no
-future reset. Billing is declared once per usage adapter
+future reset (a snapshot past its reset is re-read within the usage cache). Billing is declared once per usage adapter
 (`billing` in `src/providers/provider-usage.ts`): `metered` (Moonshot balance, OpenRouter key spend) is
 always metered; `overage` (Anthropic extra usage, Codex credits) is metered only once every
 subscription window is full. A metered provider is skipped unless `run.spend.dailyCents` names it
@@ -317,16 +317,27 @@ the settings kernel owns only its audit/stripe seam.
 
 ## Presentation
 
-Words and values come from the schema and resolver; iOS decides only layout. A client gets the
-declared control only when it implements it, else `readOnly` with "Update Tron to edit". A
-declaration without a `control` has no routine editing row; this does not grant a writer or scope.
-`sessionOverridable`/`projectSettable` grant scopes; `editable` is the target's binding/writer
-capability, not a second client-side permission list. Override presence is explicit even for
-equal/false/zero values. Applied Project values serve their exact file/key; ignored fields serve
-bounded value-free diagnostics. Untrusted/unreadable Project notices name their file and never
-make a Session editor look Project-owned. A key's canonical type, validation and runtime clamping
-apply to every change. Changes is permanent history, not a pending-request inbox. Project is
-inspection only; a row whose value comes from Project stays editable as a Session override. Its
-Project file and key (`projectSetting`) are served in resolve rows for the `settings` tool; the app
-does not show them. Audit
-history and Undo are the `settings` tool's; the app has no Changes entry.
+Words and values come from the schema and resolver; iOS decides only layout.
+`settings.resolve` serves sections (Model, Workers & delegation, Compaction, Tools,
+Connection, Trusted Projects, Mac Terminal, Accounts, Sources, Storage) and badges `{ kind, label, detail?, action? }`
+(Layer, Source, Scope, Authority, State; unknown kinds render neutrally; actions go through
+`settings.change`). Controls: `toggle`, `choice`, `text`, `list`,
+`checklist`, `catalog`, `readOnly`; the client sends what it implements and gets the declared
+control or `readOnly` with "Update Tron to edit". Stopped-runtime settings with
+no writer are not Settings rows. A declaration without a `control` has no routine editing row:
+renderer responses retain only its explicit local values (read-only with independent Reset/Revert)
+and Project inspection. Their presentation omits `control`; this does not grant a writer or scope.
+An empty section has no navigation destination. Direct chat model/thinking, safety controls,
+native review and Changes/Undo remain. `sessionOverridable`/`projectSettable` grant scopes; `editable`
+is the target's binding/writer capability, not a second client-side permission list. Override
+presence is explicit even for equal/false/zero values. Applied Project values serve their exact
+file/key; ignored fields serve bounded value-free diagnostics. Untrusted/unreadable Project notices
+name their file and never make a Session editor look Project-owned.
+A key's canonical type, validation and runtime clamping apply to every change.
+`dryRun` returns per-key errors and the immutable review. Changes is permanent history,
+not a pending-request inbox. Global writes Global, Session the Session scope, Home its saved settings;
+Project is inspection only. Session/Home reuse Global's renderer and editors; a row whose value comes
+from Project stays editable as a Session override (its file and key, `projectSetting`, are served to the
+`settings` tool only; the app does not show them), the app has no inline Revert (the chat model card resets
+the model from its Switch Model picker),
+and the app has no Changes entry: audit history and Undo are the `settings` tool's. Hand-built screens remain only for guided flows and viewers.
