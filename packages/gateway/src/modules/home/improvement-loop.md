@@ -53,7 +53,6 @@ Source text is Home-private: blockers may contain private details. This is delib
 not the anonymous diagnostic export from `home-response-timing.ts`/`home.taskHistory`.
 Do not feed it to public issues, external judges or generic logs. Full records remain
 under existing retention/authority; the projection creates no new persisted telemetry.
-The investigation's private packet is evidence for this task, not a runtime dependency.
 
 ## Design: consume signals through Automations
 
