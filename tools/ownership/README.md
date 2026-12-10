@@ -44,7 +44,7 @@ are the tracked paths ending in `.module.json`. There is no central registry.
     the manifest beside `Package.swift` instead.
 
   The iOS and Mac directory sources exclude `**/*.module.json` and
-  `**/README.md` (#1363), so other placements never reach a bundle.
+  `**/README.md`, so other placements never reach a bundle.
 - **Keys.** Unknown keys and duplicate keys are errors.
 
   | Key | Required | Rule |

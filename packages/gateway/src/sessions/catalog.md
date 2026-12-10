@@ -137,8 +137,8 @@ or `only` (newest archived first).
   admitted parent (≤ 64 MiB read, 100,000 entries) or omitted.
 - `session.context` adds `instructions` (`agent-instructions.ts`): the exact system
   prompt split into Pi's sections plus the turn context, each attributed to Pi, a Tron
-  module, a package, a local file or an MCP connection; between runs, Pi's idle prompt
-  (#1312). `session.resources` projects extensions, prompts, skills, context files and
+  module, a package, a local file or an MCP connection; between runs, Pi's idle prompt.
+  `session.resources` projects extensions, prompts, skills, context files and
   tools with handler names, counts and load errors in one byte envelope; every row has
   `distribution` (`external`, `module`, `local`). Subagents come from the installed
   `pi-subagents` discovery (≤ 128 rows, uncached, `subagentDiagnostics` ≤ 512 chars;

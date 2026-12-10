@@ -1,6 +1,6 @@
 # Computer-use scorecard (`scripts/tron computer-bench`)
 
-The repeatable measure behind #2476: can every Tron surface use computer and browser
+The repeatable measure: can every Tron surface use computer and browser
 tools quickly, accurately and across the functions it needs? It runs a fixed local task
 set per tool and reports success rate, wall time per task, and a function-coverage matrix
 per tool and per surface. Every change to computer or browser use cites a scorecard delta.
@@ -59,7 +59,7 @@ as production. The scorecard measures only isolated engine tasks, not personal-p
 attachment or launch admission.
 
 `native-sheet` requires a stale sheet-button token and a fresh one aimed at another window to refuse
-(the sheet stays open) before the fresh token closes it (#2547).
+(the sheet stays open) before the fresh token closes it.
 
 `background-delivery` fails when any background
 Cua action changed the frontmost app. `foreground-delivery` runs only with `--foreground`
