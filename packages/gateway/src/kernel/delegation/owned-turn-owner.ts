@@ -622,10 +622,9 @@ export class OwnedTurnOwner {
       await controlSubagentRun(this.operations.runtime.session, tool, { action: "stop", id: route.runId, childId: route.childId });
     } catch (error) {
       const ownership = this.extensionRunOwnership.get(route.runId);
-      const asyncDir = ownership?.asyncDir === undefined ? undefined : this.canonicalExtensionArtifactDirectory(ownership.asyncDir);
-      if (ownership && asyncDir) await refreshExtensionActivityFromArtifact(this, ownership.toolCallId, asyncDir);
+      if (ownership?.asyncDir) await refreshExtensionActivityFromArtifact(this, ownership.toolCallId, ownership.asyncDir);
       const process = this.operations.processActivities.get(processId);
-      if (process && isActiveProcessLifecycle(process.lifecycle)) throw error;
+      if (!process || isActiveProcessLifecycle(process.lifecycle)) throw error;
     }
   }
 

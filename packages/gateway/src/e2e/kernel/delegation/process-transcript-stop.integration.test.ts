@@ -64,7 +64,7 @@ it("stops only the exact connection-owned child transcript through the K5 run ow
   }
 });
 
-it("settles Stop of a run that ended before its row did as stopped and clears the stale row (#2871)", async () => {
+it("settles Stop of a run that ended before its row did, and the row reads completed (#2871)", async () => {
   const f = await fixture(false, false, undefined, true);
   const server = await startScriptedChild(f);
   servers.push(server);
@@ -98,7 +98,7 @@ it("settles Stop of a run that ended before its row did as stopped and clears th
     const row = () => slot.snapshot().processActivities?.find(candidate => candidate.processId === process.processId);
     expect(row()?.lifecycle.state).toBe("running");
     await leases.abortOwned("viewer-client", lease.leaseId);
-    expect(row()?.lifecycle.state).not.toBe("running");
+    expect(row()?.lifecycle.state).toBe("completed");
     expect(slot.ownedTurns.liveSubagentRuns()).toEqual([]);
   } finally {
     leases.releaseClient("viewer-client");
