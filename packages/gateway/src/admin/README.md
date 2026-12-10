@@ -53,8 +53,6 @@ Project diagnostics: file/key/reason only; ≤32 entries, ≤1,024 visited field
 The full settings contract (foundations, layers, the generated key table,
 timing, typed change path, native review, outside changes, read-only Project layer, Home profile,
 presentation) is [docs/settings-contract.md](../../docs/settings-contract.md).
-The [three-layer settings design](../../docs/settings-three-layer-design.md)
-defines scoped permissions and runtime admission.
 In short:
 
 - **One key, declared once on the Gateway** (F1). The schema holds type,

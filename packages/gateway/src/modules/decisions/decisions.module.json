@@ -1,6 +1,6 @@
 {
   "layer": "L3",
-  "purpose": "The Decision Center: one Gateway-owned queue of self-sufficient decisions, its store, tool, RPCs, delivery and metrics (docs/decision-center.md)",
+  "purpose": "The Decision Center: one Gateway-owned queue of self-sufficient decisions, its store, tool, RPCs, delivery and metrics",
   "owns": [
     "**"
   ],

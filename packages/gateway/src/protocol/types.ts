@@ -3814,7 +3814,7 @@ export function encodeDecisionWaitingTask(v: DecisionWaitingTask): string {
   return "{" + (',"taskId":' + JSON.stringify(v.taskId) + ',"title":' + JSON.stringify(v.title) + ',"since":' + JSON.stringify(v.since)).slice(1) + "}";
 }
 /**
- * One Decision Center item (docs/decision-center.md §2). Evidence is named, never inlined; `reason` and
+ * One Decision Center item (`gateway/decisions`). Evidence is named, never inlined; `reason` and
  * `closedAt` are set when it is withdrawn, superseded or expires.
  */
 export interface Decision {
