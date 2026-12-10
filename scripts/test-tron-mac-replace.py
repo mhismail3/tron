@@ -964,7 +964,7 @@ def checkout_journey():
 
 
 def retention_journey():
-    """A finished full replacement keeps only its own operation and build (#2276 cleanup): real
+    """A finished full replacement keeps only its own operation and installed build (#2276 cleanup): real
     files sealed read-only as bundle-gateway.sh seals payloads, and a real build worktree."""
     evidence, started, passed = [], time.time(), False
     report = REPO / 'test-results/mac-replace-retention-e2e.json'
@@ -1005,7 +1005,7 @@ def retention_journey():
             (locked / 'flagged').write_text('')
             subprocess.run(['chflags', 'uchg', locked / 'flagged'], check=True)
             try:
-                detail = runner.step_finish()
+                runner.prune()
             finally:
                 subprocess.run(['chflags', 'nouchg', locked / 'flagged'], check=True)
             notes = runner.journal.log_path.read_text()
@@ -1023,19 +1023,24 @@ def retention_journey():
             record(sorted(p.name for p in foreign.iterdir()) == ['failed-app-2', 'knowledge-cutover-1'],
                    f'another tool\'s archive in an older operation is kept: {sorted(p.name for p in foreign.iterdir())}')
             record(sorted(p.name for p in current.iterdir()) == ['journal.json', 'journal.log', 'logs', 'previous-app-1',
-                                                                  'retired-stable-payloads-1', 'state-snapshot-1'],
-                   'this operation keeps its whole rollback set')
-            record(detail.endswith('could not prune 1 superseded path(s), see journal.log')
-                   and 'prune: ' in notes and 'failed-app-2' in notes,
-                   f'an undeletable path is reported in the finish step and journal, not swallowed: {detail}')
+                                                                  'retired-stable-payloads-1'],
+                   'this operation keeps its previous app and payloads and drops its snapshot when no migration ran')
+            record('prune: ' in notes and 'failed-app-2' in notes,
+                   'an undeletable path is reported in the journal, not swallowed')
             (store / 'builds').chmod(0)
             try:
-                detail = runner.step_finish()
+                runner.prune()
             finally:
                 (store / 'builds').chmod(0o755)
-            record(detail.endswith('could not prune 1 superseded path(s), see journal.log')
-                   and 'PermissionError' in runner.journal.log_path.read_text(),
-                   f'a failure outside one path is reported and finish still completes: {detail}')
+            record('PermissionError' in runner.journal.log_path.read_text(),
+                   'a failure outside one path is reported in the journal, not raised')
+            migrated = store / 'migrated-op'
+            runner = replace.Runner(SimpleNamespace(store=store), replace.Journal.create(
+                migrated, 'migrated-op', 'full', 'fixture', {'revision': 'c' * 40}))
+            runner.data['migrations'] = ['fixture-migration']
+            (migrated / 'state-snapshot-1').mkdir()
+            runner.prune()
+            record((migrated / 'state-snapshot-1').is_dir(), 'a replacement that ran a migration keeps its snapshot')
             subprocess.run(['chmod', '-R', 'u+w', root], check=True)
             passed = all(item['pass'] for item in evidence)
     except Exception as error:  # noqa: BLE001 - retain RED evidence as well as GREEN.

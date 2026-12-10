@@ -59,8 +59,8 @@ Commands:
                        delete lanes no command has used for 7 days or whose creating
                        worktree no longer exists (never the default lane), and prune
                        results and products.
-  prune                Reclaim disk only: keep the newest 50 runs of each worktree plus
-                       everything younger than 7 days, and delete the test products of
+  prune                Reclaim disk only: keep everything younger than 7 days plus the
+                       newest 50 runs of each worktree that still exists, and delete the test products of
                        worktrees that no longer exist. Touches no simulator, so it takes
                        no lease. Every sweep prunes too.
   clean                Delete this lane's owned test simulator and runs, and this

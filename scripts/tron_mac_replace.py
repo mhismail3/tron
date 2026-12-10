@@ -199,6 +199,8 @@ class Runner:
             if step is not None:
                 self.journal.fail_step(step, message)
             self.recover()
+        else:
+            self.prune()
         self.notify()
         return 0 if self.data['state'] == 'succeeded' else 1
 
@@ -534,16 +536,18 @@ class Runner:
     def step_finish(self):
         build, pending = self.data.get('iphoneBuild'), self.data.get('helpersPending')
         done = 'replacement complete' + (f'; install iPhone build {build["id"]} from {build["page"]} to reconnect' if build else '')
-        done += f'; privileged helpers pending ({", ".join(pending)}): scripts/tron mac helpers update' if pending else ''
+        return done + (f'; privileged helpers pending ({", ".join(pending)}): scripts/tron mac helpers update' if pending else '')
+
+    def prune(self):
         if self.data['path'] != 'full':
-            return done
+            return
         try:
-            failures = prune_store(self.platform, self.journal.directory, self.revision)
+            failures = prune_store(self.platform, self.journal.directory, self.revision, self.data.get('migrations', []))
         except Exception as error:  # noqa: BLE001
             failures = [f'{self.platform.store}: {type(error).__name__}: {error}']
-        for failure in failures:
-            self.journal.note(f'prune: {failure}')
-        return done + (f'; could not prune {len(failures)} superseded path(s), see journal.log' if failures else '')
+        with contextlib.suppress(OSError):
+            for failure in failures:
+                self.journal.note(f'prune: {failure}')
 
     def recover(self):
         swap = self.data['swap']
@@ -664,23 +668,26 @@ def format_age(seconds):
 
 
 OPERATION_FILES = {'journal.json', 'journal.log', 'logs', 'runner', 'runner.lock', 'runner.out', 'runner.plist'}
-ROLLBACK_SET = re.compile(r'(state-snapshot|partial-state-snapshot|previous-app|retired-stable-payloads|failed-app|failed-stable-payloads)-\d+')
+SNAPSHOT = re.compile(r'(partial-)?state-snapshot-\d+')
+ROLLBACK_SET = re.compile(rf'{SNAPSHOT.pattern}|(previous-app|retired-stable-payloads|failed-app|failed-stable-payloads)-\d+')
 
 
-def prune_store(platform, operation, revision):
+def prune_store(platform, operation, revision, migrations):
     """After a full replacement, keep only this operation and the build it installed.
 
-    Older rollback sets are superseded: rollback restores only this operation's previous app
-    and payloads, and an older selected home-state snapshot is never restored over newer data. Returns the
-    paths it could not delete, with the reason."""
+    Older rollback sets are superseded:
+    rollback restores only this operation's previous app and payloads, and a selected home-state snapshot
+    is never restored over newer data, so this operation's snapshot stays only when a migration ran.
+    Returns the paths it could not delete, with the reason."""
     builds = platform.store / 'builds'
     targets = [entry for entry in sorted(builds.iterdir()) if entry.name != revision] if builds.is_dir() else []
+    snapshots = [] if migrations else [entry for entry in sorted(operation.iterdir()) if SNAPSHOT.fullmatch(entry.name)]
     operations = [other for other in sorted(platform.store.iterdir())
                   if other != operation and not other.is_symlink() and (other / 'journal.json').is_file()]
     copies = [entry for other in operations for entry in sorted(other.iterdir())
               if entry.name in OPERATION_FILES or ROLLBACK_SET.fullmatch(entry.name)]
     failures = [failure for path in targets for failure in remove_tree(path)]
-    failures += [failure for path in copies for failure in remove_tree(path, worktree=False)]
+    failures += [failure for path in snapshots + copies for failure in remove_tree(path, worktree=False)]
     for other in operations:
         with contextlib.suppress(OSError):
             other.rmdir()

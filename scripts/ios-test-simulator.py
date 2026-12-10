@@ -1347,7 +1347,10 @@ def latest_run(arguments: argparse.Namespace) -> int:
 
 
 def prune_runs(root: Path) -> int:
-    """Keep the newest 50 runs of each worktree and everything under 7 days.
+    """Keep everything under 7 days and the newest 50 runs of each worktree that still exists.
+
+    A worktree recorded at a path that is gone keeps only its runs under 7 days;
+    a run without a recorded worktree counts as one worktree that still exists.
 
     Returns the number of runs that could not be removed. A root without the
     runner's ownership marker is never pruned: runs live in a shared results
@@ -1368,8 +1371,9 @@ def prune_runs(root: Path) -> int:
     failures = 0
     for worktree, runs in sorted(groups.items()):
         runs.sort(key=lambda entry: entry[0], reverse=True)
+        kept = 0 if worktree != UNKNOWN_WORKTREE and not Path(worktree).exists() else RUNS_KEPT_PER_WORKTREE
         for index, (started, run) in enumerate(runs):
-            if index < RUNS_KEPT_PER_WORKTREE or now - started < RUN_TTL_SECONDS:
+            if index < kept or now - started < RUN_TTL_SECONDS:
                 continue
             try:
                 shutil.rmtree(run)
@@ -1379,7 +1383,8 @@ def prune_runs(root: Path) -> int:
                 continue
             print(
                 f"removed result run {run.name} of {worktree} "
-                f"({human_duration(int(now - started))} old, beyond the newest {RUNS_KEPT_PER_WORKTREE})"
+                f"({human_duration(int(now - started))} old, "
+                + (f"beyond the newest {kept})" if kept else "its worktree is deleted)")
             )
     return failures
 
