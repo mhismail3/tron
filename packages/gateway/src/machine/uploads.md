@@ -7,11 +7,11 @@ Byte stores behind the authenticated HTTP routes ([protocol](../transport/protoc
 
 ## Uploads
 
-- **Limits.** 25 MiB per request and per prompt. Unclaimed staging: 1,024 entries and
-  eight times the per-upload limit (200 MiB). Retained ownership: 16,384 logical
+- **Limits.** 25 MiB per request and per prompt. Unclaimed staging: `DEFAULT_MAXIMUM_STAGING_ENTRIES` entries and
+  eight times the per-upload limit. Retained ownership: `DEFAULT_MAXIMUM_RETAINED_ENTRIES` logical
   entries and 400 GiB, checked only when a prompt claims staging, so old history never
-  starves a draft. At most half the staging ratio streams concurrently (four bodies).
-  Every body reservation keeps a 1 GiB free-space floor.
+  starves a draft. At most half the staging ratio streams concurrently.
+  Every body reservation keeps a `DEFAULT_MINIMUM_FREE_BYTES` free-space floor.
 - **Storage.** Chunks stream into protected staging while hashing; commit adopts one
   immutable sharded content-addressed object and hard-links the logical UUID path to
   it, so duplicate bytes are stored once while name, MIME type, ownership and the
