@@ -71,7 +71,7 @@ struct DecisionCard: View {
                         selection = selection == option.id ? nil : option.id
                         TronHaptics.shared.play(.selectionChanged)
                     },
-                    onSubmit: { Task { await answer(selection) } },
+                    onSubmit: { Task { await answer() } },
                     onOpenCard: { if let session = decision.tap?.sessionId { onOpenSession(session) } })
                 if let line = DecisionPresentation.answerLine(decision), decision.state != .open {
                     Text("Answered: \(line)").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundStyle(Color.tronPrimary)
@@ -134,12 +134,12 @@ struct DecisionCard: View {
         }
     }
 
-    private func answer(_ optionID: String?) async {
+    private func answer() async {
         guard !submitting else { return }
         submitting = true
         defer { submitting = false }
         do {
-            _ = try await model.answerDecision(decision, optionID: optionID, text: note)
+            _ = try await model.answerDecision(decision, optionID: selection, text: note)
             TronHaptics.shared.play(.answerSubmitted)
             note = ""
             failure = nil
