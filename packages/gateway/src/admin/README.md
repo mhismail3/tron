@@ -29,18 +29,17 @@ Durable stores: `<tronHome>/state/settings/` (`changes/`,
 
 ## Contract
 
-A successful provider sign-in refreshes that provider's model catalog (network allowed, 15 s bound, cancelled with the operation) before it completes, so providers that discover models with the credential, such as Google Antigravity, list them; a failed or timed-out refresh keeps the cached catalog and logs `auth.login.catalog-stale`.
+A successful provider sign-in refreshes that provider's model catalog (network allowed, bounded by `LOGIN_CATALOG_REFRESH_TIMEOUT_MS`, cancelled with the operation) before it completes, so providers that discover models with the credential, such as Google Antigravity, list them; a failed or timed-out refresh keeps the cached catalog and logs `auth.login.catalog-stale`.
 
 Provider sign-out runs through `AuthBroker.logout`: it blocks new sign-in for the same runtime/provider, cancels and joins pending sign-in, awaits the native provider's optional `auth.oauth.logout()` cleanup hook, then deletes Pi's credential marker. Cleanup failure is a failed sign-out; the marker is retained for retry. Ordinary providers without external credential storage need no hook. Hooks take no arguments, return `Promise<void>`, and own their external credentials, active processes and saved account/session state. The broker holds global provider-resource refresh until sign-out settles.
 
 The pinned `tron:pi-subagents@…#…` package source identifies Tron's bundled payload, not a
 user-managed package. The settings tool's package `update` refuses that exact source before
-admission; `package-node-requirement.integration.test.ts` verifies the refusal and the unchanged
-managed receipt. Packages are added and removed through `sources.packages` (install card).
+admission, leaving the managed receipt unchanged. Packages are added and removed through `sources.packages` (install card).
 
 `settings-module.ts` owns the settings extension descriptor. Its request/result
 vocabulary is the [kernel settings contract](../kernel/settings/README.md); the
-session resolves its actor and actual target owner at every call. Routine reversible
+session resolves its actor and target owner at every call. Routine reversible
 writes apply and log. Required native reviews use the dedicated built-in change
 interaction and typed paired-native callback, never generic forms. Dry run has no
 effects; Stop cancels only before acceptance. Accepted callbacks settle inside the
@@ -53,19 +52,6 @@ Project diagnostics: file/key/reason only; ≤32 entries, ≤1,024 visited field
 The full settings contract (foundations, layers, the generated key table,
 timing, typed change path, native review, outside changes, read-only Project layer, Home profile,
 presentation) is [docs/settings-contract.md](../../docs/settings-contract.md).
-In short:
-
-- **One key, declared once on the Gateway** (F1). The schema holds type,
-  group, allowed layers, timing, effect point, native-tap classification, writers and
-  display. iOS renders keys generically; a new key needs no iOS release.
-- **Three scopes** (F4): **Session/Home override > Project > Global** (proof block order
-  Global < Project < Home < Session), gated by registry grants. Home has no Project or
-  separate chapter override. Private store bindings are not scopes. Effective values are
-  computed; canonical fixed evidence records explicit/delegated choices, which beat Project. Home SDK adoption
-  holds the runtime lane before recipe publication and records one logical edit.
-- **Each store is the truth** (F2). The change record is audit and undo only.
-- **One change path** (F3): routine apply/log/Undo; exact native taps only for widening
-  trust/executable authority, privacy or spend, and for install or irreversible effects.
 
 RPCs: `settings.resolve`,
 `settings.change` (with `dryRun`), `settings.undo`,
@@ -155,8 +141,8 @@ are installed; schema access never evaluates their late-bound service getter.
 |---|---|---|
 | `conflict` from `gateway.update.config.status` / `mac.replace.plan` | RPC error | Source validation names the rejected path and missing/linked identity marker; read the config-status RPC once to distinguish an invalid checkout from absent configuration (`null`) |
 | `settings.outside.failed` | warning | An outside-change comparison failed |
-| `startup.migration-ran` | warning | A start-up migration from `admin/startup-migrations.json` (run in list order by `admin/startup-migrations.ts`) changed files (`code` names it, `counts.files`); the message names its backup under `state/migrations/<id>/` and the restore command, also kept in that backup's `manifest.json`, which puts those files back and discards later edits to them. The manifest stops reruns; `mac replace --plan` lists a migration as pending until it exists, the replace journal records its restore and a rollback runs it. Retiring the one-shot migrations is tracked on #2777 and #2793; `decision-patterns` runs before the decision store, which refuses unknown patterns, and `home-rules` never overwrites existing rule files. |
-| `settings-change.json` → `coalesced global directory hint` (test only) | test artifact | Native hints, push and errors for missed MCP drift; run the focused `#1900` reproduction below to distinguish filename-filter loss from audit/push ordering |
+| `startup.migration-ran` | warning | A start-up migration from `admin/startup-migrations.json` (run in list order by `admin/startup-migrations.ts`) changed files (`code` names it, `counts.files`); the message names its backup under `state/migrations/<id>/` and the restore command, also kept in that backup's `manifest.json`, which puts those files back and discards later edits to them. The manifest stops reruns; `mac replace --plan` lists a migration as pending until it exists, the replace journal records its restore and a rollback runs it. `decision-patterns` runs before the decision store, which refuses unknown patterns, and `home-rules` never overwrites existing rule files. |
+| `settings-change.json` → `coalesced global directory hint` (test only) | test artifact | Native hints, push and errors for missed MCP drift; run the focused drift reproduction in Verify to distinguish filename-filter loss from audit/push ordering |
 | `session_configuration_*` on a `busy` settings refusal | retryable error | Home's runtime boundary refused before recipe publication; its stored and SDK selections remain unchanged |
 | `settings-run-applied` code on `session.diagnostic` | session diagnostic | The operational settings resolved and applied at request admission |
 | `gateway.shutdown-step` `step=outside-settings-dispose` | info | Time spent retiring outside-change watches and observers at shutdown |
