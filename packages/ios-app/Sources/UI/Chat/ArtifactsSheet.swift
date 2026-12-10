@@ -159,7 +159,7 @@ struct ArtifactsSheet: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if !isEmpty, listing != nil, !searching {
+                if listing != nil, !searching {
                     ToolbarItem(placement: .topBarLeading) {
                         TronFilterMenu(value: section?.rawValue ?? "All", identifier: "artifacts-filter") {
                             Picker("Section", selection: $section) {
@@ -225,7 +225,7 @@ struct ArtifactsSheet: View {
                 }
                 Color.clear.frame(height: TronListMetrics.sectionGap - 2 * TronListMetrics.feedGap)
             }
-            if items.isEmpty, apps.isEmpty {
+            if !isEmpty, items.isEmpty, apps.isEmpty {
                 TronPlaceholderState(title: "No matches", detail: "Change the filter or search to show more artifacts.", icon: TronSymbol.filter)
             }
         }

@@ -331,8 +331,8 @@ selected primary theme; semantic statuses keep their colors.
   sheet heads the text with the same card. Instructions keep a `TronListGroup`, one glass container.
   Feeds (Tasks, Session History, Subagent History) are a
   `TronFeed` of `TronFeedCard`s, with the next page loaded by `FeedStore` while 5 rows remain.
-  History, its search, Chapters, a chapter's messages and Profile draw their columns in the same
-  `TronFeedScroll`, so every list sheet shares one position chip.
+  `TronFeed` draws through `TronFeedScroll`, and History, its search, Chapters, a chapter's messages
+  and Profile use `TronFeedScroll` directly, so every list sheet shares one position chip.
   A feed lays its rows out lazily, except while its content-fit sheet is fitted: a fitted feed is
   shorter than its maximum height, so its rows are laid out eagerly and its content height never depends on
   how much of it is in view; a lazy tail re-estimated under the sheet's edge would move the height it
@@ -355,8 +355,8 @@ selected primary theme; semantic statuses keep their colors.
   Each `TronListRow` has: a centred kind icon or ordinal, the title, one status pill top-right,
   12 pt subtext, then tags and time; a row with neither status nor time carries its tags top-right
   (below the title when both do not fit); a row with only a title and time keeps both on one line
-  (the time below at accessibility sizes). The Artifacts sheet is such a feed: a Tools section by
-  last update, then Reports grouped by day, each headed by the shared `TronListSectionHeader`. Actions are in the detail and a matching long-press menu.
+  (the time below at accessibility sizes). The Artifacts sheet is such a feed: an Apps section, a Tools section by
+  last update, then Reports grouped by day, narrowed by a top-leading `TronFilterMenu` (Apps, Tools, Reports) and a title search, each headed by the shared `TronListSectionHeader`. Actions are in the detail and a matching long-press menu.
   Instructions subsheet entries are `TronSettingsRow`s: centred icon, trailing source tag. Chapters
   names the active chapter's soft-limit share: the larger of bytes/24 MiB and entries/50,000.
   Reads are revisioned snapshots, labelled as such, read once per open: live Home session events never

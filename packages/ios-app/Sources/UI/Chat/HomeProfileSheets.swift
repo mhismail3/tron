@@ -8,7 +8,7 @@ extension HomeSheet {
         return TronFeedScroll(identifier: "home-profile-viewport", ordinals: TronFeedOrdinals.of(items.map(\.id)), first: groups.first?.title,
                               total: items.count) {
             profileHeader(list)
-            if list.active.isEmpty, profileFilter.isEmpty, profileQuery.isEmpty { profileEmptyPlaceholder }
+            if items.isEmpty, profileFilter.isEmpty, profileQuery.isEmpty { profileEmptyPlaceholder }
             else if items.isEmpty {
                 TronPlaceholderState(title: "No matches", detail: "Change the filter or search to show more notes.", icon: TronSymbol.filter)
             }

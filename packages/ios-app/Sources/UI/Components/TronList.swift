@@ -437,7 +437,6 @@ struct TronFeedPositionChip: View {
     }
 }
 
-
 struct TronFeedEmptyState<Header: View, Placeholder: View>: View {
     let identifier: String
     @ViewBuilder let header: () -> Header
