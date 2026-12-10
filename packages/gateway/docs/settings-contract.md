@@ -193,13 +193,17 @@ value under the same stripe. Grouped Undo requires every unique member with a co
 size; corrupt indexed segments refuse rather than restoring a partial group. **Apply again** (the `settings` tool's `applyAgain` action) restores Tron's value over an outside one.
 
 **Package update** (the settings tool's Home-only `update` action, `PackageService.updatePackage`)
-installs one exact npm version or full git commit SHA of one configured user-scope package; the
-validators refuse every other target, repository-scope packages and the managed pi-subagents
-source. Only the native tap confirms it; the apply re-derives the candidate under the owner mutex
-and refuses a changed digest. The configured entry is pinned atomically before the install, inside
-the outside-write bracket. The record writes `started` then `applied` or `failed` under
-`package.update`, never undoable; a partial failure is `failed` with an uncertain outcome and
-nothing is rolled back. Home reloads on success or uncertain outcome.
+installs one exact version of one configured user-scope package: an npm version `x.y.z[-pre][+build]`
+for `npm:` sources (pinned or ranged), or a full 40-character commit SHA for git sources. Tags,
+ranges, local sources, sources with URL credentials, repository-scope packages and the managed
+pi-subagents source are refused. The card shows the package, the installed version or commit, the
+exact target and, when the configured entry changes, a `Configured source` before/after item. Only
+the native tap confirms it; the apply re-derives the candidate under the owner mutex and refuses a
+changed digest. The configured entry is pinned atomically before the install (other entries and
+filter metadata kept), inside the outside-write bracket. Git installs refuse a checkout whose origin
+differs or that has tracked local edits. The record writes `started` then `applied` or `failed` under
+`package.update`, never undoable; a partial failure is `failed` with an uncertain outcome and nothing
+is rolled back. Home reloads on success or uncertain outcome.
 
 ## Native review
 
