@@ -331,6 +331,8 @@ selected primary theme; semantic statuses keep their colors.
   sheet heads the text with the same card. Instructions keep a `TronListGroup`, one glass container.
   Feeds (Tasks, Session History, Subagent History) are a
   `TronFeed` of `TronFeedCard`s, with the next page loaded by `FeedStore` while 5 rows remain.
+  History, its search, Chapters, a chapter's messages and Profile draw their columns in the same
+  `TronFeedScroll`, so every list sheet shares one position chip.
   A feed lays its rows out lazily, except while its content-fit sheet is fitted: a fitted feed is
   shorter than its maximum height, so its rows are laid out eagerly and its content height never depends on
   how much of it is in view; a lazy tail re-estimated under the sheet's edge would move the height it
@@ -348,8 +350,7 @@ selected primary theme; semantic statuses keep their colors.
   A sheet drawn shrunk (the card scales its full-width layout by about 0.96) grows the chip's layout
   height by its measured scale so the target stays 44 screen points; unshrunk sheets are unchanged.
   Chapter topics need no explanatory subtitle; sheet toolbar titles remain single-line.
-  An empty feed (and an empty
-  Profile) is a `TronFeedEmptyState`: caption on top, the shared `TronPlaceholderState` centred
+  An empty feed is a `TronFeedEmptyState`: caption on top, the shared `TronPlaceholderState` centred
   below, no card.
   Each `TronListRow` has: a centred kind icon or ordinal, the title, one status pill top-right,
   12 pt subtext, then tags and time; a row with neither status nor time carries its tags top-right

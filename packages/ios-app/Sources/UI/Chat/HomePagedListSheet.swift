@@ -112,16 +112,13 @@ struct HomePagedListSheet: View {
                 }
                 if isTaskList {
                     ToolbarItem(placement: .topBarLeading) {
-                        Menu {
+                        TronFilterMenu(value: filter.title, identifier: "home-tasks-filter", accent: accent) {
                             ForEach(HomeTaskFilter.allCases, id: \.self) { option in
                                 Button { filter = option } label: {
                                     Label(option.title, systemImage: filter == option ? "checkmark" : option.symbol)
                                 }
                             }
-                        } label: { Image(systemName: "line.3.horizontal.decrease.circle").tronToolbarAction(accent: accent) }
-                        .menuOrder(.fixed)
-                        .accessibilityLabel("Task filter: \(filter.title)")
-                        .accessibilityIdentifier("home-tasks-filter")
+                        }
                         .disabled(!active || identity == nil)
                     }
                 }

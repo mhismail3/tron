@@ -190,23 +190,24 @@ struct HomeHistoryBrowser: View {
     private func chapterEvents(_ chapter: HomeChapterSummary) -> some View {
         let total = eventPages.first?.total ?? 0
         return eventList(eventPages.flatMap(\.events), identifier: "home-history-chapter", empty: "This chapter holds no messages",
-                         complete: false, older: next != nil) {
+                         complete: false, older: next != nil, total: total) {
             TronSettingsCaption(HomeChapterPresentation.dateRange(chapter) + " · " + total.formatted() + " messages")
         }
     }
 
     private func eventList<Header: View>(_ events: [HomeHistoryEvent], identifier: String, empty: String, complete: Bool,
-                                         older: Bool = false, @ViewBuilder header: () -> Header) -> some View {
+                                         older: Bool = false, total: Int? = nil, @ViewBuilder header: () -> Header) -> some View {
         let header = header()
-        return HomeHistoryFeed(identifier: identifier) {
+        let ordered = Array(events.reversed())
+        return TronFeedScroll(identifier: identifier, ordinals: TronFeedOrdinals.of(ordered.map(\.id)), first: ordered.first?.id, total: total ?? ordered.count) {
             header
             if events.isEmpty { TronPlaceholderState(title: empty, icon: "text.bubble") }
-            ForEach(TronDateSections.group(events.reversed(), date: { $0.at.flatMap(GatewayTimestamp.parse) },
+            ForEach(TronDateSections.group(ordered, date: { $0.at.flatMap(GatewayTimestamp.parse) },
                                            title: { TronDateSections.day($0) })) { day in
                 TronListSectionHeader(title: day.title, count: day.items.count)
                     .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
                 ForEach(day.items) { event in
-                    eventCard(event) { child = .message(event, complete: complete) }
+                    eventCard(event) { child = .message(event, complete: complete) }.id(event.id)
                 }
             }
             if older {
@@ -229,13 +230,16 @@ struct HomeHistoryBrowser: View {
     }
 
     private var chapterList: some View {
-        HomeHistoryFeed(identifier: "home-history-chapters") {
+        let ordered = Array(chapters.reversed())
+        return TronFeedScroll(identifier: "home-history-chapters", ordinals: TronFeedOrdinals.of(ordered.map(\.id)), first: ordered.first?.id,
+                              total: ordered.count) {
             TronSettingsCaption("Newest first. Sealed chapters keep a read-only transcript.")
-            ForEach(chapters.reversed()) { chapter in
+            ForEach(ordered) { chapter in
                 TronListCard(HomeChapterPresentation.rowContent(chapter, opening: openings[chapter.sessionId]),
                              identifier: "home-chapter-\(chapter.ordinal)") {
                     child = .chapter(chapter)
                 }
+                .id(chapter.id)
                 .task(id: "\(chapter.sessionId)|\(active)") { await loadOpening(chapter) }
             }
             failure
@@ -270,7 +274,9 @@ struct HomeHistoryBrowser: View {
 
     private var searchList: some View {
         let page = searchPages.first
-        return HomeHistoryFeed(identifier: "home-history-results") {
+        let hits = searchPages.flatMap(\.hits)
+        return TronFeedScroll(identifier: "home-history-results", ordinals: TronFeedOrdinals.of(hits.map(\.id)), first: hits.first?.id,
+                              total: page?.total, totalIsExact: page?.capped != true) {
             if let status = history.flatMap({ HomeHistoryPresentation.status($0.search.status) }) {
                 TronSettingsCaption(status)
             }
@@ -280,9 +286,9 @@ struct HomeHistoryBrowser: View {
                 TronSettingsNotice(message: error) { retry(results, initial: .historySearch(submitted, source: source, cursor: nil)) }
             } else if let page {
                 TronSettingsCaption(page.total == 0 ? "No matches" : "\(page.total.formatted())\(page.capped ? "+" : "") matches, best first")
-                ForEach(searchPages.flatMap(\.hits), id: \.id) { hit in
+                ForEach(hits, id: \.id) { hit in
                     let event = HomeHistoryEvent(id: hit.id, at: hit.at, actor: hit.actor, kind: hit.kind, text: hit.snippet)
-                    eventCard(event, source: hit.source, absoluteTime: true) { child = .message(event, complete: false) }
+                    eventCard(event, source: hit.source, absoluteTime: true) { child = .message(event, complete: false) }.id(hit.id)
                 }
                 if nextMatches != nil {
                     TronPaginationButton(label: "More matches", loadingLabel: "Loading…", icon: "arrow.down",
@@ -334,21 +340,6 @@ struct HomeHistoryBrowser: View {
     private func retry(_ store: Store, initial: HomeSheetReadQuery?) {
         guard active, !store.loading, let initial, let identity = store === results ? searchIdentity : identity else { return }
         Task { await load(store, store.failed ?? .reset, identity: identity, initial: initial) }
-    }
-}
-
-private struct HomeHistoryFeed<Content: View>: View {
-    let identifier: String
-    @ViewBuilder let content: () -> Content
-    @Environment(\.tronSheetFitsContent) private var fits
-
-    var body: some View {
-        ScrollView {
-            TronFeedStack(eager: fits) { content() }
-                .tronSheetContentInsets(top: 4)
-        }
-        .tronScrollEdgeChrome()
-        .accessibilityIdentifier(identifier)
     }
 }
 

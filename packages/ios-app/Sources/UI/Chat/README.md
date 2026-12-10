@@ -11,7 +11,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   swipe actions, `ArchivedSessionsSection`, `SessionTitleSearch`, `HomeUsageSummaryCard`,
   `ArtifactsSheet` (an Apps section first: a static list of native in-app tools, today only the
   Lip Reading Lab in `LipLab/`, with the `apps.iphone` icon; then `artifacts.list`: a `TronFeed` with a Tools section by last update and Reports
-  grouped by day; a row opens the page in the in-app WebKit viewer, its menu and the viewer's
+  grouped by day; it loads on open and has no Reload; the top-leading `TronFilterMenu` narrows to Apps, Tools or
+  Reports and the sheet search matches titles; a row opens the page in the in-app WebKit viewer, its menu and the viewer's
   toolbar in Safari; the viewer's Share downloads the page to a title-named `.html` file and shares
   that file, since the tailnet URL works only on the tailnet). A page's microphone request
   (`getUserMedia`) gets the system prompt under `NSMicrophoneUsageDescription`; camera capture is denied.
@@ -233,7 +234,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   cache-hit percentage, with the ring centered against title and subtext together. Its stats line
   uses `SessionSummaryTypography.usageValue` (the shared Dynamic Type code family at the settings
   subtext size), independent of the selected reading family. Both Manage
-  surfaces place their model card immediately below the summary. Normal sessions retain their own summary. Profile groups active notes by personal area and shows exact scope paths, with **Confirmed by you** / **Inferred** states; confirmation is per exact note, never bulk. Prior organization stays read-only until explicit placement review. Placement does not grant execution permission. Retire uses destructive styling throughout. Chapter cards show the
+  surfaces place their model card immediately below the summary. Normal sessions retain their own summary. Profile groups active notes by personal area in a `TronFeedScroll` and shows exact scope paths; its top-leading `TronFilterMenu` narrows by area, kind and status and its sheet search matches note text and path, both over the loaded list, with **Confirmed by you** / **Inferred** states; confirmation is per exact note, never bulk. Prior organization stays read-only until explicit placement review. Placement does not grant execution permission. Retire uses destructive styling throughout. Chapter cards show the
   opening of the first maintainer message (else the first message) among its first ten and keep their message/task counts in shared tags. Individual task Result and Worker
   values use the shared row with the semantic `subheadline` reading style, including timestamps,
   multiline check-ins and live-run times. Values wrap without a line cap; titles keep their existing typography.
