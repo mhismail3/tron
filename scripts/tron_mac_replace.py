@@ -194,12 +194,13 @@ class Runner:
                 detail = getattr(self, 'step_' + step.replace('-', '_'))()
                 self.journal.finish_step(step, detail)
             self.journal.settle('succeeded')
-            self.prune()
         except Exception as error:  # noqa: BLE001 - every failure is journaled, then rolled back
             message = str(error) if isinstance(error, (Failure, RpcError)) else f'{type(error).__name__}: {error}'
             if step is not None:
                 self.journal.fail_step(step, message)
             self.recover()
+        else:
+            self.prune()
         self.notify()
         return 0 if self.data['state'] == 'succeeded' else 1
 
@@ -538,15 +539,15 @@ class Runner:
         return done + (f'; privileged helpers pending ({", ".join(pending)}): scripts/tron mac helpers update' if pending else '')
 
     def prune(self):
-        """Runs after `succeeded` is journaled, so a runner killed mid-delete never rolls back a verified install."""
         if self.data['path'] != 'full':
             return
         try:
             failures = prune_store(self.platform, self.journal.directory, self.data.get('migrations', []))
         except Exception as error:  # noqa: BLE001
             failures = [f'{self.platform.store}: {type(error).__name__}: {error}']
-        for failure in failures:
-            self.journal.note(f'prune: {failure}')
+        with contextlib.suppress(OSError):
+            for failure in failures:
+                self.journal.note(f'prune: {failure}')
 
     def recover(self):
         swap = self.data['swap']
@@ -668,7 +669,7 @@ def format_age(seconds):
 
 OPERATION_FILES = {'journal.json', 'journal.log', 'logs', 'runner', 'runner.lock', 'runner.out', 'runner.plist'}
 SNAPSHOT = re.compile(r'(partial-)?state-snapshot-\d+')
-ROLLBACK_SET = re.compile(r'(state-snapshot|partial-state-snapshot|previous-app|retired-stable-payloads|failed-app|failed-stable-payloads)-\d+')
+ROLLBACK_SET = re.compile(rf'{SNAPSHOT.pattern}|(previous-app|retired-stable-payloads|failed-app|failed-stable-payloads)-\d+')
 
 
 def prune_store(platform, operation, migrations):
