@@ -182,7 +182,7 @@ struct PairedDeviceDetailView: View {
                             icon: "hare",
                             title: "Fast debug rebuild",
                             detail: "Use optimized compilation when off",
-                            accent: .tronPrimary,
+                            accent: .tronAccent,
                             isOn: $fastDebugRebuild
                         )
                     }
@@ -235,7 +235,7 @@ struct PairedDeviceDetailView: View {
                     icon: "arrow.right.circle",
                     title: "Use This Server",
                     detail: "Connect before choosing the source repository",
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 )
                 .contentShape(Rectangle())
             }
@@ -255,7 +255,7 @@ struct PairedDeviceDetailView: View {
                         icon: "arrow.clockwise",
                         title: "Loading installation settings…",
                         detail: nil,
-                        accent: .tronPrimary
+                        accent: .tronAccent
                     ) {
                         TronPulseLoadingIndicator(size: 18)
                     }
@@ -271,7 +271,7 @@ struct PairedDeviceDetailView: View {
                         icon: "hammer.circle",
                         title: "Installer Unavailable",
                         detail: "Rebuild the supervised Gateway from source to add iOS installation support.",
-                        accent: .tronPrimary
+                        accent: .tronAccent
                     )
                 } else {
                     sourceRepositoryRow
@@ -290,7 +290,7 @@ struct PairedDeviceDetailView: View {
             } label: {
                 HStack(spacing: 8) {
                     if installActive {
-                        TronPulseLoadingIndicator(accent: .tronPrimary, size: 18)
+                        TronPulseLoadingIndicator(accent: .tronAccent, size: 18)
                     } else {
                         Image(systemName: "iphone.and.arrow.forward")
                     }
@@ -313,11 +313,11 @@ struct PairedDeviceDetailView: View {
             TronValueRow(
                 icon: "folder.badge.gearshape",
                 title: "Source Repository",
-                accent: .tronPrimary
+                accent: .tronAccent
             ) {
                 TronInlineActionLabel(
                     config?.sourceRoot.map(GatewayConnectionDetailPresentation.redactedMacPath) ?? "Not configured",
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 )
             }
             .contentShape(Rectangle())

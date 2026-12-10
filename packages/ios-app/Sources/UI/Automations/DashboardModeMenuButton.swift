@@ -100,8 +100,8 @@ struct DashboardModeMenuButton: UIViewRepresentable {
                 ]))
             }
             groups.append(UIMenu(options: .displayInline, children: [
-                sheetAction("Automations", symbol: "clock.badge.checkmark", accent: .tronPrimary, perform: parent.onOpenAutomations),
-                sheetAction("Artifacts", symbol: "doc.richtext", accent: .tronPrimary, perform: parent.onOpenArtifacts),
+                sheetAction("Automations", symbol: "clock.badge.checkmark", accent: .tronAccent, perform: parent.onOpenAutomations),
+                sheetAction("Artifacts", symbol: "doc.richtext", accent: .tronAccent, perform: parent.onOpenArtifacts),
             ]))
             groups.append(UIMenu(options: .displayInline, children: actions.creation.map(action)))
             return UIMenu(children: groups)

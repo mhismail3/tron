@@ -110,7 +110,7 @@ struct ConnectionsSettingsView: View {
                                     detail: profile.isEnabled
                                         ? "\(profile.host):\(profile.port)"
                                         : "Disabled · \(profile.host):\(profile.port)",
-                                    accent: .tronPrimary
+                                    accent: .tronAccent
                                 ) {
                                     GatewayConnectionStatusBadge(state: model.dashboardServerState(for: profile.id))
                                 }
@@ -181,7 +181,7 @@ struct ConnectionsSettingsView: View {
                             icon: "doc.on.doc",
                             title: "Copy Logs",
                             detail: "Latest records, redacted, to the clipboard",
-                            accent: .tronPrimary
+                            accent: .tronAccent
                         )
                         .contentShape(Rectangle())
                     }
@@ -808,7 +808,7 @@ struct GatewayConnectionDetailView: View {
         ) {
             if snapshot.phase == .preparing || snapshot.phase == .waiting {
                 Button { confirmingRestartNow = true } label: {
-                    TronInlineActionLabel("Restart Now", accent: .tronPrimary)
+                    TronInlineActionLabel("Restart Now", accent: .tronAccent)
                         .fixedSize(horizontal: true, vertical: false)
                 }
                 .buttonStyle(.plain)
@@ -819,9 +819,9 @@ struct GatewayConnectionDetailView: View {
 
     private func gatewayUpdateGroup(config: GatewayUpdateConfig?) -> some View {
         TronSettingsGroup("Gateway Maintenance") {
-            TronSettingsRow(icon: "folder", title: "Source repository", accent: .tronPrimary) {
+            TronSettingsRow(icon: "folder", title: "Source repository", accent: .tronAccent) {
                 Button { configuringSourceRepository = true } label: {
-                    TronInlineActionLabel(GatewayConnectionDetailPresentation.sourceRepositoryDetail(config), accent: .tronPrimary)
+                    TronInlineActionLabel(GatewayConnectionDetailPresentation.sourceRepositoryDetail(config), accent: .tronAccent)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Configure source repository")
@@ -1018,7 +1018,7 @@ struct GatewayMaintenanceActions: View {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: 12) {
                     ForEach(row) { action in
-                        button(action, accent: theme?.accent ?? .tronPrimary)
+                        button(action, accent: theme?.accent ?? .tronAccent)
                     }
                 }
             }

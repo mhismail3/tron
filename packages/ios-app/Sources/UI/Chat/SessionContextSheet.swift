@@ -213,10 +213,10 @@ struct SessionContextSheet: View {
                             ManageModelConfigurationCard(sessionID: sessionID)
                             sessionSection(snapshot)
                         }
-                        .tronSettingsVisualTheme(accent: .tronPrimary)
+                        .tronSettingsVisualTheme(accent: .tronAccent)
                         exportSection
                     } else {
-                        TronSheetLoadingState(label: "Loading session…", accent: .tronPrimary)
+                        TronSheetLoadingState(label: "Loading session…", accent: .tronAccent)
                     }
                 }
                 .tronSheetContentInsets()
@@ -232,14 +232,14 @@ struct SessionContextSheet: View {
                     } label: {
                         Image(systemName: "pencil")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .disabled(displayedPresentation == nil)
                     .accessibilityLabel("Rename Session")
                     .accessibilityIdentifier("manage-session-rename")
                 }
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: "Manage Session", accent: .tronPrimary)
+                    TronSheetTitle(title: "Manage Session", accent: .tronAccent)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
@@ -249,7 +249,7 @@ struct SessionContextSheet: View {
                     } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }
@@ -315,7 +315,7 @@ struct SessionContextSheet: View {
                     }
                 }
                 .environment(\.tronSettingsSecondaryTextSizeAdjustment, TronSettingsLayoutPolicy.metadataSizeAdjustment)
-                .tronSettingsVisualTheme(accent: .tronPrimary)
+                .tronSettingsVisualTheme(accent: .tronAccent)
             }
             .tronTextEntrySheet(
                 "Rename Session",
@@ -331,7 +331,7 @@ struct SessionContextSheet: View {
             }
         }
         .tronTopBlur(.sheet)
-        .tint(Color.tronPrimary)
+        .tint(Color.tronAccent)
         .tronConfigurationSliderHost(sliderPresentation)
         .environment(\.configurationSliderSignposts, model.performanceSignposts)
         .onAppear {
@@ -399,7 +399,7 @@ struct SessionContextSheet: View {
             : (compacting || snapshot.phase == .compacting) ? "In progress" : "")
     }
 
-    private var exportRowAccent: Color { .tronPrimary }
+    private var exportRowAccent: Color { .tronAccent }
 
     private func processHistoryRow(_ snapshot: SessionContextPresentation) -> some View {
         let overview = snapshot.processOverview
@@ -418,7 +418,7 @@ struct SessionContextSheet: View {
             icon: "clock.arrow.circlepath",
             title: ProcessHistorySheet.title,
             subtitle: subtitle,
-            accent: .tronPrimary
+            accent: .tronAccent
         ) { destination = .processHistory }
     }
 
@@ -436,13 +436,13 @@ struct SessionContextSheet: View {
                 gitRow
                 divider()
                 manageRow(icon: "doc.text.magnifyingglass", title: AgentInstructionsSheet.title,
-                          subtitle: "The complete assembled instructions", accent: .tronPrimary) { destination = .agentInstructions }
+                          subtitle: "The complete assembled instructions", accent: .tronAccent) { destination = .agentInstructions }
                 divider()
                 manageRow(
                     icon: "point.3.connected.trianglepath.dotted",
                     title: SessionTreeSheet.title,
                     subtitle: "Review history, continue, or fork",
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 ) { destination = .history }
                 divider()
                 processHistoryRow(snapshot)
@@ -452,7 +452,7 @@ struct SessionContextSheet: View {
                         icon: "exclamationmark.triangle",
                         title: diagnostic.message,
                         subtitle: diagnostic.type,
-                        accent: .tronPrimary
+                        accent: .tronAccent
                     )
                 }
             }
@@ -502,7 +502,7 @@ struct SessionContextSheet: View {
                 icon: "archivebox",
                 title: "Archived",
                 subtitle: "Hidden from the dashboard. Sending a message unarchives it.",
-                accent: .tronPrimary
+                accent: .tronAccent
             ) {
                 TronInlineActionLabel("Unarchive", icon: "arrow.uturn.backward", isWorking: unarchiving)
             }
@@ -515,14 +515,14 @@ struct SessionContextSheet: View {
 
     private var gitRow: some View {
         Button { destination = .workspace } label: {
-            SessionWorkspaceSummaryRow(presentation: workspacePresentation, accent: .tronPrimary)
+            SessionWorkspaceSummaryRow(presentation: workspacePresentation, accent: .tronAccent)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(WorkspaceInspectorSheet.title)
     }
 
     private func divider() -> some View {
-        TronSettingsDivider(accent: .tronPrimary)
+        TronSettingsDivider(accent: .tronAccent)
     }
 
     private func manageRow(

@@ -75,13 +75,13 @@ struct ProviderChoiceGroup: View {
         TronSettingsGroup(title) {
             VStack(spacing: 0) {
                 ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
-                    if index > 0 { TronSettingsDivider(accent: .tronPrimary) }
+                    if index > 0 { TronSettingsDivider(accent: .tronAccent) }
                     Button { if choice.id != selectedID { onSelect(choice.id) } } label: {
                         TronSettingsRow(
                             icon: choice.icon ?? (selectedID == choice.id ? "checkmark.circle.fill" : "circle"),
                             title: choice.title,
                             subtitle: choice.subtitle,
-                            accent: .tronPrimary
+                            accent: .tronAccent
                         ) {
                             if busyID == choice.id {
                                 TronPulseLoadingIndicator(size: 18)
@@ -274,7 +274,7 @@ private struct AuthEventContent: View {
         TronSettingsSections(alignment: .leading, spacing: TronSpacing.section) {
             switch event.kind {
             case .progress:
-                TronSheetLoadingState(label: event.message ?? "Waiting for the provider…", accent: .tronPrimary)
+                TronSheetLoadingState(label: event.message ?? "Waiting for the provider…", accent: .tronAccent)
             case .authURL:
                 authURLContent
             case .deviceCode:

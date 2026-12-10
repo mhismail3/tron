@@ -74,7 +74,7 @@ struct HomeSectionRowsSheet: View, Equatable {
     var body: some View {
         TronDashboardFilterSheet(
             title: section.title,
-            accent: .tronPrimary,
+            accent: .tronAccent,
             onDone: onDone,
             search: TronSheetSearchField(text: $query, isPresented: $searching, prompt: "Search titles"),
             leadingActions: {
@@ -84,7 +84,7 @@ struct HomeSectionRowsSheet: View, Equatable {
                             .font(TronTypography.buttonSM)
                             .contentTransition(.symbolEffect(.replace))
                     }
-                    .tronToolbarAction(accent: .tronPrimary)
+                    .tronToolbarAction(accent: .tronAccent)
                     .accessibilityLabel("Layout")
                     .accessibilityValue(layout == .byProject ? "By Project" : "Recent")
                     .accessibilityHint(layout == .byProject ? "Shows the most recent sessions first" : "Groups sessions by project and server")
@@ -97,7 +97,7 @@ struct HomeSectionRowsSheet: View, Equatable {
                     title: "No sessions",
                     detail: "There are no sessions in this section on the selected servers.",
                     icon: "bubble.left.and.bubble.right",
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 )
             }
             list(rows, dated: section == .completed)
@@ -109,7 +109,7 @@ struct HomeSectionRowsSheet: View, Equatable {
                     title: "No matches",
                     detail: "No session title matches “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.",
                     icon: "magnifyingglass",
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 )
             }
             list(visible)
@@ -270,7 +270,7 @@ struct OtherSessionsProjectGroups<RowContent: View>: View {
                 }
                 TronDisclosureChevron(isExpanded: isExpanded, size: SessionDashboardLayout.headerChevronSize)
             }
-            .foregroundStyle(Color.tronPrimary)
+            .foregroundStyle(Color.tronAccent)
             .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
             .padding(.top, SessionDashboardLayout.headerTopPadding)
             .padding(.bottom, SessionDashboardLayout.headerBottomPadding)

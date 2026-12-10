@@ -38,7 +38,7 @@ struct AutomationSummaryPresentation {
 
     @MainActor func listContent(now: Date) -> TronListRowContent {
         TronListRowContent(
-            leading: .icon(icon, needsAttention ? .tronError : .tronPrimary),
+            leading: .icon(icon, needsAttention ? .tronError : .tronAccent),
             title: name,
             status: TronListStatus(text: status, tone: statusColor, live: currentState?.isInFlight == true),
             subtext: cadence,
@@ -240,10 +240,10 @@ struct AutomationActionRow: View {
     var body: some View {
         Button(action: action) {
             TronSettingsRow(icon: icon, title: title, subtitle: subtitle,
-                            accent: destructive ? .tronError : .tronPrimary,
+                            accent: destructive ? .tronError : .tronAccent,
                             titleColor: destructive ? .tronError : .tronPrimary,
                             subtitleColor: destructive ? .tronError : .tronPrimary)
-                .tronSettingsVisualTheme(accent: destructive ? .tronError : .tronPrimary)
+                .tronSettingsVisualTheme(accent: destructive ? .tronError : .tronAccent)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)

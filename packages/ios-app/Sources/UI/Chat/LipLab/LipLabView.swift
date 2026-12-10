@@ -404,7 +404,7 @@ struct LipLabView: View {
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 Button { dismiss() } label: {
-                    Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronPrimary)
+                    Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent)
                 }
                 .accessibilityLabel("Done")
             }
@@ -513,7 +513,7 @@ struct LipLabView: View {
         }
         return ZStack {
             Circle().fill(fill)
-            Circle().strokeBorder(index == model.sentence ? Color.tronPrimary : Color.tronBorder, lineWidth: index == model.sentence ? 3 : 1.5)
+            Circle().strokeBorder(index == model.sentence ? Color.tronAccent : Color.tronBorder, lineWidth: index == model.sentence ? 3 : 1.5)
             Text("\(index + 1)").font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .semibold))
                 .foregroundStyle(state == .todo ? Color.tronPrimary : Color.white)
         }

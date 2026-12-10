@@ -246,7 +246,7 @@ struct HomeProfileItemEditor: View {
     @PresentationState private var replaces = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tronSettingsVisualTheme) private var theme
-    private var accent: Color { theme?.accent ?? .tronPrimary }
+    private var accent: Color { theme?.accent ?? .tronAccent }
 
     init(item: HomeProfileListItem, onSave: @escaping (HomeProfileChange, String) -> Void) {
         self.item = item
@@ -316,7 +316,7 @@ struct HomeProfileRetireEditor: View {
     @PresentationState private var reason = ""
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tronSettingsVisualTheme) private var theme
-    private var accent: Color { theme?.accent ?? .tronPrimary }
+    private var accent: Color { theme?.accent ?? .tronAccent }
 
     var body: some View {
         ScrollView {

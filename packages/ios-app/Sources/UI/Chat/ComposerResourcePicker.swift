@@ -522,7 +522,7 @@ struct ComposerResourcePicker: View {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark.circle.fill")
                         .font(TronTypography.sans(size: TronTypography.sizeXL))
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronAccent)
                         .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
                 }
@@ -943,7 +943,7 @@ struct ComposerStagedChip<Accessory: View>: View {
                 Button(action: onRemove) {
                     Image(systemName: "xmark.circle.fill")
                         .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronTextMuted)
                         .frame(width: 18, height: 18)
                         .contentShape(Rectangle())
                 }

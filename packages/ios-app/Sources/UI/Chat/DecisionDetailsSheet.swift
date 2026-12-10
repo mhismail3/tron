@@ -26,12 +26,12 @@ struct DecisionDetailsSheet: View {
                         TronSettingsGroup("Steps") {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                                    if index > 0 { Divider().overlay(Color.tronPrimary.opacity(0.18)) }
+                                    if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
                                     stepRow(step, index)
                                 }
                                 let commands = steps.compactMap(\.command)
                                 if commands.count > 1 {
-                                    Divider().overlay(Color.tronPrimary.opacity(0.18))
+                                    Divider().overlay(Color.tronAccent.opacity(0.18))
                                     DecisionCopyButton(title: "Copy all", text: commands.joined(separator: "\n"))
                                         .padding(14)
                                         .accessibilityIdentifier("decision-steps-copy-all")
@@ -42,7 +42,7 @@ struct DecisionDetailsSheet: View {
                     TronSettingsGroup("Options") {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array((context?.options ?? decision.options).enumerated()), id: \.element.id) { index, option in
-                                if index > 0 { Divider().overlay(Color.tronPrimary.opacity(0.18)) }
+                                if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
                                 optionRow(option)
                             }
                         }
@@ -65,7 +65,7 @@ struct DecisionDetailsSheet: View {
                         TronSettingsGroup("Sources") {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(sources.indices, id: \.self) { index in
-                                    if index > 0 { Divider().overlay(Color.tronPrimary.opacity(0.18)) }
+                                    if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
                                     source(sources[index], index)
                                 }
                             }
@@ -75,7 +75,7 @@ struct DecisionDetailsSheet: View {
                         TronSettingsGroup("Earlier answers") {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(history.enumerated()), id: \.element.id) { index, answer in
-                                    if index > 0 { Divider().overlay(Color.tronPrimary.opacity(0.18)) }
+                                    if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(answer.title).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
                                         Text([answer.optionLabel ?? "No option", answer.tookRecommended ? "Recommended" : "Override", answer.text.map { "“\($0)”" }]
@@ -88,7 +88,7 @@ struct DecisionDetailsSheet: View {
                             }
                         }
                     }
-                    TronMetadataTable(title: "Posted", accent: .tronPrimary, rows: posted)
+                    TronMetadataTable(title: "Posted", accent: .tronAccent, rows: posted)
                     if let failure { Text(failure).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronError) }
                 }
                 .tronSheetContentInsets(top: 2)
@@ -146,7 +146,7 @@ struct DecisionDetailsSheet: View {
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
                         .foregroundStyle(Color.tronPrimary)
                         .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(Capsule().fill(Color.tronPrimary.opacity(0.12)))
+                        .background(Capsule().fill(Color.tronAccent.opacity(0.12)))
                 }
                 if decision.answer?.optionId == option.id {
                     Text("Chosen").font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold)).foregroundStyle(Color.tronPrimary)
@@ -204,7 +204,7 @@ struct DecisionDetailsSheet: View {
         return Button { action?() } label: {
             HStack(alignment: .center, spacing: 10) {
                 Image(systemName: icon(source.kind)).font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                    .foregroundStyle(Color.tronPrimary).frame(width: 18)
+                    .foregroundStyle(Color.tronAccent).frame(width: 18)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(source.label).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary)
                         .lineLimit(2).truncationMode(.middle)
@@ -216,7 +216,7 @@ struct DecisionDetailsSheet: View {
                     }
                 }
                 Spacer(minLength: 0)
-                if action != nil { Image(systemName: "arrow.up.right").font(TronTypography.buttonSM).foregroundStyle(Color.tronPrimary) }
+                if action != nil { Image(systemName: "arrow.up.right").font(TronTypography.buttonSM).foregroundStyle(Color.tronAccent) }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -267,7 +267,7 @@ private struct DecisionCopyButton: View {
         } label: {
             Label(feedback.copied ? "Copied" : title, systemImage: feedback.copied ? "checkmark" : "doc.on.doc")
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                .foregroundStyle(Color.tronPrimary)
+                .foregroundStyle(Color.tronPrimary).labelStyle(.tronAccentIcon)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }

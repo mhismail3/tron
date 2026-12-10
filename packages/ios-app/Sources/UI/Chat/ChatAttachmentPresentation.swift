@@ -77,7 +77,7 @@ struct ComposerAttachmentMenuButton: UIViewRepresentable {
             destination: ChatAttachmentDestination
         ) -> UIAction {
             let image = UIImage(systemName: systemImage)?.withTintColor(
-                UIColor(Color.tronPrimary),
+                UIColor(Color.tronAccent),
                 renderingMode: .alwaysOriginal
             )
             return UIAction(title: title, image: image) { [weak self] _ in
@@ -189,7 +189,7 @@ struct PendingAttachmentChip: View {
                 Circle().stroke(Color.tronTextMuted.opacity(0.35), lineWidth: 0.5)
                 Image(systemName: "xmark")
                     .font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .bold))
-                    .foregroundStyle(Color.tronPrimary)
+                    .foregroundStyle(Color.tronAccent)
             }
             .frame(
                 width: PendingPhotoRemoveLayoutPolicy.visibleDiameter,

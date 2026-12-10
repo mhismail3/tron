@@ -55,7 +55,7 @@ private struct ArtifactsListing: Decodable {
     }
 
     static func toolRow(_ tool: ArtifactEntry) -> TronListRowContent {
-        TronListRowContent(leading: .icon("square.grid.2x2", .tronPrimary), title: tool.title,
+        TronListRowContent(leading: .icon("square.grid.2x2", .tronAccent), title: tool.title,
                            timestamp: TronListTime.short(iso: tool.updatedAt),
                            accessibilityHint: "Opens the tool. Touch and hold to open it in Safari.")
     }
@@ -69,7 +69,7 @@ private struct ArtifactsListing: Decodable {
     }
 
     static func appRow(_ app: App) -> TronListRowContent {
-        TronListRowContent(leading: .icon("apps.iphone", .tronPrimary), title: app.title, subtext: app.subtext,
+        TronListRowContent(leading: .icon("apps.iphone", .tronAccent), title: app.title, subtext: app.subtext,
                            accessibilityHint: "Opens the app on this iPhone.")
     }
 
@@ -77,7 +77,7 @@ private struct ArtifactsListing: Decodable {
         let updated = GatewayTimestamp.parse(report.updatedAt)
         let sameDay = updated.map { String(format: "%04d-%02d-%02d", Calendar.current.component(.year, from: $0),
             Calendar.current.component(.month, from: $0), Calendar.current.component(.day, from: $0)) == report.day } ?? false
-        return TronListRowContent(leading: .icon("doc.text", .tronPrimary), title: report.title,
+        return TronListRowContent(leading: .icon("doc.text", .tronAccent), title: report.title,
                            timestamp: sameDay ? updated?.formatted(date: .omitted, time: .shortened) : updated.map { "Updated \(TronListTime.short($0))" },
                            accessibilityHint: "Opens the report. Touch and hold to open it in Safari.")
     }
@@ -147,13 +147,13 @@ struct ArtifactsSheet: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: reload) {
                         TronToolbarTextLabel("Reload", systemImage: "arrow.clockwise", isWorking: store.loading)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }.disabled(!active || store.loading)
                 }
-                ToolbarItem(placement: .principal) { TronSheetTitle(title: "Artifacts", accent: .tronPrimary) }
+                ToolbarItem(placement: .principal) { TronSheetTitle(title: "Artifacts", accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
-                        Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronPrimary)
+                        Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent)
                     }.accessibilityLabel("Done")
                 }
             }
@@ -168,7 +168,7 @@ struct ArtifactsSheet: View {
             .tronManagedSheet(isPresented: $openedApp, identity: "artifacts.app.lip-reading-lab") { NavigationStack { LipLabView() } }
         }
         .tronTopBlur(.sheet)
-        .tronSettingsVisualTheme(accent: .tronPrimary).tint(.tronPrimary)
+        .tronSettingsVisualTheme(accent: .tronAccent).tint(.tronAccent)
     }
 
     private var placeholder: some View {
@@ -176,11 +176,11 @@ struct ArtifactsSheet: View {
             VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
                 TronListSectionHeader(title: "Tools", count: 0)
                 ForEach(0..<2, id: \.self) { _ in
-                    TronFeedCard { TronListRow(TronListRowContent(leading: .icon("square.grid.2x2", .tronPrimary), title: "Artifact title", timestamp: "Today")) }
+                    TronFeedCard { TronListRow(TronListRowContent(leading: .icon("square.grid.2x2", .tronAccent), title: "Artifact title", timestamp: "Today")) }
                 }
                 TronListSectionHeader(title: "Today", count: 0)
                     .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
-                TronFeedCard { TronListRow(TronListRowContent(leading: .icon("doc.text", .tronPrimary), title: "Report title", timestamp: "Today")) }
+                TronFeedCard { TronListRow(TronListRowContent(leading: .icon("doc.text", .tronAccent), title: "Report title", timestamp: "Today")) }
             }
         }
         .accessibilityIdentifier("artifacts-placeholder")

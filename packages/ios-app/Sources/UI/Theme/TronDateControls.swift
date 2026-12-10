@@ -9,7 +9,7 @@ enum TronDateComponent: String, Identifiable {
 struct TronDateValueButton: View {
     let date: Date
     let component: TronDateComponent
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     let action: () -> Void
 
     var body: some View {
@@ -29,7 +29,7 @@ struct TronDatePickerSheet: View {
     let component: TronDateComponent
     @Binding var date: Date
     var earliestDate: Date?
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     @Environment(\.dismiss) private var dismiss
 
     private var picker: DatePicker<Text> {

@@ -35,7 +35,7 @@ struct HomeContextSummaryCard: View {
 
     private var identity: some View {
         HStack(alignment: .center, spacing: TronSpacing.xl) {
-            SessionContextProgressRing(fraction: percent / 100, accent: .tronPrimary, diameter: Self.ringDiameter)
+            SessionContextProgressRing(fraction: percent / 100, accent: .tronAccent, diameter: Self.ringDiameter)
                 .overlay {
                     Text("\(Int(percent.rounded()))%")
                         .font(TronTypography.code(size: TronTypography.sizeSM, weight: .semibold))

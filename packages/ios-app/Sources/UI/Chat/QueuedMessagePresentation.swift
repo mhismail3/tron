@@ -387,7 +387,7 @@ struct QueuedMessageRow: View {
     private var behavior: ChatPromptBehavior { ChatPromptBehavior(message.behavior) }
 
     private var accent: Color {
-        behavior == .steer ? .tronPrimary : .tronPurple
+        behavior == .steer ? .tronAccent : .tronPurple
     }
 
     private var deliveryDetail: String {
@@ -536,7 +536,7 @@ struct QueuedMessageEditorSheet: View {
                                 systemImage: "paperclip"
                             )
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronPrimary)
+                            .foregroundStyle(Color.tronAccent)
                         }
                     }
                 }
@@ -585,5 +585,5 @@ struct QueuedMessageEditorSheet: View {
         .tronSettingsVisualTheme(accent: accent)
     }
 
-    private var accent: Color { behavior == .steer ? .tronPrimary : .tronPurple }
+    private var accent: Color { behavior == .steer ? .tronAccent : .tronPurple }
 }

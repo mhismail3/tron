@@ -411,7 +411,7 @@ struct TerminalControlBar: View {
                 .frame(minWidth: 30, minHeight: 36)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.tronPrimary)
+        .foregroundStyle(Color.tronAccent)
         .contentShape(Rectangle())
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])

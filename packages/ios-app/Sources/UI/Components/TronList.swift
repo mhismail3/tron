@@ -175,7 +175,7 @@ private struct TronListLeadingView: View {
                     .monospacedDigit()
                     .foregroundStyle(Color.tronPrimary)
                     .frame(width: 24, height: 24)
-                    .overlay(Circle().strokeBorder(Color.tronPrimary, lineWidth: 1.5))
+                    .overlay(Circle().strokeBorder(Color.tronAccent, lineWidth: 1.5))
             }
         }
         .frame(width: TronListMetrics.leadingWidth)
@@ -259,7 +259,7 @@ struct TronListSectionHeader: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(theme?.accent ?? .tronAccentText)
+            Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronPrimary)
             Spacer(minLength: 8)
             Text(count.formatted()).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
         }
@@ -352,7 +352,7 @@ struct TronFeedStateRow: View {
                     Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.tronAmber)
                     Text(message).font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(action: retry) { TronInlineActionLabel("Retry", accent: .tronPrimary) }
+                    Button(action: retry) { TronInlineActionLabel("Retry", accent: .tronAccent) }
                         .buttonStyle(.plain).accessibilityIdentifier("feed-retry")
                 }
                 .padding(.horizontal, TronListMetrics.horizontalPadding).frame(minHeight: 52)
@@ -404,7 +404,7 @@ struct TronFeedPositionChip: View {
                     if let total, !dynamicTypeSize.isAccessibilitySize {
                         bar(low: low, high: high, total: total)
                     }
-                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.tronPrimary)
+                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.tronAccent)
                 }
                 .monospacedDigit()
                 .padding(.horizontal, 13).padding(.vertical, 6).frame(minHeight: 30)
@@ -430,7 +430,7 @@ struct TronFeedPositionChip: View {
         let length = max(Double(high - low + 1) / Double(max(total, 1)), 0.04)
         return Capsule().fill(Color.tronPrimary.opacity(0.1)).frame(width: 44, height: 4)
             .overlay(alignment: .leading) {
-                Capsule().fill(Color.tronPrimary).frame(width: 44 * min(length, 1), height: 4)
+                Capsule().fill(Color.tronAccent).frame(width: 44 * min(length, 1), height: 4)
                     .offset(x: 44 * min(start, 1 - min(length, 1)))
             }
             .accessibilityHidden(true)

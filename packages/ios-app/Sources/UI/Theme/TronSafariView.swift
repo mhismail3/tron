@@ -9,11 +9,11 @@ struct TronSafariView: UIViewControllerRepresentable {
         configuration.barCollapsingEnabled = true
         let controller = SFSafariViewController(url: url, configuration: configuration)
         controller.dismissButtonStyle = .close
-        controller.preferredControlTintColor = UIColor(Color.tronPrimary)
+        controller.preferredControlTintColor = UIColor(Color.tronAccent)
         return controller
     }
 
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) {
-        controller.preferredControlTintColor = UIColor(Color.tronPrimary)
+        controller.preferredControlTintColor = UIColor(Color.tronAccent)
     }
 }

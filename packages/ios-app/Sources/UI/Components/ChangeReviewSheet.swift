@@ -83,7 +83,7 @@ struct ChangeReviewSheet: View {
                     }
                 }
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: "Review change", accent: .tronPrimary)
+                    TronSheetTitle(title: "Review change", accent: .tronAccent)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button(role: .destructive, action: cancel) {
@@ -95,12 +95,12 @@ struct ChangeReviewSheet: View {
                     .accessibilityIdentifier("change-review-cancel")
                     Button(action: approve) {
                         if submitting {
-                            TronPulseLoadingIndicator(accent: .tronPrimary, size: 14)
+                            TronPulseLoadingIndicator(accent: .tronAccent, size: 14)
                         } else {
                             Image(systemName: "checkmark").font(TronTypography.buttonSM)
                         }
                     }
-                    .tronToolbarAction(accent: .tronPrimary)
+                    .tronToolbarAction(accent: .tronAccent)
                     .disabled(submitting || (secret?.wrappedValue.isEmpty ?? false))
                     .accessibilityLabel("Approve")
                     .accessibilityIdentifier("change-review-approve")
@@ -113,9 +113,9 @@ struct ChangeReviewSheet: View {
             TronDocumentSheet(title: "Technical details") {
                 ScrollView {
                     TronSettingsSections(alignment: .leading, spacing: TronSpacing.section) {
-                        TronTechnicalMetadataSection(title: "Change", items: presentation.change, accent: .tronPrimary)
+                        TronTechnicalMetadataSection(title: "Change", items: presentation.change, accent: .tronAccent)
                         ForEach(presentation.technical) { section in
-                            TronTechnicalMetadataSection(title: section.title, items: section.facts, accent: .tronPrimary)
+                            TronTechnicalMetadataSection(title: section.title, items: section.facts, accent: .tronAccent)
                             if let exact = section.exact {
                                 TronSettingsGroup("\(section.title) exact values") { TronSettingsCodeRow(text: exact) }
                             }
@@ -126,7 +126,7 @@ struct ChangeReviewSheet: View {
                 }
                 .tronScrollEdgeChrome()
             }
-            .tronSettingsVisualTheme(accent: .tronPrimary)
+            .tronSettingsVisualTheme(accent: .tronAccent)
         }
     }
 

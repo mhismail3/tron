@@ -31,7 +31,7 @@ struct ChatTopBar<Title: View>: View {
                 .font(TronTypography.buttonSM)
                 .imageScale(.large)
                 .dynamicTypeSize(.large ... .xxLarge)
-                .tronToolbarAction(accent: .tronPrimary)
+                .tronToolbarAction(accent: .tronAccent)
                 .frame(width: Self.control, height: Self.control)
                 .contentShape(Circle())
         }

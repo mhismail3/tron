@@ -129,7 +129,7 @@ struct HomeSheet: View {
     }
 
     var identity: HomeSheetReadIdentity? { model.homeSheetReadIdentity(profileID: profileID, surfaceToken: token) }
-    var accent: Color { visualTheme?.accent ?? .tronPrimary }
+    var accent: Color { visualTheme?.accent ?? .tronAccent }
     var active: Bool { PresentationPublicationPolicy.allows(ambient: activity, coordinator: coordinator, token: token) }
     var body: some View {
         Group {

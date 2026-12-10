@@ -31,7 +31,7 @@ struct SettingsView: View {
                         MCPServersSettingsView()
                     }
                 }
-                .tronSettingsVisualTheme(accent: .tronPrimary)
+                .tronSettingsVisualTheme(accent: .tronAccent)
                 .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
@@ -50,7 +50,7 @@ struct SettingsView: View {
                     Button { dismiss() } label: {
                         Image(systemName: dynamicTypeSize.isAccessibilitySize ? "xmark" : "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                             .accessibilityLabel("Done")
                     }
                     .accessibilityIdentifier("settings-done")

@@ -69,7 +69,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                     .accessibilityHidden(true)
                 TextField(prompt, text: $text)
                     .font(TronTypography.sans(size: TronTypography.sizeBody))
-                    .foregroundStyle(Color.tronPrimary)
+                    .foregroundStyle(Color.tronAccent)
                     .tint(accent)
                     .focused($focused)
                     .submitLabel(.search)

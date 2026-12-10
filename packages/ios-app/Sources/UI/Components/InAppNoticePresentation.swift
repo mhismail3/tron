@@ -139,7 +139,7 @@ private struct InAppNoticeCard: View {
         switch notice.role {
         case .error: .tronError
         case .warning: .tronAmber
-        case .success, .progress, .info: .tronPrimary
+        case .success, .progress, .info: .tronAccent
         }
     }
     private var symbol: String {

@@ -317,7 +317,7 @@ struct ChatComposerView: View {
                     size: ComposerControlMetrics.symbolSize,
                     weight: .semibold
                 ))
-                .foregroundStyle(attachmentActionsEnabled ? Color.tronPrimary : Color.tronTextMuted)
+                .foregroundStyle(attachmentActionsEnabled ? Color.tronAccent : Color.tronTextMuted)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             ComposerAttachmentMenuButton(
@@ -340,7 +340,7 @@ struct ChatComposerView: View {
         Button(action: onCatchUp) {
             Image(systemName: "arrow.down")
                 .font(TronTypography.buttonSM)
-                .foregroundStyle(Color.tronPrimary)
+                .foregroundStyle(Color.tronAccent)
                 .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
                 .contentShape(Circle())
         }

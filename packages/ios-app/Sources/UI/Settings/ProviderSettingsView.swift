@@ -34,7 +34,7 @@ struct ProvidersSettingsView: View {
                 .padding(.bottom, TronSpacing.section)
                 if let catalogError { TronSettingsNotice(message: catalogError, accent: .tronError) }
                 if loading && providers.isEmpty {
-                    TronLoadingState(label: "Loading providers…", accent: .tronPrimary)
+                    TronLoadingState(label: "Loading providers…", accent: .tronAccent)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else if providers.isEmpty {
                     if loadFailed {
@@ -107,9 +107,9 @@ struct ProvidersSettingsView: View {
     }
 
     private var modelCatalogRow: some View {
-        TronSettingsRow(icon: "list.bullet.rectangle", title: "Model Catalog", subtitle: modelCatalogSummary, accent: .tronPrimary) {
+        TronSettingsRow(icon: "list.bullet.rectangle", title: "Model Catalog", subtitle: modelCatalogSummary, accent: .tronAccent) {
             Button { Task { await refreshModelCatalog() } } label: {
-                TronInlineActionLabel("Refresh", icon: "arrow.clockwise", isWorking: refreshingCatalog, accent: .tronPrimary)
+                TronInlineActionLabel("Refresh", icon: "arrow.clockwise", isWorking: refreshingCatalog, accent: .tronAccent)
             }
             .buttonStyle(.plain)
             .disabled(refreshingCatalog)

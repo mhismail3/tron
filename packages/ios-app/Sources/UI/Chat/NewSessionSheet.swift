@@ -67,7 +67,7 @@ struct NewSessionSheet: View {
                         title: "Server",
                         value: selectedServer?.label ?? "Select",
                         caption: selectedServer.map { "\($0.host):\($0.port)" } ?? "Choose the server for this new session.",
-                        accent: .tronPrimary
+                        accent: .tronAccent
                     ) { if pinnedProfileID == nil { showServers = true } }
 
                     setupCard(
@@ -75,7 +75,7 @@ struct NewSessionSheet: View {
                         title: "Workspace",
                         value: workspace.isEmpty ? "Select" : abbreviated(workspace),
                         caption: "Directory where Tron will operate.",
-                        accent: .tronPrimary
+                        accent: .tronAccent
                     ) { showBrowser = true }
 
                     if !workspace.isEmpty, let profileID = activeProfileID {
@@ -87,7 +87,7 @@ struct NewSessionSheet: View {
                         title: "Source Control",
                         value: sourceControl.displayName,
                         caption: sourceControl.displayDescription,
-                        accent: .tronPrimary
+                        accent: .tronAccent
                     ) { showSourceControl = true }
 
                     setupCard(
@@ -97,7 +97,7 @@ struct NewSessionSheet: View {
                         caption: selectedModel.map {
                             ChatModelAttribution.reference($0, providers: model.providerCatalog(for: .global)?.providersByID ?? [:])
                         } ?? "Use the current agent default.",
-                        accent: .tronPrimary
+                        accent: .tronAccent
                     ) { showModels = true }
 
                     if needsTrust {
@@ -181,7 +181,7 @@ struct NewSessionSheet: View {
                                                 detail: profile.isEnabled
                                                     ? "\(profile.host):\(profile.port)"
                                                     : "Disabled · \(profile.host):\(profile.port)",
-                                                accent: .tronPrimary
+                                                accent: .tronAccent
                                             )
                                             .contentShape(Rectangle())
                                         }
@@ -194,20 +194,20 @@ struct NewSessionSheet: View {
                         .padding(20)
                     }
                     .tronScrollEdgeChrome()
-                    .tronNavigationTitle("Select Server", accent: .tronPrimary)
+                    .tronNavigationTitle("Select Server", accent: .tronAccent)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button { showServers = false } label: {
                                 Image(systemName: "checkmark")
                                     .font(TronTypography.buttonSM)
-                                    .tronToolbarAction(accent: .tronPrimary)
+                                    .tronToolbarAction(accent: .tronAccent)
                             }
                             .accessibilityLabel("Done")
                         }
                     }
                 }
                 .tronTopBlur(.sheet)
-                .tronSettingsVisualTheme(accent: .tronPrimary)
+                .tronSettingsVisualTheme(accent: .tronAccent)
             }
             .tronManagedSheet(isPresented: $showModels, identity: "new-session.models") {
                 NavigationStack {
@@ -217,19 +217,19 @@ struct NewSessionSheet: View {
                     )
                         .navigationBarTitleDisplayMode(.inline)
                         .toolbar {
-                            ToolbarItem(placement: .principal) { TronSheetTitle(title: "Model", accent: .tronPrimary) }
+                            ToolbarItem(placement: .principal) { TronSheetTitle(title: "Model", accent: .tronAccent) }
                             ToolbarItem(placement: .confirmationAction) {
                                 Button { showModels = false } label: {
                                     Image(systemName: "checkmark")
                                         .font(TronTypography.buttonSM)
-                                        .tronToolbarAction(accent: .tronPrimary)
+                                        .tronToolbarAction(accent: .tronAccent)
                                 }
                                 .accessibilityLabel("Done")
                             }
                         }
                 }
                 .tronTopBlur(.sheet)
-                .tronSettingsVisualTheme(accent: .tronPrimary)
+                .tronSettingsVisualTheme(accent: .tronAccent)
             }
             .onChange(of: model.knowledgePresentationIdentity) { _, _ in publishCreatedRouteIfAdmitted() }
             .onChange(of: presentationActivity) { _, _ in publishCreatedRouteIfAdmitted() }
@@ -345,7 +345,7 @@ struct NewSessionSheet: View {
                 )
             }
         }
-        .tronSettingsVisualTheme(accent: .tronPrimary)
+        .tronSettingsVisualTheme(accent: .tronAccent)
         .interactiveDismissDisabled(creating)
     }
 

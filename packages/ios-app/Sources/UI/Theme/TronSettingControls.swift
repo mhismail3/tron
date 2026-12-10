@@ -48,7 +48,7 @@ struct TronSelectionRow<Choices: View>: View {
     let title: String
     var detail: String? = nil
     let value: String
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     @ViewBuilder let choices: () -> Choices
 
     var body: some View {
@@ -73,7 +73,7 @@ struct TronChoiceRow<ID: Hashable>: View {
     var detail: String? = nil
     let choices: [TronChoice<ID>]
     let selected: ID?
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     let onChoose: (ID) -> Void
 
     var body: some View {
@@ -119,7 +119,7 @@ struct TronSelectionSheetRow<Destination: View>: View {
     var detail: String? = nil
     let value: String
     var accessibilityLabel: String? = nil
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     var valueFixed = false
     @ViewBuilder let destination: () -> Destination
     @Environment(\.tronSettingsVisualTheme) private var theme
@@ -148,7 +148,7 @@ struct TronCatalogOptionRow: View {
     let action: () -> Void
     @Environment(\.tronSettingsVisualTheme) private var theme
 
-    private var accent: Color { theme?.accent ?? (isSelected ? .tronPrimary : .tronSlate) }
+    private var accent: Color { theme?.accent ?? (isSelected ? .tronAccent : .tronSlate) }
 
     var body: some View {
         Button(action: action) {
@@ -173,7 +173,7 @@ struct TronNumberSettingRow: View {
     let title: String
     var detail: String? = nil
     @Binding var value: Int
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     var stagedText: Binding<String?>? = nil
     @State private var text: String?
     @State private var acceptedBinding: Binding<Int>?
@@ -249,7 +249,7 @@ struct TronTextSettingRow: View {
     var detail: String? = nil
     @Binding var value: String
     var keyboard: UIKeyboardType = .default
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
 
     var body: some View {
         TronSettingsRow(icon: icon, title: title, subtitle: detail, accent: accent) {

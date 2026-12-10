@@ -826,7 +826,7 @@ private struct ToolRunSummaryRow: View {
                 } else if presentation.hasStructuredResult {
                     Label("Structured result available in details", systemImage: "list.bullet.rectangle")
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronPrimary).labelStyle(.tronAccentIcon)
                 }
             }
             .padding(.horizontal, 12)

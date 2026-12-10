@@ -73,20 +73,20 @@ struct SessionHistoryRowPresentation: Identifiable {
     }
 
     @MainActor var icon: (String, Color) {
-        if node.role == .user { return ("person", .tronPrimary) }
-        if node.role == .assistant { return ("text.bubble", .tronPrimary) }
-        if node.role == .toolResult { return ("arrow.uturn.left", .tronPrimary) }
+        if node.role == .user { return ("person", .tronAccent) }
+        if node.role == .assistant { return ("text.bubble", .tronAccent) }
+        if node.role == .toolResult { return ("arrow.uturn.left", .tronAccent) }
         return switch node.kind {
         case .branchSummary: ("arrow.triangle.branch", .tronPurple)
         case .label_: ("bookmark", .tronAmber)
         case .compaction: ("archivebox", .tronPurple)
-        case .modelChange: ("cpu", .tronPrimary)
-        case .thinkingChange: ("brain", .tronPrimary)
-        case .bash: ("apple.terminal", .tronPrimary)
+        case .modelChange: ("cpu", .tronAccent)
+        case .thinkingChange: ("brain", .tronAccent)
+        case .bash: ("apple.terminal", .tronAccent)
         case .sessionInfo: ("bolt", .tronAmber)
         case .contextEdit: ("scissors", .tronInfo)
         case .systemMessage: ("gearshape", .tronInfo)
-        default: ("doc.text", .tronPrimary)
+        default: ("doc.text", .tronAccent)
         }
     }
 
@@ -98,7 +98,7 @@ struct SessionHistoryRowPresentation: Identifiable {
         var tags = [TronListTag(text: kindLabel)]
         if node.childCount > 1 { tags.append(TronListTag(text: "\(node.childCount) branches")) }
         if node.label != nil { tags.append(TronListTag(text: "Bookmarked")) }
-        let status: TronListStatus? = current ? TronListStatus(text: "Current", tone: .tronPrimary)
+        let status: TronListStatus? = current ? TronListStatus(text: "Current", tone: .tronAccent)
             : !node.isCurrentPath ? TronListStatus(text: "Other branch", tone: .tronSlate) : nil
         return TronListRowContent(leading: .icon(icon.0, icon.1), title: title, preview: true, status: status,
                                   subtext: node.label.map { "Bookmark: \($0)" }, tags: tags,
@@ -221,11 +221,11 @@ struct SessionTreeSheet: View {
                         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
                             caption
                             if !supported {
-                                TronSettingsNotice(message: "Update the Mac Gateway to browse complete paged history.", accent: .tronPrimary)
+                                TronSettingsNotice(message: "Update the Mac Gateway to browse complete paged history.", accent: .tronAccent)
                             } else if let error = store.error {
                                 TronSettingsNotice(message: error, retry: retry)
                             } else {
-                                TronSheetLoadingState(label: "Loading history…", accent: .tronPrimary)
+                                TronSheetLoadingState(label: "Loading history…", accent: .tronAccent)
                             }
                         }
                         .tronSheetContentInsets(top: 4)
@@ -251,15 +251,15 @@ struct SessionTreeSheet: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: reload) {
                         TronToolbarTextLabel("Reload", systemImage: "arrow.clockwise", isWorking: store.loading)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .disabled(store.loading || !supported || identity == nil)
                 }
-                ToolbarItem(placement: .principal) { TronSheetTitle(title: Self.title, accent: .tronPrimary) }
+                ToolbarItem(placement: .principal) { TronSheetTitle(title: Self.title, accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark").font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }.accessibilityLabel("Done")
                 }
             }
@@ -287,7 +287,7 @@ struct SessionTreeSheet: View {
             }
         }
         .tronTopBlur(.sheet)
-        .tronSettingsVisualTheme(accent: .tronPrimary).tint(.tronPrimary)
+        .tronSettingsVisualTheme(accent: .tronAccent).tint(.tronAccent)
     }
 
     private var leafID: String? { model.sessionHistoryPresentation(for: sessionID)?.leafEntryId }
@@ -299,7 +299,7 @@ struct SessionTreeSheet: View {
                !page.nodes.contains(where: { $0.id == initialEntryID }) {
                 if initialEntryStore.error != nil {
                     TronSettingsNotice(message: "The cited history entry is unavailable; no evidence was substituted.", accent: .tronAmber)
-                } else { TronLoadingState(label: "Opening cited entry…", accent: .tronPrimary) }
+                } else { TronLoadingState(label: "Opening cited entry…", accent: .tronAccent) }
             }
         }
         .padding(.bottom, 4)
@@ -463,9 +463,9 @@ struct HistoryEntryDetailsSheet: View {
             .accessibilityIdentifier("history-entry-scroll")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) { TronSheetTitle(title: "History Entry", accent: .tronPrimary) }
+                ToolbarItem(placement: .principal) { TronSheetTitle(title: "History Entry", accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronPrimary) }.accessibilityLabel("Done")
+                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent) }.accessibilityLabel("Done")
                 }
             }
             .task(id: "\(active):\(readable):\(offset):\(revision)") {
@@ -489,7 +489,7 @@ struct HistoryEntryDetailsSheet: View {
                 if node.label != nil { Button("Remove", role: .destructive) { onSaveLabel(nil) } }
             }
         }
-        .tronTopBlur(.sheet).tint(.tronPrimary)
+        .tronTopBlur(.sheet).tint(.tronAccent)
         .accessibilityIdentifier("history-entry-detail")
     }
 
@@ -529,7 +529,7 @@ struct HistoryEntryDetailsSheet: View {
         let actions = actions
         var rows: [ActionRow] = []
         if let title = actions.navigationTitle {
-            rows.append(ActionRow(id: "navigate", icon: "arrow.turn.down.right", tone: .tronPrimary, title: title,
+            rows.append(ActionRow(id: "navigate", icon: "arrow.turn.down.right", tone: .tronAccent, title: title,
                                   detail: SessionHistoryPolicy.navigationDetail(for: node), run: actions.navigate))
         }
         rows.append(ActionRow(id: "fork", icon: "arrow.triangle.branch", tone: .tronPurple, title: "Fork New Session",
@@ -538,7 +538,7 @@ struct HistoryEntryDetailsSheet: View {
             rows.append(ActionRow(id: "bookmark", icon: "bookmark", tone: .tronAmber, title: title,
                                   detail: node.label.map { "Rename or remove “\($0)”" } ?? "Label this entry to find it again", run: actions.bookmark))
         }
-        rows.append(ActionRow(id: "copy", icon: "doc.on.doc", tone: .tronPrimary, title: "Copy Text", detail: "The entry's full text", run: actions.copy))
+        rows.append(ActionRow(id: "copy", icon: "doc.on.doc", tone: .tronAccent, title: "Copy Text", detail: "The entry's full text", run: actions.copy))
         return VStack(alignment: .leading, spacing: 7) {
             Text("Actions").tronSectionHeading().foregroundStyle(Color.tronPrimary).padding(.horizontal, 4)
             TronListGroup(rows, hasLeading: true, identifier: "history-entry-actions") { action in
@@ -575,7 +575,7 @@ struct HistoryEntryDetailsSheet: View {
                     .disabled(store.loading)
                     .padding(.horizontal, 4)
                 }
-            } else if readable, store.error == nil { TronSheetLoadingState(label: "Loading entry…", accent: .tronPrimary) }
+            } else if readable, store.error == nil { TronSheetLoadingState(label: "Loading entry…", accent: .tronAccent) }
             if readable, let error = store.error { TronSettingsNotice(message: error, retry: { revision &+= 1 }) }
         }
     }
@@ -628,8 +628,8 @@ struct HistoryNavigationSheet: View {
                         .buttonStyle(TronActionButtonStyle(role: .primary))
                         .disabled(working || !current || !SessionHistoryPolicy.canNavigate(node: node, leafID: leafID))
                 }.tronSheetContentInsets()
-            }.tronScrollEdgeChrome().tronNavigationTitle(SessionHistoryPolicy.navigationTitle(for: node), accent: .tronPrimary)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Image(systemName: "checkmark").tronToolbarAction(accent: .tronPrimary) }.accessibilityLabel("Done") } }
+            }.tronScrollEdgeChrome().tronNavigationTitle(SessionHistoryPolicy.navigationTitle(for: node), accent: .tronAccent)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Image(systemName: "checkmark").tronToolbarAction(accent: .tronAccent) }.accessibilityLabel("Done") } }
         }.tronTopBlur(.sheet)
     }
     private func navigate() {
@@ -672,8 +672,8 @@ struct HistoryForkSheet: View {
                     }
                     Button(working ? "Creating…" : "Create Fork") { fork() }.buttonStyle(TronActionButtonStyle(role: .primary)).disabled(working || !current)
                 }.tronSheetContentInsets()
-            }.tronScrollEdgeChrome().tronNavigationTitle("Fork Session", accent: .tronPrimary)
-                .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Image(systemName: "checkmark").tronToolbarAction(accent: .tronPrimary) }.disabled(working).accessibilityLabel("Done") } }
+            }.tronScrollEdgeChrome().tronNavigationTitle("Fork Session", accent: .tronAccent)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button { dismiss() } label: { Image(systemName: "checkmark").tronToolbarAction(accent: .tronAccent) }.disabled(working).accessibilityLabel("Done") } }
         }.tronTopBlur(.sheet).interactiveDismissDisabled(working)
     }
     private func choice(_ title: String, detail: String, value: SessionForkPosition) -> some View {

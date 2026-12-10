@@ -29,7 +29,7 @@ struct NewSessionSourceControlSheet: View {
                                 Button { choose(mode) } label: {
                                     HStack(alignment: .center, spacing: 12) {
                                         Image(systemName: selection.mode == mode ? "checkmark.circle.fill" : "circle")
-                                            .foregroundStyle(selection.mode == mode ? Color.tronPrimary : Color.tronTextMuted)
+                                            .foregroundStyle(selection.mode == mode ? Color.tronAccent : Color.tronTextMuted)
                                             .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
                                             .frame(width: 22)
                                         VStack(alignment: .leading, spacing: 3) {
@@ -67,7 +67,7 @@ struct NewSessionSourceControlSheet: View {
                                         .tronField(
                                             monospaced: true,
                                             compact: true,
-                                            border: Color.tronPrimary.opacity(0.30)
+                                            border: Color.tronAccent.opacity(0.30)
                                         )
 
                                     TronSelectionRow(icon: "arrow.triangle.branch", title: "Start From", value: selection.base ?? "Current commit") {
@@ -122,7 +122,7 @@ struct NewSessionSourceControlSheet: View {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }

@@ -225,7 +225,7 @@ struct ToolViewMessages: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TronSpacing.sm) {
             if items.isEmpty, let empty {
-                TronPlaceholderState(title: empty, icon: "text.magnifyingglass", accent: .tronPrimary)
+                TronPlaceholderState(title: empty, icon: "text.magnifyingglass", accent: .tronAccent)
                     .frame(maxWidth: .infinity)
             }
             ForEach(items, id: \.id) { item in
@@ -244,7 +244,7 @@ struct ToolViewMessageRow: View {
 
     private var date: Date? { item.at.flatMap(GatewayTimestamp.parse) }
     private var role: (text: String, tone: Color) {
-        if let tool = item.tool { return (tool, .tronPrimary) }
+        if let tool = item.tool { return (tool, .tronAccent) }
         return (HomeHistoryPresentation.actor(item.actor), HomeHistoryRows.tone(item.actor))
     }
     private var tag: String? {
@@ -364,7 +364,7 @@ struct ToolTechnicalDetails: View {
                         action: { full = ToolFullText(title: section.title, text: section.text) }
                     ) : nil) { TronTechnicalSectionLabel(section.title) }
                         .foregroundStyle(accent)
-                    ToolViewFlatText(text: section.text, accent: .tronPrimary)
+                    ToolViewFlatText(text: section.text, accent: .tronAccent)
                 }
                 .containerValue(\.tronSettingsSection, false)
             }

@@ -47,7 +47,7 @@ struct SessionActivitySheet: View {
                                     title: "No activity",
                                     detail: "Running subagents and retained extension content appear here.",
                                     icon: "square.on.square.dashed",
-                                    accent: .tronPrimary
+                                    accent: .tronAccent
                                 )
                             }
                         }
@@ -56,14 +56,14 @@ struct SessionActivitySheet: View {
                 }
                 .tronScrollEdgeChrome()
             }
-            .tronNavigationTitle("Activity", accent: .tronPrimary)
+            .tronNavigationTitle("Activity", accent: .tronAccent)
             .toolbar { doneToolbar }
         }
         .tronManagedSheet(item: $selectedProcess, identity: { "activity-process.\($0.id)" }) { process in
             ReadOnlySubagentSessionSheet(parentSessionID: sessionID, process: process)
         }
         .tronTopBlur(.sheet)
-        .tronSettingsVisualTheme(accent: .tronPrimary)
+        .tronSettingsVisualTheme(accent: .tronAccent)
         .tronPresentation()
         .accessibilityIdentifier("session-activity-sheet")
     }
@@ -121,7 +121,7 @@ struct SessionActivitySheet: View {
             Button { dismiss() } label: {
                 Image(systemName: "checkmark")
                     .font(TronTypography.buttonSM)
-                    .tronToolbarAction(accent: .tronPrimary)
+                    .tronToolbarAction(accent: .tronAccent)
             }
             .accessibilityLabel("Done")
         }
@@ -187,7 +187,7 @@ private struct ExtensionContentNotice: View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: "info.circle")
                 .font(TronTypography.caption)
-                .foregroundStyle(Color.tronPrimary)
+                .foregroundStyle(Color.tronAccent)
             Text(text)
                 .font(TronTypography.settingsRowSubtext)
                 .foregroundStyle(Color.tronPrimary)

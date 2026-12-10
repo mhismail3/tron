@@ -27,7 +27,7 @@ extension View {
                     .accessibilityIdentifier("session-delete-action-\(session.dashboardID)")
             }
             Button("Rename", systemImage: "pencil") { onRename() }
-                .tint(Color.tronSlate)
+                .tint(Color.tronAccent)
         }
     }
 

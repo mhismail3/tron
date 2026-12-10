@@ -7,7 +7,7 @@ struct TronTechnicalJSONRow: View {
     var title = "Technical JSON"
     var subtitle = "View full protocol representation"
     var sheetTitle = "Technical JSON"
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     var onEdit: (() -> Void)?
     @State private var isPresented = false // view-local: a repeated row in many sheets; its raw JSON inspector is transient
 

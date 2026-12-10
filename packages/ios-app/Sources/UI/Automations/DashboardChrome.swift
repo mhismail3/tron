@@ -86,7 +86,7 @@ struct DashboardChrome<Content: View>: View {
             )
             .background {
                 DashboardIndicatorSwap(state: home?.state ?? .resting) { state in
-                    HomeButtonIndicator(state: state, accent: .tronPrimary)
+                    HomeButtonIndicator(state: state, accent: .tronAccent)
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)

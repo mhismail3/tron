@@ -120,7 +120,7 @@ private struct CommandLifecycleDetailsSheet: View {
                             .foregroundStyle(Color.tronPrimary)
                     }
                     TronTechnicalMetadataSection(title: "Command", items: metadata, accent: accent)
-                    TronTechnicalMetadataSection(title: "Canonical identity", items: identity, accent: .tronPrimary)
+                    TronTechnicalMetadataSection(title: "Canonical identity", items: identity, accent: .tronAccent)
                 }
                 .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)

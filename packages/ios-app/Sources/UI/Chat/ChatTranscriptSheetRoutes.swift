@@ -130,7 +130,7 @@ struct ChatTranscriptSheetHost: ViewModifier {
                 resolve: resolveThinkingTrace
             )
         case .prompt(let reading):
-            HomeTextReader(reading: reading).tronSettingsVisualTheme(accent: .tronPrimary)
+            HomeTextReader(reading: reading).tronSettingsVisualTheme(accent: .tronAccent)
         case .notificationDetail(let value):
             LiveNotificationDetailSheet(
                 eventID: value.eventID,

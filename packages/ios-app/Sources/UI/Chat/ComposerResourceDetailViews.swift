@@ -69,7 +69,7 @@ struct ComposerResourceContentBody: View {
             if preview.isTruncated {
                 Label("Content truncated", systemImage: "text.badge.minus")
                     .font(TronTypography.sans(size: TronTypography.sizeSecondary + TronSettingsLayoutPolicy.metadataSizeAdjustment))
-                    .foregroundStyle(Color.tronPrimary)
+                    .foregroundStyle(Color.tronPrimary).labelStyle(.tronAccentIcon)
             }
         }
     }

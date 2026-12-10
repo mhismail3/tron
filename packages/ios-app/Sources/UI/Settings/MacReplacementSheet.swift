@@ -107,7 +107,7 @@ struct MacReplacementSheet: View {
                         }
                         terminalGroup(operation)
                     } else if connected {
-                        TronSheetLoadingState(label: "Loading replacement…", accent: .tronPrimary)
+                        TronSheetLoadingState(label: "Loading replacement…", accent: .tronAccent)
                     } else {
                         offlineRow(operation: nil)
                     }
@@ -116,13 +116,13 @@ struct MacReplacementSheet: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .tronScrollEdgeChrome()
-            .tronNavigationTitle("Replace Mac App", accent: .tronPrimary)
+            .tronNavigationTitle("Replace Mac App", accent: .tronAccent)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }
@@ -159,7 +159,7 @@ struct MacReplacementSheet: View {
                     icon: operation.path == "quick" ? "hammer" : "shippingbox",
                     title: MacReplacementPresentation.pathTitle(operation.path),
                     detail: MacReplacementPresentation.reasonDetail(operation.reason),
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 )
                 TronSettingsDivider(accent: accent)
                 TronValueRow(
@@ -193,7 +193,7 @@ struct MacReplacementSheet: View {
         TronSettingsGroup("Steps") {
             VStack(spacing: 0) {
                 ForEach(Array(operation.steps.enumerated()), id: \.element.id) { index, step in
-                    if index > 0 { TronSettingsDivider(accent: .tronPrimary) }
+                    if index > 0 { TronSettingsDivider(accent: .tronAccent) }
                     TronValueRow(
                         icon: MacReplacementPresentation.stepIcon(step),
                         title: step.title,

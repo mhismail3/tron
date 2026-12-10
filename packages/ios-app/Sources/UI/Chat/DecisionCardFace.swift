@@ -102,8 +102,8 @@ struct DecisionCardFace: View {
                         .padding(.vertical, 12)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.tronPrimary)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12)))
+                .foregroundStyle(Color.tronAccent)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronAccent.opacity(0.12)))
                 .disabled(decision.state != .open)
                 .accessibilityIdentifier("decision-open-card-\(decision.id)")
             } else {
@@ -181,7 +181,7 @@ struct DecisionCardFace: View {
             .foregroundStyle(Color(uiColor: .systemBackground))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronAccent))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -196,7 +196,7 @@ struct DecisionCardFace: View {
         return HStack(alignment: .top, spacing: 10) {
             ZStack {
                 Image(systemName: "circle").foregroundStyle(Color.tronTextMuted).opacity(1 - emphasis)
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.tronPrimary).opacity(emphasis)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.tronAccent).opacity(emphasis)
             }
             .font(TronTypography.sans(size: 20))
             VStack(alignment: .leading, spacing: 3) {
@@ -212,9 +212,9 @@ struct DecisionCardFace: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12 * emphasis)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronAccent.opacity(0.12 * emphasis)))
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronPrimary.opacity(0.35 * emphasis), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronAccent.opacity(0.35 * emphasis), lineWidth: 1))
         .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.86), value: emphasis)
         .contentShape(Rectangle())
         .onTapGesture { if enabled { onSelect(option) } }

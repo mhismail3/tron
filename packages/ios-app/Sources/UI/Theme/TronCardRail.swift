@@ -68,7 +68,7 @@ struct TronRailCardLabel: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(primary)
                     .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                    .foregroundStyle(Color.tronAccentText)
+                    .foregroundStyle(Color.tronPrimary)
                     .lineLimit(primaryLineLimit)
                 if let secondary {
                     Text(secondary)

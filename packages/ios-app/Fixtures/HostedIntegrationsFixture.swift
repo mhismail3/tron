@@ -78,7 +78,7 @@ struct HostedIntegrationsFixtureView: View {
                     .environment(model)
                     .tronPresentation()
                     .tronSettingsLayout()
-                    .tronSettingsVisualTheme(accent: .tronPrimary)
+                    .tronSettingsVisualTheme(accent: .tronAccent)
                     .environment(\.dynamicTypeSize, HostedLaunch.arguments.contains("-fixture-large-type") ? .accessibility3 : .large)
                 } else {
                     NavigationStack {
@@ -92,7 +92,7 @@ struct HostedIntegrationsFixtureView: View {
                     .environment(model)
                     .tronPresentation()
                     .tronSettingsLayout()
-                    .tronSettingsVisualTheme(accent: .tronPrimary)
+                    .tronSettingsVisualTheme(accent: .tronAccent)
                 }
             } else if let error { Text(error) }
             else { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }

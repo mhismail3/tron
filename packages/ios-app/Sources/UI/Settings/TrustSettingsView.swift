@@ -71,7 +71,7 @@ struct TrustSettingsView: View {
                             title: "Trust Record",
                             subtitle: "View full protocol representation",
                             sheetTitle: "Project Trust JSON",
-                            accent: .tronPrimary
+                            accent: .tronAccent
                         )
                     } else {
                         TronLoadingState(label: "Loading project trust…", accent: .tronAmber)
@@ -203,7 +203,7 @@ struct TrustSettingsView: View {
     }
 
     private func informationalCard(title: String, detail: String, icon: String) -> some View {
-        let accent = settingsTheme?.accent ?? .tronPrimary
+        let accent = settingsTheme?.accent ?? .tronAccent
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .foregroundStyle(accent)

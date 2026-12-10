@@ -4,7 +4,7 @@ import TronMobileCore
 struct HomeTaskCheckinSheet: View {
     let item: HomeTaskHistoryItem
     var body: some View {
-        ChatDetailSheet(title: "Check-in", accent: .tronPrimary) {
+        ChatDetailSheet(title: "Check-in", accent: .tronAccent) {
             if let checkin = item.checkin {
                 TronSettingsGroup("Check-in") {
                     HomeTaskCheckinView(checkin: checkin, identifier: "home-history-checkin",
@@ -22,7 +22,7 @@ struct HomeTaskCheckinView: View {
     var heading: String? = nil
     @Environment(\.tronSettingsVisualTheme) private var theme
     @PresentationState private var showingTime = false
-    private var accent: Color { theme?.accent ?? .tronPrimary }
+    private var accent: Color { theme?.accent ?? .tronAccent }
 
     var body: some View {
         VStack(alignment: .leading, spacing: TronListMetrics.headerGap) {

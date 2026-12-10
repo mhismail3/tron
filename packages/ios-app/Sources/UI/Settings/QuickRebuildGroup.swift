@@ -90,7 +90,7 @@ struct QuickRebuildGroup: View {
                     accessibilityName: "iPhone app"
                 ) { await rebuildDevice() }
                 if AppModel.supportsMacReplacement(capabilities: capabilities) {
-                    TronSettingsDivider(accent: .tronPrimary)
+                    TronSettingsDivider(accent: .tronAccent)
                     replacementRow
                 }
             }
@@ -124,12 +124,12 @@ struct QuickRebuildGroup: View {
         case .running: detail = "Rebuild in progress"
         case .unavailable(let reason): detail = reason
         }
-        return TronValueRow(icon: icon, title: title, detail: detail, accent: .tronPrimary) {
+        return TronValueRow(icon: icon, title: title, detail: detail, accent: .tronAccent) {
             Menu {
                 Button("Confirm") { Task { await confirm() } }
                 Button("Cancel", role: .cancel) {}
             } label: {
-                TronInlineActionLabel("Restart", isWorking: state == .running, accent: .tronPrimary)
+                TronInlineActionLabel("Restart", isWorking: state == .running, accent: .tronAccent)
                     .fixedSize(horizontal: true, vertical: false)
             }
             .disabled(state != .ready || requesting)
@@ -142,10 +142,10 @@ struct QuickRebuildGroup: View {
         switch replacementState {
         case .ready(let reason), .running(let reason), .unavailable(let reason): detail = reason
         }
-        return TronValueRow(icon: "macwindow", title: "Replace Mac App", detail: detail, accent: .tronPrimary) {
+        return TronValueRow(icon: "macwindow", title: "Replace Mac App", detail: detail, accent: .tronAccent) {
             if replacementRunning {
                 Button(action: showReplacement) {
-                    TronInlineActionLabel("Progress", isWorking: true, accent: .tronPrimary)
+                    TronInlineActionLabel("Progress", isWorking: true, accent: .tronAccent)
                         .fixedSize(horizontal: true, vertical: false)
                 }
                 .buttonStyle(.plain)
@@ -160,7 +160,7 @@ struct QuickRebuildGroup: View {
                     }
                     Button("Cancel", role: .cancel) {}
                 } label: {
-                    TronInlineActionLabel("Replace", accent: .tronPrimary)
+                    TronInlineActionLabel("Replace", accent: .tronAccent)
                         .fixedSize(horizontal: true, vertical: false)
                 }
                 .disabled(requesting || (replacement == nil && { if case .ready = replacementState { return false }; return true }()))

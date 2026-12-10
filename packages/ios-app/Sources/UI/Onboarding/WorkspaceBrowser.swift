@@ -12,7 +12,7 @@ struct WorkspaceBrowser: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tronSettingsVisualTheme) private var theme
-    private var accent: Color { theme?.accent ?? .tronPrimary }
+    private var accent: Color { theme?.accent ?? .tronAccent }
     let shortcuts: [WorkspaceShortcut]
     let initialPath: String?
     let onSelect: (String) -> Void
@@ -145,7 +145,7 @@ struct WorkspaceBrowser: View {
                         VStack(spacing: TronSpacing.md) {
                             Image(systemName: "folder")
                                 .font(TronTypography.sans(size: TronTypography.sizeXL, weight: .medium))
-                                .foregroundStyle(Color.tronPrimary)
+                                .foregroundStyle(Color.tronAccent)
                             Text(includeHidden ? "No folders here" : "No visible folders here")
                                 .font(TronTypography.bodySM)
                                 .foregroundStyle(Color.tronPrimary)

@@ -61,14 +61,14 @@ struct AutomationsSheet: View {
         )
         TronDashboardFilterSheet(
             title: "Automations",
-            accent: .tronPrimary,
+            accent: .tronAccent,
             onDone: onDone
         ) {
             Button { showingFilters = true } label: {
                 Image(systemName: isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
                     .font(TronTypography.buttonSM)
             }
-            .tronToolbarAction(accent: .tronPrimary)
+            .tronToolbarAction(accent: .tronAccent)
             .accessibilityLabel("Filter")
             .accessibilityValue(isFiltered ? "Filtered" : "All")
             .accessibilityIdentifier("automations.filter")
@@ -77,7 +77,7 @@ struct AutomationsSheet: View {
         } floating: {
             DashboardFloatingButton(
                 symbol: "plus",
-                accent: .tronPrimary,
+                accent: .tronAccent,
                 label: "New Automation",
                 identifier: "automations.new"
             ) { createPresented = true }
@@ -115,7 +115,7 @@ struct AutomationsSheet: View {
     @ViewBuilder
     private func content(_ rows: [AutomationInventoryRow]) -> some View {
         if !model.automationCatalog.hasLoaded {
-            TronLoadingState(label: "Loading Automations", accent: .tronPrimary)
+            TronLoadingState(label: "Loading Automations", accent: .tronAccent)
                 .frame(minHeight: 200)
         } else if rows.isEmpty {
             TronPlaceholderState(
@@ -124,7 +124,7 @@ struct AutomationsSheet: View {
                     ? "Adjust the filters to show more Automations."
                     : "Create a durable prompt or notification schedule for a persisted session.",
                 icon: isFiltered ? "line.3.horizontal.decrease.circle" : "clock.badge.checkmark",
-                accent: .tronPrimary
+                accent: .tronAccent
             )
             .transition(.opacity)
         } else {
@@ -156,7 +156,7 @@ struct AutomationsSheet: View {
     private var automationFilterSheet: some View {
         TronDashboardFilterSheet(
             title: "Filter",
-            accent: .tronPrimary,
+            accent: .tronAccent,
             onDone: { showingFilters = false }
         ) {
             TronDashboardFilterSectionTitle(
@@ -167,7 +167,7 @@ struct AutomationsSheet: View {
                 TronDashboardFilterOption(
                     title: option.rawValue,
                     selected: filter == option,
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 ) {
                     updateViewPreferences { $0.inventoryFilter = option }
                 }
@@ -181,7 +181,7 @@ struct AutomationsSheet: View {
             TronDashboardFilterOption(
                 title: "All action types",
                 selected: actionFilter == nil,
-                accent: .tronPrimary
+                accent: .tronAccent
             ) {
                 updateViewPreferences { $0.actionFilter = nil }
             }
@@ -189,7 +189,7 @@ struct AutomationsSheet: View {
                 TronDashboardFilterOption(
                     title: action.label,
                     selected: actionFilter == action,
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 ) {
                     updateViewPreferences { $0.actionFilter = action }
                 }
@@ -204,7 +204,7 @@ struct AutomationsSheet: View {
                 TronDashboardFilterOption(
                     title: "All Gateways",
                     selected: serverFilter == nil,
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 ) {
                     updateViewPreferences { $0.selectedProfileID = nil }
                 }
@@ -213,7 +213,7 @@ struct AutomationsSheet: View {
                         title: bucket.profile.label,
                         detail: "Connected",
                         selected: serverFilter == bucket.profile.id,
-                        accent: .tronPrimary
+                        accent: .tronAccent
                     ) {
                         updateViewPreferences { $0.selectedProfileID = bucket.profile.id }
                     }

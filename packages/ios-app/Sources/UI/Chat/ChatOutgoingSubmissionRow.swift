@@ -138,7 +138,7 @@ struct ChatPendingPromptRow: View, Equatable {
                     CanonicalResourceChips(owner: presentation.id, resources: presentation.resourceInvocations)
                     Label(presentation.statusTitle, systemImage: "clock.arrow.circlepath")
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronPrimary).labelStyle(.tronAccentIcon)
                         .accessibilityLabel(presentation.statusTitle)
                     if !displayText.isEmpty {
                         ChatUserPromptContent(text: displayText)

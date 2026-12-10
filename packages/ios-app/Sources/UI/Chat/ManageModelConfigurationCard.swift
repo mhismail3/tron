@@ -119,7 +119,7 @@ struct ManageModelConfigurationCard: View {
         let options = choiceOptions(for: setting)
         return Group {
             if options.isEmpty {
-                TronSettingsRow(icon: icon, title: title) { TronInlineActionLabel(setting.display, accent: .tronPrimary) }
+                TronSettingsRow(icon: icon, title: title) { TronInlineActionLabel(setting.display, accent: .tronAccent) }
             } else {
                 SettingsChoiceSelectionRow(title: title, icon: icon, value: setting.value ?? .null, display: setting.display,
                                            options: options, information: lockReason, onChange: { change(setting, $0) })

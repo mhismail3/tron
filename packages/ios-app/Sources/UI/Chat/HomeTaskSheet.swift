@@ -47,7 +47,7 @@ struct HomeTaskSheet: View {
     }
 
     var identity: HomeSheetReadIdentity? { model.homeSheetReadIdentity(profileID: profileID, surfaceToken: token) }
-    private var accent: Color { visualTheme?.accent ?? .tronPrimary }
+    private var accent: Color { visualTheme?.accent ?? .tronAccent }
     private var active: Bool { PresentationPublicationPolicy.allows(ambient: activity, coordinator: coordinator, token: token) }
     var canMutate: Bool {
         guard active, !model.homeMutations.isRunning(profileID: profileID),

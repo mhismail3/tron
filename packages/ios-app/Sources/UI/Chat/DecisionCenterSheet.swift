@@ -80,7 +80,7 @@ struct DecisionCenterSheet: View {
             }
             .padding(.top, 24)
         } else if queue.loaded {
-            TronPlaceholderState(title: "Nothing to decide", detail: "Agents post here when something waits on you.", icon: "checkmark.seal", accent: .tronPrimary)
+            TronPlaceholderState(title: "Nothing to decide", detail: "Agents post here when something waits on you.", icon: "checkmark.seal", accent: .tronAccent)
         } else {
             TronSheetLoadingState(label: "Loading decisions…")
         }
@@ -175,7 +175,7 @@ struct DecisionHistorySheet: View {
                     if !loaded {
                         TronSheetLoadingState(label: "Loading history…")
                     } else if history.isEmpty {
-                        TronPlaceholderState(title: "No history yet", icon: "clock", accent: .tronPrimary)
+                        TronPlaceholderState(title: "No history yet", icon: "clock", accent: .tronAccent)
                     }
                 }
                 .tronSheetContentInsets(top: 2)
@@ -301,7 +301,7 @@ struct DecisionDashboardRow: View {
                 } else {
                     Image(systemName: "checkmark.seal")
                         .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .semibold))
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronAccent)
                         .frame(width: 34, height: 34)
                         .accessibilityHidden(true)
                 }
@@ -337,13 +337,13 @@ struct DecisionStackIcon: View {
         ZStack {
             ForEach([2, 1], id: \.self) { depth in
                 RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                    .fill(Color.tronPrimary.opacity(depth == 2 ? 0.28 : 0.5))
+                    .fill(Color.tronAccent.opacity(depth == 2 ? 0.28 : 0.5))
                     .frame(width: side * 0.78, height: side * 0.86)
                     .rotationEffect(.degrees(Double(depth) * (lifted ? 7 : 4) * (depth == 2 ? -1 : 1)))
                     .offset(y: -CGFloat(depth) * (lifted ? 2.5 : 1.5))
             }
             RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                .fill(Color.tronPrimary)
+                .fill(Color.tronAccent)
                 .frame(width: side * 0.78, height: side * 0.86)
             Text("\(count)")
                 .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .bold))

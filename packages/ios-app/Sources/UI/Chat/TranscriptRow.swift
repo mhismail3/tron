@@ -461,7 +461,7 @@ struct BoundedTrailingContentLayout: Layout {
 struct UserPromptGlassModifier: ViewModifier {
     let accent: Color
 
-    init(accent: Color = .tronPrimary) {
+    init(accent: Color = .tronAccent) {
         self.accent = accent
     }
 
@@ -811,13 +811,13 @@ struct ThinkingTraceDetailSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: title, accent: .tronPrimary)
+                    TronSheetTitle(title: title, accent: .tronAccent)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }

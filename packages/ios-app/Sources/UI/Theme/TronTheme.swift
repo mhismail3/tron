@@ -7,6 +7,17 @@ extension ThemeColor {
 
 extension Color {
     static let tronPrimary = Color(uiColor: .label)
+    @MainActor static var tronAccent: Color { AppearanceSettings.shared.themeColor.ink }
+}
+
+struct TronAccentIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Label { configuration.title } icon: { configuration.icon.foregroundStyle(Color.tronAccent) }
+    }
+}
+
+extension LabelStyle where Self == TronAccentIconLabelStyle {
+    static var tronAccentIcon: TronAccentIconLabelStyle { TronAccentIconLabelStyle() }
 }
 
 extension Color {
@@ -19,7 +30,7 @@ extension Color {
     }
 
     static let tronEmerald = Color(lightHex: "#059669", darkHex: "#10B981")
-    @MainActor static var tronAccentText: Color { .tronPrimary }
+    @MainActor static var tronAccentText: Color { .tronAccent }
     static let tronSuccess = Color(lightHex: "#15803D", darkHex: "#22C55E")
     static let tronError = Color(lightHex: "#DC2626", darkHex: "#EF4444")
     static let tronInfo = Color(lightHex: "#0EA5E9", darkHex: "#38BDF8")

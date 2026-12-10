@@ -42,7 +42,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   leading toolbar button toggles Recent and By Project (folders per project and server, ten per
   folder by default, Settings › Appearance › **Chats per project**, 1–100), remembered on this
   iPhone (`dashboard.otherSessions.layout.v1`). Swipes:
-  Archive/Unarchive (gray, `session-archive.v1`), Rename (slate), Mark Read/Unread (gray), Delete
+  Archive/Unarchive (gray, `session-archive.v1`), Rename (theme accent), Mark Read/Unread (gray), Delete
   (red, no destructive role); every one confirms through the shared sheet and nothing is staged
   locally. **Archived (N)** is not on the dashboard: it is the last section of the Other Sessions sheet (View All) in
   both layouts, only for a non-zero count, collapsed until tapped (a non-zero count keeps the Other

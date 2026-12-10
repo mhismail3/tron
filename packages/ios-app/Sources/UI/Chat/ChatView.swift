@@ -204,7 +204,7 @@ struct ChatView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .background(InteractivePopGestureEnabler())
-        .tint(Color.tronPrimary)
+        .tint(Color.tronAccent)
     }
 
     private var chatRoutes: ChatRoutes {
@@ -1805,7 +1805,7 @@ struct ChatView: View {
                     TronBackdrop()
                         .ignoresSafeArea(.container, edges: .top)
                 }
-                TronPulseLoadingIndicator(accent: .tronPrimary, size: 44)
+                TronPulseLoadingIndicator(accent: .tronAccent, size: 44)
                     .padding(18)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -18,7 +18,7 @@ struct AppearanceSettingsView: View {
                     TronSegmentedControl(
                         options: AppearanceMode.allCases.map { (label: $0.label, value: $0) },
                         selection: $appearance.mode,
-                        accent: .tronPrimary,
+                        accent: .tronAccent,
                         minimumHeight: 40
                     )
                     .frame(maxWidth: .infinity)
@@ -137,7 +137,7 @@ struct AppearanceSettingsView: View {
                         value: $behavior.dashboardChatsPerProject
                     )
                 }
-                .tronSettingsVisualTheme(inheriting: .tronPrimary)
+                .tronSettingsVisualTheme(inheriting: .tronAccent)
                 .tronSettingsCaption("Choose 1–100 chats (default 10). Show more reveals another batch of this size. Applies to every project on this iPhone.")
 
                 TronSettingsGroup("Subagent Activity") {
@@ -145,9 +145,9 @@ struct AppearanceSettingsView: View {
                         icon: "circle.dotted",
                         title: "Show finished subagents",
                         detail: "Keep the subagent button visible after work finishes",
-                        accent: .tronPrimary
+                        accent: .tronAccent
                     ) {
-                        TronInlineMenu(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes), accent: .tronPrimary) {
+                        TronInlineMenu(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes), accent: .tronAccent) {
                             ForEach(Array(AppLocalBehaviorSettings.subagentRecentFinishedRetentionRange), id: \.self) { minutes in
                                 Button(retentionLabel(minutes)) {
                                     behavior.subagentRecentFinishedRetentionMinutes = minutes
@@ -158,7 +158,7 @@ struct AppearanceSettingsView: View {
                         .accessibilityValue(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes))
                     }
                 }
-                .tronSettingsVisualTheme(inheriting: .tronPrimary)
+                .tronSettingsVisualTheme(inheriting: .tronAccent)
                 .tronSettingsCaption("Only active hides the button as soon as all subagents finish. This applies to every session on this iPhone. Finished subagents are always available in Manage Session’s Subagent History.")
 
                 TronSettingsGroup("Notifications") {
@@ -170,7 +170,7 @@ struct AppearanceSettingsView: View {
                     )
                     .accessibilityIdentifier("settings-push-previews")
                 }
-                .tronSettingsVisualTheme(inheriting: .tronPrimary)
+                .tronSettingsVisualTheme(inheriting: .tronAccent)
             }
             .padding(.horizontal, 20)
             .padding(.top, 18)

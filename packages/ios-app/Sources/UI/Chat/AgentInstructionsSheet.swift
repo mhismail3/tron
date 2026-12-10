@@ -172,9 +172,9 @@ struct AgentInstructionsSheet: View {
             if let projection = AgentInstructionsProjection(context: model.context) {
                 AgentInstructionsOverview(projection: projection)
             } else if loading {
-                TronSheetLoadingState(label: "Loading instructions…", accent: .tronPrimary)
+                TronSheetLoadingState(label: "Loading instructions…", accent: .tronAccent)
             } else {
-                TronInfoCard(icon: "doc.text", text: "Instructions are unavailable for this session.", accent: .tronPrimary)
+                TronInfoCard(icon: "doc.text", text: "Instructions are unavailable for this session.", accent: .tronAccent)
                     .padding(18)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
@@ -197,7 +197,7 @@ struct AgentInstructionsSheet: View {
 
 private struct AgentInstructionsListSheet<Content: View>: View {
     let title: String
-    private var accent: Color { .tronPrimary }
+    private var accent: Color { .tronAccent }
     @ViewBuilder let content: () -> Content
     @Environment(\.dismiss) private var dismiss
 
@@ -239,7 +239,7 @@ private struct AgentInstructionsReader: View {
             PreparedAgentInstructions(instructions: reading.text)
                 .tronScrollEdgeChrome()
         }
-        .tronSettingsVisualTheme(accent: .tronPrimary)
+        .tronSettingsVisualTheme(accent: .tronAccent)
     }
 }
 
@@ -315,7 +315,7 @@ private struct AgentInstructionsSectionSheet: View {
     private static let inlineLimit = 2_400
 
     private var copy: AgentInstructionsPresentation.SectionCopy { AgentInstructionsPresentation.copy(for: section) }
-    private var accent: Color { .tronPrimary }
+    private var accent: Color { .tronAccent }
 
     var body: some View {
         AgentInstructionsListSheet(title: copy.title) {
@@ -452,7 +452,7 @@ private struct AgentInstructionsEntryRow: View {
     let icon: String
 
     var body: some View {
-        let tag = ResourceTagLabel(title: AgentInstructionsPresentation.sourceTag(entry.source), accent: .tronPrimary)
+        let tag = ResourceTagLabel(title: AgentInstructionsPresentation.sourceTag(entry.source), accent: .tronAccent)
         TronSettingsRow(icon: icon, title: entry.name ?? entry.text,
                         subtitle: entry.name == nil ? nil : entry.text, subtitleLineLimit: nil,
                         titleFont: entry.name == nil ? TronTypography.body
@@ -486,7 +486,7 @@ struct PreparedAgentInstructions: View {
                         }
                 }
             } else {
-                TronSheetLoadingState(label: "Preparing instructions…", accent: .tronPrimary)
+                TronSheetLoadingState(label: "Preparing instructions…", accent: .tronAccent)
             }
         }
         .task(id: PresentationActivityTaskID(

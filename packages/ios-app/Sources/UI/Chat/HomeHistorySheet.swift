@@ -69,7 +69,7 @@ struct HomeHistoryBrowser: View {
     @PresentationState private var routes = ChatTranscriptSheetRouteOwner()
     @PresentationState private var openings: [String: String] = [:]
 
-    private var accent: Color { theme?.accent ?? .tronPrimary }
+    private var accent: Color { theme?.accent ?? .tronAccent }
     private var active: Bool { PresentationPublicationPolicy.allows(ambient: activity, coordinator: coordinator, token: token) }
     private var admission: HomeSheetReadIdentity? { model.homeSheetReadIdentity(profileID: profileID, surfaceToken: token) }
     private var identity: HomeHistoryReadIdentity? { admission.map { HomeHistoryReadIdentity(admission: $0, key: mode.id) } }
@@ -386,7 +386,7 @@ struct HomeHistoryBudget: View {
 enum HomeHistoryRows {
     static func tone(_ actor: HomeHistoryActor) -> Color {
         switch actor {
-        case .you: .tronPrimary
+        case .you: .tronAccent
         case .home: .tronBlue
         case .worker: .tronSteel
         case .subagent: .tronSubagent
@@ -439,7 +439,7 @@ struct HomeChapterTranscriptView: View {
                 failure
                 if let loadEarlier {
                     TronPaginationButton(label: "Load earlier messages", loadingLabel: "Loading earlier…", icon: "arrow.up",
-                                         isLoading: loading, accent: .tronPrimary, action: loadEarlier)
+                                         isLoading: loading, accent: .tronAccent, action: loadEarlier)
                         .frame(maxWidth: .infinity)
                 }
                 ForEach(presentation.timeline.items) { item in

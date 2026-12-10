@@ -11,13 +11,13 @@ struct ProjectSettingsLink: View {
     static let setupCardCaption = "Read-only repository overrides in .pi."
     let cwd: String
     let profileID: String
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
 
     var body: some View {
         TronProgressiveSheetLink(
             accessibilityLabel: "Project Settings",
             identity: "project.settings.\(profileID).\(cwd)",
-            accent: .tronPrimary,
+            accent: .tronAccent,
             destination: { ProjectSettingsContent(cwd: cwd, profileID: profileID) }
         ) {
             TronSetupCardLabel(icon: "folder.badge.gearshape", title: "Project Settings",
@@ -40,7 +40,7 @@ struct ProjectSettingsSheet: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button { dismiss() } label: {
                             Image(systemName: "checkmark").font(TronTypography.buttonSM)
-                                .tronToolbarAction(accent: .tronPrimary)
+                                .tronToolbarAction(accent: .tronAccent)
                         }
                         .accessibilityLabel("Done")
                     }

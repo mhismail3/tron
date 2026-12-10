@@ -53,13 +53,13 @@ struct AutomationRunDetailView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: "Run Details", accent: .tronPrimary)
+                    TronSheetTitle(title: "Run Details", accent: .tronAccent)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }
@@ -67,7 +67,7 @@ struct AutomationRunDetailView: View {
         }
         .foregroundStyle(Color.tronPrimary)
         .tronSettingsLayout()
-        .tronSettingsVisualTheme(accent: .tronPrimary)
+        .tronSettingsVisualTheme(accent: .tronAccent)
         .tronTopBlur(.sheet)
         .tronConfirmation("Resolve uncertain run?", isPresented: $confirmingResolution) {
             ForEach(["succeeded", "failed", "cancelled"], id: \.self) { outcome in

@@ -341,7 +341,7 @@ struct ChatAnnotationBubbleHost: View {
                 Button { presenter.cancel() } label: {
                     Image(systemName: "xmark")
                         .font(TronTypography.sans(size: ComposerControlMetrics.symbolSize, weight: .semibold))
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronAccent)
                         .frame(width: 32, height: 32)
                         .contentShape(Circle())
                 }

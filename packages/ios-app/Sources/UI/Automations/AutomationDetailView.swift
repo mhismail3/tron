@@ -77,18 +77,18 @@ struct AutomationDetailView: View {
         NavigationStack {
             ScrollView {
                 TronSettingsSections(alignment: .leading, spacing: 18, lazy: true) {
-                    if isLoading { TronSheetLoadingState(label: "Loading Automation…", accent: .tronPrimary) }
+                    if isLoading { TronSheetLoadingState(label: "Loading Automation…", accent: .tronAccent) }
                     else if let errorMessage { errorState(errorMessage) }
                     else if let record { detail(record) }
                 }
                 .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()
-            .tronNavigationTitle("Automation", accent: .tronPrimary)
+            .tronNavigationTitle("Automation", accent: .tronAccent)
             .toolbar {
                 if record != nil {
                     ToolbarItem(placement: .topBarLeading) {
-                        TronSheetInfoButton(accessibilityLabel: "Technical details", accent: .tronPrimary) {
+                        TronSheetInfoButton(accessibilityLabel: "Technical details", accent: .tronAccent) {
                             showingTechnicalDetails = true
                         }
                         .accessibilityIdentifier("automation-technical-details")
@@ -98,7 +98,7 @@ struct AutomationDetailView: View {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }
@@ -106,7 +106,7 @@ struct AutomationDetailView: View {
         }
         .foregroundStyle(Color.tronPrimary)
         .tronSettingsLayout()
-        .tronSettingsVisualTheme(accent: .tronPrimary)
+        .tronSettingsVisualTheme(accent: .tronAccent)
         .tronTopBlur(.sheet)
         .task(id: PresentationActivityTaskID(
             source: "\(selection.id):\(currentRevisionTag):\(loadRevision):\(presentationReadGeneration):\(model.profileRevision):\(model.foregroundReconciliationGeneration):\(scenePhase == .active)",
@@ -135,12 +135,12 @@ struct AutomationDetailView: View {
                 TronDocumentSheet(title: "Technical details") {
                     ScrollView {
                         TronTechnicalMetadataSection(title: "Automation", items: AutomationFactSection.technical(record: record),
-                                                     accent: .tronPrimary)
+                                                     accent: .tronAccent)
                             .tronSheetContentInsets()
                     }
                     .tronScrollEdgeChrome()
                 }
-                .tronSettingsVisualTheme(accent: .tronPrimary)
+                .tronSettingsVisualTheme(accent: .tronAccent)
             }
         }
         .tronManagedSheet(item: $selectedRun, identity: { "automation.run.\($0.runId)" }) { run in

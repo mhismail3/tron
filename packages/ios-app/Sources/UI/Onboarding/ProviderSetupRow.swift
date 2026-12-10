@@ -71,7 +71,7 @@ struct ProviderSetupRow: View {
             } else {
                 rowContents {
                     Button { showsConfiguration = true } label: {
-                        TronInlineActionLabel("Connect", accent: settingsTheme?.accent ?? .tronPrimary)
+                        TronInlineActionLabel("Connect", accent: settingsTheme?.accent ?? .tronAccent)
                             .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
@@ -85,7 +85,7 @@ struct ProviderSetupRow: View {
     }
 
     private var detailsPill: some View {
-        TronInlineActionLabel("Details", accent: settingsTheme?.accent ?? .tronPrimary)
+        TronInlineActionLabel("Details", accent: settingsTheme?.accent ?? .tronAccent)
             .fixedSize(horizontal: true, vertical: false)
     }
 

@@ -153,7 +153,7 @@ struct UnifiedActivityButton: View {
                             size: ComposerControlMetrics.symbolSize,
                             weight: .semibold
                         ))
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronAccent)
                         .transition(.opacity)
                 } else {
                     ProcessActivityOrb(

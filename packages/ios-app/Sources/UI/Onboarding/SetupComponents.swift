@@ -131,13 +131,13 @@ struct ProviderConfigurationSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: provider.displayName, accent: .tronPrimary)
+                    TronSheetTitle(title: provider.displayName, accent: .tronAccent)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { close() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .disabled(beginningMethod != nil || clearing)
                     .accessibilityLabel("Done")
@@ -240,7 +240,7 @@ struct ProviderConfigurationSheet: View {
                         Button { usageController.begin() } label: {
                             Image(systemName: usageController.isLoading ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
                                 .font(.system(size: ProviderUsageRefreshPresentation.iconPointSize, weight: .semibold))
-                                .tronSettingsButtonForeground(settingsTheme?.accent ?? .tronPrimary)
+                                .tronSettingsButtonForeground(settingsTheme?.accent ?? .tronAccent)
                                 .frame(width: ProviderUsageRefreshPresentation.visibleDiameter, height: ProviderUsageRefreshPresentation.visibleDiameter)
                                 .tronGlassSurface(
                                     cornerRadius: ProviderUsageRefreshPresentation.visibleDiameter / 2,
@@ -271,7 +271,7 @@ struct ProviderConfigurationSheet: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, ProviderUsagePresentation.hasDetailContent(usage) || usageController.didFail ? 14 : 8)
             } else if usageController.isLoading {
-                TronLoadingState(label: "Loading account usage…", accent: .tronPrimary)
+                TronLoadingState(label: "Loading account usage…", accent: .tronAccent)
                     .padding(.top, 8)
             } else if usageController.didFail {
                 TronSettingsCaption("Account usage is currently unavailable. Connection details remain available.").containerValue(\.tronSettingsSection, false)
@@ -682,7 +682,7 @@ struct ModelPicker: View {
 
     private var recents: [RecentModelRef] { heldRecents ?? model.recentModels }
 
-    private var accent: Color { settingsTheme?.accent ?? .tronPrimary }
+    private var accent: Color { settingsTheme?.accent ?? .tronAccent }
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
@@ -796,6 +796,6 @@ struct ModelPicker: View {
     }
 
     private func rowAccent(isSelected: Bool) -> Color {
-        settingsTheme?.accent ?? (isSelected ? .tronPrimary : .tronSlate)
+        settingsTheme?.accent ?? (isSelected ? .tronAccent : .tronSlate)
     }
 }

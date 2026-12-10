@@ -21,9 +21,9 @@ extension ChatNotificationTone {
 
     var secondaryColor: Color {
         switch self {
-        case .accent: .tronPrimary
+        case .accent: .tronAccent
         case .command: ChatCompactPillPalette.commandSecondary
-        case .tool: .tronPrimary
+        case .tool: .tronAccent
         case .information: ChatCompactPillPalette.informationSecondary
         case .automation: ChatCompactPillPalette.automationSecondary
         case .worker: ChatCompactPillPalette.workerSecondary
@@ -37,9 +37,9 @@ extension ChatNotificationTone {
 
     var surfaceColor: Color {
         switch self {
-        case .accent: .tronPrimary
+        case .accent: .tronAccent
         case .command: .tronIndigo
-        case .tool: .tronPrimary
+        case .tool: .tronAccent
         case .information: .tronBlue
         case .automation: .tronAutomation
         case .worker: .tronSteel

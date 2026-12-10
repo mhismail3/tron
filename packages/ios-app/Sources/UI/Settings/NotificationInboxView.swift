@@ -9,7 +9,7 @@ struct NotificationInboxToolbarButton: View {
         Button(action: action) {
             Image(systemName: unreadCount > 0 ? "bell.badge.fill" : "bell")
                 .font(TronTypography.sans(size: TronTypography.sizeTitle, weight: .medium))
-                .tronToolbarAction(accent: .tronPrimary)
+                .tronToolbarAction(accent: .tronAccent)
                 .symbolRenderingMode(.hierarchical)
         }
         .accessibilityLabel(unreadCount > 0
@@ -112,7 +112,7 @@ struct NotificationInboxView: View {
                     isWorking: model.notificationInbox.isMarkingAllRead
                 )
             }
-            .tronToolbarAction(accent: .tronPrimary)
+            .tronToolbarAction(accent: .tronAccent)
             .disabled(model.notificationInbox.unreadCount == 0 || model.notificationInbox.isMarkingAllRead)
             .accessibilityLabel("Mark all notifications read")
         }
@@ -121,7 +121,7 @@ struct NotificationInboxView: View {
             Button { dismiss() } label: {
                 Image(systemName: "checkmark")
                     .font(TronTypography.buttonSM)
-                    .tronToolbarAction(accent: .tronPrimary)
+                    .tronToolbarAction(accent: .tronAccent)
             }
             .accessibilityLabel("Done")
         }
@@ -139,7 +139,7 @@ struct NotificationInboxView: View {
             TronGlassCard {
                 Label("View More", systemImage: "clock.arrow.circlepath")
                     .font(TronTypography.buttonSM)
-                    .foregroundStyle(Color.tronPrimary)
+                    .foregroundStyle(Color.tronPrimary).labelStyle(.tronAccentIcon)
                     .frame(maxWidth: .infinity)
                     .padding(TronSpacing.lg)
             }
@@ -187,7 +187,7 @@ struct NotificationInboxRowList: View {
 
     var body: some View {
         if model.notificationInbox.isLoadingFirstWindows && notifications.isEmpty {
-            TronSheetLoadingState(label: "Loading notifications from paired Gateways…", accent: .tronPrimary)
+            TronSheetLoadingState(label: "Loading notifications from paired Gateways…", accent: .tronAccent)
         } else if notifications.isEmpty {
             NotificationInboxEmptyState(filter: filter)
         } else if PresentationClockPolicy.runs(
@@ -249,7 +249,7 @@ struct NotificationInboxEmptyState: View {
                 ? "New agent alerts will appear here until you mark them read."
                 : "Agent alerts from paired Gateways will appear here.",
             icon: filter == .unread ? "bell.slash" : "bell",
-            accent: .tronPrimary
+            accent: .tronAccent
         )
         .frame(minHeight: 280)
     }
@@ -264,7 +264,7 @@ private struct NotificationInboxOlderPageRow: View {
             systemImage: "arrow.down.circle"
         )
         .font(TronTypography.secondaryDescription)
-        .foregroundStyle(Color.tronPrimary)
+        .foregroundStyle(Color.tronAccent)
         .frame(maxWidth: .infinity)
         .padding(.vertical, TronSpacing.md)
         .accessibilityLabel(isLoading ? "Loading older notifications" : "Scroll for older notifications")
@@ -306,7 +306,7 @@ private struct NotificationInboxHistoryView: View {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }
@@ -374,7 +374,7 @@ private struct NotificationInboxRow: View {
                 title: title,
                 subtitle: item.notification.message,
                 subtitleLineLimit: 1,
-                accent: isUnread ? .tronPrimary : .tronTextMuted,
+                accent: isUnread ? .tronAccent : .tronTextMuted,
                 titleFont: TronTypography.sans(size: TronTypography.sizeBodyLG, weight: isUnread ? .semibold : .medium),
                 titleColor: isUnread ? .tronPrimary : .tronTextMuted,
                 subtitleColor: isUnread ? .tronPrimary : .tronTextMuted,
@@ -415,7 +415,7 @@ private struct NotificationInboxDetailView: View {
                     VStack(alignment: .leading, spacing: TronSpacing.md) {
                         Label(item.notification.title, systemImage: item.notification.kind.icon)
                             .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                            .foregroundStyle(Color.tronPrimary)
+                            .foregroundStyle(Color.tronPrimary).labelStyle(.tronAccentIcon)
                         Text(item.notification.message)
                             .font(TronTypography.input)
                             .foregroundStyle(Color.tronPrimary)
@@ -442,7 +442,7 @@ private struct NotificationInboxDetailView: View {
                             isWorking: isOpening
                         )
                     }
-                    .tronToolbarAction(accent: .tronPrimary)
+                    .tronToolbarAction(accent: .tronAccent)
                     .disabled(isOpening)
                     .accessibilityLabel(isOpening ? "Opening chat" : "Open chat")
                 }
@@ -451,7 +451,7 @@ private struct NotificationInboxDetailView: View {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }

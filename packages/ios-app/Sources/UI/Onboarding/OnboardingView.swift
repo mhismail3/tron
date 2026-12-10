@@ -133,7 +133,7 @@ struct OnboardingView: View {
         .tronPresentation()
         .tronScreenBackground()
         .tronTopBlur(.sheet)
-        .tint(.tronPrimary)
+        .tint(.tronAccent)
         .onDisappear { model.noticeCenter.retire(scope: noticeScope) }
         .tronManagedSheet(
             isPresented: $showScanner,
@@ -156,7 +156,7 @@ struct OnboardingView: View {
                         Button { showScanner = false } label: {
                             Image(systemName: "checkmark")
                                 .font(TronTypography.buttonSM)
-                                .tronToolbarAction(accent: .tronPrimary)
+                                .tronToolbarAction(accent: .tronAccent)
                         }
                         .accessibilityLabel("Done")
                     }
@@ -380,7 +380,7 @@ struct OnboardingView: View {
     private var pageDots: some View {
         HStack(spacing: 6) {
             ForEach(Step.allCases, id: \.self) { value in
-                Capsule().fill(value.rawValue <= step.rawValue ? Color.tronPrimary : Color.tronTextMuted.opacity(0.45))
+                Capsule().fill(value.rawValue <= step.rawValue ? Color.tronAccent : Color.tronTextMuted.opacity(0.45))
                     .frame(width: value == step ? 16 : 6, height: 6)
             }
         }
