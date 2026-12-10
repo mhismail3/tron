@@ -220,17 +220,27 @@ struct AutomationDetailView: View {
     }
 
     private var recentRuns: some View {
-        TronSettingsGroup("Recent Runs") {
+        let sessions = Dictionary(model.visibleSessions.filter { $0.gatewayProfileID == nil || $0.gatewayProfileID == selection.profileID }
+            .map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let groups = TronDateSections.group(runs, date: { GatewayTimestamp.parse($0.scheduledFor) }, title: { TronDateSections.day($0) })
+        return TronSettingsGroup("Recent Runs") {
             VStack(spacing: 0) {
                 if runs.isEmpty {
                     TronSettingsRow(icon: "clock.arrow.circlepath", title: "No runs yet",
                                     subtitle: "Scheduled and manual runs will appear here.")
-                } else {
-                    ForEach(Array(runs.enumerated()), id: \.element.id) { index, run in
-                        if index > 0 { TronSettingsDivider() }
-                        Button { selectRun(run) } label: {
-                            TronSettingsRow(icon: AutomationStatusPresentation.icon(run.state), title: run.state.label,
-                                            subtitle: AutomationDateFormatting.date(run.scheduledFor),
+                }
+                ForEach(groups) { group in
+                    TronListSectionHeader(title: group.title, count: group.items.count)
+                        .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+                        .padding(.top, TronSpacing.md)
+                    ForEach(group.items) { run in
+                        let session = run.executionSessionId.flatMap { sessions[$0] }
+                        let time = GatewayTimestamp.parse(run.scheduledFor)?.formatted(date: .omitted, time: .shortened) ?? ""
+                        Button { openRun(run) } label: {
+                            TronSettingsRow(icon: AutomationStatusPresentation.icon(run.state),
+                                            title: [time, run.state.label, session.map { $0.background ? nil : "continued in chat" } ?? nil]
+                                                .compactMap { $0 }.joined(separator: " · "),
+                                            subtitle: session?.lastReply,
                                             subtitleFont: TronTypography.subheadline)
                                 .tronSettingsVisualTheme(accent: AutomationStatusPresentation.color(.enabled, run: run.state))
                         }
@@ -238,6 +248,14 @@ struct AutomationDetailView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func openRun(_ run: GatewayAutomationRunSummary) {
+        if let sessionID = run.executionSessionId, onOpenSession != nil, run.state != .outcomeUnknown {
+            openExecutionSession(sessionID)
+        } else {
+            selectRun(run)
         }
     }
 

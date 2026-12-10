@@ -2645,9 +2645,11 @@ struct ChatView: View {
 
     private var chatTitle: String {
         if isHomeRoute { return "Home" }
-        return selectedAuthoritativeSnapshot?.name
-            ?? model.sessions.first { $0.id == sessionID }?.title
-            ?? "Session"
+        let session = model.sessions.first { $0.id == sessionID }
+        if selectedAuthoritativeSnapshot?.name == nil, let session, session.name == nil, let origin = session.creationOrigin {
+            return BackgroundSourcePresentation.runTitle(session, source: model.backgroundSourceName(profileID: nil, automationID: origin.automationId))
+        }
+        return selectedAuthoritativeSnapshot?.name ?? session?.title ?? "Session"
     }
 
     private var topBar: some View {

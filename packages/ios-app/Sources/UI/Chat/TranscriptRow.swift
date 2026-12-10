@@ -46,13 +46,10 @@ enum UserPromptPresentationPolicy {
 }
 
 enum AutomationPromptPresentationPolicy {
-    static let originTitle = "Automation"
     static let operationNamespace = "automation:"
 
     static func visibleText(_ item: TranscriptItem) -> String? {
-        UserPromptPresentationPolicy.visibleText(
-            item.text
-        )
+        UserPromptPresentationPolicy.visibleText(InboundEventPresentation.body(item.text))
     }
 
     static func admits(_ item: TranscriptItem) -> Bool {

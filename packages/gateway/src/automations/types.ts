@@ -108,7 +108,7 @@ export interface AutomationRecord {
 }
 
 export type AutomationRunSummary = Pick<AutomationRun,
-  "runId" | "state" | "scheduledFor" | "createdAt" | "startedAt" | "terminalAt" | "reason" | "preAdmissionAttemptCount" | "notificationAdmissionStatus"
+  "runId" | "state" | "scheduledFor" | "createdAt" | "startedAt" | "terminalAt" | "reason" | "preAdmissionAttemptCount" | "notificationAdmissionStatus" | "executionSessionId"
 >;
 
 export interface AutomationSummary {

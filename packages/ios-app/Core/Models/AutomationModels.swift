@@ -186,6 +186,7 @@ package struct GatewayAutomationRunSummary: Codable, Hashable, Identifiable, Sen
     package let startedAt: String?
     package let terminalAt: String?
     let reason: String?
+    package let executionSessionId: String?
     let preAdmissionAttemptCount: Int?
     let notificationAdmissionStatus: String?
     package var id: String { runId }
@@ -459,6 +460,7 @@ package enum AutomationAdmissionPolicy {
             && (run.startedAt.map({ GatewayTimestamp.parse($0) != nil }) ?? true)
             && (run.terminalAt.map({ GatewayTimestamp.parse($0) != nil }) ?? true)
             && (run.reason.map({ bounded($0, maximum: 256) }) ?? true)
+            && (run.executionSessionId.map(validSessionID) ?? true)
             && (run.preAdmissionAttemptCount.map({ $0 >= 0 }) ?? true)
     }
 
