@@ -194,6 +194,7 @@ class Runner:
                 detail = getattr(self, 'step_' + step.replace('-', '_'))()
                 self.journal.finish_step(step, detail)
             self.journal.settle('succeeded')
+            self.prune()
         except Exception as error:  # noqa: BLE001 - every failure is journaled, then rolled back
             message = str(error) if isinstance(error, (Failure, RpcError)) else f'{type(error).__name__}: {error}'
             if step is not None:
@@ -534,16 +535,18 @@ class Runner:
     def step_finish(self):
         build, pending = self.data.get('iphoneBuild'), self.data.get('helpersPending')
         done = 'replacement complete' + (f'; install iPhone build {build["id"]} from {build["page"]} to reconnect' if build else '')
-        done += f'; privileged helpers pending ({", ".join(pending)}): scripts/tron mac helpers update' if pending else ''
+        return done + (f'; privileged helpers pending ({", ".join(pending)}): scripts/tron mac helpers update' if pending else '')
+
+    def prune(self):
+        """Runs after `succeeded` is journaled, so a runner killed mid-delete never rolls back a verified install."""
         if self.data['path'] != 'full':
-            return done
+            return
         try:
             failures = prune_store(self.platform, self.journal.directory, self.data.get('migrations', []))
         except Exception as error:  # noqa: BLE001
             failures = [f'{self.platform.store}: {type(error).__name__}: {error}']
         for failure in failures:
             self.journal.note(f'prune: {failure}')
-        return done + (f'; could not prune {len(failures)} superseded path(s), see journal.log' if failures else '')
 
     def recover(self):
         swap = self.data['swap']

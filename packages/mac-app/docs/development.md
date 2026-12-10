@@ -188,7 +188,8 @@ fresh inventory (refused mid-step or after verify); `--abandon` archives a super
 `--finish` removes only the active pointer. Rollback restores the protected backup only when no
 accepted new work would be lost.
 
-`~/.tron-maintenance` is the single local recovery root. Retention is manual: keep one coherent set until its successor passed
+`~/.tron-maintenance` is the single local recovery root. Reinstall retention is manual (Replace prunes
+its own store, see Retention below): keep one coherent set until its successor passed
 restore and continuity checks. These are local checkpoints, not off-device backups. A rehearsal
 copy is scratch of the operation it rehearses: delete it when that operation finishes. A
 forward-only migration keeps its original archive and the prior app and payloads it needs in its
@@ -253,15 +254,15 @@ scripts/tron mac replace --status --follow
   and `scripts/tron mac helpers update` retries. `mac verify` fails a stale helper; the
   replacement's own `verify --require-bundled` leaves helpers to this step, so a pending helper never
   rolls back the app.
-- **Retention.** A finished full replacement keeps only its own journal, previous app and retired
-  payloads. It deletes every build (regenerable; nothing reads one after verify), its own
-  `state-snapshot-<n>` unless a migration ran (rollback never reads it, and a migration keeps it as
-  the pre-migration copy), and every older operation's journal
+- **Retention.** After a full replacement is journaled `succeeded`, it keeps only its own operation
+  (journal and every attempt's app and payload copies). It deletes every build (regenerable; nothing
+  reads one after verify), its own `state-snapshot-<n>` unless a migration ran (rollback never reads
+  it, and a migration keeps it as the pre-migration copy), and every older operation's journal
   and rollback set (`previous-app-<n>`, `retired-stable-payloads-<n>`, `state-snapshot-<n>`, an interrupted `partial-state-snapshot-<n>`,
   `failed-*`): those are superseded, because rollback restores only this operation's set and a
   snapshot is never restored over newer data. Other entries in an operation directory (a
   migration's archive) stay until the maintainer retires them. A path it cannot delete is
-  named in `journal.log` and the finish step; it never rolls back a verified install.
+  named in `journal.log`; it never rolls back a verified install.
 - E2E: `python3 scripts/test-tron-mac-replace.py` (fixture app and job, never Stable;
   `--rpc-only` (includes the drain-blocker runner), `--launch-services-only`, `--quit-only`,
   `--checkout-only`, `--retention-only`, `--snapshot-only`, `--helpers-only`, `--locked-use-only` for single boundaries; artifacts under
