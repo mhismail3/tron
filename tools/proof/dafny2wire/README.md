@@ -23,13 +23,10 @@ verbatim into the header from the runtime the same compiler emits. Any other use
 sequence, datatype `==`, a tuple) is refused, naming the function and the compiled line; only the members the
 compiler emits for the runtime's own use (a datatype's `toString` and `equals`, a newtype's `_Is` and
 `IntegerRange`) may mention it: nothing a core or its façade runs calls them, and one that names the runtime
-would throw. A block's own function is never exempt, whatever its name. Types: a newtype over a literal integer range within the JavaScript safe integers -> `number`, checked to be
-an integer in that range in both directions; `bool` -> `boolean`; `seq<T>` -> a readonly array of `T`; a linked
-list, a generic datatype of the shape `L<T> = Nil | Cons(head: T, tail: L<T>)` under any names, -> a readonly
-array of `T`, converted in a loop in both directions (no other generic datatype has a shape); a datatype
-of nullary constructors -> a string union of their names, a one-constructor datatype named like its type -> a
-plain object, any other datatype -> an object tagged by `$`; an unknown constructor is a `TypeError` in either
-direction. A constructor without fields is built once and shared (compiled datatype values are never changed).
+would throw. A block's own function is never exempt, whatever its name. Types map as `emitFacade` writes them: a newtype over a literal integer range within the JavaScript safe integers
+is a `number`, a linked list (`L<T> = Nil | Cons(head: T, tail: L<T>)` under any names) a readonly array; a value
+passed into the core is checked and throws naming its type; a value coming back is checked for newtypes,
+lists and enum or union datatypes.
 A compiled method of the laws (`method M(...) returns (out: T)`) is exposed with its sequence and plain
 parameters only: each `array<T>` parameter is a work array the façade lends, fresh on every call and as long as
 the sequence parameter its precondition names (`a.Length == |s|`), so nothing a call left behind reaches the
@@ -55,11 +52,7 @@ own validators beside each consumer.
 `Wire.swift` codecs: records; `// @wire enum` (a JSON literal per constructor: `{:wire "x"}`, `{:wire 1}`,
 `{:wire true}`, else the constructor name); `// @wire tag=<field>` tagged unions (a tag value may be a string,
 number or boolean); `// @wire bykind` unions
-split by JSON kind (a nullary constructor is `null`; this is how open JSON values are written). Field types:
-`string`, `bool`, `int`/`nat` (safe-range JSON integers), `real` (float64), `seq<T>`, `map<string, T>` (or
-`map<E, T>` with E a string enum: only E's values are keys),
-`Option<T>` (absent key), `Nullable<T>` (JSON null) and `Absent` (the key never appears); a trailing `_`
-escapes a Dafny keyword or a shared destructor name. Canonical JSON: keys in declaration order with the tag
+split by JSON kind (a nullary constructor is `null`; this is how open JSON values are written). Field types and the `Option`/`Nullable`/`Absent` wrappers are the ones `parseWire` accepts; a trailing `_` escapes a Dafny keyword or a shared destructor name. Canonical JSON: keys in declaration order with the tag
 first, no whitespace, JSON.stringify string escaping, ECMAScript Number::toString (`-0` as `0`; non-finite
 numbers refused by both encoders). Maps keep JavaScript's property order (array-index keys ascending, then
 insertion order; a duplicate key keeps its first position and last value), also when built in Swift, so the
@@ -67,9 +60,7 @@ Swift codec parses JSON itself rather than through Foundation; an overflowing nu
 parses as infinity and is rejected at its path by both decoders. The TypeScript decoders are strict: they
 reject unknown and absent-only fields, missing fields, wrong kinds, out-of-range integers and unknown
 constructors at a named JSON path. The Swift decoders are tolerant, the iOS decoding policy: unknown fields are
-ignored; an absent field, or a null one whose type cannot hold null (not `Nullable<T>`, not a union with a null
-constructor), takes its type's default (`""`, `0`, `false`, empty, `null`, the `unknown` value of an enum that
-has one, an enum's only value, a record of defaults); an unknown value of an enum with an `unknown` value is
+ignored; an absent field, or a null one whose type cannot hold null, takes its type's default (`emitSwift`); an unknown value of an enum with an `unknown` value is
 `unknown`. An enum field may declare its own default with Dafny's default-value syntax
 (`kind: SessionKind := SessionKind.user`), a scalar field a literal
 (`summaryRevision: int := 0`), and an optional field `Some(<default>)` (`isUnread: Option<bool> := Some(false)`),
@@ -77,7 +68,5 @@ which makes it a non-optional Swift field that reads absent as the default and i
 codec reads a default, so TypeScript stays as declared. A
 field with no default (another enum, a union) is still required, and wrong kinds, unknown tags and
 unknown map keys are still refused; invariants beyond the shape belong to a validator layer, not the decoder.
-Swift declarations are `package`, `Hashable` and `Sendable`; a record's fields are `package var`, so an owner
-patches its value in place, and it has a `package` memberwise init whose optional fields default to nil; an enum whose wire values are all strings carries
-them as its raw values, `Nullable.value` reads a nullable as an optional, and a `WireMap` subscript reads one key. Limits: Swift refuses a lone UTF-16
+Swift declarations and their accessors are what `emitSwift` writes. Limits: Swift refuses a lone UTF-16
 surrogate, which JavaScript strings can hold.
