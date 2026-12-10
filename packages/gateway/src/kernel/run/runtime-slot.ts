@@ -13,6 +13,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { SessionConfigurationBlocker } from "../../protocol/types.js";
 import { boundedSummaryText } from "../../util/bounded-text.js";
 import { catalogActivityTimestamp } from "../../sessions/catalog-metadata-index.js";
+import { applySessionPlacementEntry, type SessionPlacementFacts } from "../../sessions/session-placement.js";
 import { historyPage, historyEntry, type HistoryCursor } from "../projection/history.js";
 import { isVerifiedDelegatedProviderTool } from "../delegation/delegated-provider.js";
 import type { AgentMessage, ThinkingLevel } from "../pi/agent-core.js";
@@ -355,6 +356,8 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     messageCount: number;
     firstMessage: string;
     updatedAt: string | undefined;
+    maintainerTyped: boolean;
+    lastReply: string | undefined;
     entryCount: number;
     lastEntryId: string | undefined;
   } | undefined;
@@ -2307,7 +2310,11 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
     return boundedSummaryText([...title].slice(0, 80).join(""), 256);
   }
 
-  private foldSummaryContent(): { messageCount: number; firstMessage: string; updatedAt: string | undefined } {
+  public placementFacts(): SessionPlacementFacts {
+    return this.foldSummaryContent();
+  }
+
+  private foldSummaryContent(): SessionPlacementFacts & { messageCount: number; firstMessage: string; updatedAt: string | undefined } {
     const entries = this.sessionManager.getEntries();
     const folded = this.summaryContentFold
       && this.summaryContentFold.entryCount <= entries.length
@@ -2318,11 +2325,14 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
         messageCount: 0,
         firstMessage: "",
         updatedAt: undefined,
+        maintainerTyped: false,
+        lastReply: undefined,
         entryCount: 0,
         lastEntryId: undefined,
       });
     for (let index = folded.entryCount; index < entries.length; index += 1) {
       const entry = entries[index]!;
+      applySessionPlacementEntry(folded, entry as unknown as Record<string, unknown>);
       if (entry.type === "message") {
         if (entry.message.role !== "system") folded.messageCount += 1;
         if (!folded.firstMessage && entry.message.role === "user") {

@@ -84,6 +84,7 @@ import {
   type CatalogMetadataIndexSummary,
 } from "../../sessions/catalog-metadata-index.js";
 import { branchFromParsedSession, validateSessionBranch } from "../../sessions/session-branch.js";
+import { isBackgroundSession } from "../../sessions/session-placement.js";
 import {
   SessionCatalog,
   SUBAGENT_RUN_DIRECTORY,
@@ -307,6 +308,8 @@ interface CatalogPageSeed {
   readonly parentSessionId?: string;
   readonly creationOrigin?: SessionCreationOrigin;
   readonly homeTaskId?: string;
+  readonly background?: true;
+  readonly lastReply?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly activeSince?: string;
@@ -785,7 +788,11 @@ export class RuntimeRegistry implements SessionOperations {
         if (this.pendingArchiveRestorations.has(summary.sessionId) || sessionShowsWork(summary)) {
           this.restoreArchivedSession(summary.sessionId);
         }
-        this.publishRevisionedSummary({ ...summary, ...this.attention.projection(summary.sessionId) });
+        this.publishRevisionedSummary({
+          ...summary,
+          ...this.placement(summary.sessionId),
+          ...this.attention.projection(summary.sessionId),
+        });
         void this.sessionCatalog.refresh(this.slots.get(summary.sessionId)?.persistedSessionFile);
       },
       changed: (sessionId: string) => {
@@ -875,6 +882,21 @@ export class RuntimeRegistry implements SessionOperations {
         this.revision += 1;
         this.options.sessionListChanged();
       }),
+    };
+  }
+
+  private placement(sessionId: string): { background?: true; lastReply?: string } {
+    const slot = this.slots.get(sessionId);
+    if (!slot) return {};
+    const owner = this.automationSessionOwners.get(slot);
+    const creationOrigin = owner
+      ? { kind: "automation", automationId: owner.automationId } as const
+      : slot.persistedSessionFile ? this.sessionCatalog.row(slot.persistedSessionFile)?.creationOrigin : undefined;
+    if (!creationOrigin) return {};
+    const facts = slot.placementFacts();
+    return {
+      ...(isBackgroundSession(creationOrigin, facts.maintainerTyped) ? { background: true } as const : {}),
+      ...(facts.lastReply ? { lastReply: facts.lastReply } : {}),
     };
   }
 
@@ -1274,6 +1296,8 @@ export class RuntimeRegistry implements SessionOperations {
       firstMessage: row.firstMessage,
       fileIdentity: row.fileIdentity,
       ...(row.creationOrigin ? { creationOrigin: row.creationOrigin } : {}),
+      ...(row.maintainerTyped ? { maintainerTyped: true } as const : {}),
+      ...(row.lastReply ? { lastReply: row.lastReply } : {}),
     }));
     const ambiguousIDs = this.indexAmbiguousSessionIds();
     return {
@@ -1508,6 +1532,8 @@ export class RuntimeRegistry implements SessionOperations {
           ? { parentSessionPath: await this.canonicalSessionPath(info.parentSessionPath) }
           : {}),
         ...(info.creationOrigin ? { creationOrigin: info.creationOrigin } : {}),
+        ...(info.maintainerTyped ? { maintainerTyped: true } as const : {}),
+        ...(info.lastReply ? { lastReply: info.lastReply } : {}),
         ...(info.name ? { name: info.name } : {}),
         firstMessage: info.firstMessage,
         createdAt: info.created.toISOString(), updatedAt: info.modified.toISOString(),
@@ -1842,6 +1868,13 @@ export class RuntimeRegistry implements SessionOperations {
         ...(parentSessionId ? { parentSessionId } : {}),
         ...(session.creationOrigin ? { creationOrigin: session.creationOrigin } : {}),
         ...(this.delegation.hasWorkerAttribution(session.id) ? { homeTaskId: this.delegation.workerTaskId(session.id)! } : {}),
+        ...(latest ? {
+          ...(latest.background ? { background: true } as const : {}),
+          ...(latest.lastReply ? { lastReply: latest.lastReply } : {}),
+        } : {
+          ...(isBackgroundSession(session.creationOrigin, session.maintainerTyped === true) ? { background: true } as const : {}),
+          ...(session.lastReply ? { lastReply: session.lastReply } : {}),
+        }),
         createdAt: session.created.toISOString(),
         updatedAt: latest?.updatedAt ?? session.modified.toISOString(),
         ...(latest?.activeSince ? { activeSince: latest.activeSince } : {}),
@@ -1877,6 +1910,7 @@ export class RuntimeRegistry implements SessionOperations {
             creationOrigin: { kind: "automation", automationId: automationOwner.automationId },
           } as const : {}),
           ...(this.delegation.hasWorkerAttribution(id) ? { homeTaskId: this.delegation.workerTaskId(id)! } : {}),
+          ...this.placement(id),
           createdAt: slot.catalogCreatedAt,
           updatedAt: latest?.updatedAt ?? slot.catalogCreatedAt,
           ...(latest?.activeSince ? { activeSince: latest.activeSince } : {}),
@@ -1917,6 +1951,7 @@ export class RuntimeRegistry implements SessionOperations {
       + (seed.creationOrigin ? Buffer.byteLength(seed.creationOrigin.kind)
         + Buffer.byteLength(seed.creationOrigin.automationId) : 0)
       + (seed.homeTaskId ? Buffer.byteLength(seed.homeTaskId) : 0)
+      + (seed.lastReply ? Buffer.byteLength(seed.lastReply) + 32 : 0)
       + 160, 0);
     return Object.freeze({
       generation,
@@ -1931,6 +1966,8 @@ export class RuntimeRegistry implements SessionOperations {
         ...(seed.parentSessionId ? { parentSessionId: seed.parentSessionId } : {}),
         ...(seed.creationOrigin ? { creationOrigin: seed.creationOrigin } : {}),
         ...(seed.homeTaskId ? { homeTaskId: seed.homeTaskId } : {}),
+        ...(seed.background ? { background: true } : {}),
+        ...(seed.lastReply ? { lastReply: seed.lastReply } : {}),
         createdAt: seed.createdAt,
         updatedAt: seed.updatedAt,
         ...(seed.activeSince ? { activeSince: seed.activeSince } : {}),
