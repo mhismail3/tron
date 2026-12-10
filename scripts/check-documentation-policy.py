@@ -21,8 +21,8 @@ DECISION_DEFINITION = re.compile(r"^(?:\|\s*|#+\s+|\s*(?:[-*]\s+)?\*\*)([DB]\d{1
 CONSTANT = re.compile(r"`([A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9])`")
 SIGNAL = re.compile(r"`([a-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)+)`")
 TEMPLATE = re.compile(r'`[^`]*\$\{[^`]*`|"[a-z][^"]*\\\([^"]*"')
-FIELD_PATH = re.compile(r"\.[a-z]+[A-Z]")
-REDIRECT = re.compile(r"^(?:See|→) \[[^\]]*\]\([^)]*\)\.?$")
+LINK = r"\[[^\]]*\]\([^)]*\)"
+REDIRECT = re.compile(rf"^(?:See|→) {LINK}(?:(?:, | and ){LINK})*\.?$")
 REPOSITORY_PREFIXES = (
     "packages/", "scripts/", "docs/", "config/", ".agents/", ".github/",
 )
@@ -165,9 +165,10 @@ def in_code() -> set[str]:
          "--", ":!*.md"],
         capture_output=True, text=True,
     ).stdout
-    tokens = set(found.splitlines())
-    return {token[:end] for token in tokens for end in [len(token), *(i for i, char in enumerate(token) if char == ".")]} \
-        | {part for token in tokens for part in token.split(".")}
+    spans = set()
+    for parts in (token.split(".") for token in set(found.splitlines())):
+        spans |= {".".join(parts[i:j]) for i in range(len(parts)) for j in range(i + 1, len(parts) + 1)}
+    return spans
 
 
 def templates() -> list[re.Pattern]:
@@ -195,19 +196,22 @@ def code_names(sources: dict[Path, str]) -> list[str]:
     return sorted({f"{relative}: `{name}` names no {'signal' if signal else 'constant'} in tracked code; "
                    "name the real one or delete the row"
                    for relative, name, signal in cited
-                   if name not in known and not (signal and any(p.match(name) for p in patterns))
-                   and not (signal and FIELD_PATH.search("." + name) and set(name.split(".")) <= known)})
+                   if name not in known and not (signal and any(p.match(name) for p in patterns))})
 
 
 def redirects(path: Path, source: str) -> list[str]:
     """Headings whose whole section is one link to another owner: an alias, not documentation."""
-    lines = source.splitlines()
-    heads = [i for i, line in enumerate(lines) if re.match(r"^#{1,6} ", line)]
+    lines, fenced = source.splitlines(), False
+    heads = []
+    for i, line in enumerate(lines):
+        fenced ^= line.startswith(("```", "~~~"))
+        if not fenced and re.match(r"^#{1,6} ", line):
+            heads.append(i)
     found = []
     for k, start in enumerate(heads):
-        body = [line.strip() for line in lines[start + 1:heads[k + 1] if k + 1 < len(heads) else len(lines)] if line.strip()]
-        if len(body) == 1 and REDIRECT.match(body[0]):
-            found.append(f"{path.relative_to(ROOT)}:{start + 1}: section only redirects ({body[0]}); "
+        body = " ".join(line.strip() for line in lines[start + 1:heads[k + 1] if k + 1 < len(heads) else len(lines)] if line.strip())
+        if REDIRECT.match(body):
+            found.append(f"{path.relative_to(ROOT)}:{start + 1}: section only redirects ({body[:80]}); "
                          "link the owner where it is needed and delete the heading")
     return found
 
