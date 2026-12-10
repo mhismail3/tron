@@ -272,7 +272,7 @@ struct ToolViewMessageRow: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 Text(verbatim: "#\(item.id)").font(TronTypography.code(size: TronTypography.sizeSecondary))
-                if let date { Text(date.formatted(date: .abbreviated, time: .shortened)) }
+                if let date { Text(date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(Color.tronTextMuted) }
                 Spacer(minLength: 8)
                 if let omitted = item.omitted, omitted > 0 { Text("+\(omitted.formatted()) characters") }
             }

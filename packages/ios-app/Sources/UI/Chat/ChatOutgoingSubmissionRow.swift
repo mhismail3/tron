@@ -31,13 +31,7 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
         self.statusContent = statusContent()
     }
 
-    private var accent: Color {
-        switch behavior {
-        case .steer: return .tronPrimary
-        case .followUp: return .tronPurple
-        case .ordinary, .unknown: return .tronPrimary
-        }
-    }
+    private var accent: Color { behavior == .followUp ? .tronPurple : .tronPrimary }
 
     var body: some View {
         let shape = RoundedRectangle(

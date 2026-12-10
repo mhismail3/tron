@@ -93,8 +93,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Toolbar tint.** Every sheet a row opens inherits its card's accent through
   `TronProgressiveSheetLink`. Every toolbar action uses `tronToolbarAction(accent:role:)` with the
   accent the sheet gives `TronSheetTitle`; both resolve through `TronSheetTint` (inherited Settings
-  tint, else the sheet's accent, else system primary). Only `.destructive` (red) and `.neutral`
-  Close/Cancel (grey) differ, and a disabled action greys itself; never paint toolbar icons
+  tint, else the sheet's accent, else system primary). Only `.destructive` (red) differs; `.neutral`
+  Close/Cancel is also system primary, and a disabled action greys itself; never paint toolbar icons
   directly.
 - **Dismissal.** Modal detail flows dismiss with the native top-right check; top-left dismissal is
   reserved for navigation. Sheets never use pull-to-refresh: History, packages and providers expose
@@ -236,7 +236,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 
 - App-owned confirmations, acknowledgements and rename/bookmark entry use `TronConfirmationSheet`,
   `tronConfirmation` and `tronTextEntrySheet`, with a
-  grey leading cancel. A short primary label stays in toolbar glass; a long, multi-line or
+  system-primary leading cancel. A short primary label stays in toolbar glass; a long, multi-line or
   accessibility-size label moves to the shared glass action container below the content.
   Destructive roles stay red, and each destructive confirmation shows its own action glyph through
   `destructiveGlyph`. Cancel and interactive dismissal never submit a domain command;
@@ -308,7 +308,7 @@ full before/after, scope lines and exact values in `TronTechnicalMetadataSection
 `provider-api-key`, one `SecureField` for the provider's API key; Approve
 stays disabled until it holds text, and the approving answer alone carries it (`secret`), never
 shown again. Approve (check, `tronPrimary`) and Cancel (red) are toolbar actions; the native
-interaction adds a grey leading close that leaves the review undecided. An agent, Home or worker
+interaction adds a system-primary leading close that leaves the review undecided. An agent, Home or worker
 change arrives as the native `change` interaction (`ExtensionInteractionSheet`): Approve and Cancel
 each answer once with the review's digest and `approved` true or false, show a submitting state, and
 close only after the answer resolves. MCP Servers settings and the chat model card

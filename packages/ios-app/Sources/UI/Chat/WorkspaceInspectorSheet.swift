@@ -446,7 +446,7 @@ struct WorkspaceInspectorSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: fileIcon(entry))
                     .font(TronTypography.body)
-                    .foregroundStyle(entry.kind == .directory ? Color.tronPrimary : Color.tronPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.name)

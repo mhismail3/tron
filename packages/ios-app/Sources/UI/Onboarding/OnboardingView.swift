@@ -522,7 +522,7 @@ struct OnboardingView: View {
         } catch { surfaceOnboardingError(error) }
     }
     @ViewBuilder private func pairingField(_ title: String, text: Binding<String>, numberPad: Bool = false) -> some View {
-        TextField(text: text, prompt: Text(title).foregroundStyle(Color.tronPrimary)) { Text(title) }
+        TextField(text: text, prompt: Text(title).foregroundStyle(Color.tronTextMuted)) { Text(title) }
             .keyboardType(numberPad ? .numbersAndPunctuation : .URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             .tronField(monospaced: true)
             .tronTextEntryDone(focus: $pairingFieldFocused).accessibilityLabel(title)

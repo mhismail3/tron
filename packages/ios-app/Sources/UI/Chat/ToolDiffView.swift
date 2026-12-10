@@ -107,8 +107,7 @@ struct ToolDiffView: View {
         case .removal: .tronError
         case .hunk: .tronBlue
         case .omitted: .tronAmber
-        case .metadata: .tronTextMuted
-        case .context: .tronTextMuted
+        case .metadata, .context: .tronTextMuted
         }
     }
 
