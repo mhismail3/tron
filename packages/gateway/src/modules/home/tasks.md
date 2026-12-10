@@ -17,7 +17,7 @@ following symlinks).
   `state/workspace-state/home-tasks-initialized.json` (`{ "version": 1 }`), then enables the
   initial trusted-project scope; startup never initializes. A partial setup is refused; later a
   missing namespace, marker or authorization file is lost state.
-- A task is `tasks/<13-digit-createdAt>-<taskId>.json` (≤ 256 KiB), strict v1: `version`,
+- A task is `tasks/<13-digit-createdAt>-<taskId>.json` (≤ `TASK_BYTES`), strict v1: `version`,
   `taskId`, `revision` (create 1, replace at expected + 1), store-owned `createdAt`/`updatedAt` (wake and stall bookkeeping keep `updatedAt`; a running
   `home.taskList` or `task` control row shows the later of it and the worker's newest canonical entry),
   immutable `homeId`, `generation`, `routeGeneration`, `intent` (`{ text }` ≤ 64 KiB) with
@@ -27,7 +27,7 @@ following symlinks).
   `reportRef` (`{ resultId, sessionId, entryId, digest }`), `wake`, and `terminalEvidence` (`outcome` `progress | needs-input | final | limited | interrupted | unknown`, `final` needs a report; ≤ 256 entry IDs; `failureCause`
   only `provider-usage-limit` or `provider-error`).
 - `authorization.json` (`HomeTaskAuthorization`): strict v1 `scopes`, `requests`, `decisions`,
-  `grants`; ≤ 4 MiB and 10,000 records per array; each decision names one request once; each
+  `grants`; ≤ `AUTHORIZATION_BYTES` and 10,000 records per array; each decision names one request once; each
   grant one approved decision with matching binding, expiry and epoch. Which authority a task runs
   under (standing scope, one-use grant, reconfirmation, grant required) is decided by the proven block
   `home/task-authorization` ([packages/core](../../../../core/README.md)); the class keeps the store,
