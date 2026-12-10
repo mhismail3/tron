@@ -23,7 +23,8 @@ policy, not native tool-interruption wiring or a second delegation instance.
 Native change cards wait in the requesting turn and consume the paired tap through
 `extension.respond`'s canonical receipt; Home owns no approval outcome outbox.
 
-Tasks and the wake inbox: [tasks.md](tasks.md). Generic subagent receipt/artifact proof belongs to
+`home-task-worker-choice.ts` owns Home queue roles and authenticated model/thinking admission over
+canonical native reads. Tasks and the wake inbox: [tasks.md](tasks.md). Generic subagent receipt/artifact proof belongs to
 [kernel delegation](../../kernel/delegation/delegated-activity.md), not Home policy. Host load:
 [task command scopes](../../../docs/host-load.md#task-command-scopes).
 
@@ -123,7 +124,7 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   first request, and the activation's own messages whole. The window (`home-recent-window.ts`) is
   the last whole turns before the activation, read across the current and previous chapter files:
   his messages, Home's replies, task results and wakes, word for word, within `HOME_RECENT_TOKENS`
-  estimated tokens (or a share of the model window when that is smaller). Earlier tool calls and results
+  estimated tokens (or a quarter of the model window when that is smaller). Earlier tool calls and results
   are left out and `history` reaches them; the window start stays put until the window passes its
   budget, then moves to the newest turns that fit half of it, so the prompt cache holds between
   turns. Prior activations are never re-sent outside the window and the window is never
@@ -145,14 +146,15 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   including an error's zero usage, is ignored) first gives one factor for the whole request.
   After three growth steps between consecutive requests of one activation the factor splits in
   two: `other` from those steps, `memory` from what a whole request's count leaves after `other`.
-  Every sum decays per sample. Until the first plausible usage for a model the
+  Every sum keeps `RECENT_SAMPLES_KEEP` of its history per sample. Until the first plausible usage for a model the
   factors are 1 and the decisions have only the raw estimate. The overflow refusal and
   delivery headroom use the scaled figures with no added margin: the provider remains the final
   judge of its window. Headroom stays in estimate units, the unit its callers measure candidate
   inputs in. After a response, that step's `effectiveTokens` is the
   provider's prompt count (input, cache read and cache write) and its sections are rescaled to
   sum to it.
-- For caching, tools and system text are byte-identical for user turns
+- `home.context` breaks the last request into sections: `profile` is the static areas section plus
+  the turn state; `input` is the newest maintainer message, or a wake's trigger result. For caching, tools and system text are byte-identical for user turns
   and wakes: everything that varies by activation (chat model and thinking, profile counts, versions, sorting offer and diagnostics) is in the
   common turn frame (`kernel/run/turn-frame.ts`) after the newest input; the memory message ends with the recent window and the nonce. One Anthropic mark sits on the window's last block with
   `long` retention, and the start of the window stays put between turns until it passes its budget, so the prefix is re-read
