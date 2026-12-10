@@ -181,6 +181,7 @@ struct HostedHomeDashboardFixture: View {
                     gatewayProfileID: profile.id, gatewayProfileLabel: profile.label)]
                     + (arguments.contains("-home-sheet-dashboard-workers")
                         ? HostedHomeDashboardWorkers.sessions.map { $0.withGatewaySource(id: profile.id, label: profile.label) } : [])
+                    + HostedBackgroundFixture.sessions.map { CatalogSession($0, gatewayProfileID: profile.id, gatewayProfileLabel: profile.label) }
                 }
                 if arguments.contains("-delivered-notifications") { try await deliveredNotifications.prepare() }
                 if arguments.contains("-home-dashboard-secondary") {
@@ -427,7 +428,8 @@ private actor HostedHomeShellGateway {
     func lastOpenedSession() -> String { openedSessions.last ?? "none" }
     func capabilities() -> [String] { foreground.capabilities((sheetState == "dashboard-workers" ? [ProviderUsageCapability.name] : []) + ["sessions.v1", "context-window.v1", "skill-prompt.v1"]
         + (HostedHomeDashboardWorkers.archived.isEmpty ? [] : [SessionArchiveCapability.name])
-        + (HostedDecisionFixture.enabled ? ["decisions.v1"] : [])) }
+        + (HostedDecisionFixture.enabled ? ["decisions.v1"] : [])
+        + (HostedBackgroundFixture.enabled ? [AutomationAdmissionPolicy.capability] : [])) }
     private var decisions = HostedDecisionFixture()
 
     private var homeReads: [String: Int] = [:]
@@ -493,6 +495,7 @@ private actor HostedHomeShellGateway {
             homeReads[method, default: 0] += 1
             if let onHomeRead { await onHomeRead(homeReadSummary()) }
         }
+        if method.hasPrefix("automation."), let value = HostedBackgroundFixture.handle(method, params) { return (value, nil) }
         switch method {
         case "session.list" where params["archived"]?.stringValue == "only":
             return (.object(["sessions": .array(HostedHomeDashboardWorkers.archived.map { try! JSONValue.wire($0.encode()) }), "nextCursor": .null,
@@ -504,7 +507,7 @@ private actor HostedHomeShellGateway {
                 createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:01Z", messageCount: 0,
                 firstMessage: "Ordinary session", phase: .idle, summaryRevision: 1)
             let workers = sheetState == "dashboard-workers" ? HostedHomeDashboardWorkers.sessions : []
-            return (.object(["sessions": .array(([row] + workers.map(\.summary)).map { try! JSONValue.wire($0.encode()) }), "nextCursor": .null,
+            return (.object(["sessions": .array(([row] + workers.map(\.summary) + HostedBackgroundFixture.sessions).map { try! JSONValue.wire($0.encode()) }), "nextCursor": .null,
                 "listRevision": .number(1), "projectionToken": .string("home-shell-fixture:1"),
                 "archivedCount": .number(Double(HostedHomeDashboardWorkers.archived.count))]), nil)
         case "device.list":
@@ -713,6 +716,11 @@ private actor HostedHomeShellGateway {
             if sessionID == "home-session", HostedDecisionFixture.enabled {
                 snapshot.transcript = HostedDecisionFixture.inlineTranscript
                 snapshot.transcriptTotal = snapshot.transcript.count
+            }
+            if let transcript = HostedBackgroundFixture.transcript(sessionID) {
+                snapshot.name = nil
+                snapshot.transcript = transcript
+                snapshot.transcriptTotal = transcript.count
             }
             if sessionID == "home-session" { homeSnapshot = snapshot }
             return (.object(["session": try! JSONValue.wire(snapshot.encode()), "syncToken": .string("fixture-sync"),
