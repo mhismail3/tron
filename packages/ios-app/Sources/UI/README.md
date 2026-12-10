@@ -49,7 +49,7 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   preserves the selected in-app theme and allows an explicit retry; no second saved icon choice.
   The picker is one horizontally scrolling row of Liquid Glass tiles, a third of the row each (most
   of it at accessibility sizes), each tile's checkmark in its theme's own `ink`; the selected
-  tile carries a checkmark, a full-ink border and the `isSelected` trait. The theme picks the app
+  tile carries a checkmark and the `isSelected` trait; tiles have no border. The theme picks the app
   icon and the terminal accent only.
   Glass carries no tint: `tronGlassSurface`, buttons, pills and fields use clear `.regular` glass,
   and `Color.tronPrimary` is the system label color (white in dark mode, black in light) for title,

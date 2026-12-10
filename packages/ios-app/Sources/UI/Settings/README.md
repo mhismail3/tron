@@ -43,7 +43,7 @@ providers, models, extensions, MCP servers, connected services, paired Macs and 
   a fresh process. Emerald, Deep Burgundy and Olive Gold set the app icon and terminal
   accent; in-app primary ink is the system label color, and semantic statuses and resource identities do not change with the theme. Explicit theme
   selection also applies its bundled alternate app icon, with iOS's automatic change alert.
-  The selected theme swatch shows a checkmark and a more saturated container, never a border.
+  The selected theme tile shows a checkmark and the `isSelected` trait; no border or container change.
   Selection rows serialize while UIKit applies the icon; failure leaves the theme applied and
   explains how to retry. Restores and Light/Dark/Auto changes do not request icon changes.
   Home Screen light/dark/clear/tinted renditions remain system/user-controlled and need not match

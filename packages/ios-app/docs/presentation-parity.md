@@ -63,7 +63,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   uses clear Liquid Glass through its shared surface. Provider-error runs retain centered
   alignment and clear glass with contrast-safe red error ink; no flat error override.
 - **Role palette.** User input and tools system primary, commands indigo, attributed extension
-  context violet, informational notifications primary-themed, unknown context slate, warnings amber,
+  context violet, informational notifications system primary, unknown context slate, warnings amber,
   failures red. Producer and category stay in text so color is never the only signal.
 
 ## Sheets and chrome

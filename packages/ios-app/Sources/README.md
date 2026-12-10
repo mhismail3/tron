@@ -36,7 +36,7 @@ module.
   lighter than the rest of the mark. Base material values remain for tinted and clear
   renditions; the development/test icon is independent.
   `AppIcon` (Emerald), `AppIconBurgundy` and `AppIconOliveGold` use the canonical
-  `UI/Theme/ThemeColor.swift` light/dark primary ink. Regenerate their bundles and
+  `UI/Theme/ThemeColor.swift` light/dark theme ink. Regenerate their bundles and
   `Configuration/ThemeIcons.xcconfig` with `packages/ios-app/scripts/generate-theme-icons.sh`
   from the repository root. The generator compiles the same enum as the app and copies
   `AppIcon.icon`'s original silhouette, placement, backgrounds and materials; edit those only
