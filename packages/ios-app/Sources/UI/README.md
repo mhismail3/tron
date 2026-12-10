@@ -40,7 +40,7 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   [presentation parity](../../docs/presentation-parity.md) together.
 - Fonts are built from descriptors and reused, bounded, by every input that shapes them; adaptive
   palette colors parse their hex once and select by interface style only when resolved.
-- Appearance stores the app's primary identity in `AppearanceSettings.themeColor`: Emerald,
+- Appearance stores the app's icon theme in `AppearanceSettings.themeColor`: Emerald,
   Deep Burgundy or Olive Gold. The same `ThemeColor` enum owns bundled app-icon names and
   light/dark ink; `packages/ios-app/scripts/generate-theme-icons.sh` compiles it to generate Icon Composer
   variants and alternate-icon build settings. `AppearanceSettings.selectTheme` persists the

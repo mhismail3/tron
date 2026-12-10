@@ -395,7 +395,7 @@ private struct HostedConnectionRetryFixture: View {
             .environment(model)
             .tronPresentation()
             .tronSettingsLayout()
-            .tronSettingsVisualTheme(accent: .tronEmerald)
+            .tronSettingsVisualTheme(accent: .tronPrimary)
             .task {
                 await model.start()
                 for _ in 0..<200 {
