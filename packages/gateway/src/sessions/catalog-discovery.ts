@@ -60,6 +60,8 @@ type SessionInfo = Awaited<ReturnType<typeof SessionManager.listAll>>[number];
 export type CatalogSessionInfo = Omit<SessionInfo, "allMessagesText"> & {
   fileIdentity?: string;
   creationOrigin?: SessionCreationOrigin;
+  maintainerTyped?: true;
+  lastReply?: string;
 };
 
 export async function buildCatalogSessionInfo(
@@ -79,6 +81,8 @@ export async function buildCatalogSessionInfo(
       firstMessage: "(no messages)",
       name: undefined,
       updatedAt: "",
+      maintainerTyped: false,
+      lastReply: undefined,
     };
     const automationStarts = new Map<string, { automationId: string; sessionId: string }>();
     let sawPrePromptMessage = false;
@@ -135,15 +139,18 @@ export async function buildCatalogSessionInfo(
     const headerTime = typeof header.timestamp === "string" ? Date.parse(header.timestamp) : NaN;
     const modified = metadata.updatedAt ? new Date(metadata.updatedAt)
       : Number.isFinite(headerTime) ? new Date(headerTime) : stats.mtime;
+    const automationCreated = automationCreation?.sessionId === header.id && typeof header.parentSession !== "string";
     return {
       path: filePath,
       id: header.id,
       cwd,
       ...(metadata.name ? { name: metadata.name } : {}),
       ...(typeof header.parentSession === "string" ? { parentSessionPath: header.parentSession } : {}),
-      ...(automationCreation?.sessionId === header.id && typeof header.parentSession !== "string"
-        ? { creationOrigin: { kind: "automation", automationId: automationCreation.automationId } as const }
+      ...(automationCreated
+        ? { creationOrigin: { kind: "automation", automationId: automationCreation!.automationId } as const }
         : {}),
+      ...(metadata.maintainerTyped ? { maintainerTyped: true } as const : {}),
+      ...(automationCreated && metadata.lastReply ? { lastReply: metadata.lastReply } : {}),
       created: new Date(typeof header.timestamp === "string" ? header.timestamp : stats.birthtime),
       modified,
       messageCount: metadata.messageCount,

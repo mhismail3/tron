@@ -42,7 +42,7 @@ it("catalog-metadata-index-paths: stamp, save, load, append, reconcile, admissio
     return files;
   };
   const digest = expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u);
-  const shardDocument = (shard: string, rows: CatalogMetadataIndexRow[]) => ({ version: 3, root, shard, rows });
+  const shardDocument = (shard: string, rows: CatalogMetadataIndexRow[]) => ({ version: 4, root, shard, rows });
   const manifestDigests = async () => ((await persisted())["catalog-metadata-v3/manifest.json"] as { shards: Array<{ shard: string; digest: string }> }).shards;
 
   expect(await index.load(root), "load before a document exists").toBeUndefined();
@@ -75,7 +75,7 @@ it("catalog-metadata-index-paths: stamp, save, load, append, reconcile, admissio
     .toEqual({ value: await fileRow("s1", one, { tailBoundaryHash: oneTail, parsedSize }), failures: [] });
 
   expect(await index.save(root, [row]), "save one row").toBe(true);
-  const saved = { "catalog-metadata-v3/manifest.json": { version: 3, root, shards: [{ shard: "13", digest }], refused: [] },
+  const saved = { "catalog-metadata-v3/manifest.json": { version: 4, root, shards: [{ shard: "13", digest }], refused: [] },
     "catalog-metadata-v3/shard-13.json": shardDocument("13", [row]) };
   expect(await persisted(), "a save publishes a manifest and the row's shard").toEqual(saved);
   const savedDigests = await manifestDigests();
@@ -86,7 +86,7 @@ it("catalog-metadata-index-paths: stamp, save, load, append, reconcile, admissio
   expect(await reported(() => index.save(root, Array.from({ length: 2_100 }, () => ({ ...row, cwd: "c".repeat(4_096) })))), "a shard over its byte bound")
     .toEqual({ value: false, failures: ["save"] });
   expect(await persisted(), "is not written, and the manifest records the refusal").toEqual({
-    "catalog-metadata-v3/manifest.json": { version: 3, root, shards: [], refused: ["13"] }, "catalog-metadata-v3/shard-13.json": shardDocument("13", [row]) });
+    "catalog-metadata-v3/manifest.json": { version: 4, root, shards: [], refused: ["13"] }, "catalog-metadata-v3/shard-13.json": shardDocument("13", [row]) });
   expect(await index.save(root, [row]), "the next accepted save").toBe(true);
   expect(await persisted(), "publishes a complete cut again").toEqual(saved);
   expect(await manifestDigests(), "over the same shard bytes").toEqual(savedDigests);
@@ -190,7 +190,7 @@ it("catalog-metadata-index-paths: stamp, save, load, append, reconcile, admissio
     .toEqual({ rows: [row, await fileRow("s5", five, { tailBoundaryHash: "55ZojGed4cr608aWDF5W6LfuGKmNYe_lqHtDLLPYV4E" })], unproven: [two, three, two] });
   expect(rebuilt.sort(), "every changed or new candidate is rebuilt").toEqual(["s2", "s3", "s4", "s5"]);
   expect(await persisted(), "reconcile leaves the saved cut").toEqual({
-    "catalog-metadata-v3/manifest.json": { version: 3, root, shards: [{ shard: "13", digest }, { shard: "26", digest }], refused: [] },
+    "catalog-metadata-v3/manifest.json": { version: 4, root, shards: [{ shard: "13", digest }, { shard: "26", digest }], refused: [] },
     "catalog-metadata-v3/shard-13.json": shardDocument("13", [row]), "catalog-metadata-v3/shard-26.json": shardDocument("26", [twoRow]) });
   const reconcileCut = await persisted();
   const shard13Digest = (await manifestDigests()).find(({ shard }) => shard === "13")!.digest;
@@ -222,7 +222,7 @@ it("catalog-metadata-index-paths: stamp, save, load, append, reconcile, admissio
         "reconcile reports a candidate it can no longer read unproven").toEqual({ value: { result: { rows: [], unproven: [locked] }, rebuilt: ["s6"] }, failures: ["append", "rebuild"] });
     } finally { await chmod(locked, 0o600); }
     expect(await persisted(), "a save replaces the shards it no longer holds").toEqual({
-      "catalog-metadata-v3/manifest.json": { version: 3, root, shards: [{ shard: "13", digest }, { shard: "32", digest }], refused: [] },
+      "catalog-metadata-v3/manifest.json": { version: 4, root, shards: [{ shard: "13", digest }, { shard: "32", digest }], refused: [] },
       "catalog-metadata-v3/shard-13.json": shardDocument("13", [row]), "catalog-metadata-v3/shard-32.json": shardDocument("32", [lockedRow]) });
     expect((await manifestDigests())[0], "the unchanged shard keeps its digest").toEqual({ shard: "13", digest: shard13Digest });
   }
@@ -254,13 +254,13 @@ it("catalog-metadata-index-paths: stamp, save, load, append, reconcile, admissio
   const valid = { ...row };
   const shard = catalogMetadataShard(canonical, valid.path);
   const shardPath = join(index.directory, `shard-${shard}.json`);
-  const document = (rows: unknown[], extra: Record<string, unknown> = {}) => JSON.stringify({ version: 3, root: canonical, shard, rows, ...extra });
+  const document = (rows: unknown[], extra: Record<string, unknown> = {}) => JSON.stringify({ version: 4, root: canonical, shard, rows, ...extra });
   const loadWritten = async (content: string) => {
     await rm(index.directory, { recursive: true, force: true });
     await mkdir(index.directory, { recursive: true });
     await writeFile(shardPath, content);
     const digest = createHash("sha256").update(content).digest("base64url");
-    await writeFile(join(index.directory, "manifest.json"), JSON.stringify({ version: 3, root: canonical, shards: [{ shard, digest }], refused: [] }));
+    await writeFile(join(index.directory, "manifest.json"), JSON.stringify({ version: 4, root: canonical, shards: [{ shard, digest }], refused: [] }));
     try {
       const rows = await index.load(root);
       return rows === undefined ? "ignored" : rows.length;
@@ -329,6 +329,6 @@ it("catalog-metadata-index-paths: stamp, save, load, append, reconcile, admissio
   await new CatalogMetadataIndex(gateway).save(root, [row]);
   expect(await index.reconcile(root, [await candidate("s1", one)], rebuild), "a disposed index proves no candidate").toEqual({ rows: [], unproven: [one] });
   expect(await persisted(), "and leaves another owner's save alone").toEqual({
-    "catalog-metadata-v3/manifest.json": { version: 3, root, shards: [{ shard: "13", digest: shard13Digest }], refused: [] },
+    "catalog-metadata-v3/manifest.json": { version: 4, root, shards: [{ shard: "13", digest: shard13Digest }], refused: [] },
     "catalog-metadata-v3/shard-13.json": shardDocument("13", [row]) });
 });

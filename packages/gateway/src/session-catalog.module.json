@@ -17,6 +17,7 @@
     "session-catalog.module.json",
     "sessions/session-catalog.ts",
     "sessions/session-export.ts",
+    "sessions/session-placement.ts",
     "kernel/session/canonical-reader.ts",
     "kernel/session/README.md"
   ],

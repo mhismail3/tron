@@ -830,7 +830,9 @@ struct SessionCatalogCoordinator: Equatable {
                 firstMessage: update.firstMessage,
                 completionRevision: projection.completionRevision,
                 attentionRevision: projection.attentionRevision,
-                isUnread: projection.isUnread
+                isUnread: projection.isUnread,
+                background: update.background,
+                lastReply: update.lastReply
             )
         }
         sessions[index] = CatalogSession(SessionSummary(
@@ -841,6 +843,8 @@ struct SessionCatalogCoordinator: Equatable {
             parentSessionId: current.parentSessionId,
             creationOrigin: current.creationOrigin,
             homeTaskId: current.homeTaskId,
+            background: current.background,
+            lastReply: current.lastReply,
             createdAt: current.createdAt,
             updatedAt: current.updatedAt,
             activeSince: current.activeSince,
@@ -939,7 +943,9 @@ struct SessionCatalogCoordinator: Equatable {
             firstMessage: update.firstMessage,
             completionRevision: preserve ? prior.completionRevision : update.completionRevision,
             attentionRevision: preserve ? prior.attentionRevision : update.attentionRevision,
-            isUnread: preserve ? prior.isUnread : update.isUnread
+            isUnread: preserve ? prior.isUnread : update.isUnread,
+            background: update.background,
+            lastReply: update.lastReply
         )
     }
 
@@ -957,6 +963,8 @@ struct SessionCatalogCoordinator: Equatable {
             parentSessionId: summary.parentSessionId,
             creationOrigin: summary.creationOrigin,
             homeTaskId: summary.homeTaskId,
+            background: update.background,
+            lastReply: update.lastReply ?? summary.lastReply,
             createdAt: summary.createdAt,
             updatedAt: update.updatedAt,
             activeSince: update.activeSince,

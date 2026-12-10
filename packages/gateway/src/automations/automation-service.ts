@@ -108,6 +108,7 @@ export class AutomationService {
       ...(run.startedAt === undefined ? {} : { startedAt: run.startedAt }),
       ...(run.terminalAt === undefined ? {} : { terminalAt: run.terminalAt }),
       ...(run.reason === undefined ? {} : { reason: run.reason }),
+      ...(run.executionSessionId === undefined ? {} : { executionSessionId: run.executionSessionId }),
       ...(run.notificationAdmissionStatus === undefined ? {} : { notificationAdmissionStatus: run.notificationAdmissionStatus }),
     }));
   }

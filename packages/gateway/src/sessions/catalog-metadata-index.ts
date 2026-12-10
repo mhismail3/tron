@@ -7,8 +7,9 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import type { SessionCreationOrigin } from "../protocol/types.js";
 import { userFacingPromptPreview } from "../kernel/resources/resource-invocation.js";
 import { boundedSummaryText, MAX_SUMMARY_TEXT_BYTES } from "../util/bounded-text.js";
+import { applySessionPlacementEntry, LAST_REPLY_BYTES } from "./session-placement.js";
 
-const CATALOG_METADATA_INDEX_VERSION = 3 as const;
+const CATALOG_METADATA_INDEX_VERSION = 4 as const;
 const CATALOG_METADATA_INDEX_MAX_ENTRIES = 25_000;
 const CATALOG_METADATA_INDEX_WARN_ENTRIES = 20_000;
 const CATALOG_METADATA_SHARD_COUNT = 64;
@@ -29,6 +30,8 @@ export interface CatalogMetadataIndexRow {
   cwd: string;
   parentSessionPath?: string;
   creationOrigin?: SessionCreationOrigin;
+  maintainerTyped?: true;
+  lastReply?: string;
   name?: string;
   firstMessage: string;
   createdAt: string;
@@ -46,9 +49,12 @@ export interface CatalogMetadataAccumulator {
   firstMessage: string;
   name: string | undefined;
   updatedAt: string;
+  maintainerTyped: boolean;
+  lastReply: string | undefined;
 }
 
 export function applyCatalogMetadataEntry(target: CatalogMetadataAccumulator, entry: Record<string, unknown>): void {
+  applySessionPlacementEntry(target, entry);
   if (entry.type === "session_info" && (typeof entry.name === "string" || entry.name === null)) {
     target.name = typeof entry.name === "string" ? boundedSummaryText(entry.name.trim()) || undefined : undefined;
     return;
@@ -96,6 +102,8 @@ export interface CatalogMetadataIndexSummary {
   cwd: string;
   parentSessionPath?: string;
   creationOrigin?: SessionCreationOrigin;
+  maintainerTyped?: true;
+  lastReply?: string;
   name?: string;
   firstMessage: string;
   createdAt: string;
@@ -370,11 +378,15 @@ export class CatalogMetadataIndex {
       firstMessage: row.firstMessage,
       name: row.name,
       updatedAt: row.updatedAt,
+      maintainerTyped: row.maintainerTyped === true,
+      lastReply: row.lastReply,
     };
     applyCatalogMetadataEntry(target, entry);
     row.messageCount = target.messageCount;
     row.firstMessage = target.firstMessage;
     row.updatedAt = target.updatedAt;
+    if (target.maintainerTyped) row.maintainerTyped = true;
+    if (row.creationOrigin && target.lastReply) row.lastReply = target.lastReply;
     if (target.name) row.name = target.name;
     else delete row.name;
   }
@@ -636,6 +648,9 @@ export class CatalogMetadataIndex {
       && (value.creationOrigin === undefined || (
         value.parentSessionPath === undefined && validCreationOrigin(value.creationOrigin)
       ))
+      && (value.maintainerTyped === undefined || value.maintainerTyped === true)
+      && (value.lastReply === undefined || (value.creationOrigin !== undefined
+        && validString(value.lastReply, LAST_REPLY_BYTES) && Buffer.byteLength(value.lastReply) <= LAST_REPLY_BYTES))
       && (value.name === undefined || (validString(value.name, MAX_SUMMARY_TEXT_BYTES)
         && Buffer.byteLength(value.name) <= MAX_SUMMARY_TEXT_BYTES))
       && validString(value.firstMessage, MAX_SUMMARY_TEXT_BYTES)

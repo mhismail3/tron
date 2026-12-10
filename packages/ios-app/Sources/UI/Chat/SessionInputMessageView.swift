@@ -45,14 +45,9 @@ struct AutomationPromptMessageView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 12, weight: .bold))
-                    .accessibilityHidden(true)
-                Text(AutomationPromptPresentationPolicy.originTitle.uppercased())
-                    .font(TronTypography.code(size: TronTypography.sizeCaption, weight: .bold))
+            if let automationID = item.semantic?.origin.ownerId {
+                BackgroundStartedByChip(automationID: automationID)
             }
-            .foregroundStyle(Color.tronPrimary)
 
             CanonicalResourceChips(owner: item.id, resources: (item.semantic?.resourceInvocations ?? []).map(ComposerResourceInvocation.init))
             if let promptText {

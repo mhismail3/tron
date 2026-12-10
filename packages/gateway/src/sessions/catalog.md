@@ -36,7 +36,8 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
   previews are capped at 1,024 UTF-8 bytes. Raw lines are bounded to 64 MiB before
   decoding; an oversized row stays unproven (`catalog-index.failure step=line-limit`).
 - `cache/catalog-metadata-v3/` is the owner's debounced acceleration only
-  (identity, classification, file identity, size/mtime/EOF, tail hash; never text),
+  (identity, classification, file identity, size/mtime/EOF, tail hash; text only as the bounded
+  name, first-message and, for Automation-created rows, last-reply previews),
   root-bound, 0600. Rows hash by root-relative path into 64 `shard-XX.json` files
   (each ≤ 8 MiB, warned once per process past 2 MiB; ~160 KiB each at 6,500
   sessions) and ≤ 25,000 rows (warned past 20,000). A save writes changed shards
@@ -47,8 +48,12 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
   candidates and the rest rebuild, so a crash or one corrupt shard never loses the
   others. A shard over its bound keeps its last file, is listed `refused`, and
   reports `catalog-index.failure`. Rows leave only when their canonical file leaves
-  the cut; an unprovable file keeps its row. Index version 3 rebuilds counts on
-  demand; `messageCount` excludes Pi `system` deltas.
+  the cut; an unprovable file keeps its row. Index version 4 rebuilds counts on
+  demand (a version mismatch rebuilds every row from its JSONL); `messageCount` excludes Pi `system` deltas.
+- Placement (`session-placement.ts`): a session is `background` while it has an Automation
+  `creationOrigin` and no invocation start receipt with origin `user`; the live slot folds the same
+  entries, so the first typed message clears it on the next summary. `lastReply` is the latest
+  assistant text, bounded to 280 bytes, kept only for Automation-created rows.
 - A file the owner cannot prove keeps its old row and refuses retryably
   (`catalog_not_ready`). User-scoped reads filter by each row's delegated flag and
   duplicates are quarantined, so a child write cannot fail a dashboard list. A read
