@@ -54,7 +54,7 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   Glass carries no tint: `tronGlassSurface`, buttons, pills and fields use clear `.regular` glass,
   and `Color.tronPrimary` is the system label color (white in dark mode, black in light) for title,
   text and icon ink, including former secondary text and neutral icons. `tronTextMuted` is the one
-  neutral text gray (slate stays only as a status or unselected-option accent), kept for timestamps, placeholders, disabled controls, read inbox rows, unselected
+  neutral text gray (slate remains as a status, unselected-option, neutral-pill, usage-track and Rename-swipe accent), kept for timestamps, placeholders, disabled controls, read inbox rows, unselected
   radio marks and transcript trace/quote/diff-context text. Semantic colors (warning, error,
   success, follow-up, subagent, paused/finished slate) keep their hues.
   `TronSettingsVisualTheme` carries one accent through inherited destinations.

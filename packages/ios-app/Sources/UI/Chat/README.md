@@ -201,8 +201,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   Terminal and Export as HTML/JSON. Workspace gives its single-line horizontally scrolling path a full line above a
   horizontally scrolling status-pill row; status content stays clipped to that row. Manage Session, the Home sheet and every sheet they open take
   the selected primary sheet theme (semantic colors aside). Session's usage, Model, workspace/history
-  and settings containers share one primary-ink theme scope; Terminal stays
-  outside it with its slate treatment. The plain context usage bar,
+  and settings containers share one primary-ink theme scope. The plain context usage bar,
   attributed Tools/Rules/Skills source capsules, and history prompt/response icons and Current
   pill resolve `tronPrimary` in their shared owners; source capsule fill and Current pill
   fill/border derive from the same ink. Other history kinds retain semantic colors.
