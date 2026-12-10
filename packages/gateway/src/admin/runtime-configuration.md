@@ -3,7 +3,7 @@
 Models, context windows, compaction policy, provider login and the package
 owner. Owners: `gateway/admin` (auth broker, packages, custom
 models, settings) with `gateway/providers` (catalog, release dates) and `gateway/run`
-(policy application). Settings design: [settings model](../../docs/settings-model.md);
+(policy application). Settings design: [settings contract](../../docs/settings-contract.md);
 accounts: [connections](../../docs/connections.md); MCP: [MCP](../../docs/mcp.md).
 
 ## Context windows

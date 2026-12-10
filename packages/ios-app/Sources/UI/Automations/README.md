@@ -95,4 +95,4 @@ The Automations fixture accepts no mutations.
 ## Not here
 
 `AutomationCatalogCoordinator`: [State](../../State/README.md). Ordinary research files:
-[knowledge sources](../../../docs/knowledge-sources.md).
+[knowledge files](../../../../../docs/development.md#knowledge-files).

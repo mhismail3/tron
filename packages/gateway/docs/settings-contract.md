@@ -46,7 +46,8 @@ and subagent-queue recipe. The Project store is
 `permissions.projectTrust[project]`, so a repository never trusts itself. Untrusted or
 unreadable Project data is not applied. Ignored fields produce bounded file/key/reason-only
 diagnostics, never values. Project tools, thinking budgets and image permissions cannot
-widen Global policy. A fixed qualifier is part of the id; a dynamic `model` qualifier
+widen Global policy; permissions, trust, credentials, approval floors, grants and budgets are never
+Project-settable, even in a trusted repository. A fixed qualifier is part of the id; a dynamic `model` qualifier
 resolves for the effective model, per-model before plain within a scope. Private
 `chat/profile/mac/builtin` bindings describe persistence, not more scopes. The generated
 key table's Layers/Home layers columns list those private bindings; grants own admission.

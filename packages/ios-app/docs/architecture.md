@@ -31,7 +31,7 @@ Cross-module contracts:
 - [Presentation parity](presentation-parity.md): the shared UI contract, presentation-scoped
   state and presentation activity.
 - Feature specifications: [onboarding](onboarding.md),
-  [display artifacts](display-artifacts.md), [knowledge sources](knowledge-sources.md).
+  [display artifacts](display-artifacts.md).
 
 ## Modules
 

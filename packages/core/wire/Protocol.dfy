@@ -2438,7 +2438,7 @@ module Protocol {
   // @wire
   datatype DecisionWaitingTask = DecisionWaitingTask(taskId: string, title: string, since: string)
 
-  /// One Decision Center item (docs/decision-center.md §2). Evidence is named, never inlined; `reason` and
+  /// One Decision Center item (`gateway/decisions`). Evidence is named, never inlined; `reason` and
   /// `closedAt` are set when it is withdrawn, superseded or expires.
   // @wire
   datatype Decision = Decision(

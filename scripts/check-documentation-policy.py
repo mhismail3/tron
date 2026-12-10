@@ -18,6 +18,11 @@ PACKAGE_FENCED_PATH = re.compile(r"(?<![\w./])((?:src|test-support|test-fixtures
 PACKAGE_PREFIXES = ("src/", "test-support/", "test-fixtures/")
 DECISION_LABEL = re.compile(r"(?<![\w./#-])([DB]\d{1,2})(?!\w|[.-]\w)")
 DECISION_DEFINITION = re.compile(r"^(?:\|\s*|#+\s+|\s*(?:[-*]\s+)?\*\*)([DB]\d{1,2})\b", re.M)
+CONSTANT = re.compile(r"`([A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9])`")
+SIGNAL = re.compile(r"`([a-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)+)`")
+TEMPLATE = re.compile(r'`[^`]*\$\{[^`]*`|"[a-z][^"]*\\\([^"]*"')
+LINK = r"\[[^\]]*\]\([^)]*\)"
+REDIRECT = re.compile(rf"^(?:See|→) {LINK}(?:(?:, | and ){LINK})*\.?$")
 REPOSITORY_PREFIXES = (
     "packages/", "scripts/", "docs/", "config/", ".agents/", ".github/",
 )
@@ -152,11 +157,73 @@ def validate_repository_literal(
         fail(f"{relative_source}:{line_number}: missing repository path: {candidate}")
 
 
+def in_code() -> set[str]:
+    """Every constant-shaped word and dotted name (with its dotted prefixes) in tracked non-Markdown files."""
+    found = subprocess.run(
+        ["git", "-C", str(ROOT), "grep", "-I", "-h", "-o", "-w", "-E",
+         r"[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]|[a-z][A-Za-z0-9_-]*(\.[A-Za-z][A-Za-z0-9_-]*)+|[a-z]+[A-Z][A-Za-z0-9]*",
+         "--", ":!*.md"],
+        capture_output=True, text=True,
+    ).stdout
+    spans = set()
+    for parts in (token.split(".") for token in set(found.splitlines())):
+        spans |= {".".join(parts[i:j]) for i in range(len(parts)) for j in range(i + 1, len(parts) + 1)}
+    return spans
+
+
+def templates() -> list[re.Pattern]:
+    listed = subprocess.run(["git", "-C", str(ROOT), "grep", "-I", "-h", "-o", "-E", TEMPLATE.pattern, "--", ":!*.md"],
+                            capture_output=True, text=True).stdout
+    hole = r"\\\$\\\{[^}]*\\\}|\\\\\\\([^)]*\\\)"
+    return [re.compile("^" + re.sub(hole, "[A-Za-z0-9_-]+", re.escape(t[1:-1])) + "$")
+            for t in set(listed.splitlines()) if re.match(r"[`\"][a-z][A-Za-z0-9_-]*\.", t)]
+
+
+def code_names(sources: dict[Path, str]) -> list[str]:
+    """Signals-table names a doc cites (the signal, and any constant in its row) that no tracked code contains."""
+    cited: list[tuple[str, str, bool]] = []
+    for path, source in sources.items():
+        relative = str(path.relative_to(ROOT))
+        signals = False
+        for line in source.splitlines():
+            if re.match(r"^#{1,2} ", line):
+                signals = re.match(r"^## Signals\s*$", line) is not None
+            elif signals and line.startswith("|"):
+                cited += [(relative, name, True) for name in SIGNAL.findall(line.split("|")[1])]
+                cited += [(relative, name, False) for name in CONSTANT.findall(line)]
+    known = in_code()
+    patterns = templates() if any(name not in known for _, name, signal in cited if signal) else []
+    return sorted({f"{relative}: `{name}` names no {'signal' if signal else 'constant'} in tracked code; "
+                   "name the real one or delete the row"
+                   for relative, name, signal in cited
+                   if name not in known and not (signal and any(p.match(name) for p in patterns))})
+
+
+def redirects(path: Path, source: str) -> list[str]:
+    """Headings whose whole section is one link to another owner: an alias, not documentation."""
+    lines, fenced = source.splitlines(), False
+    heads = []
+    for i, line in enumerate(lines):
+        fenced ^= line.startswith(("```", "~~~"))
+        if not fenced and re.match(r"^#{1,6} ", line):
+            heads.append(i)
+    found = []
+    for k, start in enumerate(heads):
+        body = " ".join(line.strip() for line in lines[start + 1:heads[k + 1] if k + 1 < len(heads) else len(lines)] if line.strip())
+        if REDIRECT.match(body):
+            found.append(f"{path.relative_to(ROOT)}:{start + 1}: section only redirects ({body[:80]}); "
+                         "link the owner where it is needed and delete the heading")
+    return found
+
+
 def main() -> None:
     files = repository_files()
     paths = markdown_paths(files)
     sources = {path: path.read_text() for path in paths}
     anchors = {path: heading_anchors(source) for path, source in sources.items()}
+    problems = code_names(sources) + [problem for path, source in sources.items() for problem in redirects(path, source)]
+    if problems:
+        fail("\n".join(problems))
     for path, source in sources.items():
         relative_source = path.relative_to(ROOT)
         defined = set(DECISION_DEFINITION.findall(source))

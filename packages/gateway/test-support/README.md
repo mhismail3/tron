@@ -47,8 +47,7 @@ SIGKILL lands at an arbitrary point of a sharded catalog save.
   their label at `WAIT_HANG_BOUND_MS` (below the 15 s `testTimeout`, so the failure
   names the condition) and never move a fake clock a test installed. Hooks pass
   `HOOK_HANG_BOUND_MS` (Vitest's 10 s `hookTimeout` would truncate the label). A call
-  site with its own measurement budget passes `boundMs` and says why. Do not use
-  `vi.waitFor`.
+  site with its own measurement budget passes `boundMs` and says why.
 - Prefer awaiting the event or promise the owner exposes. Keep an explicit time or
   count bound only where it is the contract (throughput, pass count, storm length).
 - Gate a Stop, abort or steer on the run's own entry (the faux response function

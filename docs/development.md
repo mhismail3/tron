@@ -69,7 +69,8 @@ synthetic XcodeGen on every host. Xcode version literals
 remain intentional Apple-toolchain pins. Run
 `python3 scripts/check-documentation-policy.py` after changing documentation
 navigation, commands, repository paths, decision labels, or backticked paths in
-source comments. Run `scripts/check-agent-policy.sh` after changing agent guidance. The [agent guidance index](../.agents/README.md)
+source comments; it also refuses a `## Signals` row whose signal or constant no tracked code
+contains (a code template such as `home.${outcome}` counts) and a section that is only a link. Run `scripts/check-agent-policy.sh` after changing agent guidance. The [agent guidance index](../.agents/README.md)
 owns skill routing and the policy-fixture validation commands.
 
 **Node update rule.** Tron runs the current Active LTS major of Node.
