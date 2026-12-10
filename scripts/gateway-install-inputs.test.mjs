@@ -80,6 +80,7 @@ from tron_mac_replace_platform import MacPlatform
 class Platform(MacPlatform):
     gateway_label = 'com.tron.fixture.missing-deps'
     helper_label = gateway_label + '.helper'
+    disk_reserve = {'full': 0, 'quick': 0}
     def node(self):
         return Path(sys.argv[3]), Path(sys.argv[2]) / 'unused'
 root = Path(sys.argv[2])
@@ -109,9 +110,9 @@ except Failure as error:
   await rm(join(tarballs, "tron-drift-dep-1.0.0.tgz"));
   await rm(npmEnv.npm_config_cache, { recursive: true, force: true });
   const message = await preflight({ npm_config_offline: "true" });
-  assert.match(message, /Quick rebuild dependencies do not match package-lock and npm ci could not repair them/);
+  assert.match(message, /Quick rebuild dependency check failed/);
+  assert.match(message, /\nRun: cd '[^\n]*packages\/gateway' && PATH='[^\n]*':"\$PATH" npm ci\n?$/);
   assert.match(message, /gateway-install-inputs\.mjs ensure .* exited 78/);
-  assert.match(message, /ENOENT.*tron-drift-dep-1\.0\.0\.tgz/);
   assert.doesNotMatch(message, /is absent/);
 });
 

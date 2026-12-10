@@ -245,7 +245,7 @@ export async function ensureGatewayInstallInputs(gatewayRoot, { runtimeBin, time
     const result = await runNpmCi(root, runtimeBin, timeoutMs);
     if (!result.ok) {
       const tail = result.output.trim().split("\n").slice(-6).join("\n");
-      throw new Error(`Gateway install drifted from package-lock (${error.drift}); automatic npm ci failed (${result.reason}). Run: ${command}${tail ? `\n${tail}` : ""}`);
+      throw new Error(`Gateway install drifted from package-lock (${error.drift}); automatic npm ci failed (${result.reason}).${tail ? `\n${tail}` : ""}\nRun: ${command}`);
     }
     const after = await Promise.all(inputs.map((name) => readFile(join(root, name))));
     if (inputs.some((_, index) => !before[index].equals(after[index]))) {

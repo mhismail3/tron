@@ -230,7 +230,7 @@ class Runner:
                 run([node, self.root / 'scripts/gateway-install-inputs.mjs', 'ensure',
                      self.root / 'packages/gateway', node.parent], self.log('preflight'), timeout=900)
             except Failure as error:
-                raise Failure(f'Quick rebuild dependencies do not match package-lock and npm ci could not repair them\n{error}') from None
+                raise Failure(f'Quick rebuild dependency check failed\n{error}') from None
             checks.append('installed dependencies match lock')
         checks.append(f'source {self.revision[:9]}')
         free = shutil.disk_usage(platform.home).free
