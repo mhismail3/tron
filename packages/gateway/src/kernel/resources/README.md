@@ -47,8 +47,7 @@ managed pi-subagents registers it once per process through the provider's `subag
 `context-rules.ts` admits context files for every non-Home runtime: the global `AGENTS.md` unless
 `context.rules.global` is off, project and ancestor `AGENTS.md` files only for a trusted project and
 unless `context.rules.project` is off. `SYSTEM.md` and `APPEND_SYSTEM.md` are never read. Home keeps its
-own override, which reads only the global rules file. `settings-three-layer.e2e.test.ts` proves the
-switches, the trust gate and the ignored files on real requests.
+own override, which reads only the global rules file.
 
 ## Contract
 

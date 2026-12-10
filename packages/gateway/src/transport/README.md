@@ -52,8 +52,7 @@ the public classification is a conflict. The original fault stays in
 Gateway-local diagnostics (`rpc.error` or `http.error`), bounded and redacted by the
 logger. Typed internal details become diagnostic text (1,000 UTF-8 bytes, at most
 64 traversed values); credential fields are redacted, cyclic/oversized values get
-a bounded marker. Restored log lines keep the same bounds. `home-restart.lock.integration.test.ts` checks a real refused Home ledger
-write; `server-blob.integration.test.ts` checks HTTP exception/typed/domain projection.
+a bounded marker. Restored log lines keep the same bounds.
 
 ## Invariants
 
