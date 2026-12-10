@@ -151,7 +151,9 @@ dispatcher records pending intent, authorizes the snapshot, creates the worker t
   operation (Stop or drain ends the wait and settles), retries the same model, and on a later
   error moves down the queue without touching the shared usage ledger (a resume keeps the moved-to
   model, as after a usage limit); `provider-error` means the queue is exhausted.
-- A worker has project tools plus `report` and `tool_search`; `jev`, `native_capture`, `projects`,
+- A worker has project tools plus `report` and `tool_search`; `checkin`, `report` and `message` are
+  reactivated at every worker runtime start, so a resume declares them even after a plain turn
+  in the settled session recorded their removal; `jev`, `native_capture`, `projects`,
   `session_import` and `push_retry` are deferred until `tool_search` loads them. A canonical
   `tron-home-task` marker is checked before cold construction. A sealed report ends the task at that turn boundary: a provider
   notice already queued into that turn is appended as context and starts no turn; Stop is
