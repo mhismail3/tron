@@ -99,7 +99,7 @@
 
     "internal": {"owner": "repo/ios", "class": "scratch", "container": true},
     "state/machine-group-id": {"owner": "gateway/foundation", "class": "keep"},
-    "state/subagents": {"owner": "gateway/delegation", "subtree": true, "prune": {"by": "pi-subagents", "maxAge": "30d", "when": "terminal, unreferenced and not resumable"}},
+    "state/subagents": {"owner": "gateway/delegation", "subtree": true, "prune": {"when": "not pruned: delegated-run records are kept until a trace-retention policy is decided"}},
     "cache/pi-subagents": {"owner": "gateway/delegation", "class": "rebuild", "subtree": true, "prune": {"when": "not pruned: an older version may still be loaded by another checkout or a resumable run"}},
     "cache/pi-subagents-transform-cache": {"owner": "gateway/delegation", "class": "rebuild", "subtree": true, "prune": {"when": "not pruned: an older version may still be loaded by another checkout or a resumable run"}},
     "state/mac": {"owner": "mac-app/wizard", "class": "keep", "subtree": true},

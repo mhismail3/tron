@@ -110,7 +110,7 @@ export function delegatedProviderOrigin(extensions: readonly Extension[]): Exten
   return { source: DELEGATED_PROVIDER_SOURCE };
 }
 
-const REVIEWED_HOME_TASK_PROVIDER_VERSION = "0.90.0-tron.3";
+const REVIEWED_HOME_TASK_PROVIDER_VERSION = "0.90.0-tron.4";
 
 export function isVerifiedDelegatedProviderTool(extensions: readonly Extension[], toolName: string): boolean {
   return MANAGED_SUBAGENTS_VERSION === REVIEWED_HOME_TASK_PROVIDER_VERSION
