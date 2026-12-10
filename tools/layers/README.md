@@ -62,7 +62,9 @@ compiler resolved them.
 - **Units left by earlier builds** for files no longer tracked are ignored.
 - **Coverage gaps are ratcheted, not hidden.** Owned `.swift` files the
   stamped build does not index count as `unindexed <module>` entries in the
-  same shrink-only baseline. The UI Validation scheme builds `TronMobileE2ETests` (not in its
+  same shrink-only baseline: `ProfilingTests`, whose target the UI Validation build does not
+  compile, and the `MacTerminalSSH` package, which is compiled as a module without index
+  records. The UI Validation scheme builds `TronMobileE2ETests` (not in its
   test plan) so those files are indexed. Their references are **not**
   checked.
 
