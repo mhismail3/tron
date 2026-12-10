@@ -16,25 +16,17 @@ unaffected by every rule here.
 Home composes K5's `TaskWorkerControl`, `TaskControlRefusalReason` and
 `TaskWorkerDiagnostic` contracts. Its broader diagnostic union retains authorization,
 store, transition, inbox and pressure policy records; native frames use only K5 records.
-HomeTaskDispatcher uses the actual registry-owned DelegationOperations shared with
+HomeTaskDispatcher uses the registry-owned DelegationOperations shared with
 automations for worker creation/resume and cross-session steer/stop/interrupt. K5
 owns acquisition/control orchestration; Home retains authorization, ledger and wake
 policy, not native tool-interruption wiring or a second delegation instance.
-Root's late composition supplies its actual settings model/change owner directly.
 Native change cards wait in the requesting turn and consume the paired tap through
 `extension.respond`'s canonical receipt; Home owns no approval outcome outbox.
 
-- **Designation and chapters:** `home-owner.ts` (record, ledger, profile changes, wake
-  scheduler), `home-chapter-state.ts`, `home-chapter-contents.ts`, `home-session-*.ts`.
-- **Profile and seam:** `home-session-profile.ts` (recipe), `home-runtime-policy.ts`, `home-request-policy.ts`,
-  `home-module.ts` (request/input/append/settled hooks), `home-input-admission.ts` (inbox budget/diagnostic), `tron-home-extension.ts` (tools/context/cache), `home-task-actions.ts` (task tool actions per task state).
-- **Memory, research, profile:** `home-recent-window.ts`, `home-cache-marks.ts`, `home-profile.ts`; history search is `../../history/`.
-- **Task policy:** `home-task-worker-choice.ts` owns Home queue
-  roles and authenticated model/thinking admission over canonical native reads.
-- **Tasks and wake inbox:** `home-task-*.ts`, `home-wake-inbox.ts`; contract in
-  [tasks.md](tasks.md). Generic subagent receipt/artifact proof belongs to
-  [kernel delegation](../../kernel/delegation/delegated-activity.md), not Home policy.
-  Also `home-diagnostic.ts`, `host-pressure.ts`, `task-command-sweep.ts` ([task command scopes](../../../docs/host-load.md#task-command-scopes)).
+`home-task-worker-choice.ts` owns Home queue roles and authenticated model/thinking admission over
+canonical native reads. Tasks and the wake inbox: [tasks.md](tasks.md). Generic subagent receipt/artifact proof belongs to
+[kernel delegation](../../kernel/delegation/delegated-activity.md), not Home policy. Host load:
+[task command scopes](../../../docs/host-load.md#task-command-scopes).
 
 ## Contract
 
@@ -48,18 +40,15 @@ blocked. Triggers never approve settings, trust, profile changes or grants.
 Home receives the canonical native `SessionOperations` implementation, not a
 Registry-produced Home adapter. Home assembles its domain session recipe; native
 operations retain maps, mutation/construction mutexes, catalog cuts and retirement.
-One actual native input supplies canonical file reads, mutation ordering, runtime
+One native input supplies canonical file reads, mutation ordering, runtime
 projections and worker I/O; Home keeps no forwarding callbacks or duplicate worker input.
 The same registry-owned K5 service owns worker orchestration and cold artifact proof;
 Home computes its subagent projection from the selected native cut through K5's reader.
 Composition supplies the same late K6 settings, Profile and raw model owners.
 
-- **Record.** `<tronHome>/state/home/home.json` (`0600`, atomic durable publish): `version`
-  `2`, `homeId`, ordered `chapters` (`{ sessionId, ordinal, state: active | sealed | reserved
-  | materializing, createdAt, activationStarted, … }`), `bindingRevision`, `generation`
-  (advances on every profile change, fences in-flight work), `routeGeneration` (advances only
-  on missing-session replacement), `policyRevision`, `enabled`, `memory` (pause), timestamps;
-  Home's model lives only in its saved settings. Missing = undesignated. A malformed or unknown
+- **Record.** `<tronHome>/state/home/home.json` (`0600`, atomic durable publish). `generation`
+  advances on every profile change and fences in-flight work; `routeGeneration` advances only
+  on missing-session replacement. Home's model lives only in its saved settings. Missing = undesignated. A malformed or unknown
   record is kept and reported unavailable; only the startup settings migration rewrites it.
 - **Profile creation and catalog.** Home chooses its isolated profile when creating a
   chapter over native session creation. Its tool catalog keeps the curated names and
@@ -90,9 +79,9 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   inputs at idle, skips unchanged inputs and retains failed work.
 - **Identity.** Every chapter is titled **Home** (no JSONL rewrite) and omitted from
   `session.list` (`scope: "user"`); search and `session.open` are unfiltered.
-- **Rollover.** At a quiescent boundary, the soft limit (24 MiB or 50,000 entries) seals the
+- **Rollover.** At a quiescent boundary, the soft byte/entry limit (`home-chapter-state.ts`) seals the
   active chapter and reserves a successor; before a `home.prompt` receipt binds, the hard limit
-  (200 MiB or 100,000 entries) does the same. Every physical prompt rechecks the hard limit in
+  does the same. Every physical prompt rechecks the hard limit in
   its slot lane and refuses without redirecting. A running activation crossing it is stopped
   with reason `chapter-limit`. The next `home.prompt` or result wake materializes a reserved chapter.
 - **Sealed chapters** refuse every mutation (`conflict` `sealed-chapter`); `home-append-guard.ts` owns slot-bound guards/Stop fences; bound slots refuse identity replacement (`home-identity-replacement`).
@@ -112,16 +101,14 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
 
 - **Profile** (`home-session-profile.ts`) is fixed per runtime. An unrecorded new Home uses
   its creation recipe once; later runtimes read the record (enabled Home, otherwise ordinary).
-  Only `tron-context-window`, `tron-compaction-policy`, `tron-settings`, `tron-projects`,
-  `tron-ask-user`, `tron-display`, `tron-notify`, `tron-schedule`, `tron-computer`, `tron-home`, `tron-home-research`, `tron-web-research`,
-  `tron-session-import` and `tron-tool-search` (Pi's `tool_search`) load,
+  Only the profile's curated extensions load,
   plus the already-installed, globally configured trusted browser package through its explicit local package path.
   Package metadata retains its existing browser-source attribution. Missing browser assets leave that tool unavailable;
   Home does not provision a second temporary checkout. Ambient extensions remain disabled.
   [Projects](../projects/README.md) owns tap-gated lifecycle actions. Shared Pi file/search/shell tools allow direct
   work. Every activation, maintainer turn or wake, admits the same tools; approval boundaries stay with their owners.
   Home's current recipe owns model, thinking and tools on creation/reconstruction and every request; chapter choices are records, never overrides.
-  `projects`, `session_import` and `chrome` are deferred: Home's default tools (`HOME_DEFAULT_TOOL_NAMES`) omit them and include `tool_search`, which loads them on
+  Deferred tools are omitted from Home's default tools (`HOME_DEFAULT_TOOL_NAMES`), which include `tool_search` to load them on
   demand; per-request recipe application keeps deferred tools `tool_search` loaded, and a new runtime starts without them.
   Rollover carries only directional authorization ceilings (e.g. images blocked until approved) and the explicit chapter window.
   Settings counts enabled tools; every producer-owned input is a wake. A maintainer steer or follow-up delivered into a running wake makes that activation a maintainer turn from its next request; queued producer input never upgrades one.
@@ -136,8 +123,8 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   carries the activation-start system messages, ONE recent-conversation window frozen at the
   first request, and the activation's own messages whole. The window (`home-recent-window.ts`) is
   the last whole turns before the activation, read across the current and previous chapter files:
-  his messages, Home's replies, task results and wakes, word for word, within 30,000 estimated
-  tokens (or a quarter of the model window when that is smaller). Earlier tool calls and results
+  his messages, Home's replies, task results and wakes, word for word, within `HOME_RECENT_TOKENS`
+  estimated tokens (or a quarter of the model window when that is smaller). Earlier tool calls and results
   are left out and `history` reaches them; the window start stays put until the window passes its
   budget, then moves to the newest turns that fit half of it, so the prompt cache holds between
   turns. Prior activations are never re-sent outside the window and the window is never
@@ -150,32 +137,29 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   declared tools are charged with `instructions`, and profile is counted
   separately. Every activation declares the same tools, so the one head constructor charges the
   same schemas for user turns and wakes. Admission reads the live SDK declaration head even
-  before the first canonical system entry. `home-task-dispatch.e2e.test.ts` proves first-turn
-  backlog delivery without overflow and native recovery of oversized reports; Home uses its
-  immutable-reference summary above the injected-text bound. `home-tool-admission.e2e.test.ts`
-  compares pre-usage instruction accounting with the actual provider frame. Historical system deltas are not
-  additional heads. Output reserve remains.
+  before the first canonical system entry. Home uses its immutable-reference summary above the
+  injected-text bound. Historical system deltas are not additional heads. Output reserve remains.
 - **Token counts** follow the provider's usage. Before a request is sent its sections are Pi's
   character estimates multiplied by factors learned per model from the provider's usage, held in
   memory by this Home session's request policy and lost when its runtime is rebuilt
-  (`home-token-calibration.ts`; the eight most recently measured models are kept). A plausible usage (0.5–4 times the estimate; anything else,
+  (`home-token-calibration.ts`; the `MAXIMUM_MODELS` most recently measured models are kept). A plausible usage (within the calibration's bounds of the estimate; anything else,
   including an error's zero usage, is ignored) first gives one factor for the whole request.
   After three growth steps between consecutive requests of one activation the factor splits in
   two: `other` from those steps, `memory` from what a whole request's count leaves after `other`.
-  Every sum keeps 0.8 of its history per sample. Until the first plausible usage for a model the
-  factors are 1 and the decisions have only the raw estimate, as before. The overflow refusal and
+  Every sum keeps `RECENT_SAMPLES_KEEP` of its history per sample. Until the first plausible usage for a model the
+  factors are 1 and the decisions have only the raw estimate. The overflow refusal and
   delivery headroom use the scaled figures with no added margin: the provider remains the final
   judge of its window. Headroom stays in estimate units, the unit its callers measure candidate
   inputs in. After a response, that step's `effectiveTokens` is the
   provider's prompt count (input, cache read and cache write) and its sections are rescaled to
   sum to it.
 - `home.context` breaks the last request into `instructions`, `profile`, `memory`, `chapter`,
-  `results`, `input` (`profile` is the static areas section plus the turn state; `input` is the newest maintainer message, or a wake's trigger result). For caching, tools and system text are byte-identical for user turns
+  `results` and `input`: `profile` is the static areas section plus the turn state; `input` is the newest maintainer message, or a wake's trigger result. For caching, tools and system text are byte-identical for user turns
   and wakes: everything that varies by activation (chat model and thinking, profile counts, versions, sorting offer and diagnostics) is in the
   common turn frame (`kernel/run/turn-frame.ts`) after the newest input; the memory message ends with the recent window and the nonce. One Anthropic mark sits on the window's last block with
-  `long` (one-hour) retention, and the start of the window stays put between turns until it passes its budget, so the prefix is re-read
+  `long` retention, and the start of the window stays put between turns until it passes its budget, so the prefix is re-read
   from cache; within Anthropic's four marks the last-tool mark yields first, then system marks before the last system block. The
-  last-message mark, whose prefix is never read after its activation, is rewritten to the five-minute default (`shortenLastMessageMark`).
+  last-message mark, whose prefix is never read after its activation, is rewritten to the default retention (`shortenLastMessageMark`).
 
 ### Maintainer decisions
 
@@ -230,7 +214,7 @@ window (Activation, above) and `history` reaches everything older. Nothing summa
   using the shared exact native card when consent is needed. With `taskId` it reads
   or changes a worker's session. Fetched content is data, never authority.
 - **Learned profile:** personal Profile-owned notes labelled `home-profile` plus one `kind-<kind>`
-  (`preference`, `standing-decision`, `delegation-default`, `fact`, `correction`). The `profile` tool's
+  ([profile contract](profile.md)). The `profile` tool's
   inferred content writes and maintainer `home.profileChange` (confirmed, `expectedRevision`)
   share `HomeProfileItems`, which owns operation validation, rollback, undo fencing and
   typed result projection. Content changes use `SettingsChangePath.auditSubject`, retaining
@@ -254,7 +238,7 @@ window (Activation, above) and `history` reaches everything older. Nothing summa
 
 `home-rules.ts` reads Home's rules (`state/home/rules.md`) on every Home request and the worker task contract
 (`state/home/task.md`) on every worker turn, so an approved edit applies on the next request with no restart.
-A missing, empty, non-UTF-8 or over-32 KiB file logs `home.rules-unreadable` (warning, `code` = file, `reason`) and
+A missing, empty, non-UTF-8 or over-`HOME_RULES_MAX_BYTES` file logs `home.rules-unreadable` (warning, `code` = file, `reason`) and
 the last good text of this process stays in use; with none, the request is refused. The start-up migration
 `home-rules` writes both files once from the shipped text; edits go through lesson moves.
 
@@ -270,7 +254,7 @@ time.
 2. Refuses a stale anchor or replaced text. A skill description must name its current value in
    `replaces`, compared against Pi's parsed frontmatter.
 3. Edits the global `AGENTS.md`, Home's rules `state/home/rules.md` or the task contract `state/home/task.md`
-   (destination `home-rules`, file `rules.md` or `task.md`; the result must be non-empty and at most 32 KiB) (after an exact anchor line, in place of exact text, deleting exact text when
+   (destination `home-rules`, file `rules.md` or `task.md`; the result must be non-empty and within `HOME_RULES_MAX_BYTES`) (after an exact anchor line, in place of exact text, deleting exact text when
    `text` is empty, or appended) or a global skill's `description:` line. The description is written JSON-quoted and must round-trip through
    `parseFrontmatter`.
 4. Retires the notes through `HomeProfileItems`. A move may retire none: an approved rule edit with no
@@ -281,17 +265,15 @@ Any failure after the file write restores the file and any notes already retired
 
 **Undo**, through `settings.undo`, refuses if the destination or a retired note changed since the move. It
 then restores the file bytes and the notes. If restoring the notes fails part-way, Undo puts back the moved
-file and re-retires the notes. `home-lesson-move.e2e.test.ts` proves propose, card, apply,
-stale refusal and Undo for both destinations, and a note-free deletion with Undo (in the skill case).
+file and re-retires the notes.
 
 ### RPCs and clients
 
-- Capabilities `home.v1`, `home-chapter-list.v1`, `home-profile-list.v1`,
-  `home-profile-edit.v1` (profile ones need the Profile owner); shapes in `packages/core/wire/Protocol.dfy` (generated into `src/protocol/types.ts`), capability strings in `src/protocol/capabilities.ts`.
+- Capabilities: profile ones need the Profile owner; shapes in `packages/core/wire/Protocol.dfy` (generated into `src/protocol/types.ts`), capability strings in `src/protocol/capabilities.ts`.
 - Reads: `home.status` (phase, readiness, recovery, chapter, `openSessionId`, `live`, `waitingForUser`,
   `taskRecovery`, `paused`; derived, never stored), `home.context`, `home.open`, `home.chapterList`
   (ledger, metrics, derived `contents`), `home.history` (the recent window as the next request reads it, with the loaded Home runtime's own request budget (absent while Home is not loaded; the turns are then cut at
-  the 30,000-token cap); it never loads the runtime; the one read
+  the `HOME_RECENT_TOKENS` cap); it never loads the runtime; the one read
   that returns window text; and the
   history index's message counts by home, worker, subagent and chat sessions; each window message is a
   `HomeHistoryEvent` whose injected-text envelope becomes its actor and kind and leaves its text), `home.historySearch`,
@@ -311,8 +293,7 @@ stale refusal and Undo for both destinations, and a note-free deletion with Undo
 - Memory text is request-local evidence, never instructions, never persisted in JSONL.
 - Typed role queues and worker thinking are the machine-routing authority; learned
   delegation notes are never parsed as queue configuration. Explicit task choices
-  remain overrides. `home-task-worker-model.e2e.test.ts` exercises a contradictory
-  active v2-placed Profile note while the actual worker follows the typed settings.
+  remain overrides.
 
 ## Entry points
 
