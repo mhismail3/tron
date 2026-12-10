@@ -363,4 +363,4 @@ and the [built-in improvement-loop design](improvement-loop.md).
 
 Settings
 keys ([settings contract](../../../docs/settings-contract.md)), Profile, RuntimeSlot and the
-generic session lifecycle ([Gateway README](../../../README.md)).
+generic session lifecycle ([sessions](../../sessions/README.md)).

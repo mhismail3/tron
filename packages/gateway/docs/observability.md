@@ -7,8 +7,8 @@ section of the owning module's README; `scripts/tron docs signals` prints them a
 table ([docs indexes](../../../tools/docs/README.md)). A new signal, including an
 incident's one-step diagnosing signal, gets its row there, beside its code.
 
-The Gateway README's [Diagnostic bundle](../README.md#diagnostic-bundle) section owns how one bundle
-is collected for an incident.
+`scripts/tron diagnose` collects one bundle for an incident
+([Gateway README](../README.md#diagnostic-bundle)).
 
 ## Level policy
 
@@ -44,19 +44,19 @@ bounded projection or a separate writer's own timeline. A supervised Gateway
 stderr, because the launcher has already redirected stderr to
 `gateway-stderr.log`; an unsupervised foreground run still mirrors them.
 
-| Stream | Writer | Rotation owner | Caps |
+| Stream | Writer | Rotation owner | Notes |
 | --- | --- | --- | --- |
-| `gateway.jsonl` | Gateway logger, `packages/gateway/src/transport/logger.ts` | Gateway logger | Eight 5 MB numbered segments (`gateway.jsonl`, `.1` … `.7`), 40 MB total; size tracked in memory |
-| `requests.jsonl` | Gateway request record, `packages/gateway/src/kernel/run/request-record.ts`, through `transport/rotating-jsonl.ts` | Gateway | Sixteen 5 MB numbered segments, 80 MB total; sizes, keyed hashes and provider usage only ([run signals](../src/kernel/run/README.md#signals)) |
-| `observations/` | Gateway observation counts, `packages/gateway/src/transport/observation-counts.ts` | Gateway, when a new UTC day opens | One JSON file per UTC day of content-free counts per request kind ([run signals](../src/kernel/run/README.md#signals)); the newest 30 days are kept; the directory is 0700 and each file 0600 |
-| `deploy.jsonl` | Deploy helper, `scripts/gateway-payload-deploy.mjs`; the C launcher appends its own `launcher.*` records | Deploy helper, once at operation start (`DEPLOY_LOG_MAX_BYTES`) | 1 MB plus one `deploy.jsonl.1`; each launcher record is one `O_APPEND` write of at most 4 KB |
-| `gateway-stderr.log` | C launcher, `packages/mac-app/scripts/tron-gateway-launcher.c`, redirects supervised stderr before executing Node | Mac app startup maintenance, `packages/mac-app/Sources/App/Lifecycle/MacAppStartupMaintenance.swift` | Emptied above 1 MiB (`gatewayStderrMaxBytes`). It holds launcher messages and Node aborts only, not the Gateway record stream |
-| `mac.jsonl` | Mac app `TronLog`, `packages/mac-app/Sources/Support/TronLog.swift` | Mac app logger | Four 1 MiB segments (`mac.jsonl`, `.1` … `.3`). Warning and error are also mirrored to `os.Logger` (subsystem `com.tron.mac`) so a sysdiagnose carries them |
-| `Library/Caches/Logs/app.jsonl` (iOS container) | iOS `AppLog` actor, `packages/ios-app/Core/Support/AppLog.swift` | iOS `AppLog` | 10 MiB total across `app.jsonl` and one prior segment of half each; info and above only, batched and flushed every 5 s, when the batch reaches the memory-ring bound, on backgrounding and on any error; a 2,000-record / 512 KiB memory ring holds every level |
-| iOS incident store (the container's `UserDefaults` key `tron.diagnostics.incidents.v1`) | `IOSClientDiagnosticStore`, `packages/ios-app/Core/Support/IOSClientDiagnostics.swift` | The store actor | 96 records, 96 KiB, 7 days; the first cause of each of the 8 newest incidents is reserved alongside the newest window. It holds catalog, connection, client-work, lifecycle and MetricKit records; `AppLog` is the always-on timeline and does not duplicate them |
-| `devices/` | Gateway device log store, `packages/gateway/src/transport/device-logs.ts`, written by `client.logs.append` | Gateway device log store | Per paired device: four 5 MiB segments (`<device-hash>.jsonl`, `.1` … `.3`); records are the device's own JSON lines, held once per boot and sequence |
+| `gateway.jsonl` | Gateway logger, `packages/gateway/src/transport/logger.ts` | Gateway logger | Numbered segments; size tracked in memory |
+| `requests.jsonl` | Gateway request record, `packages/gateway/src/kernel/run/request-record.ts`, through `transport/rotating-jsonl.ts` | Gateway | Sizes, keyed hashes and provider usage only ([run signals](../src/kernel/run/README.md#signals)) |
+| `observations/` | Gateway observation counts, `packages/gateway/src/transport/observation-counts.ts` | Gateway, when a new UTC day opens | One JSON file per UTC day of content-free counts per request kind; directory 0700, files 0600 |
+| `deploy.jsonl` | Deploy helper, `scripts/gateway-payload-deploy.mjs`; the C launcher appends its own `launcher.*` records | Deploy helper, once at operation start (`DEPLOY_LOG_MAX_BYTES`) | Each launcher record is one `O_APPEND` write |
+| `gateway-stderr.log` | C launcher, `packages/mac-app/scripts/tron-gateway-launcher.c`, redirects supervised stderr before executing Node | Mac app startup maintenance, `packages/mac-app/Sources/App/Lifecycle/MacAppStartupMaintenance.swift` | Emptied above `gatewayStderrMaxBytes`; launcher messages and Node aborts only, not the Gateway record stream |
+| `mac.jsonl` | Mac app `TronLog`, `packages/mac-app/Sources/Support/TronLog.swift` | Mac app logger | Warning and error are also mirrored to `os.Logger` (subsystem `com.tron.mac`) so a sysdiagnose carries them |
+| `Library/Caches/Logs/app.jsonl` (iOS container) | iOS `AppLog` actor, `packages/ios-app/Core/Support/AppLog.swift` | iOS `AppLog` | Info and above only, flushed on a timer, at the memory-ring bound, on backgrounding and on any error; the memory ring holds every level |
+| iOS incident store (the container's `UserDefaults` key `tron.diagnostics.incidents.v1`) | `IOSClientDiagnosticStore`, `packages/ios-app/Core/Support/IOSClientDiagnostics.swift` | The store actor | The first cause of each newest incident is reserved alongside the newest window; `AppLog` is the always-on timeline and does not duplicate it |
+| `devices/` | Gateway device log store, `packages/gateway/src/transport/device-logs.ts`, written by `client.logs.append` | Gateway device log store | Per paired device; the device's own JSON lines, held once per boot and sequence |
 
-Mac `TronLog` redacts before applying its 2,000-byte UTF-8 message bound; clipped text
+Mac `TronLog` redacts before applying its UTF-8 message bound; clipped text
 keeps its longest valid scalar prefix. The phone's performance signposts are
 `OSSignposter` (`com.tron.mobile`), not a log stream. No stream leaves the machine.
 
@@ -75,23 +75,9 @@ shell, `node ./src/tron-home-environment-policy.mjs` prints only the variable na
 would remove. Test-tooling signals are rows of the
 [iOS package](../../ios-app/README.md#signals).
 
-## Retention budgets
+## Retention
 
-| Stream | Cap | Expected history |
-| --- | --- | --- |
-| `gateway.jsonl` | 40 MB (8 × 5 MB; the user's chosen cap) | Months |
-| `requests.jsonl` | 80 MB (16 × 5 MB) | Not measured |
-| `observations/` | 30 daily files of a few KB each | Thirty days of request, tool-call and skill-open counts |
-| `deploy.jsonl` | 1 MB + one 1 MB segment | Hundreds of deployments; a source rebuild writes about a dozen records (about 3 KB) |
-| `gateway-stderr.log` | 1 MiB, emptied | Rare launcher and Node abort text; a day's output is normally zero bytes |
-| `mac.jsonl` | 4 MB (4 × 1 MiB) | Several days of lifecycle transitions; not measured |
-| `Library/Caches/Logs/app.jsonl` | 10 MiB (the user's chosen cap) | Not measured |
-| iOS incident store | 96 KiB, 7 days | Bounded incident history, independent of the app log's cap |
-| `devices/` | 4 × 5 MiB per paired device | Each device's own uploaded app-log lines; the oldest segment is dropped on rotation |
-| `state/model-usage.json` (the providers counters ledger) | 8 MiB, 10,000 rows, 30 days; oldest first on startup/completion | Local background/summarizer call counters only, included in backups; no wire/export path ([providers](../src/providers/README.md)) |
-| `state/model-spend.json` (the queue's daily spend brake) | 64 KiB; one row per metered provider, replaced each local day | Today's spend in cents per metered provider; an invalid or oversized file skips every metered provider, never resets ([providers](../src/providers/README.md)) |
-| `state/settings/changes/` (the settings change record) | None: kept forever ([change path](settings-contract.md#change-path)) | One entry per settings key changed, a few hundred bytes each, in segments of 500 entries named in `index.json`; the Settings tool's `history` action reads one segment per page. Its size on disk is the growth signal; not measured |
-
+Caps are the named constants beside each writer.
 Change a cap only if it holds less than 14 days on the Mac or 7 days on the phone at
 measured volume; measurements are kept in issues, not here.
 
@@ -106,12 +92,7 @@ measured volume; measurements are kept in issues, not here.
   in the iOS stores. The diagnostic
   collector reuses the Gateway's rule set on every copied line, so raw stream
   text cannot reach a shared bundle.
-- Field bounds are named constants. The Gateway bounds a message at 2,000
-  bytes, an error message at 1,000, a stack at 4,000 and each diagnostic ID or
-  field at 160 characters. The Mac writer bounds a message at 2,000 bytes and a
-  field at 160 characters. The phone's `AppLog` truncates each field to 512
-  characters; `IOSClientDiagnosticStore` bounds each field in UTF-8 bytes, with
-  2,000 for a message.
+- Field bounds are named constants beside each writer.
 - The phone records nothing per frame, token or render; per-RPC completions are
   debug and stay in its memory ring.
 - `requests.jsonl` holds no request content. Its hashes are keyed with 32 random bytes that
@@ -134,8 +115,8 @@ Every signal is one row, `Signal | Level | Meaning`, in its owner's README:
 - **Signal** names the event, reason code or message; a runtime-built name is written as
   its pattern (`deploy.<state>`, `home.<outcome>`, `operation.<name>`). A README at its
   budget may list related signals in one row, separated by `;`.
-- **Level** states the condition when it varies: `SLOW_RPC_WARNING_MS` (1,000 ms) is the
-  Gateway's slow bound and `AppLog.slowOperationThresholdMilliseconds` (250 ms) the
+- **Level** states the condition when it varies: `SLOW_RPC_WARNING_MS` is the
+  Gateway's slow bound and `AppLog.slowOperationThresholdMilliseconds` the
   phone's. A row that is not a log record says where it is read instead.
 - **Meaning** says when it is written and its key fields; the emitting code is
   authoritative for the rest.
@@ -150,13 +131,3 @@ has one:
 | Pi SDK and managed-provider updater scripts | [Gateway package](../README.md#signals) |
 | Mac app, launcher, payload build, deploy and Mac replacement | [Mac package](../../mac-app/README.md#signals) |
 | iOS test tooling (`scripts/`) | [iOS package](../../ios-app/README.md#signals) |
-
-## Getting a diagnostic bundle
-
-Run `scripts/tron diagnose` (default window 2h) and read
-[Diagnostic bundle](../README.md#diagnostic-bundle) in the Gateway README for
-the command, the bounds and the redaction rules. Its seven sections are `logs`,
-`payload-selection`, `processes`, `launchd`, `tailscale`,
-`health` and `mac-verify`. The command is
-read-only and its output is the intended starting point for an incident; this
-file exists so its content can be interpreted, not so it can be described twice.
