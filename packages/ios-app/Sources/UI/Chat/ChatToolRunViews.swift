@@ -542,11 +542,6 @@ struct ToolRunDetailSheet: View {
     @PresentationState private var selectedToolRoute: ToolDetailRoute?
     @PresentationState private var selectedToolPresentation: ChatToolPresentation?
 
-    private var tone: ChatNotificationTone {
-        if run.failureCount > 0 { return .error }
-        return run.isRunning ? .warning : ChatSemanticPillRole.tool.tone
-    }
-
     private var orderedTools: [ChatToolPresentation] {
         let byID = Dictionary(uniqueKeysWithValues: tools.map { ($0.id, $0) })
         return ChatToolInvocationOrdering.reverseChronological(run.tools)
@@ -578,13 +573,13 @@ struct ToolRunDetailSheet: View {
             .tronToolDetailNavigationChrome()
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: run.title, accent: tone.surfaceColor)
+                    TronSheetTitle(title: run.title, accent: run.tone.surfaceColor)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: tone.surfaceColor)
+                            .tronToolbarAction(accent: run.tone.surfaceColor)
                     }
                     .accessibilityLabel("Done")
                 }

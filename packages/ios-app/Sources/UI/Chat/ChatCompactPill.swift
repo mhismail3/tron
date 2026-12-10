@@ -264,9 +264,6 @@ struct ChatCompactPillVisualState: Hashable, Sendable {
     }
 
     static func toolRun(_ run: ChatToolRunPresentation) -> Self {
-        let errorTint = run.isRunning ? run.failureCount > 0 : run.latestInvocation?.error == true
-        let tone: ChatNotificationTone = errorTint
-            ? .error : run.isRunning ? .warning : ChatSemanticPillRole.tool.tone
         let single = run.displayCount == 1 ? run.tools.first : nil
         return Self(
             id: run.id,
@@ -280,7 +277,7 @@ struct ChatCompactPillVisualState: Hashable, Sendable {
                 ? "exclamationmark.triangle.fill"
                 : single.map { ToolDetailPresentation.icon(for: $0.toolName ?? $0.title) }
                     ?? "square.stack.3d.up",
-            tone: tone,
+            tone: run.tone,
             material: .glass,
             showsProgress: run.isRunning,
             count: run.displayCount
