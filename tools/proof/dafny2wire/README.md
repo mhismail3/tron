@@ -24,8 +24,9 @@ sequence, datatype `==`, a tuple) is refused, naming the function and the compil
 compiler emits for the runtime's own use (a datatype's `toString` and `equals`, a newtype's `_Is` and
 `IntegerRange`) may mention it: nothing a core or its façade runs calls them, and one that names the runtime
 would throw. A block's own function is never exempt, whatever its name. Types map as `emitFacade` writes them: a newtype over a literal integer range within the JavaScript safe integers
-is a `number`, a linked list (`L<T> = Nil | Cons(head: T, tail: L<T>)` under any names) a readonly array; every
-conversion checks its value in both directions and throws naming it.
+is a `number`, a linked list (`L<T> = Nil | Cons(head: T, tail: L<T>)` under any names) a readonly array; a value
+passed into the core is checked and throws naming its type; a value coming back is checked for newtypes,
+lists and enum or union datatypes.
 A compiled method of the laws (`method M(...) returns (out: T)`) is exposed with its sequence and plain
 parameters only: each `array<T>` parameter is a work array the façade lends, fresh on every call and as long as
 the sequence parameter its precondition names (`a.Length == |s|`), so nothing a call left behind reaches the
