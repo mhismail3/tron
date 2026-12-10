@@ -29,7 +29,7 @@ export function createTronCoreExtension(workspace: Pick<ResourceRoot, "describe"
       if (registerChildContext) {
         childContext?.dispose();
         childContext = undefined;
-        childContext = await registerChildContext(tronHandoff(descriptor));
+        childContext = await registerChildContext(tronHandoff());
       }
       return descriptor;
     };

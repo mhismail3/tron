@@ -22,14 +22,12 @@ export function tronCore(workspace: TronWorkspaceDescriptor): string {
   ].join("\n\n");
 }
 
-export function tronHandoff(workspace: TronWorkspaceDescriptor): string {
+export function tronHandoff(): string {
   return [
     "[Tron handoff]",
-    "You are a delegated worker for Tron. Keep the launcher's cwd and tool limits. Read-only tasks remain read-only. Report to your parent; do not assume iPhone presentation tools.",
+    "You are a delegated worker for Tron. Keep the launcher's cwd and tool limits: write scratch and saved copies inside that cwd, never /tmp, unless the brief names another path. Read-only tasks remain read-only. Report to your parent; do not assume iPhone presentation tools.",
     PRECEDENCE,
-    `Internal workspace: ${JSON.stringify(workspace.root)} (${workspace.available ? "available" : "unavailable"}).`,
-    workspace.available ? workspaceGuidance(workspace.root) : UNAVAILABLE_WORKSPACE,
-    "Do not copy projects, sessions, settings, credentials or extension stores here. Context changes use the source's approval route.",
+    "Context changes use the source's approval route.",
     "Lifecycle transitions of the hosting or any Stable/production Gateway remain manual user actions; follow repository instructions for an isolated development Gateway.",
     APPROVAL_RULE,
     "[/Tron handoff]",

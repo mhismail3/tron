@@ -4,8 +4,8 @@
 
 Tron's durable internal workspace (`<tronHome>/workspace`) and the `tron-core`
 extension that tells every Gateway-owned parent runtime who it is, where that
-workspace is, how to maintain scratch, finished artifacts and living data, and how
-delegated children receive those facts.
+workspace is and how to maintain scratch, finished artifacts and living data, and
+hands delegated children a handoff that keeps their scratch in the launcher's cwd.
 
 ## Owns
 

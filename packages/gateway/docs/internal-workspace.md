@@ -9,7 +9,7 @@ its contents, or load it as global instructions. Secrets stay in their owned sto
 ## Maintain files by lifetime
 
 The lifetime rules for `tmp/`, `artifacts/`, `reports/`, `files/` and `state/` are the
-workspace guidance every agent receives (`WORKSPACE_GUIDANCE` in
+workspace guidance every Gateway-owned parent agent receives (`WORKSPACE_GUIDANCE` in
 `src/kernel/host/tron-context.ts`); pages are listed by
 [artifacts](../src/modules/artifacts/README.md). Scratch age never overrides a running
 task's ownership. A `state/<name>/` folder's owning skill needs no Gateway code owner or
@@ -60,11 +60,11 @@ to every Gateway-owned agent start: Home, ordinary chats, task workers, reloads,
 resumes, forks, post-compaction turns and Automations. It does not change cwd or
 append workspace context to JSONL.
 
-Direct model `subagent` task/resume calls receive that guidance in the bounded
-advisory handoff. Inline Gateway extensions do not propagate to children. For
-workflow, slash/RPC and further delegation, the parent must explicitly pass root,
-availability, lifecycle and owner rules in every child brief, including resumes;
-read-only tasks remain read-only. The [workspace module](../src/workspace/README.md)
+Delegated children do not receive the workspace: their bounded advisory handoff
+keeps task scratch inside the launcher's cwd, and inline Gateway extensions do not
+propagate to children. A parent that wants a child to use the workspace passes the
+path and owner rules in the child brief, including resumes; read-only tasks remain
+read-only. The [workspace module](../src/workspace/README.md)
 owns the handoff and pinned provider limits.
 
 `display` with `source: {kind: "internal_file", path: "topic-date/report.md"}` reads

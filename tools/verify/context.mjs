@@ -49,7 +49,7 @@ export async function render() {
   const core = `${tronCore(workspace)}\n\n${tronContext(workspace, "/project", ["computer", "subagent", "display", "ask_user"])}`;
   const layers = [];
   for (const role of ["chat", "worker", "subagent", "home"]) {
-    layers.push({ role, name: "core", text: role === "home" ? `${tronCore(workspace)}\n\n${home.instructions}` : role === "subagent" ? tronHandoff(workspace) : core, kind: "system", always: true });
+    layers.push({ role, name: "core", text: role === "home" ? `${tronCore(workspace)}\n\n${home.instructions}` : role === "subagent" ? tronHandoff() : core, kind: "system", always: true });
     if (["chat", "worker"].includes(role)) layers.push({ role, name: "project", text: project, kind: "rules", always: true });
     if (role === "worker") layers.push({ role, name: "worker-contract", text: worker, kind: "system", always: true });
   }
