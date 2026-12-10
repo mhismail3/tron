@@ -7,8 +7,8 @@ owns. No standing audit worker, second task database, model judge, new queue, sc
 or implicit permission.
 The source owners remain authoritative; projections are disposable and never write back.
 
-**Slice 1 is implemented:** read-only task metrics through the existing Home `task`
-tool. **Slice 2 is design only:** Home-owned self-check Automation and brief changes.
+Read-only task metrics are available through the existing Home `task` tool. The Home-owned
+self-check Automation and brief changes below are design only.
 Nothing here creates an Automation, modifies live Profile/AGENTS, restarts or installs.
 It becomes available only after the maintainer's next rebuild.
 
@@ -56,7 +56,7 @@ Do not feed it to public issues, external judges or generic logs. Full records r
 under existing retention/authority; the projection creates no new persisted telemetry.
 The investigation's private packet is evidence for this task, not a runtime dependency.
 
-## Slice 2: consume signals through Automations
+## Design: consume signals through Automations
 
 Reuse the generic Automations definitions, durable run/outbox and Home target,
 not a new monitor owner. A maintainer-authorized Home Automation sends a finite,
@@ -94,7 +94,7 @@ causality; an acknowledged task is not proof Home made a good ruling.
 external skill-body and prompt destinations remain drafts until their owner supports
 safe Undo; global AGENTS.md, skill descriptions and Home's rules (`state/home/rules.md`,
 `task.md`) move through lesson moves with Undo. Git revert is code rollback, not a native
-Changes-sheet Undo button. Slice 2 must not advertise/apply an external-destination
+Changes-sheet Undo button. The design must not advertise/apply an external-destination
 Changes action without that exact owner contract. It may retain a draft patch and ask
 for the existing bounded maintainer-authorized repo task. No new approval engine or
 confirmation bypass is justified by calling the change “self-improvement.”
@@ -112,7 +112,7 @@ bodies and the shared Changes owner owns conflict-safe Undo. This covers durable
 Home's view intentionally receives a metadata index; relevance is Home's job, not a
 Gateway heuristic that promotes notes into authority.
 
-Proposed slice-2 brief discipline:
+Proposed brief discipline:
 
 - Before dispatch/resume, read relevant active standing decisions by exact ID/revision.
 - Include the few applicable rulings and their source/confirmation/scope in the brief;
@@ -124,7 +124,7 @@ Proposed slice-2 brief discipline:
 - Resolve conflicts using canonical maintainer evidence/active revisions; do not resurrect
   retired guidance or infer a ruling from a paraphrase.
 
-This requires a brief/prompt change and dedicated tests, **not included in slice 1**.
+This requires a brief/prompt change and dedicated tests, which are not implemented.
 It addresses standing-decision application drift.
 
 ## Maintainer-owed closure
@@ -132,7 +132,7 @@ It addresses standing-decision application drift.
 Archive summaries are not a current owner of what the maintainer owes. The Decision Center
 ([`modules/decisions`](../decisions/README.md)) is: one Gateway-owned queue whose items close only
 by his device's answer, Home's answer to a worker's objective question, the poster's withdrawal or
-expiry. The `decisions-v1` start-up migration carried the obligation ledger's owed items into it.
+expiry.
 
 ## Regression proof and delivery
 
