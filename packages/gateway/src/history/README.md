@@ -57,7 +57,7 @@ that can be deleted at any time and is rebuilt from the files.
 
 | Signal | Level | Meaning |
 |---|---|---|
-| `history.refreshed` | info; warning at `HISTORY_REFRESH_WARNING_MS` (30 s, `gateway-main.ts`) or more | The background refresh that starts once Home task recovery is done finished: `durationMs`, `counts` (files, bytes, re-indexed, deleted, bad lines, failed files). A warning means the index kept the event loop busy, in 20 ms slices, that long; `deleted` names mass session-file deletion as the cause |
+| `history.refreshed` | info; warning at `HISTORY_REFRESH_WARNING_MS` (`gateway-main.ts`) or more | The background refresh that starts once Home task recovery is done finished: `durationMs`, `counts` (files, bytes, re-indexed, deleted, bad lines, failed files). A warning means the index kept the event loop busy, in 20 ms slices, that long; `deleted` names mass session-file deletion as the cause |
 | `history.refresh-failed`; `history.index-unavailable` | warning | The start refresh threw (search recovers on its next call); the index could not be opened (search is unavailable, chat continues): `error` |
 
 A History sheet read that holds the loop for a second or more shows as `gateway.event-loop-delay`; a slow one as an `rpc.completed`

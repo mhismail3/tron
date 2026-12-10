@@ -23,6 +23,7 @@ SIGNAL = re.compile(r"`([a-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)+)`")
 TEMPLATE = re.compile(r'`[^`]*\$\{[^`]*`|"[a-z][^"]*\\\([^"]*"')
 LINK = r"\[[^\]]*\]\([^)]*\)"
 REDIRECT = re.compile(rf"^(?:See|→) {LINK}(?:(?:, | and ){LINK})*\.?$")
+RESTATED_VALUE = re.compile(r"`[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]` \(\d")
 REPOSITORY_PREFIXES = (
     "packages/", "scripts/", "docs/", "config/", ".agents/", ".github/",
 )
@@ -222,6 +223,10 @@ def main() -> None:
     sources = {path: path.read_text() for path in paths}
     anchors = {path: heading_anchors(source) for path, source in sources.items()}
     problems = code_names(sources) + [problem for path, source in sources.items() for problem in redirects(path, source)]
+    problems += [f"{path.relative_to(ROOT)}:{number}: a constant's value is restated beside its name; "
+                 "name the constant only, the code owns the value"
+                 for path, source in sources.items() if path.name != "LAWS.md"
+                 for number, line in enumerate(source.splitlines(), 1) if RESTATED_VALUE.search(line)]
     if problems:
         fail("\n".join(problems))
     for path, source in sources.items():

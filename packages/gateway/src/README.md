@@ -88,12 +88,12 @@ Also the rows of `src/` modules that have no README yet: process lifecycle
 | Signal | Level | Meaning |
 |---|---|---|
 | `background.slice` | debug; warning on failure | One background slice ran: `step` (the job), `outcome`, `durationMs`, `counts.waitedMs` past its due time, `error`; a failure is retried only by the next slice |
-| `background.backlog` | warning | A job starved past `BACKGROUND_BACKLOG_WARNING_MS` (5 min) while the scheduler was paused: `step`, `reason` (`requests-in-flight`, `event-loop-p99`), `counts`; once per spell |
+| `background.backlog` | warning | A job starved past `BACKGROUND_BACKLOG_WARNING_MS` while the scheduler was paused: `step`, `reason` (`requests-in-flight`, `event-loop-p99`), `counts`; once per spell |
 | `gateway.fatal-startup` | error | Loading the module graph or startup threw before the logger existed (`index.ts`): `error`, `runtimeEpoch`, `payloadVersion` |
 | `mac-terminal.startup-failed` | warning | Restoring an enabled private SSH service failed: `error`; its owned plist retains enabled intent, host keys never rotate automatically, and Gateway startup continues |
 | `gateway.started` | info | The first record of a process: `durationMs` since process start; pid, Node version and revision in the message |
 | `gateway.startup-step` | info | Each startup checkpoint: `step`, `durationMs` |
-| `gateway.startup-budget` | info; warning past `STARTUP_LISTEN_BUDGET_MS` (5,000 ms, `lifecycle/startup-budget.ts`) | Once, when serving: `durationMs` from process start to listening, the dominant `step`, budget and overrun in the message. A restarting client measures from its own socket close, not this |
+| `gateway.startup-budget` | info; warning past `STARTUP_LISTEN_BUDGET_MS` (`lifecycle/startup-budget.ts`) | Once, when serving: `durationMs` from process start to listening, the dominant `step`, budget and overrun in the message. A restarting client measures from its own socket close, not this |
 | `gateway.stopping` | info | Shutdown began; the reason is in the message |
 | `gateway.shutdown-step` | info | Each awaited shutdown operation settled: `step`, `durationMs` |
 | `gateway.shutdown-cleanup-expired` | warning | The 2 s cleanup grace ended with owned work outstanding (count in the message) |
@@ -102,10 +102,10 @@ Also the rows of `src/` modules that have no README yet: process lifecycle
 | `gateway.sidecar-suspend-failed` | error | An intentional stop could not stop a sidecar job it starts (`code` = `mac-terminal` or `share-host`, `lifecycle/share-host-job.ts`); that job keeps running and holds the home: `error` |
 | `share-host.startup-failed` | warning | Startup could not start the enabled `com.tron.ios-builds` share host for this home: `error` |
 | `gateway.stopped` | info; warning for a non-zero exit code | The last record before exit: `pid`, `code`, `durationMs` (shutdown time) |
-| `gateway.exit-stalled` | warning | A non-zero exit after a completed shutdown had not ended the process within `EXIT_STALL_GRACE_MS` (5,000 ms); the detached watcher (`lifecycle/exit-after-shutdown.ts`) then SIGKILLs that PID: `pid`, `code`, `durationMs` |
+| `gateway.exit-stalled` | warning | A non-zero exit after a completed shutdown had not ended the process within `EXIT_STALL_GRACE_MS`; the detached watcher (`lifecycle/exit-after-shutdown.ts`) then SIGKILLs that PID: `pid`, `code`, `durationMs` |
 | `gateway.restart-drain` | info | The restart was scheduled and the drain began |
 | `gateway.restart-drain.waiting` | info | Every 15 s while draining, at each stall decision and at an immediate restart: the blockers (`sessionId`, `category`, `method`, `state`, `ageMs`, `progressAt`) in the message |
-| `gateway.restart-drain.stalled` | warning | The oldest blocker, and every blocker on its session, made no progress for the shared silence window `PROGRESS_SILENCE_MS` (10 min, `kernel/delegation/progress-liveness.ts`), or an immediate restart was requested: its category, method and age |
+| `gateway.restart-drain.stalled` | warning | The oldest blocker, and every blocker on its session, made no progress for the shared silence window `PROGRESS_SILENCE_MS` (`kernel/delegation/progress-liveness.ts`), or an immediate restart was requested: its category, method and age |
 | `gateway.restart-drain.unresolved-owner` | error | Every remaining blocker is a suspect `terminal-receipt-persistence` owner, so the restart proceeds; one record per owner with `sessionId` |
 | `gateway.restart-drain.completed` | info | The drain reached zero blockers |
 | `gateway.restart-drain-failed` | error | The drain promise rejected: `error` |

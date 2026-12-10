@@ -36,7 +36,7 @@ Owner: `gateway/run` ([README](README.md)); canonical reads are in
   replaces the previous one; an empty one keeps it. Clients join by call ID. Direct
   `session.bash` rows use the same metadata.
 - Pi nested calls keep `<parent>/<n>` identity under the parent, never their own rows
-  or receipts: up to `NESTED_CALL_LIMIT` (256) children, arguments ≤ 1 KiB each and
+  or receipts: up to `NESTED_CALL_LIMIT` children, arguments ≤ 1 KiB each and
   32 KiB per parent (else a byte count and `complete:false`), `failed` also for
   `isError` results, Pi's `unfinished` kept, errors ≤ 512 bytes.
 - Statistics include the runtime's latest cache-hit rate.
