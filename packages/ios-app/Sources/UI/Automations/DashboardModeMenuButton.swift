@@ -100,30 +100,23 @@ struct DashboardModeMenuButton: UIViewRepresentable {
                 ]))
             }
             groups.append(UIMenu(options: .displayInline, children: [
-                sheetAction("Automations", symbol: "clock.badge.checkmark", accent: .tronAccent, perform: parent.onOpenAutomations),
-                sheetAction("Artifacts", symbol: "doc.richtext", accent: .tronAccent, perform: parent.onOpenArtifacts),
+                action("Automations", symbol: "clock.badge.checkmark", perform: parent.onOpenAutomations),
+                action("Artifacts", symbol: "doc.richtext", perform: parent.onOpenArtifacts),
             ]))
             groups.append(UIMenu(options: .displayInline, children: actions.creation.map(action)))
             return UIMenu(children: groups)
         }
 
-        private func sheetAction(
-            _ title: String, symbol: String, accent: Color, perform: @escaping @MainActor () -> Void
-        ) -> UIAction {
-            let image = UIImage(systemName: symbol)?.withTintColor(UIColor(accent), renderingMode: .alwaysOriginal)
+        private func action(_ item: DashboardMenuAction) -> UIAction {
+            action(item.title, symbol: item.symbol, perform: item.perform)
+        }
+
+        private func action(_ title: String, symbol: String, perform: @escaping @MainActor () -> Void) -> UIAction {
+            let image = UIImage(systemName: symbol)?.withTintColor(UIColor(Color.tronAccent), renderingMode: .alwaysOriginal)
             return UIAction(title: title, image: image) { _ in
                 Task { @MainActor in
                     await Task.yield()
                     perform()
-                }
-            }
-        }
-
-        private func action(_ item: DashboardMenuAction) -> UIAction {
-            UIAction(title: item.title, image: UIImage(systemName: item.symbol)) { _ in
-                Task { @MainActor in
-                    await Task.yield()
-                    item.perform()
                 }
             }
         }
