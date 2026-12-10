@@ -351,6 +351,27 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     expect(await slot.ownedTurns.liveSubagentRuns()).toEqual([]);
   });
 
+  it("releases a completion notice steered into the worker's turn, so a restart records and replays no pending notice (#2874)", async () => {
+    const f = await fixture(false, false, undefined, true);
+    await childModel(f);
+    let run!: Awaited<ReturnType<typeof dispatch>>;
+    f.faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("subagent", { agent: "task-child", task: "CHILD-DONE first pass", async: true }, { id: "async-launch" })], { stopReason: "toolUse" }),
+      async () => {
+        const slot = await f.registry.acquire(run.sessionId);
+        await waitFor(() => slot.runtime.session.agent.hasQueuedMessages(), "the completion notice steered into the worker's turn", bound);
+        return fauxAssistantMessage("Reading the notice.");
+      },
+      fauxAssistantMessage([reportCall()], { stopReason: "toolUse" }),
+    ]);
+    run = await dispatch(f);
+    expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
+    const slot = await (await f.restart()).acquire(run.sessionId);
+    const entries = slot.canonicalSessionEntries();
+    expect(entries.filter(entry => entry.type === "custom" && entry.customType === "subagent-notify-pending")).toEqual([]);
+    expect(entries.filter(entry => entry.type === "custom_message" && entry.customType === "subagent-notify")).toHaveLength(1);
+  });
+
   it("stops a child of its owned workflow by the 8-character prefix of the workflow's run, and the workflow's child ends (#2868)", async () => {
     const f = await fixture(false, false, undefined, true);
     const child = await childModel(f);
