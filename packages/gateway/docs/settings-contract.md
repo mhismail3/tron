@@ -7,12 +7,9 @@ consume it. Edge cases follow from a [foundation](#foundations), never a new rul
 
 ## Foundations
 
-The settings tool's `update` action (Tron Home only) installs one exact version of one configured user-scope package through `PackageService.updatePackage`. Targets: an npm version `x.y.z[-pre][+build]` for `npm:` sources (pinned or ranged sources included), or a full 40-character commit SHA for git sources (`git:` or hosted URLs, unpinned or pinned). Tags, ranges, local sources (explicitly no update source), sources with URL credentials, repository-scope packages and the managed pi-subagents source are refused. The card shows the package, the installed version or commit before, the exact target, and, when the configured entry changes, a `Configured source` item with before and after; the apply re-derives the candidate under the owner mutex and refuses if the digest differs. The configured entry is replaced atomically with the exact pin (other entries and filter metadata are kept) before the install, under the existing outside-write bracket so the change lands once in history. Git installs refuse a checkout whose origin differs or that has tracked local edits. The record writes `started` then `applied` (or `failed`) entries under key `package.update` marked `action`; they are not undoable (`undoable: false`). A partial install or configuration failure is recorded as `failed` with an uncertain outcome; nothing is rolled back. Only the native tap confirms an update; Home reloads on success or uncertain outcome.
-
-- **F1 Schema.** Each setting is one key declared once (`src/kernel/settings/settings-schema.ts`): type
-  and validation, group, scope grants, store bindings, timing, effect point, native-tap classification,
-  writers and display. `sessionOverridable` and `projectSettable` govern admission;
-  store bindings describe owned persistence. iOS renders the served metadata generically.
+- **F1 Schema.** Each setting is one key declared once (`src/kernel/settings/settings-schema.ts`).
+  `sessionOverridable` and `projectSettable` govern admission; store bindings describe owned
+  persistence. iOS renders the served metadata generically.
 - **F2 Truth.** Each layer's store is the truth; the change record is audit and undo, never
   consulted for a value. A store that differs from the last observed value is an
   [outside change](#outside-changes), offered **Apply again**; Tron never re-applies on its own.
@@ -120,15 +117,35 @@ Record subjects (`RECORD_SUBJECTS`), changed per instance through the same path:
 | `subagents.agent` | workers | agent |
 <!-- /tron docs -->
 
-Install telemetry is not a setting: Pi has had none since 1.7.0. Pi's provider attribution headers (OpenRouter, NVIDIA NIM, OpenCode) are never sent: `createProviderModelRuntime` sets every request's identity attribution to `null`, so an old `enableInstallTelemetry` value has no effect.
+`writers` (`ui`, `home`, `worker`, `agent`) is the grant. Record subjects compare by digest.
+Each record subject's value shape is validated in `src/kernel/settings/`; the authority rules are:
 
-Other schema fields: `subgroup`, `type`, `options` or `optionsSource` (`catalog.models`,
-`catalog.thinkingLevels(model)`, `catalog.tools`, ...), `defaultValue`, `direction`, `tap`, `writers`
-(`ui`, `home`, `worker`, `agent`: the list is the grant), and display
-fields (`label`, `help`, `order`, `importance`, `control`,
-`confirm`, `entry`). Record subjects compare by digest. `tools.mcp.server` is writable through this path at the Global layer only, with writers `ui` and `home` (agents other than Home are refused): its value is `{command, args?}` or `{url, headers?}` plus optional `enabled`, `exposure` and `description` (Pi's one-sentence summary of the server, up to 1,024 characters, refused when it carries a credential shape or a secret-named pair). `headers` holds only `Authorization`: this server's Keychain bearer reference `{source: "keychain", service: "tron.mcp", account: "tron-mcp-<server>", format: "bearer"}`, which Pi resolves at connection; the token itself is stored only by `mcp.token.set`. Other secret-bearing fields (env, other headers, oauth, credentials in a URL or argument) are refused without echo; an existing record with fields outside that set is refused for change, and edited by hand. Command text, args and URLs are refused when they carry a credential shape (the shared `redactCredentials` detector) or a secret-named token. Adding or enabling a server, changing its command or address, adding its bearer reference, or raising its visibility (hidden, then codemode or deferred, then direct, the order Pi uses for which tools the model is shown) taps; disabling, removing or lowering visibility applies. Absent exposure means codemode. Its effect is `reload`: the freshness owner marks live sessions stale and reloads them at idle.
-`accounts.models.provider` is writable through this path at the Global layer only, with writers `ui` and `home`: its value is `{baseUrl, api, name?, models?, apiKey?}` and each model is `{id, name?, reasoning?, input?, contextWindow?, maxTokens?}`. `apiKey` may only be this provider's Keychain reference `{"source":"keychain","service":"tron.provider","account":"tron-provider-<id>"}` or a 1Password reference `{"source":"1password","reference":"op://vault/item/[section/]field"}` (Pi's `isCredentialReference` shape, no `format`, with no credential-shaped text in the path); any other credential (an inline key, another reference, `headers`, `authHeader`), `oauth`, `compat` and `modelOverrides` are refused without echo, and so is an existing provider that carries any of them, which is edited in `models.json` or the app. Adding a provider, changing its address or API, or setting a new key reference taps; other changes apply. A 1Password reference names where the key lives, so its card shows the `op://` path, takes no typed key and has no intent; Pi runs `op read` with direct arguments at request time. A change that adds the key shows the card with intent `provider-api-key`: the maintainer types the key on the iPhone, the approving answer carries it once, and the Gateway hands it to the `tron.provider` Keychain owner before it writes `models.json`. The key never enters the review, the record, the result or a log; an approval without it is refused. Pi resolves the reference at request time with direct `/usr/bin/security` arguments. Its effect is `next-request`: the shared runtime refreshes before the change returns, so the model list reflects it at once.
-`subagents.settings` is the `subagents` block of the Mac `settings.json` that pi-subagents reads (default model, provider and thinking, agent overrides, scan and exclude directories, machines, model scope, watchdog); it is Global-only with writers `ui` and `home`, closed to those fields and checked field by field against what pi-subagents accepts, and refused when it carries a credential shape or a secret-named field. Setting it taps; unsetting applies. `subagents.agent` (qualifier `agent`) is one user subagent file `agents/<agent>.md` in the agent directory: Markdown whose frontmatter declares `name: <agent>` and a `description`, with no credential shape or secret-named frontmatter field. Adding or changing one taps; removing applies. Both take effect at the next subagent launch (`next-request`). Hand or pi-subagents edits of either reach history as outside changes; definitions, and any `subagents.settings` value in which the shared credential detector (`carriesSecret`, `src/kernel/settings/secret-free.ts`) finds a credential, compare by digest and are recorded redacted; a secret in a shape it does not detect is recorded as written. A stored value it flags is not changed through this path (edit it by hand). Symlinked `agents/*.md` files are read like pi-subagents reads them; directories and dangling links are skipped. An unreadable `agents/` entry skips that store's comparison; nothing else fails.
+- **`tools.mcp.server`** (Global only; writers `ui`, `home`): `headers` holds only this server's
+  Keychain bearer reference; the token itself is stored only by `mcp.token.set`. Other
+  secret-bearing fields, and command text, args, URLs or a description carrying a credential shape
+  (`redactCredentials`) or secret-named token, are refused without echo; an existing record with
+  fields outside the closed set is refused for change and edited by hand. Adding or enabling a
+  server, changing its command or address, adding its bearer reference, or raising its visibility
+  (hidden, then codemode or deferred, then direct) taps; disabling, removing or lowering visibility applies.
+  Absent exposure means codemode. Effect `reload`: live sessions reload at idle.
+- **`accounts.models.provider`** (Global only; writers `ui`, `home`): `apiKey` may only be this
+  provider's `tron.provider` Keychain reference or a 1Password `op://` reference (Pi's
+  `isCredentialReference` shape, no `format`, with no credential-shaped text in the path); any other
+  credential, `oauth`, `compat` and `modelOverrides` are refused without echo, as is an existing
+  provider carrying any of them. Adding a provider, changing its address or API, or setting a new
+  key reference taps; other changes apply. A Keychain key is typed on the iPhone into the card
+  (intent `provider-api-key`), carried once by the approving answer and handed to the Keychain
+  owner before `models.json` is written; it never enters the review, the record, the result or a
+  log, and an approval without it is refused. A 1Password card shows the `op://` path and takes no
+  key and has no intent. Pi resolves either reference at request time with direct arguments (`/usr/bin/security` or
+  `op read`), never a shell. Effect `next-request`: the shared runtime refreshes before the change returns.
+- **`subagents.settings`** and **`subagents.agent`** (Global only; writers `ui`, `home`): closed to
+  the fields pi-subagents accepts and refused when carrying a credential shape or secret-named
+  field. Setting or adding taps; unsetting or removing applies; effect at the next subagent launch.
+  Outside edits compare by digest and are recorded redacted when `carriesSecret` flags them (a
+  secret in a shape it does not detect is recorded as written); a flagged stored value is not changed through this path. Symlinked `agents/*.md` files are read as
+  pi-subagents reads them; directories and dangling links are skipped; an unreadable entry skips
+  only that store's comparison.
 
 ## Timing
 
@@ -164,10 +181,9 @@ tool (Home may name a `taskId`); `outside` (observed only).
 Outcomes name key, layer, status and `before`/`after`; `review` includes the
 exact digest-bound before/after projection and whether a native tap is required. A chat's own Session scope
 changes only while idle; Home Chat compaction values are
-refused. **Record:** `<tronHome>/state/settings/changes/`, append-only 500-entry segments
+refused. **Record:** `<tronHome>/state/settings/changes/`, append-only segments
 listed in `index.json`, kept forever, paged by the tool's `history`
-action (optional key filter, cursor and limit 1–200; a page may be empty with a
-`nextCursor`); entries hold actor, target, key, `before`/`after` (never credentials; reads return values only for a declared key or record subject not flagged redacted, so a retired or unknown key's values never leave the Gateway), reason,
+action; entries hold actor, target, key, `before`/`after` (never credentials; reads return values only for a declared key or record subject not flagged redacted, so a retired or unknown key's values never leave the Gateway), reason,
 status, git result and `undoOf`/`applyAgainOf`. Scope: an agent's history and Undo cover only its own
 chat's changes, meaning those targeting its session and those its session initiated (including its Global
 changes); foreign rows are absent from its pages and its Undo of them is refused. Tron Home sees and undoes every
@@ -177,13 +193,27 @@ undoable**. Consumption is derived from permanent history, checked with the curr
 value under the same stripe. Grouped Undo requires every unique member with a consistent
 size; corrupt indexed segments refuse rather than restoring a partial group. **Apply again** (the `settings` tool's `applyAgain` action) restores Tron's value over an outside one.
 
+**Package update** (the settings tool's Home-only `update` action, `PackageService.updatePackage`)
+installs one exact version of one configured user-scope package: an npm version `x.y.z[-pre][+build]`
+for `npm:` sources (pinned or ranged), or a full 40-character commit SHA for git sources (`git:` or
+hosted URLs, unpinned or pinned). Tags,
+ranges, local sources, sources with URL credentials, repository-scope packages and the managed
+pi-subagents source are refused. The card shows the package, the installed version or commit, the
+exact target and, when the configured entry changes, a `Configured source` before/after item. Only
+the native tap confirms it; the apply re-derives the candidate under the owner mutex and refuses a
+changed digest. The configured entry is pinned atomically before the install (other entries and
+filter metadata kept), inside the outside-write bracket. Git installs refuse a checkout whose origin
+differs or that has tracked local edits. The record writes `started` then `applied` or `failed` under
+`package.update` marked `action`, never undoable; a partial failure is `failed` with an uncertain outcome and nothing
+is rolled back. Home reloads on success or uncertain outcome.
+
 ## Native review
 
 A review binds target, operation identity (including Undo/Apply again), reason and
 every displayed item, alongside exact typed values. Controls, bidi and invisible
 format characters are disclosed; credential-bearing values remain redacted.
 A review is disposable presentation, not authority or a durable pending store.
-Unanswered native change cards expire after 24 hours with no effects; an expired
+Unanswered native change cards expire after `CHANGE_REVIEW_TTL_MS` with no effects; an expired
 card is refused, not treated as a declined or retryable applied change.
 
 The model tool accepts no confirmation digest; its changes and Undo reach the same native card.
@@ -253,11 +283,10 @@ unchanged. SDK effects share the recipe's audit identity, not a second chapter e
 | `background` | Home memory (Home recipe > Global), Knowledge (Global) | as stated | The subagent queue |
 
 `ModelQueueOwner` (`src/providers/model-queue.ts`) skips unregistered, virtual or
-uncredentialed models; a model whose usage-limit or 429 error names when it ends (`resets_at`,
-Retry-After, "try again in …") until that time, else 15 minutes for a quota error and 60 s
-for a rate limit, and not at all when that time has passed; and a model whose usage window is full until
-the window's `resetsAt`, or ≥ 95% used when it names no future reset (a snapshot past its reset
-is re-read within the 60 s usage cache). Billing is declared once per usage adapter
+uncredentialed models; a model whose usage-limit or 429 error names when it ends until that time,
+else for `UNKNOWN_LIMIT_END_MS`, and not at all when that time has passed; and a model whose usage
+window is full until the window's `resetsAt`, or at or past `MODEL_QUEUE_SKIP_PERCENT` when it names no
+future reset (a snapshot past its reset is re-read within the usage cache). Billing is declared once per usage adapter
 (`billing` in `src/providers/provider-usage.ts`): `metered` (Moonshot balance, OpenRouter key spend) is
 always metered; `overage` (Anthropic extra usage, Codex credits) is metered only once every
 subscription window is full. A metered provider is skipped unless `run.spend.dailyCents` names it
@@ -266,8 +295,8 @@ once its spend since local midnight reaches that limit, until the next local mid
 balance drop (or extra-usage/key spend rise) summed per local day in `state/model-spend.json`. A
 metered snapshot that is stale, carries no balance or billed window, or reads a non-USD balance
 skips, as does an unreadable record. With a limit approved, each queue admission re-reads a reading
-older than 5 s, bypassing the 60 s usage cache, so concurrent admissions can overshoot only by what
-starts inside 5 s plus spend the provider has not yet reported. A top-up and spend between two
+older than `METERED_READING_MS`, bypassing the usage cache, so concurrent admissions can overshoot
+only by what starts inside that window plus spend the provider has not yet reported. A top-up and spend between two
 readings net out: only the net drop counts, so a balance provider can undercount spend by up to the
 top-up amount that day. Raising a limit needs the native
 spend tap; lowering applies live. An explicit model choice is not a queue and is not braked. Subagent children read a published projection: `state/model-queue.json`, republished
