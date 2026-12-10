@@ -289,7 +289,7 @@ export class HomeTaskDispatcher {
         else failureCause = providerFailure(last?.type === "message" && last.message.role === "assistant" ? last.message : undefined);
         const asyncDirs = homeTaskSubagentLaunches(runEntries).flatMap(launch => launch.asyncDir ? [launch.asyncDir] : []);
         homeTaskSubagentsProjection(entries, task.operationId);
-        detached = !await this.sessions.delegation.subagentRunsSettled(asyncDirs);
+        detached = (await this.sessions.delegation.liveSubagentRuns(asyncDirs)).length > 0;
         if (detached) this.diagnostic?.({ event: "home.task.detached-work", taskHash: hash(task.taskId), operationHash: hash(task.operationId), reason: "detached-work-outlived-task" });
         evidenceRead = true;
       } catch (error) {
@@ -1160,7 +1160,7 @@ export class HomeTaskDispatcher {
 
   async liveSubagentRuns(task: HomeTaskRecord): Promise<HomeTaskSubagentRuns> {
     if (task.lifecycle !== "active" || !task.sessionId) return { total: 0, runs: [] };
-    const runs = (await this.sessions.acquire(task.sessionId)).ownedTurns.liveSubagentRuns();
+    const runs = await (await this.sessions.acquire(task.sessionId)).ownedTurns.liveSubagentRuns();
     const newestFirst = [...runs].sort((left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt));
     return { total: runs.length, runs: newestFirst.slice(0, HOME_TASK_STATUS_RUN_LIMIT) };
   }

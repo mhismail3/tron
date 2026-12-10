@@ -1,6 +1,6 @@
 import type { ExtensionArtifactDiscoveryOutcome } from "../../sessions/extension-artifact-discovery.js";
 import { GatewayError } from "../../errors.js";
-import { HOME_TASK_MARKER, type HomeTaskReportOwner } from "./task-report.js";
+import { HOME_TASK_MARKER, homeTaskOperationSpan, type HomeTaskReportOwner } from "./task-report.js";
 import { TASK_STOP_WAITING, type OwnedOperationTerminal } from "./owned-operation-terminal.js";
 import type { TaskWorkerControl } from "./worker-contract.js";
 import { controlSubagentRun } from "./subagent-control.js";
@@ -9,7 +9,7 @@ import { DELEGATED_PROVIDER_TOOL_NAME, delegatedArtifactPathAllowed, delegatedPr
 import { realpathSync, watch, type FSWatcher } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { type ToolDefinition } from "../pi/coding-agent.js";
-import type { HomeTaskSubagentRun } from "./task-subagents.js";
+import { homeTaskLiveSubagentRuns, homeTaskSubagentLaunches, type HomeTaskSubagentRun } from "./task-subagents.js";
 import type { ExtensionRunActivity, ExtensionToolOrigin } from "../../protocol/types.js";
 import { safeJson } from "../projection/projection.js";
 import { terminalLifecycleStates, type ExtensionArtifactRejectionReason } from "../projection/extension-run-projection.js";
@@ -18,7 +18,7 @@ import { isActiveProcessLifecycle } from "../projection/process-activity-recency
 import { type OwnedTurnRuntime, type ArtifactReceiptOwner } from "./owned-turn-runtime.js";
 import { SubagentArtifactStatus, WORKFLOW_CHILD_ARTIFACT_DIRECTORIES } from "./subagent-artifact-status.js";
 import { refreshSubagentActivityFromArtifact, refreshExtensionActivityFromArtifact } from "./subagent-artifact-reconcile.js";
-import { liveActivitySubagentRuns, extensionActivityOwnsLiveWork, upsertExtensionActivity, canonicalExtensionRunFacts, publishExtensionActivity } from "./subagent-activity.js";
+import { extensionActivityOwnsLiveWork, upsertExtensionActivity, canonicalExtensionRunFacts, publishExtensionActivity } from "./subagent-activity.js";
 
 const EXTENSION_ARTIFACT_MISSING_GRACE_MS = 30_000;
 
@@ -187,16 +187,13 @@ export class OwnedTurnOwner {
 
 
 
-  asyncStopTargets(): string[] {
-    return this.liveExtensionActivities().flatMap(activity => {
-      const binding = activity.runId === undefined ? undefined : this.extensionRunOwnership.get(activity.runId);
-      return binding?.asyncDir === undefined ? [] : liveActivitySubagentRuns(this, activity).map(run => run.runId);
-    });
-  }
-
-
-  liveSubagentRuns(): HomeTaskSubagentRun[] {
-    return this.liveExtensionActivities().flatMap(activity => liveActivitySubagentRuns(this, activity));
+  liveSubagentRuns(): Promise<HomeTaskSubagentRun[]> {
+    const root = this.operations.dependencies.delegatedArtifactRoot;
+    const branch = this.operations.sessionManager.getBranch();
+    const entries = this.worker ? homeTaskOperationSpan(branch, this.worker.identity.operationId).run : branch;
+    const launched = homeTaskSubagentLaunches(entries).flatMap(launch => launch.asyncDir ? [launch.asyncDir] : []);
+    const observed = root === undefined ? [] : [...this.extensionRunOwnership.values()].flatMap(binding => binding.asyncDir ? [binding.asyncDir] : []);
+    return homeTaskLiveSubagentRuns([...launched, ...observed], root);
   }
 
 
@@ -336,15 +333,6 @@ export class OwnedTurnOwner {
     return refreshSubagentActivityFromArtifact(this, asyncDir);
   }
 
-
-  async reconcileLiveExtensionArtifacts(): Promise<void> {
-    for (const activity of this.liveExtensionActivities()) {
-      const binding = activity.runId ? this.extensionRunOwnership.get(activity.runId) : undefined;
-      if (binding?.asyncDir) {
-        await refreshExtensionActivityFromArtifact(this, binding.toolCallId, binding.asyncDir);
-      }
-    }
-  }
 
   async reconcileOwnedExtensionArtifactsForDrain(): Promise<void> {
     if (this.operations.runAttention.completionOwnershipQueue.length > 0 && !this.operations.runAttention.attentionBarrier) {

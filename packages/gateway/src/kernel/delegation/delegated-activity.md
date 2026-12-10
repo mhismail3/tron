@@ -4,7 +4,7 @@ How delegated subagent work and extension runs are attributed, projected and rea
 Owners: `gateway/delegation` (`delegated-provider.ts`, `child-session-admission.ts`,
 `managed-subagents.ts`, `managed-producer.ts` for message-local provenance and API binding,
 `task-subagents.ts` for canonical task settlement receipts
-and bounded cold artifact proof; `OwnedTurnOwner` for live run/artifact authority), `gateway/extension-activity` and `gateway/projection`
+and the one artifact-read run liveness; `OwnedTurnOwner` for live run/artifact authority), `gateway/extension-activity` and `gateway/projection`
 (`process-activity.ts`); RuntimeSlot keeps the exact process-to-child bindings.
 
 `worker-contract.ts` owns the actual control identity, finite refusal reasons and
@@ -143,12 +143,18 @@ not depend on the Transport logger implementation. Optional logging and metadata
   becomes `failed` with `needsAttention`.
 - A completed workflow with running children stays open; those children are live work for the
   dashboard, drain, eviction and Home task settlement until terminal or proven paused-exited.
-  Home task status, report admission and Stop select executions from one artifact frame: the
-  root ID while it owns live work, else each live child's run ID. Report admission
-  asks `OwnedTurnOwner` to refresh live activities' exact-owned artifacts before
-  selecting live work, including terminal roots with live children. It uses the
-  watcher's existing generation/disposal-fenced reader and preserves the shared
-  liveness policy for missing artifacts, recovery and failed receipt claims.
+  Home task status, report admission, task-end Stop and cold settlement read run liveness
+  from one owner, the provider's artifacts (`homeTaskLiveSubagentRuns` in
+  `task-subagents.ts`): every run the task launched or resumed, and every owned binding, is
+  live until its `status.json` is terminal or paused with observed process-terminal proof,
+  and each live async workflow child counts by its own run ID. An unreadable or invalid
+  artifact counts live; a run directory the provider has removed counts ended. An oversized
+  `status.json` is ended only when its lifecycle header shows the root and every projected
+  child terminal with nothing omitted. No in-memory activity row
+  decides liveness for these readers, so a row that missed an update cannot hold a report.
+- Only a launch (`subagent` without `action`, or `action: "resume"`) gives a run an owning
+  tool call in canonical facts; control and read results (`status`, `stop`, `steer`, ...)
+  name runs they do not own and never bind or contest ownership.
 - Recovery: an installed provider's recovered receipt binds source and replacement to the
   original launch; with the original runner's terminal proof the superseded run settles as
   stopped, never successful; the replacement stays active. Only the current tool and bounded

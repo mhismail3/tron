@@ -8,7 +8,7 @@ import { controlSubagentRun } from "./subagent-control.js";
 import { HOME_TASK_SUBAGENTS, homeTaskSubagentLaunches, subagentsReceiptId, HOME_TASK_SUBAGENT_STOP_JOIN_MS, undeliveredSubagentNotices } from "./task-subagents.js";
 
 export interface SubagentSettlementRuntime<Work> {
-  readonly ownedTurns: Pick<OwnedTurnOwner, "worker" | "asyncStopTargets" | "trustedSubagentController">;
+  readonly ownedTurns: Pick<OwnedTurnOwner, "worker" | "liveSubagentRuns" | "trustedSubagentController">;
   readonly runtime: { readonly session: AgentSession };
   readonly workerSettlement: WorkerSettlement;
   readonly runWork: { get(operationId: string): Work | undefined };
@@ -20,7 +20,7 @@ export interface SubagentSettlementRuntime<Work> {
 export async function settleTaskSubagents<Work>(worker: SubagentSettlementRuntime<Work>, operationId: string, deadline: AbortSignal): Promise<{ stoppedAtEnd: number | null; noticesUndelivered: number }> {
   if (worker.ownedTurns.worker?.identity.operationId !== operationId) throw new GatewayError("conflict", "Task operation changed before settlement");
   const launched = homeTaskSubagentLaunches(worker.canonicalSessionEntries());
-  const targets = worker.ownedTurns.asyncStopTargets();
+  const targets = (await worker.ownedTurns.liveSubagentRuns()).map(run => run.runId);
   if (targets.length === 0 && launched.every(launch => launch.asyncDir === undefined)) return { stoppedAtEnd: 0, noticesUndelivered: 0 };
   const tool = worker.ownedTurns.trustedSubagentController();
   const stops = await Promise.allSettled(targets.map(async runId => {
