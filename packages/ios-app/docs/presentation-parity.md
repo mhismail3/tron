@@ -25,10 +25,10 @@ otherwise. Feature-specific layouts belong to their module README.
 ## App-wide boundary
 
 `TronPresentation.swift` is the app-wide presentation boundary. The app root installs the
-selected type family and the system-primary interaction tint. Every app-owned Form/List uses the Tron
+selected type family and the theme-accent interaction tint. Every app-owned Form/List uses the Tron
 collection surface; section headers, titles, search, segmented choices, fields, editors, toolbar
 typography, row actions, icon buttons, loading labels and prominent actions use shared semantic
-components. Toolbar and sheet action icons are system primary while their container geometry and
+components. Toolbar and sheet action icons are theme accent while their container geometry and
 Liquid Glass stay default iOS styling, never a second app-drawn container.
 
 - **Surfaces.** App-owned rows, cards, composer surfaces, chips, tool details, structured-data
@@ -62,7 +62,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   values resolved to colors only at the view boundary. Every tappable pill/chip opening a sheet
   uses clear Liquid Glass through its shared surface. Provider-error runs retain centered
   alignment and clear glass with contrast-safe red error ink; no flat error override.
-- **Role palette.** User input and tools system primary, commands indigo, attributed extension
+- **Role palette.** User input and tools system primary text with theme-accent icons, commands indigo, attributed extension
   context violet, informational notifications system primary, unknown context slate, warnings amber,
   failures red. Producer and category stay in text so color is never the only signal.
 
@@ -93,8 +93,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Toolbar tint.** Every sheet a row opens inherits its card's accent through
   `TronProgressiveSheetLink`. Every toolbar action uses `tronToolbarAction(accent:role:)` with the
   accent the sheet gives `TronSheetTitle`; both resolve through `TronSheetTint` (inherited Settings
-  tint, else the sheet's accent, else system primary). Only `.destructive` (red) differs; `.neutral`
-  Close/Cancel is also system primary, and a disabled action greys itself; never paint toolbar icons
+  tint, else the sheet's accent, else theme accent). Only `.destructive` (red) differs; `.neutral`
+  Close/Cancel is system primary, and a disabled action greys itself; never paint toolbar icons
   directly.
 - **Dismissal.** Modal detail flows dismiss with the native top-right check; top-left dismissal is
   reserved for navigation. Sheets never use pull-to-refresh: History, packages and providers expose
@@ -287,7 +287,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   destination reachable elsewhere reads the inherited theme and names only its standalone
   fallback (`tronSettingsVisualTheme(inheriting:)`). Project Trust, Gateway actions and
   warning/error/destructive/log-level colors stay semantic as ink; glass surfaces carry no tint.
-  Primary ink is the system label color.
+  Text is the system label color; icons and interactive accents use the theme accent.
 - **Captions and notices.** Passive explanations use `TronSettingsCaption` in
   `TronTypography.settingsRowSubtext` (never smaller than rows), attached eight points below with
   `tronSettingsCaption`. Actionable failures use `TronSettingsNotice` with a trailing Retry.

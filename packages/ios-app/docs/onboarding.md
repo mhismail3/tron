@@ -62,7 +62,7 @@ token requires a fresh one-time invitation from the Tron menu bar on the Mac.
 Pairing validation errors belong to the sheet and use contextual inline or scoped in-app notification feedback so presentation never tears down first-run state. Cancellation caused by supersession or teardown is silent; transport, status, and decoding failures remain visible there without a blocking single-OK alert.
 
 Every onboarding page uses the same app-wide presentation primitives as chat
-and settings: selected-family semantic typography, system-primary glass action
+and settings: selected-family semantic typography, theme-accent glass action
 and icon controls, custom toolbar titles, glass code/text fields, custom search and
 selection controls, and Tron card/section surfaces. As in the historical app,
 sheet toolbar buttons use default iOS toolbar styling: Tron supplies semantic

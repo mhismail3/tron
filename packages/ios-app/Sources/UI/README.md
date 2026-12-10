@@ -49,11 +49,13 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   preserves the selected in-app theme and allows an explicit retry; no second saved icon choice.
   The picker is one horizontally scrolling row of Liquid Glass tiles, a third of the row each (most
   of it at accessibility sizes), each tile's checkmark in its theme's own `ink`; the selected
-  tile carries a checkmark and the `isSelected` trait; tiles have no border. The theme picks the app
-  icon and the terminal accent only.
-  Glass carries no tint: `tronGlassSurface`, buttons, pills and fields use clear `.regular` glass,
-  and `Color.tronPrimary` is the system label color (white in dark mode, black in light) for title,
-  text and icon ink, including former secondary text and neutral icons. `tronTextMuted` is the one
+  tile carries a checkmark and the `isSelected` trait; tiles have no border.
+  Glass carries no tint: `tronGlassSurface`, buttons, pills and fields use clear `.regular` glass.
+  `Color.tronPrimary` is the system label color (white in dark mode, black in light) for titles and
+  text. `Color.tronAccent` is the selected theme's `ink` for icons and interactive accents: links,
+  View All, selection, toggles, progress and usage bars, toolbar and floating buttons, the
+  Decisions badge; `.labelStyle(.tronAccentIcon)` colors only a `Label`'s icon. Chips and pills keep
+  their own tone-colored text. `tronTextMuted` is the one
   neutral text gray (slate remains as a status, unselected-option, neutral-pill, usage-track and Rename-swipe accent), kept for timestamps, placeholders, disabled controls, read inbox rows, unselected
   radio marks and transcript trace/quote/diff-context text. Semantic colors (warning, error,
   success, follow-up, subagent, paused/finished slate) keep their hues.
