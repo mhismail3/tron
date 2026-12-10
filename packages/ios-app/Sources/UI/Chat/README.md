@@ -142,7 +142,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   nonempty segments form one run chip whose aggregate sheet lists bounded summary rows. Resting
   run tint follows only the latest invocation's error: canonical transcript group order, then finalized
   `groupIndex` within the last group, never result-arrival or timing metadata. Aggregate failure count,
-  icon and elapsed labels remain cumulative; active runs keep their existing failure/amber tint. Every
+  icon and elapsed labels remain cumulative; active runs keep their existing failure/amber tint. The
+  chip and its aggregate sheet's title and Done button read one `ChatToolRunPresentation.tone`. Every
   chip opens a top-anchored detail sheet presented above the rows by `ChatTranscriptSheetRoutes`,
   starting at medium per fresh presentation. Every tool sheet is the Gateway's `tron.toolview.v1` view
   (`TranscriptItem.view`, built by `kernel/projection/tool-view.ts`): `ToolViewBody` draws its title,

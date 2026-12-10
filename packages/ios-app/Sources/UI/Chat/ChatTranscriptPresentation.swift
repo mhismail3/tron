@@ -1517,6 +1517,10 @@ struct ChatToolRunPresentation: Hashable, Identifiable, Sendable {
         return tools.filter { $0.groupFinalized == true && $0.groupId == groupID }
             .max { ($0.groupIndex ?? -1) < ($1.groupIndex ?? -1) }
     }
+    var tone: ChatNotificationTone {
+        if isRunning { return failureCount > 0 ? .error : .warning }
+        return latestInvocation?.error == true ? .error : ChatSemanticPillRole.tool.tone
+    }
     var failureCount: Int {
         tools.reduce(into: 0) { count, tool in
             count += (tool.error ? 1 : 0) + (tool.toolName == "codemode" ? tool.nestedFailureCount : 0)
