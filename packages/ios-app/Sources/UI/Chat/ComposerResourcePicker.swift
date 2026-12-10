@@ -462,6 +462,7 @@ struct ComposerResourcePicker: View {
     let source: ComposerResourcePickerSource
     let entries: [ComposerResourceEntry]
     let keyboardVisible: Bool
+    let showsScopeBadges: Bool
     let onSelect: (ComposerResourceEntry) -> Void
     let onDismiss: () -> Void
 
@@ -522,7 +523,7 @@ struct ComposerResourcePicker: View {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark.circle.fill")
                         .font(TronTypography.sans(size: TronTypography.sizeXL))
-                        .foregroundStyle(Color.tronAccent)
+                        .foregroundStyle(Color.tronPrimary)
                         .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
                 }
@@ -595,10 +596,12 @@ struct ComposerResourcePicker: View {
                                 .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .bold))
                                 .foregroundStyle(Color.tronPrimary)
                                 .lineLimit(1)
-                            ComposerResourceBadges(
-                                origin: entry.resourceOrigin, scope: entry.resourceScope,
-                                accent: accent(for: entry)
-                            )
+                            if showsScopeBadges {
+                                ComposerResourceBadges(
+                                    origin: entry.resourceOrigin, scope: entry.resourceScope,
+                                    accent: accent(for: entry)
+                                )
+                            }
                         }
                         Text(ComposerResourceContentPresentation.normalizingSoftWraps(
                             in: entry.description ?? entry.argumentHint ?? "No description"
@@ -613,7 +616,7 @@ struct ComposerResourcePicker: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(CanonicalResourceChipPresentation.kindTitle(for: entry.invocation())), \(entry.displayName)\(ComposerResourceBadges.titles(origin: entry.resourceOrigin, scope: entry.resourceScope).map { ", \($0)" }.joined())")
+            .accessibilityLabel("\(CanonicalResourceChipPresentation.kindTitle(for: entry.invocation())), \(entry.displayName)\((showsScopeBadges ? ComposerResourceBadges.titles(origin: entry.resourceOrigin, scope: entry.resourceScope) : []).map { ", \($0)" }.joined())")
             .accessibilityHint("Selects \(entry.kind == .skill ? "@" : "/")\(entry.displayName)")
 
             Button { detail = entry } label: {

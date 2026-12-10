@@ -159,7 +159,7 @@ struct DashboardTitle: View {
     var body: some View {
         Text("Tron")
             .font(TronTypography.sans(size: state.isInline ? DashboardHeaderState.inlineTitleSize : DashboardHeaderState.titleSize, weight: .bold))
-            .foregroundStyle(Color.tronPrimary)
+            .foregroundStyle(Color.tronAccent)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .accessibilityAddTraits(.isHeader)

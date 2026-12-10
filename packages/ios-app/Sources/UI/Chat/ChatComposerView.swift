@@ -39,6 +39,7 @@ struct ChatComposerView: View {
     let attachmentActionsEnabled: Bool
     let resourcePickerAvailable: Bool
     let showsCommandPicker: Bool
+    let showsResourceScopeBadges: Bool
     let commandPickerAvailable: Bool
     let promptPickerAvailable: Bool
     let glassNamespace: Namespace.ID
@@ -225,6 +226,7 @@ struct ChatComposerView: View {
                 source: resourcePicker,
                 entries: resourceResults,
                 keyboardVisible: keyboardVisible,
+                showsScopeBadges: showsResourceScopeBadges,
                 onSelect: onSelectResource,
                 onDismiss: onDismissResourcePicker
             )

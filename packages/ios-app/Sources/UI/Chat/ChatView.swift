@@ -2566,6 +2566,7 @@ struct ChatView: View {
             attachmentActionsEnabled: attachmentActionsEnabled,
             resourcePickerAvailable: resourcePickerAvailable,
             showsCommandPicker: !isHomeRoute,
+            showsResourceScopeBadges: !isHomeRoute,
             commandPickerAvailable: currentComposerResourceCatalog != nil,
             promptPickerAvailable: currentComposerResourceCatalog != nil,
             glassNamespace: composerGlassNamespace,
@@ -2658,7 +2659,7 @@ struct ChatView: View {
                 } else {
                     Text(chatTitle)
                         .font(TronTypography.headline)
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronAccent)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .accessibilityLabel(chatTitle)

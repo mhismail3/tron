@@ -148,7 +148,7 @@ struct HomeSheet: View {
             }
         }
         .tronTopBlur(.sheet)
-        .environment(\.tronSettingsVisualTheme, visualTheme ?? TronSettingsVisualTheme(accent: .tronPrimary))
+        .environment(\.tronSettingsVisualTheme, visualTheme ?? TronSettingsVisualTheme(accent: .tronAccent))
         .tint(accent)
         .onPresentationRetire { owner.retire() }
     }

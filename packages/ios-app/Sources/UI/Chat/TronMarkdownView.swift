@@ -274,9 +274,9 @@ private struct CodeBlock<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(language?.isEmpty == false ? language! : "code")
-                    .font(TronFont.body(10, weight: .medium)).foregroundStyle(Color.tronPrimary)
+                    .font(TronFont.body(10, weight: .medium)).foregroundStyle(Color.tronAccent)
                 Spacer()
-                if streaming { TronPulseLoadingIndicator(accent: .tronPrimary, size: 16) }
+                if streaming { TronPulseLoadingIndicator(accent: .tronAccent, size: 16) }
                 Button {
                     UIPasteboard.general.string = code
                     TronHaptics.shared.play(.copied)
@@ -284,6 +284,7 @@ private struct CodeBlock<Content: View>: View {
                 } label: {
                     Label(copyFeedback.copied ? "Copied" : "Copy", systemImage: copyFeedback.copied ? "checkmark" : "doc.on.doc")
                         .font(TronFont.body(10, weight: .medium))
+                        .foregroundStyle(Color.tronAccent)
                 }.buttonStyle(.plain)
             }
             .padding(.horizontal, 12).padding(.vertical, 7)

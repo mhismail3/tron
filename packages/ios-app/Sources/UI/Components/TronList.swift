@@ -259,7 +259,7 @@ struct TronListSectionHeader: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronPrimary)
+            Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronAccent)
             Spacer(minLength: 8)
             Text(count.formatted()).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
         }

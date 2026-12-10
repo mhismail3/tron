@@ -55,7 +55,7 @@ extension Color {
     static let tronTextMuted = Color(lightHex: "#6B7280", darkHex: "#8B949E")
     @MainActor static var userMessageText: Color { .tronPrimary }
     @MainActor static var inputText: Color { .tronPrimary }
-    @MainActor static var inputPlaceholder: Color { Color.tronPrimary.opacity(0.6) }
+    @MainActor static var inputPlaceholder: Color { Color.tronAccent.opacity(0.6) }
 
     init(hex: String) {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)

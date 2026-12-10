@@ -51,8 +51,10 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   of it at accessibility sizes), each tile's checkmark in its theme's own `ink`; the selected
   tile carries a checkmark and the `isSelected` trait; tiles have no border.
   Glass carries no tint: `tronGlassSurface`, buttons, pills and fields use clear `.regular` glass.
-  `Color.tronPrimary` is the system label color (white in dark mode, black in light) for titles and
-  text. `Color.tronAccent` is the selected theme's `ink` for icons and interactive accents: links,
+  `Color.tronPrimary` is the system label color (white in dark mode, black in light) for body
+  text. Titles (sheet, chat and dashboard titles, section headers), the composer placeholder and the
+  code-block header use the theme accent; the skills/prompts picker close button stays label color, and
+  Home's picker hides the User/Project scope tags because Home loads only user-scope resources. `Color.tronAccent` is the selected theme's `ink` for icons and interactive accents: links,
   View All, selection, toggles, progress and usage bars, toolbar and floating buttons, the
   Decisions badge; `.labelStyle(.tronAccentIcon)` colors only a `Label`'s icon. Chips and pills keep
   their own tone-colored text. `tronTextMuted` is the one

@@ -708,7 +708,7 @@ struct TronSheetTitle: View {
                     .foregroundStyle(resolvedAccent)
                     .accessibilityHidden(true)
             }
-            TronTitleLabel(title: title, accent: .tronPrimary, truncationMode: truncationMode)
+            TronTitleLabel(title: title, accent: resolvedAccent, truncationMode: truncationMode)
         }
     }
 }
@@ -1359,7 +1359,7 @@ struct TronSettingsGroup<Content: View>: View {
 
     private var heading: Text? {
         guard sectionCount != 1, let title else { return nil }
-        let label = Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronPrimary)
+        let label = Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronAccent)
         guard let inlineDetail else { return label }
         let note = Text(" (\(inlineDetail))").font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronPrimary)
         return Text("\(label)\(note)")
