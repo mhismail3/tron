@@ -142,7 +142,7 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
 - **Token counts** follow the provider's usage. Before a request is sent its sections are Pi's
   character estimates multiplied by factors learned per model from the provider's usage, held in
   memory by this Home session's request policy and lost when its runtime is rebuilt
-  (`home-token-calibration.ts`). A plausible usage (within the calibration's bounds of the estimate; anything else,
+  (`home-token-calibration.ts`; the `MAXIMUM_MODELS` most recently measured models are kept). A plausible usage (within the calibration's bounds of the estimate; anything else,
   including an error's zero usage, is ignored) first gives one factor for the whole request.
   After three growth steps between consecutive requests of one activation the factor splits in
   two: `other` from those steps, `memory` from what a whole request's count leaves after `other`.
@@ -153,8 +153,8 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   inputs in. After a response, that step's `effectiveTokens` is the
   provider's prompt count (input, cache read and cache write) and its sections are rescaled to
   sum to it.
-- `home.context` breaks the last request into sections: `profile` is the static areas section plus
-  the turn state; `input` is the newest maintainer message, or a wake's trigger result. For caching, tools and system text are byte-identical for user turns
+- `home.context` breaks the last request into `instructions`, `profile`, `memory`, `chapter`,
+  `results` and `input`: `profile` is the static areas section plus the turn state; `input` is the newest maintainer message, or a wake's trigger result. For caching, tools and system text are byte-identical for user turns
   and wakes: everything that varies by activation (chat model and thinking, profile counts, versions, sorting offer and diagnostics) is in the
   common turn frame (`kernel/run/turn-frame.ts`) after the newest input; the memory message ends with the recent window and the nonce. One Anthropic mark sits on the window's last block with
   `long` retention, and the start of the window stays put between turns until it passes its budget, so the prefix is re-read
