@@ -239,6 +239,61 @@ it("real Gateway: Home pauses and enables at the current revision, and a refused
   expect(deleted.isError, deleted.text).not.toBe(true);
 });
 
+it("real Gateway: Home lists and manages every session's automations; an ordinary session reaches only its own", async () => {
+  const { gateway, phone, create, sessionId: homeSessionId } = await preparedGateway();
+  const homeAutomation = await create("Home sweep");
+  const ordinary = await phone.request("session.create", { commandId: gateway.commandId(), cwd: gateway.cwd });
+  expect(ordinary.ok, JSON.stringify(ordinary)).toBe(true);
+  const ordinaryId = ordinary.result.sessionId as string;
+  const opened = await phone.request("session.open", { sessionId: ordinaryId });
+  expect((await phone.request("session.sync", { sessionId: ordinaryId, syncToken: opened.result.syncToken })).ok).toBe(true);
+  gateway.script([() => fauxAssistantMessage("Ordinary session is persisted.")]);
+  expect((await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId: ordinaryId, text: "Initialize ordinary target." })).ok).toBe(true);
+  await gateway.settled(ordinaryId);
+  const created = await phone.request("automation.create", { commandId: gateway.commandId(), definition: {
+    name: "Ordinary sweep", activation: "enabled", target: { kind: "existingSession", sessionId: ordinaryId },
+    trigger: { kind: "once", at: "2099-01-01T09:00:00.000Z" }, action: { kind: "sessionPrompt", text: "Sweep." },
+  } });
+  expect(created.ok, JSON.stringify(created)).toBe(true);
+  const call = async (sessionId: string, request: Record<string, unknown>) => {
+    gateway.script([() => fauxAssistantMessage([fauxToolCall("schedule", request)], { stopReason: "toolUse" }), () => fauxAssistantMessage("Observed.")]);
+    const prompted = sessionId === homeSessionId
+      ? await phone.request("home.prompt", { commandId: gateway.commandId(), text: "Manage the sweep automations." })
+      : await phone.request("session.prompt", { commandId: gateway.commandId(), sessionId, text: "Manage the sweep automations." });
+    expect(prompted.ok, JSON.stringify(prompted)).toBe(true);
+    await gateway.settled(sessionId);
+    const message = (await gateway.registry.acquire(sessionId)).canonicalSessionEntries()
+      .findLast(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolName === "schedule")!.message as unknown as { isError?: boolean; content: Array<{ text?: string }>; details: any };
+    return { ...message, text: message.content.map(part => part.text ?? "").join("") };
+  };
+  const listed = await call(homeSessionId, { action: "list" });
+  expect(listed.isError, listed.text).not.toBe(true);
+  expect(listed.details.automations).toEqual(expect.arrayContaining([
+    expect.objectContaining({ id: homeAutomation.id, ownerSessionId: homeSessionId }),
+    expect.objectContaining({ id: created.result.id, ownerSessionId: ordinaryId }),
+  ]));
+  expect(listed.text).toContain(`owned by session ${ordinaryId}`);
+  const ordinaryListed = await call(ordinaryId, { action: "list" });
+  expect(ordinaryListed.details.automations.map((automation: { id: string }) => automation.id)).toEqual([created.result.id]);
+  const refused = await call(ordinaryId, { action: "show", automationId: homeAutomation.id });
+  expect(refused.isError).toBe(true);
+  expect(refused.text).toContain("Automation does not belong to this session");
+  const paused = await call(homeSessionId, { action: "pause", automationId: created.result.id });
+  expect(paused.isError, paused.text).not.toBe(true);
+  expect(paused.details).toMatchObject({ activation: "paused", revision: created.result.revision + 1 });
+  const renamed = await call(homeSessionId, { action: "update", automationId: created.result.id, expectedRevision: created.result.revision + 1, name: "Ordinary sweep, renamed by Home" });
+  expect(renamed.isError, renamed.text).not.toBe(true);
+  expect(renamed.details).toMatchObject({ name: "Ordinary sweep, renamed by Home", target: { kind: "existingSession", sessionId: ordinaryId }, revision: created.result.revision + 2 });
+  const second = await call(homeSessionId, { action: "list", offset: 1 });
+  expect(second.details).toMatchObject({ automations: [{ id: listed.details.automations[1].id }], omittedCount: 0 });
+  const stale = await call(homeSessionId, { action: "delete", automationId: created.result.id, expectedRevision: created.result.revision + 1 });
+  expect(stale.isError).toBe(true);
+  expect(stale.details).toMatchObject({ currentRevision: created.result.revision + 2 });
+  const deleted = await call(homeSessionId, { action: "delete", automationId: created.result.id, expectedRevision: created.result.revision + 2 });
+  expect(deleted.isError, deleted.text).not.toBe(true);
+  expect((await phone.request("automation.get", { automationId: created.result.id })).ok).toBe(false);
+});
+
 it("real Gateway: Home repeating automations created minutes apart start on the same 10-minute grid slot and keep their cadence", async () => {
   const slot = 10 * 60_000;
   let clock = Math.ceil(Date.now() / slot) * slot + 60_000;
