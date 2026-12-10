@@ -107,16 +107,16 @@ struct HomeSectionRowsSheet: View, Equatable {
             if section == .otherSessions && tab == .background {
                 backgroundList
             } else {
-            if rows.isEmpty {
-                TronPlaceholderState(
-                    title: "No sessions",
-                    detail: "There are no sessions in this section on the selected servers.",
-                    icon: "bubble.left.and.bubble.right",
-                    accent: .tronAccent
-                )
-            }
-            list(rows, dated: section == .completed)
-            archived(nil)
+                if rows.isEmpty {
+                    TronPlaceholderState(
+                        title: "No sessions",
+                        detail: "There are no sessions in this section on the selected servers.",
+                        icon: "bubble.left.and.bubble.right",
+                        accent: .tronAccent
+                    )
+                }
+                list(rows, dated: section == .completed)
+                archived(nil)
             }
         } results: {
             let visible = SessionTitleSearch.filter(rows, query: query) { $0.session.title }

@@ -50,6 +50,10 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
   reports `catalog-index.failure`. Rows leave only when their canonical file leaves
   the cut; an unprovable file keeps its row. Index version 4 rebuilds counts on
   demand (a version mismatch rebuilds every row from its JSONL); `messageCount` excludes Pi `system` deltas.
+- Placement (`session-placement.ts`): a session is `background` while it has an Automation
+  `creationOrigin` and no invocation start receipt with origin `user`; the live slot folds the same
+  entries, so the first typed message clears it on the next summary. `lastReply` is the latest
+  assistant text, bounded to 280 bytes, kept only for Automation-created rows.
 - A file the owner cannot prove keeps its old row and refuses retryably
   (`catalog_not_ready`). User-scoped reads filter by each row's delegated flag and
   duplicates are quarantined, so a child write cannot fail a dashboard list. A read
