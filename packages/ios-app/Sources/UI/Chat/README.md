@@ -55,7 +55,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   (name from the Automation catalog, last run time, ✓ / pulse / red dot), only sources run in the last
   three days; Other Sessions' View All has **Chats** and **Background** tabs (every source), and its
   search lists matching background runs under a Background header. A source row opens the Automation
-  page, whose Recent Runs group by day with the run's `lastReply` and "continued in chat" once promoted.
+  page, whose Recent Runs group by day with the run's `lastReply` and "continued in chat" once promoted;
+  a source whose Automation was deleted opens a full-height **Deleted Automation** list of its runs.
   A run's title is "<source> · <time>" and its envelope header is a **Started by** chip opening the
   source; a promoted run shows a "from <source>" pill in Other Sessions.
   The **Decisions** row always shows when the Gateway has `decisions.v1`, with a check seal while

@@ -105,10 +105,10 @@ export async function buildCatalogSessionInfo(
         header = entry;
         continue;
       }
-      if (firstUserEntryId === undefined && entry.type === "message") {
-        if (typeof entry.id === "string"
-          && entry.message && typeof entry.message === "object" && !Array.isArray(entry.message)
-          && (entry.message as Record<string, unknown>).role === "user") {
+      const role = entry.type === "message" && entry.message && typeof entry.message === "object" && !Array.isArray(entry.message)
+        ? (entry.message as Record<string, unknown>).role : undefined;
+      if (firstUserEntryId === undefined && entry.type === "message" && role !== "system") {
+        if (typeof entry.id === "string" && role === "user") {
           firstUserEntryId = entry.id;
         } else {
           sawPrePromptMessage = true;

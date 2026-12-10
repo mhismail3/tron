@@ -133,23 +133,28 @@ struct BackgroundSourcePage: View {
         if let selection = model.automationSelection(profileID: source.profileID, automationID: source.automationID) {
             AutomationDetailView(selection: selection, onOpenSession: onOpenSession)
         } else {
-            BackgroundRunsSheet(source: source, onOpenSession: onOpenSession, onDone: onDone)
+            BackgroundRunsSheet(source: source, loading: !model.automationCatalog.hasLoaded,
+                                onOpenSession: onOpenSession, onDone: onDone)
+                .tronSheetFitReports(false)
+                .task { model.loadAutomationNames() }
         }
     }
 }
 
 private struct BackgroundRunsSheet: View {
     let source: BackgroundSource
+    let loading: Bool
     let onOpenSession: (@MainActor (String, String) -> Void)?
     let onDone: () -> Void
     @Environment(AppModel.self) private var model
 
     var body: some View {
         TronDashboardFilterSheet(
-            title: model.backgroundSourceName(profileID: source.profileID, automationID: source.automationID),
+            title: loading ? "Automation" : "Deleted Automation",
             accent: .tronAccent,
             onDone: onDone
         ) {
+            if loading { TronSheetLoadingState(label: "Loading Automation…", accent: .tronAccent) }
             let groups = TronDateSections.group(source.runs, date: { GatewayTimestamp.parse($0.createdAt) },
                                                 title: { TronDateSections.day($0) })
             ForEach(groups) { group in

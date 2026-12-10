@@ -204,6 +204,7 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
       operationId, sessionId, source: "plain", lifecycle: "accepted",
       sequence: 2, createdAt: "2026-01-01T00:00:00.100Z",
     }));
+    generated.appendMessage({ role: "system", content: "context", timestamp: 1 } as never);
     const user = generated.appendMessage({ role: "user", content: "scheduled prompt", timestamp: 1 });
     generated.appendCustomEntry(INVOCATION_RECEIPT_TYPE, makeInvocationReceipt({
       version: 1, receiptId: `binding:${invocationId}`, receiptKind: "binding", invocationId,
