@@ -19,13 +19,14 @@ and automations; its native interruption preserves K2 abort-reason identity and 
 ordering. Native catalog/attention batching keeps its publication/acknowledgement order and reads
 K5's single attribution index. Native branch/disposal cuts call K5's reset/retirement operations at
 their original ordering points. Canonical subagent settlement reads K5's controller/Stop selection
-and the native work owner, then calls native canonical append.
+and the native work owner, then calls native canonical append. The Slot has no
+task-cancellation forwarding route.
 
 Failed project-trust compensation is cancellation, not a successful resource publication: the
 Registry's acquired project fence closes the affected native frames, then its retirement authority
 disposes them and releases project admission. An abort before acquisition is a no-op and never
 interrupts unrelated active work. Ordinary extension registration reads the composition-configured
-order on the K3 host.
+order on the K3 host; native frames do not select product modules or keep another list.
 
 ## Owns
 
@@ -156,7 +157,7 @@ keeps physical retirement and exact resource checks native; Home supplies its un
 publication selection, eligibility and refusal policy over those operations.
 
 `RuntimeSlot` extends the kernel's `RunOperations`: one runtime object that peer owners
-read directly. The native frame supplies SDK resources, physical publication and full Home policy/
+read directly; no run state is copied into it. The native frame supplies SDK resources, physical publication and full Home policy/
 identity effects. Explicit model changes ask the live profile’s constraint before SDK
 publication; native admission reads its physical-selection metadata. No provider API marker
 or Home-specific model refusal lives in the run engine. Per-attempt observer registration
@@ -261,7 +262,7 @@ Compaction diagnostics remain with the
 | Signal | Meaning / diagnosis |
 |---|---|
 | `logs/requests.jsonl` line (not a logger record) | One per provider request: `sessionId`, `kind` (`home`, `worker`, `ordinary`), provider, model, API, `hashKey`, `params`, `tools`, `system[]`, `marks[]` (`at`, `ttl`, `bytes`, `hash`), `sections[]` (each named system-prompt section's `name`, `bytes` and keyed `hash`), `request`, `usage`, `stop`, and `skillIndex` (the role had `read` and an advertised skill). To explain a cache miss, compare the line with the session's previous line under the same `hashKey`: the first prefix whose hash differs is the layer that changed, a changed `sections[]` hash names the system section within it (Home requests carry none: the Home frame is one unsectioned system message), and a changed `params` hash is a changed request option. With every earlier prefix and `params` equal and `cacheRead` 0, the cause is outside the request (lifetime expiry or provider eviction). Across Gateway runs only the sizes compare. |
-| `logs/observations/<UTC day>.json` (not a logger record) | Content-free daily counts per request `kind` (`home`, `worker`, `ordinary`), owned by `transport/observation-counts.ts`: `requests`; `skillIndexRequests` (requests whose role had `read` and an advertised skill index); `gaps` between a session's consecutive requests in this Gateway process (`lt5m`, `lt1h`, `gte1h`; a session's first request after a start has none); `calls` per tool name, nested calls included; `skillOpens` per skill name for a successful direct `read` of an advertised skill file. Opens through `bash`, codemode or a non-advertised path are not counted, so a kind with `skillIndexRequests` 0 has no open evidence rather than zero opens. `since` marks the first observation of a day, so a day that started late is explicit; downtime later in a day is not marked. Restarts reload the day. |
+| `logs/observations/<UTC day>.json` (not a logger record) | Content-free daily counts per request `kind` (`home`, `worker`, `ordinary`), owned by `transport/observation-counts.ts`: `requests`; `skillIndexRequests` (requests whose role had `read` and an advertised skill index); `gaps` between a session's consecutive requests in this Gateway process (`lt5m`, `lt1h`, `gte1h`; a session's first request after a start has none); `calls` per tool name, nested calls included; `skillOpens` per skill name for a successful direct `read` of an advertised skill file. Opens through `bash`, codemode or a non-advertised path are not counted, so a kind with `skillIndexRequests` 0 has no open evidence rather than zero opens. `since` marks the first observation of a day, so a day that started late is explicit; downtime later in a day is not marked. Restarts reload the day. A fourteen-day window is ready fourteen full days after the Gateway that writes it is running. |
 | `capability.usage` | info: actual SDK completion count, registered capability name (otherwise `unknown`), execution `ok`/`error`, preparation `refused`, or unknown tool; execute-latency bucket only (`lt100ms`, `lt1s`, `lt10s`, `gte10s`, `unknown`). Preparation refusals have no execute duration. Includes nested calls; never records arguments, results, paths, queries or call/session IDs. |
 | `runtime-prompt-failed` with repeated [`home.task.inbox`](../../modules/home/README.md#signals) `admission-aborted`/claim transitions | With zero provider calls and no intervening user activation, memory resume or new source event, diagnose premature pre-append wake acceptance. |
 | Project-trust error details `failure` / `rollbackFailure` | Inspect both on a failed-compensation error. `Project trust is being reconfigured` from the reload itself indicates a public-read fence was re-entered by its transaction owner; the project-lifecycle successful-compensation case distinguishes this from an actual resource-loader failure. |
