@@ -14,7 +14,8 @@ repeated. `scripts/tron --help` lists every command; each module's README owns i
    production or a device release; agents prepare, validate and report the exact action. Never run or
    add automated production deployment; never delete `~/.tron` or reset credentials.
 2. Never OS-freeze Gateway-owned agent work (`SIGSTOP` or equivalent); use the owning soft interrupt
-   or stop.
+   or stop. If unavailable, say so and settle the exact child Home owns, keeping its worktree and
+   verifying terminal state and drain release.
 3. Secrets stay in owned stores: provider credentials in the Mac runtime store, device tokens in
    Keychain, only hashes in Gateway state.
 4. iOS build, test, signing or device work follows `.agents/skills/tron-ios/SKILL.md`. Never erase
@@ -36,7 +37,10 @@ repeated. `scripts/tron --help` lists every command; each module's README owns i
   address, never a wildcard, TLS-only.
 - iOS, Gateway and Mac ship in lockstep; a version mismatch refuses clearly. A persisted format change
   is a forward-only, run-once migration with an automatic backup, maintainer-approved each time; the
-  Replace tap approves the migrations its card lists.
+  Replace tap approves the migrations its card lists; they run once at Gateway start after the state
+  snapshot, print a restore command and roll back on failure.
+- Gateway primitives (triggers, automations, decisions, settings) stay generic; no Gateway code steers
+  how Home decides.
 
 ## Changes
 
