@@ -13,8 +13,8 @@ Cross-module contracts live in [`docs/`](docs).
 
 ## Trust
 
-Trust gates project resources, which run with the Mac user's authority, but is not a
-sandbox; review package and extension source before installing. A trust change persists
+Trust gates project resources (settings, extensions, skills, prompts, packages, system prompt
+files), which run with the Mac user's authority, but is not a sandbox; review package and extension source before installing. A trust change persists
 only after every open project runtime reloads with it, else the prior decision is
 restored ([resources](src/kernel/resources/README.md)).
 

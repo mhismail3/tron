@@ -67,7 +67,7 @@ In short:
 - **One change path** (F3): routine apply/log/Undo; exact native taps only for widening
   trust/executable authority, privacy or spend, and for install or irreversible effects.
 
-RPCs (shapes in the [Gateway README](../../README.md)): `settings.resolve`,
+RPCs: `settings.resolve`,
 `settings.change` (with `dryRun`), `settings.undo`,
 plus `home.profileChange` for learned-profile notes.
 Broadcasts: `settings.changed`, `trust.changed`, `mcp.changed`. Agents reach the same path through the `settings` tool

@@ -210,7 +210,7 @@ Gateway retains only a bounded, short-lived classification for the ended referen
 iOS shows that safe cause, not the model's alternative text or a raw native error.
 Transient frame GETs may retry within a small fixed budget on the same lease;
 admission, native start, ended sources and input are never automatically replayed.
-See the Gateway README and iOS `display-artifacts.md` for their owner contracts.
+See the Gateway [display](../../gateway/src/display/README.md) module and iOS `display-artifacts.md` for their owner contracts.
 
 ## Qualification and maintenance
 
