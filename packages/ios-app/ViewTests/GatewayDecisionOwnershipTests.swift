@@ -80,7 +80,7 @@ final class GatewayDecisionOwnershipTests: XCTestCase {
     }
 
     func testTheAppReadsTheGatewaysLimitsFromHelloAndRefusesAHelloWithoutThem() throws {
-        let base = #"{"type":"hello","gatewayVersion":"g","piVersion":"p","protocolVersion":15,"minProtocolVersion":15,"machineId":"m","machineName":"M","gatewayChannel":"stable","capabilities":[]"#
+        let base = #"{"type":"hello","gatewayVersion":"g","piVersion":"p","protocolVersion":16,"minProtocolVersion":16,"machineId":"m","machineName":"M","gatewayChannel":"stable","capabilities":[]"#
         let limits = #"{"maxUploadBytes":7,"automations":{"minimumIntervalSeconds":120,"minimumWorkspaceIntervalSeconds":3600,"maximumIntervalSeconds":7200,"minimumDeadlineSeconds":60,"maximumDeadlineSeconds":600,"defaultDeadlineSeconds":300,"maximumPromptBytes":10,"maximumNotificationBytes":5,"maximumHistory":64,"maximumPreviewOccurrences":20},"automationCatalog":{"maximumItems":3,"maximumBytes":100,"maximumPageItems":2},"providerCatalog":{"maximumItems":2,"maximumBytes":50,"maximumPageItems":2},"modelCatalog":{"maximumItems":2,"maximumBytes":50,"maximumPageItems":1},"recentModels":4}"#
         XCTAssertThrowsError(try JSONDecoder.gateway.decode(GatewayHello.self, from: Data((base + "}").utf8)), "A Gateway that does not advertise its limits is refused")
         let info = try JSONDecoder.gateway.decode(GatewayHello.self, from: Data((base + #","limits":"# + limits + "}").utf8)).info
