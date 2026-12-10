@@ -22,7 +22,6 @@ Cross-module contracts live in [`docs/`](docs): wire families (below), [settings
 contract](docs/settings-contract.md), [Pi SDK maintenance](docs/pi-sdk-maintenance.md),
 [connection resilience](docs/connection-resilience.md),
 [observability](docs/observability.md).
-Each heading below keeps its inbound anchor and links to the current owner.
 
 ## Chat semantics
 
@@ -53,14 +52,6 @@ the [Knowledge files contract](../../docs/development.md#knowledge-files) descri
 Pi SDK and `pi-subagents` change only through their updaters:
 [Pi SDK maintenance](docs/pi-sdk-maintenance.md#update-rules).
 
-### Tron-patched `pi-coding-agent`
-
-See [Pi SDK maintenance](docs/pi-sdk-maintenance.md#tron-patched-pi-coding-agent).
-
-### Tron-owned `pi-subagents` build
-
-See [Pi SDK maintenance](docs/pi-sdk-maintenance.md#tron-owned-pi-subagents-build).
-
 ## Ownership
 
 The Gateway owns mobile infrastructure: enrollment and device credentials
@@ -72,14 +63,6 @@ and push admission ([notifications](src/notifications/README.md)). MCP
 administration: [MCP servers](docs/mcp.md#administration). Agent home:
 [foundation](src/README.md#state-layout). Provider account usage:
 [providers](src/providers/README.md#contract).
-
-## Automations
-
-See [automations](src/automations/README.md).
-
-## Moonshot Kimi K3
-
-See [providers](src/providers/README.md#contract).
 
 ## Internal workspace
 
@@ -106,20 +89,12 @@ selection documents, launchd `com.tron.server` records, `/health`, Tron processe
 redacted with the logger's rules; output is one new `0600` file. It needs a Gateway
 build (`npm run build`) and exits 66 until `dist/admin/diagnose.js` is built.
 
-## Push notifications
-
-See [notifications](src/notifications/README.md).
-
 ## Transport
 
 Wire families and the subscription barrier: [transport](src/transport/README.md#contract).
 Also [display](src/display/README.md), [uploads](src/machine/uploads.md),
 [runtime configuration](src/admin/runtime-configuration.md) (models, context windows,
 login) and [host control](src/admin/host-control.md) (update, drain, exit).
-
-## Session invariants
-
-See [gateway/run: Invariants](src/sessions/README.md#invariants).
 
 ## Trust and execution
 
@@ -130,26 +105,6 @@ open project runtime with the proposed decision and persist only after all reloa
 succeed, else restore the prior decision (`TrustService`, [admin](src/admin/README.md)).
 Global provider runtime: [providers](src/providers/README.md#contract). Tron context
 and delegated children: [workspace](src/workspace/README.md#contract).
-
-### Mac Terminal
-
-See [machine: Mac Terminal](src/machine/README.md#mac-terminal).
-
-### Project root
-
-See [machine: Project root](src/machine/README.md#project-root).
-
-## History search
-
-See [history](src/history/README.md).
-
-## Session subagent activity
-
-See [delegated activity](src/kernel/delegation/delegated-activity.md#session-subagent-activity).
-
-## Extension activity lifecycle and history
-
-See [delegated activity](src/kernel/delegation/delegated-activity.md#extension-activity-lifecycle-and-history).
 
 ## Signals
 

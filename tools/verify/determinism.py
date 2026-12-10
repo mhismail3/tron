@@ -21,6 +21,7 @@ RULES = {
     "skip-only": re.compile(r"\b(it|test|describe|suite)(\.each\([^)]*\))?\.(skip|only)\b"),
     "retry": re.compile(r"\bretry:\s*[0-9]"),
     "snapshot": re.compile(r"\.toMatch(Inline|File)?Snapshot\("),
+    "vi-waitFor": re.compile(r"\bvi\.waitFor\b"),
 }
 
 

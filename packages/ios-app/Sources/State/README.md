@@ -64,7 +64,7 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
   (`SettingsTarget.sessionGatewayTarget`); providers use `ProviderCatalogTarget` `.global` or
   `.session(id:)`. Global reads never inherit the selected session's project; a newer same-target read rejects an older completion.
 - **Settings.** Read only through `settings.resolve` and written only through `settings.change`
-  ([settings model](../../../gateway/docs/settings-model.md)); hand-built screens send schema keys
+  ([settings contract](../../../gateway/docs/settings-contract.md)); hand-built screens send schema keys
   with `SettingsTarget.keyChange`, so iOS holds no settings-path table. Trust is the
   `permissions.projectTrust` key. `SettingsTrustCoordinator` keeps one bounded `SettingsSnapshot`
   per target that its readers share; generic edits dry-run first.
@@ -158,8 +158,8 @@ folder, [`Kernel`](../Kernel/) and [`Chat State`](../Features/Chat/State/) throu
 | `logs.upload` | warning | An app-log upload pass to the Gateway device file failed: `code`; the next pass resumes from the Gateway cursor |
 | `gateway.attempt` | info | One finished connect attempt per profile, from the selected lifecycle or a dashboard pool entry: `owner` (`selected`, `pool`), `attemptId`, `retry`, `stageReached`, `reason`, `interfaces`, `pathSatisfied`, `delayBeforeMs`, `foreground`, `durationMs`, `outcome`; an unreachable pool profile writes about one per five minutes |
 | `connection.episode` | info | An admitted loss ended (`endedBy` `connected`, `background`, `stopped`): `startedAt`, `endedAt`, `attempts`, `causes`, `foregroundMs`, `maxGapBetweenAttemptsMs`, `durationMs` |
-| `reconnect.stalled` | error | A foreground episode spent `RECONNECT_STALL_BOUND` (20 s) with no attempt in flight or scheduled; at most once per episode: `guard`, `heldForMs`, `silentForMs`, `attempts`, `boundMs` |
-| `app.main-stall` | warning | The main actor missed a 1 s off-main ping for `MAIN_STALL_BOUND` (2 s) during a foreground episode (selected profile only): `durationMs`, `boundMs`, `foreground` |
+| `reconnect.stalled` | error | A foreground episode spent `reconnectStallBound` (20 s) with no attempt in flight or scheduled; at most once per episode: `guard`, `heldForMs`, `silentForMs`, `attempts`, `boundMs` |
+| `app.main-stall` | warning | The main actor missed a 1 s off-main ping for `mainStallBound` (2 s) during a foreground episode (selected profile only): `durationMs`, `boundMs`, `foreground` |
 | `gateway.lifecycle` | info | An admitted reconnect/path/detail event in the incident store (`AppDiagnostics.swift`): `kind` (`reconnect.*`, `path.changed`, `detail.*`), `profileID`; `reconnect.parked`/`-resume` (`reason=pathUnsatisfied`, 30 s `boundMs`) and `reconnect.skipped` (refusing guard) are one record per park, resume and guard change |
 | `managed-sheet.never-appeared` | OSLog fault (`ManagedSheetPresentation`) | A live sheet request registered but retired before its content appeared (refused, deferred then torn down, or a stuck presenter closed with its parent): `identity`, call `site` |
 | `presentation-state.scope-leak` | OSLog fault (`ManagedSheetPresentation`) | More than 256 presentation-state scopes are live; scopes are never evicted, so this names a missing retirement: `live`, newest path |

@@ -61,7 +61,7 @@ state only.
   Stock Remote Login and PF stay untouched. Its per-iPhone key stays in the
   Secure Enclave; explicit Enable prepares the service and **Trust and Enroll**
   pins its private host identity before publishing that iPhone’s authorization
-  ([Mac Terminal](packages/gateway/README.md#mac-terminal)).
+  ([Mac Terminal](packages/gateway/src/machine/README.md#mac-terminal)).
 
 Do not open the same session concurrently in another runtime client: the
 canonical session format does not provide a cross-process session-file lock.

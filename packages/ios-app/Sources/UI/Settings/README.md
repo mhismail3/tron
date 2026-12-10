@@ -144,4 +144,4 @@ and switch profile: no untouched inherited setting may become an override.
 
 Coordinators and settings state: [State](../../State/README.md). Shared row, tint and sheet
 rules: [presentation parity](../../../docs/presentation-parity.md#settings-conventions). The
-settings model: [Gateway settings model](../../../../gateway/docs/settings-model.md).
+settings model: [Gateway settings contract](../../../../gateway/docs/settings-contract.md).
