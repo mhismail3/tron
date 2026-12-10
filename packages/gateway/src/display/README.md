@@ -43,11 +43,11 @@ gate), ends the turn at the child's `agent_end` and closes the client when the l
 closes for any reason, including a killed child. At most 64 leases are open. Tron
 adds no lock across children or the parent. On the real Cua daemon and an AppKit
 fixture window, concurrent `type_text` (foreground and background) and foreground
-`click` from separate Cua sessions did not interleave (#2785); every other action,
+`click` from separate Cua sessions did not interleave; every other action,
 delivery mode, web content and observations are unproven, with the evidence files
 listed in `tools/computer-bench/surfaces.json`.
 Inferred from code, not observed: a child action queued behind long typing can pass
-its 10 s deadline (`machine/cua-client.ts` `DEADLINE_MS`) and report an unknown
+its deadline (`machine/cua-client.ts` `DEADLINE_MS`) and report an unknown
 outcome while the daemon still runs it.
 
 **Display results.** `display` advertises `display-artifacts.v1` and persists one
@@ -94,12 +94,9 @@ partial failure). It never synchronizes empty metadata just to erase it immediat
 **Browser live view** (`browser-live-view.v1`). `agent_browser` stays the only
 automation owner. Its `get cdp-url` result carries an opaque `browser_live` source that
 `display` consumes without connecting; live sources default to floating. Authority is the nonreplaceable `builtin:agent-browser` factory backed by the
-pinned, digested native artifact, with engine 0.45.0. User Git/npm browser packages
+pinned, digested native artifact and engine. User Git/npm browser packages
 cannot replace that owner. Native launch records validate the actual loopback listener,
 process start identity, profile and issued launch nonce before attachment.
-`browser-fork-receipts.integration.test.ts` exercises actual packaged open/get-CDP,
-unrecorded-endpoint refusal, twenty authenticated owned attaches and restart persistence,
-parent resealing, cold reload and cancellation while a nested host tool is pending.
 Only an explicit `get cdp-url` result from that builtin admits a view; lifecycle
 metadata, `open` and raw endpoints grant nothing. The adapter seals the descriptor to
 the tool call and session with an ephemeral key; copies grant nothing. Noncanonical
@@ -123,7 +120,7 @@ deadline ends observation. It never silently reconnects a failed source. No phon
 frames, frame size/edge/pixel bounds, the screencast request size and the command deadline
 are bounded in `browser-live-cdp.ts`; registration and viewer caps in `browser-live-view.ts`.
 Last-viewer close, revocation, runtime replacement or transport disposal stops
-observation, never the browser; idle leases expire after 15 s. Reopen reconnects only
+observation, never the browser; idle leases expire after `BROWSER_LIVE_VIEW_LEASE_IDLE_MS`. Reopen reconnects only
 the original endpoint. Frames are never persisted. Children use `agent_browser` through
 their own allowlist; child live views, process-wide browser admission and a Chrome
 reaper are out of scope.

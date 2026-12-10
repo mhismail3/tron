@@ -37,7 +37,7 @@ that can be deleted at any time and is rebuilt from the files.
 - Index work runs on the Gateway's event loop in slices of about 20 ms: dropping a source deletes
   its messages and orphaned texts row by row in 20 ms transactions,
   recounting the source from its remaining rows however the drop ends (done, failed or closed), and `find` resolves its hits one indexed lookup
-  at a time. One SQLite statement is not divisible: a cold re-index of a large source can still hold the loop for up to about a second (#2840).
+  at a time. One SQLite statement is not divisible: a cold re-index of a large source can still hold the loop for up to about a second.
 - The History sheet's reads (`search`, `context`, `chapterEvents`, `chapterTranscript`, behind
   `home.historySearch`, `home.historyRead`, `home.chapterEvents`, `home.chapterTranscript`): bounded pages of
   index rows (20 hits, 21 neighbours, 100 events, 50 transcript rows), each text re-read from its cited jsonl
