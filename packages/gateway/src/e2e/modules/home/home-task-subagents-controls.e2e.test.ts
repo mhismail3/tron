@@ -315,6 +315,42 @@ describe("Home task subagents: waiting, wakes and run controls", () => {
     expect(await homeOwnerOf(f.registry).taskStatus(run.taskId)).toMatchObject({ subagents: { started: 2, stoppedAtEnd: 0 } });
   }, 60_000);
 
+  it("settles a revived async run the worker read the status of: task status and its row read ended, the report is admitted, and a restart lists no live run (#2876)", async () => {
+    const f = await fixture(false, false, undefined, true);
+    await childModel(f);
+    const seen: { revivedDir?: string; statusRead?: boolean } = {};
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    f.faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("subagent", { agent: "task-child", task: "CHILD-DONE first pass", async: true }, { id: "async-launch" })], { stopReason: "toolUse" }),
+      async (context: FauxContext) => {
+        await waitFor(async () => await asyncState(launchedAsyncDir(context, "async-launch")) === "complete", "first run ended before the resume", bound);
+        return fauxAssistantMessage([fauxToolCall("subagent", { action: "resume", id: basename(launchedAsyncDir(context, "async-launch")), message: "CHILD-DONE second pass" }, { id: "resume" })], { stopReason: "toolUse" });
+      },
+      (context: FauxContext) => {
+        seen.revivedDir = launchedAsyncDir(context, "resume");
+        return fauxAssistantMessage([fauxToolCall("subagent", { action: "status", id: basename(seen.revivedDir) }, { id: "revived-status" })], { stopReason: "toolUse" });
+      },
+      async () => { seen.statusRead = true; await gate; return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" }); },
+    ]);
+    const run = await dispatch(f);
+    try {
+      await waitFor(() => seen.statusRead, "the worker to read the revived run's status", bound);
+      await waitFor(async () => await asyncState(seen.revivedDir!) === "complete", "the provider to finish the revived run", bound);
+      const slot = await f.registry.acquire(run.sessionId);
+      await waitFor(async () => (await homeOwnerOf(f.registry).taskStatus(run.taskId) as any).subagentRuns.total === 0,
+        "task status to list no live run once the revived run ended", bound);
+      await waitFor(() => slot.ownedTurns.extensionActivities.get("resume")?.lifecycle?.state === "completed",
+        "the revived run's row to read completed", bound);
+    } finally {
+      release();
+    }
+    expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
+    const slot = await (await f.restart()).acquire(run.sessionId);
+    expect(slot.catalogHasActiveSubagents).toBe(false);
+    expect(await slot.ownedTurns.liveSubagentRuns()).toEqual([]);
+  });
+
   it("stops a child of its owned workflow by the 8-character prefix of the workflow's run, and the workflow's child ends (#2868)", async () => {
     const f = await fixture(false, false, undefined, true);
     const child = await childModel(f);
