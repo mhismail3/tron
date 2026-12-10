@@ -1015,6 +1015,7 @@ struct HistoricalSessionRow: View {
                 if let origin = session.creationOrigin, !session.background {
                     TronStatusPill(text: "from \(model.backgroundSourceName(profileID: session.gatewayProfileID, automationID: origin.automationId))",
                                    accent: .tronAccent)
+                        .fixedSize()
                 } else if session.isAutomationCreated {
                     Image(systemName: BackgroundSourcePresentation.icon)
                         .font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .semibold))

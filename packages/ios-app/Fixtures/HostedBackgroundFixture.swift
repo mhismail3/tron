@@ -25,7 +25,7 @@ enum HostedBackgroundFixture {
             SessionSummary(id: run.id, cwd: "/work/tron", creationOrigin: SessionCreationOrigin(kind: .automation, automationId: run.automation),
                            background: run.background, lastReply: run.reply.isEmpty ? nil : run.reply,
                            createdAt: iso(run.ago), updatedAt: iso(run.ago - 120), messageCount: 2,
-                           firstMessage: "[from: automation; kind: automation; authority: task]", phase: run.phase,
+                           firstMessage: definition(run.automation).text, phase: run.phase,
                            foregroundPhase: run.phase == .running ? .running : nil, summaryRevision: 1)
         }
     }
