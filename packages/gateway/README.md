@@ -62,16 +62,9 @@ settings ([admin](src/admin/README.md), [settings contract](docs/settings-contra
 and push admission ([notifications](src/notifications/README.md)). MCP
 administration: [MCP servers](docs/mcp.md#administration). Agent home:
 [foundation](src/README.md#state-layout). Provider account usage:
-[providers](src/providers/README.md#contract).
-
-## Internal workspace
-
-See [workspace module](src/workspace/README.md), [internal
-workspace](docs/internal-workspace.md) and [artifacts](src/modules/artifacts/README.md).
-
-## Tron Home
-
-See [Home module](src/modules/home/README.md), [Home tasks](src/modules/home/tasks.md) and
+[providers](src/providers/README.md#contract). Internal workspace: [workspace module](src/workspace/README.md),
+[internal workspace](docs/internal-workspace.md), [artifacts](src/modules/artifacts/README.md).
+Tron Home: [Home module](src/modules/home/README.md), [Home tasks](src/modules/home/tasks.md),
 [host load](docs/host-load.md).
 
 ## Runtime and state
