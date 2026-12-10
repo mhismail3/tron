@@ -125,7 +125,7 @@ export class TaskStore {
 
   private readonly feature: typeof NAMESPACES[TaskOwnerId]["feature"];
 
-  constructor(private readonly tronHome: string, private readonly workspace: TaskNamespaceWorkspace, readonly owner: TaskOwnerId, private readonly options: Options = {}) {
+  constructor(private readonly tronHome: string, private readonly workspace: TaskNamespaceWorkspace, owner: TaskOwnerId, private readonly options: Options = {}) {
     this.home = tronHomePath(tronHome, NAMESPACES[owner].root);
     this.feature = NAMESPACES[owner].feature;
     this.directory = join(this.home, "tasks");
