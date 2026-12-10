@@ -183,7 +183,7 @@ private struct InAppNoticeCard: View {
             in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         )
         .glassEffect(
-            .regular.tint(accent.opacity(0.26)),
+            .regular,
             in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         )
         .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))

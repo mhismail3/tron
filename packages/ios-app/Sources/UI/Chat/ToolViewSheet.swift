@@ -89,7 +89,7 @@ struct ToolViewBlockView: View {
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .modifier(TronSheetLastSurfaceClearance(radius: 12))
-                .tronScrollSurface(accent: accent, cornerRadius: 12, tintOpacity: 0.06)
+                .tronScrollSurface(cornerRadius: 12)
             }
         case let .table(title, columns, cells):
             card(title) {
@@ -174,7 +174,7 @@ struct ToolViewBlockView: View {
         section(title) {
             VStack(alignment: .leading, spacing: 0) { content() }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .tronGlassSurface(accent: accent, tintOpacity: 0.08)
+                .tronGlassSurface()
         }
     }
 
@@ -283,7 +283,7 @@ struct ToolViewMessageRow: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: item.focus == true ? accent : .tronSlate, tintOpacity: item.focus == true ? 0.16 : 0.06)
+        .tronGlassSurface()
         .overlay {
             if item.focus == true {
                 RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(accent.opacity(0.5), lineWidth: 1)
@@ -333,7 +333,7 @@ struct ToolViewFlatText: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(TronSheetLastSurfaceClearance(radius: 12))
-            .tronScrollSurface(accent: accent, cornerRadius: 12, tintOpacity: 0.06)
+            .tronScrollSurface(cornerRadius: 12)
     }
 }
 

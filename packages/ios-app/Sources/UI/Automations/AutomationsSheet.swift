@@ -167,8 +167,7 @@ struct AutomationsSheet: View {
                 TronDashboardFilterOption(
                     title: option.rawValue,
                     selected: filter == option,
-                    accent: .tronPrimary,
-                    inactiveAccent: .tronSlate
+                    accent: .tronPrimary
                 ) {
                     updateViewPreferences { $0.inventoryFilter = option }
                 }
@@ -182,8 +181,7 @@ struct AutomationsSheet: View {
             TronDashboardFilterOption(
                 title: "All action types",
                 selected: actionFilter == nil,
-                accent: .tronPrimary,
-                inactiveAccent: .tronSlate
+                accent: .tronPrimary
             ) {
                 updateViewPreferences { $0.actionFilter = nil }
             }
@@ -191,8 +189,7 @@ struct AutomationsSheet: View {
                 TronDashboardFilterOption(
                     title: action.label,
                     selected: actionFilter == action,
-                    accent: .tronPrimary,
-                    inactiveAccent: .tronSlate
+                    accent: .tronPrimary
                 ) {
                     updateViewPreferences { $0.actionFilter = action }
                 }
@@ -207,8 +204,7 @@ struct AutomationsSheet: View {
                 TronDashboardFilterOption(
                     title: "All Gateways",
                     selected: serverFilter == nil,
-                    accent: .tronPrimary,
-                    inactiveAccent: .tronSlate
+                    accent: .tronPrimary
                 ) {
                     updateViewPreferences { $0.selectedProfileID = nil }
                 }
@@ -217,8 +213,7 @@ struct AutomationsSheet: View {
                         title: bucket.profile.label,
                         detail: "Connected",
                         selected: serverFilter == bucket.profile.id,
-                        accent: .tronPrimary,
-                        inactiveAccent: .tronSlate
+                        accent: .tronPrimary
                     ) {
                         updateViewPreferences { $0.selectedProfileID = bucket.profile.id }
                     }

@@ -81,7 +81,7 @@ struct WorkspaceBrowser: View {
                         .foregroundStyle(Color.tronError)
                         .padding(TronSpacing.xl)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .tronGlassSurface(accent: .tronError, tintOpacity: 0.12)
+                        .tronGlassSurface()
                 }
 
                 if !shortcutRows.isEmpty {
@@ -105,7 +105,7 @@ struct WorkspaceBrowser: View {
                                     }
                                     .buttonStyle(.plain)
                                     .glassEffect(
-                                        .regular.tint(accent.opacity(shortcut.path == currentPath ? 0.20 : 0.08)).interactive(),
+                                        .regular.interactive(),
                                         in: Capsule()
                                     )
                                 }
@@ -152,7 +152,7 @@ struct WorkspaceBrowser: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 28)
-                        .tronGlassSurface(accent: .tronSlate, tintOpacity: 0.06)
+                        .tronGlassSurface()
                     } else {
                         ForEach(directories) { entry in
                             Button { Task { await load(path: entry.path, navigation: true) } } label: {
@@ -173,7 +173,7 @@ struct WorkspaceBrowser: View {
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .tronGlassSurface(accent: .tronSlate, cornerRadius: 14, tintOpacity: 0.07, interactive: true)
+                            .tronGlassSurface(cornerRadius: 14, interactive: true)
                         }
                     }
                 }
@@ -207,7 +207,7 @@ struct WorkspaceBrowser: View {
             .padding(.vertical, 7)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.tint(accent.opacity(0.09)).interactive(), in: Capsule())
+        .glassEffect(.regular.interactive(), in: Capsule())
     }
 
     private var newFolderRow: some View {
@@ -234,7 +234,7 @@ struct WorkspaceBrowser: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .tronGlassSurface(accent: accent, cornerRadius: 14, tintOpacity: 0.15, interactive: true)
+        .tronGlassSurface(cornerRadius: 14, interactive: true)
     }
 
     private var shortcutRows: [WorkspaceShortcut] {

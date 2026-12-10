@@ -432,7 +432,7 @@ struct WorkspaceInspectorSheet: View {
             .padding(.vertical, 7)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.tint(Color.tronPrimary.opacity(0.09)).interactive(), in: Capsule())
+        .glassEffect(.regular.interactive(), in: Capsule())
     }
 
     private func fileRow(_ entry: SessionWorkspaceDirectoryEntry) -> some View {
@@ -474,7 +474,7 @@ struct WorkspaceInspectorSheet: View {
         }
         .buttonStyle(.plain)
         .disabled(entry.kind == .symlink)
-        .tronScrollSurface(accent: .tronPrimary, cornerRadius: 14, tintOpacity: 0.07)
+        .tronScrollSurface(cornerRadius: 14)
         .accessibilityLabel(entry.name)
         .accessibilityValue(entry.kind == .symlink ? "Symbolic link, preview unavailable" : entry.kind.rawValue)
     }
@@ -534,7 +534,7 @@ struct WorkspaceInspectorSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .tronScrollSurface(accent: change.conflicted ? .tronError : .tronPrimary, cornerRadius: 12, tintOpacity: 0.07)
+        .tronScrollSurface(cornerRadius: 12)
         .accessibilityLabel("\(change.path), \(changeLabel(change))")
     }
 
@@ -832,7 +832,7 @@ private struct WorkspaceCommitDetailSheet: View {
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronScrollSurface(accent: .tronPrimary, cornerRadius: 16, tintOpacity: 0.08)
+                    .tronScrollSurface(cornerRadius: 16)
 
                     if !detail.changes.isEmpty {
                         Text("CHANGED FILES")
@@ -862,7 +862,7 @@ private struct WorkspaceCommitDetailSheet: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(!supportsHistoricalDiff)
-                            .tronScrollSurface(accent: .tronPrimary, cornerRadius: 14, tintOpacity: 0.06)
+                            .tronScrollSurface(cornerRadius: 14)
                             .accessibilityHint(supportsHistoricalDiff ? "Opens this file's diff for the commit" : "Historical file diffs require a newer Gateway")
                         }
                     }

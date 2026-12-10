@@ -91,7 +91,7 @@ struct DashboardChrome<Content: View>: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
-            .tronDashboardFloatingCircle(accent: .tronPrimarySurface)
+            .tronDashboardFloatingCircle()
             .padding(.horizontal, 20)
             .padding(.bottom, TronFloatingActionMetrics.bottomMargin)
         }
@@ -215,7 +215,7 @@ struct DashboardFloatingButton: View {
             Image(systemName: symbol)
                 .font(TronTypography.sans(size: 22, weight: .semibold))
                 .foregroundStyle(accent)
-                .tronDashboardFloatingCircle(accent: accent)
+                .tronDashboardFloatingCircle()
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 20)
@@ -228,10 +228,10 @@ struct DashboardFloatingButton: View {
 }
 
 extension View {
-    func tronDashboardFloatingCircle(accent: Color) -> some View {
+    func tronDashboardFloatingCircle() -> some View {
         frame(width: TronFloatingActionMetrics.size, height: TronFloatingActionMetrics.size)
             .contentShape(Circle())
-            .glassEffect(.regular.tint(accent.opacity(0.22)).interactive(), in: .circle)
+            .glassEffect(.regular.interactive(), in: .circle)
     }
 
     func tronDashboardScroll(_ header: DashboardHeaderState, topMargin: CGFloat = 0) -> some View {

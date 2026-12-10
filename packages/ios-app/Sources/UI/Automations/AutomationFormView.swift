@@ -60,7 +60,7 @@ struct AutomationSessionPickerSheet: View {
                 }
         }
         .tronSettingsLayout()
-        .tronSettingsVisualTheme(accent: .tronPrimary, surfaceAccent: .tronPrimarySurface)
+        .tronSettingsVisualTheme(accent: .tronPrimary)
     }
 
     private func list(_ shown: [CatalogSession]) -> some View {

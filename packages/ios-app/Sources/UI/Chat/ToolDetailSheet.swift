@@ -224,6 +224,6 @@ struct ToolStaticChip: View {
         .foregroundStyle(accent)
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
-        .glassEffect(.regular.tint(accent.opacity(0.10)), in: Capsule())
+        .glassEffect(.regular, in: Capsule())
     }
 }

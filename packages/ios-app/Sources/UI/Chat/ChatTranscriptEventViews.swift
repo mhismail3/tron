@@ -203,7 +203,7 @@ struct DetailBodySurface: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if usesGlass {
-            content.tronGlassSurface(accent: accent, tintOpacity: 0.08)
+            content.tronGlassSurface()
         } else {
             let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
             content

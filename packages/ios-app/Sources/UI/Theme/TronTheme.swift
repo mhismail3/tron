@@ -3,15 +3,10 @@ import UIKit
 
 extension ThemeColor {
     var ink: Color { Color(lightHex: lightHex, darkHex: darkHex) }
-
-    var surfaceTint: Color {
-        self == .burgundy ? Color(lightHex: lightHex, darkHex: "#5B1735") : ink
-    }
 }
 
 extension Color {
-    @MainActor static var tronPrimary: Color { AppearanceSettings.shared.themeColor.ink }
-    @MainActor static var tronPrimarySurface: Color { AppearanceSettings.shared.themeColor.surfaceTint }
+    static let tronPrimary = Color(uiColor: .label)
 }
 
 extension Color {

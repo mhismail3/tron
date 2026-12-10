@@ -386,7 +386,7 @@ struct OnboardingView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .glassEffect(.regular.tint(Color.tronPrimary.opacity(0.14)), in: Capsule())
+        .glassEffect(.regular, in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Onboarding step \(step.rawValue + 1) of \(Step.allCases.count)")
         .accessibilityRespondsToUserInteraction(false)

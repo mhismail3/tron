@@ -147,7 +147,7 @@ struct MCPServersSettingsView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .tronGlassSurface(accent: accent, interactive: true)
+                .tronGlassSurface(interactive: true)
                 .disabled(working)
             }.tronSheetContentInsets()
         }

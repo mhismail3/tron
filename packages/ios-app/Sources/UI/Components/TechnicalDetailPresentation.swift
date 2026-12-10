@@ -55,7 +55,7 @@ struct TronMetadataTable: View {
                 }
             }
             .modifier(TronSheetLastSurfaceClearance(radius: 12))
-            .tronGlassSurface(accent: accent, tintOpacity: 0.08)
+            .tronGlassSurface()
         }
     }
 }

@@ -3,7 +3,6 @@ import SwiftUI
 struct DashboardListRow<Leading: View, Trailing: View>: View {
     let title: String
     let subtitle: String?
-    let accent: Color
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let trailing: () -> Trailing
 
@@ -35,11 +34,6 @@ struct DashboardListRow<Leading: View, Trailing: View>: View {
         .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
         .padding(.vertical, 5)
         .frame(minHeight: 34)
-        .tronGlassSurface(
-            accent: accent,
-            cornerRadius: 12,
-            tintOpacity: 0.14,
-            interactive: true
-        )
+        .tronGlassSurface(cornerRadius: 12, interactive: true)
     }
 }

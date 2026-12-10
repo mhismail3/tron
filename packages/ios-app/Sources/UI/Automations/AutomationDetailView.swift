@@ -106,7 +106,7 @@ struct AutomationDetailView: View {
         }
         .foregroundStyle(Color.tronTextPrimary)
         .tronSettingsLayout()
-        .tronSettingsVisualTheme(accent: .tronPrimary, surfaceAccent: .tronPrimarySurface)
+        .tronSettingsVisualTheme(accent: .tronPrimary)
         .tronTopBlur(.sheet)
         .task(id: PresentationActivityTaskID(
             source: "\(selection.id):\(currentRevisionTag):\(loadRevision):\(presentationReadGeneration):\(model.profileRevision):\(model.foregroundReconciliationGeneration):\(scenePhase == .active)",
@@ -140,7 +140,7 @@ struct AutomationDetailView: View {
                     }
                     .tronScrollEdgeChrome()
                 }
-                .tronSettingsVisualTheme(accent: .tronPrimary, surfaceAccent: .tronPrimarySurface)
+                .tronSettingsVisualTheme(accent: .tronPrimary)
             }
         }
         .tronManagedSheet(item: $selectedRun, identity: { "automation.run.\($0.runId)" }) { run in

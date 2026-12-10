@@ -327,7 +327,7 @@ private struct AgentInstructionsSectionSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(14)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .tronGlassSurface(accent: accent, tintOpacity: 0.10)
+                        .tronGlassSurface()
                         .accessibilityIdentifier("agent-instructions-purpose")
                     if section.source != nil || section.perTurn {
                         sourceGroup

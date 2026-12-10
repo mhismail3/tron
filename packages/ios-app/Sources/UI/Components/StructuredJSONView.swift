@@ -23,7 +23,7 @@ struct TronTechnicalJSONRow: View {
             )
         }
         .buttonStyle(.plain)
-        .tronGlassSurface(accent: accent, tintOpacity: 0.08, interactive: true)
+        .tronGlassSurface(interactive: true)
         .environment(\.tronSettingsVisualTheme, nil)
         .accessibilityIdentifier("technical-json-row")
         .accessibilityHint("Opens scrollable JSON details")

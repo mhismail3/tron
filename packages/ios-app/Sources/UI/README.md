@@ -48,16 +48,12 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   It never changes icons on restoration, foregrounding or color-mode switches. An icon failure
   preserves the selected in-app theme and allows an explicit retry; no second saved icon choice.
   The picker is one horizontally scrolling row of Liquid Glass tiles, a third of the row each (most
-  of it at accessibility sizes), tinted with each theme's own `surfaceTint`/`ink`; the selected
-  tile carries a checkmark, a full-ink border and the `isSelected` trait.
-  `Color.tronPrimary` reads that observable owner; ink, title,
-  icon, container and pill tint share the adaptive ink without recreating navigation or chats.
-  Dark Burgundy separates saturated purple-leaning `tronPrimary` ink from deep-wine
-  `tronPrimarySurface` glass tint. Home dashboard surfaces and the Home/settings sheet family
-  consume those canonical roles; light Burgundy and other themes resolve both to the same ink.
-  On iOS 27.2's native glass, Dark Burgundy primary ink has rendered contrast floors of
-  2.564:1 on Home usage and 2.505:1 in inherited Home sheets, explicit WCAG AA exceptions
-  for small primary-colored text; light retains 4.5:1.
+  of it at accessibility sizes), each tile's checkmark in its theme's own `ink`; the selected
+  tile carries a checkmark, a full-ink border and the `isSelected` trait. The theme picks the app
+  icon and the terminal accent only.
+  Glass carries no tint: `tronGlassSurface`, buttons, pills and fields use clear `.regular` glass,
+  and `Color.tronPrimary` is the system label color (white in dark mode, black in light) for title,
+  text and icon ink. Semantic colors (warning, error, success, follow-up, subagent) keep their hues.
   `TronSettingsVisualTheme` carries foreground and surface accents together through inherited
   destinations; an explicit semantic accent keeps its own surface unless one is supplied.
   Semantic status and resource identities stay independent. UIKit inputs refresh primary ink

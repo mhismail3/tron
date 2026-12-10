@@ -432,7 +432,7 @@ private struct DisplayThumbnailSurface: View {
         )
         .clipped()
         .glassEffect(
-            .regular.tint(Color.tronLavender.opacity(0.08)).interactive(),
+            .regular.interactive(),
             in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -547,11 +547,8 @@ private struct DisplayInlineContainer: View {
             style: .continuous
         ))
         .tronGlassSurface(
-            accent: .tronLavender,
             cornerRadius: DisplayInlineLayoutPolicy.cornerRadius,
-            tintOpacity: 0.10,
-            interactive: false,
-            respectsSettingsTheme: false
+            interactive: false
         )
         .tint(.tronLavender)
         .accessibilityElement(children: .contain)
@@ -602,7 +599,7 @@ struct DisplayInlineControlFace: View {
                 height: DisplayInlineLayoutPolicy.controlDiameter
             )
             .glassEffect(
-                .regular.tint(Color.tronLavender.opacity(0.10)).interactive(),
+                .regular.interactive(),
                 in: .circle
             )
             .frame(

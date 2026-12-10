@@ -70,7 +70,6 @@ struct NewSessionSourceControlSheet: View {
                                         .tronField(
                                             monospaced: true,
                                             compact: true,
-                                            surfaceTint: Color.tronPrimary.opacity(0.10),
                                             border: Color.tronPrimary.opacity(0.30)
                                         )
 
@@ -87,7 +86,7 @@ struct NewSessionSourceControlSheet: View {
                                             }
                                         }
                                     }
-                                    .tronGlassSurface(accent: .tronPrimary)
+                                    .tronGlassSurface()
                                 } else {
                                     TronSelectionRow(icon: "arrow.triangle.branch", title: "Branch", value: selection.branch ?? "Choose a branch") {
                                         ForEach(inspection?.branches ?? []) { branch in
@@ -98,7 +97,7 @@ struct NewSessionSourceControlSheet: View {
                                         }
                                     }
                                     .disabled(inspection?.branches.contains(where: { !$0.checkedOut }) != true)
-                                    .tronGlassSurface(accent: .tronPrimary)
+                                    .tronGlassSurface()
                                 }
                             }
                         }

@@ -313,7 +313,7 @@ struct ConfigurationSliderTrack: View {
             }
             Circle().fill(accent.opacity(0.16))
                 .overlay { Circle().strokeBorder(.white.opacity(0.65), lineWidth: 1).padding(1) }
-                .glassEffect(.regular.tint(accent.opacity(0.16)).interactive(), in: .circle)
+                .glassEffect(.regular.interactive(), in: .circle)
                 .frame(width: 38, height: 38)
                 .scaleEffect(dragging && !reduceMotion ? 1.12 : 1)
                 .shadow(color: accent.opacity(0.22), radius: 5, y: 2)

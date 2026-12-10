@@ -39,10 +39,6 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
         }
     }
 
-    private var surfaceAccent: Color {
-        behavior == .steer ? .tronPrimarySurface : accent
-    }
-
     var body: some View {
         let shape = RoundedRectangle(
             cornerRadius: ChatPromptContainerStyle.cornerRadius,
@@ -59,11 +55,8 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
             .contentShape(shape)
             .modifier(ChatPromptActivationModifier(action: onActivate))
             .tronGlassSurface(
-                accent: surfaceAccent,
                 cornerRadius: ChatPromptContainerStyle.cornerRadius,
-                tintOpacity: ChatPromptContainerStyle.tintOpacity,
-                interactive: isInteractive,
-                respectsSettingsTheme: false
+                interactive: isInteractive
             )
         }
     }
@@ -97,7 +90,7 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
                         width: QueuedMessageCardLayout.arrowContainerSize,
                         height: QueuedMessageCardLayout.arrowContainerSize
                     )
-                    .background(surfaceAccent.opacity(0.13), in: Circle())
+                    .background(accent.opacity(0.13), in: Circle())
                 statusContent
             }
 

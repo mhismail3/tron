@@ -90,7 +90,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
             }
             .padding(.horizontal, 14)
             .frame(minHeight: 44)
-            .glassEffect(.regular.tint(accent.opacity(0.1)).interactive(), in: Capsule())
+            .glassEffect(.regular.interactive(), in: Capsule())
             Button(action: close) {
                 Image(systemName: "xmark")
                     .font(TronTypography.buttonSM)

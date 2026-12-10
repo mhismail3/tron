@@ -126,7 +126,7 @@ struct ChangeReviewSheet: View {
                 }
                 .tronScrollEdgeChrome()
             }
-            .tronSettingsVisualTheme(accent: .tronPrimary, surfaceAccent: .tronPrimarySurface)
+            .tronSettingsVisualTheme(accent: .tronPrimary)
         }
     }
 
@@ -145,7 +145,7 @@ struct ChangeReviewSheet: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: .tronPrimary, tintOpacity: 0.14)
+        .tronGlassSurface()
         .accessibilityElement(children: .combine)
     }
 

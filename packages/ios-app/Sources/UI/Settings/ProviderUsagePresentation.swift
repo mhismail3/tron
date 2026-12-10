@@ -287,7 +287,7 @@ struct ProviderUsageSummaryView: View {
                         .font(detailFont)
                         .foregroundStyle(Color.tronTextSecondary)
                         if let percent = window.usedPercent {
-                            ProviderUsageProgress(percent: percent, accent: ProviderUsagePresentation.level(window).accent ?? .tronEmerald)
+                            ProviderUsageProgress(percent: percent, accent: ProviderUsagePresentation.level(window).accent ?? .tronPrimary)
                         }
                         if let quantities = ProviderUsagePresentation.quantityDetail(window) {
                             Text(quantities)
@@ -315,7 +315,7 @@ struct ProviderUsageSummaryView: View {
                         .foregroundStyle(Color.tronTextSecondary)
                         if index > 0, let primaryBalance {
                             if let share = ProviderUsagePresentation.balanceShare(balance, of: primaryBalance) {
-                                ProviderUsageProgress(percent: share, accent: .tronEmerald)
+                                ProviderUsageProgress(percent: share, accent: .tronPrimary)
                                 Text(ProviderUsagePresentation.balanceShareCaption(share, of: primaryBalance))
                                     .font(detailFont)
                                     .foregroundStyle(Color.tronTextSecondary)

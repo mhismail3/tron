@@ -6,9 +6,9 @@ struct ContextMessageSurface: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         if isLong {
-            content.tronScrollSurface(accent: accent, tintOpacity: 0.08)
+            content.tronScrollSurface()
         } else {
-            content.tronGlassSurface(accent: accent, tintOpacity: 0.08)
+            content.tronGlassSurface()
         }
     }
 }

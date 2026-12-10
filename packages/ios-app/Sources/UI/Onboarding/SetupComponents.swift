@@ -243,9 +243,7 @@ struct ProviderConfigurationSheet: View {
                                 .tronSettingsButtonForeground(settingsTheme?.accent ?? .tronPrimary)
                                 .frame(width: ProviderUsageRefreshPresentation.visibleDiameter, height: ProviderUsageRefreshPresentation.visibleDiameter)
                                 .tronGlassSurface(
-                                    accent: settingsTheme?.accent ?? .tronPrimary,
                                     cornerRadius: ProviderUsageRefreshPresentation.visibleDiameter / 2,
-                                    tintOpacity: 0.12,
                                     interactive: true
                                 )
                         }
@@ -697,7 +695,6 @@ struct ModelPicker: View {
         TronCardRail(
             items: models,
             identity: \.ref,
-            accent: accent,
             cornerRadius: 16,
             isSelected: { $0.ref == selection },
             isEnabled: selectionAvailability.canSelect,

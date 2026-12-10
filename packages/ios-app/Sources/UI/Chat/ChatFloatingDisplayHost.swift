@@ -210,7 +210,7 @@ private struct FloatingDisplayWindow: View {
             .padding(8)
         }
         .clipShape(RoundedRectangle(cornerRadius: DisplayFloatingLayoutPolicy.panelCornerRadius, style: .continuous))
-        .glassEffect(.regular.tint(Color.tronLavender.opacity(0.06)),
+        .glassEffect(.regular,
                      in: RoundedRectangle(cornerRadius: DisplayFloatingLayoutPolicy.panelCornerRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: DisplayFloatingLayoutPolicy.panelCornerRadius, style: .continuous)

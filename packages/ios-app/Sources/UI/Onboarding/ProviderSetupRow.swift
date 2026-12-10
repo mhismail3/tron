@@ -50,9 +50,7 @@ struct ProviderSetupRow: View {
         if surfaceStyle == .standalone {
             row
                 .tronScrollSurface(
-                    accent: .tronPrimary,
-                    cornerRadius: 12,
-                    tintOpacity: provider.configured ? 0.14 : 0.08
+                    cornerRadius: 12
                 )
         } else {
             row

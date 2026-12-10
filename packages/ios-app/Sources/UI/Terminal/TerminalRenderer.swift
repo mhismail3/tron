@@ -344,7 +344,7 @@ struct TerminalControlBar: View {
         .frame(height: 42)
         .clipShape(Capsule())
         .glassEffect(
-            .regular.tint(Color.tronPhthaloGreen.opacity(0.2)).interactive(),
+            .regular.interactive(),
             in: Capsule()
         )
         .padding(.horizontal, 8)

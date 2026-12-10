@@ -582,10 +582,7 @@ struct QueuedMessageEditorSheet: View {
         .tronTopBlur(.sheet)
         .interactiveDismissDisabled(isSaving)
         .tint(accent)
-        .tronSettingsVisualTheme(
-            accent: accent,
-            surfaceAccent: behavior == .steer ? .tronPrimarySurface : accent
-        )
+        .tronSettingsVisualTheme(accent: accent)
     }
 
     private var accent: Color { behavior == .steer ? .tronPrimary : .tronPurple }

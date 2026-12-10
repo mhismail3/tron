@@ -286,11 +286,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Accents.** The settings accent flows from `SettingsView` through every progressive sheet; a
   destination reachable elsewhere reads the inherited theme and names only its standalone
   fallback (`tronSettingsVisualTheme(inheriting:)`). Project Trust, Gateway actions and
-  warning/error/destructive/log-level colors stay semantic. A theme carries readable ink and
-  its surface tint together; inheriting a destination preserves both. Dark Burgundy's primary
-  Home surfaces use canonical deep-wine `tronPrimarySurface` glass with lifted `tronPrimary`
-  text/icons. Light Burgundy and other primary themes resolve both roles identically; explicit
-  semantic accents retain their own ink/tint unless the caller supplies a surface role.
+  warning/error/destructive/log-level colors stay semantic as ink; glass surfaces carry no tint.
+  Primary ink is the system label color.
 - **Captions and notices.** Passive explanations use `TronSettingsCaption` in
   `TronTypography.settingsRowSubtext` (never smaller than rows), attached eight points below with
   `tronSettingsCaption`. Actionable failures use `TronSettingsNotice` with a trailing Retry.

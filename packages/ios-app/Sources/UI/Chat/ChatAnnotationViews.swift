@@ -362,7 +362,7 @@ struct ChatAnnotationBubbleHost: View {
         .padding(.top, 12)
         .padding(.bottom, 6)
         .glassEffect(
-            .regular.tint(Color.tronPhthaloGreen.opacity(0.25)).interactive(),
+            .regular.interactive(),
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
         .accessibilityElement(children: .contain)

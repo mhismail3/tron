@@ -246,9 +246,10 @@ private struct ThemeColorPicker: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity, alignment: .topLeading)
-            .tronGlassSurface(accent: color.surfaceTint, cornerRadius: 16,
-                              tintOpacity: isSelected ? 0.34 : 0.18, interactive: true,
-                              respectsSettingsTheme: false)
+            .tronGlassSurface(
+                              cornerRadius: 16,
+                              interactive: true
+                          )
         }
         .buttonStyle(.plain)
         .disabled(isApplying)

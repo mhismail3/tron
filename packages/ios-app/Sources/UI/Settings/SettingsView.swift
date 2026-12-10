@@ -103,7 +103,6 @@ struct TronProgressiveSheetLink<Label: View, Destination: View>: View {
     let destination: () -> Destination
     let label: Label
     let accent: Color?
-    let surfaceAccent: Color?
     let onDismiss: (() -> Void)?
     private let fileID: String
     private let line: Int
@@ -114,7 +113,6 @@ struct TronProgressiveSheetLink<Label: View, Destination: View>: View {
         accessibilityLabel: String,
         identity: String? = nil,
         accent: Color? = nil,
-        surfaceAccent: Color? = nil,
         onDismiss: (() -> Void)? = nil,
         fileID: String = #fileID,
         line: Int = #line,
@@ -127,7 +125,6 @@ struct TronProgressiveSheetLink<Label: View, Destination: View>: View {
         self.identity = identity ?? "settings.\(accessibilityLabel)"
         _isPresented = PresentationState(wrappedValue: false, key: "\(self.identity)@\(fileID):\(line)")
         self.accent = accent
-        self.surfaceAccent = surfaceAccent
         self.onDismiss = onDismiss
         self.destination = destination
         self.label = label()
@@ -166,7 +163,7 @@ struct TronProgressiveSheetLink<Label: View, Destination: View>: View {
     @ViewBuilder
     private func themed(_ content: some View) -> some View {
         if let accent {
-            content.tronSettingsVisualTheme(accent: accent, surfaceAccent: surfaceAccent)
+            content.tronSettingsVisualTheme(accent: accent)
         } else if let inheritedTheme {
             content.environment(\.tronSettingsVisualTheme, inheritedTheme).tint(inheritedTheme.accent)
         } else {

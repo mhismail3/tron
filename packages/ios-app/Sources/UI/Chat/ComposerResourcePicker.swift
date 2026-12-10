@@ -561,7 +561,7 @@ struct ComposerResourcePicker: View {
         }
         .padding(.bottom, 6)
         .glassEffect(
-            .regular.tint(accent.opacity(0.15)),
+            .regular,
             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
         )
         .accessibilityElement(children: .contain)
@@ -822,7 +822,7 @@ struct ComposerResourceDetailSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .tronGlassSurface(accent: accent, tintOpacity: 0.10)
+                .tronGlassSurface()
         }
     }
 
@@ -856,7 +856,7 @@ struct ComposerResourceDetailSheet: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .tronScrollSurface(accent: accent, cornerRadius: 16, tintOpacity: 0.06)
+            .tronScrollSurface(cornerRadius: 16)
         }
     }
 

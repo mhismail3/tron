@@ -213,7 +213,7 @@ struct SessionContextSheet: View {
                             ManageModelConfigurationCard(sessionID: sessionID)
                             sessionSection(snapshot)
                         }
-                        .tronSettingsVisualTheme(accent: .tronPrimary, surfaceAccent: .tronPrimarySurface)
+                        .tronSettingsVisualTheme(accent: .tronPrimary)
                         exportSection
                     } else {
                         TronSheetLoadingState(label: "Loading session…", accent: .tronPrimary)
@@ -315,7 +315,7 @@ struct SessionContextSheet: View {
                     }
                 }
                 .environment(\.tronSettingsSecondaryTextSizeAdjustment, TronSettingsLayoutPolicy.metadataSizeAdjustment)
-                .tronSettingsVisualTheme(accent: .tronPrimary, surfaceAccent: .tronPrimarySurface)
+                .tronSettingsVisualTheme(accent: .tronPrimary)
             }
             .tronTextEntrySheet(
                 "Rename Session",

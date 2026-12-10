@@ -245,7 +245,7 @@ struct TronListGroup<Row: Identifiable, RowView: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: .tronPrimary, cornerRadius: TronListMetrics.cornerRadius, tintOpacity: 0.10)
+        .tronGlassSurface(cornerRadius: TronListMetrics.cornerRadius)
         .clipShape(RoundedRectangle(cornerRadius: TronListMetrics.cornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier ?? "")
@@ -304,7 +304,7 @@ struct TronFeedCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
         content()
-            .tronScrollSurface(accent: .tronPrimary, cornerRadius: TronListMetrics.cornerRadius, tintOpacity: 0.07)
+            .tronScrollSurface(cornerRadius: TronListMetrics.cornerRadius)
             .environment(\.tronSettingsVisualTheme, nil)
     }
 }

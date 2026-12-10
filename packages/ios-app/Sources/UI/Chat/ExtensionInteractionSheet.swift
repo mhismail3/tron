@@ -146,7 +146,7 @@ struct ExtensionInteractionSheet: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: .tronAmber, tintOpacity: 0.10)
+        .tronGlassSurface()
         .accessibilityElement(children: .combine)
     }
 
@@ -159,7 +159,7 @@ struct ExtensionInteractionSheet: View {
                 title: remaining > 0 ? "Expires in \(remaining)s" : "Expired",
                 accent: remaining > 0 ? .tronAmber : .tronError
             )
-            .tronScrollSurface(accent: remaining > 0 ? .tronAmber : .tronError, tintOpacity: 0.10)
+            .tronScrollSurface()
             .accessibilityLabel("Question expiration")
             .accessibilityValue(isExpired ? "Expired; waiting for the Gateway" : "Question is still available")
         }
@@ -229,7 +229,7 @@ struct ExtensionInteractionSheet: View {
         .background {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(.clear)
-                .glassEffect(.regular.tint((selected ? (destructive ? Color.tronError : Color.tronAmber) : Color.tronCyan).opacity(selected ? 0.20 : 0.06)).interactive(), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .glassEffect(.regular.interactive(), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityLabel(label)

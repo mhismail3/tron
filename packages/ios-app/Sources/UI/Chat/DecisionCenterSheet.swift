@@ -273,7 +273,7 @@ struct DecisionHistorySheet: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .tronScrollSurface(accent: .tronPrimary, cornerRadius: 14, tintOpacity: 0.07)
+        .tronScrollSurface(cornerRadius: 14)
         .accessibilityElement(children: .combine)
     }
 
@@ -309,7 +309,7 @@ struct DecisionDashboardRow: View {
             .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
             .padding(.vertical, TronSpacing.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .tronGlassSurface(accent: .tronPrimary, cornerRadius: SessionDashboardLayout.cardCornerRadius, tintOpacity: 0.16, interactive: true)
+            .tronGlassSurface(cornerRadius: SessionDashboardLayout.cardCornerRadius, interactive: true)
         }
         .buttonStyle(.plain)
         .padding(.top, TronSpacing.md)
@@ -333,25 +333,21 @@ struct DecisionStackIcon: View {
     @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 34
     @State private var lifted = false
 
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var fill: Color { colorScheme == .dark ? .tronPrimary : Color.tronPrimary.mix(with: .white, by: 0.2) }
-
     var body: some View {
         ZStack {
             ForEach([2, 1], id: \.self) { depth in
                 RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                    .fill(fill.opacity(depth == 2 ? 0.28 : 0.5))
+                    .fill(Color.tronPrimary.opacity(depth == 2 ? 0.28 : 0.5))
                     .frame(width: side * 0.78, height: side * 0.86)
                     .rotationEffect(.degrees(Double(depth) * (lifted ? 7 : 4) * (depth == 2 ? -1 : 1)))
                     .offset(y: -CGFloat(depth) * (lifted ? 2.5 : 1.5))
             }
             RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                .fill(fill)
+                .fill(Color.tronPrimary)
                 .frame(width: side * 0.78, height: side * 0.86)
             Text("\(count)")
                 .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color(uiColor: .systemBackground))
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .padding(.horizontal, 2)

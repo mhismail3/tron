@@ -508,7 +508,7 @@ struct HistoryEntryDetailsSheet: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: .tronPrimary, cornerRadius: TronListMetrics.cornerRadius, tintOpacity: 0.10)
+        .tronGlassSurface(cornerRadius: TronListMetrics.cornerRadius)
         .accessibilityElement(children: .combine)
     }
 
@@ -564,7 +564,7 @@ struct HistoryEntryDetailsSheet: View {
                     .id(page.offset)
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronScrollSurface(accent: .tronPrimary, cornerRadius: 16, tintOpacity: 0.06)
+                    .tronScrollSurface(cornerRadius: 16)
                 if page.previousOffset != nil || page.nextOffset != nil {
                     HStack {
                         if let previous = page.previousOffset { Button("Previous part") { offset = previous } }

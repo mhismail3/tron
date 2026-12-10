@@ -146,11 +146,7 @@ struct TrustSettingsView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(
-            accent: accent,
-            tintOpacity: 0.10,
-            respectsSettingsTheme: false
-        )
+        .tronGlassSurface()
     }
 
     private func trustMetadataRow(_ title: String, _ value: String) -> some View {
@@ -223,11 +219,7 @@ struct TrustSettingsView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(
-            accent: accent,
-            tintOpacity: 0.08,
-            respectsSettingsTheme: false
-        )
+        .tronGlassSurface()
     }
 
     private func load() async {

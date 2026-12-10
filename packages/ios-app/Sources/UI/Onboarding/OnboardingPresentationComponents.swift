@@ -90,7 +90,7 @@ struct OnboardingCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) { content }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular.tint(Color.tronPrimary.opacity(0.12)), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.tronPrimary.opacity(0.22), lineWidth: 1))
     }
 }

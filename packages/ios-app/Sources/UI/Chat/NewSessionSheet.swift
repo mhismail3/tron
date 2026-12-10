@@ -50,7 +50,6 @@ struct NewSessionSheet: View {
                         TronCardRail(
                             items: quickSelections,
                             identity: \.id,
-                            accent: .tronPrimary,
                             isSelected: isSelectedQuickSelection,
                             accessibilityLabel: { "\($0.projectName), \($0.serverName)" },
                             accessibilityValue: { isSelectedQuickSelection($0) ? "Selected" : "" },

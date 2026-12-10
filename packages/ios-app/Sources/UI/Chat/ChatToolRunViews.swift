@@ -832,7 +832,7 @@ private struct ToolRunSummaryRow: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .tronScrollSurface(accent: accent, cornerRadius: 12, tintOpacity: 0.10)
+            .tronScrollSurface(cornerRadius: 12)
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)

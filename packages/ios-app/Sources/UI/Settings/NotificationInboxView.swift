@@ -382,7 +382,7 @@ private struct NotificationInboxRow: View {
             )
         }
         .buttonStyle(.plain)
-        .tronGlassSurface(accent: .tronPrimary, tintOpacity: isUnread ? 0.14 : 0, interactive: true)
+        .tronGlassSurface(interactive: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([
             title,

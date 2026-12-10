@@ -148,8 +148,7 @@ struct HomeSheet: View {
             }
         }
         .tronTopBlur(.sheet)
-        .environment(\.tronSettingsVisualTheme, visualTheme ?? TronSettingsVisualTheme(
-            accent: .tronPrimary, surfaceAccent: .tronPrimarySurface))
+        .environment(\.tronSettingsVisualTheme, visualTheme ?? TronSettingsVisualTheme(accent: .tronPrimary))
         .tint(accent)
         .onPresentationRetire { owner.retire() }
     }
@@ -210,10 +209,10 @@ struct HomeSheet: View {
         .tronManagedSheet(item: $childDestination, identity: { "home.\(profileID).\($0.id)" }) { child in
             HomeSheet(destination: child, profileID: profileID, sessionID: sessionID, onOpenSession: onOpenSession,
                       onChanged: { returnsFromBrowsing = false; onChanged?() })
-                .tronSettingsVisualTheme(accent: accent, surfaceAccent: visualTheme?.surfaceAccent ?? .tronPrimarySurface)
+                .tronSettingsVisualTheme(accent: accent)
         }
         .tronManagedSheet(item: $reading, identity: { "home.\(profileID).reading.\($0.id)" }) { reading in
-            HomeTextReader(reading: reading).tronSettingsVisualTheme(accent: accent, surfaceAccent: visualTheme?.surfaceAccent ?? .tronPrimarySurface)
+            HomeTextReader(reading: reading).tronSettingsVisualTheme(accent: accent)
         }
         .tronManagedSheet(item: $pendingControl, identity: { "home.\(profileID).\($0.id)-confirmation" }) { pending in
             controlConfirmation(pending)

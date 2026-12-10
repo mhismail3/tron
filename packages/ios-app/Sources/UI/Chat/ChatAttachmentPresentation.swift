@@ -128,7 +128,7 @@ struct AttachmentThumbnailSurface: View {
         )
         .clipped()
         .glassEffect(
-            .regular.tint(Color.tronBlue.opacity(0.18)),
+            .regular,
             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

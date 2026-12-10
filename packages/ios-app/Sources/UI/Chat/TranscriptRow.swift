@@ -474,7 +474,7 @@ struct UserPromptGlassModifier: ViewModifier {
             content.fixedSize(horizontal: false, vertical: true)
         }
         .glassEffect(
-            .regular.tint(accent.opacity(ChatPromptContainerStyle.tintOpacity)),
+            .regular,
             in: shape
         )
     }
@@ -918,7 +918,7 @@ struct TranscriptImageChip: View {
         }
         .buttonStyle(.plain)
         .glassEffect(
-            .regular.tint(Color.tronBlue.opacity(0.18)),
+            .regular,
             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

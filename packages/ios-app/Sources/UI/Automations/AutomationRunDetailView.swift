@@ -67,7 +67,7 @@ struct AutomationRunDetailView: View {
         }
         .foregroundStyle(Color.tronTextPrimary)
         .tronSettingsLayout()
-        .tronSettingsVisualTheme(accent: .tronPrimary, surfaceAccent: .tronPrimarySurface)
+        .tronSettingsVisualTheme(accent: .tronPrimary)
         .tronTopBlur(.sheet)
         .tronConfirmation("Resolve uncertain run?", isPresented: $confirmingResolution) {
             ForEach(["succeeded", "failed", "cancelled"], id: \.self) { outcome in

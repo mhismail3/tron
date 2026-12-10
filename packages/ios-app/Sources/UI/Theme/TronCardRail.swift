@@ -3,7 +3,6 @@ import SwiftUI
 struct TronCardRail<Item, ID: Hashable, Content: View>: View {
     let items: [Item]
     let identity: KeyPath<Item, ID>
-    let accent: Color
     let cornerRadius: CGFloat
     let isSelected: (Item) -> Bool
     let isEnabled: Bool
@@ -15,7 +14,6 @@ struct TronCardRail<Item, ID: Hashable, Content: View>: View {
     init(
         items: [Item],
         identity: KeyPath<Item, ID>,
-        accent: Color,
         cornerRadius: CGFloat = 12,
         isSelected: @escaping (Item) -> Bool = { _ in false },
         isEnabled: Bool = true,
@@ -26,7 +24,6 @@ struct TronCardRail<Item, ID: Hashable, Content: View>: View {
     ) {
         self.items = items
         self.identity = identity
-        self.accent = accent
         self.cornerRadius = cornerRadius
         self.isSelected = isSelected
         self.isEnabled = isEnabled
@@ -46,13 +43,7 @@ struct TronCardRail<Item, ID: Hashable, Content: View>: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!isEnabled)
-                    .tronGlassSurface(
-                        accent: accent,
-                        cornerRadius: cornerRadius,
-                        tintOpacity: isSelected(item) ? 0.30 : 0.15,
-                        interactive: true,
-                        respectsSettingsTheme: false
-                    )
+                    .tronGlassSurface(cornerRadius: cornerRadius, interactive: true)
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel(accessibilityLabel(item))
                     .accessibilityValue(accessibilityValue?(item) ?? "")

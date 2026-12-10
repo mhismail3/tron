@@ -39,7 +39,7 @@ struct TronSettingsNotice: View {
             }
         }
         .tronSettingsVisualTheme(accent: accent)
-        .tronGlassSurface(accent: accent, tintOpacity: 0.09, respectsSettingsTheme: false)
+        .tronGlassSurface()
     }
 }
 
@@ -161,7 +161,7 @@ struct TronCatalogOptionRow: View {
             }
         }
         .buttonStyle(.plain)
-        .tronScrollSurface(accent: accent, cornerRadius: 14, tintOpacity: isSelected ? 0.18 : 0.08)
+        .tronScrollSurface(cornerRadius: 14)
         .disabled(!isEnabled)
         .accessibilityLabel([title, summary, detail].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(isSelected && isApplying ? "Applying configuration" : isSelected ? "Selected" : "")

@@ -294,7 +294,7 @@ struct ChatComposerView: View {
         .frame(maxWidth: .infinity, minHeight: 40)
         .padding(.horizontal, 4)
         .glassEffect(
-            .regular.tint(Color.tronPhthaloGreen.opacity(0.25)).interactive(),
+            .regular.interactive(),
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
         .glassEffectID("chat-composer", in: glassNamespace)
@@ -346,7 +346,7 @@ struct ChatComposerView: View {
         }
         .buttonStyle(.plain)
         .glassEffect(
-            .regular.tint(Color.tronPhthaloGreen.opacity(0.25)).interactive(),
+            .regular.interactive(),
             in: .circle
         )
         .glassEffectID("chat-catch-up", in: glassNamespace)

@@ -162,7 +162,7 @@ struct AutomationHeaderCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: .tronPrimary, tintOpacity: 0.14)
+        .tronGlassSurface()
         .accessibilityElement(children: .contain)
     }
 }

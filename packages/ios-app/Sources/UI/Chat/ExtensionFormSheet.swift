@@ -303,7 +303,7 @@ struct ExtensionFormSheet: View {
         }
         .buttonStyle(.plain)
         .disabled(submitting || expired)
-        .tronGlassSurface(accent: selected ? .tronAmber : .tronCyan, tintOpacity: selected ? 0.16 : 0.06)
+        .tronGlassSurface()
         .accessibilityLabel(option.description.map { "\(option.label), \($0)" } ?? option.label)
         .accessibilityValue(selected ? "Selected" : "Not selected")
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -392,7 +392,7 @@ struct ExtensionFormSheet: View {
         }
         .background {
             Color.clear
-                .tronGlassSurface(accent: selected ? .tronAmber : .tronCyan, tintOpacity: selected ? 0.16 : 0.06)
+                .tronGlassSurface()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }

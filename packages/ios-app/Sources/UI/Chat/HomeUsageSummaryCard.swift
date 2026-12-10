@@ -111,7 +111,7 @@ struct HomeUsageSummaryCard: View {
                     .coordinateSpace(.named(HomeUsageCardLayout.coordinateSpace))
                 }
                 .buttonStyle(.plain)
-                .tronGlassSurface(accent: .tronPrimarySurface, cornerRadius: SessionDashboardLayout.cardCornerRadius, tintOpacity: 0.14, interactive: true)
+                .tronGlassSurface(cornerRadius: SessionDashboardLayout.cardCornerRadius, interactive: true)
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(accessibilitySummary)
@@ -314,8 +314,7 @@ struct HomeUsageProvidersSheet: View {
                 TronDashboardFilterOption(
                     title: provider.displayName,
                     selected: !hidden.contains(provider.id),
-                    accent: .tronPrimary,
-                    inactiveAccent: .tronCyan
+                    accent: .tronPrimary
                 ) {
                     hiddenProviders = HomeUsageCardPreferences.toggling(provider.id, in: hiddenProviders)
                 }

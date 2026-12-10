@@ -183,7 +183,7 @@ struct ChatCompactPillSurface<Content: View>: View {
             .overlay(shape.stroke(surfaceAccent.opacity(isGlass ? 0 : 0.30), lineWidth: 0.5))
             .glassEffect(
                 isGlass
-                    ? .regular.tint(surfaceAccent.opacity(0.18)).interactive(interactive)
+                    ? .regular.interactive(interactive)
                     : .identity,
                 in: shape
             )
@@ -463,7 +463,6 @@ enum ChatPromptContainerStyle {
     static let topPadding: CGFloat = 8
     static let userPromptBottomPadding: CGFloat = 8
     static let queuedMessageBottomPadding: CGFloat = 12
-    static let tintOpacity: Double = 0.16
 }
 
 enum UserPromptTextLayoutPolicy {

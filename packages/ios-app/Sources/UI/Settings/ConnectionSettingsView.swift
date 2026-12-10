@@ -1038,7 +1038,7 @@ struct GatewayMaintenanceActions: View {
         Button(action: action.perform) { label(action.title) }
             .buttonStyle(.plain)
             .tronSettingsButtonForeground(accent)
-            .tronGlassSurface(accent: accent, tintOpacity: 0.16, interactive: true, respectsSettingsTheme: false)
+            .tronGlassSurface(interactive: true)
             .opacity(action.disabled ? 0.48 : 1)
             .disabled(action.disabled)
     }
@@ -1072,7 +1072,7 @@ struct GatewayServerInfoSheet: View {
                             subtitle: "Connect to this server to load its metadata.",
                             accent: .tronCyan
                         ) { EmptyView() }
-                        .tronGlassSurface(accent: .tronCyan, tintOpacity: 0.09)
+                        .tronGlassSurface()
                     } else {
                         TronTechnicalMetadataSection(title: "Gateway", items: metadata, accent: .tronCyan)
                     }

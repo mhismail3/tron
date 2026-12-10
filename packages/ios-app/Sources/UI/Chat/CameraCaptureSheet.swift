@@ -263,7 +263,6 @@ struct CameraCaptureSheet: View {
             cameraIconButton(
                 systemImage: cameraModel.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill",
                 isEnabled: cameraModel.phase == .live && cameraModel.hasTorch && !cameraModel.isCapturing,
-                isActive: cameraModel.isTorchOn,
                 isVisible: !showingPreview,
                 accessibilityLabel: "Flashlight",
                 action: { cameraModel.toggleTorch() }
@@ -292,7 +291,6 @@ struct CameraCaptureSheet: View {
             ZStack {
                 cameraGlassSurface(
                     size: CameraControlMetrics.captureGlassSize,
-                    tint: centerCameraButtonTint,
                     isEnabled: centerCameraButtonIsEnabled
                 )
 
@@ -317,15 +315,10 @@ struct CameraCaptureSheet: View {
         showingPreview ? cameraModel.capturedImage != nil : cameraModel.controlsLookEnabled
     }
 
-    private var centerCameraButtonTint: Color {
-        if showingPreview { return Color.tronPrimary.opacity(0.44) }
-        return .white.opacity(cameraModel.controlsLookEnabled ? 0.44 : 0.14)
-    }
 
     private func cameraIconButton(
         systemImage: String,
         isEnabled: Bool,
-        isActive: Bool = false,
         isVisible: Bool = true,
         accessibilityLabel: String,
         action: @escaping () -> Void
@@ -334,12 +327,11 @@ struct CameraCaptureSheet: View {
             ZStack {
                 cameraGlassSurface(
                     size: CameraControlMetrics.iconButtonSize,
-                    tint: (isActive ? Color.tronPrimary : Color.white).opacity(isActive ? 0.22 : 0.12),
                     isEnabled: isEnabled
                 )
                 Image(systemName: systemImage)
                     .font(TronTypography.sans(size: CameraControlMetrics.iconFontSize, weight: .semibold))
-                    .foregroundStyle(isActive ? Color.tronPrimary : .white)
+                    .foregroundStyle(.white)
                     .contentTransition(.symbolEffect(.replace.downUp))
             }
             .frame(width: CameraControlMetrics.iconHitTargetSize, height: CameraControlMetrics.iconHitTargetSize)
@@ -356,11 +348,11 @@ struct CameraCaptureSheet: View {
         .accessibilityHidden(!isVisible)
     }
 
-    private func cameraGlassSurface(size: CGFloat, tint: Color, isEnabled: Bool) -> some View {
+    private func cameraGlassSurface(size: CGFloat, isEnabled: Bool) -> some View {
         Circle()
             .fill(Color.white.opacity(0.001))
             .frame(width: size, height: size)
-            .glassEffect(.regular.tint(tint).interactive(isEnabled), in: .circle)
+            .glassEffect(.regular.interactive(isEnabled), in: .circle)
             .overlay {
                 Circle().strokeBorder(
                     LinearGradient(

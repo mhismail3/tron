@@ -305,7 +305,7 @@ struct HomeTaskDetailView: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .tronGlassSurface(accent: accent, tintOpacity: 0.14)
+            .tronGlassSurface()
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home-task-header")
             briefCard(task.intent.text)
