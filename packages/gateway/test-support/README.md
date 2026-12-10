@@ -20,7 +20,7 @@ isolated root with a scripted OpenAI-compatible HTTP provider as its only script
 party. Clients cross the production loopback WebSocket with the root's local
 credential; `restart()` is the iOS fixture's restart (SIGTERM, join, respawn on the
 same root and port). Its files run in the nested pass. Disposal runs in a hook:
-a SIGTERM join within `HOOK_HANG_BOUND_MS`, then a 3 s SIGKILL join; a failed start
+a SIGTERM join within `HOOK_HANG_BOUND_MS`, then a `KILL_JOIN_BOUND_MS` SIGKILL join; a failed start
 or disposal reports every failure and keeps the root while the process may still write.
 `gateway-lock-harness.ts` builds an in-process Gateway over one root. Its disposal
 joins work the Gateway already admitted before it removes the root, so a request
