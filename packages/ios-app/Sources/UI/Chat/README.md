@@ -56,7 +56,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   three days; Other Sessions' View All has **Chats** and **Background** tabs (every source), and its
   search lists matching background runs under a Background header. A source row opens the Automation
   page, whose Recent Runs group by day with the run's `lastReply` and "continued in chat" once promoted;
-  a source whose Automation was deleted opens a full-height **Deleted Automation** list of its runs.
+  a source missing from its Gateway's loaded catalog opens a full-height **Deleted Automation** list of
+  its runs (titled **Automation** while that Gateway's catalog is loading or failed).
   A run's title is "<source> · <time>" and its envelope header is a **Started by** chip opening the
   source; a promoted run shows a "from <source>" pill in Other Sessions.
   The **Decisions** row always shows when the Gateway has `decisions.v1`, with a check seal while
