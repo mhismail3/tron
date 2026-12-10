@@ -43,8 +43,7 @@ Roots can be mixed: `state` is keep but contains scratch receipts and rebuildabl
 Observed settings, recent models, mission records, unread state and Mac setup evidence
 are keep because losing them is visible and nothing reconstructs them. Exports retain
 the export store's limits: 30 minutes, 2 GiB per item, eight items, four GiB total and
-four readers. Provider retention is 30-day eligibility with terminal, reference and
-resumability protection, not unconditional expiry.
+four readers.
 
 Pi fixes the layout beneath `agent/`. A session header owns its cwd; the encoded cwd
 selects the session directory. A path move changes those together, preserving
