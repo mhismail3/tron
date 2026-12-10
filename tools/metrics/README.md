@@ -29,7 +29,8 @@ read, so the same commit always produces byte-identical JSON.
 
 Every tracked path gets exactly one category (`lockfile`, `thirdParty`, `binary`, `docs`,
 `tests`, `production`, `tooling`, `fixtures`, `data`), by the first matching rule in
-`metrics.py`. Rules use only the path, the Git file mode and the blob bytes.
+`metrics.py`. Rules use only the path, the Git file mode and the blob bytes. Paths are Git's
+bytes decoded as UTF-8; undecodable bytes are kept as escapes.
 
 **Hand-written** = `production + tests + tooling + docs`. `fixtures` (golden and
 fixture data) is reported separately so locks do not distort the hand-written
@@ -53,7 +54,9 @@ else `(root)`.
   all categories, and hand-written lines per package and category.
 - **`M2.fileSize`**: hand-written files with more than `SIZE_THRESHOLD` lines, per category, and the full list sorted by lines then path.
 - **`M2.hotspotShare`**: the share of non-merge commits in the trailing window before the
-  measured commit's committer time that touch one of the most-touched paths. A window with no
+  measured commit's committer time that touch one of the most-touched paths. Ancestors dated
+  after that time (clock skew) fall outside the window; touched paths use `--no-renames`, so a
+  rename touches both names and a root commit touches all its paths. A window with no
   commits reports `share: null`, printed `n/a`, never 0%.
 
 - **`M4.structure`** (from `tools/ownership`, on the commit's objects): `modules`;
