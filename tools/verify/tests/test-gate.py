@@ -208,7 +208,7 @@ class ContextLintTests(unittest.TestCase):
                            ('packages/gateway/src/modules/x/tool.ts', f'pi.registerTool({{ label: "Notify", annotations: {{ openWorldHint: false }}, description: "{tool}" }});\n')):
             (root / path).parent.mkdir(parents=True, exist_ok=True)
             (root / path).write_text(text)
-        (root / '.agents/skills/tron-work').mkdir(parents=True)
+        (root / '.agents/skills/tron-ios').mkdir(parents=True)
         (root / 'tools/verify/context-lint-baseline.json').write_text('[]')
         (root / 'tools/verify/context-budgets.json').write_text(json.dumps(context_lint.sizes(context_lint.layers(root), root)))
         return root

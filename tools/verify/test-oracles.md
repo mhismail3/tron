@@ -42,7 +42,7 @@ extend its owner? Subjective design goes to the maintainer with inline visuals.
 ## Reds
 
 Deterministic reds need root fixes or causal reverts. Flaky or unrootable reds follow
-the [flake policy](../../AGENTS.md#testing-policy):
+the [testing policy](../../AGENTS.md#testing-policy):
 one timeboxed attempt, then shipped logging plus deletion of the case, issue left open.
 Preserve the first failure, exact SHA, command and raw logs/counts. A passing retry is
 nondeterminism evidence, not resolution. Diagnose an unattributed red before choosing

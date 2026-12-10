@@ -2,7 +2,6 @@
   "layer": "L5",
   "owns": [
     ".oxlintrc.json",
-    "AGENTS.md",
     "README.md",
     "determinism-baseline.json",
     "layer-baseline.json",

@@ -1,6 +1,6 @@
 # Git/gh work and preservation
 
-The [Git/gh skill](../../.agents/skills/tron-work/SKILL.md) owns the ordinary workflow:
+The ordinary workflow uses plain Git and `gh`:
 read issues with `gh`, create an isolated branch/worktree with Git, integrate a
 worktree-private fetched main, run affected checks, then push without force.
 No claim, dashboard, status projection, landing wrapper, ACK relay or queue is
@@ -8,10 +8,7 @@ required. `gh issue list`, `gh issue view --comments`, `gh pr list`,
 `gh project item-list`, `git worktree list --porcelain` and `git status` expose
 current source state without inferring another worker's liveness.
 
-The skill's executable Integrate/Publish blocks run against disposable Git remotes
-in `tools/work/tests/test-skill.py`: concurrent main, conflict/unpublished preservation,
-dirty/untracked files, shared tracking-ref lock and a push race. No copied landing
-implementation lives in that test. A committed review uses ordinary `git diff
+A committed review uses ordinary `git diff
 --binary --full-index <base> HEAD --`; privacy-check any patch before sharing it.
 
 ## Guarded GitHub writes

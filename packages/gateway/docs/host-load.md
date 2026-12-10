@@ -25,7 +25,6 @@ before they start. A worker that must wait parks with `waitFor: {heavy: true}` o
 `{task, until: "heavy-done"}`; the Gateway releases it (one heavy waiter at a time, oldest first).
 Use ordinary Git/gh to inspect current branches, worktrees and issues. A parked claim is not proof of
 live work.
-See the [Git/gh skill](../../../.agents/skills/tron-work/SKILL.md).
 
 ## Agent command priority
 

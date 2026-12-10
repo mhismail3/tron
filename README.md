@@ -183,7 +183,7 @@ The pinned `pi-agent-browser-native` package keeps its global configuration at i
 - [Mac development and packaging](packages/mac-app/docs/development.md)
 - [Repository development: toolchain, Debug Gateway, releases](docs/development.md)
 - [Charter: rules for every change](AGENTS.md)
-- Work tracking: GitHub Issues and the Tron Project (see [AGENTS.md](AGENTS.md#work-tracking))
+- Work tracking: GitHub Issues and the Tron Project (see [work tools](tools/work/README.md))
 
 CI validates source but does not publish production artifacts. iOS/TestFlight
 and App Store delivery, Mac signing/notarization, and production deployment are
