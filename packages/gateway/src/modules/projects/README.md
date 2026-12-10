@@ -29,7 +29,7 @@ trust review. `module.ts` owns the `projects` tool.
   new project through the `settings` tool; its native card is the tap.
 
 The shared semantic UI broker presents the exact preview/digest and expires an
-unanswered card after 24 hours. Only a paired maintainer response can accept it;
+unanswered card after `CHANGE_REVIEW_TTL_MS`. Only a paired maintainer response can accept it;
 the trusted effect callback runs inside the canonical `extension.respond` receipt.
 There is no settings approval queue or separate outcome store.
 Home can delegate immediately after successful trust. Decline/expiry grant nothing.
