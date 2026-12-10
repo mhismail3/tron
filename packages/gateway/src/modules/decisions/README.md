@@ -84,7 +84,7 @@ iPhone, and whose answers wake whoever waits.
   `extension.respond` with the exact digest. At start every tap item still open is `expired`,
   because its interaction died with the previous process.
   On the iPhone a swipe never answers a tap, rule or taste item; those are answered only by their
-  exact card or an explicit option pick (`DecisionCardFace.swipeAnswers`).
+  exact card or an explicit option pick (`DecisionPresentation.swipeAnswers`).
 
 - `decision-metrics.ts`: the read-only learning projection (the `decision.metrics` RPC, and the
   tool's metrics action for Home): per category, pattern and UTC day over queue items posted in the window, the
