@@ -12,7 +12,9 @@ The lifetime rules for `tmp/`, `artifacts/`, `reports/`, `files/` and `state/` a
 workspace guidance every agent receives (`WORKSPACE_GUIDANCE` in
 `src/kernel/host/tron-context.ts`); pages are listed by
 [artifacts](../src/modules/artifacts/README.md). Scratch age never overrides a running
-task's ownership.
+task's ownership. A `state/<name>/` folder's owning skill needs no Gateway code owner or
+generic storage framework: it uses its existing reader/writer and chooses serialization and
+safe publication appropriate to its actual mutation risks.
 
 Never delete from artifacts, reports, files or state without maintainer approval. Issue closure and
 old timestamps alone are not deletion permission. Read-only tasks stay read-only.
