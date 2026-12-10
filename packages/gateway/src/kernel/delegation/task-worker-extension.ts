@@ -50,6 +50,7 @@ export function createHomeTaskWorkerExtension(input: {
   contract: () => Promise<string>;
 }): ExtensionFactory {
   return pi => {
+    pi.on("session_start", () => { pi.setActiveTools([...new Set([...pi.getActiveTools(), "checkin", "message", "report"])]); });
     pi.on("before_agent_start", async event => { event.systemPromptOptions.sections.task = await input.contract(); });
     pi.on("tool_call", async event => {
       if (input.reportSealed()) return { block: true, reason: HOME_TASK_SEALED_REASON };

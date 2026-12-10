@@ -16,6 +16,7 @@ import { TRON_ASK_USER_INTERRUPTED } from "../../../extensions/tron-ask-user-con
 import { GatewayProtocolClient } from "../../../client/gateway-client.js";
 import { readLocalCredential } from "../../../client/local-credential.js";
 import { droppingAnyTurnFrame } from "../../../../test-support/turn-frame.js";
+import { getCurrentTools } from "../../../kernel/pi/ai.js";
 
 const REPO = resolve(process.cwd(), "../..");
 const evidence: Array<Record<string, unknown>> = [];
@@ -518,6 +519,32 @@ describe("resuming a stopped Home worker in place", () => {
     expect(images).toBe(1);
     evidence.push({ case: "maintainer-message-resumes", sessionId: stopped.sessionId, resumed: "stopped-worker.resume-1" });
   }, 60_000);
+
+  it("declares the task tools again when a worker resumes after a restart and a plain turn in its session", async () => {
+    const f = await fixture();
+    f.faux.setResponses([fauxAssistantMessage([fauxToolCall("report", { resultId: "before-restart", outcome: "progress", text: "Partial work", evidence: ["Retained work"] })], { stopReason: "toolUse" })]);
+    const first = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "restarted-worker", intent: "Finite work", target: f.cwd });
+    await first.completion;
+    f.registry = await f.restart();
+    const slot = await f.registry.acquire(first.sessionId);
+    f.faux.setResponses([fauxAssistantMessage("Nothing new.")]);
+    await slot.admitSubagentWake("Subagent updates above.", undefined, { id: "pi-subagents", title: "Subagents", source: "npm:pi-subagents", kind: "subagent" }, []);
+    await waitFor(() => !slot.isBusy, "plain turn in the settled worker session");
+    expect(slot.canonicalSessionEntries().some(entry => entry.type === "message" && entry.message.role === "system"
+      && entry.message.toolsRemoved?.some(tool => tool.name === "report"))).toBe(true);
+    const declared: string[][] = [];
+    f.faux.setResponses([(context: Context) => {
+      declared.push(getCurrentTools(context.messages).map(tool => tool.name));
+      return fauxAssistantMessage([fauxToolCall("checkin", { step: "Resumed after restart", done: "Read state", next: "Report" })], { stopReason: "toolUse" });
+    }, fauxAssistantMessage([reportCall("after-restart")], { stopReason: "toolUse" })]);
+    const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: first.taskId }) as { taskId: string; operationId: string };
+    await waitFor(() => declared.length > 0, "resumed worker's first request");
+    try { expect(declared[0]).toEqual(expect.arrayContaining(["checkin", "message", "report"])); }
+    catch (error) { await homeOwnerOf(f.registry).stopTask(resumed); throw error; }
+    await waitFor(async () => (await homeOwnerOf(f.registry).taskStatus(resumed.taskId)).lifecycle === "terminal", "resumed worker settles");
+    expect(await homeOwnerOf(f.registry).taskStatus(resumed.taskId)).toMatchObject({ terminalEvidence: { outcome: "final", reason: "explicit-report" },
+      checkins: [expect.objectContaining({ step: "Resumed after restart" })] });
+  });
 });
 
 describe("workers stopped by a Mac app replacement (#984)", () => {
