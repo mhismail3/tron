@@ -10,13 +10,13 @@ iPhone, and whose answers wake whoever waits.
 
 - `decision-store.ts`: the only authority for decision state, at `state/decisions/` (one
   `<id>.json` envelope per item with the store revision and a content digest, written with
-  `durableAtomicWriteJson` under one `AsyncMutex`; evidence images re-encoded to PNG by `sips`, downscaled until each fits 640 KiB so a
+  `durableAtomicWriteJson` under one `AsyncMutex`; evidence images re-encoded to PNG by `sips`, downscaled until each fits `DECISION_BUDGET.imageBytes` so a
   `decision.evidence` read fits one mobile frame, into
   `state/decisions/evidence/<id>/`). Every transition asks the proven block `home/decisions`
   (`packages/core`); a refusal writes nothing. Start removes staged `.tmp` files and closes the
   replaced item of a supersede whose second write a crash cut off, so one item stays open.
   Expiry runs on a timer to the next `expiresAt`. Closed, delivered items beyond the newest
-  10,000 records are pruned with their evidence, never a record the same write produced (so the
+  `RETAINED` records are pruned with their evidence, never a record the same write produced (so the
   store revision survives a restart). A multi-record write (supersede) is all or nothing: a failed
   later write restores the earlier files before anything is published in memory. Orphan evidence
   folders are removed at start.
@@ -47,13 +47,13 @@ iPhone, and whose answers wake whoever waits.
 - `message-tool.ts`: the `message` tool, in task worker sessions only: `{to: "home" | <taskId>, text}`,
   never blocking and never carrying authority. To Home it is held by the delivery outbox as an
   attributed trigger (`from: worker; kind: message; authority: none`) and wakes Home like an ask; one
-  undelivered message per task and 50 in all, released once its text is in Home's canonical file. To a
+  undelivered message per task and `MESSAGES_HELD` in all, released once its text is in Home's canonical file. To a
   task it is a gateway steer into that running worker (`from: worker`, authority none), refused when the
   task has no live worker. Home answers with `task steer`. Messages are in memory: one lost to a
   Gateway restart before Home's turn admitted it is not replayed.
 - `decision-context.ts`: the details sheet. Each typed source resolves through its owner (canonical
   entry, task check-in or report, `git show`, `gh issue view`, a log line range of at most
-  `DECISION_BUDGET.logLines` lines, another decision); every excerpt is capped at 600 bytes and passes `redactCredentials`;
+  `DECISION_BUDGET.logLines` lines, another decision); every excerpt is capped at `EXCERPT_BYTES` and passes `redactCredentials`;
   a missing source is `unavailable` with its reason.
 - `module.ts`: the `tron-decisions` module (ordinary and Home sessions) and its RPCs:
   `decision.list` (open or history, ≤50 a page), `decision.get`, `decision.evidence`,
