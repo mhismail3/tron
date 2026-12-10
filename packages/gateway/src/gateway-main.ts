@@ -47,7 +47,7 @@ import { homeToolCatalog } from "./modules/home/home-runtime-policy.js";
 import type { HomeComposition } from "./modules/home/home-module.js";
 import { applyHomeCacheRetention } from "./modules/home/home-request-policy.js";
 import { sessionRuntimeView } from "./providers/openai-model-eligibility.js";
-import type { HomeTaskDiagnostic } from "./modules/home/home-task-dispatcher.js";
+import type { HomeTaskDiagnostic } from "./modules/home/home-owner.js";
 import { PROTOCOL_VERSION } from "./version.js";
 import { homeWorkspaceDirectory, type HomeDeliveryPlan } from "./modules/home/home-owner.js";
 import { CommandReceiptStore, COMMAND_RECEIPT_PRUNE_INTERVAL_MS } from "./transport/command-receipts.js";

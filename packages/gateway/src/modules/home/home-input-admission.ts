@@ -1,7 +1,7 @@
 import { statSync } from "node:fs";
 import type { InputAdmissionPolicy, InputEnvelopeContext, InputEnvelope } from "../../kernel/host/input-admission.js";
 import type { HomeOwner } from "./home-owner.js";
-import type { HomeTaskDiagnostic } from "./home-task-dispatcher.js";
+import type { HomeTaskDiagnostic } from "./home-owner.js";
 import { HOME_PROFILE_BOUND_BYTES } from "./home-profile.js";
 import { PROFILE_AREAS_SECTION } from "./home-profile-hierarchy.js";
 import { HOME_HARD_BYTES, HOME_HARD_ENTRIES } from "./home-chapter-state.js";

@@ -10,18 +10,17 @@ import type { TrustService } from "../../kernel/resources/trust-service.js";
 import type { SettingsModel } from "../../kernel/settings/settings-model.js";
 import type { SessionSnapshot } from "../../protocol/types.js";
 import type { HomeOwner } from "./home-owner.js";
-import type { HomeTaskDispatchRequest } from "./home-task-dispatcher.js";
+import type { TaskDispatchRequest, TaskHandle, TaskPolicy, TaskWorkerChoice } from "../../kernel/tasks/task-operations.js";
 
 export const HOME_TASK_THINKING_LEVELS: readonly ModelThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
 const VALID_MODEL_LIMIT = 20;
 
-export interface HomeTaskWorkerChoice {
-  model?: { provider: string; id: string };
-  thinking?: ModelThinkingLevel;
-}
+export interface HomeTaskWorkerSummary { model: string; thinking: string; modelSource: string; thinkingSource: string; note?: string;
+  queue?: readonly QueueModelState[] }
+export interface HomeTaskHandle extends TaskHandle { worker?: HomeTaskWorkerSummary; subagentModels?: readonly QueueModelState[] }
 
-async function admitTaskWorkerChoice(runtime: WorkerModelCatalog | undefined, choice: HomeTaskWorkerChoice): Promise<HomeTaskWorkerChoice> {
+async function admitTaskWorkerChoice(runtime: WorkerModelCatalog | undefined, choice: TaskWorkerChoice): Promise<TaskWorkerChoice> {
   if (choice.model === undefined) {
     if (choice.thinking !== undefined) {
       throw refusal("thinking-requires-model", "thinking needs a model: name the model the worker runs with, or omit thinking to keep the Gateway default");
@@ -74,7 +73,7 @@ export interface HomeWorkerChoicePort {
 }
 
 export async function dispatchWithWorkerChoice(owner: Pick<HomeOwner, "dispatchTask">, ports: HomeWorkerChoicePort,
-  sessionId: string, request: HomeTaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) {
+  sessionId: string, request: TaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) {
   if ((request.model !== undefined || request.thinking !== undefined) && !request.reason?.trim()) {
     throw new GatewayError("invalid_request", "An explicit worker model or thinking choice needs a short reason");
   }
@@ -91,9 +90,9 @@ export async function dispatchWithWorkerChoice(owner: Pick<HomeOwner, "dispatchT
   if (queued && !first) throw new ModelQueueExhausted("worker", queued);
   const candidateModel = request.model ?? (first ? splitModelRef(first.model) : home.model);
   const candidateThinking = request.thinking ?? (typeof profileThinking === "string" ? profileThinking : home.thinkingLevel);
-  const choice: HomeTaskWorkerChoice = {
+  const choice: TaskWorkerChoice = {
     ...(candidateModel ? { model: candidateModel } : {}),
-    ...(candidateThinking && candidateModel ? { thinking: candidateThinking as NonNullable<HomeTaskWorkerChoice["thinking"]> } : {}),
+    ...(candidateThinking && candidateModel ? { thinking: candidateThinking as NonNullable<TaskWorkerChoice["thinking"]> } : {}),
   };
   let clampNote: string | undefined;
   if (choice.model) {
@@ -140,7 +139,7 @@ export async function homeTaskModelQueues(read: HomeTaskPolicyInputs["modelQueue
   return { worker, subagent };
 }
 
-export function homeTaskPolicy(inputs: HomeTaskPolicyInputs, trust: Pick<TrustService, "inspect">) {
+export function homeTaskPolicy(inputs: HomeTaskPolicyInputs, trust: Pick<TrustService, "inspect">): TaskPolicy {
   return {
     canonicalTarget: async (target: string) => {
       const inspection = await trust.inspect(target);
@@ -149,8 +148,7 @@ export function homeTaskPolicy(inputs: HomeTaskPolicyInputs, trust: Pick<TrustSe
     },
     hostMemory: inputs.hostMemory ?? sampleHostMemory,
     modelQueues: () => homeTaskModelQueues(inputs.modelQueueOf),
-    admitChoice: async (choice: HomeTaskWorkerChoice) => admitTaskWorkerChoice(inputs.modelRuntime(), choice),
+    admitChoice: async (choice: TaskWorkerChoice) => admitTaskWorkerChoice(inputs.modelRuntime(), choice),
   };
 }
 
-export type HomeTaskPolicy = ReturnType<typeof homeTaskPolicy>;

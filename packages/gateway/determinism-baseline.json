@@ -195,7 +195,7 @@
     "src/modules/home/home-receipt-crash.e2e.test.ts": {
       "timeout-literal": 1
     },
-    "src/modules/home/home-task-store.integration.test.ts": {
+    "src/kernel/tasks/task-store.integration.test.ts": {
       "sleep": 1,
       "timeout-literal": 13
     },

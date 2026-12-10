@@ -24,10 +24,10 @@ import type { KernelLifecycleObserver, TaskLedgerPolicy } from "../../kernel/hos
 import { assertChapterWritable, HomeChapterIdentityReplacementError } from "./home-chapter-state.js";
 import { coldHomeChapterMetrics, homeOpenRefusal } from "./home-session-recovery.js";
 import { homeInputAdmission } from "./home-input-admission.js";
-import { dispatchWithWorkerChoice, homeTaskPolicy, homeTaskModelQueues, type HomeTaskPolicyInputs, type HomeWorkerChoicePort } from "./home-task-worker-choice.js";
+import { dispatchWithWorkerChoice, homeTaskPolicy, homeTaskModelQueues, type HomeTaskHandle, type HomeTaskPolicyInputs, type HomeWorkerChoicePort } from "./home-task-worker-choice.js";
 import type { TrustService } from "../../kernel/resources/trust-service.js";
-import type { HomeTaskDiagnostic, HomeTaskDispatchRequest, HomeTaskHandle } from "./home-task-dispatcher.js";
-import type { HomeOwnerOptions } from "./home-owner.js";
+import type { TaskDispatchRequest } from "../../kernel/tasks/task-operations.js";
+import type { HomeOwnerOptions, HomeTaskDiagnostic } from "./home-owner.js";
 import type { HomeRequestRecord } from "./home-request-policy.js";
 import type { NotificationService } from "../../notifications/notification-service.js";
 import type { SessionOperations } from "../../kernel/session/runtime-registry.js";
@@ -46,7 +46,7 @@ interface HomeModuleServices {
   inputAdmission: InputAdmissionPolicy;
   profile: HomeSessionProfileServices;
   appendGuard: HomeAppendGuardServices;
-  delegate(sessionId: string, request: HomeTaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange): Promise<HomeTaskHandle>;
+  delegate(sessionId: string, request: TaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange): Promise<HomeTaskHandle>;
   task(sessionId: string, request: unknown, confirm?: ConfirmChange): Promise<unknown>;
   profileChanges(session: SessionContext): HomeProfileChangeAccess | undefined;
   knowledge: ProfileStore | undefined;

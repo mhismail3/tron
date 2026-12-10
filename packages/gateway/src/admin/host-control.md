@@ -82,7 +82,7 @@ operation that differs from it and starts nothing, and runs only on the supervis
 pushes one notification per attempt; `mac.replace.resumeWorker` resumes a stopped
 worker as a `.resume-N` successor once. If its one-use grant was consumed and no
 standing scope covers the continuation, it waits for a fresh exact grant card in
-Home through `HomeTaskDispatcher.authorizeTask` and the shared native broker.
+Home through `TaskOperations.authorizeTask` and the shared native broker.
 No worker starts before that tap. Decline or the unanswered card's 24-hour expiry
 runs nothing; an accepted new grant is consumed once for the same project/full-work
 scope and the continuation's exact brief. The response receipt belongs to Home,

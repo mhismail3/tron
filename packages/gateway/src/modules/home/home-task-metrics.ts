@@ -1,7 +1,7 @@
 import { GatewayError } from "../../errors.js";
-import { homeTaskLineages } from "./home-task-lineage.js";
-import type { HomeTaskRecord, HomeTaskStore } from "./home-task-store.js";
-import { homeTaskPromptTokens } from "./home-task-spend.js";
+import { taskLineages } from "../../kernel/tasks/task-lineage.js";
+import type { TaskRecord, TaskStore } from "../../kernel/tasks/task-store.js";
+import { taskPromptTokens } from "../../kernel/tasks/task-spend.js";
 
 interface HomeTaskMetricsRequest {
   taskId?: string;
@@ -12,7 +12,7 @@ interface HomeTaskMetricsRequest {
 
 const unavailable = (reason: string) => ({ status: "unavailable" as const, value: null, reason });
 
-export async function readHomeTaskMetrics(store: HomeTaskStore, homeId: string, input: HomeTaskMetricsRequest) {
+export async function readHomeTaskMetrics(store: TaskStore, homeId: string, input: HomeTaskMetricsRequest) {
   if (input.taskId !== undefined && (typeof input.taskId !== "string" || !input.taskId.trim() || input.taskId.length > 160))
     throw new GatewayError("invalid_request", "task metrics: taskId must be a non-empty string of at most 160 characters");
   for (const value of [input.from, input.to]) if (value !== undefined) {
@@ -29,7 +29,7 @@ export async function readHomeTaskMetrics(store: HomeTaskStore, homeId: string, 
     throw new GatewayError("invalid_request", "task metrics: from/to must define a positive UTC window of at most 31 days; limit is 1 to 50");
   const writes = store.writeCount;
   const epoch = await store.restoreEpoch();
-  const records: HomeTaskRecord[] = [];
+  const records: TaskRecord[] = [];
   for await (const record of store.records()) {
     if (records.length === 10_000) throw new GatewayError("conflict", "Task metrics scan exceeds 10000 records");
     records.push(record);
@@ -37,7 +37,7 @@ export async function readHomeTaskMetrics(store: HomeTaskStore, homeId: string, 
   const currentEpoch = await store.restoreEpoch();
   if (writes !== store.writeCount || epoch !== currentEpoch)
     throw new GatewayError("conflict", "Task metrics evidence changed; read again");
-  const groups = homeTaskLineages(records.filter(record => record.homeId === homeId));
+  const groups = taskLineages(records.filter(record => record.homeId === homeId));
   if (input.taskId && !groups.some(group => group.some(task => task.taskId === input.taskId)))
     throw new GatewayError("not_found", "No task with this id in this Home");
   const cohort = groups.filter(group => input.taskId ? group.some(task => task.taskId === input.taskId)
@@ -45,7 +45,7 @@ export async function readHomeTaskMetrics(store: HomeTaskStore, homeId: string, 
     .sort((a, b) => b[0]!.createdAt - a[0]!.createdAt || a[0]!.taskId.localeCompare(b[0]!.taskId));
   const rows = cohort.slice(0, limit).map(group => {
     const operations = group.filter(task => task.operationId !== null);
-    const checkins = new Map<string, NonNullable<HomeTaskRecord["checkins"]>[number]>();
+    const checkins = new Map<string, NonNullable<TaskRecord["checkins"]>[number]>();
     const byId = new Map(operations.map(task => [task.taskId, task]));
     for (const task of group) for (const checkin of task.checkins ?? []) {
       const source = byId.get(checkin.taskId);
@@ -72,7 +72,7 @@ export async function readHomeTaskMetrics(store: HomeTaskStore, homeId: string, 
           .map(task => ({ taskId: task.taskId, reason: task.terminalEvidence!.reason, detail: task.terminalEvidence!.detail ?? null })) },
       tokens: { status: recordedSpend.length === operations.length && operations.length > 0 ? "recorded" as const : "partial" as const,
         recordedOperations: recordedSpend.length, admittedOperations: operations.length,
-        prompt: recordedSpend.length ? recordedSpend.reduce((sum, task) => sum + homeTaskPromptTokens(task.spend!), 0) : null,
+        prompt: recordedSpend.length ? recordedSpend.reduce((sum, task) => sum + taskPromptTokens(task.spend!), 0) : null,
         output: recordedSpend.length ? recordedSpend.reduce((sum, task) => sum + task.spend!.outputTokens, 0) : null },
       spendUsd: null,
     };

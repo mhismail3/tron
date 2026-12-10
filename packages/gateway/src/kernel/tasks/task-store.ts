@@ -1,16 +1,14 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, open, opendir, readdir, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
-import type { TronWorkspace } from "../../workspace/tron-workspace.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { durableAtomicWriteJson, isDurablePublicationUncertain, syncDurably, type DurableJsonFileSystem } from "../../foundation/durable-json.js";
 import { readSecureJson, SecureJsonFileError } from "../../foundation/secure-json.js";
-import { authorizationRequestId, type HomeTaskAuthorizationState, type HomeTaskAuthorizationStore } from "./home-task-authorization.js";
+import { authorizationRequestId, type TaskAuthorizationState, type TaskAuthorizationStore } from "./task-authorization.js";
 import type { HomeTaskCheckin, HomeTaskCounts } from "../../protocol/types.js";
-import type { HomeWakeEvent } from "./home-wake-inbox.js";
-import { homeTaskPromptTokens } from "./home-task-spend.js";
-import { HOME_TASK_CHECKIN_LIMIT, parseHomeTaskCheckin } from "../../kernel/delegation/task-checkin.js";
-import { currentHomeTask, homeTaskLineages } from "./home-task-lineage.js";
+import { taskPromptTokens } from "./task-spend.js";
+import { HOME_TASK_CHECKIN_LIMIT, parseHomeTaskCheckin } from "../delegation/task-checkin.js";
+import { currentTask, taskLineages } from "./task-lineage.js";
 import { tronHomePath } from "../../foundation/tron-home-layout.js";
 
 const TASK_BYTES = 256 * 1_024;
@@ -19,10 +17,28 @@ const WRITE_JOURNAL = 1_024;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u;
 const OUTCOMES = ["progress", "needs-input", "final", "limited", "interrupted", "unknown"] as const;
 const FAILURE_CAUSES = ["provider-usage-limit", "provider-error"] as const;
-export type HomeTaskFailureCause = typeof FAILURE_CAUSES[number];
+export type TaskFailureCause = typeof FAILURE_CAUSES[number];
+export type TaskOwnerId = "home";
+const NAMESPACES = { home: { root: "state/home", feature: "home-tasks" } } as const satisfies Record<TaskOwnerId, { root: string; feature: string }>;
+export interface TaskNamespaceWorkspace {
+  describe(): Promise<{ available: boolean }>;
+  featureInitialized(feature: "home-tasks"): Promise<boolean>;
+  markFeatureInitialized(feature: "home-tasks"): Promise<void>;
+}
 const ownedTemporaryName = /^(?:authorization|\d{13}-.+)\.json\.\d+\.[0-9a-f]{12}\.tmp$/u;
 
-export interface HomeTaskRecord {
+export interface TaskWakeEvent {
+  eventId: string;
+  routeGeneration: number;
+  createdAt: string;
+  state: "pending" | "claimed" | "admitted" | "terminal" | "acknowledged" | "blocked" | "outcome-unknown";
+  push: "pending" | "decided";
+  delivery: { sessionId: string; operationId: string; generation: number; routeGeneration: number; messageDigest: string } | null;
+  acknowledgedAt: string | null;
+  redeliveries: Array<{ from: number; to: number }>;
+}
+
+export interface TaskRecord {
   version: 1;
   taskId: string;
   revision: number;
@@ -31,9 +47,9 @@ export interface HomeTaskRecord {
   homeId: string;
   generation: number;
   routeGeneration: number;
-  wake: HomeWakeEvent | null;
+  wake: TaskWakeEvent | null;
   checkins?: HomeTaskCheckin[];
-  stall?: { operationId: string; idleSince: string; runningTool: string | null; wake: HomeWakeEvent };
+  stall?: { operationId: string; idleSince: string; runningTool: string | null; wake: TaskWakeEvent };
   intent: { text: string };
   intentDigest: string;
   target: string;
@@ -52,51 +68,51 @@ export interface HomeTaskRecord {
     sessionId: string | null;
     entryIds: string[];
     reason: string;
-    failureCause?: HomeTaskFailureCause;
+    failureCause?: TaskFailureCause;
     detail?: string;
   } | null;
 }
 
-function taskState(task: HomeTaskRecord): string {
+function taskState(task: TaskRecord): string {
   const { revision: _revision, updatedAt: _updatedAt, wake: _wake, stall: _stall, ...state } = task;
   return JSON.stringify(state);
 }
 
-export type HomeTaskWrite = Omit<HomeTaskRecord, "createdAt" | "updatedAt">;
+export type TaskWrite = Omit<TaskRecord, "createdAt" | "updatedAt">;
 
 export function taskIntentDigest(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-export type HomeTaskStoreCode = "not-initialized" | "missing-state" | "unsafe-state" | "invalid-record"
+export type TaskStoreCode = "not-initialized" | "missing-state" | "unsafe-state" | "invalid-record"
   | "revision-conflict" | "write-failed" | "publication-uncertain";
-export interface HomeTaskStoreDiagnostic {
+export interface TaskStoreDiagnostic {
   event: "home.task.store-refused";
-  reason: HomeTaskStoreCode;
+  reason: TaskStoreCode;
 }
-export class HomeTaskStoreError extends Error {
-  constructor(readonly code: HomeTaskStoreCode) {
+export class TaskStoreError extends Error {
+  constructor(readonly code: TaskStoreCode) {
     super(`Home task namespace refused: ${code}`);
-    this.name = "HomeTaskStoreError";
+    this.name = "TaskStoreError";
   }
 }
 interface Options {
-  diagnostic?: (record: HomeTaskStoreDiagnostic) => void;
+  diagnostic?: (record: TaskStoreDiagnostic) => void;
   fileSystem?: DurableJsonFileSystem;
 }
 
 interface HomeTaskPageItem {
-  task: HomeTaskRecord;
+  task: TaskRecord;
   pendingGrant: boolean;
 }
 
-export class HomeTaskStore {
+export class TaskStore {
   private readonly mutex = new AsyncMutex();
   private readonly home: string;
   private readonly directory: string;
   private readonly authorizationPath: string;
   private readonly uncertain = new Set<string>();
-  readonly authorization: HomeTaskAuthorizationStore;
+  readonly authorization: TaskAuthorizationStore;
   private writes = 0;
   get writeCount(): number { return this.writes; }
   private readonly journal: Array<string | null> = [];
@@ -107,14 +123,17 @@ export class HomeTaskStore {
     return this.journal.slice(since - first).filter((taskId): taskId is string => taskId !== null);
   }
 
-  constructor(private readonly tronHome: string, private readonly workspace: TronWorkspace, private readonly options: Options = {}) {
-    this.home = tronHomePath(tronHome, "state/home");
+  private readonly feature: typeof NAMESPACES[TaskOwnerId]["feature"];
+
+  constructor(private readonly tronHome: string, private readonly workspace: TaskNamespaceWorkspace, owner: TaskOwnerId, private readonly options: Options = {}) {
+    this.home = tronHomePath(tronHome, NAMESPACES[owner].root);
+    this.feature = NAMESPACES[owner].feature;
     this.directory = join(this.home, "tasks");
     this.authorizationPath = join(this.directory, "authorization.json");
     this.authorization = {
       load: () => this.run(async () => {
         const state = await this.inspectAuthority();
-        if (!state) throw new HomeTaskStoreError("not-initialized");
+        if (!state) throw new TaskStoreError("not-initialized");
         return state;
       }),
       save: state => {
@@ -122,8 +141,8 @@ export class HomeTaskStore {
         return this.run(async () => {
           validateAuthorization({ version: 1, ...next });
           const current = await this.inspectAuthority();
-          if (!current) throw new HomeTaskStoreError("not-initialized");
-          if (next.revision !== current.revision || !positive(current.revision + 1)) throw new HomeTaskStoreError("revision-conflict");
+          if (!current) throw new TaskStoreError("not-initialized");
+          if (next.revision !== current.revision || !positive(current.revision + 1)) throw new TaskStoreError("revision-conflict");
           if (current.scopes.some(scope => !next.scopes.some(candidate => candidate.id === scope.id))
             || current.grants.some(grant => !next.grants.some(candidate => candidate.id === grant.id))) invalid();
           await this.publish(this.authorizationPath, { version: 1, ...next, revision: current.revision + 1 }, AUTHORIZATION_BYTES);
@@ -145,7 +164,7 @@ export class HomeTaskStore {
         const handle = await open(path, "r");
         try { await syncDurably(handle); } finally { await handle.close(); }
       }
-      await this.workspace.markFeatureInitialized("home-tasks");
+      await this.workspace.markFeatureInitialized(this.feature);
       return true;
     });
   }
@@ -156,21 +175,21 @@ export class HomeTaskStore {
 
   async restoreEpoch(): Promise<string> {
     return this.run(async () => {
-      if (!(await this.inspectAuthority())) throw new HomeTaskStoreError("not-initialized");
+      if (!(await this.inspectAuthority())) throw new TaskStoreError("not-initialized");
       return this.directoryEpoch();
     });
   }
 
-  async *records(): AsyncGenerator<HomeTaskRecord> {
+  async *records(): AsyncGenerator<TaskRecord> {
     let authority = await this.run(() => this.inspect());
     if (!authority) return;
     for await (const name of this.taskNames()) {
       const task = await this.run(async () => {
-        if (!await this.assertNamespace()) throw new HomeTaskStoreError("missing-state");
+        if (!await this.assertNamespace()) throw new TaskStoreError("missing-state");
         const current = await this.readNamedTask(name);
         if (!authorityReferencesResolve(current, authority!)) {
           const refreshed = await this.inspectAuthority();
-          if (!refreshed) throw new HomeTaskStoreError("missing-state");
+          if (!refreshed) throw new TaskStoreError("missing-state");
           authority = refreshed;
           validateAuthorityReferences(current, authority);
         }
@@ -180,48 +199,48 @@ export class HomeTaskStore {
     }
   }
 
-  async read(taskId: string): Promise<HomeTaskRecord | undefined> {
+  async read(taskId: string): Promise<TaskRecord | undefined> {
     return this.run(async () => {
-      if (!identifier(taskId) || taskId === "authorization") throw new HomeTaskStoreError("invalid-record");
+      if (!identifier(taskId) || taskId === "authorization") throw new TaskStoreError("invalid-record");
       const authority = await this.inspectAuthority();
-      if (!authority) throw new HomeTaskStoreError("not-initialized");
+      if (!authority) throw new TaskStoreError("not-initialized");
       return this.readTask(taskId, authority);
     });
   }
 
-  async put(record: HomeTaskWrite, expectedRevision: number | null): Promise<HomeTaskRecord> {
+  async put(record: TaskWrite, expectedRevision: number | null): Promise<TaskRecord> {
     const input = structuredClone(record);
     return this.run(async () => {
       const authorization = await this.inspectAuthority();
-      if (!authorization) throw new HomeTaskStoreError("not-initialized");
+      if (!authorization) throw new TaskStoreError("not-initialized");
       if (!identifier(input.taskId) || input.taskId === "authorization") invalid();
       const current = await this.readTask(input.taskId, authorization);
       let creationTime = Date.now();
       if (!current) for await (const name of this.taskNames()) creationTime = Math.max(creationTime, name.createdAt + 1);
       const createdAt = current?.createdAt ?? creationTime;
-      const next: HomeTaskRecord = { ...input, createdAt, updatedAt: Math.max(Date.now(), current?.updatedAt ?? createdAt) };
+      const next: TaskRecord = { ...input, createdAt, updatedAt: Math.max(Date.now(), current?.updatedAt ?? createdAt) };
       validateTask(next);
       validateAuthorityReferences(next, authorization);
       if ((current?.revision ?? null) !== expectedRevision
-        || next.revision !== (expectedRevision ?? 0) + 1) throw new HomeTaskStoreError("revision-conflict");
-      if (current?.lifecycle === "terminal") throw new HomeTaskStoreError("invalid-record");
+        || next.revision !== (expectedRevision ?? 0) + 1) throw new TaskStoreError("revision-conflict");
+      if (current?.lifecycle === "terminal") throw new TaskStoreError("invalid-record");
       if (current && (immutableTask(current) !== immutableTask(next)
         || (current.stopIntent !== null && JSON.stringify(current.stopIntent) !== JSON.stringify(next.stopIntent))
         || spendRegressed(current.spend, next.spend)
         || ((current.grantRef !== null || current.scopeRef !== null)
-          && (current.grantRef !== next.grantRef || current.scopeRef !== next.scopeRef)))) throw new HomeTaskStoreError("invalid-record");
+          && (current.grantRef !== next.grantRef || current.scopeRef !== next.scopeRef)))) throw new TaskStoreError("invalid-record");
       await this.publish(this.taskPath(next), next, TASK_BYTES);
       return next;
     });
   }
 
-  async update(taskId: string, change: (current: HomeTaskRecord) => HomeTaskRecord): Promise<HomeTaskRecord> {
+  async update(taskId: string, change: (current: TaskRecord) => TaskRecord): Promise<TaskRecord> {
     return this.run(async () => {
-      if (!identifier(taskId) || taskId === "authorization") throw new HomeTaskStoreError("invalid-record");
+      if (!identifier(taskId) || taskId === "authorization") throw new TaskStoreError("invalid-record");
       const authorization = await this.inspectAuthority();
-      if (!authorization) throw new HomeTaskStoreError("not-initialized");
+      if (!authorization) throw new TaskStoreError("not-initialized");
       const current = await this.readTask(taskId, authorization);
-      if (!current) throw new HomeTaskStoreError("missing-state");
+      if (!current) throw new TaskStoreError("missing-state");
       const next = structuredClone(change(structuredClone(current)));
       if (JSON.stringify(next) === JSON.stringify(current)) return current;
       next.revision = current.revision + 1;
@@ -232,25 +251,25 @@ export class HomeTaskStore {
         || current.operationId !== next.operationId || current.sessionId !== next.sessionId
         || current.grantRef !== next.grantRef || current.scopeRef !== next.scopeRef
         || spendRegressed(current.spend, next.spend)
-        || (current.stopIntent !== null && JSON.stringify(current.stopIntent) !== JSON.stringify(next.stopIntent))) throw new HomeTaskStoreError("invalid-record");
+        || (current.stopIntent !== null && JSON.stringify(current.stopIntent) !== JSON.stringify(next.stopIntent))) throw new TaskStoreError("invalid-record");
       await this.publish(this.taskPath(next), next, TASK_BYTES);
       return next;
     }, undefined, taskId);
   }
 
-  async updateWake(taskId: string, change: (wake: HomeWakeEvent) => HomeWakeEvent, eventId?: string): Promise<HomeTaskRecord> {
+  async updateWake(taskId: string, change: (wake: TaskWakeEvent) => TaskWakeEvent, eventId?: string): Promise<TaskRecord> {
     return this.run(async () => {
-      if (!identifier(taskId) || taskId === "authorization") throw new HomeTaskStoreError("invalid-record");
+      if (!identifier(taskId) || taskId === "authorization") throw new TaskStoreError("invalid-record");
       const authorization = await this.inspectAuthority();
-      if (!authorization) throw new HomeTaskStoreError("not-initialized");
+      if (!authorization) throw new TaskStoreError("not-initialized");
       const current = await this.readTask(taskId, authorization);
       const stall = eventId !== undefined && current?.stall?.wake.eventId === eventId;
       const before = stall ? current?.stall?.wake : current?.wake;
-      if (!current || !before || (eventId !== undefined && before.eventId !== eventId)) throw new HomeTaskStoreError("missing-state");
+      if (!current || !before || (eventId !== undefined && before.eventId !== eventId)) throw new TaskStoreError("missing-state");
       const wake = structuredClone(change(structuredClone(before)));
       if (JSON.stringify(wake) === JSON.stringify(before)) return current;
       if (wake.eventId !== before.eventId || wake.createdAt !== before.createdAt
-        || before.state === "acknowledged" || (before.push === "decided" && wake.push !== "decided")) throw new HomeTaskStoreError("invalid-record");
+        || before.state === "acknowledged" || (before.push === "decided" && wake.push !== "decided")) throw new TaskStoreError("invalid-record");
       const next = { ...current, revision: current.revision + 1,
         ...(stall ? { stall: { ...current.stall!, wake } } : { wake }) };
       validateTask(next);
@@ -266,7 +285,7 @@ export class HomeTaskStore {
         if (!ownedTemporaryName.test(name)) continue;
         const path = join(this.directory, name);
         const info = await lstat(path);
-        if (!info.isFile() || info.isSymbolicLink() || info.uid !== process.getuid?.()) throw new HomeTaskStoreError("unsafe-state");
+        if (!info.isFile() || info.isSymbolicLink() || info.uid !== process.getuid?.()) throw new TaskStoreError("unsafe-state");
         await rm(path, { force: true });
       }
     });
@@ -275,13 +294,13 @@ export class HomeTaskStore {
   private async run<T>(operation: () => Promise<T>, signal?: AbortSignal, repairs?: string): Promise<T> {
     return this.mutex.run(async () => {
       try {
-        if (this.uncertain.size && !(repairs !== undefined && this.uncertain.has(repairs))) throw new HomeTaskStoreError("publication-uncertain");
+        if (this.uncertain.size && !(repairs !== undefined && this.uncertain.has(repairs))) throw new TaskStoreError("publication-uncertain");
         return await operation();
       } catch (error) {
         if (isDurablePublicationUncertain(error)) this.uncertain.add("namespace");
-        const refusal = this.uncertain.size ? new HomeTaskStoreError("publication-uncertain")
-          : error instanceof HomeTaskStoreError ? error
-            : new HomeTaskStoreError(error instanceof SecureJsonFileError && error.kind === "invalid" ? "invalid-record" : "unsafe-state");
+        const refusal = this.uncertain.size ? new TaskStoreError("publication-uncertain")
+          : error instanceof TaskStoreError ? error
+            : new TaskStoreError(error instanceof SecureJsonFileError && error.kind === "invalid" ? "invalid-record" : "unsafe-state");
         this.options.diagnostic?.({ event: "home.task.store-refused", reason: refusal.code });
         throw refusal;
       }
@@ -290,43 +309,43 @@ export class HomeTaskStore {
 
   private async publish(path: string, document: unknown, maximumBytes: number): Promise<void> {
     this.writes += 1;
-    this.journal.push(path === this.authorizationPath ? null : (document as HomeTaskRecord).taskId);
+    this.journal.push(path === this.authorizationPath ? null : (document as TaskRecord).taskId);
     if (this.journal.length > WRITE_JOURNAL) this.journal.shift();
-    if (Buffer.byteLength(`${JSON.stringify(document, null, 2)}\n`) > maximumBytes) throw new HomeTaskStoreError("invalid-record");
-    const key = path === this.authorizationPath ? "authorization" : (document as HomeTaskRecord).taskId;
+    if (Buffer.byteLength(`${JSON.stringify(document, null, 2)}\n`) > maximumBytes) throw new TaskStoreError("invalid-record");
+    const key = path === this.authorizationPath ? "authorization" : (document as TaskRecord).taskId;
     try { await durableAtomicWriteJson(path, document, 0o600, this.options.fileSystem); }
     catch (error) {
-      if (!isDurablePublicationUncertain(error)) throw new HomeTaskStoreError("write-failed");
+      if (!isDurablePublicationUncertain(error)) throw new TaskStoreError("write-failed");
       this.uncertain.add(key);
-      throw new HomeTaskStoreError("publication-uncertain");
+      throw new TaskStoreError("publication-uncertain");
     }
     this.uncertain.delete(key);
   }
 
   private async assertNamespace(): Promise<boolean> {
-    if (!(await this.workspace.describe()).available) throw new HomeTaskStoreError("unsafe-state");
+    if (!(await this.workspace.describe()).available) throw new TaskStoreError("unsafe-state");
     await assertDirectory(this.tronHome);
     await assertDirectory(tronHomePath(this.tronHome, "state"));
     await assertDirectory(tronHomePath(this.tronHome, "state/workspace-state"));
-    const initialized = await this.workspace.featureInitialized("home-tasks").catch(() => { throw new HomeTaskStoreError("invalid-record"); });
+    const initialized = await this.workspace.featureInitialized(this.feature).catch(() => { throw new TaskStoreError("invalid-record"); });
     const homePresent = await directoryPresent(this.home);
     const present = homePresent && await directoryPresent(this.directory);
     if (!present) {
-      if (initialized) throw new HomeTaskStoreError("missing-state");
+      if (initialized) throw new TaskStoreError("missing-state");
       return false;
     }
-    if (!initialized) throw new HomeTaskStoreError("missing-state");
+    if (!initialized) throw new TaskStoreError("missing-state");
     return true;
   }
 
-  private async inspectAuthority(): Promise<HomeTaskAuthorizationState | undefined> {
+  private async inspectAuthority(): Promise<TaskAuthorizationState | undefined> {
     if (!await this.assertNamespace()) return undefined;
     const auth = await readSecureJson<unknown>(this.authorizationPath, AUTHORIZATION_BYTES);
-    if (!auth.present) throw new HomeTaskStoreError("missing-state");
+    if (!auth.present) throw new TaskStoreError("missing-state");
     return validateAuthorization(auth.value);
   }
 
-  private async inspect(): Promise<HomeTaskAuthorizationState | undefined> {
+  private async inspect(): Promise<TaskAuthorizationState | undefined> {
     const state = await this.inspectAuthority();
     if (!state) return undefined;
     for await (const name of this.taskNames()) {
@@ -338,7 +357,7 @@ export class HomeTaskStore {
 
 
 
-  private taskPath(task: Pick<HomeTaskRecord, "createdAt" | "taskId">): string {
+  private taskPath(task: Pick<TaskRecord, "createdAt" | "taskId">): string {
     return join(this.directory, `${String(task.createdAt).padStart(13, "0")}-${task.taskId}.json`);
   }
 
@@ -353,7 +372,7 @@ export class HomeTaskStore {
     }
   }
 
-  private async readTask(taskId: string, authority: HomeTaskAuthorizationState): Promise<HomeTaskRecord | undefined> {
+  private async readTask(taskId: string, authority: TaskAuthorizationState): Promise<TaskRecord | undefined> {
     let name: TaskName | undefined;
     for await (const candidate of this.taskNames()) {
       if (candidate.taskId === taskId) name = candidate;
@@ -364,9 +383,9 @@ export class HomeTaskStore {
     return task;
   }
 
-  private async readNamedTask(name: TaskName): Promise<HomeTaskRecord> {
+  private async readNamedTask(name: TaskName): Promise<TaskRecord> {
     const read = await readSecureJson<unknown>(this.taskPath(name), TASK_BYTES);
-    if (!read.present) throw new HomeTaskStoreError("missing-state");
+    if (!read.present) throw new TaskStoreError("missing-state");
     const task = validateTask(read.value);
     if (task.taskId !== name.taskId || task.createdAt !== name.createdAt) invalid();
     return task;
@@ -374,7 +393,7 @@ export class HomeTaskStore {
 
   private async directoryEpoch(): Promise<string> {
     const info = await lstat(this.directory, { bigint: true });
-    if (!info.isDirectory() || info.isSymbolicLink() || info.birthtimeNs <= 0n) throw new HomeTaskStoreError("unsafe-state");
+    if (!info.isDirectory() || info.isSymbolicLink() || info.birthtimeNs <= 0n) throw new TaskStoreError("unsafe-state");
     return createHash("sha256").update(`${info.dev}:${info.ino}:${info.birthtimeNs}`).digest("hex");
   }
 
@@ -413,9 +432,9 @@ export class HomeTaskStore {
           after = { createdAt: value.createdAt as number, taskId: value.taskId as string };
         } catch { invalid(); }
       }
-      const selected: HomeTaskRecord[] = [];
-      const lineageRecords: HomeTaskRecord[] = [];
-      const select = (task: HomeTaskRecord) => {
+      const selected: TaskRecord[] = [];
+      const lineageRecords: TaskRecord[] = [];
+      const select = (task: TaskRecord) => {
         if (task.lifecycle === "terminal") counts.finished += 1;
         else counts.active += 1;
         if (counts.since !== undefined && task.createdAt >= input.since!) counts.since += 1;
@@ -431,7 +450,7 @@ export class HomeTaskStore {
         if (input.lineages) lineageRecords.push(task);
         else select(task);
       }
-      if (input.lineages) for (const lineage of homeTaskLineages(lineageRecords)) select(currentHomeTask(lineage));
+      if (input.lineages) for (const lineage of taskLineages(lineageRecords)) select(currentTask(lineage));
       const items = selected.slice(0, limit).map(task => ({ task,
         pendingGrant: task.lifecycle === "pending" && authority.requests.some(pending => pending.request.intentDigest === task.intentDigest
           && pending.request.target === task.target && !authority.decisions.some(decision => decision.requestId === pending.id)) }));
@@ -453,7 +472,7 @@ async function directoryPresent(path: string): Promise<boolean> {
 async function assertDirectory(path: string): Promise<void> {
   const info = await lstat(path);
   if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== process.getuid?.() || (info.mode & 0o777) !== 0o700) {
-    throw new HomeTaskStoreError("unsafe-state");
+    throw new TaskStoreError("unsafe-state");
   }
 }
 function isTaskEntry(name: string): boolean {
@@ -468,9 +487,9 @@ function keys(value: unknown, required: string[], optional: string[] = []): valu
 }
 function positive(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) > 0; }
 function count(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) >= 0; }
-function spendRegressed(current: HomeTaskRecord["spend"], next: HomeTaskRecord["spend"]): boolean {
+function spendRegressed(current: TaskRecord["spend"], next: TaskRecord["spend"]): boolean {
   if (current === null) return false;
-  return next === null || homeTaskPromptTokens(next) < homeTaskPromptTokens(current) || next.outputTokens < current.outputTokens
+  return next === null || taskPromptTokens(next) < taskPromptTokens(current) || next.outputTokens < current.outputTokens
     || (current.cacheReadTokens !== undefined && next.cacheReadTokens === undefined);
 }
 function text(value: unknown, maximumBytes: number): value is string {
@@ -480,21 +499,21 @@ function identifier(value: unknown): value is string { return typeof value === "
 function nullableId(value: unknown): boolean { return value === null || identifier(value); }
 function timestamp(value: unknown): boolean { return typeof value === "number" && Number.isSafeInteger(value) && value >= 0; }
 function unique(records: Record<string, unknown>[]): boolean { return new Set(records.map(record => record.id)).size === records.length; }
-function invalid(): never { throw new HomeTaskStoreError("invalid-record"); }
-function immutableTask(task: HomeTaskRecord): string {
+function invalid(): never { throw new TaskStoreError("invalid-record"); }
+function immutableTask(task: TaskRecord): string {
   return JSON.stringify([task.createdAt, task.taskId, task.homeId, task.generation, task.routeGeneration, task.intent.text, task.intentDigest, task.target, task.resumes ?? null]);
 }
 
-function authorityReferencesResolve(task: HomeTaskRecord, authorization: HomeTaskAuthorizationState): boolean {
+function authorityReferencesResolve(task: TaskRecord, authorization: TaskAuthorizationState): boolean {
   return (task.scopeRef === null || authorization.scopes.some(scope => scope.id === task.scopeRef))
     && (task.grantRef === null || authorization.grants.some(grant => grant.id === task.grantRef));
 }
 
-function validateAuthorityReferences(task: HomeTaskRecord, authorization: HomeTaskAuthorizationState): void {
+function validateAuthorityReferences(task: TaskRecord, authorization: TaskAuthorizationState): void {
   if (!authorityReferencesResolve(task, authorization)) invalid();
 }
 
-function validateTask(value: unknown): HomeTaskRecord {
+function validateTask(value: unknown): TaskRecord {
   if (!keys(value, ["version", "taskId", "revision", "createdAt", "updatedAt", "homeId", "generation", "intent", "intentDigest", "target",
     "grantRef", "scopeRef", "lifecycle", "sessionId", "operationId", "stopIntent", "spend", "reportRef", "terminalEvidence", "routeGeneration", "wake"], ["resumes", "queuedAt", "checkins", "stall"])
     || value.version !== 1 || !identifier(value.taskId) || value.taskId === "authorization" || !positive(value.revision)
@@ -526,7 +545,7 @@ function validateTask(value: unknown): HomeTaskRecord {
   const evidence = value.terminalEvidence;
   if (evidence !== null && (!keys(evidence, ["outcome", "sessionId", "entryIds", "reason"], ["detail", "failureCause"])
     || (evidence.detail !== undefined && !text(evidence.detail, 2_048))
-    || (evidence.failureCause !== undefined && !FAILURE_CAUSES.includes(evidence.failureCause as HomeTaskFailureCause))
+    || (evidence.failureCause !== undefined && !FAILURE_CAUSES.includes(evidence.failureCause as TaskFailureCause))
     || !OUTCOMES.includes(evidence.outcome as typeof OUTCOMES[number]) || !nullableId(evidence.sessionId)
     || !Array.isArray(evidence.entryIds) || evidence.entryIds.length > 256 || evidence.entryIds.some(id => !identifier(id))
     || new Set(evidence.entryIds).size !== evidence.entryIds.length || !identifier(evidence.reason))) invalid();
@@ -561,10 +580,10 @@ function validateTask(value: unknown): HomeTaskRecord {
       || wake.delivery.routeGeneration !== wake.routeGeneration)) invalid();
     if (["claimed", "admitted", "terminal", "acknowledged", "outcome-unknown"].includes(wake.state as string) === (wake.delivery === null)) invalid();
   }
-  return value as unknown as HomeTaskRecord;
+  return value as unknown as TaskRecord;
 }
 
-function validateAuthorization(value: unknown): HomeTaskAuthorizationState {
+function validateAuthorization(value: unknown): TaskAuthorizationState {
   if (!keys(value, ["version", "revision", "scopes", "requests", "decisions", "grants"]) || value.version !== 1 || !positive(value.revision)
     || !Array.isArray(value.scopes) || !Array.isArray(value.requests) || !Array.isArray(value.decisions) || !Array.isArray(value.grants)
     || [value.scopes, value.requests, value.decisions, value.grants].some(records => records.length > 10_000)) invalid();
@@ -580,7 +599,7 @@ function validateAuthorization(value: unknown): HomeTaskAuthorizationState {
     if (!keys(pending, ["id", "request"]) || !identifier(pending.id)
       || !keys(pending.request, ["intentDigest", "target", "authorizationScope", "restoreEpoch"])
       || !validAuthorizationBinding(pending.request)
-      || pending.id !== authorizationRequestId(pending.request as unknown as import("./home-task-authorization.js").HomeTaskAuthorizationRequest)) invalid();
+      || pending.id !== authorizationRequestId(pending.request as unknown as import("./task-authorization.js").TaskAuthorizationRequest)) invalid();
   }
   for (const decision of value.decisions) {
     if (!keys(decision, ["id", "requestId", "decidedAt", "approved", "expiresAt"]) || !identifier(decision.id)
@@ -598,12 +617,12 @@ function validateAuthorization(value: unknown): HomeTaskAuthorizationState {
       || !approvedDecisions.has(grant.decisionId)) invalid();
     const decision = value.decisions.find(decision => decision.id === grant.decisionId)!;
     const pending = value.requests.find(pending => pending.id === decision.requestId)!;
-    if (grant.expiresAt !== decision.expiresAt || authorizationRequestId(grant as unknown as import("./home-task-authorization.js").HomeTaskAuthorizationRequest) !== pending.id) invalid();
+    if (grant.expiresAt !== decision.expiresAt || authorizationRequestId(grant as unknown as import("./task-authorization.js").TaskAuthorizationRequest) !== pending.id) invalid();
   }
   if (![value.scopes, value.requests, value.decisions, value.grants].every(unique)
     || new Set(value.grants.map(grant => grant.decisionId)).size !== value.grants.length) invalid();
   const { version: _version, ...state } = value;
-  return state as unknown as HomeTaskAuthorizationState;
+  return state as unknown as TaskAuthorizationState;
 }
 
 function validAuthorizationBinding(value: Record<string, unknown>): boolean {
@@ -621,6 +640,15 @@ function compareTaskNames(a: TaskName, b: TaskName): number {
   return b.createdAt - a.createdAt || (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0);
 }
 
-export function stallEventId(operationId: string, idleSince: string): string {
+export function taskResultWake(task: Pick<TaskRecord, "taskId" | "routeGeneration">): TaskWakeEvent {
+  return { eventId: `task-result-${createHash("sha256").update(task.taskId).digest("hex")}`, routeGeneration: task.routeGeneration,
+    createdAt: new Date().toISOString(), state: "pending", push: "pending", delivery: null, acknowledgedAt: null, redeliveries: [] };
+}
+
+export function taskStallWake(task: Pick<TaskRecord, "taskId" | "routeGeneration">, operationId: string, idleSince: string, at: string): TaskWakeEvent {
+  return { ...taskResultWake(task), eventId: stallEventId(operationId, idleSince), createdAt: at, push: "decided" };
+}
+
+function stallEventId(operationId: string, idleSince: string): string {
   return `task-stall-${createHash("sha256").update(`${operationId}\n${idleSince}`).digest("hex").slice(0, 32)}`;
 }

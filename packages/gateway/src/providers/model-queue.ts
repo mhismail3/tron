@@ -8,8 +8,9 @@ import { GatewayError } from "../errors.js";
 import { splitModelRef } from "../kernel/settings/tool-contract.js";
 import { providerUsageBilling, type ProviderUsageOwner } from "./provider-usage.js";
 import { isVirtualModel } from "./virtual-model.js";
+import { isUsageLimitError } from "../util/upstream-error.js";
 import {
-  exhaustedText, isUsageLimitError, isUsageLimitReason, usageLimitReason, usageLimitSkip,
+  exhaustedText, isUsageLimitReason, usageLimitReason, usageLimitSkip,
   type ModelQueueRole, type ModelQueueSource, type QueueModelState,
 } from "./model-queue-extension.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";

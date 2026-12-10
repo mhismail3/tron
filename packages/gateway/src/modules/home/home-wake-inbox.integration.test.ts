@@ -9,7 +9,7 @@ import { EpisodicMemoryError } from "../../errors.js";
 import { makeContextDeliveryReceipt } from "../../kernel/receipts/context-delivery-receipts.js";
 import { makeInvocationReceipt } from "../../kernel/receipts/invocation-receipts.js";
 import { TronWorkspace } from "../../workspace/tron-workspace.js";
-import { HomeTaskStore, taskIntentDigest, type HomeTaskRecord } from "./home-task-store.js";
+import { TaskStore, taskIntentDigest, taskResultWake, taskStallWake, type TaskRecord } from "../../kernel/tasks/task-store.js";
 
 const roots: string[] = [];
 const workspaces: TronWorkspace[] = [];
@@ -22,12 +22,12 @@ async function fixture() {
   const home = join(root, "tron");
   await mkdir(join(home, "state"), { recursive: true, mode: 0o700 });
   const workspace = new TronWorkspace(home); workspaces.push(workspace); await workspace.initialize();
-  const store = new HomeTaskStore(home, workspace); await store.initialize();
+  const store = new TaskStore(home, workspace, "home"); await store.initialize();
   const intent = { text: "finite" };
   const task = { version: 1, taskId: "task", revision: 1, homeId: "home", generation: 1, routeGeneration: 1,
     intent, intentDigest: taskIntentDigest(intent.text), target: root,
     grantRef: null, scopeRef: null, lifecycle: "pending",
-    sessionId: null, operationId: null, stopIntent: null, spend: null, reportRef: null, terminalEvidence: null, wake: null } as HomeTaskRecord;
+    sessionId: null, operationId: null, stopIntent: null, spend: null, reportRef: null, terminalEvidence: null, wake: null } as TaskRecord;
   await store.put(task, null);
   const { WakeInboxOwner } = await import("./home-wake-inbox.js");
   const pushes: unknown[] = []; const entries: any[] = [];
@@ -35,8 +35,8 @@ async function fixture() {
     result: async () => ({ task: await store.read("task"), text: "immutable evidence", subagents: { started: 0, stoppedAtEnd: 0 } }),
     evidence: async () => entries };
   const owner = new WakeInboxOwner(store, options);
-  const terminal = { ...task, revision: 2, lifecycle: "terminal", terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "no-report" } } as HomeTaskRecord;
-  terminal.wake = owner.event(terminal);
+  const terminal = { ...task, revision: 2, lifecycle: "terminal", terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "no-report" } } as TaskRecord;
+  terminal.wake = taskResultWake(terminal);
   await store.put(terminal, 1);
   const route = { homeId: "home", routeGeneration: 1, generation: 1, enabled: true, sessionId: "chapter-one" };
   const append = async (message: any) => {
@@ -45,7 +45,7 @@ async function fixture() {
     entries.push({ type: "custom", id: "attribution-entry", sessionId: route.sessionId, customType: "tron.context-delivery.v4", data: makeContextDeliveryReceipt("work-entry", "stored", { source: "gateway:home-task", owner: { id: "task", title: "Home task", source: "gateway:home-task" } }) });
   };
   const receipt = () => entries.push({ type: "custom", id: "terminal-entry", sessionId: route.sessionId, customType: "tron.chat-invocation.v1", data: makeInvocationReceipt({ version: 1, receiptId: "terminal:invocation", invocationId: "invocation", source: "plain", sequence: 5, createdAt: "2026-10-07T00:00:00.000Z", receiptKind: "terminal", operationId: "activation", sessionId: route.sessionId, lifecycle: "completed" }) });
-  return { store, owner, options, route, append, receipt, entries, pushes, reopen: () => new WakeInboxOwner(new HomeTaskStore(home, workspace), options) };
+  return { store, owner, options, route, append, receipt, entries, pushes, reopen: () => new WakeInboxOwner(new TaskStore(home, workspace, "home"), options) };
 }
 
 describe("Wake inbox frozen-owner crash cuts", () => {
@@ -53,7 +53,7 @@ describe("Wake inbox frozen-owner crash cuts", () => {
     const f = await fixture();
     const update = (f.store as any).updateWake.bind(f.store);
     vi.spyOn(f.store as any, "updateWake").mockImplementation(freezeHomeLedgerWriter(update,
-      (result: HomeTaskRecord) => result.wake!.push === "decided"));
+      (result: TaskRecord) => result.wake!.push === "decided"));
     await f.owner.publish("task").catch(() => {});
     expect(f.pushes).toHaveLength(0);
     vi.restoreAllMocks();
@@ -71,7 +71,7 @@ describe("Wake inbox frozen-owner crash cuts", () => {
     if (!["terminal", "push"].includes(cut)) {
       const update = (f.store as any).updateWake.bind(f.store);
       vi.spyOn(f.store as any, "updateWake").mockImplementation(freezeHomeLedgerWriter(update,
-        (result: HomeTaskRecord) => result.wake!.state === (cut === "terminal-state" ? "terminal" : cut)));
+        (result: TaskRecord) => result.wake!.state === (cut === "terminal-state" ? "terminal" : cut)));
       if (cut === "canonical") {
         vi.restoreAllMocks();
         await f.owner.admit(f.route, "activation", "user", async message => { await f.append(message); throw new Error("frozen owner"); }, async () => ({ signal: new AbortController().signal, tokens: 128000, freshTokens: 128000, bytes: 1000000, entries: 1000 })).catch(() => {});
@@ -130,17 +130,17 @@ describe("Wake inbox frozen-owner crash cuts", () => {
     const root = await mkdtemp(join(tmpdir(), "ack-push-")); roots.push(root);
     const home = join(root, "tron"); await mkdir(join(home, "state"), { recursive: true, mode: 0o700 });
     const workspace = new TronWorkspace(home); workspaces.push(workspace); await workspace.initialize();
-    const store = new HomeTaskStore(home, workspace); await store.initialize();
+    const store = new TaskStore(home, workspace, "home"); await store.initialize();
     const pushes: unknown[] = []; const entries: any[] = []; let failOnce = "";
     const owner = new (await import("./home-wake-inbox.js")).WakeInboxOwner(store, { notify: async input => { pushes.push(input); return "queued"; }, pushSession: () => "chapter", wakeAvailable: async () => false, wake: () => {},
       result: async id => ({ task: await store.read(id), text: "r", subagents: { started: 0, stoppedAtEnd: 0 } }),
       evidence: async scope => { if (scope.taskId === failOnce) { failOnce = ""; throw new Error("EIO"); } return entries; } });
     for (const id of ["a", "b"]) {
       const base = { version: 1, taskId: id, revision: 1, homeId: "home", generation: 1, routeGeneration: 1, intent: { text: id }, intentDigest: taskIntentDigest(id), target: root,
-        grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null, stopIntent: null, spend: null, reportRef: null, terminalEvidence: null, wake: null } as HomeTaskRecord;
+        grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null, stopIntent: null, spend: null, reportRef: null, terminalEvidence: null, wake: null } as TaskRecord;
       await store.put(base, null);
-      const terminal = { ...base, revision: 2, lifecycle: "terminal", terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "no-report" } } as HomeTaskRecord;
-      terminal.wake = owner.event(terminal); await store.put(terminal, 1);
+      const terminal = { ...base, revision: 2, lifecycle: "terminal", terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "no-report" } } as TaskRecord;
+      terminal.wake = taskResultWake(terminal); await store.put(terminal, 1);
     }
     const route = { homeId: "home", routeGeneration: 1, generation: 1, enabled: true, sessionId: "chapter" };
     const envelope = async () => ({ signal: new AbortController().signal, tokens: 128000, freshTokens: 128000, bytes: 1000000, entries: 1000 });
@@ -225,16 +225,16 @@ describe("Wake inbox quiet proof", () => {
     const home = join(root, "tron");
     await mkdir(join(home, "state"), { recursive: true, mode: 0o700 });
     const workspace = new TronWorkspace(home); workspaces.push(workspace); await workspace.initialize();
-    const store = new HomeTaskStore(home, workspace); await store.initialize();
+    const store = new TaskStore(home, workspace, "home"); await store.initialize();
     const { WakeInboxOwner } = await import("./home-wake-inbox.js");
     const authority = await store.authorization.load();
     await store.authorization.save({ ...authority, scopes: [{ id: "scope", kind: "all-trusted-projects", active: true, restoreEpoch: "epoch", createdAt: 1 }] });
     const options = { notify: async () => "queued", pushSession: () => "chapter", wakeAvailable: async () => false, wake: () => {},
       result: async () => ({ task: undefined, text: "", subagents: { started: 0, stoppedAtEnd: 0 } }), evidence: async () => [] };
     const owner = () => new WakeInboxOwner(store, options);
-    const record = (taskId: string): HomeTaskRecord => ({ version: 1, taskId, revision: 1, homeId: "home", generation: 1, routeGeneration: 1,
+    const record = (taskId: string): TaskRecord => ({ version: 1, taskId, revision: 1, homeId: "home", generation: 1, routeGeneration: 1,
       intent: { text: taskId }, intentDigest: taskIntentDigest(taskId), target: root, grantRef: null, scopeRef: null, lifecycle: "pending",
-      sessionId: null, operationId: null, stopIntent: null, spend: null, reportRef: null, terminalEvidence: null, wake: null } as HomeTaskRecord);
+      sessionId: null, operationId: null, stopIntent: null, spend: null, reportRef: null, terminalEvidence: null, wake: null } as TaskRecord);
     const at = (minute: number) => new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
     const checkin = (taskId: string, id: string) => ({ id, taskId, sessionId: `session-${taskId}`, operationId: `operation-${taskId}`,
       at: at(id.length), step: "Step", done: "Done", next: "Next" });
@@ -254,13 +254,13 @@ describe("Wake inbox quiet proof", () => {
         if (current?.lifecycle !== "active" || current.stall) return;
         const idleSince = at(current.revision);
         await store.update(taskId, task => ({ ...task, stall: { operationId: task.operationId!, idleSince, runningTool: null,
-          wake: owner().stallEvent(task, task.operationId!, idleSince, at(40)) } }));
+          wake: taskStallWake(task, task.operationId!, idleSince, at(40)) } }));
       },
       settle: async (taskId: string) => {
         const current = await store.read(taskId);
         if (!current || current.lifecycle === "terminal") return;
-        const terminal = { ...current, revision: current.revision + 1, lifecycle: "terminal", terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "no-report" } } as HomeTaskRecord;
-        await store.put({ ...terminal, wake: owner().event(terminal) }, current.revision);
+        const terminal = { ...current, revision: current.revision + 1, lifecycle: "terminal", terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "no-report" } } as TaskRecord;
+        await store.put({ ...terminal, wake: taskResultWake(terminal) }, current.revision);
       },
       wake: async (taskId: string, state: "blocked" | "pending" | "acknowledged" | "outcome-unknown", side: boolean) => {
         const current = await store.read(taskId);

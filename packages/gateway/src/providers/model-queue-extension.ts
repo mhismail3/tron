@@ -19,14 +19,10 @@ export function readWorkerQueueSelection(entries: readonly SessionEntry[], after
 }
 export type ModelQueueRole = "worker" | "subagent" | "background";
 
-import { upstreamErrorInfo, upstreamLimit } from "../util/upstream-error.js";
+import { isUsageLimitError, upstreamErrorInfo, upstreamLimit } from "../util/upstream-error.js";
 import { isContextOverflow } from "../kernel/pi/ai.js";
 
 const PROVIDER_ERROR_WAIT_MS = 60_000;
-
-export function isUsageLimitError(text: string | undefined): boolean {
-  return typeof text === "string" && upstreamLimit(text, 0) !== undefined;
-}
 
 export interface QueueModelState { model: string; available: boolean; reason?: string }
 

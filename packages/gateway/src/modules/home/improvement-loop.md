@@ -13,7 +13,7 @@ only. Nothing here creates an Automation, modifies live Profile/AGENTS, restarts
 
 ## Signal: one record projection
 
-`home-task-metrics.ts` reads the existing `HomeTaskStore`; `HomeOwner.taskTool` admits
+`home-task-metrics.ts` reads the existing `TaskStore`; `HomeOwner.taskTool` admits
 `task {action:"metrics", from?, to?, taskId?, limit?}` under Home's existing identity
 check. It is available on an ordinary or trigger Home turn because it is a read, not a
 shell workaround. No worker runtime/session is acquired, no report or private transcript
@@ -29,9 +29,9 @@ The TypeScript result type is exported as `HomeTaskMetrics`. The projection incl
 
 | Output | Authority / missingness |
 |---|---|
-| Root ID, delegation time, operation IDs/status/outcome, admitted resumes | Existing record identity and `homeTaskLineages`; refused admissions never count as operations/resumes |
+| Root ID, delegation time, operation IDs/status/outcome, admitted resumes | Existing record identity and `taskLineages`; refused admissions never count as operations/resumes |
 | Parks | `needs-input` settlements of open waits (stop, ceiling, drain); stored reason/detail are settlement provenance, not an inferred cause; the worker's open decision (`decision list`) is the actual request |
-| Prompt/output tokens | Existing operation spend; `homeTaskPromptTokens` preserves legacy inclusive-input semantics; null spend stays missing; partial totals identify their operation denominator |
+| Prompt/output tokens | Existing operation spend; `taskPromptTokens` preserves legacy inclusive-input semantics; null spend stays missing; partial totals identify their operation denominator |
 | Delegate→landed, steer count, full-suite/lock/reviewer wait, USD | Null with explicit reasons: records have no trustworthy endpoint/interval/control/billing owner; never classify prose or chat gaps as durations |
 
 Five scorecard fields are present: approval→main, deploy lag, main reds,
@@ -84,7 +84,7 @@ causality; an acknowledged task is not proof Home made a good ruling.
 
 | Destination | Proposed path | Approval and rollback |
 |---|---|---|
-| Home system prompt / worker brief template | Reviewed repo patch to `tron-home-extension.ts` / `home-task-dispatcher.ts`; only explicit authorized work, no wake-originated direct write | Existing code-review/maintainer work authority and Git revert; effect waits for maintainer rebuild. Never pretend a source patch already changed the live prompt |
+| Home system prompt / worker brief template | Reviewed repo patch to `tron-home-extension.ts` / `kernel/tasks/task-operations.ts`; only explicit authorized work, no wake-originated direct write | Existing code-review/maintainer work authority and Git revert; effect waits for maintainer rebuild. Never pretend a source patch already changed the live prompt |
 | Inferred operational lesson / durable ruling | Existing Profile `standing-decision` or `delegation-default` with source task/report/maintainer provenance | Existing Profile Changes/Undo owner. Home learning remains inferred/nonbinding. Confirmed/safety content changes keep the shared exact before/after tap; no inferred confirmation |
 | Shared repo rule | Draft narrowly scoped `AGENTS.md` diff only after repeated evidence, reconciled with owning skill/docs | Existing authorized repo workflow, review and Git revert; never automatic rule weakening or live instruction injection |
 

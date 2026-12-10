@@ -201,7 +201,7 @@ class ContextLintTests(unittest.TestCase):
                            ('packages/gateway/src/modules/home/home-task-actions.ts', 'export const T = "Home task text here.";\n'),
                            ('packages/gateway/src/kernel/delegation/task-worker-extension.ts', 'export const W = 1;\n'),
                            ('packages/gateway/src/admin/home-rules-migration.ts', 'export const R = 1;\n'),
-                           ('packages/gateway/src/modules/home/home-task-dispatcher.ts', 'export const D = 1;\n'),
+                           ('packages/gateway/src/kernel/tasks/task-operations.ts', 'export const D = 1;\n'),
                            ('packages/gateway/src/modules/home/home-request-policy.ts', 'export const P = 1;\n'),
                            ('packages/gateway/src/kernel/host/tron-context.ts', f'export const C = "{core}";\n'),
                            ('packages/gateway/src/workspace/tron-core-extension.ts', 'export const E = 1;\n'),

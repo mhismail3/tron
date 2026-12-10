@@ -14,6 +14,10 @@ const UPSTREAM_RATE_LIMIT = /\b429\b|rate.?limit|too many requests/iu;
 
 export interface UpstreamLimit { kind: "quota" | "rate-limit"; until?: number }
 
+export function isUsageLimitError(text: string | undefined): boolean {
+  return typeof text === "string" && upstreamLimit(text, 0) !== undefined;
+}
+
 export function upstreamLimit(raw: string, now: number): UpstreamLimit | undefined {
   const kind = limitKind(raw);
   if (!kind) return undefined;
