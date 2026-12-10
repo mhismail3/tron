@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -20,7 +21,7 @@ CURSOR = Path.home() / ".tron/workspace/state/runtime-sweep/cursor.json"
 THRESHOLDS = {
     "gateway.event-loop-delay": (3, 5_000),
     "rpc.completed": (200, 60_000),
-    "rpc.cancelled": (100, 30_000),
+    "rpc.cancelled": (None, 30_000),
     "connection.write-error": (10, None),
     "gateway.shed": (3, None),
     "host.pressure": (30, None),
@@ -61,7 +62,7 @@ def body(event: str, records: list[dict], since: str, through: str) -> str:
     count, ms = THRESHOLDS[event]
     longest = max((record.get("durationMs", 0) for record in records), default=0)
     samples = sorted(records, key=lambda record: (record.get("durationMs", 0), record["timestamp"]))[-3:]
-    rule = f"count >= {count}" + (f" or max >= {ms} ms" if ms else "")
+    rule = " or ".join([*([f"count >= {count}"] if count else []), *([f"max >= {ms} ms"] if ms else [])])
     return "\n".join([
         f"`{event}` breached its sweep threshold ({rule}).", "",
         "| window (UTC) | count | max ms |", "| --- | --- | --- |", f"| {since} .. {through} | {len(records)} | {longest} |", "",
@@ -244,6 +245,10 @@ def main() -> int:
     arguments = parser.parse_args()
     if arguments.context:
         return context_health()
+    CURSOR.parent.mkdir(parents=True, exist_ok=True)
+    lock = (CURSOR.parent / "sweep.lock").open("w")
+    if not arguments.dry_run:
+        fcntl.flock(lock, fcntl.LOCK_EX)
     now = datetime.now(timezone.utc) - timedelta(minutes=1)
     through = iso(now)
     since = iso(moment(arguments.since)) if arguments.since else (json.loads(CURSOR.read_text())["through"] if CURSOR.exists()
@@ -253,7 +258,7 @@ def main() -> int:
     for event, (count, ms) in THRESHOLDS.items():
         records = found.get(event, [])
         longest = max((record.get("durationMs", 0) for record in records), default=0)
-        hit = len(records) >= count or (ms is not None and longest >= ms)
+        hit = (count is not None and len(records) >= count) or (ms is not None and longest >= ms)
         if records:
             print(f"{'BREACH' if hit else 'ok    '} {event}: {len(records)} records, max {longest} ms")
         if hit:
@@ -263,7 +268,6 @@ def main() -> int:
         return 0
     for event in breached:
         print(f"{event}: {file(event, body(event, found[event], since, through))}")
-    CURSOR.parent.mkdir(parents=True, exist_ok=True)
     CURSOR.write_text(json.dumps({"through": through}) + "\n")
     return 0
 

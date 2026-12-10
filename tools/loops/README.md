@@ -14,7 +14,11 @@ python3 tools/loops/sweep.py --since 2026-12-07T00:00:00Z --dry-run
 It reads every `~/.tron/logs/gateway.jsonl*` segment for warning and error records of the classes
 in `THRESHOLDS` newer than the cursor `~/.tron/workspace/state/runtime-sweep/cursor.json` (first
 run: the last 24 hours) and at least a minute old, so a record still being written lands in the next window. A class breaches when its count reaches the first number or its longest
-`durationMs` reaches the second. For each breach it comments on the open issue titled
+`durationMs` reaches the second (`None` disables that bound). `rpc.cancelled` has no count bound: a
+cancel is the client abandoning a disposable read it no longer needs, so only a long one is a signal.
+A writing run holds an exclusive lock on `sweep.lock` beside the cursor from reading the cursor to
+writing it, so two concurrent runs file each breach once: the second waits and reads the advanced
+cursor. For each breach it comments on the open issue titled
 `Runtime sweep: <event> over threshold`, or files it through `scripts/tron work issue create`
 (`kind:bug`, `area:gateway`). The body carries the window, count, longest duration and the three
 longest records reduced to allowlisted fields (`FIELDS`): no messages, ids, paths or contents; a
