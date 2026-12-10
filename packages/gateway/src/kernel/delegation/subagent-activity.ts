@@ -1,9 +1,9 @@
 import * as activityProjection from "../projection/activity.js";
 import { createHash } from "node:crypto";
-import { DELEGATED_SUPERVISOR_TOOL_NAME } from "./delegated-provider.js";
+import { DELEGATED_PROVIDER_TOOL_NAME, DELEGATED_SUPERVISOR_TOOL_NAME } from "./delegated-provider.js";
 
 import { GatewayError } from "../../errors.js";
-import type { HomeTaskSubagentRun } from "./task-subagents.js";
+import { launchesRun } from "./task-subagents.js";
 import type { ExtensionRunActivity, ExtensionRunChild, ExtensionToolOrigin } from "../../protocol/types.js";
 import { safeJson } from "../projection/projection.js";
 import { admitExtensionRunActivity, extensionActivityId, extensionActivityStatusFromTool, extensionLifecycleState, extensionRunAsyncDir, hasForegroundSubagentRunActivity, hasStructuredExtensionRunActivity, projectExtensionRunActivity, usesForegroundSubagentChildIdentity, type ExtensionRunChildIdentityStrategy } from "../projection/extension-run-projection.js";
@@ -15,7 +15,6 @@ import type { OwnedTurnOwner } from "./owned-turn-owner.js";
 export type CanonicalExtensionRunFact = {
   toolCallId?: string;
   asyncDir?: string;
-  terminal: boolean;
   ambiguous: boolean;
   recoveredReplacementRunId?: string;
   recoveredSourceRunId?: string;
@@ -42,23 +41,6 @@ export function updateNestedExtensionActivity(turns: OwnedTurnOwner,
     false,
   );
   if (activity) turns.operations.publishProcessesForToolCall(event.toolCallId);
-}
-
-
-export function liveActivitySubagentRuns(turns: OwnedTurnOwner, activity: ExtensionRunActivity): HomeTaskSubagentRun[] {
-  if (extensionActivityOwnsOwnLiveWork(turns, activity)) return [{
-    runId: activity.runId ?? activity.toolCallId,
-    agent: activity.children[0]?.label ?? activity.title,
-    state: activity.lifecycle?.state ?? activity.status,
-    startedAt: activity.startedAt,
-    lastActivityAt: activity.lastActivityAt ?? null,
-  }];
-  const detached = activity.runId === undefined ? undefined : turns.extensionRunOwnership.get(activity.runId)?.detachedChildKeys;
-  return liveWorkflowChildren(turns, activity).flatMap(child => {
-    const runId = child.producerId === undefined ? undefined : detached?.get(child.producerId);
-    return runId === undefined ? [] : [{ runId, agent: child.label, state: child.lifecycle,
-      startedAt: child.startedAt ?? activity.startedAt, lastActivityAt: child.lastActivityAt ?? null }];
-  });
 }
 
 
@@ -182,9 +164,16 @@ export function canonicalExtensionRunFacts(turns: OwnedTurnOwner): Map<string, C
   const recoveryReceipts: Array<{ sourceRunId: string; replacementRunId: string; toolCallId: string }> = [];
   const boundedRunId = (value: unknown): value is string => typeof value === "string"
     && value.length > 0 && Buffer.byteLength(value) <= 256 && !/[\\/\0]/u.test(value);
+  const controlCalls = new Set<string>();
   for (const entry of turns.operations.runtime.session.sessionManager.getEntries()) {
     if (entry.type !== "message") continue;
     const message = entry.message as unknown as Record<string, unknown>;
+    if (message.role === "assistant" && Array.isArray(message.content)) {
+      for (const block of message.content as Array<Record<string, unknown>>) {
+        if (block.type === "toolCall" && block.name === DELEGATED_PROVIDER_TOOL_NAME && typeof block.id === "string"
+          && !launchesRun(block.arguments)) controlCalls.add(block.id);
+      }
+    }
     if (message.role !== "toolResult") continue;
     const toolCallId = typeof message.toolCallId === "string" ? message.toolCallId : undefined;
     const toolName = typeof message.toolName === "string" ? message.toolName : undefined;
@@ -209,39 +198,22 @@ export function canonicalExtensionRunFacts(turns: OwnedTurnOwner): Map<string, C
     const runId = boundedRunId(details?.runId)
       ? details.runId
       : boundedRunId(details?.asyncId) ? details.asyncId : undefined;
-    if (!runId || typeof details?.toolCallId === "string" && details.toolCallId !== toolCallId) continue;
-    const explicitTerminal = details?.state === "failed"
-      || details?.state === "complete"
-      || details?.state === "completed"
-      || details?.state === "stopped"
-      || details?.status === "failed"
-      || details?.status === "complete"
-      || details?.status === "completed"
-      || details?.status === "stopped";
-    const detached = typeof details?.asyncId === "string"
-      && (!Array.isArray(details.results) || details.results.length === 0)
-      && !explicitTerminal;
+    if (!runId || controlCalls.has(toolCallId)) continue;
     const asyncDir = typeof details?.asyncDir === "string" ? details.asyncDir : undefined;
-    const terminal = !detached && (explicitTerminal || typeof details?.runId === "string");
     const previous = facts.get(runId);
     if (!previous) {
-      facts.set(runId, { toolCallId, ...(asyncDir ? { asyncDir } : {}), terminal, ambiguous: false });
+      facts.set(runId, { toolCallId, ...(asyncDir ? { asyncDir } : {}), ambiguous: false });
     } else if (previous.ambiguous) {
-      previous.terminal ||= terminal;
+      continue;
     } else if (previous.toolCallId === toolCallId) {
       if (previous.asyncDir && asyncDir && previous.asyncDir !== asyncDir) previous.ambiguous = true;
       if (!previous.asyncDir && asyncDir) previous.asyncDir = asyncDir;
-      previous.terminal ||= terminal;
     } else if (previous.toolCallId?.startsWith("subagent:") && !toolCallId.startsWith("subagent:")) {
       previous.toolCallId = toolCallId;
       if (!previous.asyncDir && asyncDir) previous.asyncDir = asyncDir;
-      previous.terminal ||= terminal;
-    } else if (toolCallId.startsWith("subagent:") && previous.toolCallId && !previous.toolCallId.startsWith("subagent:")) {
-      previous.terminal ||= terminal;
-    } else {
+    } else if (!toolCallId.startsWith("subagent:") || !previous.toolCallId || previous.toolCallId.startsWith("subagent:")) {
       delete previous.toolCallId;
       previous.ambiguous = true;
-      previous.terminal ||= terminal;
     }
   }
   for (const receipt of recoveryReceipts) {
@@ -263,7 +235,6 @@ export function canonicalExtensionRunFacts(turns: OwnedTurnOwner): Map<string, C
     facts.set(receipt.replacementRunId, {
       ...(replacement ?? {}),
       toolCallId: syntheticToolCallId,
-      terminal: replacement?.terminal ?? false,
       ambiguous: replacement?.ambiguous ?? false,
       recoveredSourceRunId: receipt.sourceRunId,
     });

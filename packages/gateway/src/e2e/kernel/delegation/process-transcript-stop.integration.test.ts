@@ -51,13 +51,13 @@ it("stops only the exact connection-owned child transcript through the K5 run ow
     await leases.abortOwned("viewer-client", lease.leaseId);
     await waitFor(() => server.abortedRequests() > 0 && !slot.catalogHasActiveSubagents,
       "the owned child model connection to close and its process to settle", { boundMs: 30_000 });
-    expect(slot.ownedTurns.liveSubagentRuns()).toEqual([]);
+    expect(await slot.ownedTurns.liveSubagentRuns()).toEqual([]);
     const artifacts = join(globalThis.process.cwd(), "test-results");
     await mkdir(artifacts, { recursive: true });
     await writeFile(join(artifacts, "process-transcript-stop.json"), JSON.stringify({
       boundary: "ProcessTranscriptLeaseStore -> existing K5 OwnedTurnOwner -> real managed child",
       heldRequests: server.heldRequests(), abortedRequests: server.abortedRequests(),
-      foreignConnectionRejected: true, liveRunsAfterStop: slot.ownedTurns.liveSubagentRuns().length,
+      foreignConnectionRejected: true, liveRunsAfterStop: (await slot.ownedTurns.liveSubagentRuns()).length,
     }, null, 2) + "\n");
   } finally {
     leases.releaseClient("viewer-client");
@@ -99,7 +99,7 @@ it("settles Stop of a run that ended before its row did, and the row reads compl
     expect(row()?.lifecycle.state).toBe("running");
     await leases.abortOwned("viewer-client", lease.leaseId);
     expect(row()?.lifecycle.state).toBe("completed");
-    expect(slot.ownedTurns.liveSubagentRuns()).toEqual([]);
+    expect(await slot.ownedTurns.liveSubagentRuns()).toEqual([]);
   } finally {
     leases.releaseClient("viewer-client");
   }

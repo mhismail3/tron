@@ -1313,8 +1313,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           directBashProcesses.toolDefinition(trust.cwd) as unknown as ToolDefinition,
           ...(this.ownedTurns.worker ? [this.ownedTurns.worker.checkinTool(() => this.id, () => this.activeOperationId && !this.runAbort.abortedOperations.has(this.activeOperationId) ? this.ownedTurns.taskTurnOperationId(this.activeOperationId) : undefined), this.ownedTurns.worker.tool(() => this.id, () => this.activeOperationId && !this.runAbort.abortedOperations.has(this.activeOperationId) ? this.ownedTurns.taskTurnOperationId(this.activeOperationId) : undefined,
             async report => {
-              await this.ownedTurns.reconcileLiveExtensionArtifacts();
-              const live = this.ownedTurns.liveSubagentRuns().length;
+              const live = (await this.ownedTurns.liveSubagentRuns()).length;
               if (live > 0) throw new GatewayError("conflict", reportLiveRunsRefusal(live), true);
               await this.persistCanonicalCustomEntry(HOME_TASK_REPORT, JSON.parse(JSON.stringify(report)), report.receiptId,
                 this.runWork.get(report.operationId));

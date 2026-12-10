@@ -1,11 +1,11 @@
-import { open } from "node:fs/promises";
+import { lstat, open } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { FileEntry } from "../pi/coding-agent.js";
 import { GatewayError } from "../../errors.js";
 import type { ExtensionRunLifecycleState } from "../../protocol/types.js";
 import { CONTEXT_DELIVERY_RECEIPT_TYPE } from "../receipts/delivery-tags.js";
 import { delegatedArtifactPathAllowed, DELEGATED_PROVIDER_TOOL_NAME } from "./delegated-provider.js";
-import { MAX_EXTENSION_ARTIFACT_BYTES, observedPausedProcessTerminalAt } from "../projection/extension-run-projection.js";
+import { MAX_EXTENSION_ARTIFACT_BYTES, extensionLifecycleState, inspectExtensionLifecycleProjection, lifecycleProjectionArtifact, observedPausedProcessTerminalAt, parseExtensionLifecycleProjectionHeader, terminalLifecycleStates } from "../projection/extension-run-projection.js";
 import { homeTaskOperationSpan } from "./task-report.js";
 import { HOME_TASK_PRODUCER_REFUSAL_REASON, HOME_TASK_SEALED_REASON } from "./task-worker-extension.js";
 
@@ -53,14 +53,17 @@ function customMessageText(content: unknown): string {
 
 const SETTLED_RUN_STATES = new Set(["complete", "failed", "partial", "stopped", "rejected"]);
 
+export function launchesRun(args: unknown): boolean {
+  return args !== null && typeof args === "object" && ((args as { action?: unknown }).action === undefined || (args as { action?: unknown }).action === "resume");
+}
+
 export function homeTaskSubagentLaunches(runEntries: readonly FileEntry[]): Array<{ toolCallId: string; asyncDir: string | undefined }> {
   const launchCalls = new Set<string>();
   for (const entry of runEntries) {
     if (entry.type !== "message" || entry.message.role !== "assistant") continue;
     for (const block of entry.message.content as unknown as Array<Record<string, unknown>>) {
       if (block.type !== "toolCall" || block.name !== DELEGATED_PROVIDER_TOOL_NAME || typeof block.id !== "string") continue;
-      const args = block.arguments as Record<string, unknown> | null;
-      if (args && typeof args === "object" && (args.action === undefined || args.action === "resume")) launchCalls.add(block.id);
+      if (launchesRun(block.arguments)) launchCalls.add(block.id);
     }
   }
   const launches: Array<{ toolCallId: string; asyncDir: string | undefined }> = [];
@@ -102,22 +105,46 @@ export function homeTaskSubagentsProjection(entries: readonly FileEntry[], opera
   return { started: launches.length, stoppedAtEnd: launches.some(launch => launch.asyncDir !== undefined) ? null : 0 };
 }
 
-export async function homeTaskSubagentRunsSettled(asyncDirs: readonly string[], artifactRoot: string): Promise<boolean> {
-  for (const asyncDir of asyncDirs) {
-    if (!delegatedArtifactPathAllowed(asyncDir, artifactRoot, artifactRoot)) return false;
-    const status = await runStatus(asyncDir);
-    if (!status || !await runSettled(asyncDir, status)) return false;
-    for (const step of Array.isArray(status.steps) ? status.steps : []) {
-      const edge = step as Record<string, unknown> | null;
+export async function homeTaskLiveSubagentRuns(asyncDirs: readonly string[], artifactRoot: string | undefined): Promise<HomeTaskSubagentRun[]> {
+  const live: HomeTaskSubagentRun[] = [];
+  const byRun = new Map(asyncDirs.map(asyncDir => [basename(asyncDir), asyncDir]));
+  for (const asyncDir of byRun.values()) {
+    if (await removed(asyncDir)) continue;
+    const runId = basename(asyncDir);
+    const status = await ownedRunStatus(asyncDir, artifactRoot);
+    const steps = Array.isArray(status?.steps) ? status.steps as Array<Record<string, unknown> | null> : [];
+    if (!status || !await runSettled(asyncDir, status)) {
+      live.push(liveRun(runId, status, steps[0]?.agent));
+      continue;
+    }
+    for (const edge of steps) {
       if (edge?.async !== true) continue;
-      if (typeof edge.runId !== "string" || !edge.runId || Buffer.byteLength(edge.runId) > 256 || /[\\/\0]/u.test(edge.runId)) return false;
-      const childDir = join(dirname(asyncDir), edge.runId);
-      if (!delegatedArtifactPathAllowed(childDir, artifactRoot, artifactRoot)) return false;
-      const child = await runStatus(childDir);
-      if (!child || !await runSettled(childDir, child)) return false;
+      const childRunId = edge.runId;
+      if (typeof childRunId !== "string" || !childRunId || Buffer.byteLength(childRunId) > 256 || /[\\/\0]/u.test(childRunId)) {
+        live.push(liveRun(runId, status, edge.agent));
+        continue;
+      }
+      const childDir = join(dirname(asyncDir), childRunId);
+      if (await removed(childDir)) continue;
+      const child = await ownedRunStatus(childDir, artifactRoot);
+      if (!child || !await runSettled(childDir, child)) live.push(liveRun(childRunId, child, edge.agent));
     }
   }
-  return true;
+  return live;
+}
+
+async function removed(asyncDir: string): Promise<boolean> {
+  return lstat(asyncDir).then(() => false, (error: NodeJS.ErrnoException) => error.code === "ENOENT");
+}
+
+function liveRun(runId: string, status: Record<string, unknown> | undefined, agent: unknown): HomeTaskSubagentRun {
+  const at = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? new Date(value).toISOString() : undefined;
+  return { runId, agent: typeof agent === "string" ? agent : "subagent", state: extensionLifecycleState(status?.state),
+    startedAt: at(status?.startedAt) ?? new Date(0).toISOString(), lastActivityAt: at(status?.lastActivityAt) ?? null };
+}
+
+async function ownedRunStatus(asyncDir: string, artifactRoot: string | undefined): Promise<Record<string, unknown> | undefined> {
+  return artifactRoot !== undefined && delegatedArtifactPathAllowed(asyncDir, artifactRoot, artifactRoot) ? runStatus(asyncDir) : undefined;
 }
 
 async function runSettled(asyncDir: string, status: Record<string, unknown>): Promise<boolean> {
@@ -127,6 +154,11 @@ async function runSettled(asyncDir: string, status: Record<string, unknown>): Pr
   if (status.state !== "paused") return false;
   const processTerminal = await runArtifact(asyncDir, "process-terminal.json");
   return observedPausedProcessTerminalAt({ ...status, processTerminal }, runId) !== undefined;
+}
+
+function projectionSettled(node: Record<string, unknown>): boolean {
+  return terminalLifecycleStates.has(extensionLifecycleState(node.state))
+    && (!Array.isArray(node.children) || node.children.every(child => child !== null && typeof child === "object" && projectionSettled(child as Record<string, unknown>)));
 }
 
 const runStatus = (asyncDir: string) => runArtifact(asyncDir, "status.json");
@@ -140,7 +172,11 @@ async function runArtifact(asyncDir: string, name: "status.json" | "process-term
     if (!(await handle.stat()).isFile()) return undefined;
     const bytes = Buffer.alloc(MAX_EXTENSION_ARTIFACT_BYTES + 1);
     const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
-    if (bytesRead > MAX_EXTENSION_ARTIFACT_BYTES) return undefined;
+    if (bytesRead > MAX_EXTENSION_ARTIFACT_BYTES) {
+      const projection = inspectExtensionLifecycleProjection(parseExtensionLifecycleProjectionHeader(bytes));
+      return projection && projection.omitted.runs === 0 && projection.omitted.children === 0 && projectionSettled(projection.root)
+        ? lifecycleProjectionArtifact(projection) : undefined;
+    }
     const value: unknown = JSON.parse(bytes.subarray(0, bytesRead).toString("utf8"));
     return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
   } catch {
