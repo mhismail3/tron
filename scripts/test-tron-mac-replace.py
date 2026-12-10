@@ -26,7 +26,7 @@ swaps a uniquely identified fixture app and asks Launch Services which copies it
 AppKit handoff only: --quit-only (writes test-results/mac-replace-quit-e2e.json;
 compiles a standalone app using the production termination/handoff owners).
 Retention only: --retention-only (writes test-results/mac-replace-retention-e2e.json; a finished full
-replacement keeps only its operation and installed build, through real git and read-only payloads).
+replacement keeps only its journal, previous app and payloads, through real git and read-only payloads).
 Snapshot only: --snapshot-only (writes test-results/mac-replace-snapshot-e2e.json; the staged runner
 clones a fixture home: what the Tron-home registry backs up and every unknown path, nothing else).
 Helpers only: --helpers-only (writes test-results/mac-replace-helpers-e2e.json; bundled fixture installers
@@ -964,7 +964,7 @@ def checkout_journey():
 
 
 def retention_journey():
-    """A finished full replacement keeps only its own operation and build (#2276 cleanup): real
+    """A finished full replacement keeps only its own journal, previous app and payloads (#2276 cleanup): real
     files sealed read-only as bundle-gateway.sh seals payloads, and a real build worktree."""
     evidence, started, passed = [], time.time(), False
     report = REPO / 'test-results/mac-replace-retention-e2e.json'
@@ -1017,14 +1017,14 @@ def retention_journey():
                                        capture_output=True, text=True, check=True).stdout
             record(not old_build.exists() and str(old_build) not in worktrees,
                    'a superseded build worktree with a sealed payload is deleted and unregistered')
-            record((current_build / 'Gateway/app/dist/index.js').is_file(), 'the installed build is kept')
+            record(not current_build.exists(), 'the installed build is deleted too: nothing reads it after verify')
             record(not older.exists() and 'git worktree remove failed' not in notes,
                    'an older rollback copy is removed without treating a copied .git file as a worktree')
             record(sorted(p.name for p in foreign.iterdir()) == ['failed-app-2', 'knowledge-cutover-1'],
                    f'another tool\'s archive in an older operation is kept: {sorted(p.name for p in foreign.iterdir())}')
             record(sorted(p.name for p in current.iterdir()) == ['journal.json', 'journal.log', 'logs', 'previous-app-1',
-                                                                  'retired-stable-payloads-1', 'state-snapshot-1'],
-                   'this operation keeps its whole rollback set')
+                                                                  'retired-stable-payloads-1'],
+                   'this operation keeps its previous app and payloads and drops its snapshot when no migration ran')
             record(detail.endswith('could not prune 1 superseded path(s), see journal.log')
                    and 'prune: ' in notes and 'failed-app-2' in notes,
                    f'an undeletable path is reported in the finish step and journal, not swallowed: {detail}')
@@ -1036,6 +1036,13 @@ def retention_journey():
             record(detail.endswith('could not prune 1 superseded path(s), see journal.log')
                    and 'PermissionError' in runner.journal.log_path.read_text(),
                    f'a failure outside one path is reported and finish still completes: {detail}')
+            migrated = store / 'migrated-op'
+            runner = replace.Runner(SimpleNamespace(store=store), replace.Journal.create(
+                migrated, 'migrated-op', 'full', 'fixture', {'revision': 'c' * 40}))
+            runner.data['migrations'] = ['fixture-migration']
+            (migrated / 'state-snapshot-1').mkdir()
+            runner.step_finish()
+            record((migrated / 'state-snapshot-1').is_dir(), 'a replacement that ran a migration keeps its snapshot')
             subprocess.run(['chmod', '-R', 'u+w', root], check=True)
             passed = all(item['pass'] for item in evidence)
     except Exception as error:  # noqa: BLE001 - retain RED evidence as well as GREEN.

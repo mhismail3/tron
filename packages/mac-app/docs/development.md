@@ -253,8 +253,10 @@ scripts/tron mac replace --status --follow
   and `scripts/tron mac helpers update` retries. `mac verify` fails a stale helper; the
   replacement's own `verify --require-bundled` leaves helpers to this step, so a pending helper never
   rolls back the app.
-- **Retention.** A finished full replacement keeps only its own operation (journal and rollback
-  set) and the build it installed. It deletes every other build and every older operation's journal
+- **Retention.** A finished full replacement keeps only its own journal, previous app and retired
+  payloads. It deletes every build (regenerable; nothing reads one after verify), its own
+  `state-snapshot-<n>` unless a migration ran (rollback never reads it, and a migration keeps it as
+  the pre-migration copy), and every older operation's journal
   and rollback set (`previous-app-<n>`, `retired-stable-payloads-<n>`, `state-snapshot-<n>`, an interrupted `partial-state-snapshot-<n>`,
   `failed-*`): those are superseded, because rollback restores only this operation's set and a
   snapshot is never restored over newer data. Other entries in an operation directory (a

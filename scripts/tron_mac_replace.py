@@ -538,7 +538,7 @@ class Runner:
         if self.data['path'] != 'full':
             return done
         try:
-            failures = prune_store(self.platform, self.journal.directory, self.revision)
+            failures = prune_store(self.platform, self.journal.directory, self.data.get('migrations', []))
         except Exception as error:  # noqa: BLE001
             failures = [f'{self.platform.store}: {type(error).__name__}: {error}']
         for failure in failures:
@@ -664,23 +664,26 @@ def format_age(seconds):
 
 
 OPERATION_FILES = {'journal.json', 'journal.log', 'logs', 'runner', 'runner.lock', 'runner.out', 'runner.plist'}
+SNAPSHOT = re.compile(r'(partial-)?state-snapshot-\d+')
 ROLLBACK_SET = re.compile(r'(state-snapshot|partial-state-snapshot|previous-app|retired-stable-payloads|failed-app|failed-stable-payloads)-\d+')
 
 
-def prune_store(platform, operation, revision):
-    """After a full replacement, keep only this operation and the build it installed.
+def prune_store(platform, operation, migrations):
+    """After a full replacement, keep only this operation's journal and previous app and payloads.
 
-    Older rollback sets are superseded: rollback restores only this operation's previous app
-    and payloads, and an older selected home-state snapshot is never restored over newer data. Returns the
-    paths it could not delete, with the reason."""
+    Builds are regenerable and nothing reads them after verify. Older rollback sets are superseded:
+    rollback restores only this operation's previous app and payloads, and a selected home-state snapshot
+    is never restored over newer data, so this operation's snapshot stays only when a migration ran.
+    Returns the paths it could not delete, with the reason."""
     builds = platform.store / 'builds'
-    targets = [entry for entry in sorted(builds.iterdir()) if entry.name != revision] if builds.is_dir() else []
+    targets = sorted(builds.iterdir()) if builds.is_dir() else []
+    snapshots = [] if migrations else [entry for entry in sorted(operation.iterdir()) if SNAPSHOT.fullmatch(entry.name)]
     operations = [other for other in sorted(platform.store.iterdir())
                   if other != operation and not other.is_symlink() and (other / 'journal.json').is_file()]
     copies = [entry for other in operations for entry in sorted(other.iterdir())
               if entry.name in OPERATION_FILES or ROLLBACK_SET.fullmatch(entry.name)]
     failures = [failure for path in targets for failure in remove_tree(path)]
-    failures += [failure for path in copies for failure in remove_tree(path, worktree=False)]
+    failures += [failure for path in snapshots + copies for failure in remove_tree(path, worktree=False)]
     for other in operations:
         with contextlib.suppress(OSError):
             other.rmdir()
