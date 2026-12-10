@@ -8,27 +8,11 @@ its contents, or load it as global instructions. Secrets stay in their owned sto
 
 ## Maintain files by lifetime
 
-- `tmp/<taskId>/`: scratch for the task in hand. Create directories lazily. Before
-  finishing, retain useful results in files or state and delete remaining task-owned
-  scratch. Scratch untouched for over 14 days may be removed without asking after
-  checking it is not in use; age never overrides a running task's ownership.
-- `artifacts/<slug>/`: durable tools that stay useful and current on their own (mini
-  apps, dashboards), and `reports/yyyy-mm-dd_<slug>/`: one-off finished pages for the
-  user or other agents (reports, plans, guides, proof pages). Each is a
-  mobile-responsive page with an `index.html` entry whose `<title>` names it, served on
-  the tailnet and listed in the iPhone Artifacts sheet, tools by last update and
-  reports by day ([artifacts](../src/modules/artifacts/README.md)). Shared styles and
-  data live in `artifacts/shared/`. The producing agent decides the page's logic and
-  backend, keeps it minimal and verifies it before presenting it; a tool whose content
-  has gone stale is fixed or removed.
-- `files/<topic>-<date>/`: raw retained files an artifact does not show: logs,
-  exports, evidence. Add one line per deliverable to `files/INDEX.md` with a relative
-  link and its purpose. Never put scratch here.
-- `state/<name>/`: living data read and refreshed over time, such as libraries,
-  bookmarks or memory. One skill or capability owns each folder; its short README
-  names the owner and explains how to read and refresh it. A skill needs no Gateway
-  code owner or generic storage framework. Use its existing reader/writer; choose
-  serialization and safe publication appropriate to its actual mutation risks.
+The lifetime rules for `tmp/`, `artifacts/`, `reports/`, `files/` and `state/` are the
+workspace guidance every agent receives (`WORKSPACE_GUIDANCE` in
+`src/kernel/host/tron-context.ts`); pages are listed by
+[artifacts](../src/modules/artifacts/README.md). Scratch age never overrides a running
+task's ownership.
 
 Never delete from artifacts, reports, files or state without maintainer approval. Issue closure and
 old timestamps alone are not deletion permission. Read-only tasks stay read-only.
@@ -52,8 +36,8 @@ changing its contents; child folders are created only when needed by their owner
 
 The service holds the refreshed cooperative `proper-lockfile` lock on
 `state/workspace-state` until disposal; crashed locks expire through that protocol.
-Initialization evidence is exactly `{version:1}` in `initialized.json`; each feature
-uses its own strict `<feature>-initialized.json`. Secure bounded reads and durable
+Initialization evidence is `initialized.json`; each feature uses its own strict
+`<feature>-initialized.json`. Secure bounded reads and durable
 atomic publication protect these Gateway records, not arbitrary skill files.
 Canonical session ownership has its separate agent-runtime lock.
 
@@ -89,9 +73,5 @@ Session-relative `path` sources and public URLs are unchanged. Existing artifact
 bounds, immutable authenticated copies, cancellation and retention still apply;
 a presentation snapshot is not an editable canonical document.
 
-The delegated provider's `PI_SUBAGENTS_TEMP_ROOT` remains
-`<tronHome>/state/subagents`, set before extension loading. Its run lifecycle,
-retention and cleanup remain provider-owned; workspace tmp is not a replacement.
-`state/machine-group-id` remains opaque physical-machine identity;
-`state/mac/wizard-state.json` remains wrapper-owned progress, with `.onboarded`
-the sole completion authority.
+The delegated provider's run lifecycle, retention and cleanup under
+`<tronHome>/state/subagents` remain provider-owned; workspace tmp is not a replacement.
