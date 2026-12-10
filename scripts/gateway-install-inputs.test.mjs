@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, utimes, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { promisify } from "node:util";
@@ -57,21 +57,17 @@ async function fixture(t, mutate = () => {}) {
   return root;
 }
 
-test("Quick replacement refuses missing or partial installs at Preflight before worker drain", async (t) => {
-  const root = await realpath(await fixture(t));
-  const repo = join(root, "repo");
-  const gateway = join(repo, "packages/gateway");
-  await mkdir(gateway, { recursive: true });
-  await mkdir(join(repo, "scripts"));
-  for (const name of ["package.json", "package-lock.json", "node_modules"]) {
-    await rename(join(root, name), join(gateway, name));
-  }
-  await copyFile(cli, join(repo, "scripts/gateway-install-inputs.mjs"));
-  await writeFile(join(repo, ".gitignore"), "node_modules/\n");
-  const env = { ...process.env, TRON_DATA_DIR: "", TRON_HOME_NAME: "", PI_CODING_AGENT_DIR: "" };
-  for (const args of [["init", "--quiet"], ["add", "."],
+test("Quick replacement Preflight repairs a stale install with npm ci before worker drain and refuses one it cannot repair", async (t) => {
+  const { root: temporary, env: npmEnv, tarballs } = await driftedInstall(t, "packages/gateway");
+  const root = await realpath(temporary);
+  const gateway = join(root, "packages/gateway");
+  await mkdir(join(root, "scripts"));
+  await copyFile(cli, join(root, "scripts/gateway-install-inputs.mjs"));
+  await writeFile(join(root, ".gitignore"), "node_modules/\n");
+  const env = { ...npmEnv, HOME: process.env.HOME, TRON_DATA_DIR: "", TRON_HOME_NAME: "", PI_CODING_AGENT_DIR: "" };
+  for (const args of [["init", "--quiet"], ["add", "packages", "scripts", ".gitignore"],
     ["-c", "user.name=Fixture", "-c", "user.email=fixture@invalid", "commit", "--quiet", "-m", "fixture"]]) {
-    await execFileAsync("git", args, { cwd: repo, env });
+    await execFileAsync("git", args, { cwd: root, env });
   }
   const scripts = dirname(cli);
   const child = `
@@ -96,9 +92,9 @@ try:
 except Failure as error:
     sys.exit(str(error))
 `;
-  async function preflight() {
+  async function preflight(extra = {}) {
     try {
-      await execFileAsync("/usr/bin/python3", ["-c", child, scripts, repo, process.execPath], { env });
+      await execFileAsync("/usr/bin/python3", ["-c", child, scripts, root, process.execPath], { env: { ...env, ...extra } });
       assert.fail("fixture Gateway is deliberately absent");
     } catch (error) {
       assert.equal(error.code, 1);
@@ -106,13 +102,17 @@ except Failure as error:
     }
   }
   assert.match(await preflight(), /com\.tron\.fixture\.missing-deps is absent/);
-  for (const missing of ["node_modules/required", "node_modules"]) {
-    await rm(join(gateway, missing), { recursive: true, force: true });
-    const message = await preflight();
-    assert.match(message, /Quick rebuild dependencies do not match package-lock/);
-    assert.match(message, /npm ci --include=dev/);
-    assert.doesNotMatch(message, /is absent/);
-  }
+  assert.equal(JSON.parse(await readFile(join(gateway, "node_modules", "tron-drift-dep", "package.json"), "utf8")).version, "1.0.0");
+  await execFileAsync(process.execPath, [cli, "check", gateway, "full"], { env });
+
+  await rm(join(gateway, "node_modules"), { recursive: true, force: true });
+  await rm(join(tarballs, "tron-drift-dep-1.0.0.tgz"));
+  await rm(npmEnv.npm_config_cache, { recursive: true, force: true });
+  const message = await preflight({ npm_config_offline: "true" });
+  assert.match(message, /Quick rebuild dependencies do not match package-lock and npm ci could not repair them/);
+  assert.match(message, /gateway-install-inputs\.mjs ensure .* exited 78/);
+  assert.match(message, /ENOENT.*tron-drift-dep-1\.0\.0\.tgz/);
+  assert.doesNotMatch(message, /is absent/);
 });
 
 test("Debug build input check command refuses stale installs before staging", async (t) => {
@@ -125,7 +125,7 @@ test("Debug build input check command refuses stale installs before staging", as
   );
 });
 
-async function driftedInstall(t) {
+async function driftedInstall(t, location = "gateway") {
   const root = await mkdtemp(join(tmpdir(), "gateway-install-repair-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   const env = { ...process.env, HOME: join(root, "home"), npm_config_cache: join(root, "npm-cache"),
@@ -140,11 +140,11 @@ async function driftedInstall(t) {
     await writeFile(join(source, "index.js"), `module.exports = ${JSON.stringify(version)};\n`);
     await npm(["pack", "--pack-destination", tarballs], source);
   }
-  const gateway = join(root, "gateway");
+  const gateway = join(root, location);
   await mkdir(gateway, { recursive: true });
   const install = async (version) => {
     await writeFile(join(gateway, "package.json"), JSON.stringify({ name: "@tron/gateway", version: "1.0.0",
-      dependencies: { "tron-drift-dep": `file:../tarballs/tron-drift-dep-${version}.tgz` } }));
+      dependencies: { "tron-drift-dep": `file:${relative(gateway, tarballs)}/tron-drift-dep-${version}.tgz` } }));
     await rm(join(gateway, "package-lock.json"), { force: true });
     await npm(["install", "--offline"], gateway);
   };
