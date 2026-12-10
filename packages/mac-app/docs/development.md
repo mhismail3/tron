@@ -226,7 +226,8 @@ scripts/tron mac replace --status --follow
   because the source updater loads its dependencies from that tree. A full Replace builds in its
   own worktree and never installs into the checkout, so an unchanged payload lock does not prove
   the checkout's tree is current: a missing, partial or stale tree is repaired here with `npm ci`
-  using the installed app's runtime, and only a failed repair stops preflight.
+  using the installed app's runtime. A failed repair, or a verifier refusal that is not drift
+  (for example a symlinked installed package), stops preflight.
 - **Workers** stop through Home's task stop path and can be resumed in place; **Stop** is the
   app's coordinated Quit through the replacement handoff.
 - **Drain check.** Before Quit (full) or the source update (quick), the runner reads
