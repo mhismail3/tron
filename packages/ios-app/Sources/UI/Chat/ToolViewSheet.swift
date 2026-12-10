@@ -24,7 +24,7 @@ struct ToolViewBody: View {
                 if let title = view.title {
                     Text(title)
                         .font(TronTypography.headline)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
@@ -71,12 +71,12 @@ struct ToolViewBlockView: View {
                     if let command {
                         Text(verbatim: "$ \(command)")
                             .font(TronTypography.code(size: TronTypography.sizeBodySM, weight: .semibold))
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                     }
                     if !output.isEmpty {
                         Text(verbatim: ToolTextPreview.make(output).text)
                             .font(TronTypography.code(size: TronTypography.sizeBodySM))
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                     }
                     if let exitCode, exitCode != 0 {
                         Text("Exit code \(exitCode)")
@@ -89,7 +89,7 @@ struct ToolViewBlockView: View {
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .modifier(TronSheetLastSurfaceClearance(radius: 12))
-                .tronScrollSurface(accent: accent, cornerRadius: 12, tintOpacity: 0.06)
+                .tronScrollSurface(cornerRadius: 12)
             }
         case let .table(title, columns, cells):
             card(title) {
@@ -98,13 +98,13 @@ struct ToolViewBlockView: View {
                         GridRow {
                             ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
                                 Text(column).font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                                    .foregroundStyle(Color.tronTextSecondary)
+                                    .foregroundStyle(Color.tronPrimary)
                             }
                         }
                         ForEach(Array(cells.enumerated()), id: \.offset) { _, row in
                             GridRow {
                                 ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                                    Text(cell).font(TronTypography.subheadline).foregroundStyle(Color.tronTextPrimary)
+                                    Text(cell).font(TronTypography.subheadline).foregroundStyle(Color.tronPrimary)
                                 }
                             }
                         }
@@ -121,11 +121,11 @@ struct ToolViewBlockView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title)
                             .font(TronTypography.sans(size: TronTypography.sizeBody, weight: item.detail == nil ? .regular : .semibold))
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                         if let detail = item.detail {
                             Text(detail)
                                 .font(TronTypography.subheadline)
-                                .foregroundStyle(Color.tronTextSecondary)
+                                .foregroundStyle(Color.tronPrimary)
                         }
                         if let url = item.url, let destination = NativeExtensionText.safeURL(url) {
                             Link(destination: destination) {
@@ -153,9 +153,9 @@ struct ToolViewBlockView: View {
                         Link(destination: destination) { Text(url).lineLimit(2).truncationMode(.middle) }
                             .foregroundStyle(accent)
                     } else {
-                        Text(url).lineLimit(2).truncationMode(.middle).foregroundStyle(Color.tronTextPrimary).textSelection(.enabled)
+                        Text(url).lineLimit(2).truncationMode(.middle).foregroundStyle(Color.tronPrimary).textSelection(.enabled)
                     }
-                    if let detail { Text(detail).foregroundStyle(Color.tronTextSecondary) }
+                    if let detail { Text(detail).foregroundStyle(Color.tronPrimary) }
                 }
                 .font(TronTypography.subheadline)
                 .padding(14)
@@ -174,7 +174,7 @@ struct ToolViewBlockView: View {
         section(title) {
             VStack(alignment: .leading, spacing: 0) { content() }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .tronGlassSurface(accent: accent, tintOpacity: 0.08)
+                .tronGlassSurface()
         }
     }
 
@@ -210,7 +210,7 @@ struct ToolViewDisplayLink: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("tool-view-display-\(display.displayId)")
         } else {
-            label.foregroundStyle(Color.tronTextSecondary)
+            label.foregroundStyle(Color.tronPrimary)
         }
     }
 }
@@ -225,7 +225,7 @@ struct ToolViewMessages: View {
     var body: some View {
         VStack(alignment: .leading, spacing: TronSpacing.sm) {
             if items.isEmpty, let empty {
-                TronPlaceholderState(title: empty, icon: "text.magnifyingglass", accent: .tronSlate)
+                TronPlaceholderState(title: empty, icon: "text.magnifyingglass", accent: .tronAccent)
                     .frame(maxWidth: .infinity)
             }
             ForEach(items, id: \.id) { item in
@@ -244,7 +244,7 @@ struct ToolViewMessageRow: View {
 
     private var date: Date? { item.at.flatMap(GatewayTimestamp.parse) }
     private var role: (text: String, tone: Color) {
-        if let tool = item.tool { return (tool, .tronSlate) }
+        if let tool = item.tool { return (tool, .tronAccent) }
         return (HomeHistoryPresentation.actor(item.actor), HomeHistoryRows.tone(item.actor))
     }
     private var tag: String? {
@@ -267,23 +267,23 @@ struct ToolViewMessageRow: View {
             }
             Text(excerpt)
                 .font(TronTypography.subheadline)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
                 Text(verbatim: "#\(item.id)").font(TronTypography.code(size: TronTypography.sizeSecondary))
-                if let date { Text(date.formatted(date: .abbreviated, time: .shortened)) }
+                if let date { Text(date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(Color.tronTextMuted) }
                 Spacer(minLength: 8)
                 if let omitted = item.omitted, omitted > 0 { Text("+\(omitted.formatted()) characters") }
             }
             .font(TronTypography.caption)
-            .foregroundStyle(Color.tronTextMuted)
+            .foregroundStyle(Color.tronPrimary)
             .lineLimit(1)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: item.focus == true ? accent : .tronSlate, tintOpacity: item.focus == true ? 0.16 : 0.06)
+        .tronGlassSurface()
         .overlay {
             if item.focus == true {
                 RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(accent.opacity(0.5), lineWidth: 1)
@@ -327,13 +327,13 @@ struct ToolViewFlatText: View {
     var body: some View {
         Text(verbatim: ToolTextPreview.make(text).text)
             .font(TronTypography.code(size: TronTypography.sizeBodySM))
-            .foregroundStyle(Color.tronTextSecondary)
+            .foregroundStyle(Color.tronPrimary)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(TronSheetLastSurfaceClearance(radius: 12))
-            .tronScrollSurface(accent: accent, cornerRadius: 12, tintOpacity: 0.06)
+            .tronScrollSurface(cornerRadius: 12)
     }
 }
 
@@ -364,7 +364,7 @@ struct ToolTechnicalDetails: View {
                         action: { full = ToolFullText(title: section.title, text: section.text) }
                     ) : nil) { TronTechnicalSectionLabel(section.title) }
                         .foregroundStyle(accent)
-                    ToolViewFlatText(text: section.text, accent: .tronSlate)
+                    ToolViewFlatText(text: section.text, accent: .tronAccent)
                 }
                 .containerValue(\.tronSettingsSection, false)
             }

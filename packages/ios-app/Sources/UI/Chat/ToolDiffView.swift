@@ -26,7 +26,7 @@ struct ToolDiffCountChip: View {
         .minimumScaleFactor(0.75)
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
-        .glassEffect(.regular.tint(Color.tronSlate.opacity(0.09)), in: Capsule())
+        .glassEffect(.regular, in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
     }
@@ -57,10 +57,10 @@ struct ToolDiffView: View {
         switch surfaceStyle {
         case .glass:
             diffScroll
-                .tronGlassSurface(accent: .tronPrimary, tintOpacity: 0.07)
+                .tronGlassSurface()
         case .scrollOptimized:
             diffScroll
-                .tronScrollSurface(accent: .tronPrimary, tintOpacity: 0.07)
+                .tronScrollSurface()
         }
     }
 
@@ -107,8 +107,7 @@ struct ToolDiffView: View {
         case .removal: .tronError
         case .hunk: .tronBlue
         case .omitted: .tronAmber
-        case .metadata: .tronTextMuted
-        case .context: .tronTextSecondary
+        case .metadata, .context: .tronTextMuted
         }
     }
 

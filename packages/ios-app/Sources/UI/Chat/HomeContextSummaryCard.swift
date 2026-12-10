@@ -13,7 +13,7 @@ struct HomeContextSummaryCard: View {
     }
 
     var body: some View {
-        TronGlassCard(accent: .tronPrimary) {
+        TronGlassCard {
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .center, spacing: TronSpacing.xl) {
                     identity
@@ -27,7 +27,7 @@ struct HomeContextSummaryCard: View {
             }
             .padding(TronSpacing.xxl)
         }
-        .foregroundStyle(Color.tronTextPrimary)
+        .foregroundStyle(Color.tronPrimary)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(usage.accessibilityLabel)
         .accessibilityIdentifier("home-context-summary")
@@ -35,7 +35,7 @@ struct HomeContextSummaryCard: View {
 
     private var identity: some View {
         HStack(alignment: .center, spacing: TronSpacing.xl) {
-            SessionContextProgressRing(fraction: percent / 100, accent: .tronPrimary, diameter: Self.ringDiameter)
+            SessionContextProgressRing(fraction: percent / 100, accent: .tronAccent, diameter: Self.ringDiameter)
                 .overlay {
                     Text("\(Int(percent.rounded()))%")
                         .font(TronTypography.code(size: TronTypography.sizeSM, weight: .semibold))
@@ -108,7 +108,7 @@ struct HomeContextSummaryCard: View {
             ForEach(lines, id: \.self) { Text($0).multilineTextAlignment(alignment == .trailing ? .trailing : .leading) }
         }
         .font(SessionSummaryTypography.usageValue)
-        .foregroundStyle(Color.tronTextSecondary)
+        .foregroundStyle(Color.tronPrimary)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }

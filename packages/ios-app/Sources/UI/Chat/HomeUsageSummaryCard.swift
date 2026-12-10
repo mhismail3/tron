@@ -93,7 +93,7 @@ struct HomeUsageSummaryCard: View {
                             if shownProviders.isEmpty && !isLoading {
                                 Text("No providers shown · Tap to choose")
                                     .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .medium))
-                                    .foregroundStyle(Color.tronTextMuted)
+                                    .foregroundStyle(Color.tronPrimary)
                                     .transition(.opacity)
                             }
                             ForEach(shownProviders, id: \.id) { provider in
@@ -111,7 +111,7 @@ struct HomeUsageSummaryCard: View {
                     .coordinateSpace(.named(HomeUsageCardLayout.coordinateSpace))
                 }
                 .buttonStyle(.plain)
-                .tronGlassSurface(accent: .tronPrimarySurface, cornerRadius: SessionDashboardLayout.cardCornerRadius, tintOpacity: 0.14, interactive: true)
+                .tronGlassSurface(cornerRadius: SessionDashboardLayout.cardCornerRadius, interactive: true)
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(accessibilitySummary)
@@ -153,7 +153,7 @@ struct HomeUsageSummaryCard: View {
     private func providerName(_ provider: ProviderSummary) -> some View {
         Text(provider.displayName)
             .font(TronTypography.sans(size: HomeUsageCardLayout.nameSize, weight: .medium))
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .lineLimit(2)
             .minimumScaleFactor(0.85)
             .fixedSize(horizontal: false, vertical: true)
@@ -190,7 +190,7 @@ struct HomeUsageSummaryCard: View {
                         if let note = ProviderUsagePresentation.windowPartsNote(snapshot) {
                             Text(note)
                                 .font(TronTypography.sans(size: HomeUsageCardLayout.usageSize, weight: .medium))
-                                .foregroundStyle(Color.tronTextMuted)
+                                .foregroundStyle(Color.tronPrimary)
                         }
                     }
                 }
@@ -218,7 +218,7 @@ struct HomeUsageSummaryCard: View {
             .padding(.bottom, part.usedPercent == nil ? 0 : HomeUsageCardLayout.barGap + HomeUsageCardLayout.barHeight)
             .overlay(alignment: .bottom) {
                 if let percent = part.usedPercent {
-                    ProviderUsageProgress(percent: percent, accent: part.level.accent ?? .tronPrimary, fillProbe: probe.map { "\($0).fill" })
+                    ProviderUsageProgress(percent: percent, accent: part.level.accent ?? .tronAccent, fillProbe: probe.map { "\($0).fill" })
                         .homeUsageLayoutProbe(probe.map { "\($0).bar" })
                         .homeUsageLayoutProbe(part.level == .normal ? nil : probe.map { "\($0).\(part.level)" })
                 }
@@ -307,15 +307,14 @@ struct HomeUsageProvidersSheet: View {
         let hidden = HomeUsageCardPreferences.hidden(hiddenProviders)
         TronDashboardFilterSheet(
             title: "Usage Providers",
-            accent: .tronPrimary,
+            accent: .tronAccent,
             onDone: onDone
         ) {
             ForEach(HomeUsageProviders.all(model), id: \.id) { provider in
                 TronDashboardFilterOption(
                     title: provider.displayName,
                     selected: !hidden.contains(provider.id),
-                    accent: .tronPrimary,
-                    inactiveAccent: .tronCyan
+                    accent: .tronAccent
                 ) {
                     hiddenProviders = HomeUsageCardPreferences.toggling(provider.id, in: hiddenProviders)
                 }

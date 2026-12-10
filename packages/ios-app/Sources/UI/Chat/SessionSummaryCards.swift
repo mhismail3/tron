@@ -28,7 +28,7 @@ struct SessionWorkspaceSummaryRow: View {
             TronSettingsRow(icon: "folder", title: WorkspaceInspectorSheet.title, subtitle: "Browse workspace files", accent: accent) {
                 Text("No Git")
                     .font(TronTypography.settingsRowSubtext)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
             }
         case .loaded(let branch, let dirty, let changeCount):
             let workingTreeStatus = dirty
@@ -40,7 +40,7 @@ struct SessionWorkspaceSummaryRow: View {
             ) {
                 Text(workingTreeStatus)
                     .font(TronTypography.code(size: TronTypography.sizeBody2 + SessionSummaryTypography.metadataSizeAdjustment))
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .multilineTextAlignment(.trailing)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
@@ -53,7 +53,7 @@ struct SessionWorkspaceSummaryRow: View {
             ) {
                 Text("Unavailable")
                     .font(TronTypography.settingsRowSubtext)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
             }
         }
     }
@@ -118,7 +118,7 @@ struct SessionContextUsageCard<Accessory: View, Action: View>: View {
                     Text(headline).font(SessionSummaryTypography.headline)
                         .accessibilityIdentifier("session-usage-headline")
                     Text(detail).font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .accessibilityIdentifier("session-usage-detail")
                 }
                 if let segments {
@@ -126,7 +126,7 @@ struct SessionContextUsageCard<Accessory: View, Action: View>: View {
                     SessionContextSegmentLegend(segments: segments)
                 } else {
                     ProgressView(value: percent, total: 100)
-                        .tint(Color.tronPrimary)
+                        .tint(Color.tronAccent)
                         .accessibilityLabel("Context used")
                         .accessibilityValue("\(Int(percent.rounded())) percent")
                 }
@@ -140,11 +140,11 @@ struct SessionContextUsageCard<Accessory: View, Action: View>: View {
                         assistantMessages: snapshot.stats.assistantMessages
                     ).detail)
                         .font(SessionSummaryTypography.detail)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .accessibilityIdentifier("session-usage-detail")
                 }
                 ProgressView(value: 0, total: 100)
-                    .tint(Color.tronPrimary)
+                    .tint(Color.tronAccent)
                     .accessibilityLabel("Context estimate pending")
                     .accessibilityValue("Displayed as zero percent until refreshed")
             }
@@ -162,9 +162,9 @@ struct SessionContextUsageCard<Accessory: View, Action: View>: View {
                 }
             }
         }
-        .foregroundStyle(Color.tronTextPrimary)
+        .foregroundStyle(Color.tronPrimary)
         .padding(14)
-        .tronGlassSurface(accent: .tronPrimary, tintOpacity: 0.14)
+        .tronGlassSurface()
         .accessibilityElement(children: .contain)
         .accessibilityLabel(usage.accessibilityLabel)
         .accessibilityIdentifier("session-usage-summary")
@@ -194,7 +194,7 @@ struct SessionContextUsageCard<Accessory: View, Action: View>: View {
                 .multilineTextAlignment(.center)
                 .minimumScaleFactor(0.75)
         }
-        .foregroundStyle(Color.tronTextSecondary)
+        .foregroundStyle(Color.tronPrimary)
         .frame(maxWidth: .infinity, minHeight: 42)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(label): \(value)")
@@ -248,12 +248,12 @@ struct SessionContextSegmentLegend: View {
             dot.frame(width: 8, height: 8).accessibilityHidden(true)
             Text(label)
                 .font(SessionSummaryTypography.metricLabel)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .lineLimit(1)
             Spacer(minLength: 4)
             Text(tokens.formatted(.number.notation(.compactName)))
                 .font(SessionSummaryTypography.usageValue)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .lineLimit(1)
         }
         .accessibilityElement(children: .ignore)

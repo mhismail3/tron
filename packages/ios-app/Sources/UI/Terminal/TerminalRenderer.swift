@@ -344,7 +344,7 @@ struct TerminalControlBar: View {
         .frame(height: 42)
         .clipShape(Capsule())
         .glassEffect(
-            .regular.tint(Color.tronPhthaloGreen.opacity(0.2)).interactive(),
+            .regular.interactive(),
             in: Capsule()
         )
         .padding(.horizontal, 8)
@@ -393,7 +393,7 @@ struct TerminalControlBar: View {
                 .frame(minWidth: 30, minHeight: 36)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(selected ? Color.tronPrimary : Color.tronTextPrimary)
+        .foregroundStyle(Color.tronPrimary)
         .contentShape(Rectangle())
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -411,7 +411,7 @@ struct TerminalControlBar: View {
                 .frame(minWidth: 30, minHeight: 36)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(selected ? Color.tronPrimary : Color.tronTextPrimary)
+        .foregroundStyle(Color.tronAccent)
         .contentShape(Rectangle())
         .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])

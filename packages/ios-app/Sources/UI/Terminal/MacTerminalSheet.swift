@@ -10,7 +10,7 @@ struct MacTerminalToolbarButton: View {
         Button(action: action) {
             Image(systemName: "apple.terminal")
                 .font(TronTypography.sans(size: TronTypography.sizeTitle, weight: .medium))
-                .tronToolbarAction(accent: .tronPrimary)
+                .tronToolbarAction(accent: .tronAccent)
         }
         .accessibilityLabel("Mac Terminal")
         .accessibilityIdentifier(id)
@@ -21,7 +21,7 @@ extension View {
     func macTerminalSheet(isPresented: Binding<Bool>, identity: String) -> some View {
         tronManagedSheet(isPresented: isPresented, identity: identity) {
             MacTerminalSheet()
-                .tronSettingsVisualTheme(accent: .tronPrimary)
+                .tronSettingsVisualTheme(accent: .tronAccent)
                 .tronPresentation()
         }
     }
@@ -89,7 +89,7 @@ struct MacTerminalSheet: View {
                     Text(status.fingerprint).font(.caption.monospaced()).textSelection(.enabled)
                         .accessibilityIdentifier("mac-terminal-host-fingerprint")
                     Button("Trust and Enroll") { Task { await controller.trustHost(model: model) } }
-                        .buttonStyle(.borderedProminent).tint(accent)
+                        .buttonStyle(.borderedProminent).tint(accent).foregroundStyle(Color(uiColor: .systemBackground))
                     Button("Decline", role: .cancel) { controller.declineHost() }
                 }.padding()
             }

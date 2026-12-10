@@ -24,7 +24,7 @@ struct ModelSelectionLockInfoLink: View {
             accessibilityLabel: "Why configuration is unavailable"
         ) {
             ScrollView {
-                TronInfoCard(icon: "lock", text: reason, accent: .tronPrimary)
+                TronInfoCard(icon: "lock", text: reason, accent: .tronAccent)
                     .tronSheetContentInsets()
             }
             .tronScrollEdgeChrome()

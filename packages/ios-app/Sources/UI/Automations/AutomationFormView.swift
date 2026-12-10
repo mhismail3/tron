@@ -52,15 +52,15 @@ struct AutomationSessionPickerSheet: View {
         NavigationStack {
             list(sessions)
                 .tronSheetSearch(text: $search, isPresented: $searching, prompt: "Search sessions") { list(filteredSessions) }
-                .tronNavigationTitle("Choose Session", accent: .tronPrimary)
+                .tronNavigationTitle("Choose Session", accent: .tronAccent)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button { dismiss() } label: { Image(systemName: "xmark").tronToolbarAction(accent: .tronPrimary) }.accessibilityLabel("Cancel")
+                        Button { dismiss() } label: { Image(systemName: "xmark").tronToolbarAction(accent: .tronAccent) }.accessibilityLabel("Cancel")
                     }
                 }
         }
         .tronSettingsLayout()
-        .tronSettingsVisualTheme(accent: .tronPrimary, surfaceAccent: .tronPrimarySurface)
+        .tronSettingsVisualTheme(accent: .tronAccent)
     }
 
     private func list(_ shown: [CatalogSession]) -> some View {
@@ -95,7 +95,7 @@ struct AutomationSessionPickerSheet: View {
         } label: {
             TronSettingsRow(icon: "bubble.left", title: session.title,
                             subtitle: URL(fileURLWithPath: session.cwd).lastPathComponent) {
-                if selected { Image(systemName: "checkmark").foregroundStyle(Color.tronPrimary) }
+                if selected { Image(systemName: "checkmark").foregroundStyle(Color.tronAccent) }
             }
         }
         .buttonStyle(.plain)
@@ -233,28 +233,28 @@ struct AutomationFormView: View {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { requestSave() } label: {
                         if isSaving {
-                            TronPulseLoadingIndicator(accent: .tronPrimary, size: 18)
+                            TronPulseLoadingIndicator(accent: .tronAccent, size: 18)
                         } else {
                             Image(systemName: "checkmark")
                                 .font(TronTypography.buttonSM)
                         }
                     }
-                    .tronToolbarAction(accent: .tronPrimary)
+                    .tronToolbarAction(accent: .tronAccent)
                     .disabled(isSaving || !canSave || !ownsMutationGateway)
                     .accessibilityLabel(saveTitle)
                 }
             }
         }
-        .foregroundStyle(Color.tronTextPrimary)
+        .foregroundStyle(Color.tronPrimary)
         .tronSettingsLayout()
-        .tronSettingsVisualTheme(accent: .tronPrimary)
+        .tronSettingsVisualTheme(accent: .tronAccent)
         .tronTopBlur(.sheet)
         .task(id: PresentationActivityTaskID(
             source: "\(selection?.id ?? "new"):\(model.profileRevision):\(model.foregroundReconciliationGeneration):\(scenePhase == .active)",
@@ -398,7 +398,7 @@ struct AutomationFormView: View {
                         icon: "bolt.circle",
                         title: "Enable immediately",
                         detail: "Otherwise this is saved as a draft.",
-                        accent: .tronPrimary,
+                        accent: .tronAccent,
                         isOn: $enabledOnSave
                     )
                 }
@@ -427,7 +427,7 @@ struct AutomationFormView: View {
                         icon: "sparkles",
                         title: "Invoke a resource",
                         detail: "Use an installed skill or prompt.",
-                        accent: .tronPrimary,
+                        accent: .tronAccent,
                         isOn: $includesResource
                     )
                     if includesResource {
@@ -573,7 +573,7 @@ struct AutomationFormView: View {
                     }
                     .buttonStyle(.plain)
                     .glassEffect(
-                        .regular.tint(Color.tronPrimary.opacity(selected ? 0.28 : 0.06)).interactive(),
+                        .regular.tint(Color.tronAccent.opacity(selected ? 0.28 : 0.06)).interactive(),
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous)
                     )
                     .accessibilityLabel(isoWeekdayName(day))
@@ -951,7 +951,7 @@ struct AutomationFormView: View {
                 Text("\(count.formatted()) / \(limit.formatted())")
                     .font(TronTypography.settingsRowSubtext)
                     .monospacedDigit()
-                    .foregroundStyle(count > limit ? Color.tronError : Color.tronTextMuted)
+                    .foregroundStyle(count > limit ? Color.tronError : Color.tronPrimary)
             }
             field()
                 .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)

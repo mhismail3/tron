@@ -404,26 +404,26 @@ private struct DisplayThumbnailSurface: View {
                 } else if failed {
                     Image(systemName: "photo.badge.exclamationmark")
                         .font(TronTypography.sans(size: 28, weight: .semibold))
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronAccent)
                 } else {
                     ProgressView()
-                        .tint(.tronPrimary)
+                        .tint(.tronAccent)
                 }
             case .symbol(let symbol, let title):
                 VStack(spacing: 8) {
                     Image(systemName: symbol)
                         .font(TronTypography.sans(size: 28, weight: .semibold))
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronAccent)
                     Text(title)
                         .font(TronTypography.secondaryDescription)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
                 }
                 .padding(10)
             case .preparing:
                 ProgressView()
-                    .tint(.tronPrimary)
+                    .tint(.tronAccent)
             }
         }
         .frame(
@@ -432,7 +432,7 @@ private struct DisplayThumbnailSurface: View {
         )
         .clipped()
         .glassEffect(
-            .regular.tint(Color.tronLavender.opacity(0.08)).interactive(),
+            .regular.interactive(),
             in: RoundedRectangle(cornerRadius: 18, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -503,12 +503,12 @@ private struct DisplayInlineContainer: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(display.title)
                         .font(TronTypography.buttonSM)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                     if let caption = display.caption {
                         Text(caption)
                             .font(TronTypography.secondaryDescription)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                             .lineLimit(2)
                     }
                 }
@@ -547,11 +547,8 @@ private struct DisplayInlineContainer: View {
             style: .continuous
         ))
         .tronGlassSurface(
-            accent: .tronLavender,
             cornerRadius: DisplayInlineLayoutPolicy.cornerRadius,
-            tintOpacity: 0.10,
-            interactive: false,
-            respectsSettingsTheme: false
+            interactive: false
         )
         .tint(.tronLavender)
         .accessibilityElement(children: .contain)
@@ -602,7 +599,7 @@ struct DisplayInlineControlFace: View {
                 height: DisplayInlineLayoutPolicy.controlDiameter
             )
             .glassEffect(
-                .regular.tint(Color.tronLavender.opacity(0.10)).interactive(),
+                .regular.interactive(),
                 in: .circle
             )
             .frame(
@@ -687,7 +684,7 @@ private struct DisplayImageArtifactView: View {
             } else if failed {
                 DisplayUnavailableView(text: display.fallbackText)
             } else {
-                TronLoadingState(label: "Loading image…", accent: .tronPrimary)
+                TronLoadingState(label: "Loading image…", accent: .tronAccent)
                     .frame(height: 220)
             }
         }
@@ -757,7 +754,7 @@ private struct DisplayTextArtifactView: View {
             } else if failed {
                 DisplayUnavailableView(text: display.fallbackText)
             } else {
-                TronLoadingState(label: "Preparing content…", accent: .tronPrimary)
+                TronLoadingState(label: "Preparing content…", accent: .tronAccent)
                     .frame(height: context == .inline
                         ? DisplayInlineLayoutPolicy.reservedViewportHeight(for: display.kind)
                         : DisplayInlineLayoutPolicy.maximumViewportHeight)
@@ -853,13 +850,13 @@ private struct DisplayDocumentSummary: View {
         VStack(spacing: 12) {
             Image(systemName: display.kind == .pdf ? "doc.richtext.fill" : "doc.fill")
                 .font(TronTypography.sans(size: 38, weight: .semibold))
-                .foregroundStyle(Color.tronPrimary)
+                .foregroundStyle(Color.tronAccent)
             Text(display.artifact?.name ?? display.title)
                 .font(TronTypography.buttonSM)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
             Text(display.fallbackText)
                 .font(TronTypography.secondaryDescription)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .multilineTextAlignment(.center)
         }
         .padding(24)
@@ -895,7 +892,7 @@ private struct DisplayHTMLArtifactView: View {
             } else if failed {
                 DisplayUnavailableView(text: display.fallbackText)
             } else {
-                TronLoadingState(label: "Preparing HTML…", accent: .tronPrimary)
+                TronLoadingState(label: "Preparing HTML…", accent: .tronAccent)
             }
         }
         .task(id: PresentationActivityTaskID(
@@ -1100,7 +1097,7 @@ private struct DisplayVideoArtifactView: View {
             } else if playback.failed || mediaIdentity == nil {
                 DisplayUnavailableView(text: display.fallbackText)
             } else {
-                TronLoadingState(label: "Preparing media…", accent: .tronPrimary)
+                TronLoadingState(label: "Preparing media…", accent: .tronAccent)
                     .frame(minHeight: 220)
             }
         }
@@ -1174,7 +1171,7 @@ private struct DisplayUnavailableView: View {
         if context == .floating {
             Text(text)
                 .font(TronTypography.secondaryDescription)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .multilineTextAlignment(.center)
                 #if HOSTED_TEST
                 .background(ChatHostedNativeRowProbe(physicalID: "floating-unavailable", semanticID: "floating-unavailable", identity: UUID()))
@@ -1182,7 +1179,7 @@ private struct DisplayUnavailableView: View {
                 .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            TronInfoCard(icon: "rectangle.slash", text: text, accent: .tronPrimary)
+            TronInfoCard(icon: "rectangle.slash", text: text, accent: .tronAccent)
                 .padding(20)
                 .frame(maxWidth: .infinity, minHeight: 160)
         }
@@ -1245,7 +1242,7 @@ private struct LiveDisplayView: View {
             } else if rendersCurrentResult, let failure {
                 DisplayUnavailableView(text: failure.message)
             } else {
-                TronLoadingState(label: display.kind == .nativeLive ? "Connecting to window…" : "Connecting to browser…", accent: .tronPrimary)
+                TronLoadingState(label: display.kind == .nativeLive ? "Connecting to window…" : "Connecting to browser…", accent: .tronAccent)
             }
         }
         .accessibilityLabel((rendersCurrentResult ? failure?.message : nil) ?? display.altText)
@@ -1356,13 +1353,13 @@ struct DisplaySheet: View {
                     .toolbarBackgroundVisibility(.hidden, for: .navigationBar, .bottomBar)
                     .toolbar {
                         ToolbarItem(placement: .principal) {
-                            TronSheetTitle(title: route.display.title, accent: .tronPrimary)
+                            TronSheetTitle(title: route.display.title, accent: .tronAccent)
                         }
                         ToolbarItem(placement: .confirmationAction) {
                             Button { dismiss() } label: {
                                 Image(systemName: "checkmark")
                                     .font(TronTypography.buttonSM)
-                                    .tronToolbarAction(accent: .tronPrimary)
+                                    .tronToolbarAction(accent: .tronAccent)
                             }
                             .accessibilityLabel("Done")
                         }

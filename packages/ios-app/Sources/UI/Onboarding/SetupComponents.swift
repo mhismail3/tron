@@ -131,13 +131,13 @@ struct ProviderConfigurationSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: provider.displayName, accent: .tronPrimary)
+                    TronSheetTitle(title: provider.displayName, accent: .tronAccent)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { close() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .disabled(beginningMethod != nil || clearing)
                     .accessibilityLabel("Done")
@@ -199,7 +199,7 @@ struct ProviderConfigurationSheet: View {
     private var configurationContent: some View {
         ScrollView(.vertical, showsIndicators: true) {
             TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
-                TronGlassCard(accent: provider.configured ? .tronEmerald : .tronSlate) {
+                TronGlassCard {
                     TronSettingsRow(
                         icon: provider.configured ? "checkmark.seal.fill" : "key",
                         title: provider.configured ? "Connected" : "Not Configured",
@@ -221,7 +221,7 @@ struct ProviderConfigurationSheet: View {
     }
 
     @ViewBuilder private var usageSection: some View {
-        TronSettingsGroup("Account Usage", accent: .tronPrimary) {
+        TronSettingsGroup("Account Usage") {
             if provider.isLocalOnly {
                 TronSettingsRow(
                     icon: "infinity",
@@ -240,12 +240,10 @@ struct ProviderConfigurationSheet: View {
                         Button { usageController.begin() } label: {
                             Image(systemName: usageController.isLoading ? "arrow.triangle.2.circlepath" : "arrow.clockwise")
                                 .font(.system(size: ProviderUsageRefreshPresentation.iconPointSize, weight: .semibold))
-                                .tronSettingsButtonForeground(settingsTheme?.accent ?? .tronPrimary)
+                                .tronSettingsButtonForeground(settingsTheme?.accent ?? .tronAccent)
                                 .frame(width: ProviderUsageRefreshPresentation.visibleDiameter, height: ProviderUsageRefreshPresentation.visibleDiameter)
                                 .tronGlassSurface(
-                                    accent: settingsTheme?.accent ?? .tronPrimary,
                                     cornerRadius: ProviderUsageRefreshPresentation.visibleDiameter / 2,
-                                    tintOpacity: 0.12,
                                     interactive: true
                                 )
                         }
@@ -265,7 +263,7 @@ struct ProviderConfigurationSheet: View {
                     if usageController.didFail {
                         Text("Refresh unavailable. Showing last known usage.")
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextMuted)
+                            .foregroundStyle(Color.tronPrimary)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -273,7 +271,7 @@ struct ProviderConfigurationSheet: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, ProviderUsagePresentation.hasDetailContent(usage) || usageController.didFail ? 14 : 8)
             } else if usageController.isLoading {
-                TronLoadingState(label: "Loading account usage…", accent: .tronPrimary)
+                TronLoadingState(label: "Loading account usage…", accent: .tronAccent)
                     .padding(.top, 8)
             } else if usageController.didFail {
                 TronSettingsCaption("Account usage is currently unavailable. Connection details remain available.").containerValue(\.tronSettingsSection, false)
@@ -684,12 +682,12 @@ struct ModelPicker: View {
 
     private var recents: [RecentModelRef] { heldRecents ?? model.recentModels }
 
-    private var accent: Color { settingsTheme?.accent ?? .tronPrimary }
+    private var accent: Color { settingsTheme?.accent ?? .tronAccent }
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
             .font(ModelPickerLayout.headerFont)
-            .foregroundStyle(Color.tronTextSecondary)
+            .foregroundStyle(Color.tronPrimary)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -697,7 +695,6 @@ struct ModelPicker: View {
         TronCardRail(
             items: models,
             identity: \.ref,
-            accent: accent,
             cornerRadius: 16,
             isSelected: { $0.ref == selection },
             isEnabled: selectionAvailability.canSelect,
@@ -730,7 +727,7 @@ struct ModelPicker: View {
                     .lineLimit(1)
                 Text("\(section.models.count)")
                     .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .medium))
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                 Spacer(minLength: 8)
                 TronDisclosureChevron(
                     isExpanded: isExpanded,
@@ -799,6 +796,6 @@ struct ModelPicker: View {
     }
 
     private func rowAccent(isSelected: Bool) -> Color {
-        settingsTheme?.accent ?? (isSelected ? .tronPrimary : .tronSlate)
+        settingsTheme?.accent ?? (isSelected ? .tronAccent : .tronSlate)
     }
 }

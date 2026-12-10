@@ -47,7 +47,7 @@ struct HomeTaskSheet: View {
     }
 
     var identity: HomeSheetReadIdentity? { model.homeSheetReadIdentity(profileID: profileID, surfaceToken: token) }
-    private var accent: Color { visualTheme?.accent ?? .tronPrimary }
+    private var accent: Color { visualTheme?.accent ?? .tronAccent }
     private var active: Bool { PresentationPublicationPolicy.allows(ambient: activity, coordinator: coordinator, token: token) }
     var canMutate: Bool {
         guard active, !model.homeMutations.isRunning(profileID: profileID),
@@ -194,8 +194,7 @@ struct HomeTaskSheet: View {
             task.wake.value.flatMap { wake in wake.canRedeliver && wake.routeGeneration != route ? route : nil }
         } : nil
         if let route = redeliverable {
-            TronSettingsGroup("Redeliver", detail: "Deliver this unadmitted result to the current Home. This does not replay the task.",
-                              accent: accent) {
+            TronSettingsGroup("Redeliver", detail: "Deliver this unadmitted result to the current Home. This does not replay the task.") {
                 Button { mutate(.redeliver(taskID: task.taskId, homeID: task.homeId, routeGeneration: route)) } label: {
                     TronSettingsRow(icon: "arrow.uturn.forward", title: "Redeliver result", accent: accent)
                 }
@@ -210,11 +209,11 @@ struct HomeTaskSheet: View {
 
     func actionRow(title: String, subtitle: String? = nil, icon: String, destructive: Bool = false,
                    id: String, enabled: Bool = true, action: @escaping () -> Void) -> some View {
-        TronGlassCard(accent: destructive ? .tronError : accent) {
+        TronGlassCard {
             Button(action: action) {
                 TronSettingsRow(icon: icon, title: title, subtitle: subtitle,
                                 accent: destructive ? .tronError : accent,
-                                titleColor: destructive ? .tronError : .tronTextPrimary)
+                                titleColor: destructive ? .tronError : .tronPrimary)
             }
             .buttonStyle(.plain)
             .disabled(!enabled)
@@ -293,24 +292,24 @@ struct HomeTaskDetailView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(title)
                         .font(SessionSummaryTypography.headline)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     TronStatusPill(text: status.text, accent: status.tone)
                 }
                 Text([task.project.isEmpty ? nil : task.project, dateLine(created: task.createdAt, updated: task.updatedAt)].compactMap { $0 }.joined(separator: " · "))
                     .font(SessionSummaryTypography.detail)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronTextMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .tronGlassSurface(accent: accent, tintOpacity: 0.14)
+            .tronGlassSurface()
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("home-task-header")
             briefCard(task.intent.text)
             if let terminal = task.terminalEvidence.value {
-                TronSettingsGroup("Result", accent: accent) {
+                TronSettingsGroup("Result") {
                     TronSettingsRow(icon: Self.taskIcon(task.lifecycle, outcome: terminal.outcome),
                                     title: terminal.outcome == .needsInput ? "Stopped" : terminal.outcome.rawValue.capitalized, subtitle: terminal.reason,
                                     subtitleLineLimit: nil, accent: accent, subtitleFont: TronTypography.subheadline)
@@ -323,7 +322,7 @@ struct HomeTaskDetailView: View {
 
     private func briefCard(_ text: String) -> some View {
         let preview = ToolTextHeadPreview.make(text)
-        return TronSettingsGroup("Brief", accent: accent) {
+        return TronSettingsGroup("Brief") {
             VStack(alignment: .leading, spacing: 0) {
                 TronMarkdownView(text: preview.isTruncated ? preview.text : text, streaming: false)
                     .textSelection(.enabled)
@@ -345,7 +344,7 @@ struct HomeTaskDetailView: View {
 
     @ViewBuilder private func workerCard(_ task: HomeTaskStatusResult) -> some View {
         let runs = task.subagentRuns.total > 0 ? task.subagentRuns : nil
-        TronSettingsGroup("Worker", accent: accent) {
+        TronSettingsGroup("Worker") {
                 VStack(spacing: 0) {
                     let rows = workerRows(task)
                     if let checkin = task.checkins.last {

@@ -42,7 +42,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   leading toolbar button toggles Recent and By Project (folders per project and server, ten per
   folder by default, Settings › Appearance › **Chats per project**, 1–100), remembered on this
   iPhone (`dashboard.otherSessions.layout.v1`). Swipes:
-  Archive/Unarchive (gray, `session-archive.v1`), Rename (emerald), Mark Read/Unread (gray), Delete
+  Archive/Unarchive (gray, `session-archive.v1`), Rename (theme accent), Mark Read/Unread (gray), Delete
   (red, no destructive role); every one confirms through the shared sheet and nothing is staged
   locally. **Archived (N)** is not on the dashboard: it is the last section of the Other Sessions sheet (View All) in
   both layouts, only for a non-zero count, collapsed until tapped (a non-zero count keeps the Other
@@ -83,7 +83,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   obstruction never shrink it, then scrolls smoothly (#330). A detached reader keeps one frozen installed commit until it returns.
   UIKit owns keyboard motion and the composer's single first responder; the composer is the
   ScrollView's sole bottom safe-area inset. Exactly one scroll owns the status-bar gesture.
-- **Spatial roles.** User prompts right-anchored (≤ 364 points, emerald glass), agent prose and
+- **Spatial roles.** User prompts right-anchored (≤ 364 points, clear glass), agent prose and
   tools left, system events centered. Entrances follow the role once per semantic identity;
   existing rows never animate stack-wide. An outgoing prompt installs at full natural size and
   only fades and rises 20 points over 280 ms, keeping its physical row through canonical
@@ -97,7 +97,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   replaces Stop when a draft exists; `acceptsQueuedPrompts` alone allows steering (the send
   menu picks steer or follow-up). Stop is preemptive and fenced by the operation ID. Queue cards
   (≤ 364 points) open an editor and cut long text like a user prompt; long-press reorders or clears. Steer cards and their editor
-  share primary ink and `tronPrimarySurface` glass with the Home sheet and Manage Session; follow-up stays purple.
+  share primary ink and clear glass with the Home sheet and Manage Session; follow-up stays purple.
   The shared prompt card owns annotation-envelope rendering in optimistic, pending and queued states:
   annotation chips sit inside the card beneath its header, even without typed text. Photo/file-only
   prompts keep their attachment content in the same card; empty typed text remains editable/sendable. `/` completes commands and
@@ -193,7 +193,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   capability-gated stop (`process-transcript-abort.v1`).
 - **Manage Session.** Usage card (tokens left over the used line, Compact Now trailing), then
   `MCPSignInCard` (only while an MCP server reported by `mcp.list` needs sign-in; Sign In starts
-  `mcp.auth.start` for this session and opens `MCPAuthSheet`), then the shared primary-themed `ManageModelConfigurationCard` (catalog model/provider, Switch Model, Effort and
+  `mcp.auth.start` for this session and opens `MCPAuthSheet`), then the shared system-primary `ManageModelConfigurationCard` (catalog model/provider, Switch Model, Effort and
   Context Window), read from `settings.resolve`, the model catalog and the session's thinking levels; writes
   go through `settings.change`; the shared approval sheet owns request review.
   Session container: Workspace (`workspace-inspector.v1`), Instructions, Session
@@ -201,8 +201,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   Terminal and Export as HTML/JSON. Workspace gives its single-line horizontally scrolling path a full line above a
   horizontally scrolling status-pill row; status content stays clipped to that row. Manage Session, the Home sheet and every sheet they open take
   the selected primary sheet theme (semantic colors aside). Session's usage, Model, workspace/history
-  and settings containers share one primary ink/`tronPrimarySurface` theme scope; Terminal/export stay
-  outside it with their slate treatment. The plain context usage bar,
+  and settings containers share one primary-ink theme scope. The plain context usage bar,
   attributed Tools/Rules/Skills source capsules, and history prompt/response icons and Current
   pill resolve `tronPrimary` in their shared owners; source capsule fill and Current pill
   fill/border derive from the same ink. Other history kinds retain semantic colors.

@@ -31,17 +31,7 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
         self.statusContent = statusContent()
     }
 
-    private var accent: Color {
-        switch behavior {
-        case .steer: return .tronPrimary
-        case .followUp: return .tronPurple
-        case .ordinary, .unknown: return .tronTextSecondary
-        }
-    }
-
-    private var surfaceAccent: Color {
-        behavior == .steer ? .tronPrimarySurface : accent
-    }
+    private var accent: Color { behavior == .followUp ? .tronPurple : .tronPrimary }
 
     var body: some View {
         let shape = RoundedRectangle(
@@ -59,11 +49,8 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
             .contentShape(shape)
             .modifier(ChatPromptActivationModifier(action: onActivate))
             .tronGlassSurface(
-                accent: surfaceAccent,
                 cornerRadius: ChatPromptContainerStyle.cornerRadius,
-                tintOpacity: ChatPromptContainerStyle.tintOpacity,
-                interactive: isInteractive,
-                respectsSettingsTheme: false
+                interactive: isInteractive
             )
         }
     }
@@ -75,7 +62,7 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
             HStack(alignment: .center, spacing: 10) {
                 Text(title)
                     .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .bold))
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .lineLimit(1)
                     .layoutPriority(1)
 
@@ -83,7 +70,7 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
                 if let detail {
                     Text(detail)
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .multilineTextAlignment(.trailing)
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
@@ -97,7 +84,7 @@ struct ChatPromptCard<AttachmentContent: View, StatusContent: View>: View {
                         width: QueuedMessageCardLayout.arrowContainerSize,
                         height: QueuedMessageCardLayout.arrowContainerSize
                     )
-                    .background(surfaceAccent.opacity(0.13), in: Circle())
+                    .background(accent.opacity(0.13), in: Circle())
                 statusContent
             }
 
@@ -151,7 +138,7 @@ struct ChatPendingPromptRow: View, Equatable {
                     CanonicalResourceChips(owner: presentation.id, resources: presentation.resourceInvocations)
                     Label(presentation.statusTitle, systemImage: "clock.arrow.circlepath")
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary).labelStyle(.tronAccentIcon)
                         .accessibilityLabel(presentation.statusTitle)
                     if !displayText.isEmpty {
                         ChatUserPromptContent(text: displayText)
@@ -163,7 +150,7 @@ struct ChatPendingPromptRow: View, Equatable {
                         attachments: presentation.attachments
                     )
                     if !attachmentChips.isEmpty {
-                        QueuedMessageAttachmentChipRow(chips: attachmentChips, accent: .tronTextSecondary)
+                        QueuedMessageAttachmentChipRow(chips: attachmentChips, accent: .tronPrimary)
                     }
                 }
             }
@@ -205,7 +192,7 @@ struct ChatPendingPromptRow: View, Equatable {
                     if !chips.isEmpty {
                         QueuedMessageAttachmentChipRow(
                             chips: chips,
-                            accent: presentation.cardBehavior == .followUp ? .tronPurple : .tronEmerald
+                            accent: presentation.cardBehavior == .followUp ? .tronPurple : .tronPrimary
                         )
                     }
                 },
@@ -286,7 +273,7 @@ struct ChatOutgoingSubmissionRow: View, Equatable {
         if !chips.isEmpty {
             QueuedMessageAttachmentChipRow(
                 chips: chips,
-                accent: presentation.cardBehavior == .followUp ? .tronPurple : .tronEmerald
+                accent: presentation.cardBehavior == .followUp ? .tronPurple : .tronPrimary
             )
         }
     }

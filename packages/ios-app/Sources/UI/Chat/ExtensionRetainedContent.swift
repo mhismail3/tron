@@ -153,7 +153,7 @@ struct UnifiedActivityButton: View {
                             size: ComposerControlMetrics.symbolSize,
                             weight: .semibold
                         ))
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronAccent)
                         .transition(.opacity)
                 } else {
                     ProcessActivityOrb(
@@ -167,7 +167,7 @@ struct UnifiedActivityButton: View {
         }
         .buttonStyle(.plain)
         .glassEffect(
-            .regular.tint(Color.tronPhthaloGreen.opacity(0.25)).interactive(),
+            .regular.interactive(),
             in: .circle
         )
         .glassEffectID("chat-unified-activity", in: glassNamespace)

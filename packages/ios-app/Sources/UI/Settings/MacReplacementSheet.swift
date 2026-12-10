@@ -107,7 +107,7 @@ struct MacReplacementSheet: View {
                         }
                         terminalGroup(operation)
                     } else if connected {
-                        TronSheetLoadingState(label: "Loading replacement…", accent: .tronPrimary)
+                        TronSheetLoadingState(label: "Loading replacement…", accent: .tronAccent)
                     } else {
                         offlineRow(operation: nil)
                     }
@@ -116,13 +116,13 @@ struct MacReplacementSheet: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .tronScrollEdgeChrome()
-            .tronNavigationTitle("Replace Mac App", accent: .tronPrimary)
+            .tronNavigationTitle("Replace Mac App", accent: .tronAccent)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }
@@ -153,13 +153,13 @@ struct MacReplacementSheet: View {
 
     private func summaryGroup(_ operation: MacReplacementOperation) -> some View {
         let accent = MacReplacementPresentation.stateAccent(operation)
-        return TronSettingsGroup("Replacement", accent: accent) {
+        return TronSettingsGroup("Replacement") {
             VStack(spacing: 0) {
                 TronValueRow(
                     icon: operation.path == "quick" ? "hammer" : "shippingbox",
                     title: MacReplacementPresentation.pathTitle(operation.path),
                     detail: MacReplacementPresentation.reasonDetail(operation.reason),
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 )
                 TronSettingsDivider(accent: accent)
                 TronValueRow(
@@ -190,10 +190,10 @@ struct MacReplacementSheet: View {
     }
 
     private func stepsGroup(_ operation: MacReplacementOperation) -> some View {
-        TronSettingsGroup("Steps", accent: .tronPrimary) {
+        TronSettingsGroup("Steps") {
             VStack(spacing: 0) {
                 ForEach(Array(operation.steps.enumerated()), id: \.element.id) { index, step in
-                    if index > 0 { TronSettingsDivider(accent: .tronPrimary) }
+                    if index > 0 { TronSettingsDivider(accent: .tronAccent) }
                     TronValueRow(
                         icon: MacReplacementPresentation.stepIcon(step),
                         title: step.title,
@@ -210,7 +210,7 @@ struct MacReplacementSheet: View {
     }
 
     private func errorGroup(_ error: MacReplacementError, rollback: MacReplacementRollback?) -> some View {
-        TronSettingsGroup("Error", accent: .tronError) {
+        TronSettingsGroup("Error") {
             VStack(spacing: 0) {
                 TronValueRow(icon: "exclamationmark.triangle", title: "Failed at \(stepTitle(error.step))", detail: error.message, accent: .tronError)
                     .textSelection(.enabled)
@@ -236,7 +236,7 @@ struct MacReplacementSheet: View {
     }
 
     private func workersGroup(_ workers: [MacReplacementWorker], operation: MacReplacementOperation) -> some View {
-        TronSettingsGroup("Stopped Workers", detail: "Each resumes in place, in its own session.", accent: .tronPurple) {
+        TronSettingsGroup("Stopped Workers", detail: "Each resumes in place, in its own session.") {
             VStack(spacing: 0) {
                 ForEach(Array(workers.enumerated()), id: \.element.id) { index, worker in
                     if index > 0 { TronSettingsDivider(accent: .tronPurple) }
@@ -264,7 +264,7 @@ struct MacReplacementSheet: View {
     }
 
     private func terminalGroup(_ operation: MacReplacementOperation) -> some View {
-        TronSettingsGroup("On the Mac", accent: .tronCyan) {
+        TronSettingsGroup("On the Mac") {
             TronValueRow(
                 icon: "terminal",
                 title: "scripts/tron mac replace --status --follow",

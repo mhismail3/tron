@@ -147,7 +147,7 @@ struct ExtensionFrameView: View {
                 .padding(.top, 7)
             Text(attributed)
                 .font(TronTypography.bodySM)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -169,7 +169,7 @@ struct ExtensionFrameView: View {
             if let hex = presentation.foregroundHex {
                 segment.foregroundColor = Color(hex: hex)
             } else if presentation.usesSecondaryForeground {
-                segment.foregroundColor = Color.tronTextSecondary
+                segment.foregroundColor = Color.tronTextMuted
             }
             if let url = presentation.link { segment.link = url }
             result += segment

@@ -462,6 +462,7 @@ struct ComposerResourcePicker: View {
     let source: ComposerResourcePickerSource
     let entries: [ComposerResourceEntry]
     let keyboardVisible: Bool
+    let showsScopeBadges: Bool
     let onSelect: (ComposerResourceEntry) -> Void
     let onDismiss: () -> Void
 
@@ -514,7 +515,7 @@ struct ComposerResourcePicker: View {
                     if !query.isEmpty {
                         Text("· \"\(query)\"")
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                     }
                 }
                 .foregroundStyle(accent)
@@ -522,7 +523,7 @@ struct ComposerResourcePicker: View {
                 Button(action: onDismiss) {
                     Image(systemName: "xmark.circle.fill")
                         .font(TronTypography.sans(size: TronTypography.sizeXL))
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                         .frame(width: 36, height: 36)
                         .contentShape(Rectangle())
                 }
@@ -539,7 +540,7 @@ struct ComposerResourcePicker: View {
                     Text("No \(title.lowercased()) found")
                 }
                 .font(TronTypography.settingsRowSubtext)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
             } else {
@@ -561,7 +562,7 @@ struct ComposerResourcePicker: View {
         }
         .padding(.bottom, 6)
         .glassEffect(
-            .regular.tint(accent.opacity(0.15)),
+            .regular,
             in: RoundedRectangle(cornerRadius: 16, style: .continuous)
         )
         .accessibilityElement(children: .contain)
@@ -593,18 +594,20 @@ struct ComposerResourcePicker: View {
                         HStack(spacing: 5) {
                             Text(entry.friendlyName)
                                 .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .bold))
-                                .foregroundStyle(Color.tronTextPrimary)
+                                .foregroundStyle(Color.tronPrimary)
                                 .lineLimit(1)
-                            ComposerResourceBadges(
-                                origin: entry.resourceOrigin, scope: entry.resourceScope,
-                                accent: accent(for: entry)
-                            )
+                            if showsScopeBadges {
+                                ComposerResourceBadges(
+                                    origin: entry.resourceOrigin, scope: entry.resourceScope,
+                                    accent: accent(for: entry)
+                                )
+                            }
                         }
                         Text(ComposerResourceContentPresentation.normalizingSoftWraps(
                             in: entry.description ?? entry.argumentHint ?? "No description"
                         ))
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                             .lineLimit(1)
                             .tronListMarker(.subtext)
                     }
@@ -613,7 +616,7 @@ struct ComposerResourcePicker: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(CanonicalResourceChipPresentation.kindTitle(for: entry.invocation())), \(entry.displayName)\(ComposerResourceBadges.titles(origin: entry.resourceOrigin, scope: entry.resourceScope).map { ", \($0)" }.joined())")
+            .accessibilityLabel("\(CanonicalResourceChipPresentation.kindTitle(for: entry.invocation())), \(entry.displayName)\((showsScopeBadges ? ComposerResourceBadges.titles(origin: entry.resourceOrigin, scope: entry.resourceScope) : []).map { ", \($0)" }.joined())")
             .accessibilityHint("Selects \(entry.kind == .skill ? "@" : "/")\(entry.displayName)")
 
             Button { detail = entry } label: {
@@ -818,11 +821,11 @@ struct ComposerResourceDetailSheet: View {
         if let description = resolvedDescription, !description.isEmpty {
             Text(ComposerResourceContentPresentation.normalizingSoftWraps(in: description))
                 .font(TronTypography.body)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .tronGlassSurface(accent: accent, tintOpacity: 0.10)
+                .tronGlassSurface()
         }
     }
 
@@ -837,7 +840,7 @@ struct ComposerResourceDetailSheet: View {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(loadError)
                             .font(TronTypography.bodySM)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                         Button("Try Again", systemImage: "arrow.clockwise") { loadRevision &+= 1 }
                             .font(TronTypography.buttonSM)
                             .foregroundStyle(accent)
@@ -845,18 +848,18 @@ struct ComposerResourceDetailSheet: View {
                 } else if sessionID == nil {
                     Text("Source content is unavailable for this session.")
                         .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                 } else if detail != nil {
                     Text("This resource does not expose body content.")
                         .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                 } else {
                     TronLoadingState(label: "Loading resource content…", accent: accent)
                 }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .tronScrollSurface(accent: accent, cornerRadius: 16, tintOpacity: 0.06)
+            .tronScrollSurface(cornerRadius: 16)
         }
     }
 

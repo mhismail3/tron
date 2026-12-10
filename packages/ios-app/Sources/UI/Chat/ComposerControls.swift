@@ -127,7 +127,7 @@ struct MultilineComposerTextView: UIViewRepresentable {
         }
         view.backgroundColor = .clear
         view.textColor = UIColor(Color.inputText)
-        view.tintColor = UIColor(Color.tronPrimary)
+        view.tintColor = UIColor(Color.tronAccent)
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
         view.contentInset = .zero
@@ -150,7 +150,7 @@ struct MultilineComposerTextView: UIViewRepresentable {
 
     func updateUIView(_ view: LayoutAwareTextView, context: Context) {
         view.textColor = UIColor(Color.inputText)
-        view.tintColor = UIColor(Color.tronPrimary)
+        view.tintColor = UIColor(Color.tronAccent)
         view.scrollsToTop = !context.environment.chatOwnsStatusBar
         context.coordinator.parent.responder?.detach(view)
         context.coordinator.parent = self
@@ -514,7 +514,7 @@ struct SessionContextProgressButton: View {
         switch boundedPercentage {
         case 95...: .tronError
         case 80...: .tronAmber
-        default: .tronPrimary
+        default: .tronAccent
         }
     }
 
@@ -651,11 +651,11 @@ struct ComposerTrailingButton: View {
                                 size: ComposerControlMetrics.symbolSize,
                                 weight: .semibold
                             ))
-                            .foregroundStyle(isDisabled ? Color.tronPrimary.opacity(0.3) : Color.tronPrimary)
+                            .foregroundStyle(isDisabled ? Color.tronAccent.opacity(0.3) : Color.tronAccent)
                             .opacity(isSending ? 0 : 1)
                             .scaleEffect(isSending && !reduceMotion ? 0.72 : 1)
                         if isSending {
-                            TronPulseLoadingIndicator(accent: .tronPrimary, size: 18)
+                            TronPulseLoadingIndicator(accent: .tronAccent, size: 18)
                                 .transition(
                                     reduceMotion
                                         ? .opacity

@@ -110,7 +110,7 @@ private struct InAppNoticeStack: View {
                                     .fill(Color.tronSurfaceElevated)
                                     .overlay {
                                         RoundedRectangle(cornerRadius: InAppNoticeLayout.cornerRadius, style: .continuous)
-                                            .strokeBorder(Color.tronTextSecondary.opacity(0.15))
+                                            .strokeBorder(Color.tronPrimary.opacity(0.15))
                                     }
                                     .offset(y: CGFloat(index + 1) * 6)
                                     .zIndex(-Double(index + 1))
@@ -139,7 +139,7 @@ private struct InAppNoticeCard: View {
         switch notice.role {
         case .error: .tronError
         case .warning: .tronAmber
-        case .success, .progress, .info: .tronPrimary
+        case .success, .progress, .info: .tronAccent
         }
     }
     private var symbol: String {
@@ -162,13 +162,13 @@ private struct InAppNoticeCard: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text(notice.title)
                     .font(TronTypography.sans(size: TronTypography.sizeBody - 0.5, weight: .semibold))
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                 if let message = notice.message {
                     Text(message)
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM - 0.5))
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(4)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -183,7 +183,7 @@ private struct InAppNoticeCard: View {
             in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         )
         .glassEffect(
-            .regular.tint(accent.opacity(0.26)),
+            .regular,
             in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         )
         .contentShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))

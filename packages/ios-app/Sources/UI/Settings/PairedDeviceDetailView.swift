@@ -177,12 +177,12 @@ struct PairedDeviceDetailView: View {
                 icon: "iphone.and.arrow.forward",
                 onConfirm: { Task { await requestInstall() } },
                 additionalContent: AnyView(
-                    TronSettingsGroup("Build", detail: "Fast debug uses incremental, unoptimized compilation for UI iteration.", accent: .tronPrimary) {
+                    TronSettingsGroup("Build", detail: "Fast debug uses incremental, unoptimized compilation for UI iteration.") {
                         TronToggleRow(
                             icon: "hare",
                             title: "Fast debug rebuild",
                             detail: "Use optimized compilation when off",
-                            accent: .tronPrimary,
+                            accent: .tronAccent,
                             isOn: $fastDebugRebuild
                         )
                     }
@@ -205,7 +205,7 @@ struct PairedDeviceDetailView: View {
     }
 
     private var deviceGroup: some View {
-        TronSettingsGroup("Authorized Device", accent: .tronPurple) {
+        TronSettingsGroup("Authorized Device") {
             VStack(spacing: 0) {
                 TronValueRow(
                     icon: "iphone",
@@ -229,15 +229,13 @@ struct PairedDeviceDetailView: View {
     private var serverSelectionGroup: some View {
         TronSettingsGroup(
             "Device Installation",
-            detail: "Administrative changes require this paired server to be the active connection.",
-            accent: .tronPrimary
-        ) {
+            detail: "Administrative changes require this paired server to be the active connection.") {
             Button { Task { await useServer() } } label: {
                 TronValueRow(
                     icon: "arrow.right.circle",
                     title: "Use This Server",
                     detail: "Connect before choosing the source repository",
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 )
                 .contentShape(Rectangle())
             }
@@ -250,16 +248,14 @@ struct PairedDeviceDetailView: View {
     private var installationGroup: some View {
         TronSettingsGroup(
             "Source Build and Install",
-            detail: "A supervised Mac performs a development-signed LocalDevice overwrite install for this authorized device.",
-            accent: .tronPrimary
-        ) {
+            detail: "A supervised Mac performs a development-signed LocalDevice overwrite install for this authorized device.") {
             VStack(spacing: 0) {
                 if loading {
                     TronValueRow(
                         icon: "arrow.clockwise",
                         title: "Loading installation settings…",
                         detail: nil,
-                        accent: .tronPrimary
+                        accent: .tronAccent
                     ) {
                         TronPulseLoadingIndicator(size: 18)
                     }
@@ -275,7 +271,7 @@ struct PairedDeviceDetailView: View {
                         icon: "hammer.circle",
                         title: "Installer Unavailable",
                         detail: "Rebuild the supervised Gateway from source to add iOS installation support.",
-                        accent: .tronSlate
+                        accent: .tronAccent
                     )
                 } else {
                     sourceRepositoryRow
@@ -294,7 +290,7 @@ struct PairedDeviceDetailView: View {
             } label: {
                 HStack(spacing: 8) {
                     if installActive {
-                        TronPulseLoadingIndicator(accent: .tronPrimary, size: 18)
+                        TronPulseLoadingIndicator(accent: .tronAccent, size: 18)
                     } else {
                         Image(systemName: "iphone.and.arrow.forward")
                     }
@@ -317,11 +313,11 @@ struct PairedDeviceDetailView: View {
             TronValueRow(
                 icon: "folder.badge.gearshape",
                 title: "Source Repository",
-                accent: .tronPrimary
+                accent: .tronAccent
             ) {
                 TronInlineActionLabel(
                     config?.sourceRoot.map(GatewayConnectionDetailPresentation.redactedMacPath) ?? "Not configured",
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 )
             }
             .contentShape(Rectangle())

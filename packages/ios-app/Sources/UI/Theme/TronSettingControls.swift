@@ -7,7 +7,7 @@ struct TronSettingsCaption: View {
     var body: some View {
         Text(text)
             .font(TronTypography.settingsRowSubtext)
-            .foregroundStyle(Color.tronTextSecondary)
+            .foregroundStyle(Color.tronPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, inset)
@@ -39,7 +39,7 @@ struct TronSettingsNotice: View {
             }
         }
         .tronSettingsVisualTheme(accent: accent)
-        .tronGlassSurface(accent: accent, tintOpacity: 0.09, respectsSettingsTheme: false)
+        .tronGlassSurface()
     }
 }
 
@@ -48,7 +48,7 @@ struct TronSelectionRow<Choices: View>: View {
     let title: String
     var detail: String? = nil
     let value: String
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     @ViewBuilder let choices: () -> Choices
 
     var body: some View {
@@ -73,7 +73,7 @@ struct TronChoiceRow<ID: Hashable>: View {
     var detail: String? = nil
     let choices: [TronChoice<ID>]
     let selected: ID?
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     let onChoose: (ID) -> Void
 
     var body: some View {
@@ -119,7 +119,7 @@ struct TronSelectionSheetRow<Destination: View>: View {
     var detail: String? = nil
     let value: String
     var accessibilityLabel: String? = nil
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     var valueFixed = false
     @ViewBuilder let destination: () -> Destination
     @Environment(\.tronSettingsVisualTheme) private var theme
@@ -148,20 +148,20 @@ struct TronCatalogOptionRow: View {
     let action: () -> Void
     @Environment(\.tronSettingsVisualTheme) private var theme
 
-    private var accent: Color { theme?.accent ?? (isSelected ? .tronPrimary : .tronSlate) }
+    private var accent: Color { theme?.accent ?? (isSelected ? .tronAccent : .tronSlate) }
 
     var body: some View {
         Button(action: action) {
             TronSettingsRow(icon: isSelected ? "checkmark.circle.fill" : icon,
                             title: title, subtitle: summary, accent: accent,
-                            subtitleColor: .tronTextSecondary,
+                            subtitleColor: .tronPrimary,
                             footnote: detail, footnoteIsIdentifier: detailIsIdentifier,
                             iconIsLoading: isSelected && isApplying) {
                 if let badge { TronStatusPill(text: badge, accent: .tronCyan) }
             }
         }
         .buttonStyle(.plain)
-        .tronScrollSurface(accent: accent, cornerRadius: 14, tintOpacity: isSelected ? 0.18 : 0.08)
+        .tronScrollSurface(cornerRadius: 14)
         .disabled(!isEnabled)
         .accessibilityLabel([title, summary, detail].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(isSelected && isApplying ? "Applying configuration" : isSelected ? "Selected" : "")
@@ -173,7 +173,7 @@ struct TronNumberSettingRow: View {
     let title: String
     var detail: String? = nil
     @Binding var value: Int
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     var stagedText: Binding<String?>? = nil
     @State private var text: String?
     @State private var acceptedBinding: Binding<Int>?
@@ -212,7 +212,7 @@ struct TronNumberSettingRow: View {
             if invalid {
                 Text(Self.invalidInputMessage)
                     .font(TronTypography.secondaryDescription)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
                     .padding(.bottom, 12)
             }
@@ -249,7 +249,7 @@ struct TronTextSettingRow: View {
     var detail: String? = nil
     @Binding var value: String
     var keyboard: UIKeyboardType = .default
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
 
     var body: some View {
         TronSettingsRow(icon: icon, title: title, subtitle: detail, accent: accent) {
@@ -279,7 +279,7 @@ struct TronSettingsCodeRow: View {
     var body: some View {
         Text(verbatim: text)
             .font(TronTypography.code(size: TronTypography.sizeBodySM))
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)

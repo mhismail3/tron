@@ -42,12 +42,12 @@ struct SessionActivitySheet: View {
                             }
                         }
                         if sections.active.isEmpty && sections.recent.isEmpty && extensionContent.isEmpty {
-                            TronGlassCard(accent: .tronSlate) {
+                            TronGlassCard {
                                 TronPlaceholderState(
                                     title: "No activity",
                                     detail: "Running subagents and retained extension content appear here.",
                                     icon: "square.on.square.dashed",
-                                    accent: .tronPrimary
+                                    accent: .tronAccent
                                 )
                             }
                         }
@@ -56,14 +56,14 @@ struct SessionActivitySheet: View {
                 }
                 .tronScrollEdgeChrome()
             }
-            .tronNavigationTitle("Activity", accent: .tronPrimary)
+            .tronNavigationTitle("Activity", accent: .tronAccent)
             .toolbar { doneToolbar }
         }
         .tronManagedSheet(item: $selectedProcess, identity: { "activity-process.\($0.id)" }) { process in
             ReadOnlySubagentSessionSheet(parentSessionID: sessionID, process: process)
         }
         .tronTopBlur(.sheet)
-        .tronSettingsVisualTheme(accent: .tronPrimary)
+        .tronSettingsVisualTheme(accent: .tronAccent)
         .tronPresentation()
         .accessibilityIdentifier("session-activity-sheet")
     }
@@ -121,7 +121,7 @@ struct SessionActivitySheet: View {
             Button { dismiss() } label: {
                 Image(systemName: "checkmark")
                     .font(TronTypography.buttonSM)
-                    .tronToolbarAction(accent: .tronPrimary)
+                    .tronToolbarAction(accent: .tronAccent)
             }
             .accessibilityLabel("Done")
         }
@@ -134,7 +134,7 @@ private struct ActivitySectionHeader: View {
     var body: some View {
         Text(title)
             .tronSectionHeading()
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .padding(.top, 4)
             .accessibilityAddTraits(.isHeader)
     }
@@ -144,7 +144,7 @@ private struct ExtensionContentEntryCard: View {
     let entry: ExtensionRetainedContent.Entry
 
     var body: some View {
-        TronGlassCard(accent: .tronPrimary, cornerRadius: 14) {
+        TronGlassCard(cornerRadius: 14) {
             entryContent
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)
@@ -159,7 +159,7 @@ private struct ExtensionContentEntryCard: View {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     Text(line)
                         .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -171,7 +171,7 @@ private struct ExtensionContentEntryCard: View {
         case .status(let text):
             Text(text)
                 .font(TronTypography.bodySM)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -187,10 +187,10 @@ private struct ExtensionContentNotice: View {
         HStack(alignment: .top, spacing: 6) {
             Image(systemName: "info.circle")
                 .font(TronTypography.caption)
-                .foregroundStyle(Color.tronTextMuted)
+                .foregroundStyle(Color.tronAccent)
             Text(text)
                 .font(TronTypography.settingsRowSubtext)
-                .foregroundStyle(Color.tronTextMuted)
+                .foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

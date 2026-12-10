@@ -39,6 +39,7 @@ struct ChatComposerView: View {
     let attachmentActionsEnabled: Bool
     let resourcePickerAvailable: Bool
     let showsCommandPicker: Bool
+    let showsResourceScopeBadges: Bool
     let commandPickerAvailable: Bool
     let promptPickerAvailable: Bool
     let glassNamespace: Namespace.ID
@@ -225,6 +226,7 @@ struct ChatComposerView: View {
                 source: resourcePicker,
                 entries: resourceResults,
                 keyboardVisible: keyboardVisible,
+                showsScopeBadges: showsResourceScopeBadges,
                 onSelect: onSelectResource,
                 onDismiss: onDismissResourcePicker
             )
@@ -294,7 +296,7 @@ struct ChatComposerView: View {
         .frame(maxWidth: .infinity, minHeight: 40)
         .padding(.horizontal, 4)
         .glassEffect(
-            .regular.tint(Color.tronPhthaloGreen.opacity(0.25)).interactive(),
+            .regular.interactive(),
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
         .glassEffectID("chat-composer", in: glassNamespace)
@@ -317,7 +319,7 @@ struct ChatComposerView: View {
                     size: ComposerControlMetrics.symbolSize,
                     weight: .semibold
                 ))
-                .foregroundStyle(attachmentActionsEnabled ? Color.tronPrimary : Color.tronTextMuted)
+                .foregroundStyle(attachmentActionsEnabled ? Color.tronAccent : Color.tronTextMuted)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             ComposerAttachmentMenuButton(
@@ -340,13 +342,13 @@ struct ChatComposerView: View {
         Button(action: onCatchUp) {
             Image(systemName: "arrow.down")
                 .font(TronTypography.buttonSM)
-                .foregroundStyle(Color.tronPrimary)
+                .foregroundStyle(Color.tronAccent)
                 .frame(width: ComposerControlMetrics.hitTarget, height: ComposerControlMetrics.hitTarget)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .glassEffect(
-            .regular.tint(Color.tronPhthaloGreen.opacity(0.25)).interactive(),
+            .regular.interactive(),
             in: .circle
         )
         .glassEffectID("chat-catch-up", in: glassNamespace)

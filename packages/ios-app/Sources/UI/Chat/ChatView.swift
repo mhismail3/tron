@@ -204,7 +204,7 @@ struct ChatView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .background(InteractivePopGestureEnabler())
-        .tint(Color.tronPrimary)
+        .tint(Color.tronAccent)
     }
 
     private var chatRoutes: ChatRoutes {
@@ -1805,7 +1805,7 @@ struct ChatView: View {
                     TronBackdrop()
                         .ignoresSafeArea(.container, edges: .top)
                 }
-                TronPulseLoadingIndicator(accent: .tronPrimary, size: 44)
+                TronPulseLoadingIndicator(accent: .tronAccent, size: 44)
                     .padding(18)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1835,7 +1835,7 @@ struct ChatView: View {
                 .font(TronTypography.body)
             Text(message)
                 .font(TronTypography.bodySM)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .multilineTextAlignment(.center)
             Button("Retry") { Task { await retryRecovery() } }
                 .buttonStyle(.plain)
@@ -2520,7 +2520,7 @@ struct ChatView: View {
             if case let .failed(message) = model.transcriptLoadState {
                 Text(message)
                     .font(TronTypography.settingsRowSubtext)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .multilineTextAlignment(.center)
                     .padding(.top, 42)
             }
@@ -2566,6 +2566,7 @@ struct ChatView: View {
             attachmentActionsEnabled: attachmentActionsEnabled,
             resourcePickerAvailable: resourcePickerAvailable,
             showsCommandPicker: !isHomeRoute,
+            showsResourceScopeBadges: !isHomeRoute,
             commandPickerAvailable: currentComposerResourceCatalog != nil,
             promptPickerAvailable: currentComposerResourceCatalog != nil,
             glassNamespace: composerGlassNamespace,
@@ -2658,7 +2659,7 @@ struct ChatView: View {
                 } else {
                     Text(chatTitle)
                         .font(TronTypography.headline)
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronAccent)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .accessibilityLabel(chatTitle)

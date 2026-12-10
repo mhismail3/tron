@@ -166,7 +166,7 @@ struct DecisionSheet: View {
                     if let decision {
                         DecisionCard(decision: decision, note: $note, swipe: nil, onAnswered: { dismiss() }, onOpenSession: open)
                     } else if let failure {
-                        TronPlaceholderState(title: "Decision unavailable", detail: failure, icon: "exclamationmark.triangle", accent: .tronPrimary)
+                        TronPlaceholderState(title: "Decision unavailable", detail: failure, icon: "exclamationmark.triangle", accent: .tronAccent)
                     } else {
                         TronSheetLoadingState(label: "Loading decision…")
                     }

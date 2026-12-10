@@ -17,7 +17,7 @@ extension HomeSheet {
             } else {
                 HomeContextSummaryCard(snapshot: sessionID.flatMap { model.sessionContextPresentation(for: $0) }, read: read)
                 manageRows(read)
-                TronGlassCard(accent: accent) {
+                TronGlassCard {
                     navigationRow(icon: "slider.horizontal.3", subtitle: "Model, pause, disable and delegation",
                                   destination: .controls, id: "home-manage-controls")
                 }
@@ -28,7 +28,7 @@ extension HomeSheet {
 
     func manageRows(_ read: HomeManageDTO?) -> some View {
         let status = read?.status
-        return TronGlassCard(accent: accent) {
+        return TronGlassCard {
             VStack(spacing: 0) {
                 navigationRow(icon: "person.text.rectangle",
                               subtitle: read.map { HomeManageRowPresentation.profile($0.profile) },
@@ -60,7 +60,7 @@ extension HomeSheet {
         }
         if let sessionID { ManageModelConfigurationCard(sessionID: sessionID, home: true) }
         VStack(alignment: .leading, spacing: 0) {
-            TronGlassCard(accent: accent) {
+            TronGlassCard {
                 VStack(spacing: 0) { controlRows(read?.status) }
             }
             if read?.status.admitsTaskReads == true { HomeTaskSheet(permissionsFor: profileID) }

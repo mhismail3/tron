@@ -114,13 +114,13 @@ private struct CommandLifecycleDetailsSheet: View {
                         TronMarkdownView(text: arguments, streaming: false)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(TronSpacing.lg)
-                            .tronGlassSurface(accent: accent, tintOpacity: 0.08)
+                            .tronGlassSurface()
                         Text("Arguments are passed exactly to the extension and may be case-sensitive.")
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                     }
                     TronTechnicalMetadataSection(title: "Command", items: metadata, accent: accent)
-                    TronTechnicalMetadataSection(title: "Canonical identity", items: identity, accent: .tronSlate)
+                    TronTechnicalMetadataSection(title: "Canonical identity", items: identity, accent: .tronAccent)
                 }
                 .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)

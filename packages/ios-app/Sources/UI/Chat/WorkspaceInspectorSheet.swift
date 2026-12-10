@@ -228,13 +228,13 @@ struct WorkspaceInspectorSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: Self.title, accent: .tronPrimary)
+                    TronSheetTitle(title: Self.title, accent: .tronAccent)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }
@@ -297,15 +297,15 @@ struct WorkspaceInspectorSheet: View {
             }
         }
         .tronTopBlur(.sheet)
-        .tronSettingsVisualTheme(accent: .tronPrimary)
-        .tint(Color.tronPrimary)
+        .tronSettingsVisualTheme(accent: .tronAccent)
+        .tint(Color.tronAccent)
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "folder.fill")
-                    .foregroundStyle(Color.tronPrimary)
+                    .foregroundStyle(Color.tronAccent)
                 ScrollView(.horizontal, showsIndicators: false) {
                     Text(owner.inspection?.root ?? "Loading workspace…")
                         .font(TronTypography.codeContent)
@@ -344,11 +344,11 @@ struct WorkspaceInspectorSheet: View {
     }
 
     @ViewBuilder private func repositoryPills(_ repository: SessionWorkspaceRepository) -> some View {
-        ToolStaticChip(icon: "arrow.triangle.branch", text: branchLabel(repository), accent: .tronPrimary)
+        ToolStaticChip(icon: "arrow.triangle.branch", text: branchLabel(repository), accent: .tronAccent)
         ToolStaticChip(icon: repository.dirty ? "pencil.and.list.clipboard" : "checkmark.circle",
-                       text: repository.dirty ? "\(repository.changes.count) changed" : "Clean", accent: .tronPrimary)
+                       text: repository.dirty ? "\(repository.changes.count) changed" : "Clean", accent: .tronAccent)
         if repository.detached {
-            ToolStaticChip(icon: "link.badge.plus", text: "Detached HEAD", accent: .tronPrimary)
+            ToolStaticChip(icon: "link.badge.plus", text: "Detached HEAD", accent: .tronAccent)
         }
     }
 
@@ -359,7 +359,7 @@ struct WorkspaceInspectorSheet: View {
         return TronSegmentedControl(
             options: available.map { (label: $0.rawValue, value: $0) },
             selection: $selectedTab,
-            accent: .tronPrimary,
+            accent: .tronAccent,
             foreground: .tronPrimary,
             minimumHeight: 40
         )
@@ -367,7 +367,7 @@ struct WorkspaceInspectorSheet: View {
 
     @ViewBuilder private var content: some View {
         if owner.loadingInspection && owner.inspection == nil {
-            TronLoadingState(label: "Inspecting workspace…", accent: .tronPrimary)
+            TronLoadingState(label: "Inspecting workspace…", accent: .tronAccent)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             switch selectedTab {
@@ -383,14 +383,14 @@ struct WorkspaceInspectorSheet: View {
             fileActions
             let entries = (owner.directory?.entries ?? []).filter { includeHidden || !$0.hidden }
             if owner.loadingDirectory && owner.directory == nil {
-                TronLoadingState(label: "Loading files…", accent: .tronPrimary)
+                TronLoadingState(label: "Loading files…", accent: .tronAccent)
                     .frame(maxWidth: .infinity)
                     .padding(.top, 30)
             } else if entries.isEmpty {
                 TronInfoCard(
                     icon: "folder",
                     text: includeHidden ? "This folder is empty." : "No visible files or folders are here.",
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 )
             } else {
                 ForEach(entries) { entry in fileRow(entry).transition(.opacity) }
@@ -432,7 +432,7 @@ struct WorkspaceInspectorSheet: View {
             .padding(.vertical, 7)
         }
         .buttonStyle(.plain)
-        .glassEffect(.regular.tint(Color.tronPrimary.opacity(0.09)).interactive(), in: Capsule())
+        .glassEffect(.regular.interactive(), in: Capsule())
     }
 
     private func fileRow(_ entry: SessionWorkspaceDirectoryEntry) -> some View {
@@ -446,12 +446,12 @@ struct WorkspaceInspectorSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: fileIcon(entry))
                     .font(TronTypography.body)
-                    .foregroundStyle(entry.kind == .directory ? Color.tronPrimary : Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronAccent)
                     .frame(width: 22)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(entry.name)
                         .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                     if entry.size != nil || owner.changesByPath[entry.path] != nil || entry.kind == .symlink {
                         HStack(spacing: 6) {
@@ -462,7 +462,7 @@ struct WorkspaceInspectorSheet: View {
                             if entry.kind == .symlink { Text("Symbolic link") }
                         }
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                     }
                 }
                 Spacer(minLength: 8)
@@ -474,7 +474,7 @@ struct WorkspaceInspectorSheet: View {
         }
         .buttonStyle(.plain)
         .disabled(entry.kind == .symlink)
-        .tronScrollSurface(accent: .tronPrimary, cornerRadius: 14, tintOpacity: 0.07)
+        .tronScrollSurface(cornerRadius: 14)
         .accessibilityLabel(entry.name)
         .accessibilityValue(entry.kind == .symlink ? "Symbolic link, preview unavailable" : entry.kind.rawValue)
     }
@@ -489,7 +489,7 @@ struct WorkspaceInspectorSheet: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(group.title.uppercased())
                                 .tronSectionHeading()
-                                .foregroundStyle(Color.tronTextMuted)
+                                .foregroundStyle(Color.tronPrimary)
                             ForEach(group.rows) { change in changeRow(change) }
                         }
                     }
@@ -497,7 +497,7 @@ struct WorkspaceInspectorSheet: View {
             }
             .padding(18)
         } else {
-            TronInfoCard(icon: "folder", text: "Changes are unavailable because this workspace is not a Git repository.", accent: .tronPrimary)
+            TronInfoCard(icon: "folder", text: "Changes are unavailable because this workspace is not a Git repository.", accent: .tronAccent)
                 .padding(18)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
@@ -507,17 +507,17 @@ struct WorkspaceInspectorSheet: View {
         Button { openDiff(change) } label: {
             HStack(spacing: 10) {
                 Image(systemName: change.conflicted ? "exclamationmark.triangle.fill" : "doc.text.magnifyingglass")
-                    .foregroundStyle(change.conflicted ? Color.tronError : Color.tronPrimary)
+                    .foregroundStyle(change.conflicted ? Color.tronError : Color.tronAccent)
                     .frame(width: 20)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(change.path)
                         .font(TronTypography.codeContent)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                     if let originalPath = change.originalPath {
                         Text("from \(originalPath)")
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextMuted)
+                            .foregroundStyle(Color.tronPrimary)
                             .lineLimit(1)
                     }
                 }
@@ -525,7 +525,7 @@ struct WorkspaceInspectorSheet: View {
                 ToolStaticChip(
                     icon: changeStatusIcon(change),
                     text: changeStatusLabel(change),
-                    accent: change.conflicted ? .tronError : .tronPrimary
+                    accent: change.conflicted ? .tronError : .tronAccent
                 )
             }
             .padding(.horizontal, 12)
@@ -534,13 +534,13 @@ struct WorkspaceInspectorSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .tronScrollSurface(accent: change.conflicted ? .tronError : .tronPrimary, cornerRadius: 12, tintOpacity: 0.07)
+        .tronScrollSurface(cornerRadius: 12)
         .accessibilityLabel("\(change.path), \(changeLabel(change))")
     }
 
     @ViewBuilder private var historyContent: some View {
         if owner.inspection?.repository == nil {
-            TronInfoCard(icon: "clock.arrow.circlepath", text: "History is unavailable because this workspace is not a Git repository.", accent: .tronPrimary)
+            TronInfoCard(icon: "clock.arrow.circlepath", text: "History is unavailable because this workspace is not a Git repository.", accent: .tronAccent)
                 .padding(18)
         } else {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -555,18 +555,18 @@ struct WorkspaceInspectorSheet: View {
                                 Task { await owner.selectHistoryScope(scope, service: model.workspaceInspection, sessionID: sessionID) }
                             }
                         ),
-                        accent: .tronPrimary,
+                        accent: .tronAccent,
                         foreground: .tronPrimary,
                         minimumHeight: 36
                     )
                     .padding(.bottom, 14)
 
                 if owner.loadingHistory && owner.commits.isEmpty {
-                    TronLoadingState(label: "Loading history…", accent: .tronPrimary)
+                    TronLoadingState(label: "Loading history…", accent: .tronAccent)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 24)
                 } else if owner.commits.isEmpty {
-                    TronInfoCard(icon: "clock", text: "No commits are available for this scope.", accent: .tronPrimary)
+                    TronInfoCard(icon: "clock", text: "No commits are available for this scope.", accent: .tronAccent)
                 } else {
                     if owner.historyScope == .allReferences {
                         historyReferences
@@ -575,7 +575,7 @@ struct WorkspaceInspectorSheet: View {
                         commitRow(row)
                     }
                     if owner.historyCursor != nil {
-                        TronPaginationButton(label: "Load Earlier", loadingLabel: "Loading…", icon: "arrow.down", isLoading: owner.loadingHistory, accent: .tronPrimary) {
+                        TronPaginationButton(label: "Load Earlier", loadingLabel: "Loading…", icon: "arrow.down", isLoading: owner.loadingHistory, accent: .tronAccent) {
                             Task { await owner.loadHistory(service: model.workspaceInspection, sessionID: sessionID, append: true) }
                         }
                         .frame(maxWidth: .infinity, minHeight: 44)
@@ -592,7 +592,7 @@ struct WorkspaceInspectorSheet: View {
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(references, id: \.self) { reference in
-                    ToolStaticChip(icon: "arrow.triangle.branch", text: reference, accent: .tronPrimary)
+                    ToolStaticChip(icon: "arrow.triangle.branch", text: reference, accent: .tronAccent)
                 }
             }
             .padding(.vertical, 1)
@@ -611,7 +611,7 @@ struct WorkspaceInspectorSheet: View {
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
                         Text(commit.subject.isEmpty ? "Untitled commit" : commit.subject)
                             .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                             .lineLimit(1)
                         Spacer(minLength: 4)
                         Text(commit.shortOid)
@@ -620,14 +620,14 @@ struct WorkspaceInspectorSheet: View {
                     }
                     HStack(spacing: 8) {
                         Text(commit.authorName)
-                        Text(row.relativeTimestamp)
+                        Text(row.relativeTimestamp).foregroundStyle(Color.tronTextMuted)
                         if commit.parents.count > 1 {
                             Label("Merge", systemImage: "arrow.triangle.merge")
                                 .foregroundStyle(accent)
                         }
                     }
                     .font(TronTypography.sans(size: TronTypography.sizeBody2, weight: .medium))
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     if !commit.decorations.isEmpty {
                         Text(commit.decorations.joined(separator: " · "))
                             .font(TronTypography.sans(size: TronTypography.sizeBody2, weight: .semibold))
@@ -765,7 +765,7 @@ private struct WorkspaceGitDiffSheet: View {
         NavigationStack {
             Group {
                 if route.diff.binary {
-                    TronInfoCard(icon: "doc.badge.ellipsis", text: "This binary change does not have a text diff.", accent: .tronPrimary)
+                    TronInfoCard(icon: "doc.badge.ellipsis", text: "This binary change does not have a text diff.", accent: .tronAccent)
                         .padding(18)
                 } else if let presentation = route.presentation {
                     ScrollView(.vertical, showsIndicators: true) {
@@ -787,10 +787,10 @@ private struct WorkspaceGitDiffSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: route.diff.path, accent: .tronPrimary, truncationMode: .head)
+                    TronSheetTitle(title: route.diff.path, accent: .tronAccent, truncationMode: .head)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronPrimary) }
+                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent) }
                         .accessibilityLabel("Done")
                 }
             }
@@ -819,11 +819,11 @@ private struct WorkspaceCommitDetailSheet: View {
                     VStack(alignment: .leading, spacing: 7) {
                         Text(detail.subject.isEmpty ? "Untitled commit" : detail.subject)
                             .font(TronTypography.headline)
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                         if let messageBody {
                             Text(MarkdownPresentation.reflowProse(messageBody))
                                 .font(TronTypography.bodySM)
-                                .foregroundStyle(Color.tronTextSecondary)
+                                .foregroundStyle(Color.tronPrimary)
                                 .textSelection(.enabled)
                         }
                         Text("\(detail.authorName) · \(detail.shortOid) · \(GatewayTimestamp.relativeDescription(detail.authoredAt, relativeTo: .now))")
@@ -832,27 +832,27 @@ private struct WorkspaceCommitDetailSheet: View {
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronScrollSurface(accent: .tronPrimary, cornerRadius: 16, tintOpacity: 0.08)
+                    .tronScrollSurface(cornerRadius: 16)
 
                     if !detail.changes.isEmpty {
                         Text("CHANGED FILES")
                             .tronSectionHeading()
-                            .foregroundStyle(Color.tronTextMuted)
+                            .foregroundStyle(Color.tronPrimary)
                         ForEach(detail.changes) { change in
                             Button { openDiff(change) } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: "doc.text")
-                                        .foregroundStyle(Color.tronPrimary)
+                                        .foregroundStyle(Color.tronAccent)
                                         .frame(width: 20)
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(change.path)
                                             .font(TronTypography.codeContent)
-                                            .foregroundStyle(Color.tronTextPrimary)
+                                            .foregroundStyle(Color.tronPrimary)
                                             .lineLimit(2)
                                             .truncationMode(.middle)
                                         Text(change.kind.rawValue.capitalized)
                                             .font(TronTypography.settingsRowSubtext)
-                                            .foregroundStyle(Color.tronTextMuted)
+                                            .foregroundStyle(Color.tronPrimary)
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 }
@@ -862,7 +862,7 @@ private struct WorkspaceCommitDetailSheet: View {
                             }
                             .buttonStyle(.plain)
                             .disabled(!supportsHistoricalDiff)
-                            .tronScrollSurface(accent: .tronPrimary, cornerRadius: 14, tintOpacity: 0.06)
+                            .tronScrollSurface(cornerRadius: 14)
                             .accessibilityHint(supportsHistoricalDiff ? "Opens this file's diff for the commit" : "Historical file diffs require a newer Gateway")
                         }
                     }
@@ -872,9 +872,9 @@ private struct WorkspaceCommitDetailSheet: View {
             .tronScrollEdgeChrome()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .principal) { TronSheetTitle(title: "Commit", accent: .tronPrimary) }
+                ToolbarItem(placement: .principal) { TronSheetTitle(title: "Commit", accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronPrimary) }
+                    Button { dismiss() } label: { Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: .tronAccent) }
                         .accessibilityLabel("Done")
                 }
             }

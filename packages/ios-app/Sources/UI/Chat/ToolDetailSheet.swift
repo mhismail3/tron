@@ -8,7 +8,7 @@ struct ToolDetailCodeBlock: View {
     var body: some View {
         Text(verbatim: text)
             .font(TronTypography.code(size: TronTypography.sizeBodySM))
-            .foregroundStyle(Color.tronTextSecondary)
+            .foregroundStyle(Color.tronPrimary)
             .textSelection(.enabled)
             .padding(12)
             .fixedSize(horizontal: false, vertical: true)
@@ -224,6 +224,6 @@ struct ToolStaticChip: View {
         .foregroundStyle(accent)
         .padding(.horizontal, 9)
         .padding(.vertical, 6)
-        .glassEffect(.regular.tint(accent.opacity(0.10)), in: Capsule())
+        .glassEffect(.regular, in: Capsule())
     }
 }

@@ -15,7 +15,7 @@ struct ModelRailCard: View {
             HStack(alignment: .center, spacing: 4) {
                 Text(model.providerName)
                     .font(TronTypography.settingsRowSubtext)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 Color.clear
@@ -34,7 +34,7 @@ struct ModelRailCard: View {
             }
             Text(model.displayName)
                 .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .semibold))
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 5)
@@ -43,10 +43,10 @@ struct ModelRailCard: View {
                 if let context = ModelCardFacts.contextLabel(model.contextWindow) {
                     (Text(context)
                         .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                     + Text(" context")
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary))
+                        .foregroundStyle(Color.tronPrimary))
                         .lineLimit(1)
                 }
                 if let price = ModelCardFacts.priceLabel(model.cost) {
@@ -55,7 +55,7 @@ struct ModelRailCard: View {
                 if let released = ModelCardFacts.releaseLabel(model.releaseDate) {
                     Text(released)
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronTextMuted)
                         .lineLimit(1)
                 }
             }
@@ -71,12 +71,12 @@ struct ModelRailCard: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(value)
                 .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(caption)
                 .font(TronTypography.settingsRowSubtext)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .lineLimit(1)
         }
     }

@@ -15,7 +15,7 @@ struct ToolDetailNavigationTitle: View {
 
     static func accent(for tool: ChatToolPresentation) -> Color {
         if tool.error { return .tronError }
-        if ["report", "checkin"].contains(tool.toolName ?? tool.title) { return .tronPrimary }
+        if ["report", "checkin"].contains(tool.toolName ?? tool.title) { return .tronAccent }
         return ChatSemanticPillRole.tool.accent
     }
 

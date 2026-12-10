@@ -55,7 +55,7 @@ struct TronMetadataTable: View {
                 }
             }
             .modifier(TronSheetLastSurfaceClearance(radius: 12))
-            .tronGlassSurface(accent: accent, tintOpacity: 0.08)
+            .tronGlassSurface()
         }
     }
 }
@@ -143,7 +143,7 @@ private struct TronMetadataRow: View {
             }
             Text(row.title)
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
         }
     }
 
@@ -152,11 +152,11 @@ private struct TronMetadataRow: View {
         if value.isCode {
             Text(verbatim: value.display)
                 .font(TronTypography.code(size: TronTypography.sizeBody3))
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
         } else {
             Text(verbatim: value.display)
                 .font(TronTypography.sans(size: TronTypography.sizeBody3))
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
         }
     }
 
@@ -197,7 +197,7 @@ struct TronTechnicalSectionLabel: View {
     var body: some View {
         Text(title.uppercased())
             .tronSectionHeading()
-            .foregroundStyle(Color.tronTextMuted)
+            .foregroundStyle(Color.tronPrimary)
             .accessibilityAddTraits(.isHeader)
     }
 }

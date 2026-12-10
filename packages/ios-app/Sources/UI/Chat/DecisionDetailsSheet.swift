@@ -26,12 +26,12 @@ struct DecisionDetailsSheet: View {
                         TronSettingsGroup("Steps") {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                                    if index > 0 { Divider().overlay(Color.tronPrimary.opacity(0.18)) }
+                                    if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
                                     stepRow(step, index)
                                 }
                                 let commands = steps.compactMap(\.command)
                                 if commands.count > 1 {
-                                    Divider().overlay(Color.tronPrimary.opacity(0.18))
+                                    Divider().overlay(Color.tronAccent.opacity(0.18))
                                     DecisionCopyButton(title: "Copy all", text: commands.joined(separator: "\n"))
                                         .padding(14)
                                         .accessibilityIdentifier("decision-steps-copy-all")
@@ -42,7 +42,7 @@ struct DecisionDetailsSheet: View {
                     TronSettingsGroup("Options") {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array((context?.options ?? decision.options).enumerated()), id: \.element.id) { index, option in
-                                if index > 0 { Divider().overlay(Color.tronPrimary.opacity(0.18)) }
+                                if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
                                 optionRow(option)
                             }
                         }
@@ -52,7 +52,7 @@ struct DecisionDetailsSheet: View {
                             VStack(alignment: .leading, spacing: 10) {
                                 ForEach(decision.evidence.indices, id: \.self) { index in
                                     if case .text(let text) = decision.evidence[index] {
-                                        Text(text).font(TronFont.mono(13)).lineSpacing(3).foregroundStyle(Color.tronTextPrimary)
+                                        Text(text).font(TronFont.mono(13)).lineSpacing(3).foregroundStyle(Color.tronPrimary)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                     }
                                 }
@@ -65,7 +65,7 @@ struct DecisionDetailsSheet: View {
                         TronSettingsGroup("Sources") {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(sources.indices, id: \.self) { index in
-                                    if index > 0 { Divider().overlay(Color.tronPrimary.opacity(0.18)) }
+                                    if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
                                     source(sources[index], index)
                                 }
                             }
@@ -75,12 +75,12 @@ struct DecisionDetailsSheet: View {
                         TronSettingsGroup("Earlier answers") {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(history.enumerated()), id: \.element.id) { index, answer in
-                                    if index > 0 { Divider().overlay(Color.tronPrimary.opacity(0.18)) }
+                                    if index > 0 { Divider().overlay(Color.tronAccent.opacity(0.18)) }
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(answer.title).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
                                         Text([answer.optionLabel ?? "No option", answer.tookRecommended ? "Recommended" : "Override", answer.text.map { "“\($0)”" }]
                                             .compactMap { $0 }.joined(separator: " · "))
-                                            .font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary)
+                                            .font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                                     }
                                     .padding(14)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -88,7 +88,7 @@ struct DecisionDetailsSheet: View {
                             }
                         }
                     }
-                    TronMetadataTable(title: "Posted", accent: .tronPrimary, rows: posted)
+                    TronMetadataTable(title: "Posted", accent: .tronAccent, rows: posted)
                     if let failure { Text(failure).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronError) }
                 }
                 .tronSheetContentInsets(top: 2)
@@ -116,14 +116,14 @@ struct DecisionDetailsSheet: View {
             HStack(spacing: 6) {
                 Circle().fill(DecisionPresentation.color(decision.category)).frame(width: 6, height: 6)
                 Text(DecisionPresentation.label(decision.category)).foregroundStyle(DecisionPresentation.color(decision.category))
-                Text("· \(DecisionPresentation.state(decision))").foregroundStyle(Color.tronTextMuted)
+                Text("· \(DecisionPresentation.state(decision))").foregroundStyle(Color.tronPrimary)
             }
             .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
             DecisionWaitingBadge(decision: decision)
-            Text(decision.title).font(TronTypography.largeTitle).foregroundStyle(Color.tronTextPrimary).accessibilityAddTraits(.isHeader)
+            Text(decision.title).font(TronTypography.largeTitle).foregroundStyle(Color.tronPrimary).accessibilityAddTraits(.isHeader)
             paragraph(decision.question)
             if !decision.context.isEmpty {
-                Text(decision.context).font(TronTypography.sans(size: TronTypography.sizeBody)).foregroundStyle(Color.tronTextSecondary)
+                Text(decision.context).font(TronTypography.sans(size: TronTypography.sizeBody)).foregroundStyle(Color.tronPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             DecisionBlocksLine(decision: decision)
@@ -132,7 +132,7 @@ struct DecisionDetailsSheet: View {
     }
 
     private func paragraph(_ text: String) -> some View {
-        Text(text).font(TronTypography.sans(size: TronTypography.sizeBody)).foregroundStyle(Color.tronTextPrimary)
+        Text(text).font(TronTypography.sans(size: TronTypography.sizeBody)).foregroundStyle(Color.tronPrimary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -140,19 +140,19 @@ struct DecisionDetailsSheet: View {
     private func optionRow(_ option: DecisionOption) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(option.label).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronTextPrimary)
+                Text(option.label).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary)
                 if option.id == decision.recommended {
                     Text("Recommended")
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
                         .foregroundStyle(Color.tronPrimary)
                         .padding(.horizontal, 7).padding(.vertical, 2)
-                        .background(Capsule().fill(Color.tronPrimary.opacity(0.12)))
+                        .background(Capsule().fill(Color.tronAccent.opacity(0.12)))
                 }
                 if decision.answer?.optionId == option.id {
-                    Text("Chosen").font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold)).foregroundStyle(Color.tronTextSecondary)
+                    Text("Chosen").font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold)).foregroundStyle(Color.tronPrimary)
                 }
             }
-            Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary)
+            Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             if let detail = option.detail {
                 fact("Effect", detail.effect)
@@ -177,7 +177,7 @@ struct DecisionDetailsSheet: View {
                     }
                 }
                 if let command = step.command {
-                    Text(command).font(TronTypography.code(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextPrimary)
+                    Text(command).font(TronTypography.code(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -194,8 +194,8 @@ struct DecisionDetailsSheet: View {
     }
 
     private func fact(_ title: String, _ value: String) -> some View {
-        (Text("\(title): ").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundColor(.tronTextPrimary)
-            + Text(value).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary))
+        (Text("\(title): ").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundColor(.tronPrimary)
+            + Text(value).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronPrimary))
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -204,19 +204,19 @@ struct DecisionDetailsSheet: View {
         return Button { action?() } label: {
             HStack(alignment: .center, spacing: 10) {
                 Image(systemName: icon(source.kind)).font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                    .foregroundStyle(Color.tronPrimary).frame(width: 18)
+                    .foregroundStyle(Color.tronAccent).frame(width: 18)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(source.label).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronTextPrimary)
+                    Text(source.label).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary)
                         .lineLimit(2).truncationMode(.middle)
                     if let excerpt = source.excerpt {
-                        Text(excerpt).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary).lineLimit(3)
+                        Text(excerpt).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary).lineLimit(3)
                     }
                     if let unavailable = source.unavailable {
-                        Text("Unavailable: \(unavailable)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextMuted)
+                        Text("Unavailable: \(unavailable)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                     }
                 }
                 Spacer(minLength: 0)
-                if action != nil { Image(systemName: "arrow.up.right").font(TronTypography.buttonSM).foregroundStyle(Color.tronPrimary) }
+                if action != nil { Image(systemName: "arrow.up.right").font(TronTypography.buttonSM).foregroundStyle(Color.tronAccent) }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -267,7 +267,7 @@ private struct DecisionCopyButton: View {
         } label: {
             Label(feedback.copied ? "Copied" : title, systemImage: feedback.copied ? "checkmark" : "doc.on.doc")
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                .foregroundStyle(Color.tronPrimary)
+                .foregroundStyle(Color.tronPrimary).labelStyle(.tronAccentIcon)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }

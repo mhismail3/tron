@@ -77,7 +77,7 @@ struct ComposerAttachmentMenuButton: UIViewRepresentable {
             destination: ChatAttachmentDestination
         ) -> UIAction {
             let image = UIImage(systemName: systemImage)?.withTintColor(
-                UIColor(Color.tronPrimary),
+                UIColor(Color.tronAccent),
                 renderingMode: .alwaysOriginal
             )
             return UIAction(title: title, image: image) { [weak self] _ in
@@ -115,7 +115,7 @@ struct AttachmentThumbnailSurface: View {
                         .foregroundStyle(Color.tronBlue)
                     Text(name)
                         .font(TronTypography.secondaryCodeDescription)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .padding(.horizontal, 5)
@@ -128,7 +128,7 @@ struct AttachmentThumbnailSurface: View {
         )
         .clipped()
         .glassEffect(
-            .regular.tint(Color.tronBlue.opacity(0.18)),
+            .regular,
             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -189,7 +189,7 @@ struct PendingAttachmentChip: View {
                 Circle().stroke(Color.tronTextMuted.opacity(0.35), lineWidth: 0.5)
                 Image(systemName: "xmark")
                     .font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .bold))
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronAccent)
             }
             .frame(
                 width: PendingPhotoRemoveLayoutPolicy.visibleDiameter,

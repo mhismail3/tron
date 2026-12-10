@@ -3,15 +3,21 @@ import UIKit
 
 extension ThemeColor {
     var ink: Color { Color(lightHex: lightHex, darkHex: darkHex) }
-
-    var surfaceTint: Color {
-        self == .burgundy ? Color(lightHex: lightHex, darkHex: "#5B1735") : ink
-    }
 }
 
 extension Color {
-    @MainActor static var tronPrimary: Color { AppearanceSettings.shared.themeColor.ink }
-    @MainActor static var tronPrimarySurface: Color { AppearanceSettings.shared.themeColor.surfaceTint }
+    static let tronPrimary = Color(uiColor: .label)
+    @MainActor static var tronAccent: Color { AppearanceSettings.shared.themeColor.ink }
+}
+
+struct TronAccentIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Label { configuration.title } icon: { configuration.icon.foregroundStyle(Color.tronAccent) }
+    }
+}
+
+extension LabelStyle where Self == TronAccentIconLabelStyle {
+    static var tronAccentIcon: TronAccentIconLabelStyle { TronAccentIconLabelStyle() }
 }
 
 extension Color {
@@ -24,7 +30,7 @@ extension Color {
     }
 
     static let tronEmerald = Color(lightHex: "#059669", darkHex: "#10B981")
-    @MainActor static var tronAccentText: Color { .tronPrimary }
+    @MainActor static var tronAccentText: Color { .tronAccent }
     static let tronSuccess = Color(lightHex: "#15803D", darkHex: "#22C55E")
     static let tronError = Color(lightHex: "#DC2626", darkHex: "#EF4444")
     static let tronInfo = Color(lightHex: "#0EA5E9", darkHex: "#38BDF8")
@@ -46,12 +52,10 @@ extension Color {
     static let tronSurface = Color(lightHex: "#FFFFFF", darkHex: "#16181D")
     static let tronSurfaceElevated = Color(lightHex: "#EEF2F6", darkHex: "#252A32")
     static let tronBorder = Color(lightHex: "#D8DEE6", darkHex: "#3B424D")
-    static let tronTextPrimary = Color(lightHex: "#111827", darkHex: "#E8E9EA")
-    static let tronTextSecondary = Color(lightHex: "#4B5563", darkHex: "#AAB2BF")
     static let tronTextMuted = Color(lightHex: "#6B7280", darkHex: "#8B949E")
     @MainActor static var userMessageText: Color { .tronPrimary }
     @MainActor static var inputText: Color { .tronPrimary }
-    @MainActor static var inputPlaceholder: Color { Color.tronPrimary.opacity(0.6) }
+    @MainActor static var inputPlaceholder: Color { Color.tronAccent.opacity(0.6) }
 
     init(hex: String) {
         let cleaned = hex.trimmingCharacters(in: CharacterSet.alphanumerics.inverted)

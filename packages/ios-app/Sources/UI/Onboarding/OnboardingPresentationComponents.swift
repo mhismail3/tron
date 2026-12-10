@@ -9,14 +9,14 @@ struct OnboardingNavigationTitle: UIViewRepresentable {
         label.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: base)
         label.adjustsFontForContentSizeCategory = true
         label.textAlignment = .center
-        label.textColor = UIColor(Color.tronPrimary)
+        label.textColor = UIColor(Color.tronAccent)
         label.accessibilityTraits.insert(.header)
         return label
     }
 
     func updateUIView(_ label: UILabel, context: Context) {
         label.text = text
-        label.textColor = UIColor(Color.tronPrimary)
+        label.textColor = UIColor(Color.tronAccent)
         label.accessibilityLabel = text
     }
 
@@ -72,7 +72,7 @@ struct OnboardingPage<Content: View>: View {
             TronSettingsSections(alignment: .leading, spacing: TronSpacing.section) {
                 Text(subtitle)
                     .font(TronTypography.body)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
                 content
@@ -90,8 +90,8 @@ struct OnboardingCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) { content }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .glassEffect(.regular.tint(Color.tronPrimary.opacity(0.12)), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.tronPrimary.opacity(0.22), lineWidth: 1))
+            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.tronAccent.opacity(0.22), lineWidth: 1))
     }
 }
 
@@ -99,10 +99,10 @@ struct OnboardingInfoRow: View {
     let icon, title, subtitle: String
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            Image(systemName: icon).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary).frame(width: 26, height: 26)
+            Image(systemName: icon).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronAccent).frame(width: 26, height: 26)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronTextPrimary).fixedSize(horizontal: false, vertical: true)
-                Text(subtitle).font(TronTypography.bodySM).foregroundStyle(Color.tronTextSecondary).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold)).foregroundStyle(Color.tronPrimary).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

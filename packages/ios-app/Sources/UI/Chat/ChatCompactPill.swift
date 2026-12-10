@@ -21,9 +21,9 @@ extension ChatNotificationTone {
 
     var secondaryColor: Color {
         switch self {
-        case .accent: .tronPrimary
+        case .accent: .tronAccent
         case .command: ChatCompactPillPalette.commandSecondary
-        case .tool: .tronPrimary
+        case .tool: .tronAccent
         case .information: ChatCompactPillPalette.informationSecondary
         case .automation: ChatCompactPillPalette.automationSecondary
         case .worker: ChatCompactPillPalette.workerSecondary
@@ -37,9 +37,9 @@ extension ChatNotificationTone {
 
     var surfaceColor: Color {
         switch self {
-        case .accent: .tronPrimary
+        case .accent: .tronAccent
         case .command: .tronIndigo
-        case .tool: .tronPrimary
+        case .tool: .tronAccent
         case .information: .tronBlue
         case .automation: .tronAutomation
         case .worker: .tronSteel
@@ -183,7 +183,7 @@ struct ChatCompactPillSurface<Content: View>: View {
             .overlay(shape.stroke(surfaceAccent.opacity(isGlass ? 0 : 0.30), lineWidth: 0.5))
             .glassEffect(
                 isGlass
-                    ? .regular.tint(surfaceAccent.opacity(0.18)).interactive(interactive)
+                    ? .regular.interactive(interactive)
                     : .identity,
                 in: shape
             )
@@ -417,7 +417,7 @@ struct ChatCompactPillLabel<Trailing: View>: View {
                         ? TronTypography.sans(size: TronTypography.sizeBodySM, weight: .medium)
                         : TronTypography.code(size: TronTypography.sizeCaption, weight: .semibold))
                     .foregroundStyle(detailStyle == .summary
-                        ? Color.tronTextSecondary : (foregroundOverride ?? tone.secondaryColor))
+                        ? Color.tronPrimary : (foregroundOverride ?? tone.secondaryColor))
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
@@ -463,7 +463,6 @@ enum ChatPromptContainerStyle {
     static let topPadding: CGFloat = 8
     static let userPromptBottomPadding: CGFloat = 8
     static let queuedMessageBottomPadding: CGFloat = 12
-    static let tintOpacity: Double = 0.16
 }
 
 enum UserPromptTextLayoutPolicy {
@@ -498,7 +497,7 @@ enum UserPromptTextTone: Hashable {
     @MainActor var color: Color {
         switch self {
         case .user: .userMessageText
-        case .standard: .tronTextPrimary
+        case .standard: .tronPrimary
         }
     }
 }

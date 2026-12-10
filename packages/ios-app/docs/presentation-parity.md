@@ -25,15 +25,15 @@ otherwise. Feature-specific layouts belong to their module README.
 ## App-wide boundary
 
 `TronPresentation.swift` is the app-wide presentation boundary. The app root installs the
-selected type family and the emerald interaction tint. Every app-owned Form/List uses the Tron
+selected type family and the theme-accent interaction tint. Every app-owned Form/List uses the Tron
 collection surface; section headers, titles, search, segmented choices, fields, editors, toolbar
 typography, row actions, icon buttons, loading labels and prominent actions use shared semantic
-components. Toolbar and sheet action icons are emerald while their container geometry and
+components. Toolbar and sheet action icons are theme accent while their container geometry and
 Liquid Glass stay default iOS styling, never a second app-drawn container.
 
 - **Surfaces.** App-owned rows, cards, composer surfaces, chips, tool details, structured-data
-  rows, Manage Session content and ordinary settings groups use Tron's tinted Liquid Glass.
-  High-cardinality or very tall collections use the shared static scroll surface (same tint,
+  rows, Manage Session content and ordinary settings groups use clear Liquid Glass.
+  High-cardinality or very tall collections use the shared static scroll surface (same
   border, geometry and hit regions, no live backdrop filter per row). Long settings screens use
   lazy outer stacks; small divider-owned sections stay eager. Bounded card stacks that host a
   presenter (Settings sections, Manage Session) stay in an ordinary stack, because lazy eviction
@@ -60,10 +60,10 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   five-point gap. Only a pill with real detail is an interactive Liquid Glass button; no-detail
   pills use a flat tinted fill with identical type and geometry. Tones are `Sendable` semantic
   values resolved to colors only at the view boundary. Every tappable pill/chip opening a sheet
-  uses tinted Liquid Glass through its shared surface. Provider-error runs retain centered
-  alignment and semantic red glass with contrast-safe error ink; no flat error override.
-- **Role palette.** User input emerald, commands indigo, tools emerald, attributed extension
-  context violet, informational notifications primary-themed, unknown context slate, warnings amber,
+  uses clear Liquid Glass through its shared surface. Provider-error runs retain centered
+  alignment and clear glass with contrast-safe red error ink; no flat error override.
+- **Role palette.** User input and tools system primary text with theme-accent icons, commands indigo, attributed extension
+  context violet, informational notifications system primary, unknown context slate, warnings amber,
   failures red. Producer and category stay in text so color is never the only signal.
 
 ## Sheets and chrome
@@ -93,8 +93,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Toolbar tint.** Every sheet a row opens inherits its card's accent through
   `TronProgressiveSheetLink`. Every toolbar action uses `tronToolbarAction(accent:role:)` with the
   accent the sheet gives `TronSheetTitle`; both resolve through `TronSheetTint` (inherited Settings
-  tint, else the sheet's accent, else emerald). Only `.destructive` (red) and `.neutral`
-  Close/Cancel (grey) differ, and a disabled action greys itself; never paint toolbar icons
+  tint, else the sheet's accent, else theme accent). Only `.destructive` (red) differs; `.neutral`
+  Close/Cancel is system primary, and a disabled action greys itself; never paint toolbar icons
   directly.
 - **Dismissal.** Modal detail flows dismiss with the native top-right check; top-left dismissal is
   reserved for navigation. Sheets never use pull-to-refresh: History, packages and providers expose
@@ -236,7 +236,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 
 - App-owned confirmations, acknowledgements and rename/bookmark entry use `TronConfirmationSheet`,
   `tronConfirmation` and `tronTextEntrySheet`, with a
-  grey leading cancel. A short primary label stays in toolbar glass; a long, multi-line or
+  system-primary leading cancel. A short primary label stays in toolbar glass; a long, multi-line or
   accessibility-size label moves to the shared glass action container below the content.
   Destructive roles stay red, and each destructive confirmation shows its own action glyph through
   `destructiveGlyph`. Cancel and interactive dismissal never submit a domain command;
@@ -286,11 +286,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
 - **Accents.** The settings accent flows from `SettingsView` through every progressive sheet; a
   destination reachable elsewhere reads the inherited theme and names only its standalone
   fallback (`tronSettingsVisualTheme(inheriting:)`). Project Trust, Gateway actions and
-  warning/error/destructive/log-level colors stay semantic. A theme carries readable ink and
-  its surface tint together; inheriting a destination preserves both. Dark Burgundy's primary
-  Home surfaces use canonical deep-wine `tronPrimarySurface` glass with lifted `tronPrimary`
-  text/icons. Light Burgundy and other primary themes resolve both roles identically; explicit
-  semantic accents retain their own ink/tint unless the caller supplies a surface role.
+  warning/error/destructive/log-level colors stay semantic as ink; glass surfaces carry no tint.
+  Text is the system label color; icons and interactive accents use the theme accent.
 - **Captions and notices.** Passive explanations use `TronSettingsCaption` in
   `TronTypography.settingsRowSubtext` (never smaller than rows), attached eight points below with
   `tronSettingsCaption`. Actionable failures use `TronSettingsNotice` with a trailing Retry.
@@ -311,7 +308,7 @@ full before/after, scope lines and exact values in `TronTechnicalMetadataSection
 `provider-api-key`, one `SecureField` for the provider's API key; Approve
 stays disabled until it holds text, and the approving answer alone carries it (`secret`), never
 shown again. Approve (check, `tronPrimary`) and Cancel (red) are toolbar actions; the native
-interaction adds a grey leading close that leaves the review undecided. An agent, Home or worker
+interaction adds a system-primary leading close that leaves the review undecided. An agent, Home or worker
 change arrives as the native `change` interaction (`ExtensionInteractionSheet`): Approve and Cancel
 each answer once with the review's digest and `approved` true or false, show a submitting state, and
 close only after the answer resolves. MCP Servers settings and the chat model card

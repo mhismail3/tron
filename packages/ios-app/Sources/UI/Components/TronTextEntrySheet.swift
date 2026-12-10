@@ -16,7 +16,7 @@ struct TronConfirmationTextField: View {
             if !text.isEmpty {
                 Button { text = ""; focused = true } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronAccent)
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)
@@ -24,7 +24,7 @@ struct TronConfirmationTextField: View {
             }
         }
         .padding(.horizontal, TronSpacing.xl)
-        .tronGlassSurface(accent: settingsTheme?.accent ?? .tronPrimary, tintOpacity: 0.08)
+        .tronGlassSurface()
         .task { focused = true }
     }
 }

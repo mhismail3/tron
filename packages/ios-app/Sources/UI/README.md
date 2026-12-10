@@ -28,7 +28,7 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
 
 - Keep SwiftUI and the current look/behavior; UIKit replacements are only for measured transcript,
   composer or long-list hotspots: previewed, lock-gated, pixel-identical slices deleting the SwiftUI version.
-- Every tappable pill or chip that opens a sheet must use tinted Liquid Glass through its shared style.
+- Every tappable pill or chip that opens a sheet must use clear Liquid Glass through its shared style.
 - Managed editor drafts use the existing presentation-scoped state owner: seed from accepted
   values once per presentation, preserve local edits across canonical refreshes, and discard on
   dismissal. String-list editors keep stable item identity and commit only through Save;
@@ -40,7 +40,7 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   [presentation parity](../../docs/presentation-parity.md) together.
 - Fonts are built from descriptors and reused, bounded, by every input that shapes them; adaptive
   palette colors parse their hex once and select by interface style only when resolved.
-- Appearance stores the app's primary identity in `AppearanceSettings.themeColor`: Emerald,
+- Appearance stores the app's icon theme in `AppearanceSettings.themeColor`: Emerald,
   Deep Burgundy or Olive Gold. The same `ThemeColor` enum owns bundled app-icon names and
   light/dark ink; `packages/ios-app/scripts/generate-theme-icons.sh` compiles it to generate Icon Composer
   variants and alternate-icon build settings. `AppearanceSettings.selectTheme` persists the
@@ -48,23 +48,23 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   It never changes icons on restoration, foregrounding or color-mode switches. An icon failure
   preserves the selected in-app theme and allows an explicit retry; no second saved icon choice.
   The picker is one horizontally scrolling row of Liquid Glass tiles, a third of the row each (most
-  of it at accessibility sizes), tinted with each theme's own `surfaceTint`/`ink`; the selected
-  tile carries a checkmark, a full-ink border and the `isSelected` trait.
-  `Color.tronPrimary` reads that observable owner; ink, title,
-  icon, container and pill tint share the adaptive ink without recreating navigation or chats.
-  Dark Burgundy separates saturated purple-leaning `tronPrimary` ink from deep-wine
-  `tronPrimarySurface` glass tint. Home dashboard surfaces and the Home/settings sheet family
-  consume those canonical roles; light Burgundy and other themes resolve both to the same ink.
-  On iOS 27.2's native glass, Dark Burgundy primary ink has rendered contrast floors of
-  2.564:1 on Home usage and 2.505:1 in inherited Home sheets, explicit WCAG AA exceptions
-  for small primary-colored text; light retains 4.5:1.
-  `TronSettingsVisualTheme` carries foreground and surface accents together through inherited
-  destinations; an explicit semantic accent keeps its own surface unless one is supplied.
+  of it at accessibility sizes), each tile's checkmark in its theme's own `ink`; the selected
+  tile carries a checkmark and the `isSelected` trait; tiles have no border.
+  Glass carries no tint: `tronGlassSurface`, buttons, pills and fields use clear `.regular` glass.
+  `Color.tronPrimary` is the system label color (white in dark mode, black in light) for body
+  text. Titles (sheet, chat and dashboard titles, section headers), the composer placeholder and the
+  code-block header use the theme accent; the skills/prompts picker close button stays label color, and
+  Home's picker hides the User/Project scope tags because Home loads only user-scope resources. `Color.tronAccent` is the selected theme's `ink` for icons and interactive accents: links,
+  View All, selection, toggles, progress and usage bars, toolbar and floating buttons, the
+  Decisions badge; `.labelStyle(.tronAccentIcon)` colors only a `Label`'s icon. Chips and pills keep
+  their own tone-colored text. `tronTextMuted` is the one
+  neutral text gray (slate remains as a status, unselected-option, neutral-pill and usage-track accent), kept for timestamps, placeholders, disabled controls, read inbox rows, unselected
+  radio marks and transcript trace/quote/diff-context text. Semantic colors (warning, error,
+  success, follow-up, subagent, paused/finished slate) keep their hues.
+  `TronSettingsVisualTheme` carries one accent through inherited destinations.
   Semantic status and resource identities stay independent. UIKit inputs refresh primary ink
   on update, not only creation. Home and session composer placeholders share `inputPlaceholder`,
-  primary ink at 60% opacity; typed text and controls retain full primary ink. This preserves theme
-  hue rather than using neutral muted text; dark Burgundy inherits the palette's low-contrast
-  small-text exception and is not a WCAG AA placeholder. Normal usage labels, context-ring arcs and Changes states use primary;
+  primary ink at 60% opacity; typed text and controls retain full primary ink. Normal usage labels, context-ring arcs and Changes states use primary;
   warning and failure colors remain semantic. Memory kind icons use smaller primary symbols.
   `ProcessActivityOrb` defaults to primary ink for both solving dots and thinking strands;
   dashboard activity and the composer's active/recent activity and extension-content glyph

@@ -223,7 +223,7 @@ extension View {
 struct ChatSelectableTextStyle: Hashable {
     var size: CGFloat = 14
     var weight: TronFontLoader.Weight = .regular
-    var color: Color = .tronTextPrimary
+    var color: Color = .tronPrimary
     var mono = false
     var lineSpacing: CGFloat = 0
 }

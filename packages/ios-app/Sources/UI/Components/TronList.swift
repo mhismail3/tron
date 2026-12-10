@@ -74,7 +74,7 @@ struct TronListRow: View {
                 ForEach(content.detailLines, id: \.self) { line in
                     Text(line)
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -82,7 +82,7 @@ struct TronListRow: View {
                 if let subtext = content.subtext, !subtext.isEmpty {
                     Text(subtext)
                         .font(content.monoSubtext ? TronTypography.code(size: TronTypography.sizeSecondary) : TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(content.monoSubtext ? 1 : 2)
                         .truncationMode(content.monoSubtext ? .middle : .tail)
                         .fixedSize(horizontal: false, vertical: true)
@@ -134,7 +134,7 @@ struct TronListRow: View {
     private var titleText: some View {
         Text(content.title)
             .font(TronTypography.sans(size: TronTypography.sizeBody, weight: content.preview ? .regular : .semibold))
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .lineLimit(content.preview ? 3 : timeOnTitleLine ? 1 : 2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .tronListMarker(.title)
@@ -175,7 +175,7 @@ private struct TronListLeadingView: View {
                     .monospacedDigit()
                     .foregroundStyle(Color.tronPrimary)
                     .frame(width: 24, height: 24)
-                    .overlay(Circle().strokeBorder(Color.tronPrimary, lineWidth: 1.5))
+                    .overlay(Circle().strokeBorder(Color.tronAccent, lineWidth: 1.5))
             }
         }
         .frame(width: TronListMetrics.leadingWidth)
@@ -219,10 +219,10 @@ struct TronListTagPill: View {
     var body: some View {
         Text(tag.text)
             .font(tag.mono ? TronTypography.code(size: TronTypography.sizeSecondary) : TronTypography.sans(size: TronTypography.sizeBodySM, weight: .medium))
-            .foregroundStyle(Color.tronTextSecondary)
+            .foregroundStyle(Color.tronPrimary)
             .lineLimit(1)
             .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.tronTextPrimary.opacity(0.06)))
+            .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.tronPrimary.opacity(0.06)))
             .fixedSize()
     }
 }
@@ -245,7 +245,7 @@ struct TronListGroup<Row: Identifiable, RowView: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: .tronPrimary, cornerRadius: TronListMetrics.cornerRadius, tintOpacity: 0.10)
+        .tronGlassSurface(cornerRadius: TronListMetrics.cornerRadius)
         .clipShape(RoundedRectangle(cornerRadius: TronListMetrics.cornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier ?? "")
@@ -259,9 +259,9 @@ struct TronListSectionHeader: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(theme?.accent ?? .tronAccentText)
+            Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronAccent)
             Spacer(minLength: 8)
-            Text(count.formatted()).font(TronTypography.bodySM).foregroundStyle(Color.tronTextMuted)
+            Text(count.formatted()).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -271,7 +271,7 @@ struct TronListSectionHeader: View {
 struct TronListDivider: View {
     let inset: CGFloat
     var body: some View {
-        Rectangle().fill(Color.tronTextPrimary.opacity(0.09)).frame(height: 0.5)
+        Rectangle().fill(Color.tronPrimary.opacity(0.09)).frame(height: 0.5)
             .padding(.leading, inset)
             .accessibilityHidden(true)
     }
@@ -304,7 +304,7 @@ struct TronFeedCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
         content()
-            .tronScrollSurface(accent: .tronPrimary, cornerRadius: TronListMetrics.cornerRadius, tintOpacity: 0.07)
+            .tronScrollSurface(cornerRadius: TronListMetrics.cornerRadius)
             .environment(\.tronSettingsVisualTheme, nil)
     }
 }
@@ -350,9 +350,9 @@ struct TronFeedStateRow: View {
             TronFeedCard {
                 HStack(spacing: 10) {
                     Image(systemName: "exclamationmark.triangle").foregroundStyle(Color.tronAmber)
-                    Text(message).font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronTextSecondary)
+                    Text(message).font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(action: retry) { TronInlineActionLabel("Retry", accent: .tronPrimary) }
+                    Button(action: retry) { TronInlineActionLabel("Retry", accent: .tronAccent) }
                         .buttonStyle(.plain).accessibilityIdentifier("feed-retry")
                 }
                 .padding(.horizontal, TronListMetrics.horizontalPadding).frame(minHeight: 52)
@@ -362,7 +362,7 @@ struct TronFeedStateRow: View {
         case .end(let text):
             HStack(spacing: 10) {
                 TronListDivider(inset: 0)
-                Text(text).font(TronTypography.bodySM).foregroundStyle(Color.tronTextMuted).fixedSize()
+                Text(text).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary).fixedSize()
                 TronListDivider(inset: 0)
             }
             .padding(.vertical, 12).padding(.horizontal, 4)
@@ -398,13 +398,13 @@ struct TronFeedPositionChip: View {
                 HStack(spacing: 8) {
                     Text("Items \(low.formatted())–\(high.formatted())\(total.map { " of \($0.formatted())\(totalIsExact ? "" : "+")" } ?? "")")
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                     if let total, !dynamicTypeSize.isAccessibilitySize {
                         bar(low: low, high: high, total: total)
                     }
-                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.tronPrimary)
+                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.tronAccent)
                 }
                 .monospacedDigit()
                 .padding(.horizontal, 13).padding(.vertical, 6).frame(minHeight: 30)
@@ -428,9 +428,9 @@ struct TronFeedPositionChip: View {
     private func bar(low: Int, high: Int, total: Int) -> some View {
         let start = Double(max(0, low - 1)) / Double(max(total, 1))
         let length = max(Double(high - low + 1) / Double(max(total, 1)), 0.04)
-        return Capsule().fill(Color.tronTextPrimary.opacity(0.1)).frame(width: 44, height: 4)
+        return Capsule().fill(Color.tronPrimary.opacity(0.1)).frame(width: 44, height: 4)
             .overlay(alignment: .leading) {
-                Capsule().fill(Color.tronPrimary).frame(width: 44 * min(length, 1), height: 4)
+                Capsule().fill(Color.tronAccent).frame(width: 44 * min(length, 1), height: 4)
                     .offset(x: 44 * min(start, 1 - min(length, 1)))
             }
             .accessibilityHidden(true)

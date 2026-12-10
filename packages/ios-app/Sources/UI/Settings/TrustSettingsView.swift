@@ -71,7 +71,7 @@ struct TrustSettingsView: View {
                             title: "Trust Record",
                             subtitle: "View full protocol representation",
                             sheetTitle: "Project Trust JSON",
-                            accent: .tronSlate
+                            accent: .tronAccent
                         )
                     } else {
                         TronLoadingState(label: "Loading project trust…", accent: .tronAmber)
@@ -127,10 +127,10 @@ struct TrustSettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(summary.stateTitle)
                         .font(TronTypography.headline)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                     Text(summary.stateDetail)
                         .font(TronTypography.sans(size: TronTypography.sizeBodySM + secondaryTextSizeAdjustment))
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 8)
@@ -146,22 +146,18 @@ struct TrustSettingsView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(
-            accent: accent,
-            tintOpacity: 0.10,
-            respectsSettingsTheme: false
-        )
+        .tronGlassSurface()
     }
 
     private func trustMetadataRow(_ title: String, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Text(title)
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM + secondaryTextSizeAdjustment))
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
             Spacer(minLength: 8)
             Text(value)
                 .font(TronTypography.code(size: TronTypography.sizeBodySM))
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
         }
@@ -174,11 +170,11 @@ struct TrustSettingsView: View {
             VStack(alignment: .leading, spacing: TronSpacing.xs) {
                 Text("Decision")
                     .tronSectionHeading()
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Text("Controls whether project-local resources may load.")
                     .font(TronTypography.sans(size: TronTypography.sizeBodySM + secondaryTextSizeAdjustment))
-                    .foregroundStyle(Color.tronTextMuted)
+                    .foregroundStyle(Color.tronPrimary)
             }
 
             VStack(spacing: 10) {
@@ -207,7 +203,7 @@ struct TrustSettingsView: View {
     }
 
     private func informationalCard(title: String, detail: String, icon: String) -> some View {
-        let accent = settingsTheme?.informationalAccent ?? .tronSlate
+        let accent = settingsTheme?.accent ?? .tronAccent
         return HStack(alignment: .top, spacing: 12) {
             Image(systemName: icon)
                 .foregroundStyle(accent)
@@ -217,17 +213,13 @@ struct TrustSettingsView: View {
                     .font(TronTypography.headline)
                 Text(detail)
                     .font(TronTypography.sans(size: TronTypography.sizeBodySM + secondaryTextSizeAdjustment))
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
             }
             Spacer(minLength: 0)
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(
-            accent: accent,
-            tintOpacity: 0.08,
-            respectsSettingsTheme: false
-        )
+        .tronGlassSurface()
     }
 
     private func load() async {

@@ -34,6 +34,7 @@ struct TronSectionHeader<Title: View>: View {
             if let action {
                 Button(action: action.action) {
                     Text(action.title)
+                        .foregroundStyle(Color.tronAccent)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

@@ -86,12 +86,12 @@ struct DashboardChrome<Content: View>: View {
             )
             .background {
                 DashboardIndicatorSwap(state: home?.state ?? .resting) { state in
-                    HomeButtonIndicator(state: state, accent: .tronPrimary)
+                    HomeButtonIndicator(state: state, accent: .tronAccent)
                 }
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
-            .tronDashboardFloatingCircle(accent: .tronPrimarySurface)
+            .tronDashboardFloatingCircle()
             .padding(.horizontal, 20)
             .padding(.bottom, TronFloatingActionMetrics.bottomMargin)
         }
@@ -159,7 +159,7 @@ struct DashboardTitle: View {
     var body: some View {
         Text("Tron")
             .font(TronTypography.sans(size: state.isInline ? DashboardHeaderState.inlineTitleSize : DashboardHeaderState.titleSize, weight: .bold))
-            .foregroundStyle(Color.tronPrimary)
+            .foregroundStyle(Color.tronAccent)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .accessibilityAddTraits(.isHeader)
@@ -215,7 +215,7 @@ struct DashboardFloatingButton: View {
             Image(systemName: symbol)
                 .font(TronTypography.sans(size: 22, weight: .semibold))
                 .foregroundStyle(accent)
-                .tronDashboardFloatingCircle(accent: accent)
+                .tronDashboardFloatingCircle()
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 20)
@@ -228,10 +228,10 @@ struct DashboardFloatingButton: View {
 }
 
 extension View {
-    func tronDashboardFloatingCircle(accent: Color) -> some View {
+    func tronDashboardFloatingCircle() -> some View {
         frame(width: TronFloatingActionMetrics.size, height: TronFloatingActionMetrics.size)
             .contentShape(Circle())
-            .glassEffect(.regular.tint(accent.opacity(0.22)).interactive(), in: .circle)
+            .glassEffect(.regular.interactive(), in: .circle)
     }
 
     func tronDashboardScroll(_ header: DashboardHeaderState, topMargin: CGFloat = 0) -> some View {

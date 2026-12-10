@@ -69,7 +69,7 @@ struct HomeHistoryBrowser: View {
     @PresentationState private var routes = ChatTranscriptSheetRouteOwner()
     @PresentationState private var openings: [String: String] = [:]
 
-    private var accent: Color { theme?.accent ?? .tronPrimary }
+    private var accent: Color { theme?.accent ?? .tronAccent }
     private var active: Bool { PresentationPublicationPolicy.allows(ambient: activity, coordinator: coordinator, token: token) }
     private var admission: HomeSheetReadIdentity? { model.homeSheetReadIdentity(profileID: profileID, surfaceToken: token) }
     private var identity: HomeHistoryReadIdentity? { admission.map { HomeHistoryReadIdentity(admission: $0, key: mode.id) } }
@@ -362,16 +362,16 @@ struct HomeHistoryBudget: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(HomeHistoryPresentation.tokens(window))
                         .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                     Spacer(minLength: 8)
                     Text(window.turns == 1 ? "1 turn" : "\(window.turns.formatted()) turns")
-                        .font(TronTypography.bodySM).foregroundStyle(Color.tronTextMuted).monospacedDigit()
+                        .font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary).monospacedDigit()
                 }
                 if let budget = window.budget {
                     ProgressView(value: Double(min(window.tokens, budget)), total: Double(budget)).tint(accent)
                 }
                 Text("Home reads these word for word on every request. Older history is in Chapters and Search.")
-                    .font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronTextSecondary)
+                    .font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronPrimary)
             }
             .padding(.horizontal, TronListMetrics.horizontalPadding)
             .padding(.vertical, TronListMetrics.verticalPadding)
@@ -386,7 +386,7 @@ struct HomeHistoryBudget: View {
 enum HomeHistoryRows {
     static func tone(_ actor: HomeHistoryActor) -> Color {
         switch actor {
-        case .you: .tronPrimary
+        case .you: .tronAccent
         case .home: .tronBlue
         case .worker: .tronSteel
         case .subagent: .tronSubagent
@@ -439,7 +439,7 @@ struct HomeChapterTranscriptView: View {
                 failure
                 if let loadEarlier {
                     TronPaginationButton(label: "Load earlier messages", loadingLabel: "Loading earlier…", icon: "arrow.up",
-                                         isLoading: loading, accent: .tronPrimary, action: loadEarlier)
+                                         isLoading: loading, accent: .tronAccent, action: loadEarlier)
                         .frame(maxWidth: .infinity)
                 }
                 ForEach(presentation.timeline.items) { item in

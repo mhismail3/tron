@@ -3,7 +3,6 @@ import SwiftUI
 struct DashboardListRow<Leading: View, Trailing: View>: View {
     let title: String
     let subtitle: String?
-    let accent: Color
     @ViewBuilder let leading: () -> Leading
     @ViewBuilder let trailing: () -> Trailing
 
@@ -15,13 +14,13 @@ struct DashboardListRow<Leading: View, Trailing: View>: View {
             VStack(alignment: .leading, spacing: subtitle == nil ? 0 : 2) {
                 Text(title)
                     .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .medium))
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                 if let subtitle {
                     Text(subtitle)
                         .font(TronTypography.code(size: TronTypography.sizeCaption))
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -35,11 +34,6 @@ struct DashboardListRow<Leading: View, Trailing: View>: View {
         .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
         .padding(.vertical, 5)
         .frame(minHeight: 34)
-        .tronGlassSurface(
-            accent: accent,
-            cornerRadius: 12,
-            tintOpacity: 0.14,
-            interactive: true
-        )
+        .tronGlassSurface(cornerRadius: 12, interactive: true)
     }
 }

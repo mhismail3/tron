@@ -80,7 +80,7 @@ struct DecisionCenterSheet: View {
             }
             .padding(.top, 24)
         } else if queue.loaded {
-            TronPlaceholderState(title: "Nothing to decide", detail: "Agents post here when something waits on you.", icon: "checkmark.seal", accent: .tronPrimary)
+            TronPlaceholderState(title: "Nothing to decide", detail: "Agents post here when something waits on you.", icon: "checkmark.seal", accent: .tronAccent)
         } else {
             TronSheetLoadingState(label: "Loading decisions…")
         }
@@ -175,7 +175,7 @@ struct DecisionHistorySheet: View {
                     if !loaded {
                         TronSheetLoadingState(label: "Loading history…")
                     } else if history.isEmpty {
-                        TronPlaceholderState(title: "No history yet", icon: "clock", accent: .tronPrimary)
+                        TronPlaceholderState(title: "No history yet", icon: "clock", accent: .tronAccent)
                     }
                 }
                 .tronSheetContentInsets(top: 2)
@@ -215,17 +215,17 @@ struct DecisionHistorySheet: View {
                         Circle().fill(DecisionPresentation.color(decision.category)).frame(width: 6, height: 6)
                         Text(DecisionPresentation.label(decision.category))
                             .foregroundStyle(DecisionPresentation.color(decision.category))
-                        Text("· \(DecisionPresentation.state(decision))").foregroundStyle(Color.tronTextMuted)
+                        Text("· \(DecisionPresentation.state(decision))").foregroundStyle(Color.tronPrimary)
                         Spacer()
                         Text(TronListTime.short(iso: decision.closedAt ?? decision.createdAt) ?? "").foregroundStyle(Color.tronTextMuted)
                     }
                     .font(TronTypography.sans(size: TronTypography.sizeBodySM, weight: .semibold))
-                    Text(decision.title).font(TronTypography.headline).foregroundStyle(Color.tronTextPrimary)
+                    Text(decision.title).font(TronTypography.headline).foregroundStyle(Color.tronPrimary)
                     if let answer = decision.answer {
                         if answer.optionId != nil {
                             HStack(spacing: 6) {
                                 if let label = decision.options.first(where: { $0.id == answer.optionId })?.label {
-                                    Text(label).foregroundStyle(Color.tronTextPrimary).lineLimit(1)
+                                    Text(label).foregroundStyle(Color.tronPrimary).lineLimit(1)
                                 }
                                 Text(answer.optionId == decision.recommended ? "Recommended" : "Override")
                                     .foregroundStyle(answer.optionId == decision.recommended ? Color.tronPrimary : Color.tronAmber)
@@ -234,11 +234,11 @@ struct DecisionHistorySheet: View {
                             .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
                         }
                         if let note = answer.text {
-                            Text(note).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary)
+                            Text(note).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                                 .lineLimit(2).truncationMode(.tail)
                         }
                     } else if let reason = decision.reason {
-                        Text(reason).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextSecondary)
+                        Text(reason).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronPrimary)
                     }
                 }
                 .padding(14)
@@ -266,14 +266,14 @@ struct DecisionHistorySheet: View {
 
     private func tile(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(value).font(TronTypography.sans(size: TronTypography.sizeXL, weight: .bold)).foregroundStyle(Color.tronTextPrimary)
-            Text(label).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextSecondary)
+            Text(value).font(TronTypography.sans(size: TronTypography.sizeXL, weight: .bold)).foregroundStyle(Color.tronPrimary)
+            Text(label).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .tronScrollSurface(accent: .tronPrimary, cornerRadius: 14, tintOpacity: 0.07)
+        .tronScrollSurface(cornerRadius: 14)
         .accessibilityElement(children: .combine)
     }
 
@@ -292,8 +292,8 @@ struct DecisionDashboardRow: View {
         Button(action: open) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Decisions").font(TronTypography.sans(size: HomeUsageCardLayout.nameSize, weight: .semibold)).foregroundStyle(Color.tronTextPrimary)
-                    Text(subtitle).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronTextSecondary)
+                    Text("Decisions").font(TronTypography.sans(size: HomeUsageCardLayout.nameSize, weight: .semibold)).foregroundStyle(Color.tronPrimary)
+                    Text(subtitle).font(TronTypography.sans(size: TronTypography.sizeBodySM)).foregroundStyle(Color.tronPrimary)
                 }
                 Spacer(minLength: 0)
                 if count > 0 {
@@ -301,7 +301,7 @@ struct DecisionDashboardRow: View {
                 } else {
                     Image(systemName: "checkmark.seal")
                         .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .semibold))
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronAccent)
                         .frame(width: 34, height: 34)
                         .accessibilityHidden(true)
                 }
@@ -309,7 +309,7 @@ struct DecisionDashboardRow: View {
             .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
             .padding(.vertical, TronSpacing.lg)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .tronGlassSurface(accent: .tronPrimary, cornerRadius: SessionDashboardLayout.cardCornerRadius, tintOpacity: 0.16, interactive: true)
+            .tronGlassSurface(cornerRadius: SessionDashboardLayout.cardCornerRadius, interactive: true)
         }
         .buttonStyle(.plain)
         .padding(.top, TronSpacing.md)
@@ -333,25 +333,21 @@ struct DecisionStackIcon: View {
     @ScaledMetric(relativeTo: .headline) private var side: CGFloat = 34
     @State private var lifted = false
 
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var fill: Color { colorScheme == .dark ? .tronPrimary : Color.tronPrimary.mix(with: .white, by: 0.2) }
-
     var body: some View {
         ZStack {
             ForEach([2, 1], id: \.self) { depth in
                 RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                    .fill(fill.opacity(depth == 2 ? 0.28 : 0.5))
+                    .fill(Color.tronAccent.opacity(depth == 2 ? 0.28 : 0.5))
                     .frame(width: side * 0.78, height: side * 0.86)
                     .rotationEffect(.degrees(Double(depth) * (lifted ? 7 : 4) * (depth == 2 ? -1 : 1)))
                     .offset(y: -CGFloat(depth) * (lifted ? 2.5 : 1.5))
             }
             RoundedRectangle(cornerRadius: side * 0.22, style: .continuous)
-                .fill(fill)
+                .fill(Color.tronAccent)
                 .frame(width: side * 0.78, height: side * 0.86)
             Text("\(count)")
                 .font(TronTypography.sans(size: TronTypography.sizeBodyLG, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color(uiColor: .systemBackground))
                 .minimumScaleFactor(0.5)
                 .lineLimit(1)
                 .padding(.horizontal, 2)

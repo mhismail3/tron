@@ -44,7 +44,7 @@ struct ArchivedSessionsSection: View {
             HStack(spacing: SessionDashboardLayout.iconTextSpacing) {
                 Group {
                     if container.isLoading && container.rows.isEmpty {
-                        ProgressView().controlSize(.small).tint(Color.tronPrimary)
+                        ProgressView().controlSize(.small).tint(Color.tronAccent)
                     } else {
                         Image(systemName: shown ? "archivebox.fill" : "archivebox")
                             .font(TronTypography.sans(size: SessionDashboardLayout.headerIconSize, weight: .semibold))
@@ -60,7 +60,7 @@ struct ArchivedSessionsSection: View {
                     TronDisclosureChevron(isExpanded: isExpanded, size: SessionDashboardLayout.headerChevronSize)
                 }
             }
-            .foregroundStyle(Color.tronPrimary)
+            .foregroundStyle(Color.tronAccent)
             .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
             .padding(.top, SessionDashboardLayout.headerTopPadding)
             .padding(.bottom, SessionDashboardLayout.headerBottomPadding)

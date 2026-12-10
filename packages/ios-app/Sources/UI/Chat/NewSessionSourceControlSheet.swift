@@ -22,25 +22,23 @@ struct NewSessionSourceControlSheet: View {
                 TronSettingsSections(alignment: .center, spacing: 12, hidesLoneHeading: true) {
                     TronSettingsGroup(
                         "Checkout Strategy",
-                        detail: inspectionDetail,
-                        accent: .tronPrimary
-                    ) {
+                        detail: inspectionDetail) {
                         VStack(spacing: 0) {
                             ForEach(Array(SessionSourceControlMode.allCases.enumerated()), id: \.element) { index, mode in
                                 if index > 0 { TronSettingsDivider() }
                                 Button { choose(mode) } label: {
                                     HStack(alignment: .center, spacing: 12) {
                                         Image(systemName: selection.mode == mode ? "checkmark.circle.fill" : "circle")
-                                            .foregroundStyle(selection.mode == mode ? Color.tronPrimary : Color.tronTextMuted)
+                                            .foregroundStyle(selection.mode == mode ? Color.tronAccent : Color.tronTextMuted)
                                             .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
                                             .frame(width: 22)
                                         VStack(alignment: .leading, spacing: 3) {
                                             Text(mode.title)
                                                 .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                                                .foregroundStyle(Color.tronTextPrimary)
+                                                .foregroundStyle(Color.tronPrimary)
                                             Text(mode.summary)
                                                 .font(TronTypography.secondaryDescription)
-                                                .foregroundStyle(Color.tronTextSecondary)
+                                                .foregroundStyle(Color.tronPrimary)
                                                 .fixedSize(horizontal: false, vertical: true)
                                         }
                                         Spacer(minLength: 0)
@@ -59,7 +57,6 @@ struct NewSessionSourceControlSheet: View {
                         TronSettingsGroup(
                             selection.mode == .newBranchWorktree ? "New Branch" : "Existing Branch",
                             detail: branchDetail,
-                            accent: .tronPrimary,
                             surfaceStyle: .uncontained
                         ) {
                             VStack(alignment: .leading, spacing: 10) {
@@ -70,8 +67,7 @@ struct NewSessionSourceControlSheet: View {
                                         .tronField(
                                             monospaced: true,
                                             compact: true,
-                                            surfaceTint: Color.tronPrimary.opacity(0.10),
-                                            border: Color.tronPrimary.opacity(0.30)
+                                            border: Color.tronAccent.opacity(0.30)
                                         )
 
                                     TronSelectionRow(icon: "arrow.triangle.branch", title: "Start From", value: selection.base ?? "Current commit") {
@@ -87,7 +83,7 @@ struct NewSessionSourceControlSheet: View {
                                             }
                                         }
                                     }
-                                    .tronGlassSurface(accent: .tronPrimary)
+                                    .tronGlassSurface()
                                 } else {
                                     TronSelectionRow(icon: "arrow.triangle.branch", title: "Branch", value: selection.branch ?? "Choose a branch") {
                                         ForEach(inspection?.branches ?? []) { branch in
@@ -98,7 +94,7 @@ struct NewSessionSourceControlSheet: View {
                                         }
                                     }
                                     .disabled(inspection?.branches.contains(where: { !$0.checkedOut }) != true)
-                                    .tronGlassSurface(accent: .tronPrimary)
+                                    .tronGlassSurface()
                                 }
                             }
                         }
@@ -126,7 +122,7 @@ struct NewSessionSourceControlSheet: View {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }

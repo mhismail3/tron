@@ -124,7 +124,7 @@ private struct ModelAttributionFooter: View {
         Text(ChatModelAttribution.text(provider: provider, model: model, thinkingLevel: thinkingLevel,
                                        providers: providers))
             .font(TronFont.mono(10))
-            .foregroundStyle(Color.tronTextSecondary)
+            .foregroundStyle(Color.tronPrimary)
     }
 }
 
@@ -461,7 +461,7 @@ struct BoundedTrailingContentLayout: Layout {
 struct UserPromptGlassModifier: ViewModifier {
     let accent: Color
 
-    init(accent: Color = .tronPrimary) {
+    init(accent: Color = .tronAccent) {
         self.accent = accent
     }
 
@@ -474,7 +474,7 @@ struct UserPromptGlassModifier: ViewModifier {
             content.fixedSize(horizontal: false, vertical: true)
         }
         .glassEffect(
-            .regular.tint(accent.opacity(ChatPromptContainerStyle.tintOpacity)),
+            .regular,
             in: shape
         )
     }
@@ -656,7 +656,7 @@ private struct ThinkingBlock: View {
         ChatStreamingInlineText(
             inline: inline,
             identity: traceIdentity,
-            baseColor: Color.tronTextSecondary,
+            baseColor: Color.tronTextMuted,
             streaming: animatesInsertion
         )
         .font(TronFont.body(12))
@@ -781,11 +781,11 @@ struct ThinkingTraceDetailSheet: View {
                         ChatStreamingInlineText(
                             inline: inline,
                             identity: "detail:\(identity)",
-                            baseColor: Color.tronTextSecondary,
+                            baseColor: Color.tronTextMuted,
                             streaming: false
                         )
                         .font(TronTypography.body)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .id(Self.traceID)
@@ -811,13 +811,13 @@ struct ThinkingTraceDetailSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    TronSheetTitle(title: title, accent: .tronPrimary)
+                    TronSheetTitle(title: title, accent: .tronAccent)
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }
@@ -918,7 +918,7 @@ struct TranscriptImageChip: View {
         }
         .buttonStyle(.plain)
         .glassEffect(
-            .regular.tint(Color.tronBlue.opacity(0.18)),
+            .regular,
             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
         )
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))

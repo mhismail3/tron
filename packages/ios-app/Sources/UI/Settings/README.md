@@ -40,10 +40,10 @@ providers, models, extensions, MCP servers, connected services, paired Macs and 
   it off re-sends the manifest, and an invoke arriving while off is refused on the device. While on,
   the screen broadcast the user starts from Control Center lets Tron see the whole screen.
 - **Appearance.** Theme selection writes iPhone-local UserDefaults immediately and reloads in
-  a fresh process. Emerald, Deep Burgundy and Olive Gold share adaptive primary roles;
-  semantic statuses and resource identities do not change with the theme. Explicit theme
+  a fresh process. Emerald, Deep Burgundy and Olive Gold set the app icon, the terminal
+  accent and `tronAccent` (icons and interactive accents); text is the system label color, and semantic statuses and resource identities do not change with the theme. Explicit theme
   selection also applies its bundled alternate app icon, with iOS's automatic change alert.
-  The selected theme swatch shows a checkmark and a more saturated container, never a border.
+  The selected theme tile shows a checkmark and the `isSelected` trait; no border or container change.
   Selection rows serialize while UIKit applies the icon; failure leaves the theme applied and
   explains how to retry. Restores and Light/Dark/Auto changes do not request icon changes.
   Home Screen light/dark/clear/tinted renditions remain system/user-controlled and need not match

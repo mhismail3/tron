@@ -133,7 +133,7 @@ struct OnboardingView: View {
         .tronPresentation()
         .tronScreenBackground()
         .tronTopBlur(.sheet)
-        .tint(.tronPrimary)
+        .tint(.tronAccent)
         .onDisappear { model.noticeCenter.retire(scope: noticeScope) }
         .tronManagedSheet(
             isPresented: $showScanner,
@@ -156,7 +156,7 @@ struct OnboardingView: View {
                         Button { showScanner = false } label: {
                             Image(systemName: "checkmark")
                                 .font(TronTypography.buttonSM)
-                                .tronToolbarAction(accent: .tronPrimary)
+                                .tronToolbarAction(accent: .tronAccent)
                         }
                         .accessibilityLabel("Done")
                     }
@@ -263,10 +263,10 @@ struct OnboardingView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Scan the Mac QR code")
                             .font(TronTypography.sans(size: TronTypography.sizeTitle, weight: .semibold))
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                         Text("This transfers only a short-lived enrollment code.")
                             .font(TronTypography.bodySM)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer()
@@ -312,10 +312,10 @@ struct OnboardingView: View {
                     Text("This project contains executable agent resources.")
                         .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
                     Text("Trust allows them to run with your Mac user authority. It is not a sandbox.")
-                        .font(TronTypography.bodySM).foregroundStyle(Color.tronTextSecondary)
+                        .font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
                     if let root = NewSessionTrustPolicy.sharedProjectRoot(trustInspection) {
                         Text("The decision applies to the whole project at \(root).")
-                            .font(TronTypography.bodySM).foregroundStyle(Color.tronTextSecondary)
+                            .font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
                     }
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: TronSpacing.sm) { trustActions }
@@ -380,13 +380,13 @@ struct OnboardingView: View {
     private var pageDots: some View {
         HStack(spacing: 6) {
             ForEach(Step.allCases, id: \.self) { value in
-                Capsule().fill(value.rawValue <= step.rawValue ? Color.tronPrimary : Color.tronTextMuted.opacity(0.45))
+                Capsule().fill(value.rawValue <= step.rawValue ? Color.tronAccent : Color.tronTextMuted.opacity(0.45))
                     .frame(width: value == step ? 16 : 6, height: 6)
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .glassEffect(.regular.tint(Color.tronPrimary.opacity(0.14)), in: Capsule())
+        .glassEffect(.regular, in: Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Onboarding step \(step.rawValue + 1) of \(Step.allCases.count)")
         .accessibilityRespondsToUserInteraction(false)
@@ -522,7 +522,7 @@ struct OnboardingView: View {
         } catch { surfaceOnboardingError(error) }
     }
     @ViewBuilder private func pairingField(_ title: String, text: Binding<String>, numberPad: Bool = false) -> some View {
-        TextField(text: text, prompt: Text(title).foregroundStyle(Color.tronTextSecondary)) { Text(title) }
+        TextField(text: text, prompt: Text(title).foregroundStyle(Color.tronTextMuted)) { Text(title) }
             .keyboardType(numberPad ? .numbersAndPunctuation : .URL).textInputAutocapitalization(.never).autocorrectionDisabled()
             .tronField(monospaced: true)
             .tronTextEntryDone(focus: $pairingFieldFocused).accessibilityLabel(title)

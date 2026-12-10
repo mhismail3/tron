@@ -16,11 +16,11 @@ struct ProcessHistorySheet: View {
         NavigationStack {
             Group {
                 if let store { history(store) }
-                else { TronSheetLoadingState(label: "Preparing subagent history…", accent: .tronPrimary) }
+                else { TronSheetLoadingState(label: "Preparing subagent history…", accent: .tronAccent) }
             }
-            .tronNavigationTitle(Self.title, accent: .tronPrimary)
+            .tronNavigationTitle(Self.title, accent: .tronAccent)
             .toolbar { doneToolbar }
-            .tint(Color.tronPrimary)
+            .tint(Color.tronAccent)
         }
         .tronManagedSheet(
             item: $selectedProcess,
@@ -43,7 +43,7 @@ struct ProcessHistorySheet: View {
             if !active { store?.suspendPendingWork() }
         }
         .tronTopBlur(.sheet)
-        .tronSettingsVisualTheme(accent: .tronPrimary)
+        .tronSettingsVisualTheme(accent: .tronAccent)
         .tronPresentation()
         .accessibilityIdentifier("process-history-sheet")
     }
@@ -54,7 +54,7 @@ struct ProcessHistorySheet: View {
             Button { dismiss() } label: {
                 Image(systemName: "checkmark")
                     .font(TronTypography.buttonSM)
-                    .tronToolbarAction(accent: .tronPrimary)
+                    .tronToolbarAction(accent: .tronAccent)
             }
             .accessibilityLabel("Done")
         }
@@ -109,7 +109,7 @@ struct ProcessHistorySheet: View {
                 VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
                     caption
                     if rows.isEmpty, store.status == .idle {
-                        TronSheetLoadingState(label: "Loading subagent history…", accent: .tronPrimary)
+                        TronSheetLoadingState(label: "Loading subagent history…", accent: .tronAccent)
                     } else if hasPlaceholder(store, empty: rows.isEmpty) {
                         placeholder(store, hasMounted: !mountedProcesses.isEmpty)
                     }
@@ -142,7 +142,7 @@ struct ProcessHistorySheet: View {
                 title: "History changed",
                 detail: "Reload to continue from the latest canonical page.",
                 icon: "arrow.triangle.2.circlepath",
-                accent: .tronPrimary,
+                accent: .tronAccent,
                 actionTitle: "Reload History"
             ) {
                 store.retryReload(sessionID: sessionID, presentationGeneration: generation)
@@ -154,14 +154,14 @@ struct ProcessHistorySheet: View {
                     ? "Current and recent subagent activity remains available below."
                     : "Update Tron on your Mac to load canonical subagent history.",
                 icon: "externaldrive.badge.questionmark",
-                accent: .tronPrimary
+                accent: .tronAccent
             )
         case .disconnected:
             TronPlaceholderState(title: "Gateway disconnected", detail: "Reconnect to load canonical subagent history.",
-                                 icon: "wifi.slash", accent: .tronPrimary)
+                                 icon: "wifi.slash", accent: .tronAccent)
         case .loaded:
             TronPlaceholderState(title: "No recorded subagents", detail: "Completed subagent sessions will appear here.",
-                                 icon: "clock.arrow.circlepath", accent: .tronPrimary)
+                                 icon: "clock.arrow.circlepath", accent: .tronAccent)
         default:
             EmptyView()
         }
@@ -174,8 +174,8 @@ private struct SessionProcessPlaceholder: View {
     let icon: String
 
     var body: some View {
-        TronGlassCard(accent: .tronSlate) {
-            TronPlaceholderState(title: title, detail: detail, icon: icon, accent: .tronPrimary)
+        TronGlassCard {
+            TronPlaceholderState(title: title, detail: detail, icon: icon, accent: .tronAccent)
         }
     }
 }
@@ -422,7 +422,7 @@ struct ReadOnlySubagentSessionSheet: View {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark")
                             .font(TronTypography.buttonSM)
-                            .tronToolbarAction(accent: .tronPrimary)
+                            .tronToolbarAction(accent: .tronAccent)
                     }
                     .accessibilityLabel("Done")
                 }
@@ -649,7 +649,7 @@ struct ReadOnlySubagentSessionSheet: View {
     private func transcriptStatus(_ store: ReadOnlySubagentSessionStore) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if case .failed(let message) = store.status {
-                Text(message).font(TronTypography.bodySM).foregroundStyle(Color.tronTextMuted)
+                Text(message).font(TronTypography.bodySM).foregroundStyle(Color.tronPrimary)
                 Button("Retry", action: store.retry)
                     .accessibilityIdentifier("retry-subagent-session-button")
             }

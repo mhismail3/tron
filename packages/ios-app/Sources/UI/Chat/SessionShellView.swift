@@ -257,7 +257,7 @@ struct SessionShellView: View {
         NavigationStack {
             sessionDashboardScreen
         }
-        .tint(Color.tronPrimary)
+        .tint(Color.tronAccent)
     }
 
     private func openAutomationSession(profileID: String, sessionID: String) {
@@ -478,7 +478,7 @@ struct SessionShellView: View {
         ZStack {
             if isSessionDashboardInitiallyLoading {
                 TronPulseLoadingIndicator(
-                    accent: .tronPrimary,
+                    accent: .tronAccent,
                     size: SessionDashboardPresentationPolicy.initialLoadingPulseSize
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -604,7 +604,7 @@ struct SessionShellView: View {
 
     private func dashboardSectionHeader(_ title: String, viewAll: TronSectionHeaderAction? = nil) -> some View {
         TronSectionHeader(action: viewAll) { Text(title) }
-            .foregroundStyle(Color.tronPrimary)
+            .foregroundStyle(Color.tronAccent)
             .textCase(nil)
             .padding(.horizontal, SessionDashboardLayout.headerLeadingPadding)
             .padding(.top, SessionDashboardLayout.headerTopPadding)
@@ -876,7 +876,7 @@ struct SessionListExpansionControls: View {
                     .font(TronTypography.sans(size: SessionDashboardLayout.headerChevronSize, weight: .bold))
                     .accessibilityHidden(true)
             }
-            .foregroundStyle(Color.tronPrimary)
+            .foregroundStyle(Color.tronAccent)
             .frame(minHeight: SessionDashboardLayout.expansionControlMinimumHeight)
             .contentShape(Rectangle())
         }
@@ -968,8 +968,7 @@ struct HistoricalSessionRow: View {
         let trailingStatus = activity == .waitingForUser ? "Waiting for you" : relativeActivity
         return DashboardListRow(
             title: session.title,
-            subtitle: showsContext ? projectServerContext : nil,
-            accent: .tronPrimarySurface
+            subtitle: showsContext ? projectServerContext : nil
         ) {
             DashboardIndicatorSwap(state: indicatorState) { _ in sessionIndicator }
         } trailing: {
@@ -977,13 +976,13 @@ struct HistoricalSessionRow: View {
                 if session.isAutomationCreated {
                     Image(systemName: "clock.arrow.circlepath")
                         .font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .semibold))
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronAccent)
                         .accessibilityHidden(true)
                 }
                 if session.isFork {
                     Image(systemName: "arrow.triangle.branch")
                         .font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .semibold))
-                        .foregroundStyle(Color.tronPrimary)
+                        .foregroundStyle(Color.tronAccent)
                         .accessibilityHidden(true)
                 }
                 SessionRowRelativeTime(text: trailingStatus, isWaiting: activity == .waitingForUser)
@@ -1007,7 +1006,7 @@ struct HistoricalSessionRow: View {
                 isVisible: isVisible
             )
         case .active, .resuming:
-            TronPulseLoadingIndicator(accent: .tronPrimary, size: 18)
+            TronPulseLoadingIndicator(accent: .tronAccent, size: 18)
         case .waitingForUser:
             Image(systemName: "questionmark.bubble.fill")
                 .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
@@ -1019,11 +1018,11 @@ struct HistoricalSessionRow: View {
         case .idleUnread:
             Image(systemName: session.isHomeWorker ? "checkmark.circle.fill" : "circle.fill")
                 .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                .foregroundStyle(Color.tronPrimary.opacity(0.82))
+                .foregroundStyle(Color.tronAccent.opacity(0.82))
         case .idleRead:
             Image(systemName: session.isHomeWorker ? "checkmark.circle" : "circle")
                 .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
-                .foregroundStyle(Color.tronPrimary.opacity(0.82))
+                .foregroundStyle(Color.tronAccent.opacity(0.82))
         }
     }
 

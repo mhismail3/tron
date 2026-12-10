@@ -7,7 +7,7 @@ struct TronTechnicalJSONRow: View {
     var title = "Technical JSON"
     var subtitle = "View full protocol representation"
     var sheetTitle = "Technical JSON"
-    var accent: Color = .tronSlate
+    var accent: Color = .tronAccent
     var onEdit: (() -> Void)?
     @State private var isPresented = false // view-local: a repeated row in many sheets; its raw JSON inspector is transient
 
@@ -23,7 +23,7 @@ struct TronTechnicalJSONRow: View {
             )
         }
         .buttonStyle(.plain)
-        .tronGlassSurface(accent: accent, tintOpacity: 0.08, interactive: true)
+        .tronGlassSurface(interactive: true)
         .environment(\.tronSettingsVisualTheme, nil)
         .accessibilityIdentifier("technical-json-row")
         .accessibilityHint("Opens scrollable JSON details")

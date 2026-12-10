@@ -24,7 +24,7 @@ struct MCPAuthSheet: View {
                             onChangeStep: { _, _ in }
                         )
                     } else {
-                        TronSettingsNotice(message: "Waiting for the MCP server's sign-in request…", accent: .tronPrimary)
+                        TronSettingsNotice(message: "Waiting for the MCP server's sign-in request…", accent: .tronAccent)
                     }
                     if let error { TronSettingsNotice(message: error, accent: .tronError) }
                 }.padding(18)

@@ -30,7 +30,7 @@ struct HomePagedListSheet: View {
         }
     }
     private var active: Bool { PresentationPublicationPolicy.allows(ambient: activity, coordinator: coordinator, token: token) }
-    private var accent: Color { theme?.accent ?? .tronPrimary }
+    private var accent: Color { theme?.accent ?? .tronAccent }
     private var isHistory: Bool { if case .taskHistory = destination { true } else { false } }
     private var isTaskList: Bool { if case .tasks = destination { true } else { false } }
     private var identifier: String { isHistory ? "home-task-history" : "home-tasks" }
@@ -208,7 +208,7 @@ struct HomePagedListSheet: View {
                     .overlay(alignment: .topTrailing) {
                         Image(systemName: "arrow.trianglehead.clockwise")
                             .font(.system(size: TronListMetrics.iconSize, weight: .medium))
-                            .foregroundStyle(Color.tronPrimary)
+                            .foregroundStyle(Color.tronAccent)
                             .padding(.top, TronListMetrics.verticalPadding)
                             .padding(.trailing, TronListMetrics.horizontalPadding)
                             .accessibilityHidden(true)

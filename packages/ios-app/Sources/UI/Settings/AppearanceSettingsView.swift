@@ -13,19 +13,19 @@ struct AppearanceSettingsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Color Mode")
                         .tronSectionHeading()
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .accessibilityAddTraits(.isHeader)
                     TronSegmentedControl(
                         options: AppearanceMode.allCases.map { (label: $0.label, value: $0) },
                         selection: $appearance.mode,
-                        accent: .tronPrimary,
+                        accent: .tronAccent,
                         minimumHeight: 40
                     )
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("Color Mode")
                 }
 
-                TronSettingsGroup("Theme color", accent: .tronPrimary, surfaceStyle: .uncontained) {
+                TronSettingsGroup("Theme color", surfaceStyle: .uncontained) {
                     ThemeColorPicker(selection: appearance.themeColor, isApplying: appearance.isApplyingAppIcon) { color in
                         Task { @MainActor in
                             iconChangeFailed = false
@@ -42,7 +42,7 @@ struct AppearanceSettingsView: View {
                         .accessibilityIdentifier("theme-icon-error")
                 }
 
-                TronSettingsGroup("Text Font", accent: .tronPurple) {
+                TronSettingsGroup("Text Font") {
                     VStack(alignment: .leading, spacing: 0) {
                         TronSelectionSheetRow(icon: "textformat", title: "Font", value: fonts.selectedFamily.displayName,
                                               accessibilityLabel: "Text Font", accent: .tronPurple) {
@@ -76,13 +76,13 @@ struct AppearanceSettingsView: View {
                         TronSettingsDivider(accent: .tronPurple)
                         Text("The quick brown fox jumps over the lazy dog.")
                             .font(TronFont.body(16))
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(14)
                     }
                 }
 
-                TronSettingsGroup("Code Font", accent: .tronCyan) {
+                TronSettingsGroup("Code Font") {
                     VStack(alignment: .leading, spacing: 0) {
                         TronSelectionSheetRow(icon: "curlybraces", title: "Font", value: fonts.selectedMonoFamily.displayName,
                                               accessibilityLabel: "Code Font", accent: .tronCyan) {
@@ -116,7 +116,7 @@ struct AppearanceSettingsView: View {
                         TronSettingsDivider(accent: .tronCyan)
                         Text("let result = await tron.run()")
                             .font(TronFont.mono(14))
-                            .foregroundStyle(Color.tronAccentText)
+                            .foregroundStyle(Color.tronPrimary)
                             .textSelection(.enabled)
                             .padding(14)
                     }
@@ -124,7 +124,7 @@ struct AppearanceSettingsView: View {
 
                 .tronSettingsCaption("Text and code font choices match the established Tron experience. Terminal themes on the Mac remain independent.")
 
-                TronSettingsGroup("Dashboard", accent: .tronPrimary) {
+                TronSettingsGroup("Dashboard") {
                     TronSelectionSheetRow(icon: "server.rack", title: "Visible Servers",
                         value: behavior.dashboardFilter.isAllSelected ? "All servers" : "\(behavior.dashboardFilter.selectedProfileIDs.count) server\(behavior.dashboardFilter.selectedProfileIDs.count == 1 ? "" : "s")") {
                         VisibleServersSettingsView(settings: behavior)
@@ -137,17 +137,17 @@ struct AppearanceSettingsView: View {
                         value: $behavior.dashboardChatsPerProject
                     )
                 }
-                .tronSettingsVisualTheme(inheriting: .tronPrimary)
+                .tronSettingsVisualTheme(inheriting: .tronAccent)
                 .tronSettingsCaption("Choose 1–100 chats (default 10). Show more reveals another batch of this size. Applies to every project on this iPhone.")
 
-                TronSettingsGroup("Subagent Activity", accent: .tronPrimary) {
+                TronSettingsGroup("Subagent Activity") {
                     TronValueRow(
                         icon: "circle.dotted",
                         title: "Show finished subagents",
                         detail: "Keep the subagent button visible after work finishes",
-                        accent: .tronPrimary
+                        accent: .tronAccent
                     ) {
-                        TronInlineMenu(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes), accent: .tronPrimary) {
+                        TronInlineMenu(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes), accent: .tronAccent) {
                             ForEach(Array(AppLocalBehaviorSettings.subagentRecentFinishedRetentionRange), id: \.self) { minutes in
                                 Button(retentionLabel(minutes)) {
                                     behavior.subagentRecentFinishedRetentionMinutes = minutes
@@ -158,10 +158,10 @@ struct AppearanceSettingsView: View {
                         .accessibilityValue(retentionLabel(behavior.subagentRecentFinishedRetentionMinutes))
                     }
                 }
-                .tronSettingsVisualTheme(inheriting: .tronPrimary)
+                .tronSettingsVisualTheme(inheriting: .tronAccent)
                 .tronSettingsCaption("Only active hides the button as soon as all subagents finish. This applies to every session on this iPhone. Finished subagents are always available in Manage Session’s Subagent History.")
 
-                TronSettingsGroup("Notifications", accent: .tronPrimary) {
+                TronSettingsGroup("Notifications") {
                     TronToggleRow(
                         icon: "text.bubble",
                         title: "Show previews",
@@ -170,7 +170,7 @@ struct AppearanceSettingsView: View {
                     )
                     .accessibilityIdentifier("settings-push-previews")
                 }
-                .tronSettingsVisualTheme(inheriting: .tronPrimary)
+                .tronSettingsVisualTheme(inheriting: .tronAccent)
             }
             .padding(.horizontal, 20)
             .padding(.top, 18)
@@ -239,16 +239,17 @@ private struct ThemeColorPicker: View {
                     .foregroundStyle(color.ink)
                 Text(color.label)
                     .font(TronTypography.bodySM)
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .padding(12)
             .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity, alignment: .topLeading)
-            .tronGlassSurface(accent: color.surfaceTint, cornerRadius: 16,
-                              tintOpacity: isSelected ? 0.34 : 0.18, interactive: true,
-                              respectsSettingsTheme: false)
+            .tronGlassSurface(
+                              cornerRadius: 16,
+                              interactive: true
+                          )
         }
         .buttonStyle(.plain)
         .disabled(isApplying)
@@ -267,7 +268,7 @@ struct FontFamilySelectionView: View {
     let previewsMonospacedVariant: Bool
     var body: some View {
         ScrollView(.vertical, showsIndicators: true) {
-            TronGlassCard(accent: .tronPurple) {
+            TronGlassCard {
                 VStack(spacing: 0) {
                     ForEach(Array(families.enumerated()), id: \.element.id) { index, family in
                         if index > 0 { TronSettingsDivider(accent: .tronPurple) }

@@ -20,7 +20,7 @@ enum TerminalConnectionPhase: Equatable {
         case .connected: .tronEmerald
         case .connecting: .tronAmber
         case .unavailable: .tronError
-        case .notConnected: .tronTextSecondary
+        case .notConnected: .tronTextMuted
         }
     }
 }
@@ -33,7 +33,7 @@ struct TerminalSheetChrome<Content: View, MenuContent: View>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
-    private var accent: SwiftUI.Color { settingsTheme?.accent ?? .tronPrimary }
+    private var accent: SwiftUI.Color { settingsTheme?.accent ?? .tronAccent }
 
     var body: some View {
         NavigationStack {

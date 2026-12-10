@@ -5,9 +5,9 @@ enum AutomationStatusPresentation {
     @MainActor static func color(_ activation: AutomationActivation, run: AutomationRunState? = nil) -> Color {
         if run == .outcomeUnknown || run == .failed || activation == .blocked { return .tronError }
         if run == .succeeded { return .tronSuccess }
-        if run?.isInFlight == true { return .tronPrimary }
+        if run?.isInFlight == true { return .tronAccent }
         switch activation {
-        case .enabled: return .tronPrimary
+        case .enabled: return .tronAccent
         case .paused, .draft, .completed, .expired: return .tronSlate
         case .blocked: return .tronError
         }

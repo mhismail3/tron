@@ -148,7 +148,7 @@ struct ChatAnnotationSheet: View {
                         ChatQuoteBlock(rule: accent) {
                             Text(annotation.quote)
                                 .font(TronTypography.body)
-                                .foregroundStyle(Color.tronTextSecondary)
+                                .foregroundStyle(Color.tronPrimary)
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -163,12 +163,12 @@ struct ChatAnnotationSheet: View {
                         if editing != nil {
                             TextField("Add a comment", text: $comment, axis: .vertical)
                                 .font(TronTypography.body)
-                                .foregroundStyle(Color.tronTextPrimary)
+                                .foregroundStyle(Color.tronPrimary)
                                 .accessibilityLabel("Annotation comment")
                         } else {
                             Text(annotation.comment.isEmpty ? "No comment" : annotation.comment)
                                 .font(TronTypography.body)
-                                .foregroundStyle(annotation.comment.isEmpty ? Color.tronTextMuted : Color.tronTextPrimary)
+                                .foregroundStyle(annotation.comment.isEmpty ? Color.tronTextMuted : Color.tronPrimary)
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("chat.annotation.comment")
@@ -221,7 +221,7 @@ struct ChatAnnotationSheet: View {
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
             .tronSectionHeading()
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .accessibilityAddTraits(.isHeader)
     }
 }
@@ -299,7 +299,7 @@ struct ChatAnnotationBubbleHost: View {
             ChatQuoteBlock(rule: accent) {
                 Text(request.quote)
                     .font(TronTypography.bodySM)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .lineLimit(2)
                     .truncationMode(.tail)
             }
@@ -308,7 +308,7 @@ struct ChatAnnotationBubbleHost: View {
             HStack(alignment: .bottom, spacing: 4) {
                 commentField
                     .font(TronFont.body())
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .lineLimit(1...4)
                     .focused($focused)
                     .submitLabel(.done)
@@ -341,7 +341,7 @@ struct ChatAnnotationBubbleHost: View {
                 Button { presenter.cancel() } label: {
                     Image(systemName: "xmark")
                         .font(TronTypography.sans(size: ComposerControlMetrics.symbolSize, weight: .semibold))
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronAccent)
                         .frame(width: 32, height: 32)
                         .contentShape(Circle())
                 }
@@ -362,7 +362,7 @@ struct ChatAnnotationBubbleHost: View {
         .padding(.top, 12)
         .padding(.bottom, 6)
         .glassEffect(
-            .regular.tint(Color.tronPhthaloGreen.opacity(0.25)).interactive(),
+            .regular.interactive(),
             in: RoundedRectangle(cornerRadius: 22, style: .continuous)
         )
         .accessibilityElement(children: .contain)

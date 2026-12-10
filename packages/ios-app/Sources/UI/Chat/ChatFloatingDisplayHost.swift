@@ -174,7 +174,7 @@ private struct FloatingDisplayWindow: View {
             if activityCoordinator?.hasMountedDescendant(id: route.sheetPresentationID, of: surfaceToken) == true {
                 Image(systemName: "rectangle.on.rectangle")
                     .font(TronTypography.sans(size: 28, weight: .medium))
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronAccent)
                     #if HOSTED_TEST
                     .background(ChatHostedNativeRowProbe(physicalID: "floating-popped-out", semanticID: "floating-popped-out", identity: UUID()))
                     #endif
@@ -210,7 +210,7 @@ private struct FloatingDisplayWindow: View {
             .padding(8)
         }
         .clipShape(RoundedRectangle(cornerRadius: DisplayFloatingLayoutPolicy.panelCornerRadius, style: .continuous))
-        .glassEffect(.regular.tint(Color.tronLavender.opacity(0.06)),
+        .glassEffect(.regular,
                      in: RoundedRectangle(cornerRadius: DisplayFloatingLayoutPolicy.panelCornerRadius, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: DisplayFloatingLayoutPolicy.panelCornerRadius, style: .continuous)
@@ -227,7 +227,7 @@ private struct FloatingDisplayWindow: View {
     private func controlImage(_ systemImage: String) -> some View {
         Image(systemName: systemImage)
             .font(TronTypography.sans(size: 14, weight: .semibold))
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronAccent)
             .frame(width: DisplayFloatingLayoutPolicy.controlDiameter, height: DisplayFloatingLayoutPolicy.controlDiameter)
             .glassEffect(.regular.interactive(), in: .circle)
             .frame(width: DisplayFloatingLayoutPolicy.controlTouchTarget, height: DisplayFloatingLayoutPolicy.controlTouchTarget)

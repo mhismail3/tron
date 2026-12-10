@@ -49,18 +49,18 @@ struct AttachmentImagePreviewSheet: View {
                 .toolbar {
                     if let onTechnicalDetails = pages[index].onTechnicalDetails {
                         ToolbarItem(placement: .topBarLeading) {
-                            TronSheetInfoButton(accessibilityLabel: "Technical details", accent: .tronPrimary,
+                            TronSheetInfoButton(accessibilityLabel: "Technical details", accent: .tronAccent,
                                                 action: onTechnicalDetails)
                         }
                     }
                     ToolbarItem(placement: .principal) {
-                        TronSheetTitle(title: title, accent: .tronPrimary)
+                        TronSheetTitle(title: title, accent: .tronAccent)
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button { dismiss() } label: {
                             Image(systemName: "checkmark")
                                 .font(TronTypography.buttonSM)
-                                .tronToolbarAction(accent: .tronPrimary)
+                                .tronToolbarAction(accent: .tronAccent)
                         }
                         .accessibilityLabel("Close")
                     }
@@ -172,11 +172,11 @@ private struct AttachmentImagePageView: View {
                 TronInfoCard(
                     icon: "photo.badge.exclamationmark",
                     text: "The photo could not be loaded for preview.",
-                    accent: .tronPrimary
+                    accent: .tronAccent
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                TronSheetLoadingState(label: "Loading photo…", accent: .tronPrimary)
+                TronSheetLoadingState(label: "Loading photo…", accent: .tronAccent)
             }
         }
         .task(id: PresentationActivityTaskID(

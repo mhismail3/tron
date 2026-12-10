@@ -65,7 +65,7 @@ struct ConfigurationSliderSurface<Content: View, Label: View>: View, @preconcurr
                         .accessibilityHidden(true)
                 }
                 .clipShape(shape)
-                .glassEffect(.clear.tint(accent.opacity(0.08)), in: shape)
+                .glassEffect(.clear, in: shape)
                 .contentShape(shape)
                 .onTapGesture {}
                 .shadow(color: accent.opacity(0.12 * phase), radius: 24, y: 10)

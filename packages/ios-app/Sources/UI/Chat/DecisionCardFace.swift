@@ -17,7 +17,7 @@ enum DecisionPresentation {
         case .land: .tronSuccess
         case .spend, .publish, .delete, .delivery, .access, .personal: .tronAmber
         case .deviceTest, .handsOn: .tronBlue
-        default: .tronTextMuted
+        default: .tronPrimary
         }
     }
 
@@ -87,12 +87,12 @@ struct DecisionCardFace: View {
             DecisionWaitingBadge(decision: decision)
             Text(decision.question)
                 .font(TronTypography.headline)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .accessibilityAddTraits(.isHeader)
             if !decision.context.isEmpty {
                 Text(decision.context)
                     .font(TronTypography.sans(size: TronTypography.sizeBody3))
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
             }
             if DecisionPresentation.cardBacked(decision) {
                 Button(action: onOpenCard) {
@@ -102,8 +102,8 @@ struct DecisionCardFace: View {
                         .padding(.vertical, 12)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.tronPrimary)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12)))
+                .foregroundStyle(Color.tronAccent)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronAccent.opacity(0.12)))
                 .disabled(decision.state != .open)
                 .accessibilityIdentifier("decision-open-card-\(decision.id)")
             } else {
@@ -135,7 +135,7 @@ struct DecisionCardFace: View {
                 .foregroundStyle(DecisionPresentation.color(decision.category))
             Text("· \(DecisionPresentation.poster(decision))")
                 .font(TronTypography.sans(size: TronTypography.sizeBodySM))
-                .foregroundStyle(Color.tronTextMuted)
+                .foregroundStyle(Color.tronPrimary)
                 .lineLimit(1)
             if DecisionPresentation.needsPick(decision) && decision.state == .open { tasteChip }
             Spacer(minLength: 4)
@@ -174,14 +174,14 @@ struct DecisionCardFace: View {
     private var submit: some View {
         Button(action: onSubmit) {
             HStack(spacing: 8) {
-                if submitting { TronPulseLoadingIndicator(accent: .white, size: 14) }
+                if submitting { TronPulseLoadingIndicator(accent: Color(uiColor: .systemBackground), size: 14) }
                 Text("Submit")
             }
             .font(TronTypography.buttonSM)
-            .foregroundStyle(.white)
+            .foregroundStyle(Color(uiColor: .systemBackground))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary))
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronAccent))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -196,25 +196,25 @@ struct DecisionCardFace: View {
         return HStack(alignment: .top, spacing: 10) {
             ZStack {
                 Image(systemName: "circle").foregroundStyle(Color.tronTextMuted).opacity(1 - emphasis)
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.tronPrimary).opacity(emphasis)
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.tronAccent).opacity(emphasis)
             }
             .font(TronTypography.sans(size: 20))
             VStack(alignment: .leading, spacing: 3) {
                 Text(option.label)
                     .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                 (recommended
                     ? Text("Recommended").font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold)).foregroundColor(.tronPrimary)
-                        + Text(" · \(option.consequence)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary)
-                    : Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronTextSecondary))
+                        + Text(" · \(option.consequence)").font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronPrimary)
+                    : Text(option.consequence).font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundColor(.tronPrimary))
             }
             Spacer(minLength: 0)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronPrimary.opacity(0.12 * emphasis)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronAccent.opacity(0.12 * emphasis)))
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronPrimary.opacity(0.35 * emphasis), lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronAccent.opacity(0.35 * emphasis), lineWidth: 1))
         .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.86), value: emphasis)
         .contentShape(Rectangle())
         .onTapGesture { if enabled { onSelect(option) } }
@@ -265,7 +265,7 @@ struct DecisionBlocksLine: View {
         } else {
             Text("Blocks: \(decision.blocks.text)")
                 .font(TronTypography.sans(size: TronTypography.sizeBody3))
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
         }
     }
 }

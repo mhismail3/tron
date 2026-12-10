@@ -387,7 +387,7 @@ struct QueuedMessageRow: View {
     private var behavior: ChatPromptBehavior { ChatPromptBehavior(message.behavior) }
 
     private var accent: Color {
-        behavior == .steer ? .tronPrimary : .tronPurple
+        behavior == .steer ? .tronAccent : .tronPurple
     }
 
     private var deliveryDetail: String {
@@ -502,7 +502,7 @@ struct QueuedMessageEditorSheet: View {
         NavigationStack {
             ScrollView(.vertical, showsIndicators: true) {
                 TronSettingsSections(alignment: .leading, spacing: 18) {
-                    TronGlassCard(accent: accent) {
+                    TronGlassCard {
                         TronSelectionRow(
                             icon: "arrow.turn.up.right",
                             title: "Delivery",
@@ -523,7 +523,7 @@ struct QueuedMessageEditorSheet: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Message")
                             .tronSectionHeading()
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                             .accessibilityAddTraits(.isHeader)
                         TextEditor(text: $text)
                             .frame(minHeight: 160)
@@ -536,7 +536,7 @@ struct QueuedMessageEditorSheet: View {
                                 systemImage: "paperclip"
                             )
                             .font(TronTypography.settingsRowSubtext)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronAccent)
                         }
                     }
                 }
@@ -582,11 +582,8 @@ struct QueuedMessageEditorSheet: View {
         .tronTopBlur(.sheet)
         .interactiveDismissDisabled(isSaving)
         .tint(accent)
-        .tronSettingsVisualTheme(
-            accent: accent,
-            surfaceAccent: behavior == .steer ? .tronPrimarySurface : accent
-        )
+        .tronSettingsVisualTheme(accent: accent)
     }
 
-    private var accent: Color { behavior == .steer ? .tronPrimary : .tronPurple }
+    private var accent: Color { behavior == .steer ? .tronAccent : .tronPurple }
 }

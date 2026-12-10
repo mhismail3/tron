@@ -11,13 +11,13 @@ struct ProjectSettingsLink: View {
     static let setupCardCaption = "Read-only repository overrides in .pi."
     let cwd: String
     let profileID: String
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
 
     var body: some View {
         TronProgressiveSheetLink(
             accessibilityLabel: "Project Settings",
             identity: "project.settings.\(profileID).\(cwd)",
-            accent: .tronPrimary,
+            accent: .tronAccent,
             destination: { ProjectSettingsContent(cwd: cwd, profileID: profileID) }
         ) {
             TronSetupCardLabel(icon: "folder.badge.gearshape", title: "Project Settings",
@@ -40,7 +40,7 @@ struct ProjectSettingsSheet: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button { dismiss() } label: {
                             Image(systemName: "checkmark").font(TronTypography.buttonSM)
-                                .tronToolbarAction(accent: .tronPrimary)
+                                .tronToolbarAction(accent: .tronAccent)
                         }
                         .accessibilityLabel("Done")
                     }
@@ -104,11 +104,11 @@ struct ProjectSettingsSections: View {
                     Task { await model.switchGateway(profile) }
                 }
             } else {
-                TronSettingsGroup("Project", detail: cwd, accent: .tronPrimary) {
+                TronSettingsGroup("Project", detail: cwd) {
                     TronProgressiveSheetLink(accessibilityLabel: "Project Trust", identity: "project.settings.trust.\(profileID).\(cwd)",
                                              destination: { TrustSettingsView(target: TrustTarget(cwd: cwd)) }) {
                         TronSettingsRow(icon: trust?.stateIcon ?? "shield", title: trust?.stateTitle ?? "Trust",
-                                        subtitle: trust?.stateDetail ?? " ", subtitleColor: .tronTextSecondary) {
+                                        subtitle: trust?.stateDetail ?? " ", subtitleColor: .tronPrimary) {
                         }
                         .contentShape(Rectangle())
                     }
@@ -119,7 +119,7 @@ struct ProjectSettingsSections: View {
                         TronSettingsRow(icon: "arrow.triangle.branch", title: "Workspace",
                                         subtitle: git.map { !$0.isRepository ? "Not a Git repository"
                                             : $0.isDirty ? "Uncommitted changes" : "No uncommitted changes" } ?? " ",
-                                        subtitleColor: .tronTextSecondary) {
+                                        subtitleColor: .tronPrimary) {
                             TronDynamicValue(text: git.map { $0.isRepository ? ($0.branch ?? "Detached HEAD") : "—" } ?? "")
                         }
                     }

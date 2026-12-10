@@ -56,13 +56,9 @@ enum TronLongContentPolicy {
 
 struct TronSettingsVisualTheme {
     let accent: Color
-    let informationalAccent: Color
-    let surfaceAccent: Color
 
-    init(accent: Color, surfaceAccent: Color? = nil) {
+    init(accent: Color) {
         self.accent = accent
-        self.surfaceAccent = surfaceAccent ?? accent
-        informationalAccent = accent.mix(with: .tronSlate, by: 0.58)
     }
 }
 
@@ -98,11 +94,10 @@ extension EnvironmentValues {
 
 private struct TronSettingsVisualThemeModifier: ViewModifier {
     let accent: Color
-    let surfaceAccent: Color?
 
     func body(content: Content) -> some View {
         content
-            .environment(\.tronSettingsVisualTheme, TronSettingsVisualTheme(accent: accent, surfaceAccent: surfaceAccent))
+            .environment(\.tronSettingsVisualTheme, TronSettingsVisualTheme(accent: accent))
             .tint(accent)
     }
 }
@@ -140,8 +135,8 @@ private struct TronPresentationModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .font(TronTypography.body)
-            .foregroundStyle(Color.tronTextPrimary)
-            .tint(Color.tronPrimary)
+            .foregroundStyle(Color.tronPrimary)
+            .tint(Color.tronAccent)
     }
 }
 
@@ -190,52 +185,34 @@ private struct TronCollectionSurfaceModifier: ViewModifier {
 }
 
 private struct TronGlassSurfaceModifier: ViewModifier {
-    let accent: Color
     let cornerRadius: CGFloat
-    let tintOpacity: Double
     let interactive: Bool
-    let respectsSettingsTheme: Bool
-    @Environment(\.tronSettingsVisualTheme) private var settingsTheme
     @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
         let shape = TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fits)
-        let resolvedAccent = respectsSettingsTheme ? settingsTheme?.surfaceAccent ?? accent : accent
         content
             #if HOSTED_TEST
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
             .contentShape(shape)
-            .glassEffect(
-                .regular.tint(resolvedAccent.opacity(tintOpacity)).interactive(interactive),
-                in: shape
-            )
+            .glassEffect(.regular.interactive(interactive), in: shape)
     }
 }
 
 private struct TronScrollSurfaceModifier: ViewModifier {
-    let accent: Color
     let cornerRadius: CGFloat
-    let tintOpacity: Double
-    @Environment(\.tronSettingsVisualTheme) private var settingsTheme
     @Environment(\.tronSheetFitsContent) private var fits
 
     func body(content: Content) -> some View {
         let shape = TronSurfaceShape.resolve(cornerRadius: cornerRadius, inFittedSheet: fits)
-        let resolvedAccent = settingsTheme?.surfaceAccent ?? accent
         content
             #if HOSTED_TEST
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
             .contentShape(shape)
-            .background {
-                shape
-                    .fill(Color.tronSurfaceElevated.opacity(0.78))
-                    .overlay { shape.fill(resolvedAccent.opacity(tintOpacity)) }
-            }
-            .overlay {
-                shape.stroke(resolvedAccent.opacity(0.22), lineWidth: 0.5)
-            }
+            .background { shape.fill(Color.tronSurfaceElevated.opacity(0.78)) }
+            .overlay { shape.stroke(Color.tronBorder.opacity(0.55), lineWidth: 0.5) }
     }
 }
 
@@ -248,15 +225,15 @@ extension View {
         modifier(TronSettingsLayoutModifier())
     }
 
-    func tronSettingsVisualTheme(accent: Color, surfaceAccent: Color? = nil) -> some View {
-        modifier(TronSettingsVisualThemeModifier(accent: accent, surfaceAccent: surfaceAccent))
+    func tronSettingsVisualTheme(accent: Color) -> some View {
+        modifier(TronSettingsVisualThemeModifier(accent: accent))
     }
 
     func tronSettingsVisualTheme(inheriting fallback: Color) -> some View {
         modifier(TronInheritedSettingsVisualThemeModifier(fallback: fallback))
     }
 
-    func tronSettingsAccent(_ fallback: Color = .tronPrimary) -> some View {
+    func tronSettingsAccent(_ fallback: Color = .tronAccent) -> some View {
         modifier(TronSettingsAccentModifier(fallback: fallback))
     }
 
@@ -272,39 +249,19 @@ extension View {
         modifier(TronCollectionSurfaceModifier())
     }
 
-    func tronGlassSurface(
-        accent: Color = .tronPrimary,
-        cornerRadius: CGFloat = 12,
-        tintOpacity: Double = 0.14,
-        interactive: Bool = false,
-        respectsSettingsTheme: Bool = true
-    ) -> some View {
-        modifier(TronGlassSurfaceModifier(
-            accent: accent,
-            cornerRadius: cornerRadius,
-            tintOpacity: tintOpacity,
-            interactive: interactive,
-            respectsSettingsTheme: respectsSettingsTheme
-        ))
+    func tronGlassSurface(cornerRadius: CGFloat = 12, interactive: Bool = false) -> some View {
+        modifier(TronGlassSurfaceModifier(cornerRadius: cornerRadius, interactive: interactive))
     }
 
-    func tronScrollSurface(
-        accent: Color = .tronPrimary,
-        cornerRadius: CGFloat = 12,
-        tintOpacity: Double = 0.10
-    ) -> some View {
-        modifier(TronScrollSurfaceModifier(
-            accent: accent,
-            cornerRadius: cornerRadius,
-            tintOpacity: tintOpacity
-        ))
+    func tronScrollSurface(cornerRadius: CGFloat = 12) -> some View {
+        modifier(TronScrollSurfaceModifier(cornerRadius: cornerRadius))
     }
 
     func tronToolbarAction(accent: Color? = nil, role: TronToolbarActionRole = .standard) -> some View {
         modifier(TronToolbarActionAccent(accent: accent, role: role))
     }
 
-    func tronNavigationTitle(_ title: String, accent: Color = .tronPrimary) -> some View {
+    func tronNavigationTitle(_ title: String, accent: Color = .tronAccent) -> some View {
         navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -363,7 +320,7 @@ struct TronActionButtonStyle: ButtonStyle {
             .padding(.horizontal, TronSpacing.xl)
             .contentShape(RoundedRectangle(cornerRadius: TronSpacing.cornerMD, style: .continuous))
             .glassEffect(
-                .regular.tint(accent.opacity(tintOpacity)).interactive(),
+                .regular.interactive(),
                 in: RoundedRectangle(cornerRadius: TronSpacing.cornerMD, style: .continuous)
             )
             .opacity(isEnabled ? 1 : 0.48)
@@ -374,7 +331,7 @@ struct TronActionButtonStyle: ButtonStyle {
     private var accent: Color {
         if let explicitAccent { return explicitAccent }
         return switch role {
-        case .standard, .primary: settingsTheme?.accent ?? Color.tronPrimary
+        case .standard, .primary: settingsTheme?.accent ?? Color.tronAccent
         case .destructive: Color.tronError
         }
     }
@@ -385,14 +342,6 @@ struct TronActionButtonStyle: ButtonStyle {
             ? .white
             : accent
     }
-
-    private var tintOpacity: Double {
-        switch role {
-        case .standard: 0.16
-        case .primary: 0.25
-        case .destructive: 0.14
-        }
-    }
 }
 
 struct TronIconButtonStyle: ButtonStyle {
@@ -400,7 +349,7 @@ struct TronIconButtonStyle: ButtonStyle {
     let size: CGFloat
     @Environment(\.isEnabled) private var isEnabled
 
-    init(accent: Color = .tronPrimary, size: CGFloat = 44) {
+    init(accent: Color = .tronAccent, size: CGFloat = 44) {
         self.accent = accent
         self.size = max(44, size)
     }
@@ -411,7 +360,7 @@ struct TronIconButtonStyle: ButtonStyle {
             .foregroundStyle(isEnabled ? accent : .tronTextMuted)
             .frame(width: size, height: size)
             .contentShape(Circle())
-            .glassEffect(.regular.tint(accent.opacity(isEnabled ? 0.22 : 0.08)).interactive(), in: .circle)
+            .glassEffect(.regular.interactive(), in: .circle)
             .opacity(isEnabled ? 1 : 0.48)
             .scaleEffect(configuration.isPressed ? 0.94 : 1)
             .animation(.snappy(duration: 0.18), value: configuration.isPressed)
@@ -444,7 +393,7 @@ struct TronPrimaryActionButton: View {
     }
 
     private var accent: Color {
-        role == .destructive ? .tronError : settingsTheme?.accent ?? .tronPrimary
+        role == .destructive ? .tronError : settingsTheme?.accent ?? .tronAccent
     }
 }
 
@@ -452,7 +401,6 @@ private struct TronFieldSurfaceModifier: ViewModifier {
     let monospaced: Bool
     let compact: Bool
     let dense: Bool
-    let surfaceTint: Color
     let border: Color
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
     @Environment(\.tronSheetFitsContent) private var fits
@@ -462,12 +410,12 @@ private struct TronFieldSurfaceModifier: ViewModifier {
         content
             .textFieldStyle(.plain)
             .font(monospaced ? TronTypography.code(size: TronTypography.sizeBody) : TronTypography.input)
-            .foregroundStyle(Color.tronTextPrimary)
-            .tint(settingsTheme?.accent ?? .tronPrimary)
+            .foregroundStyle(Color.tronPrimary)
+            .tint(settingsTheme?.accent ?? .tronAccent)
             .padding(.horizontal, compact ? TronSpacing.md : TronSpacing.section)
             .padding(.vertical, dense ? TronSpacing.xs : compact ? TronSpacing.sm : TronSpacing.md)
             .frame(minHeight: dense ? 48 : 52)
-            .glassEffect(.regular.tint(surfaceTint), in: shape)
+            .glassEffect(.regular, in: shape)
             .overlay { shape.stroke(border, lineWidth: 0.5) }
     }
 }
@@ -487,11 +435,11 @@ private struct TronInlineFieldModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let accent = settingsTheme?.accent ?? .tronPrimary
+        let accent = settingsTheme?.accent ?? .tronAccent
         content
             .textFieldStyle(.plain)
             .font(font)
-            .foregroundStyle(composer ? accent : Color.tronTextPrimary)
+            .foregroundStyle(composer ? accent : Color.tronPrimary)
             .tint(accent)
     }
 }
@@ -504,8 +452,8 @@ private struct TronTextEditorSurfaceModifier: ViewModifier {
         let shape = TronSurfaceShape.resolve(cornerRadius: TronSpacing.cornerMD, inFittedSheet: fits)
         content
             .font(monospaced ? TronTypography.codeBlock : TronTypography.body)
-            .foregroundStyle(Color.tronTextPrimary)
-            .tint(settingsTheme?.accent ?? .tronPrimary)
+            .foregroundStyle(Color.tronPrimary)
+            .tint(settingsTheme?.accent ?? .tronAccent)
             .scrollContentBackground(.hidden)
             .padding(TronSpacing.md)
             #if HOSTED_TEST
@@ -521,14 +469,12 @@ extension View {
         monospaced: Bool = false,
         compact: Bool = false,
         dense: Bool = false,
-        surfaceTint: Color = Color.tronSurfaceElevated.opacity(0.34),
         border: Color = Color.tronBorder.opacity(0.55)
     ) -> some View {
         modifier(TronFieldSurfaceModifier(
             monospaced: monospaced,
             compact: compact,
             dense: dense,
-            surfaceTint: surfaceTint,
             border: border
         ))
     }
@@ -666,9 +612,9 @@ struct TronReadOnlyTextView: UIViewRepresentable {
         if view.font?.fontName != font.fontName || view.font?.pointSize != font.pointSize {
             view.font = font
         }
-        let textColor = UIColor(Color.tronTextPrimary)
+        let textColor = UIColor(Color.tronPrimary)
         if view.textColor != textColor { view.textColor = textColor }
-        let tintColor = UIColor(Color.tronPrimary)
+        let tintColor = UIColor(Color.tronAccent)
         if view.tintColor != tintColor { view.tintColor = tintColor }
         view.readerInset = inset
         view.fitted = context.environment.tronSheetFitsContent
@@ -707,13 +653,13 @@ private struct TronSaveToolbarModifier: ViewModifier {
 struct TronSegmentedControl<Value: Hashable>: View {
     let options: [(label: String, value: Value)]
     @Binding var selection: Value
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     var foreground: Color? = nil
     var minimumHeight: CGFloat = 44
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
     private var resolvedAccent: Color { settingsTheme?.accent ?? accent }
-    private var resolvedForeground: Color { settingsTheme?.accent ?? foreground ?? .tronAccentText }
+    private var resolvedForeground: Color { foreground ?? .tronPrimary }
 
     var body: some View {
         GlassEffectContainer(spacing: TronSpacing.xs) {
@@ -747,7 +693,7 @@ struct TronSegmentedControl<Value: Hashable>: View {
 
 struct TronSheetTitle: View {
     let title: String
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     var icon: String? = nil
     var truncationMode: Text.TruncationMode = .tail
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
@@ -895,12 +841,12 @@ struct TronDashboardFilterSectionTitle: View {
         VStack(alignment: .leading, spacing: TronSpacing.xs) {
             Text(title)
                 .font(TronTypography.sheetSectionHeader)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .accessibilityAddTraits(.isHeader)
             if let detail {
                 Text(detail)
                     .font(TronTypography.secondaryDescription)
-                    .foregroundStyle(Color.tronTextMuted)
+                    .foregroundStyle(Color.tronPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -912,7 +858,6 @@ struct TronDashboardFilterOption: View {
     var detail: String? = nil
     let selected: Bool
     let accent: Color
-    let inactiveAccent: Color
     let action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -930,12 +875,12 @@ struct TronDashboardFilterOption: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                     if let detail {
                         Text(detail)
                             .font(TronTypography.bodySM)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                             .lineLimit(1)
                     }
                 }
@@ -949,11 +894,8 @@ struct TronDashboardFilterOption: View {
         }
         .buttonStyle(.plain)
         .tronGlassSurface(
-            accent: selected ? accent : inactiveAccent,
             cornerRadius: 12,
-            tintOpacity: selected ? 0.18 : 0.08,
-            interactive: true,
-            respectsSettingsTheme: false
+            interactive: true
         )
         .accessibilityValue(selected ? "Selected" : "Not selected")
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1072,7 +1014,7 @@ struct TronConfirmationSheet: View {
                             .accessibilityHidden(true)
                         Text(title)
                             .font(TronTypography.largeTitle)
-                            .foregroundStyle(Color.tronTextPrimary)
+                            .foregroundStyle(Color.tronPrimary)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: centersTitle ? .infinity : nil, alignment: .center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1081,7 +1023,7 @@ struct TronConfirmationSheet: View {
                                 if let messageContent { messageContent } else { Text(message) }
                             }
                             .font(TronTypography.body)
-                            .foregroundStyle(Color.tronTextSecondary)
+                            .foregroundStyle(Color.tronPrimary)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                         }
@@ -1102,7 +1044,7 @@ struct TronConfirmationSheet: View {
                     .padding(24)
                 }
                 .tronScrollEdgeChrome()
-                .tronNavigationTitle("Confirm", accent: .tronPrimary)
+                .tronNavigationTitle("Confirm", accent: .tronAccent)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button {
@@ -1121,7 +1063,7 @@ struct TronConfirmationSheet: View {
                     if actionsContent == nil && placement == .toolbar {
                         ToolbarItem(placement: .topBarTrailing) {
                             confirmButton
-                                .tronToolbarAction(accent: .tronPrimary, role: destructive ? .destructive : .standard)
+                                .tronToolbarAction(accent: .tronAccent, role: destructive ? .destructive : .standard)
                                 .accessibilityIdentifier("confirmation-primary-toolbar")
                         }
                     }
@@ -1146,7 +1088,7 @@ struct TronConfirmationSheet: View {
 
     private var destructive: Bool { destructiveGlyph != nil }
 
-    private var accent: Color { destructive ? .tronError : settingsTheme?.accent ?? .tronPrimary }
+    private var accent: Color { destructive ? .tronError : settingsTheme?.accent ?? .tronAccent }
 }
 
 struct TronConfirmationButtonStyle: PrimitiveButtonStyle {
@@ -1163,7 +1105,7 @@ struct TronConfirmationButtonStyle: PrimitiveButtonStyle {
         }
         .buttonStyle(TronActionButtonStyle(
             role: configuration.role == .destructive ? .destructive : .primary,
-            accent: configuration.role == .cancel ? .tronTextMuted : nil
+            accent: configuration.role == .cancel ? .tronPrimary : nil
         ))
     }
 }
@@ -1219,7 +1161,7 @@ extension View {
 
 enum TronSheetTint {
     @MainActor static func resolve(_ accent: Color?, theme: TronSettingsVisualTheme?) -> Color {
-        theme?.accent ?? accent ?? .tronPrimary
+        theme?.accent ?? accent ?? .tronAccent
     }
 }
 
@@ -1244,7 +1186,7 @@ private struct TronToolbarActionAccent: ViewModifier {
         return switch role {
         case .standard: TronSheetTint.resolve(accent, theme: settingsTheme)
         case .destructive: .tronError
-        case .neutral: .tronTextSecondary
+        case .neutral: .tronPrimary
         }
     }
 }
@@ -1328,19 +1270,15 @@ private struct TronTitleLabel: UIViewRepresentable {
 }
 
 struct TronGlassCard<Content: View>: View {
-    let accent: Color
     let cornerRadius: CGFloat
     let interactive: Bool
     let content: Content
-    @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
     init(
-        accent: Color = .tronPrimary,
         cornerRadius: CGFloat = 12,
         interactive: Bool = false,
         @ViewBuilder content: () -> Content
     ) {
-        self.accent = accent
         self.cornerRadius = cornerRadius
         self.interactive = interactive
         self.content = content()
@@ -1349,12 +1287,7 @@ struct TronGlassCard<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) { content }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .tronGlassSurface(
-                accent: settingsTheme?.accent ?? accent,
-                cornerRadius: cornerRadius,
-                tintOpacity: 0.14,
-                interactive: interactive
-            )
+            .tronGlassSurface(cornerRadius: cornerRadius, interactive: interactive)
     }
 }
 
@@ -1369,18 +1302,15 @@ struct TronSettingsGroup<Content: View>: View {
     let detail: String?
     let inlineDetail: String?
     let trailingDetail: String?
-    let accent: Color
     let surfaceStyle: TronSettingsGroupSurfaceStyle
     @Environment(\.tronSettingsSectionCount) private var sectionCount
     let content: Content
-    @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
     init(
         _ title: String?,
         detail: String? = nil,
         inlineDetail: String? = nil,
         trailingDetail: String? = nil,
-        accent: Color = .tronPrimary,
         surfaceStyle: TronSettingsGroupSurfaceStyle = .glass,
         @ViewBuilder content: () -> Content
     ) {
@@ -1388,7 +1318,6 @@ struct TronSettingsGroup<Content: View>: View {
         self.detail = detail
         self.inlineDetail = inlineDetail
         self.trailingDetail = trailingDetail
-        self.accent = accent
         self.surfaceStyle = surfaceStyle
         self.content = content()
     }
@@ -1405,7 +1334,7 @@ struct TronSettingsGroup<Content: View>: View {
                                 Spacer(minLength: TronSpacing.md)
                                 Text(trailingDetail)
                                     .font(TronTypography.settingsRowSubtext)
-                                    .foregroundStyle(Color.tronTextSecondary)
+                                    .foregroundStyle(Color.tronPrimary)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .multilineTextAlignment(.trailing)
                             }
@@ -1418,11 +1347,11 @@ struct TronSettingsGroup<Content: View>: View {
             case .uncontained:
                 content
             case .glass:
-                TronGlassCard(accent: settingsTheme?.accent ?? accent) { content }
+                TronGlassCard { content }
             case .scrollOptimized:
                 VStack(alignment: .leading, spacing: 0) { content }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .tronScrollSurface(accent: settingsTheme?.accent ?? accent, tintOpacity: 0.10)
+                    .tronScrollSurface()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1430,9 +1359,9 @@ struct TronSettingsGroup<Content: View>: View {
 
     private var heading: Text? {
         guard sectionCount != 1, let title else { return nil }
-        let label = Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronTextPrimary)
+        let label = Text(title).font(TronTypography.sheetSectionHeader).foregroundStyle(Color.tronAccent)
         guard let inlineDetail else { return label }
-        let note = Text(" (\(inlineDetail))").font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronTextSecondary)
+        let note = Text(" (\(inlineDetail))").font(TronTypography.settingsRowSubtext).foregroundStyle(Color.tronPrimary)
         return Text("\(label)\(note)")
     }
 }
@@ -1467,10 +1396,10 @@ struct TronSettingsRow<Trailing: View>: View {
         subtitleLineLimit: Int? = 2,
         subtitleIsMarkdown: Bool = false,
         titleIsIdentifier: Bool = false,
-        accent: Color = .tronPrimary,
+        accent: Color = .tronAccent,
         titleFont: Font = TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold),
-        titleColor: Color = .tronTextPrimary,
-        subtitleColor: Color = .tronTextPrimary,
+        titleColor: Color = .tronPrimary,
+        subtitleColor: Color = .tronPrimary,
         subtitleFont: Font? = nil,
         feedTrailing: String? = nil,
         footnote: String? = nil,
@@ -1589,7 +1518,7 @@ struct TronSettingsRow<Trailing: View>: View {
                         .font(footnoteIsIdentifier
                             ? TronTypography.code(size: TronTypography.sizeSecondary + secondaryTextSizeAdjustment)
                             : TronTypography.settingsSubtext(adjustment: secondaryTextSizeAdjustment))
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .tronListMarker(.metadata)
@@ -1695,7 +1624,7 @@ struct TronSetupCardLabel: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(caption)
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextMuted)
+                        .foregroundStyle(Color.tronPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -1704,7 +1633,7 @@ struct TronSetupCardLabel: View {
         .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .tronGlassSurface(accent: accent, cornerRadius: 12, tintOpacity: 0.15, interactive: true)
+        .tronGlassSurface(cornerRadius: 12, interactive: true)
     }
 }
 
@@ -1716,10 +1645,10 @@ extension TronSettingsRow where Trailing == EmptyView {
         subtitleLineLimit: Int? = 2,
         subtitleIsMarkdown: Bool = false,
         titleIsIdentifier: Bool = false,
-        accent: Color = .tronPrimary,
+        accent: Color = .tronAccent,
         titleFont: Font = TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold),
-        titleColor: Color = .tronTextPrimary,
-        subtitleColor: Color = .tronTextPrimary,
+        titleColor: Color = .tronPrimary,
+        subtitleColor: Color = .tronPrimary,
         subtitleFont: Font? = nil,
         feedTrailing: String? = nil
     ) {
@@ -1749,7 +1678,7 @@ struct TronInfoCard: View {
 
     private var resolvedAccent: Color {
         guard !usesSemanticAccent else { return accent }
-        return settingsTheme?.informationalAccent ?? accent
+        return settingsTheme?.accent ?? accent
     }
 
     var body: some View {
@@ -1761,7 +1690,7 @@ struct TronInfoCard: View {
                 .accessibilityHidden(true)
             Text(text)
                 .font(TronTypography.bodySM)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1769,16 +1698,12 @@ struct TronInfoCard: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(
-            accent: resolvedAccent,
-            tintOpacity: 0.09,
-            respectsSettingsTheme: false
-        )
+        .tronGlassSurface()
     }
 }
 
 struct TronSettingsDivider: View {
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     var leadingPadding = TronSettingsLayoutPolicy.dividerLeadingPadding
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
@@ -1802,7 +1727,7 @@ enum TronSettingsRowSemantics {
 
 struct TronDynamicValue: View {
     let text: String
-    var color: Color = .tronTextPrimary
+    var color: Color = .tronPrimary
     @Environment(\.tronSettingsSecondaryTextSizeAdjustment) private var secondaryTextSizeAdjustment
 
     var body: some View {
@@ -1832,7 +1757,7 @@ struct TronValueRow<Trailing: View>: View {
         title: String,
         detail: String? = nil,
         value: String? = nil,
-        accent: Color = .tronPrimary,
+        accent: Color = .tronAccent,
         @ViewBuilder trailing: () -> Trailing
     ) {
         self.icon = icon
@@ -1885,7 +1810,7 @@ extension TronValueRow where Trailing == EmptyView {
         title: String,
         detail: String? = nil,
         value: String? = nil,
-        accent: Color = .tronPrimary
+        accent: Color = .tronAccent
     ) {
         self.init(
             icon: icon,
@@ -1963,7 +1888,7 @@ struct TronToggleControl: View {
             width: TronToggleMotionPolicy.controlWidth,
             height: TronToggleMotionPolicy.controlHeight
         )
-        .glassEffect(.regular.tint(accent.opacity(isOn ? 0.14 : 0.05)), in: Capsule())
+        .glassEffect(.regular, in: Capsule())
         .animation(reduceMotion ? .linear(duration: 0.12) : .snappy(duration: 0.18), value: isOn)
         .accessibilityHidden(true)
     }
@@ -1982,7 +1907,7 @@ struct TronToggleRow: View {
         icon: String,
         title: String,
         detail: String? = nil,
-        accent: Color = .tronPrimary,
+        accent: Color = .tronAccent,
         isEnabled: Bool = true,
         isOn: Binding<Bool>
     ) {
@@ -2038,13 +1963,13 @@ struct TronInlineActionLabel: View {
     let title: String
     var icon: String?
     var isWorking = false
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     var fontSize: CGFloat?
     let alignment: Alignment
     @Environment(\.controlSize) private var controlSize
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
-    init(_ title: String, icon: String? = nil, isWorking: Bool = false, fontSize: CGFloat? = nil, alignment: Alignment = .trailing, accent: Color = .tronPrimary, usesSemanticAccent: Bool = false) {
+    init(_ title: String, icon: String? = nil, isWorking: Bool = false, fontSize: CGFloat? = nil, alignment: Alignment = .trailing, accent: Color = .tronAccent, usesSemanticAccent: Bool = false) {
         self.alignment = alignment
         self.usesSemanticAccent = usesSemanticAccent
         self.title = title
@@ -2077,7 +2002,7 @@ struct TronInlineActionLabel: View {
         .padding(.horizontal, iconOnly ? 0 : 10)
         .frame(width: iconOnly ? height : nil, height: iconOnly ? height : nil)
         .frame(minHeight: height)
-        .glassEffect(.regular.tint(resolvedAccent.opacity(0.10)).interactive(), in: Capsule())
+        .glassEffect(.regular.interactive(), in: Capsule())
         .padding(
             .vertical,
             controlSize == .small
@@ -2097,7 +2022,7 @@ struct TronCaption: View {
     var body: some View {
         Text(text)
             .font(TronTypography.settingsRowSubtext)
-            .foregroundStyle(Color.tronTextMuted)
+            .foregroundStyle(Color.tronPrimary)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -2213,7 +2138,7 @@ enum TronPulseLoadingIndicatorEngine {
 }
 
 struct TronPulseLoadingIndicator: View {
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     var size: CGFloat = 18
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -2345,16 +2270,16 @@ struct TronPlaceholderState: View {
             VStack(spacing: TronSpacing.md) {
                 Image(systemName: icon)
                     .font(TronTypography.sans(size: 34, weight: .medium))
-                    .foregroundStyle(accent ?? settingsTheme?.accent ?? .tronSlate)
+                    .foregroundStyle(accent ?? settingsTheme?.accent ?? .tronAccent)
                     .symbolRenderingMode(.hierarchical)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(TronTypography.headline)
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                 if let detail, !detail.isEmpty {
                     Text(detail)
                         .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                 }
             }
             .multilineTextAlignment(.center)
@@ -2372,7 +2297,7 @@ struct TronPlaceholderState: View {
 
 struct TronSheetLoadingState: View {
     let label: String
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
     var body: some View {
@@ -2442,7 +2367,7 @@ struct TronSheetLoadingHostModifier: ViewModifier {
 
 struct TronLoadingState: View {
     let label: String
-    var accent: Color = .tronPrimary
+    var accent: Color = .tronAccent
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
     var body: some View {

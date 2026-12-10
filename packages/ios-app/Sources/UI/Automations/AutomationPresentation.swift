@@ -38,7 +38,7 @@ struct AutomationSummaryPresentation {
 
     @MainActor func listContent(now: Date) -> TronListRowContent {
         TronListRowContent(
-            leading: .icon(icon, needsAttention ? .tronError : .tronPrimary),
+            leading: .icon(icon, needsAttention ? .tronError : .tronAccent),
             title: name,
             status: TronListStatus(text: status, tone: statusColor, live: currentState?.isInFlight == true),
             subtext: cadence,
@@ -142,7 +142,7 @@ struct AutomationHeaderCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(title)
                     .font(SessionSummaryTypography.headline)
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 TronStatusPill(text: status, accent: statusColor)
@@ -150,7 +150,7 @@ struct AutomationHeaderCard: View {
             if let detail {
                 Text(detail)
                     .font(SessionSummaryTypography.detail)
-                    .foregroundStyle(Color.tronTextSecondary)
+                    .foregroundStyle(Color.tronPrimary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let note {
@@ -162,7 +162,7 @@ struct AutomationHeaderCard: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .tronGlassSurface(accent: .tronPrimary, tintOpacity: 0.14)
+        .tronGlassSurface()
         .accessibilityElement(children: .contain)
     }
 }
@@ -205,7 +205,7 @@ struct AutomationFactsGroup<Footer: View>: View {
     private func block(_ fact: AutomationFact) -> some View {
         Text(fact.value)
             .font(TronTypography.body)
-            .foregroundStyle(Color.tronTextPrimary)
+            .foregroundStyle(Color.tronPrimary)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
@@ -218,7 +218,7 @@ struct AutomationFactsGroup<Footer: View>: View {
         TronSettingsRow(icon: nil, title: fact.title, titleFont: TronTypography.sans(size: TronTypography.sizeBody, weight: .medium)) {
             Text(fact.value)
                 .font(fact.isIdentifier ? TronTypography.secondaryCodeDescription : TronTypography.settingsRowSubtext)
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
@@ -240,10 +240,10 @@ struct AutomationActionRow: View {
     var body: some View {
         Button(action: action) {
             TronSettingsRow(icon: icon, title: title, subtitle: subtitle,
-                            accent: destructive ? .tronError : .tronPrimary,
-                            titleColor: destructive ? .tronError : .tronTextPrimary,
-                            subtitleColor: destructive ? .tronError : .tronTextPrimary)
-                .tronSettingsVisualTheme(accent: destructive ? .tronError : .tronPrimary)
+                            accent: destructive ? .tronError : .tronAccent,
+                            titleColor: destructive ? .tronError : .tronPrimary,
+                            subtitleColor: destructive ? .tronError : .tronPrimary)
+                .tronSettingsVisualTheme(accent: destructive ? .tronError : .tronAccent)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)

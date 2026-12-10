@@ -72,16 +72,16 @@ struct ProviderChoiceGroup: View {
     let onSelect: (String) -> Void
 
     var body: some View {
-        TronSettingsGroup(title, accent: .tronPrimary) {
+        TronSettingsGroup(title) {
             VStack(spacing: 0) {
                 ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
-                    if index > 0 { TronSettingsDivider(accent: .tronPrimary) }
+                    if index > 0 { TronSettingsDivider(accent: .tronAccent) }
                     Button { if choice.id != selectedID { onSelect(choice.id) } } label: {
                         TronSettingsRow(
                             icon: choice.icon ?? (selectedID == choice.id ? "checkmark.circle.fill" : "circle"),
                             title: choice.title,
                             subtitle: choice.subtitle,
-                            accent: .tronPrimary
+                            accent: .tronAccent
                         ) {
                             if busyID == choice.id {
                                 TronPulseLoadingIndicator(size: 18)
@@ -171,7 +171,7 @@ private struct RecoveredAuthControls: View {
             VStack(alignment: .leading, spacing: TronSpacing.md) {
                 Text("Login already in progress")
                     .tronSectionHeading()
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .accessibilityAddTraits(.isHeader)
                 TronCaption("Continue below, or restart to get a new login link. Restarting makes the previous authorization link invalid.")
                 HStack(spacing: TronSpacing.md) {
@@ -274,7 +274,7 @@ private struct AuthEventContent: View {
         TronSettingsSections(alignment: .leading, spacing: TronSpacing.section) {
             switch event.kind {
             case .progress:
-                TronSheetLoadingState(label: event.message ?? "Waiting for the provider…", accent: .tronPrimary)
+                TronSheetLoadingState(label: event.message ?? "Waiting for the provider…", accent: .tronAccent)
             case .authURL:
                 authURLContent
             case .deviceCode:
@@ -304,7 +304,7 @@ private struct AuthEventContent: View {
                 TronGlassCard {
                     Text(instructions)
                         .font(TronTypography.body)
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(TronSpacing.section)
                 }
@@ -343,10 +343,10 @@ private struct AuthEventContent: View {
                 VStack(spacing: TronSpacing.md) {
                     Text("Device code")
                         .font(TronTypography.bodySM)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                     Text(code)
                         .font(TronTypography.code(size: 28, weight: .semibold))
-                        .foregroundStyle(Color.tronTextPrimary)
+                        .foregroundStyle(Color.tronPrimary)
                         .frame(maxWidth: .infinity)
                         .textSelection(.enabled)
                     Button { UIPasteboard.general.string = code } label: {
@@ -424,7 +424,7 @@ private struct AuthEventContent: View {
             TronGlassCard {
                 Text(message)
                     .font(TronTypography.body)
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(TronSpacing.section)
             }

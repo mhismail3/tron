@@ -80,7 +80,7 @@ private struct MCPAddServerDraft: Equatable {
 struct MCPServersSettingsView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.tronSettingsVisualTheme) private var theme
-    private var accent: Color { theme?.accent ?? .tronPrimary }
+    private var accent: Color { theme?.accent ?? .tronAccent }
     @Environment(\.tronPresentationActivity) private var activity
     @Environment(\.colorScheme) private var colorScheme
     let sessionID: String?
@@ -121,9 +121,7 @@ struct MCPServersSettingsView: View {
                 }
                 TronSettingsGroup(
                     "Servers",
-                    detail: "Available in every session.",
-                    accent: accent
-                ) {
+                    detail: "Available in every session.") {
                     if loading && servers.isEmpty {
                         TronLoadingState(label: "Loading MCP servers…", accent: accent)
                             .padding(.vertical, TronSpacing.xl)
@@ -147,7 +145,7 @@ struct MCPServersSettingsView: View {
                     )
                 }
                 .buttonStyle(.plain)
-                .tronGlassSurface(accent: accent, interactive: true)
+                .tronGlassSurface(interactive: true)
                 .disabled(working)
             }.tronSheetContentInsets()
         }
@@ -194,7 +192,7 @@ struct MCPServersSettingsView: View {
         .tronManagedSheet(isPresented: Binding(get: { tokenServer != nil }, set: { if !$0 { tokenServer = nil; token = "" } }), identity: "settings.mcp.token") {
             NavigationStack {
                 VStack(spacing: 16) {
-                    TronSettingsGroup("Bearer Token", accent: accent) {
+                    TronSettingsGroup("Bearer Token") {
                         SecureField("Token", text: $token).textContentType(.password).tronTextEntryDone().padding(12)
                     }
                     Button("Store in Keychain") {
@@ -263,7 +261,7 @@ struct MCPServersSettingsView: View {
         if MCPServerPresentationPolicy.isNeedsAuth(server.state) { return .tronAmber }
         if server.state == "failed" || server.error != nil { return .tronError }
         if server.state == "connected" { return .tronEmerald }
-        return .tronTextSecondary
+        return .tronTextMuted
     }
 
     private func reload() { generation &+= 1 }
@@ -397,7 +395,7 @@ struct MCPServersSettingsView: View {
 
 struct MCPAddServerForm: View {
     @Environment(\.tronSettingsVisualTheme) private var theme
-    private var accent: Color { theme?.accent ?? .tronPrimary }
+    private var accent: Color { theme?.accent ?? .tronAccent }
     @Binding var serverName: String
     @Binding var transport: String
     @Binding var url: String
@@ -428,22 +426,22 @@ struct MCPAddServerForm: View {
         NavigationStack {
             ScrollView {
                 TronSettingsSections(alignment: .leading, spacing: 16, hidesLoneHeading: true) {
-                    TronSettingsGroup("Server name", accent: accent) {
+                    TronSettingsGroup("Server name") {
                         TextField("For example, calendar", text: $serverName).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
                     }
                     TronSegmentedControl(options: [("HTTP", "http"), ("stdio", "stdio")], selection: $transport, accent: accent)
                         .accessibilityLabel("Transport")
                     if transport == "http" {
-                        TronSettingsGroup("Server address", accent: accent) {
+                        TronSettingsGroup("Server address") {
                             TextField("https://server.example", text: $url).textInputAutocapitalization(.never).keyboardType(.URL).autocorrectionDisabled().tronTextEntryDone().padding(12)
                         }
                         .tronSettingsCaption("Enter the address provided by your server host.")
-                        TronSettingsGroup("Bearer token (optional)", accent: accent) {
+                        TronSettingsGroup("Bearer token (optional)") {
                             SecureField("Paste token", text: $bearerToken).textContentType(.password).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
                         }
                         .tronSettingsCaption("Stored securely in your Mac’s Keychain.")
                     } else {
-                        TronSettingsGroup("Local command", accent: accent) {
+                        TronSettingsGroup("Local command") {
                             TextField("Command that starts the server", text: $command).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)
                             TronSettingsDivider(accent: accent)
                             TextField("Arguments, separated by spaces (optional)", text: $args).textInputAutocapitalization(.never).autocorrectionDisabled().tronTextEntryDone().padding(12)

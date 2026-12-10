@@ -4,9 +4,9 @@ import TronMobileCore
 struct HomeTaskCheckinSheet: View {
     let item: HomeTaskHistoryItem
     var body: some View {
-        ChatDetailSheet(title: "Check-in", accent: .tronPrimary) {
+        ChatDetailSheet(title: "Check-in", accent: .tronAccent) {
             if let checkin = item.checkin {
-                TronSettingsGroup("Check-in", accent: .tronPrimary) {
+                TronSettingsGroup("Check-in") {
                     HomeTaskCheckinView(checkin: checkin, identifier: "home-history-checkin",
                                         context: "\(item.operationLabel) · \(item.stateLabel)")
                 }
@@ -22,7 +22,7 @@ struct HomeTaskCheckinView: View {
     var heading: String? = nil
     @Environment(\.tronSettingsVisualTheme) private var theme
     @PresentationState private var showingTime = false
-    private var accent: Color { theme?.accent ?? .tronPrimary }
+    private var accent: Color { theme?.accent ?? .tronAccent }
 
     var body: some View {
         VStack(alignment: .leading, spacing: TronListMetrics.headerGap) {
@@ -31,7 +31,7 @@ struct HomeTaskCheckinView: View {
                     HStack(spacing: TronSpacing.xl) {
                         Image(systemName: "text.bubble").foregroundStyle(accent)
                             .frame(width: TronSettingsLayoutPolicy.iconSize)
-                        Text(heading).foregroundStyle(Color.tronTextPrimary)
+                        Text(heading).foregroundStyle(Color.tronPrimary)
                     }
                     .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
                     Spacer(minLength: 0)
@@ -43,7 +43,7 @@ struct HomeTaskCheckinView: View {
                             .tronListMarker(.title)
                     }
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronTextMuted)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -77,12 +77,12 @@ struct HomeTaskCheckinView: View {
             VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
                 Text(verbatim: checkin.step)
                     .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                    .foregroundStyle(Color.tronTextPrimary)
+                    .foregroundStyle(Color.tronPrimary)
                     .tronListMarker(.title)
                 if let metadata {
                     Text(verbatim: metadata)
                         .font(TronTypography.settingsRowSubtext)
-                        .foregroundStyle(Color.tronTextSecondary)
+                        .foregroundStyle(Color.tronPrimary)
                         .tronListMarker(.subtext)
                 }
             }
@@ -111,11 +111,11 @@ struct HomeTaskCheckinView: View {
         VStack(alignment: .leading, spacing: TronListMetrics.lineGap) {
             Text(title)
                 .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .tronListMarker(.title)
             Text(verbatim: text)
                 .font(TronTypography.subheadline)
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .tronListMarker(.subtext)
         }
         .fixedSize(horizontal: false, vertical: true)

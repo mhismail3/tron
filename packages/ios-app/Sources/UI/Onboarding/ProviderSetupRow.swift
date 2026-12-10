@@ -50,9 +50,7 @@ struct ProviderSetupRow: View {
         if surfaceStyle == .standalone {
             row
                 .tronScrollSurface(
-                    accent: .tronPrimary,
-                    cornerRadius: 12,
-                    tintOpacity: provider.configured ? 0.14 : 0.08
+                    cornerRadius: 12
                 )
         } else {
             row
@@ -73,7 +71,7 @@ struct ProviderSetupRow: View {
             } else {
                 rowContents {
                     Button { showsConfiguration = true } label: {
-                        TronInlineActionLabel("Connect", accent: settingsTheme?.accent ?? .tronPrimary)
+                        TronInlineActionLabel("Connect", accent: settingsTheme?.accent ?? .tronAccent)
                             .fixedSize(horizontal: true, vertical: false)
                     }
                     .buttonStyle(.plain)
@@ -87,14 +85,14 @@ struct ProviderSetupRow: View {
     }
 
     private var detailsPill: some View {
-        TronInlineActionLabel("Details", accent: settingsTheme?.accent ?? .tronPrimary)
+        TronInlineActionLabel("Details", accent: settingsTheme?.accent ?? .tronAccent)
             .fixedSize(horizontal: true, vertical: false)
     }
 
     @ViewBuilder
     private func rowContents<Trailing: View>(@ViewBuilder trailing: () -> Trailing) -> some View {
         let rowAccent = settingsTheme?.accent
-            ?? (provider.configured ? Color.tronEmerald : Color.tronTextSecondary)
+            ?? (provider.configured ? Color.tronEmerald : Color.tronPrimary)
         HStack(alignment: .center, spacing: TronSpacing.xl) {
             providerIcon(rowAccent)
             providerLabels.frame(maxWidth: .infinity, alignment: .leading)
@@ -114,11 +112,11 @@ struct ProviderSetupRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(provider.displayName)
                 .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                .foregroundStyle(Color.tronTextPrimary)
+                .foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(ProviderConfigurationPresentation.connectionDetail(for: provider))
                 .font(TronTypography.sans(size: TronTypography.sizeSecondary + secondaryTextSizeAdjustment))
-                .foregroundStyle(Color.tronTextSecondary)
+                .foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             usageLine
         }
