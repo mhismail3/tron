@@ -9,7 +9,7 @@ const CAP_TAIL_CHARS = 4_000;
 const RECORD_CAP_CHARS = 128 * 1_024;
 const OMITTED_TEXT = "[omitted]";
 
-export interface TranscriptMessage {
+interface TranscriptMessage {
   entryId: string;
   kind: TranscriptKind;
   text: string;

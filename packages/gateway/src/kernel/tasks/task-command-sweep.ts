@@ -33,7 +33,7 @@ function heavyProcessKind(args: string): HeavyProcessKind | undefined {
   return undefined;
 }
 
-export interface HostReading {
+interface HostReading {
   sampledAt: string;
   cpuBusy: number | undefined;
   memoryFreePercent: number | undefined;

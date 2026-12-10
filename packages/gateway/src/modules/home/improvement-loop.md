@@ -29,9 +29,9 @@ The TypeScript result type is exported as `HomeTaskMetrics`. The projection incl
 
 | Output | Authority / missingness |
 |---|---|
-| Root ID, delegation time, operation IDs/status/outcome, admitted resumes | Existing record identity and `homeTaskLineages`; refused admissions never count as operations/resumes |
+| Root ID, delegation time, operation IDs/status/outcome, admitted resumes | Existing record identity and `taskLineages`; refused admissions never count as operations/resumes |
 | Parks | `needs-input` settlements of open waits (stop, ceiling, drain); stored reason/detail are settlement provenance, not an inferred cause; the worker's open decision (`decision list`) is the actual request |
-| Prompt/output tokens | Existing operation spend; `homeTaskPromptTokens` preserves legacy inclusive-input semantics; null spend stays missing; partial totals identify their operation denominator |
+| Prompt/output tokens | Existing operation spend; `taskPromptTokens` preserves legacy inclusive-input semantics; null spend stays missing; partial totals identify their operation denominator |
 | Delegate→landed, steer count, full-suite/lock/reviewer wait, USD | Null with explicit reasons: records have no trustworthy endpoint/interval/control/billing owner; never classify prose or chat gaps as durations |
 
 Five scorecard fields are present: approval→main, deploy lag, main reds,
