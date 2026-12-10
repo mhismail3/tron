@@ -156,8 +156,8 @@ class MacPlatform:
 
     def node(self):
         payload = self.bundled_gateway(self.installed)
-        arch = 'node-x64' if os.uname().machine == 'x86_64' else 'node-arm64'
-        return payload / 'runtime' / arch, payload / 'app/node_modules'
+        arch = 'x64' if os.uname().machine == 'x86_64' else 'arm64'
+        return payload / 'runtime' / f'bin-{arch}' / 'node', payload / 'app/node_modules'
 
     def protocol(self):
         manifest = json.loads((self.bundled_gateway(self.installed) / 'manifest.json').read_text())

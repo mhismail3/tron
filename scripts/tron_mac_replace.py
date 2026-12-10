@@ -26,7 +26,6 @@ import os
 from pathlib import Path
 import plistlib
 import re
-import shlex
 import shutil
 import stat
 import subprocess
@@ -228,12 +227,10 @@ class Runner:
                 raise Failure(f'quick-build source has uncommitted tracked changes:\n{dirty[:600]}')
             node, _ = platform.node()
             try:
-                run([node, self.root / 'scripts/gateway-install-inputs.mjs', 'check',
-                     self.root / 'packages/gateway', 'full'], self.log('preflight'))
+                run([node, self.root / 'scripts/gateway-install-inputs.mjs', 'ensure',
+                     self.root / 'packages/gateway', node.parent], self.log('preflight'), timeout=900)
             except Failure as error:
-                repair = (f'cd {shlex.quote(str(self.root / "packages/gateway"))} && '
-                          f'{shlex.quote(str(self.root / "scripts/tron-node"))} exec npm ci --include=dev')
-                raise Failure(f'Quick rebuild dependencies do not match package-lock. Run: {repair}\n{error}') from None
+                raise Failure(f'Quick rebuild dependency check failed\n{error}') from None
             checks.append('installed dependencies match lock')
         checks.append(f'source {self.revision[:9]}')
         free = shutil.disk_usage(platform.home).free
