@@ -46,8 +46,7 @@ regenerated only when one of its sources (any Gateway `src/` file, `package.json
 `package-lock.json`, `tools/docs/`) or the block's own text changed since `<ref>`:
 otherwise regenerating cannot differ, and the Gateway's `node_modules` is not
 needed. A missing `node_modules` is named in one line. `update` rewrites the stale
-ones, and never a file with an unclosed block. Nothing runs these automatically:
-a slice that embeds a block runs `check`. An embedded index makes its doc an
+ones, and never a file with an unclosed block. The gate runs `check`. An embedded index makes its doc an
 edit point for every change to the source, so embed only where readers need
 the table in place.
 
