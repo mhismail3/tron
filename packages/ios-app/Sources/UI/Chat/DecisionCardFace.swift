@@ -119,7 +119,7 @@ struct DecisionCardFace: View {
                     }
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
-                    if selection != nil { submit }
+                    if selection != nil || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { submit }
                 }
             }
         }
