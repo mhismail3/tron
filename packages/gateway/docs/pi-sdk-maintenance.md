@@ -25,24 +25,19 @@ change the maintainer approved as Tron-only. New fixes go upstream first; the pa
 bridges until a release ships it. A fork is rebuilt on an upstream release
 tag as a patch queue, one commit per patch, versioned `<upstream>-tron.<n>`, with a patch
 list naming each patch's reason, upstream PR or issue, drop condition and the test that fails
-without it. Each bump (#2181) rebases onto the newest tag, runs upstream suites, the patch
+without it. Each bump rebases onto the newest tag, runs upstream suites, the patch
 tests and Tron's affected checks, and deletes patches the release contains; a rebase
 conflict is resolved and recorded in the bump's issue; a persisted-data migration is on the
 Approvals list. Neither is applied automatically.
 
-| Fork | Pin | Current patch form |
-| --- | --- | --- |
-| `pi-coding-agent` | `pi-coding-agent-patch.json` (`removeWhen`) | one numbered `third_party/pi-coding-agent/tron.patch`; queue form at its next bump |
-| `pi-agent-browser-native` | `pi-agent-browser-native-patch.json` | ownership admission over the exact native commit; no separate fork or loader |
-| `agent-browser` (engine) | `agent-browser-patch.json` (`removeWhen`) | `third_party/agent-browser/tron.patch` over tag v0.45.0: macOS Meta editing chords send CDP editing commands (#2481) |
-| `pi-subagents` | `pi-subagents-pin.json` | fork commits on v0.90.0, each with tests and a drop condition in TRON-PATCHES.md in the fork |
+Pins: `pi-coding-agent-patch.json`, `pi-agent-browser-native-patch.json`, `agent-browser-patch.json`
+and `pi-subagents-pin.json`; each patched pin's `removeWhen` names its drop condition.
 
 ## Version authority and checks
 
 `packages/gateway/package.json` is the sole version authority: `pi-agent-core`, `pi-ai`,
-`pi-coding-agent` and `pi-tui` exact and equal. The Pi seam (`src/kernel/pi/ai.ts`) takes `Type`,
-`Static` and `TSchema` from the `typebox` pi-coding-agent pins and defines the TypeBox-typed
-`StringEnum`; Gateway tool schemas stay TypeBox. `npm run check:pi-sdk` (offline; `node scripts/check-pi-sdk.mjs --runtime-tree <app>` for staged payloads) is the
+`pi-coding-agent` and `pi-tui` exact and equal. Gateway tool schemas stay TypeBox, through the Pi
+seam (`src/kernel/pi/ai.ts`). `npm run check:pi-sdk` (offline; `node scripts/check-pi-sdk.mjs --runtime-tree <app>` for staged payloads) is the
 authority on lockfile, installed tree and bin link; `packages/gateway/scripts/update-pi-sdk.mjs` owns preflight,
 install, signature audit, restore and the changelog delta under `<git-dir>/work/issue-<N>/`.
 `pi-sdk-baseline.json` records the prior runtime and accepted `knownOneWayDeltas` (unobserved entries fail as stale);
@@ -55,9 +50,8 @@ rollback matrix and `scripts/ios-gateway-e2e-test` directly.
 Claude Pro, Max and Ultra run on Pi's built-in `anthropic` provider and its OAuth login in
 `auth.json`, with no provider package. Pi refreshes that login under its credential lock, and the
 usage card reads the bearer Pi resolves. Home's view mark reaches the wire through
-`before_provider_request` with one-hour retention. Anthropic gates newer models on the Claude
-Code version a subscription request claims (Fable 5.2 needs 2.1.290 or later), so the Gateway
-owns that one value: `src/providers/claude-code-identity.json`, sent as Pi's `user-agent`
+`before_provider_request`. Anthropic gates newer models on the Claude
+Code version a subscription request claims, so the Gateway owns that one value: `src/providers/claude-code-identity.json`, sent as Pi's `user-agent`
 request header on stored-OAuth `anthropic` requests (`installClaudeCodeIdentity` in
 `createProviderModelRuntime`) and by the usage card. Pi's other request shaping is unchanged and
 API-key logins keep Pi's identity. Every Anthropic Messages request carries its full context:
@@ -65,9 +59,8 @@ API-key logins keep Pi's identity. Every Anthropic Messages request carries its 
 (`compat.supportsMessageThreads`, on by default for api.anthropic.com) off for chats, Home,
 workers and cache-warm requests, so no request sends a `thread` or the threads beta. Raise the version to the current `@anthropic-ai/claude-code`
 release when Anthropic raises its floor. Every Pi bump runs `scripts/tron provider-smoke`
-([tool](../../../tools/claude-provider-smoke/README.md)): it reports Fable 5.2 and the Claude Code
-versions Pi and Tron send, fails when Pi lists a model Tron's version cannot serve, and runs the
-wiring test (`provider-usage`). A live run of a few real requests
+([tool](../../../tools/claude-provider-smoke/README.md)): it fails when Pi lists a model Tron's
+version cannot serve. A live run of a few real requests
 names the new floor when Anthropic refuses the version.
 
 ## Tron-patched `pi-coding-agent`
@@ -87,22 +80,17 @@ is removed (`AgentSessionRuntime.dispose` calls it for each session). It also ca
 direct-argv 1Password/Keychain references for MCP headers and env and for a `models.json` provider `apiKey`, and
 a root export of the config-only `loadMcpConfig` with a per-file byte budget. The `pi` bin and `./rpc-entry`
 bundle their dependencies, so only a release or a rebuild moves a dependency there, never a
-Gateway `overrides` entry; `check-pi-sdk.integration.test.mjs` starts each real bundled entry on an
-isolated home and requires its installed fetch to reject a loopback body that mismatches tab-prefixed
-SRI metadata. The SDK cohort and conversation contracts remain unchanged.
+Gateway `overrides` entry. The SDK cohort and conversation contracts remain unchanged.
 
-The MCP extension's `elicitation` option carries MCP 2026-07-28 form elicitation. When a host
+The MCP extension's `elicitation` option carries MCP form elicitation. When a host
 supplies it, an HTTP server that accepts `initialize` and whose `server/discover` lists `2026-07-28` gets stateless `tools/call`
-requests: per-request `_meta` declaring `elicitation.form`, and `MCP-Protocol-Version`, `Mcp-Method`
-and `Mcp-Name` headers. An `input_required` result asks the host each form request, then retries the
-identical call with the server's `requestState` and the `inputResponses`, at most three answered rounds;
+requests. An `input_required` result asks the host each form request, then retries the
+identical call with the server's `requestState` and the `inputResponses`, for a bounded number of rounds;
 other kinds of input are declined, and an `input_required` from a server not confirmed stateless fails the call. A server that rejects `initialize` is connected statelessly by Pi's own client, which fails a form elicitation it asks for (no card). Without the option no capability is declared. The Gateway's
-`mcp-elicitation.ts` renders each request on the existing form card (server message as context, the
-question, `enumNames` labels with `enum` values) for 15 minutes. Dismissal, timeout or a card error send
+`mcp-elicitation.ts` renders each request on the existing form card for a bounded time. Dismissal, timeout or a card error send
 `cancel`; an unrenderable schema, a session without UI, a Home task worker or an automation turn send
 `decline`; the server treats both as `DENY_ONCE`. Nothing
-is cached client-side; the server owns saved approvals. `mcp-elicitation.integration.test.ts` proves
-the direct and codemode paths, the retry binding and decline.
+is cached client-side; the server owns saved approvals.
 
 A tool definition's `settleAborted(toolCallId, params)` reports the result a call already reached
 when the response that issued it ended aborted. Pi still executes no call of an aborted response;
@@ -110,26 +98,24 @@ at that turn's end it records each settled result in the session (and `turn_end`
 without one interrupted, and `convertToLlm` drops results of aborted or failed responses, which are
 never replayed. Providers that run their own tools (the Antigravity ACP provider's display-only
 `antigravity_tool`) use it so a cancel keeps finished calls completed or failed as reported, instead
-of every card reading failed. The patch's `aborted-display-only-outcome.test.ts` proves it.
+of every card reading failed.
 
 `createAgentSession` and `createAgentSessionFromServices` accept a host `preamble` that replaces
 Pi's generic identity without suppressing tool snippets, tool guidelines or docs; a custom system
 prompt then renders as a separate `role` section. The Gateway supplies its common core this way.
-The patch's `system-prompt-updates.test.ts` proves the retained preamble across requests and the separate role.
 The bridge is removed when upstream offers an equivalent host identity option.
 
 Sections render by stability: preamble, role, tools, rules, docs, addendum, `global_context` (the
 agent directory's AGENTS file, flagged `global` by the loader) and user-scope `skills`, then
 `project_context`, `project_skills` (list only when global skills already carry the instructions),
-`cwd` and extension sections. The patch's `system-prompt.test.ts` proves two projects share the prefix up to
-`project_context`. A host `renderSkills` option renders both skill sections in place; the Gateway
+`cwd` and extension sections, so two projects share the prefix up to `project_context`. A host `renderSkills` option renders both skill sections in place; the Gateway
 passes the context index renderer, so Pi's skills block remains only for hosts that pass none. A host
 `renderDocs` option renders the docs section (the Gateway passes a short README pointer), and the
 MCP extension's `renderServers` option (with the exported `serversSectionIntro`) renders `mcp_servers`
 (the Gateway passes its index renderer).
 Tools activated during a run are declared after the earlier tools, and their prompt sections are applied at the next run, so the system text is not rewritten inside a run. These bridges are listed in `removeWhen`. Earlier tarballs are not kept: git history restores
 them, and the SDK rollback check uses the registry release in `pi-sdk-baseline.json`. No installed
-runtime is changed by rebuilding or selecting `pi-coding-agent-1.8.0-tron.1.tgz` in a worktree. The reproducer's
+runtime is changed by rebuilding or selecting the tarball in a worktree. The reproducer's
 `--write` mode alone may build an artifact that does not yet exist; every other check requires it.
 
 Pi activates newly registered declarable extension tools on a resumed branch, and the
@@ -139,10 +125,8 @@ loadout, the patched `setActiveToolsByName` keeps the pending names the same cal
 updates keep every pending name. The public setter ignores unknown names and exposes no
 pending-name API, so this intent stays with the SDK's own pending-name owner.
 
-`pi-coding-agent-patch.json` owns it: upstream tag and commit, the published tarball's
-integrity, the backported proposal commit, patch SHA-256, bundled `pi-ai` model data,
-toolchain and the built tarball's SHA-512, under `third_party/pi-coding-agent/` with the MIT
-`LICENSE`. `package.json` names `file:third_party/pi-coding-agent/<file>.tgz`; `check:pi-sdk`
+`pi-coding-agent-patch.json` owns its build inputs and digests, under
+`third_party/pi-coding-agent/` with the MIT `LICENSE`. `package.json` names `file:third_party/pi-coding-agent/<file>.tgz`; `check:pi-sdk`
 accepts exactly that declaration and no other `file:` dependency. `npm run reproduce:pi-coding-agent` rebuilds from the tag (the unpatched pack must equal the registry
 tarball, the patched pack the committed SHA-512; `--upstream <path>`, `--write` after a
 deliberate change). A patch that changes the upstream root `package-lock.json` is reinstalled
@@ -161,8 +145,8 @@ only `tool_search` is.
 
 ## Managed native browser artifact
 
-`pi-agent-browser-native-patch.json` binds the native commit, patch SHA-256, exact
-Node/npm toolchain and packed SHA-512. The production file dependency and all Gateway
+`pi-agent-browser-native-patch.json` binds the native commit, patch, toolchain and packed
+artifact. The production file dependency and all Gateway
 browser journeys consume that artifact; no upstream-only fixture is provisioned.
 The existing builder also reproduces this carrier:
 
@@ -174,16 +158,15 @@ scripts/tron-node exec node packages/gateway/scripts/build-pi-coding-agent-patch
 `--upstream <checkout>` selects a local source, not a different revision; `--write`
 is only for an intentional pin update. Zero-context native patches avoid treating
 patch context as source whitespace; application still requires the exact pinned base.
-Mac payload staging carries the three patch pins and their confined artifacts. The engine is
-Tron's patched `agent-browser` 0.45.0: a direct `file:` dependency (the native package declares
-none), passed to the managed package as its executable, never PATH. Its tarball is the
-registry 0.45.0 package, its per-platform optionalDependencies stripped, with darwin arm64/x64 binaries (dashboard included) rebuilt from tag
-v0.45.0 plus `third_party/agent-browser/tron.patch`, which also fixes the dashboard's Next.js build
-ID so the build reproduces (other platforms dropped); reproduce or rewrite it with
+Mac payload staging carries the patch pins and their confined artifacts. The engine is
+Tron's patched `agent-browser` (`agent-browser-patch.json`): a direct `file:` dependency (the native
+package declares none), passed to the managed package as its executable, never PATH. Its tarball is
+the registry package with darwin binaries rebuilt from the pinned tag plus
+`third_party/agent-browser/tron.patch`; reproduce or rewrite it with
 `scripts/tron-node exec node packages/gateway/scripts/build-agent-browser-engine.mjs [--write]`
 (needs the pinned Node, npm, pnpm, rustup with the pinned Rust and both darwin targets, and macOS SDK). The managed builtin
 refuses to load when either artifact or its lock entry differs from its pin; the engine's installed
-version check only catches a different release, since stock and patched both report 0.45.0.
+version check only catches a different release, since stock and patched report the same version.
 
 The nonreplaceable `builtin:agent-browser` registration supplies the owned persistent
 profile and engine executable. Native alone owns launch/restore/CDP admission and
@@ -213,12 +196,9 @@ artifact checks. Browser live views are admitted only from `builtin:agent-browse
 
 ## Tron-owned `pi-subagents` build
 
-- **Pin.** `pi-subagents-pin.json`: fork commit, archive and lockfile SHA-256, Node/npm build
-  versions, closure SHA-512; `fork.repository` stays null until a public fork exists. A retained
-  predecessor pin binds its exact archive, lockfile and closure. Artifacts live in `artifacts/`;
-  production selections retain only current and predecessor inputs; older inputs used by the
-  checker's rejection tests remain fixtures. The current provider closure resolves its HTTP
-  dependency to undici 8.12.4, independently of the SDK child bundles above.
+- **Pin.** `pi-subagents-pin.json` binds the fork commit, archive, lockfile, toolchain and closure;
+  a retained predecessor pin binds its own. Production selections retain only current and
+  predecessor inputs.
 - **Check** (offline): both selections' inputs and identity, and every non-peer dependency of
   the lock-resolved graph inside the closure with matching `resolved`/`integrity`.
 - **Build:** `npm run build:pi-subagents-closure` with the pinned toolchain (`TRON_NODE_BIN`);
@@ -232,11 +212,8 @@ artifact checks. Browser live views are admitted only from `builtin:agent-browse
   That owner alone compares the canonical pin with the reviewed version and verifies
   installed-tool identity; the finite-task guard consumes its decision. A missing or
   unreviewed version is refused before launch. Validate actual Home-task launch/resume
-  and retained refusals, not only an ordinary session's child execution:
-  `home-task-subagents-controls.e2e.test.ts` launches and controls real pinned children from a Home
-  task (an unreviewed version refuses its launch), and `home-task-dispatch.e2e.test.ts` asserts the
-  `unverified-provider` refusal for an unmanaged provider.
-- **Advertisement lifetime:** global npm discovery runs through the provider's owned setup-command primitive. Reload cancels and joins superseded lookups; session shutdown cancels and joins the current lookup before returning. Unavailable global discovery still permits local agents. The real Gateway prompt/restart journey holds an npm lookup open and checks its PID is gone before the replacement process launches.
+  and retained refusals, not only an ordinary session's child execution.
+- **Advertisement lifetime:** global npm discovery runs through the provider's owned setup-command primitive. Reload cancels and joins superseded lookups; session shutdown cancels and joins the current lookup before returning. Unavailable global discovery still permits local agents.
 - **Install and activation:** `npm run install:pi-subagents -- <gateway-home>` extracts the
   closure offline into `<gateway-home>/cache/pi-subagents/<version>` with a receipt and
   publishes by rename; valid roots are reused, damaged ones refused, none pruned. Every startup
@@ -270,15 +247,9 @@ artifact checks. Browser live views are admitted only from `builtin:agent-browse
   not repaired from result files or step counts. Control and admission readers remain strict.
   Fork test entrypoints allocate a fresh root rather than inheriting the runtime's
   `PI_SUBAGENTS_TEMP_ROOT`; only nested test processes reuse their loader-owned root.
-- **Proof:** `delegation.lock.integration.test.ts` (a real child runs to completion and returns its answer),
-  `managed-subagents.install.integration.test.ts`,
-  `managed-subagents-warm-process.e2e.test.ts` (fresh home, real Gateway process),
-  `npm run test:pi-subagents-rollback` (previous → candidate → previous; the rollback leg resumes its own run, and a foreground run made under 0.90 reads as not found because 0.90 keeps per-run foreground records, an accepted one-way change; original
-  JSONL prefixes unchanged; each provider runs with its own Gateway source, the previous one
-  exported from the commit that pinned it (the updater names its Gateway repository through
-  `TRON_SUBAGENTS_SOURCE_GATEWAY`), because a rollback moves Gateway and provider together; every
-  leg requires all extensions to load; `TRON_SUBAGENTS_ROLLBACK_ROOT` keeps the home; join failures go to
-  `TRON_TEST_PROCESS_OWNER_FAILURE`). Reports in `test-results/`.
+- **Rollback:** `npm run test:pi-subagents-rollback` runs previous → candidate → previous with
+  original JSONL prefixes unchanged; each provider runs with its own Gateway source, because a
+  rollback moves Gateway and provider together.
 
 ## Persisted-state corpus
 
@@ -296,6 +267,4 @@ projections (`src/sessions/`), provider catalogs and media, extension registrati
 (`src/extensions/compatibility-manifest.ts`). Standing decisions: `context_edit` entries are
 canonical but not chat rows; import uses `SessionManager.forkFrom` with a new identity; the SDK
 resizes images, so the Gateway keeps the upload and never resizes twice; an unset or invalid
-`cacheWarming` is `run.cacheWarming`'s declared default (`off`), not Pi's, in `createSettingsManager`. Every Pi union Tron
-switches over ends in a `never` default (`compatibility-manifest.ts`, `projection.ts`,
-`history.ts`, `runtime-slot.ts`; node kinds `satisfies Record<…>`), so a new member fails `npm run build`.
+`cacheWarming` is `run.cacheWarming`'s declared default, not Pi's, in `createSettingsManager`.
