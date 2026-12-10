@@ -57,7 +57,7 @@ Stop is per invocation: the stopped message carries Pi's `aborted` reason so
 extensions decide whether to continue; Tron never disables continuation. Queued
 steering survives Stop: RuntimeSlot closes Pi queue admission, keeps each original
 input record, clears Pi's copies before the abort, then redelivers in order through
-normal admission (handlers run again; #617 tracks a no-rerun API), logging
+normal admission (handlers run again), logging
 `session.stop-steering-continuation`. `rpc-idle-admission.integration.test.ts` pins
 this to the SDK's `clearQueue()`/`prompt()`; requalify on every Pi upgrade.
 

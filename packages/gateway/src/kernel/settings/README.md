@@ -15,7 +15,7 @@ setting and is not an approval queue.
   a setting resolves to, which layers are shown, which is not applied and what lies below a layer are decided by
   proof block `settings/precedence` ([`gateway/core`](../../core/settings/precedence/facade.ts), generated from
   `packages/core`): the resolver gives it each layer's facts with a token per value and turns its answer back
-  into values, and holds no copy of the fold (`settings-resolver.test.ts` pins the rows and values around it). `settings-project-diagnostics.ts` owns bounded Project diagnostics.
+  into values, and holds no copy of the fold. `settings-project-diagnostics.ts` owns bounded Project diagnostics.
 - `settings-model.ts`: target resolution and fixed-direction request pins.
 - `settings-change.ts`: planning, expected-before fences, target stripes, ordered
   store application/reverse rollback, outside-write brackets, Home companion effects,
@@ -133,8 +133,7 @@ The native slot refreshes inherited reload-fixed values while preserving explici
 Session/delegate choices. The SDK settings adapter re-applies resolved reload
 values after its disk read and before the SDK rebuilds tools, so a Session image
 setting does not disappear behind Global on reload. These are runtime projections,
-not another stored schema. The same-chat shell-prefix and Session image-snapshot
-proofs live in `settings-three-layer.e2e.test.ts`.
+not another stored schema.
 
 ## Undo and audit durability
 
