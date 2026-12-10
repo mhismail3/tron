@@ -9,7 +9,7 @@ import { userFacingPromptPreview } from "../kernel/resources/resource-invocation
 import { boundedSummaryText, MAX_SUMMARY_TEXT_BYTES } from "../util/bounded-text.js";
 import { applySessionPlacementEntry, LAST_REPLY_BYTES } from "./session-placement.js";
 
-const CATALOG_METADATA_INDEX_VERSION = 4 as const;
+const CATALOG_METADATA_INDEX_VERSION = 5 as const;
 const CATALOG_METADATA_INDEX_MAX_ENTRIES = 25_000;
 const CATALOG_METADATA_INDEX_WARN_ENTRIES = 20_000;
 const CATALOG_METADATA_SHARD_COUNT = 64;

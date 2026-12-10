@@ -48,7 +48,7 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
   candidates and the rest rebuild, so a crash or one corrupt shard never loses the
   others. A shard over its bound keeps its last file, is listed `refused`, and
   reports `catalog-index.failure`. Rows leave only when their canonical file leaves
-  the cut; an unprovable file keeps its row. Index version 4 rebuilds counts on
+  the cut; an unprovable file keeps its row. Index version 5 rebuilds counts on
   demand (a version mismatch rebuilds every row from its JSONL); `messageCount` excludes Pi `system` deltas.
 - Placement (`session-placement.ts`): a session is `background` while it has an Automation
   `creationOrigin` and no invocation start receipt with origin `user`; the live slot folds the same
@@ -90,7 +90,8 @@ Stage timings carry method, stage, outcome and duration only.
 phase, `hasActiveSubagents`, `waitingForUser`, name, activity time, message count and
 first-message title (skill envelopes and slash tokens stripped). Catalog rows carry
 Automation creation identity only from a bound Automation invocation receipt (fork
-headers win). Pi's pre-append `message_end` refreshes row facts so a new title shows
+headers win); the run's `system` context message between that start receipt and its
+first user message does not break the binding. Pi's pre-append `message_end` refreshes row facts so a new title shows
 mid-response. Recency is the canonical user/assistant message time, overlaid while
 active by agent events, detached extension timestamps and a 10 s heartbeat; viewing
 never reorders. `activeSince` is fixed per active period. Summaries reach dashboards
