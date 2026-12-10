@@ -1,42 +1,39 @@
-import type { TaskWorkerControl, TaskControlRefusalReason, TaskWorkerDiagnostic } from "../../kernel/delegation/worker-contract.js";
-import { settleTaskSubagents } from "../../kernel/delegation/subagent-settlement.js";
-import { isUsageLimitError, type QueueModelState } from "../../providers/model-queue-extension.js";
+import type { TaskWorkerControl, TaskControlRefusalReason, TaskWorkerDiagnostic } from "../delegation/worker-contract.js";
+import { settleTaskSubagents } from "../delegation/subagent-settlement.js";
+import { isUsageLimitError } from "../../util/upstream-error.js";
 import { createHash, randomUUID } from "node:crypto";
-import type { AssistantMessage, ImageContent } from "../../kernel/pi/ai.js";
-import { clampThinkingLevel } from "../../kernel/pi/ai.js";
-import type { FileEntry } from "../../kernel/pi/coding-agent.js";
-import type { GatewayWorkHandle } from "../../kernel/run/gateway-work-registry.js";
-import type { SessionOperations } from "../../kernel/session/runtime-registry.js";
-import { TASK_STOP_WAITING, type OwnedOperationTerminal } from "../../kernel/delegation/owned-operation-terminal.js";
-import { steeringTitle, type OwnedOperationDeadline } from "../../kernel/delegation/delegation-operations.js";
-import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../../kernel/receipts/invocation-receipts.js";
+import type { AssistantMessage, ImageContent, ModelThinkingLevel } from "../pi/ai.js";
+import { clampThinkingLevel } from "../pi/ai.js";
+import type { FileEntry } from "../pi/coding-agent.js";
+import type { GatewayWorkHandle } from "../run/gateway-work-registry.js";
+import type { SessionOperations } from "../session/runtime-registry.js";
+import { TASK_STOP_WAITING, type OwnedOperationTerminal } from "../delegation/owned-operation-terminal.js";
+import { steeringTitle, type OwnedOperationDeadline } from "../delegation/delegation-operations.js";
+import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../receipts/invocation-receipts.js";
 import { GatewayError } from "../../errors.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
-import { injectedText } from "../../kernel/host/injected-text.js";
-import { HomeTaskAuthorization, HomeTaskAuthorizationError, type HomeTaskAuthorizationDiagnostic } from "./home-task-authorization.js";
-import { changeReview } from "../../kernel/settings/settings-types.js";
-import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
+import { injectedText } from "../host/injected-text.js";
+import { TaskAuthorization, TaskAuthorizationError, type TaskAuthorizationDiagnostic } from "./task-authorization.js";
+import { changeReview } from "../settings/settings-types.js";
+import type { ConfirmChange } from "../settings/tool-contract.js";
 
-export type HomeTaskGrantApproval = { confirm: ConfirmChange } | { maintainerCommand: string };
-const HOME_TASK_GRANT_USE_MS = 60_000;
-import { HomeTaskStore, HomeTaskStoreError, taskIntentDigest, type HomeTaskRecord, type HomeTaskWrite, type HomeTaskFailureCause, type HomeTaskStoreDiagnostic, type HomeTaskStoreCode } from "./home-task-store.js";
-import { homeTaskPromptTokens, homeTaskSpend, type HomeTaskSpend } from "./home-task-spend.js";
-import type { WakeInboxOwner, HomeWakeDiagnostic } from "./home-wake-inbox.js";
-import { HOME_TASK_CHECKIN_LIMIT, HOME_TASK_CHECKIN_VISIBLE, homeTaskWaitText } from "../../kernel/delegation/task-checkin.js";
-import { HOME_TASK_MARKER, HOME_TASK_REPORT, HomeTaskReportOwner, homeTaskOperationSpan, parseHomeTaskReport, type HomeTaskReport } from "../../kernel/delegation/task-report.js";
-import type { HomeTaskWorkerChoice, HomeTaskPolicy } from "./home-task-worker-choice.js";
-import type { FixedSetting } from "../../kernel/settings/tool-contract.js";
-import { HOME_TASK_SUBAGENTS, HOME_TASK_STATUS_RUN_LIMIT, homeTaskSubagentLaunches, homeTaskSubagentsProjection, parseHomeTaskSubagentsEntry, type HomeTaskSubagentRuns, type HomeTaskSubagents } from "../../kernel/delegation/task-subagents.js";
+export type TaskGrantApproval = { confirm: ConfirmChange } | { maintainerCommand: string };
+const TASK_GRANT_USE_MS = 60_000;
+import { TaskStore, TaskStoreError, taskIntentDigest, taskResultWake, taskStallWake, type TaskRecord, type TaskWrite, type TaskFailureCause, type TaskStoreDiagnostic, type TaskStoreCode } from "./task-store.js";
+import { taskPromptTokens, taskSpend, type TaskSpend } from "./task-spend.js";
+import { HOME_TASK_CHECKIN_LIMIT, HOME_TASK_CHECKIN_VISIBLE, homeTaskWaitText } from "../delegation/task-checkin.js";
+import { HOME_TASK_MARKER, HOME_TASK_REPORT, HomeTaskReportOwner, homeTaskOperationSpan, parseHomeTaskReport, type HomeTaskReport } from "../delegation/task-report.js";
+import type { FixedSetting, TaskModelQueues } from "../settings/tool-contract.js";
+import { HOME_TASK_SUBAGENTS, HOME_TASK_STATUS_RUN_LIMIT, homeTaskSubagentLaunches, homeTaskSubagentsProjection, parseHomeTaskSubagentsEntry, type HomeTaskSubagentRuns, type HomeTaskSubagents } from "../delegation/task-subagents.js";
 import type { HomeTaskCheckin, HomeTaskCounts, HomeTaskDisplay, HomeTaskPage, HomeTaskSummary, HomeTaskWaitFor } from "../../protocol/types.js";
 import { basename } from "node:path";
 import { TRON_ASK_USER_INTERRUPTED } from "../../extensions/tron-ask-user-contract.js";
 import { abortableRead } from "../../util/abortable-read.js";
-import { hostAdmission } from "../../foundation/host-memory.js";
+import { hostAdmission, type HostMemory } from "../../foundation/host-memory.js";
 import { HostPressure, type HostPressureDiagnostic } from "./host-pressure.js";
-import { ProgressLiveness } from "../../kernel/delegation/progress-liveness.js";
+import { ProgressLiveness } from "../delegation/progress-liveness.js";
 import { TaskCommandSweep, type HeavyProcessKind, type TaskCommandDiagnostic } from "./task-command-sweep.js";
-import { readHomeTaskHistory } from "./home-task-history.js";
-import { rowActions, type HomeTaskRowAction } from "./home-task-actions.js";
+import { readTaskHistory } from "./task-history.js";
 
 interface ListFlight { result: Promise<HomeTaskPage>; readers: number; controller: AbortController }
 
@@ -49,41 +46,53 @@ const CONTROL_REFUSAL_REASONS: ReadonlyMap<string, TaskControlRefusalReason> = n
   ["Task operation changed before Interrupt", "operation-changed"],
 ]);
 
-export type HomeTaskDiagnostic =
+export type TaskDiagnostic =
   | TaskWorkerDiagnostic
-  | HomeTaskAuthorizationDiagnostic
-  | HomeTaskStoreDiagnostic
-  | HomeWakeDiagnostic
+  | TaskAuthorizationDiagnostic
+  | TaskStoreDiagnostic
   | { event: "home.task.detached-work"; taskHash: string; operationHash: string; reason: "detached-work-outlived-task" }
   | { event: "home.task.subagents"; taskHash: string; operationHash: string; started: number; stoppedAtEnd: number | null; noticesUndelivered: number }
-  | { event: "home.task.transition"; taskHash: string; revision: number; transition: HomeTaskRecord["lifecycle"]; reason: string; operationHash: string | null; errorCode?: string; failureCause?: HomeTaskFailureCause }
+  | { event: "home.task.transition"; taskHash: string; revision: number; transition: TaskRecord["lifecycle"]; reason: string; operationHash: string | null; errorCode?: string; failureCause?: TaskFailureCause }
   | { event: "home.task.history-summary"; taskHash: string; counts: { lineages: number; operations: number; resumes: number; complete: number; rootCreatedAtMs: number } }
   | { event: "home.task.checkin"; taskHash: string; operationHash: string; revision: number }
   | { event: "home.task.stall"; taskHash: string; operationHash: string; idleMs: number }
   | { event: "home.task.spend"; taskHash: string; spendReference: string; inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number }
-  | { event: "home.inbox.admission-slow"; delivery: "user" | "wake" | "steer"; durationMs: number }
-  | { event: "home.task.dispatch-stage"; taskHash: string; stage: HomeTaskDispatchStage; outcome: "slow" | "timeout" | "cancelled" | "abandon-failed"; durationMs: number }
+  | { event: "home.task.dispatch-stage"; taskHash: string; stage: TaskDispatchStage; outcome: "slow" | "timeout" | "cancelled" | "abandon-failed"; durationMs: number }
   | HostPressureDiagnostic
   | TaskCommandDiagnostic
   | { event: "home.task.runaway-stop"; taskHash: string; operationHash: string; elapsedMs: number; cancelAndJoin: "joined" | "failed"; spendReference: string };
-type HomeTaskRecoveryStatus = { available: true } | { available: false; reason: HomeTaskStoreCode | "not-started" };
-export interface HomeTaskDispatchRequest extends HomeTaskWorkerChoice {
+type TaskRecoveryStatus = { available: true } | { available: false; reason: TaskStoreCode | "not-started" };
+export interface TaskWorkerChoice {
+  model?: { provider: string; id: string };
+  thinking?: ModelThinkingLevel;
+}
+export interface TaskPolicy {
+  canonicalTarget(target: string): Promise<string>;
+  hostMemory(): Promise<HostMemory>;
+  modelQueues(): Promise<TaskModelQueues>;
+  admitChoice(choice: TaskWorkerChoice): Promise<TaskWorkerChoice>;
+}
+export interface TaskResultInbox {
+  publish(taskId: string): Promise<void>;
+  publishStall(taskId: string): Promise<void>;
+}
+export interface TaskDispatchRequest extends TaskWorkerChoice {
   taskId: string; intent: string; target: string; title?: string; reason?: string;
   provenance?: { model: Pick<FixedSetting, "via" | "reason">; thinking: Pick<FixedSetting, "via" | "reason"> };
-  modelQueues?: import("../../kernel/settings/tool-contract.js").TaskModelQueues;
+  modelQueues?: TaskModelQueues;
 }
-export interface HomeTaskOwnerSettlement {
+export interface TaskOwnerSettlement {
   taskId: string; sessionId: string; operationId: string;
   markerEntryId: string; terminalEntryId: string; settlementEntryId: string; stoppedAtEnd: number;
 }
-type HomeTaskStatus = Omit<HomeTaskRecord, "checkins"> & HomeTaskDisplay & { checkins: HomeTaskCheckin[]; workerModel: { provider: string; id: string } | null; subagents: HomeTaskSubagents; subagentRuns: HomeTaskSubagentRuns; ownerSettlement: HomeTaskOwnerSettlement | null };
-interface HomeTaskControlRow {
+type TaskStatus = Omit<TaskRecord, "checkins"> & HomeTaskDisplay & { checkins: HomeTaskCheckin[]; workerModel: { provider: string; id: string } | null; subagents: HomeTaskSubagents; subagentRuns: HomeTaskSubagentRuns; ownerSettlement: TaskOwnerSettlement | null };
+export interface TaskControlRow {
   taskId: string;
   title: string;
   state: "starting" | "running" | "settled";
   outcome: string | null;
   reason?: string;
-  failureCause?: HomeTaskFailureCause;
+  failureCause?: TaskFailureCause;
   detail?: string;
   sessionId: string | null;
   operationId: string | null;
@@ -95,7 +104,6 @@ interface HomeTaskControlRow {
   heavy?: true;
   lastEntryAt?: string;
   runningTool?: HomeTaskRunningTool;
-  actions: Array<"status" | "report" | HomeTaskRowAction>;
 }
 interface HomeTaskRunningTool { name: string; startedAt: string }
 interface LiveOperation {
@@ -113,7 +121,7 @@ function editDistance(a: string, b: string): number {
   }
   return previous[b.length]!;
 }
-export interface HomeTaskResumeRequest extends TaskWorkerControl { text?: string }
+export interface TaskResumeRequest extends TaskWorkerControl { text?: string }
 
 export function successorTaskId(taskId: string): string {
   const match = /^(.*)\.resume-([1-9][0-9]{0,5})$/u.exec(taskId);
@@ -130,7 +138,7 @@ function interruptedQuestion(run: readonly FileEntry[]): InterruptedQuestion | u
     ? { title: data.title, questions: data.questions } : undefined;
 }
 
-function resumeBrief(previous: HomeTaskRecord, instructions: readonly string[], pending: InterruptedQuestion | undefined): string {
+function resumeBrief(previous: TaskRecord, instructions: readonly string[], pending: InterruptedQuestion | undefined): string {
   const parts = [`Continue Home task ${previous.taskId} in place. It stopped (${previous.terminalEvidence?.outcome ?? "unknown"}: ${previous.terminalEvidence?.reason ?? "unknown"}); this is the same worker session, so its worktree and branch are still yours. Pick up exactly where it stopped: re-check the state you were in before acting.`];
   if (instructions.length === 1) parts.push(`Instruction:\n${instructions[0]}`);
   else if (instructions.length > 1) parts.push(`Instructions, oldest first (the earlier ones never reached you because a previous resume was refused):\n\n${instructions.join("\n\n---\n\n")}`);
@@ -141,27 +149,23 @@ function resumeBrief(previous: HomeTaskRecord, instructions: readonly string[], 
   }
   return parts.join("\n\n");
 }
-export interface HomeTaskHandle { taskId: string; sessionId: string; operationId: string; completion: Promise<HomeTaskRecord>;
-  worker?: HomeTaskWorkerSummary;
-  subagentModels?: readonly QueueModelState[] }
-export interface HomeTaskWorkerSummary { model: string; thinking: string; modelSource: string; thinkingSource: string; note?: string;
-  queue?: readonly QueueModelState[] }
-interface HomeTaskLaunch {
-  task: HomeTaskRecord; authority: Awaited<ReturnType<HomeTaskAuthorization["authorize"]>>;
-  input: HomeTaskDispatchRequest; title: string | undefined;
-  choice: HomeTaskWorkerChoice; deferredThinking: HomeTaskDispatchRequest["thinking"];
+export interface TaskHandle { taskId: string; sessionId: string; operationId: string; completion: Promise<TaskRecord> }
+interface TaskLaunch {
+  task: TaskRecord; authority: Awaited<ReturnType<TaskAuthorization["authorize"]>>;
+  input: TaskDispatchRequest; title: string | undefined;
+  choice: TaskWorkerChoice; deferredThinking: TaskDispatchRequest["thinking"];
   resume?: { sessionId: string; images: ImageContent[]; exceptWorkToken?: string };
   operationId?: string;
 }
 const reportDigest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const hash = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
-export type HomeTaskDispatchStage = "choice" | "setup" | "lookup" | "host-memory" | "target" | "create"
+export type TaskDispatchStage = "choice" | "setup" | "lookup" | "host-memory" | "target" | "create"
   | "authorize" | "restore-epoch" | "create-worker" | "configure-worker" | "bind";
-export const HOME_TASK_DISPATCH_STAGE_DEADLINE_MS = 60_000;
-const HOME_TASK_DISPATCH_STAGE_SLOW_MS = 5_000;
+export const TASK_DISPATCH_STAGE_DEADLINE_MS = 60_000;
+const TASK_DISPATCH_STAGE_SLOW_MS = 5_000;
 
-class HomeTaskDispatchStageError extends GatewayError {
-  constructor(readonly stage: HomeTaskDispatchStage, readonly outcome: "timeout" | "cancelled") {
+class TaskDispatchStageError extends GatewayError {
+  constructor(readonly stage: TaskDispatchStage, readonly outcome: "timeout" | "cancelled") {
     super(outcome === "timeout" ? "busy" : "cancelled", outcome === "timeout"
       ? `Task dispatch step ${stage} did not finish in time` : `Task dispatch was stopped at ${stage}`, outcome === "timeout", { stage });
   }
@@ -177,13 +181,13 @@ function homeTaskTitle(brief: string, workerName: string | undefined): string {
   return [...line].slice(0, HOME_TASK_TITLE_CHARACTERS).join("");
 }
 
-function providerFailure(message: AssistantMessage | undefined): HomeTaskFailureCause | undefined {
+function providerFailure(message: AssistantMessage | undefined): TaskFailureCause | undefined {
   return message?.stopReason === "error"
     ? isUsageLimitError(message.errorMessage) ? "provider-usage-limit" : "provider-error"
     : undefined;
 }
 
-export type HomeHostReading = "unavailable" | {
+export type TaskHostReading = "unavailable" | {
   sampledAt: string;
   cpuBusyPercent: number | "unavailable";
   memoryFreePercent: number | "unavailable";
@@ -191,12 +195,12 @@ export type HomeHostReading = "unavailable" | {
   heavy: Record<string, readonly HeavyProcessKind[] | "unavailable">;
 };
 
-const rowUpdatedAt = (task: HomeTaskRecord, lastEntryAt: string | undefined): number =>
+const rowUpdatedAt = (task: TaskRecord, lastEntryAt: string | undefined): number =>
   Math.max(task.updatedAt, lastEntryAt ? Date.parse(lastEntryAt) || 0 : 0);
-const currentCheckins = (task: HomeTaskRecord): HomeTaskCheckin[] =>
+const currentCheckins = (task: TaskRecord): HomeTaskCheckin[] =>
   (task.checkins ?? []).filter(checkin => checkin.operationId === task.operationId).slice(-HOME_TASK_CHECKIN_VISIBLE);
 
-export class HomeTaskDispatcher {
+export class TaskOperations {
   private readonly listFlights = new Map<string, ListFlight>();
   private readonly running = new Set<string>();
   private readonly live = new Map<string, LiveOperation>();
@@ -206,10 +210,10 @@ export class HomeTaskDispatcher {
   private readonly pressure: HostPressure;
   readonly commands: TaskCommandSweep;
   private readonly setup = new AsyncMutex();
-  private recovery: Promise<HomeTaskRecoveryStatus> | undefined;
-  constructor(readonly store: HomeTaskStore, readonly authorization: HomeTaskAuthorization,
-    private readonly sessions: SessionOperations, private readonly diagnostic: ((record: HomeTaskDiagnostic) => void) | undefined,
-    private readonly inbox: WakeInboxOwner, private readonly policy: HomeTaskPolicy,
+  private recovery: Promise<TaskRecoveryStatus> | undefined;
+  constructor(readonly store: TaskStore, readonly authorization: TaskAuthorization,
+    private readonly sessions: SessionOperations, private readonly diagnostic: ((record: TaskDiagnostic) => void) | undefined,
+    private readonly inbox: TaskResultInbox, private readonly policy: TaskPolicy,
     private readonly decisionWait: (decisionId: string, sessionId: string) => "open" | "closed" | "foreign" = () => "foreign",
     private readonly decisionWaitChanged: (decisionId: string) => void = () => {}) {
     this.pressure = new HostPressure(record => this.diagnostic?.(record));
@@ -218,20 +222,20 @@ export class HomeTaskDispatcher {
     record => this.diagnostic?.(record));
   }
 
-  recover(): Promise<HomeTaskRecoveryStatus> {
+  recover(): Promise<TaskRecoveryStatus> {
     return this.recovery ??= this.recoverOwned().then(() => {
       this.commands.start();
       this.stallTimer ??= setInterval(() => void this.sweepStalls().catch(() => {}), HOME_TASK_STALL_SWEEP_MS);
       this.stallTimer.unref();
       return { available: true as const };
     }, error => {
-      const reason = error instanceof HomeTaskStoreError ? error.code : "unsafe-state";
-      if (!(error instanceof HomeTaskStoreError)) this.diagnostic?.({ event: "home.task.store-refused", reason });
+      const reason = error instanceof TaskStoreError ? error.code : "unsafe-state";
+      if (!(error instanceof TaskStoreError)) this.diagnostic?.({ event: "home.task.store-refused", reason });
       return { available: false as const, reason };
     });
   }
 
-  recoveryStatus(): Promise<HomeTaskRecoveryStatus> {
+  recoveryStatus(): Promise<TaskRecoveryStatus> {
     return this.recovery ?? Promise.resolve({ available: false, reason: "not-started" });
   }
 
@@ -254,7 +258,7 @@ export class HomeTaskDispatcher {
     }
   }
 
-  private async recoverTask(task: HomeTaskRecord): Promise<void> {
+  private async recoverTask(task: TaskRecord): Promise<void> {
     if (task.lifecycle !== "terminal") await this.reconcile(task, "cold");
     else if (task.wake?.push === "pending") {
       await this.inbox.publish(task.taskId);
@@ -262,7 +266,7 @@ export class HomeTaskDispatcher {
     if (task.sessionId && task.operationId) await this.sessions.clearOwnedOperationMarker(task.sessionId, task.operationId);
   }
 
-  private async reconcile(task: HomeTaskRecord, origin: "cold" | "live", detail?: string): Promise<HomeTaskRecord> {
+  private async reconcile(task: TaskRecord, origin: "cold" | "live", detail?: string): Promise<TaskRecord> {
     const reasons = origin === "cold"
       ? { report: "cold-explicit-report", none: "cold-no-report", unavailable: "cold-evidence-unavailable" }
       : { report: "explicit-report", none: "settlement-failed", unavailable: "evidence-unavailable" };
@@ -271,7 +275,7 @@ export class HomeTaskDispatcher {
     let spend = task.spend;
     let entryIds: string[] = [];
     let reason = reasons.none;
-    let failureCause: HomeTaskFailureCause | undefined;
+    let failureCause: TaskFailureCause | undefined;
     let evidenceRead = false;
     let detached = false;
     if (task.lifecycle === "active" && task.sessionId && task.operationId) {
@@ -280,8 +284,8 @@ export class HomeTaskDispatcher {
         const evidence = await this.reportEvidence(task, entries);
         report = evidence?.report; entryId = evidence?.entryId;
         const runEntries = homeTaskOperationSpan(entries, task.operationId).run;
-        const observed = homeTaskSpend(runEntries);
-        if (spend && (homeTaskPromptTokens(observed) < homeTaskPromptTokens(spend) || observed.outputTokens < spend.outputTokens)) throw new Error("Canonical spend regressed");
+        const observed = taskSpend(runEntries);
+        if (spend && (taskPromptTokens(observed) < taskPromptTokens(spend) || observed.outputTokens < spend.outputTokens)) throw new Error("Canonical spend regressed");
         spend = observed;
         const last = runEntries.findLast(entry => entry.type === "message" && entry.message.role === "assistant");
         entryIds = entryId ? [entryId] : last ? [last.id] : [];
@@ -293,7 +297,7 @@ export class HomeTaskDispatcher {
         if (detached) this.diagnostic?.({ event: "home.task.detached-work", taskHash: hash(task.taskId), operationHash: hash(task.operationId), reason: "detached-work-outlived-task" });
         evidenceRead = true;
       } catch (error) {
-        if (error instanceof HomeTaskStoreError) throw error;
+        if (error instanceof TaskStoreError) throw error;
         report = undefined; entryId = undefined; entryIds = []; reason = reasons.unavailable; failureCause = undefined;
       }
     }
@@ -301,7 +305,7 @@ export class HomeTaskDispatcher {
       if (current.lifecycle === "terminal" || current.operationId !== task.operationId) throw new GatewayError("conflict", "Task settled or changed during reconciliation");
       const stopped = evidenceRead && !report && !detached && current.stopIntent !== null;
       const settledReason = detached ? "detached-work-outlived-task" : stopped ? "task-stop" : reason;
-      return { ...current, lifecycle: "terminal", spend, wake: this.inbox.event(current),
+      return { ...current, lifecycle: "terminal", spend, wake: taskResultWake(current),
         reportRef: report && entryId ? { resultId: report.resultId, sessionId: task.sessionId!, entryId, digest: reportDigest(report) } : null,
         terminalEvidence: { outcome: detached ? "unknown" : stopped ? "interrupted" : report?.outcome ?? "unknown", sessionId: task.sessionId, entryIds,
           reason: settledReason, ...(!stopped && failureCause ? { failureCause } : {}), ...(detail ? { detail: [...detail].slice(0, HOME_TASK_REFUSAL_DETAIL_CHARACTERS).join("") } : {}) } };
@@ -311,7 +315,7 @@ export class HomeTaskDispatcher {
     return final;
   }
 
-  private async reportEvidence(task: HomeTaskRecord, entries: readonly FileEntry[]): Promise<{ report: HomeTaskReport; entryId: string } | undefined> {
+  private async reportEvidence(task: TaskRecord, entries: readonly FileEntry[]): Promise<{ report: HomeTaskReport; entryId: string } | undefined> {
     const ofOperation = (entry: FileEntry) => entry.type === "custom" && (entry.data as { operationId?: unknown } | null)?.operationId === task.operationId;
     const markers = entries.filter(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER && ofOperation(entry));
     if (markers.length !== 1 || markers[0]?.type !== "custom" || !task.sessionId) throw new GatewayError("conflict", "Task marker is missing or contradictory");
@@ -326,8 +330,8 @@ export class HomeTaskDispatcher {
     return { report, entryId: entry.id };
   }
 
-  async start(identity: { homeId: string; generation: number; routeGeneration: number }, request: HomeTaskDispatchRequest, signal?: AbortSignal, approval?: HomeTaskGrantApproval): Promise<HomeTaskHandle> {
-    if (signal?.aborted) throw new HomeTaskDispatchStageError("choice", "cancelled");
+  async start(identity: { homeId: string; generation: number; routeGeneration: number }, request: TaskDispatchRequest, signal?: AbortSignal, approval?: TaskGrantApproval): Promise<TaskHandle> {
+    if (signal?.aborted) throw new TaskDispatchStageError("choice", "cancelled");
     await this.assertAvailable();
     const registry = this.sessions.administrativeWorkRegistry;
     const work = registry.begin({ kind: "queued-mutation", hostEpoch: registry.runtimeEpoch });
@@ -335,7 +339,7 @@ export class HomeTaskDispatcher {
     catch (error) { work.settle(); throw error; }
   }
 
-  private async stage<T>(stage: HomeTaskDispatchStage, taskId: string, signal: AbortSignal | undefined,
+  private async stage<T>(stage: TaskDispatchStage, taskId: string, signal: AbortSignal | undefined,
     run: () => Promise<T>, abandon?: (value: T) => unknown): Promise<T> {
     if (signal?.aborted) throw this.stageRefused(stage, taskId, "cancelled", 0);
     const started = Date.now();
@@ -343,19 +347,19 @@ export class HomeTaskDispatcher {
     let timer: NodeJS.Timeout | undefined;
     let stop: (() => void) | undefined;
     const refused = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(() => reject(this.stageRefused(stage, taskId, "timeout", Date.now() - started)), HOME_TASK_DISPATCH_STAGE_DEADLINE_MS);
+      timer = setTimeout(() => reject(this.stageRefused(stage, taskId, "timeout", Date.now() - started)), TASK_DISPATCH_STAGE_DEADLINE_MS);
       stop = () => reject(this.stageRefused(stage, taskId, "cancelled", Date.now() - started));
       signal?.addEventListener("abort", stop, { once: true });
     });
     try {
       const value = await Promise.race([step, refused]);
       const durationMs = Date.now() - started;
-      if (durationMs >= HOME_TASK_DISPATCH_STAGE_SLOW_MS) {
+      if (durationMs >= TASK_DISPATCH_STAGE_SLOW_MS) {
         this.diagnostic?.({ event: "home.task.dispatch-stage", taskHash: hash(taskId), stage, outcome: "slow", durationMs });
       }
       return value;
     } catch (error) {
-      if (error instanceof HomeTaskDispatchStageError) void step.then(value => abandon?.(value), () => {}).catch(() => {
+      if (error instanceof TaskDispatchStageError) void step.then(value => abandon?.(value), () => {}).catch(() => {
         this.diagnostic?.({ event: "home.task.dispatch-stage", taskHash: hash(taskId), stage, outcome: "abandon-failed", durationMs: Date.now() - started });
       });
       throw error;
@@ -365,23 +369,23 @@ export class HomeTaskDispatcher {
     }
   }
 
-  private stageRefused(stage: HomeTaskDispatchStage, taskId: string, outcome: "timeout" | "cancelled", durationMs: number) {
+  private stageRefused(stage: TaskDispatchStage, taskId: string, outcome: "timeout" | "cancelled", durationMs: number) {
     this.diagnostic?.({ event: "home.task.dispatch-stage", taskHash: hash(taskId), stage, outcome, durationMs });
-    return new HomeTaskDispatchStageError(stage, outcome);
+    return new TaskDispatchStageError(stage, outcome);
   }
 
-  private async refuseAdmission(task: Pick<HomeTaskRecord, "taskId">, reason: "admission-cancelled" | "admission-timeout"): Promise<void> {
+  private async refuseAdmission(task: Pick<TaskRecord, "taskId">, reason: "admission-cancelled" | "admission-timeout"): Promise<void> {
     const final = await this.store.update(task.taskId, current => current.lifecycle === "terminal" ? current : {
-      ...current, lifecycle: "terminal", wake: this.inbox.event(current),
+      ...current, lifecycle: "terminal", wake: taskResultWake(current),
       terminalEvidence: { outcome: "unknown", sessionId: current.sessionId, entryIds: [], reason } });
     this.transition(final, reason);
     await this.inbox.publish(final.taskId);
   }
 
-  async resume(identity: { homeId: string; generation: number; routeGeneration: number }, request: HomeTaskResumeRequest,
-    options: { signal?: AbortSignal; exceptWorkToken?: string; images?: ImageContent[]; approval?: HomeTaskGrantApproval } = {}): Promise<HomeTaskHandle & { operationId: string }> {
+  async resume(identity: { homeId: string; generation: number; routeGeneration: number }, request: TaskResumeRequest,
+    options: { signal?: AbortSignal; exceptWorkToken?: string; images?: ImageContent[]; approval?: TaskGrantApproval } = {}): Promise<TaskHandle & { operationId: string }> {
     const { signal } = options;
-    if (signal?.aborted) throw new HomeTaskDispatchStageError("choice", "cancelled");
+    if (signal?.aborted) throw new TaskDispatchStageError("choice", "cancelled");
     await this.assertAvailable();
     const registry = this.sessions.administrativeWorkRegistry;
     const work = registry.begin({ kind: "queued-mutation", hostEpoch: registry.runtimeEpoch });
@@ -389,14 +393,14 @@ export class HomeTaskDispatcher {
     catch (error) { work.settle(); throw error; }
   }
 
-  private async resumeOwned(identity: { homeId: string; generation: number; routeGeneration: number }, request: HomeTaskResumeRequest, work: GatewayWorkHandle,
-    options: { signal?: AbortSignal; exceptWorkToken?: string; images?: ImageContent[]; approval?: HomeTaskGrantApproval }): Promise<HomeTaskHandle & { operationId: string }> {
+  private async resumeOwned(identity: { homeId: string; generation: number; routeGeneration: number }, request: TaskResumeRequest, work: GatewayWorkHandle,
+    options: { signal?: AbortSignal; exceptWorkToken?: string; images?: ImageContent[]; approval?: TaskGrantApproval }): Promise<TaskHandle & { operationId: string }> {
     const { signal } = options;
     const text = request.text?.trim();
     if (typeof request.taskId !== "string" || typeof request.operationId !== "string"
       || (request.text !== undefined && (typeof request.text !== "string" || Buffer.byteLength(request.text) > 32768))) throw new GatewayError("invalid_request", "Invalid task resume");
     const previous = await this.store.read(request.taskId).catch(error => {
-      if (error instanceof HomeTaskStoreError && error.code === "not-initialized") return undefined;
+      if (error instanceof TaskStoreError && error.code === "not-initialized") return undefined;
       throw error;
     });
     if (!previous) throw new GatewayError("not_found", "No task with this id");
@@ -427,7 +431,7 @@ export class HomeTaskDispatcher {
       resumes: { taskId: previous.taskId, operationId: previous.operationId!, ...(text ? { instruction: text } : {}) },
     });
     this.transition(task, "created");
-    let authority: Awaited<ReturnType<HomeTaskAuthorization["authorize"]>>;
+    let authority: Awaited<ReturnType<TaskAuthorization["authorize"]>>;
     try {
       authority = await this.authorizeTask(task, epoch, signal, options.approval);
       if (epoch !== await this.stage("restore-epoch", taskId, signal, () => this.store.restoreEpoch())) throw new GatewayError("conflict", "Task namespace identity changed during admission");
@@ -438,22 +442,22 @@ export class HomeTaskDispatcher {
     return { ...handle, sessionId, operationId };
   }
 
-  private create(taskId: string, signal: AbortSignal | undefined, record: HomeTaskWrite): Promise<HomeTaskRecord> {
+  private create(taskId: string, signal: AbortSignal | undefined, record: TaskWrite): Promise<TaskRecord> {
     return this.stage("create", taskId, signal, () => this.store.put(record, null).catch(async error => {
-      if (error instanceof HomeTaskStoreError && error.code === "publication-uncertain") await this.admissionFailed(record, error).catch(() => {});
+      if (error instanceof TaskStoreError && error.code === "publication-uncertain") await this.admissionFailed(record, error).catch(() => {});
       throw error;
     }), created => { this.transition(created, "created"); void this.refuseAdmission(created, "admission-cancelled").catch(() => {}); });
   }
 
-  private async authorizeTask(task: HomeTaskRecord, epoch: string, signal: AbortSignal | undefined, approval: HomeTaskGrantApproval | undefined) {
+  private async authorizeTask(task: TaskRecord, epoch: string, signal: AbortSignal | undefined, approval: TaskGrantApproval | undefined) {
     const request = { intentDigest: task.intentDigest, target: task.target, authorizationScope: "full-work" as const, restoreEpoch: epoch };
     try { return await this.stage("authorize", task.taskId, signal, () => this.authorization.authorize(request)); }
     catch (error) {
-      if (!(error instanceof HomeTaskAuthorizationError) || error.code !== "grant-required" || !error.requestId || !approval) throw error;
+      if (!(error instanceof TaskAuthorizationError) || error.code !== "grant-required" || !error.requestId || !approval) throw error;
       const requestId = error.requestId;
       if ((await this.authorization.list()).decisions.some(decision => decision.requestId === requestId)) throw error;
       const grant = async (decisionId: string) => {
-        await this.decideGrant(requestId, { decisionId, approved: true, expiresAt: Date.now() + HOME_TASK_GRANT_USE_MS });
+        await this.decideGrant(requestId, { decisionId, approved: true, expiresAt: Date.now() + TASK_GRANT_USE_MS });
         return this.authorization.authorize(request);
       };
       if ("maintainerCommand" in approval) return grant(approval.maintainerCommand);
@@ -470,7 +474,7 @@ export class HomeTaskDispatcher {
     }
   }
 
-  private async startOwned(identity: { homeId: string; generation: number; routeGeneration: number }, request: HomeTaskDispatchRequest, work: GatewayWorkHandle, signal: AbortSignal | undefined, approval?: HomeTaskGrantApproval): Promise<HomeTaskHandle> {
+  private async startOwned(identity: { homeId: string; generation: number; routeGeneration: number }, request: TaskDispatchRequest, work: GatewayWorkHandle, signal: AbortSignal | undefined, approval?: TaskGrantApproval): Promise<TaskHandle> {
     const input = structuredClone(request);
     const keys = Object.keys(input);
     if (!["taskId", "intent", "target"].every(key => keys.includes(key)) || keys.some(key => !["taskId", "intent", "target", "model", "thinking", "title", "reason", "provenance", "modelQueues"].includes(key))
@@ -496,7 +500,7 @@ export class HomeTaskDispatcher {
       stopIntent: null, spend: null, reportRef: null, terminalEvidence: null,
     });
     this.transition(task, "created");
-    let authority: Awaited<ReturnType<HomeTaskAuthorization["authorize"]>>;
+    let authority: Awaited<ReturnType<TaskAuthorization["authorize"]>>;
     try {
       authority = await this.authorizeTask(task, epoch, signal, approval);
       if (epoch !== await this.stage("restore-epoch", taskId, signal, () => this.store.restoreEpoch())) throw new GatewayError("conflict", "Task namespace identity changed during admission");
@@ -504,7 +508,7 @@ export class HomeTaskDispatcher {
     return this.admit({ task, authority, input, title, choice, deferredThinking }, work, signal);
   }
 
-  private async admit(launch: HomeTaskLaunch, work: GatewayWorkHandle, signal: AbortSignal | undefined): Promise<HomeTaskHandle> {
+  private async admit(launch: TaskLaunch, work: GatewayWorkHandle, signal: AbortSignal | undefined): Promise<TaskHandle> {
     try {
       await this.stage("host-memory", launch.task.taskId, signal, () => this.setup.run(async () => {
         const memory = await this.policy.hostMemory();
@@ -515,7 +519,7 @@ export class HomeTaskDispatcher {
     return this.launch(launch, work, signal);
   }
 
-  private async launch(launch: HomeTaskLaunch, work: GatewayWorkHandle, signal: AbortSignal | undefined): Promise<HomeTaskHandle> {
+  private async launch(launch: TaskLaunch, work: GatewayWorkHandle, signal: AbortSignal | undefined): Promise<TaskHandle> {
     let { task } = launch;
     const { authority, input, title, choice, deferredThinking } = launch;
     const taskId = task.taskId;
@@ -625,7 +629,7 @@ export class HomeTaskDispatcher {
         const failureCause = report ? undefined : providerFailure(lastMessage);
         const deadlineStopped = outcome.state === "deadline-stopped";
         const detached = slot.catalogHasActiveSubagents;
-        const spend = homeTaskSpend(runEntries);
+        const spend = taskSpend(runEntries);
         const interruption = outcome.state !== "terminal" || outcome.terminal.lifecycle !== "interrupted" ? undefined
           : runEntries.find(entry => {
             if (entry.type !== "custom" || entry.customType !== INVOCATION_RECEIPT_TYPE) return false;
@@ -639,10 +643,10 @@ export class HomeTaskDispatcher {
           throw new GatewayError("conflict", "Task canonical evidence is unavailable");
         }
         const wait = !report && !stoppedBeforeConversation && !detached && !deadlineStopFailed && !reportStopFailed ? reports.waiting : undefined;
-        const final = await this.store.update(active.taskId, current => wait ? { ...current, lifecycle: "terminal", spend, wake: this.inbox.event(current), reportRef: null,
+        const final = await this.store.update(active.taskId, current => wait ? { ...current, lifecycle: "terminal", spend, wake: taskResultWake(current), reportRef: null,
           terminalEvidence: { outcome: "needs-input", sessionId: slot.id, entryIds: last ? [last.id] : [],
             reason: current.stopIntent ? "wait-stopped" : deadlineStopped ? "wait-deadline" : !this.sessions.administrativeWorkRegistry.isAdmissionOpen ? "wait-drained" : "wait-ended",
-            detail: [...`Waiting for ${homeTaskWaitText(wait)}`].slice(0, HOME_TASK_REFUSAL_DETAIL_CHARACTERS).join("") } } : { ...current, lifecycle: "terminal", spend, wake: this.inbox.event(current),
+            detail: [...`Waiting for ${homeTaskWaitText(wait)}`].slice(0, HOME_TASK_REFUSAL_DETAIL_CHARACTERS).join("") } } : { ...current, lifecycle: "terminal", spend, wake: taskResultWake(current),
           reportRef: report && evidence ? { resultId: report.resultId, sessionId: slot.id, entryId: evidence.entryId, digest: reportDigest(report) } : null,
           terminalEvidence: { outcome: stoppedBeforeConversation ? "interrupted" : detached || deadlineStopFailed || reportStopFailed ? "unknown" : report ? report.outcome : deadlineStopped || lastMessage?.stopReason === "length" ? "limited" : interrupted && current.stopIntent ? "interrupted" : "unknown",
             sessionId: slot.id, entryIds: evidence ? [evidence.entryId] : [...(interruption ? [interruption.id] : []), ...(last ? [last.id] : [])],
@@ -685,14 +689,14 @@ export class HomeTaskDispatcher {
     }
   }
 
-  private async admissionFailed(task: Pick<HomeTaskRecord, "taskId">, error: unknown): Promise<void> {
-    if (error instanceof HomeTaskDispatchStageError) {
+  private async admissionFailed(task: Pick<TaskRecord, "taskId">, error: unknown): Promise<void> {
+    if (error instanceof TaskDispatchStageError) {
       void this.refuseAdmission(task, error.outcome === "timeout" ? "admission-timeout" : "admission-cancelled")
         .catch(() => { });
       return;
     }
     const detail = error instanceof Error && error.message.trim() ? [...error.message.trim()].slice(0, HOME_TASK_REFUSAL_DETAIL_CHARACTERS).join("") : undefined;
-    const final = await this.store.update(task.taskId, current => ({ ...current, lifecycle: "terminal", wake: this.inbox.event(current),
+    const final = await this.store.update(task.taskId, current => ({ ...current, lifecycle: "terminal", wake: taskResultWake(current),
       terminalEvidence: { outcome: "unknown", sessionId: current.sessionId, entryIds: [], reason: "admission-refused", ...(detail ? { detail } : {}) } }));
     this.transition(final, "admission-refused", error instanceof GatewayError ? error.code : "internal");
     await this.inbox.publish(final.taskId);
@@ -774,7 +778,7 @@ export class HomeTaskDispatcher {
     }
   }
 
-  private activity(taskId: string, operationId: string | null): Pick<HomeTaskControlRow, "waitingFor" | "heavy" | "lastEntryAt" | "runningTool"> {
+  private activity(taskId: string, operationId: string | null): Pick<TaskControlRow, "waitingFor" | "heavy" | "lastEntryAt" | "runningTool"> {
     const op = this.live.get(taskId);
     if (!op || op.operationId !== operationId) return {};
     const slot = this.sessions.liveRuntime(op.sessionId);
@@ -806,7 +810,7 @@ export class HomeTaskDispatcher {
       const saved = await this.store.update(op.taskId, current => current.lifecycle !== "active" || current.operationId !== op.operationId
         || (current.stall && !["acknowledged", "blocked", "outcome-unknown"].includes(current.stall.wake.state)) ? current
         : { ...current, stall: { operationId: op.operationId, idleSince, runningTool,
-          wake: this.inbox.stallEvent(current, op.operationId, idleSince, new Date(now).toISOString()) } });
+          wake: taskStallWake(current, op.operationId, idleSince, new Date(now).toISOString()) } });
       if (saved.stall?.idleSince === idleSince && saved.stall.operationId === op.operationId) {
         op.stalledSince = idleSince;
         this.diagnostic?.({ event: "home.task.stall", taskHash: hash(op.taskId), operationHash: hash(op.operationId), idleMs: now - Date.parse(idleSince) });
@@ -826,7 +830,7 @@ export class HomeTaskDispatcher {
 
   hostPressure() { return this.pressure.sample(); }
 
-  hostReading(): HomeHostReading {
+  hostReading(): TaskHostReading {
     const reading = this.commands.reading();
     if (!reading) return "unavailable";
     const known = <T>(value: T | undefined): T | "unavailable" => value ?? "unavailable";
@@ -862,7 +866,7 @@ export class HomeTaskDispatcher {
     return this.setup.run(async () => {
       const restoreEpoch = await this.store.restoreEpoch();
       const result = await this.authorization.recordDecisionAndGrant(requestId, { ...input, restoreEpoch }).catch(error => {
-        if (error instanceof HomeTaskAuthorizationError) throw new GatewayError("conflict", error.code);
+        if (error instanceof TaskAuthorizationError) throw new GatewayError("conflict", error.code);
         throw error;
       });
       if (restoreEpoch !== await this.store.restoreEpoch()) throw new GatewayError("conflict", "Task namespace changed during decision");
@@ -924,7 +928,7 @@ export class HomeTaskDispatcher {
     return { interrupted: interrupted.interrupted };
   }
 
-  async rename(task: HomeTaskRecord, title: string): Promise<{ title: string; previousTitle: string }> {
+  async rename(task: TaskRecord, title: string): Promise<{ title: string; previousTitle: string }> {
     const control = { taskId: task.taskId, ...(task.operationId === null ? {} : { operationId: task.operationId }) };
     const previousTitle = await (async () => {
       const name = title.replace(/[\r\n]+/g, " ").trim();
@@ -961,7 +965,7 @@ export class HomeTaskDispatcher {
 
   async releaseDrained(identity: { homeId: string; generation: number; routeGeneration: number }, text: string): Promise<{ released: string[]; refused: string[] }> {
     await this.assertAvailable();
-    const parked: HomeTaskRecord[] = [];
+    const parked: TaskRecord[] = [];
     for await (const task of this.store.records()) {
       if (task.homeId === identity.homeId && task.lifecycle === "terminal" && task.terminalEvidence?.reason === "wait-drained" && task.sessionId && task.operationId) parked.push(task);
     }
@@ -974,9 +978,9 @@ export class HomeTaskDispatcher {
     return { released, refused };
   }
 
-  async latestTaskForSession(sessionId: string): Promise<HomeTaskRecord | undefined> {
+  async latestTaskForSession(sessionId: string): Promise<TaskRecord | undefined> {
     await this.assertAvailable();
-    let latest: HomeTaskRecord | undefined;
+    let latest: TaskRecord | undefined;
     for await (const task of this.store.records()) {
       if (task.sessionId !== sessionId) continue;
       if (!latest || task.createdAt > latest.createdAt || (task.createdAt === latest.createdAt && task.resumes?.taskId === latest.taskId)) latest = task;
@@ -998,10 +1002,8 @@ export class HomeTaskDispatcher {
     await this.refusingControl("stop", control, () => this.sessions.delegation.stopWorker(task.sessionId!, control));
   }
 
-  async controlRow(task: HomeTaskRecord, continuedAs?: string): Promise<HomeTaskControlRow> {
-    const state: HomeTaskControlRow["state"] = task.lifecycle === "active" ? "running" : task.lifecycle === "terminal" ? "settled" : "starting";
-    const actions: HomeTaskControlRow["actions"] = continuedAs ? ["status", "report"]
-      : ["status", ...(state === "settled" ? ["report" as const] : []), ...rowActions(state === "running" ? ["running"] : state === "settled" && task.sessionId ? ["settled with a session"] : [])];
+  async controlRow(task: TaskRecord, continuedAs?: string): Promise<TaskControlRow> {
+    const state: TaskControlRow["state"] = task.lifecycle === "active" ? "running" : task.lifecycle === "terminal" ? "settled" : "starting";
     const evidence = task.terminalEvidence;
     const activity = state === "running" ? this.activity(task.taskId, task.operationId) : {};
     return { taskId: task.taskId, title: (await this.display(task)).title, state, outcome: evidence?.outcome ?? null,
@@ -1009,14 +1011,14 @@ export class HomeTaskDispatcher {
       sessionId: task.sessionId, operationId: task.operationId, checkins: currentCheckins(task),
       ...activity,
       ...(task.resumes ? { resumes: task.resumes.taskId } : {}),
-      ...(continuedAs ? { continuedAs } : {}), updatedAt: new Date(rowUpdatedAt(task, activity.lastEntryAt)).toISOString(), actions };
+      ...(continuedAs ? { continuedAs } : {}), updatedAt: new Date(rowUpdatedAt(task, activity.lastEntryAt)).toISOString() };
   }
 
-  async controlCatalog(limit: number): Promise<{ tasks: HomeTaskControlRow[]; counts: HomeTaskCounts; more: boolean }> {
+  async controlCatalog(limit: number): Promise<{ tasks: TaskControlRow[]; counts: HomeTaskCounts; more: boolean }> {
     await this.assertAvailable();
     const page = await this.store.page({ limit });
     const newestBySession = new Map<string, string>();
-    const tasks: HomeTaskControlRow[] = [];
+    const tasks: TaskControlRow[] = [];
     for (const { task } of page.items) {
       const newer = task.sessionId ? newestBySession.get(task.sessionId) : undefined;
       if (task.sessionId && !newer) newestBySession.set(task.sessionId, task.taskId);
@@ -1036,14 +1038,14 @@ export class HomeTaskDispatcher {
     return scored.sort((a, b) => a.score - b.score || b.createdAt - a.createdAt).slice(0, 5).map(item => item.taskId);
   }
 
-  private async activeControl(control: TaskWorkerControl): Promise<HomeTaskRecord> {
+  private async activeControl(control: TaskWorkerControl): Promise<TaskRecord> {
     await this.assertAvailable();
     const task = await this.store.read(control.taskId);
     if (!task || task.lifecycle !== "active" || !task.sessionId || task.operationId !== control.operationId) throw new GatewayError("conflict", "Stale or terminal task operation");
     return task;
   }
 
-  async status(taskId: string): Promise<HomeTaskStatus> {
+  async status(taskId: string): Promise<TaskStatus> {
     const task = await this.result(taskId);
     const workerModel = task.sessionId ? await this.sessions.taskWorkerModel(task.sessionId) ?? null : null;
     const status = { ...task, checkins: currentCheckins(task), ...await this.display(task), workerModel, subagents: await this.subagents(task),
@@ -1059,7 +1061,7 @@ export class HomeTaskDispatcher {
     return status;
   }
 
-  private async ownerSettlement(task: HomeTaskRecord): Promise<HomeTaskOwnerSettlement | null> {
+  private async ownerSettlement(task: TaskRecord): Promise<TaskOwnerSettlement | null> {
     if (task.lifecycle !== "terminal" || task.terminalEvidence?.outcome !== "unknown"
       || task.terminalEvidence.reason !== "no-report" || !task.sessionId || !task.operationId
       || task.terminalEvidence.sessionId !== task.sessionId) return null;
@@ -1149,23 +1151,23 @@ export class HomeTaskDispatcher {
 
   async history(input: { taskId: string; limit?: number; cursor?: string }, signal?: AbortSignal) {
     await this.assertAvailable();
-    return readHomeTaskHistory(this.store, this.sessions, input, signal,
+    return readTaskHistory(this.store, this.sessions, input, signal,
       summary => this.diagnostic?.({ event: "home.task.history-summary", ...summary }));
   }
 
-  async display(task: HomeTaskRecord): Promise<HomeTaskDisplay> {
+  async display(task: TaskRecord): Promise<HomeTaskDisplay> {
     const workerName = task.sessionId ? await this.sessions.taskWorkerName(task.sessionId) : undefined;
     return { title: homeTaskTitle(task.intent.text, workerName), project: basename(task.target) };
   }
 
-  async liveSubagentRuns(task: HomeTaskRecord): Promise<HomeTaskSubagentRuns> {
+  async liveSubagentRuns(task: TaskRecord): Promise<HomeTaskSubagentRuns> {
     if (task.lifecycle !== "active" || !task.sessionId) return { total: 0, runs: [] };
     const runs = await (await this.sessions.acquire(task.sessionId)).ownedTurns.liveSubagentRuns();
     const newestFirst = [...runs].sort((left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt));
     return { total: runs.length, runs: newestFirst.slice(0, HOME_TASK_STATUS_RUN_LIMIT) };
   }
 
-  async subagents(task: HomeTaskRecord): Promise<HomeTaskSubagents> {
+  async subagents(task: TaskRecord): Promise<HomeTaskSubagents> {
     if (task.sessionId && task.operationId) {
       const sessionId = task.sessionId;
       const operationId = task.operationId;
@@ -1174,10 +1176,10 @@ export class HomeTaskDispatcher {
     return { started: 0, stoppedAtEnd: 0 };
   }
 
-  async result(taskId: string): Promise<HomeTaskRecord> {
+  async result(taskId: string): Promise<TaskRecord> {
     await this.assertAvailable();
     let task = await this.store.read(taskId).catch(error => {
-      if (error instanceof HomeTaskStoreError && error.code === "not-initialized") return undefined;
+      if (error instanceof TaskStoreError && error.code === "not-initialized") return undefined;
       throw error;
     });
     if (!task) throw new GatewayError("not_found", "No task with this id");
@@ -1185,7 +1187,7 @@ export class HomeTaskDispatcher {
       const slot = await this.sessions.acquire(task.sessionId);
       task = await this.store.update(taskId, current => {
         if (current.lifecycle !== "active") return current;
-        const spend = homeTaskSpend(homeTaskOperationSpan(slot.canonicalSessionEntries(), current.operationId!).run);
+        const spend = taskSpend(homeTaskOperationSpan(slot.canonicalSessionEntries(), current.operationId!).run);
         return JSON.stringify(current.spend) === JSON.stringify(spend) ? current : { ...current, spend };
       });
       this.diagnostic?.({ event: "home.task.spend", taskHash: hash(task.taskId), spendReference: `${hash(task.taskId)}:${task.revision}`,
@@ -1201,7 +1203,7 @@ export class HomeTaskDispatcher {
     }
     return task;
   }
-  private transition(task: HomeTaskRecord, reason: string, errorCode?: string): void {
+  private transition(task: TaskRecord, reason: string, errorCode?: string): void {
     this.diagnostic?.({ event: "home.task.transition", taskHash: hash(task.taskId), revision: task.revision,
       transition: task.lifecycle, reason, operationHash: task.operationId ? hash(task.operationId) : null, ...(errorCode ? { errorCode } : {}),
       ...(task.terminalEvidence?.failureCause ? { failureCause: task.terminalEvidence.failureCause } : {}) });
@@ -1214,7 +1216,7 @@ export class HomeTaskDispatcher {
   }
 }
 
-function spendCounters(spend: HomeTaskSpend | null): { inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number } {
+function spendCounters(spend: TaskSpend | null): { inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number } {
   return { inputTokens: spend?.inputTokens ?? 0, cacheReadTokens: spend?.cacheReadTokens ?? 0,
     cacheWriteTokens: spend?.cacheWriteTokens ?? 0, outputTokens: spend?.outputTokens ?? 0 };
 }

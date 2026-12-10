@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { TronWorkspace } from "../../workspace/tron-workspace.js";
-import { authorizationRequestId, type HomeTaskAuthorizationState } from "./home-task-authorization.js";
+import { authorizationRequestId, type TaskAuthorizationState } from "./task-authorization.js";
 import type { HomeTaskCheckin } from "../../protocol/types.js";
-import { HomeTaskStore, taskIntentDigest, type HomeTaskRecord, type HomeTaskWrite } from "./home-task-store.js";
-import type { HomeWakeEvent } from "./home-wake-inbox.js";
+import { TaskStore, taskIntentDigest, type TaskRecord, type TaskWakeEvent, type TaskWrite } from "./task-store.js";
 
 it("home-task-store-paths: initialize, authority, put, update, wake, page and admission", async () => {
   const home = await mkdtemp(join(tmpdir(), "tron-home-task-store-"));
@@ -17,7 +16,7 @@ it("home-task-store-paths: initialize, authority, put, update, wake, page and ad
   const workspace = new TronWorkspace(home);
   try {
     await workspace.initialize();
-    await drive(home, new HomeTaskStore(home, workspace));
+    await drive(home, new TaskStore(home, workspace, "home"));
   } finally {
     await workspace.dispose();
   }
@@ -28,7 +27,7 @@ const hex = (seed: string) => createHash("sha256").update(seed).digest("hex");
 const intent = { text: "Investigate a trusted project" };
 const binding = { intentDigest: taskIntentDigest(intent.text), target: "/trusted/project", authorizationScope: "project-work", restoreEpoch: "epoch-1" };
 
-function task(taskId: string, extra: Partial<HomeTaskWrite> = {}): HomeTaskWrite {
+function task(taskId: string, extra: Partial<TaskWrite> = {}): TaskWrite {
   return {
     version: 1, taskId, revision: 1, homeId: "home-1", generation: 1, routeGeneration: 1, intent, intentDigest: binding.intentDigest,
     target: binding.target, grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null,
@@ -41,7 +40,7 @@ function checkin(id: string, extra: Partial<HomeTaskCheckin> = {}): HomeTaskChec
     step: "Step", done: "Done", next: "Next", ...extra };
 }
 
-function wake(eventId: string): HomeWakeEvent {
+function wake(eventId: string): TaskWakeEvent {
   return { eventId, routeGeneration: 1, createdAt: "2026-01-01T00:20:00.000Z", state: "pending", push: "pending", delivery: null, acknowledgedAt: null, redeliveries: [] };
 }
 
@@ -51,13 +50,13 @@ async function outcome(work: () => unknown): Promise<{ result: unknown } | { ref
 }
 const refused = (code: string) => ({ refused: `Home task namespace refused: ${code}` });
 
-const stored = (write: HomeTaskWrite, createdAt: number, updatedAt: number): HomeTaskRecord =>
-  ({ ...write, createdAt: EPOCH + createdAt, updatedAt: EPOCH + updatedAt }) as HomeTaskRecord;
+const stored = (write: TaskWrite, createdAt: number, updatedAt: number): TaskRecord =>
+  ({ ...write, createdAt: EPOCH + createdAt, updatedAt: EPOCH + updatedAt }) as TaskRecord;
 
-async function drive(home: string, store: HomeTaskStore): Promise<void> {
+async function drive(home: string, store: TaskStore): Promise<void> {
   const tasks = join(home, "state", "home", "tasks");
   const advance = (ms: number) => { vi.setSystemTime(Date.now() + ms); };
-  const records = async () => { const all: HomeTaskRecord[] = []; for await (const record of store.records()) all.push(record); return all; };
+  const records = async () => { const all: TaskRecord[] = []; for await (const record of store.records()) all.push(record); return all; };
   const page = async (input: { limit?: number; cursor?: string }) => {
     const { nextCursor, ...rest } = await store.page(input);
     return { ...rest, nextCursor: nextCursor !== undefined };
@@ -96,7 +95,7 @@ async function drive(home: string, store: HomeTaskStore): Promise<void> {
   expect(requestId, "the request id is the binding's digest").toBe("4ad71e1723ffd8be4999b95db6b7e405f472c43263098a2532ac59100ae7359a");
   const decision = { id: "decision-1", requestId, decidedAt: 1_000, approved: true, expiresAt: 5_000 };
   const grant = { id: "grant-1", decisionId: "decision-1", ...binding, expiresAt: 5_000, state: "available" as const };
-  const save = async (change: (state: HomeTaskAuthorizationState) => HomeTaskAuthorizationState) => {
+  const save = async (change: (state: TaskAuthorizationState) => TaskAuthorizationState) => {
     await auth.save(change(await auth.load()));
     return auth.load();
   };
@@ -134,10 +133,10 @@ async function drive(home: string, store: HomeTaskStore): Promise<void> {
   expect(await outcome(() => store.put(task("task-3", { revision: 2 }), null)), "put a new task at revision 2").toEqual(refused("revision-conflict"));
   expect(await outcome(() => store.put(task("task-1", { revision: 3 }), 2)), "put task-1 from a stale revision").toEqual(refused("revision-conflict"));
   await holds("conflicting puts publish nothing");
-  const invalidRecords: Array<[string, HomeTaskWrite]> = [
+  const invalidRecords: Array<[string, TaskWrite]> = [
     ["generation 0", task("task-x", { generation: 0 })],
     ["an invalid home id", task("task-x", { homeId: "bad id!" })],
-    ["an intent with another key", task("task-x", { intent: { ...intent, extra: 1 } as HomeTaskWrite["intent"] })],
+    ["an intent with another key", task("task-x", { intent: { ...intent, extra: 1 } as TaskWrite["intent"] })],
     ["an intent digest of other text", task("task-x", { intentDigest: taskIntentDigest("other") })],
     ["a stop intent for another operation", task("task-x", { operationId: "op-1", stopIntent: { operationId: "op-2", requestedAt: "2026-01-01T00:00:00.000Z" } })],
     ["a report with an invalid entry id", task("task-x", { reportRef: { resultId: "r-1", sessionId: "sess-1", entryId: "bad id!", digest: hex("report") } })],
@@ -159,14 +158,14 @@ async function drive(home: string, store: HomeTaskStore): Promise<void> {
     "moving task-1 to another reference").toEqual(refused("invalid-record"));
   await holds("the refused move");
 
-  const published = async (label: string, change: (current: HomeTaskRecord) => HomeTaskRecord, next: (current: HomeTaskRecord) => HomeTaskRecord, writes: number) => {
+  const published = async (label: string, change: (current: TaskRecord) => TaskRecord, next: (current: TaskRecord) => TaskRecord, writes: number) => {
     one = { ...next(one), revision: one.revision + 1, updatedAt: Date.now() };
     expect(await store.update("task-1", change), label).toEqual(one);
     expect(store.writeCount, `${label}: one write`).toBe(writes);
     expected[TASK_1] = one;
     await holds(label);
   };
-  const refusedUpdate = async (label: string, taskId: string, change: (current: HomeTaskRecord) => HomeTaskRecord, code: string) => {
+  const refusedUpdate = async (label: string, taskId: string, change: (current: TaskRecord) => TaskRecord, code: string) => {
     const writes = store.writeCount;
     expect(await outcome(() => store.update(taskId, change)), label).toEqual(refused(code));
     expect(store.writeCount, `${label}: no write`).toBe(writes);
@@ -202,13 +201,13 @@ async function drive(home: string, store: HomeTaskStore): Promise<void> {
 
   advance(1_000);
   const delivery = { sessionId: "home-sess", operationId: "home-op", generation: 1, routeGeneration: 1, messageDigest: hex("message") };
-  const wakePublished = async (label: string, change: (current: HomeWakeEvent) => HomeWakeEvent, next: (current: HomeTaskRecord) => HomeTaskRecord, eventId?: string) => {
+  const wakePublished = async (label: string, change: (current: TaskWakeEvent) => TaskWakeEvent, next: (current: TaskRecord) => TaskRecord, eventId?: string) => {
     one = { ...next(one), revision: one.revision + 1 };
     expect(await store.updateWake("task-1", change, eventId), label).toEqual(one);
     expected[TASK_1] = one;
     await holds(label);
   };
-  const wakeRefused = async (label: string, taskId: string, change: (current: HomeWakeEvent) => HomeWakeEvent, code: string, eventId?: string) => {
+  const wakeRefused = async (label: string, taskId: string, change: (current: TaskWakeEvent) => TaskWakeEvent, code: string, eventId?: string) => {
     expect(await outcome(() => store.updateWake(taskId, change, eventId)), label).toEqual(refused(code));
     await holds(label);
   };

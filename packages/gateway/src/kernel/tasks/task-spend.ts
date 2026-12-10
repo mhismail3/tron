@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import type { FileEntry } from "../../kernel/pi/coding-agent.js";
+import type { FileEntry } from "../pi/coding-agent.js";
 import { GatewayError } from "../../errors.js";
-import type { HomeTaskRecord } from "./home-task-store.js";
+import type { TaskRecord } from "./task-store.js";
 
-export type HomeTaskSpend = NonNullable<HomeTaskRecord["spend"]>;
+export type TaskSpend = NonNullable<TaskRecord["spend"]>;
 
-export function homeTaskSpend(entries: readonly FileEntry[]): HomeTaskSpend {
+export function taskSpend(entries: readonly FileEntry[]): TaskSpend {
   const usage = new Map<string, string>();
   let inputTokens = 0;
   let cacheReadTokens = 0;
@@ -34,6 +34,6 @@ export function homeTaskSpend(entries: readonly FileEntry[]): HomeTaskSpend {
   return { inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, sourceDigest };
 }
 
-export function homeTaskPromptTokens(spend: HomeTaskSpend): number {
+export function taskPromptTokens(spend: TaskSpend): number {
   return spend.inputTokens + (spend.cacheReadTokens ?? 0) + (spend.cacheWriteTokens ?? 0);
 }

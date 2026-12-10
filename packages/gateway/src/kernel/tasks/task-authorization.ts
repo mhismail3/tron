@@ -2,14 +2,14 @@ import { createHash, randomUUID } from "node:crypto";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { core as authorization } from "../../core/home/task-authorization/facade.js";
 
-export interface HomeTaskAuthorizationRequest {
+export interface TaskAuthorizationRequest {
   intentDigest: string;
   target: string;
   authorizationScope: string;
   restoreEpoch: string;
 }
 
-export interface HomeTaskAuthorizationScope {
+export interface TaskAuthorizationScope {
   id: string;
   kind: "all-trusted-projects";
   active: boolean;
@@ -18,7 +18,7 @@ export interface HomeTaskAuthorizationScope {
   revokedAt?: number;
 }
 
-export interface HomeTaskAuthorizationDecision {
+export interface TaskAuthorizationDecision {
   id: string;
   decidedAt: number;
   approved: boolean;
@@ -26,7 +26,7 @@ export interface HomeTaskAuthorizationDecision {
   expiresAt: number;
 }
 
-export interface HomeTaskOneUseGrant {
+export interface TaskOneUseGrant {
   id: string;
   decisionId: string;
   intentDigest: string;
@@ -37,56 +37,56 @@ export interface HomeTaskOneUseGrant {
   state: "available" | "consumed" | "revoked";
 }
 
-export interface HomeTaskAuthorizationState {
+export interface TaskAuthorizationState {
   revision: number;
-  scopes: HomeTaskAuthorizationScope[];
-  requests: Array<{ id: string; request: HomeTaskAuthorizationRequest }>;
-  decisions: HomeTaskAuthorizationDecision[];
-  grants: HomeTaskOneUseGrant[];
+  scopes: TaskAuthorizationScope[];
+  requests: Array<{ id: string; request: TaskAuthorizationRequest }>;
+  decisions: TaskAuthorizationDecision[];
+  grants: TaskOneUseGrant[];
 }
 
-export interface HomeTaskAuthorizationStore {
-  load(): Promise<HomeTaskAuthorizationState>;
-  save(state: HomeTaskAuthorizationState): Promise<void>;
+export interface TaskAuthorizationStore {
+  load(): Promise<TaskAuthorizationState>;
+  save(state: TaskAuthorizationState): Promise<void>;
 }
 
-interface HomeTaskAuthorizationOptions {
-  store: HomeTaskAuthorizationStore;
+interface TaskAuthorizationOptions {
+  store: TaskAuthorizationStore;
   now?: () => number;
   resolveTrustedTarget(target: string): Promise<string | undefined>;
-  diagnostic?: (record: HomeTaskAuthorizationDiagnostic) => void;
+  diagnostic?: (record: TaskAuthorizationDiagnostic) => void;
 }
 
-export interface HomeTaskAuthorizationDiagnostic {
+export interface TaskAuthorizationDiagnostic {
   event: "home.task.authorization";
   outcome: "scope-enabled" | "scope-revoked" | "permissions-reconfirmed" | "request-recorded" | "decision-recorded" | "grant-revoked" | "grant-consumed" | "refused";
   reason?: "untrusted-target" | "grant-required" | "invalid-decision" | "scope-reconfirmation-required";
   referenceHash?: string;
 }
 
-type HomeTaskAuthorizationResult =
+type TaskAuthorizationResult =
   | { kind: "standing-scope"; scopeId: string }
   | { kind: "one-use-grant"; grantId: string };
 
-export class HomeTaskAuthorizationError extends Error {
+export class TaskAuthorizationError extends Error {
   constructor(readonly code: "untrusted-target" | "grant-required" | "invalid-decision" | "scope-reconfirmation-required", readonly requestId?: string) {
     super(requestId ? `${code}: ${requestId}` : code);
-    this.name = "HomeTaskAuthorizationError";
+    this.name = "TaskAuthorizationError";
   }
 }
 
-export class HomeTaskAuthorization {
+export class TaskAuthorization {
   private readonly mutex = new AsyncMutex();
   private readonly now: () => number;
 
-  constructor(private readonly options: HomeTaskAuthorizationOptions) {
+  constructor(private readonly options: TaskAuthorizationOptions) {
     this.now = options.now ?? Date.now;
   }
 
-  async enableInitialScope(restoreEpoch: string): Promise<HomeTaskAuthorizationScope> {
+  async enableInitialScope(restoreEpoch: string): Promise<TaskAuthorizationScope> {
     return this.mutex.run(async () => {
       const state = await this.options.store.load();
-      const scope: HomeTaskAuthorizationScope = {
+      const scope: TaskAuthorizationScope = {
         id: randomUUID(), kind: "all-trusted-projects", active: true, restoreEpoch, createdAt: this.now(),
       };
       await this.options.store.save({ ...state, scopes: [...state.scopes, scope] });
@@ -119,14 +119,14 @@ export class HomeTaskAuthorization {
     });
   }
 
-  async list(): Promise<HomeTaskAuthorizationState> {
+  async list(): Promise<TaskAuthorizationState> {
     return this.mutex.run(() => this.options.store.load());
   }
 
   async recordDecisionAndGrant(
     requestId: string,
     input: { decisionId: string; approved: boolean; expiresAt: number; restoreEpoch: string },
-  ): Promise<{ decision: HomeTaskAuthorizationDecision; grant: HomeTaskOneUseGrant | null }> {
+  ): Promise<{ decision: TaskAuthorizationDecision; grant: TaskOneUseGrant | null }> {
     return this.mutex.run(async () => {
       const state = await this.options.store.load();
       const pending = state.requests.find(candidate => candidate.id === requestId);
@@ -134,14 +134,14 @@ export class HomeTaskAuthorization {
         || !input.decisionId || typeof input.approved !== "boolean" || !Number.isSafeInteger(input.expiresAt)
         || input.expiresAt <= this.now() || pending.request.restoreEpoch !== input.restoreEpoch) {
         this.diagnostic("refused", requestId, "invalid-decision");
-        throw new HomeTaskAuthorizationError("invalid-decision");
+        throw new TaskAuthorizationError("invalid-decision");
       }
       const request = pending.request;
-      if (await this.resolveTarget(request.target) !== request.target) throw new HomeTaskAuthorizationError("invalid-decision");
-      const decision: HomeTaskAuthorizationDecision = {
+      if (await this.resolveTarget(request.target) !== request.target) throw new TaskAuthorizationError("invalid-decision");
+      const decision: TaskAuthorizationDecision = {
         id: input.decisionId, requestId, decidedAt: this.now(), approved: input.approved, expiresAt: input.expiresAt,
       };
-      const grant: HomeTaskOneUseGrant | null = decision.approved ? {
+      const grant: TaskOneUseGrant | null = decision.approved ? {
         id: randomUUID(), decisionId: decision.id, ...request, expiresAt: input.expiresAt, state: "available",
       } : null;
       await this.options.store.save({ ...state, decisions: [...state.decisions, decision],
@@ -162,7 +162,7 @@ export class HomeTaskAuthorization {
     });
   }
 
-  async authorize(request: HomeTaskAuthorizationRequest): Promise<HomeTaskAuthorizationResult> {
+  async authorize(request: TaskAuthorizationRequest): Promise<TaskAuthorizationResult> {
     const target = await this.resolveTarget(request.target);
     return this.mutex.run(async () => {
       const state = await this.options.store.load();
@@ -179,7 +179,7 @@ export class HomeTaskAuthorization {
       if (!grant) {
         if (decision.$ === "Reconfirm") {
           this.diagnostic("refused", undefined, "scope-reconfirmation-required");
-          throw new HomeTaskAuthorizationError("scope-reconfirmation-required");
+          throw new TaskAuthorizationError("scope-reconfirmation-required");
         }
         const binding = { ...request, target };
         const requestId = authorizationRequestId(binding);
@@ -188,7 +188,7 @@ export class HomeTaskAuthorization {
           this.diagnostic("request-recorded", requestId);
         }
         this.diagnostic("refused", requestId, "grant-required");
-        throw new HomeTaskAuthorizationError("grant-required", requestId);
+        throw new TaskAuthorizationError("grant-required", requestId);
       }
       await this.options.store.save({
         ...state,
@@ -203,15 +203,15 @@ export class HomeTaskAuthorization {
     const resolved = await this.options.resolveTrustedTarget(target);
     if (!resolved) {
       this.diagnostic("refused", undefined, "untrusted-target");
-      throw new HomeTaskAuthorizationError("untrusted-target");
+      throw new TaskAuthorizationError("untrusted-target");
     }
     return resolved;
   }
 
   private diagnostic(
-    outcome: HomeTaskAuthorizationDiagnostic["outcome"],
+    outcome: TaskAuthorizationDiagnostic["outcome"],
     reference?: string,
-    reason?: HomeTaskAuthorizationDiagnostic["reason"],
+    reason?: TaskAuthorizationDiagnostic["reason"],
   ): void {
     this.options.diagnostic?.({
       event: "home.task.authorization", outcome,
@@ -223,7 +223,7 @@ export class HomeTaskAuthorization {
   }
 }
 
-export function authorizationRequestId(request: HomeTaskAuthorizationRequest): string {
+export function authorizationRequestId(request: TaskAuthorizationRequest): string {
   return createHash("sha256").update(JSON.stringify([request.intentDigest, request.target,
     request.authorizationScope, request.restoreEpoch])).digest("hex");
 }

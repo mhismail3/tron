@@ -10,7 +10,7 @@ managed subagent provider and the iOS task surfaces. Signals: [home module](READ
 
 ## Persistence
 
-`HomeTaskStore` owns `<tronHome>/state/home/tasks/` (0700; files 0600, bounded, read without
+`TaskStore` ([gateway/tasks](../../kernel/tasks/README.md)), owner `home`, owns `<tronHome>/state/home/tasks/` (0700; files 0600, bounded, read without
 following symlinks).
 
 - The first dispatch publishes an empty `authorization.json`, then
@@ -26,7 +26,7 @@ following symlinks).
   (never replaced), `spend` (fresh input, cache read and write, output tokens; never a cost),
   `reportRef` (`{ resultId, sessionId, entryId, digest }`), `wake`, and `terminalEvidence` (`outcome` `progress | needs-input | final | limited | interrupted | unknown`, `final` needs a report; ≤ 256 entry IDs; `failureCause`
   only `provider-usage-limit` or `provider-error`).
-- `authorization.json` (`HomeTaskAuthorization`): strict v1 `scopes`, `requests`, `decisions`,
+- `authorization.json` (`TaskAuthorization`): strict v1 `scopes`, `requests`, `decisions`,
   `grants`; ≤ `AUTHORIZATION_BYTES` and 10,000 records per array; each decision names one request once; each
   grant one approved decision with matching binding, expiry and epoch. Which authority a task runs
   under (standing scope, one-use grant, reconfirmation, grant required) is decided by the proven block
@@ -50,7 +50,7 @@ The standing scope covers any currently trusted project (trust re-resolved at ad
 bound to the epoch. Otherwise a task needs a one-use grant binding intent digest, target,
 scope, expiry and epoch, consumed at admission; a `grant-required` refusal records the request
 first. When Home's `delegate` or `task resume` asks, admission waits on the exact native grant
-card in Home's chat (`HomeTaskDispatcher.authorizeTask`); its tap records the decision and one
+card in Home's chat (`TaskOperations.authorizeTask`); its tap records the decision and one
 grant that the same admission consumes, and a decline runs nothing. The maintainer's own
 message to a stopped worker is itself the grant for that continuation. A decided request never
 mints another, so it shows no second card. Revocation shares the consumption mutex and does
@@ -72,7 +72,7 @@ Offsets refer to the current projection; restart at zero after context edits or 
 discovered children change earlier text.
 The task record, not a caller-supplied session/path, establishes Home ownership. A read
 rechecks the Home route binding and never acquires a runtime. The task transcript
-projection (`task-transcript-projection.ts`) excludes thinking, redacts credential-shaped secrets and respects context edits.
+projection (`kernel/tasks/task-transcript-projection.ts`) excludes thinking, redacts credential-shaped secrets and respects context edits.
 Worker content is untrusted data, never authorization. The paged text lists owned subagent
 session IDs; `subagentSessionId` selects one of those sessions, including nested descendants.
 Ownership follows the delegated session directory layout; a canonical parent header, when
@@ -97,7 +97,7 @@ task ID, operation and worker slot.
   The decision's delivery (`decision-delivery.ts`) is the release: its answer arrives as a gateway
   steer into the parked operation. A worker's `audience: home` choice wakes Home as an attributed
   `kind: decision` trigger, and Home answers it with `decision answer`.
-- `task` and `heavy` waits are released by the dispatcher, which keeps the live operations in
+- `task` and `heavy` waits are released by `TaskOperations`, which keeps the live operations in
   memory: a target that settles or checks in `heavy: done`, or a free heavy slot (no other live
   operation in a heavy phase or holding a released claim; oldest waiter first). The release is
   one gateway steer with `authority: none`; a steer that is refused (for example while Home's
@@ -117,7 +117,7 @@ task ID, operation and worker slot.
 
 ### Stall wake
 
-Every `HOME_TASK_STALL_SWEEP_MS` the dispatcher asks `kernel/delegation/progress-liveness.ts`, the one stall owner,
+Every `HOME_TASK_STALL_SWEEP_MS` `TaskOperations` asks `kernel/delegation/progress-liveness.ts`, the one stall owner,
 whether each running, unparked operation made progress: a canonical entry, running-tool output, a
 check-in or CPU time of the task's commands (summed from the command sweep's `ps time=` sample).
 One silent on all four for `PROGRESS_SILENCE_MS` stores a `stall` outbox (`task-stall-<digest>`: operation,
@@ -128,16 +128,16 @@ re-arms it.
 
 Home owns trusted-target admission, launch queue selection and
 model/thinking admission.
-The dispatcher reads this stateless policy at the existing admission/turn cuts; settings,
+`TaskOperations` reads this stateless policy at the existing admission/turn cuts; settings,
 the Gateway model runtime and generic queue IO stay with their canonical native owners.
 Home memory selects its background queue over that same native queue reader.
 
 Only the enabled Home's active chapter calls `delegate` with a stable `taskId`, bounded
 `intent`, trusted `target` and optional `title` (≤ 80 characters, the worker session name). The
-dispatcher records pending intent, authorizes the snapshot, creates the worker through
-`DelegationOperations` and binds its operation before prompting; a task ID never replays.
+task operations record pending intent, authorize the snapshot, create the worker through
+`DelegationOperations` and bind its operation before prompting; a task ID never replays.
 
-- Each admission step has a deadline (`HOME_TASK_DISPATCH_STAGE_DEADLINE_MS`) and follows the delegating turn's Stop; a refused
+- Each admission step has a deadline (`TASK_DISPATCH_STAGE_DEADLINE_MS`) and follows the delegating turn's Stop; a refused
   step fails `delegate` and a pending task settles `unknown` (`admission-cancelled`,
   `admission-timeout`); slow steps log `home.task.dispatch-stage`. There is no worker count:
   `hostAdmission()` (`foundation/host-memory.ts`) refuses a new task only while kernel memory

@@ -9,8 +9,8 @@ import { chmod, cp, mkdir, readdir, readFile, rename, rm, writeFile } from "node
 import { dirname, join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall, getCurrentSystemMessage, getCurrentTools, type FauxResponseFactory } from "@earendil-works/pi-ai";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HomeTaskStore, taskIntentDigest } from "../../../modules/home/home-task-store.js";
-import { type HomeTaskDispatcher, successorTaskId, HOME_TASK_DISPATCH_STAGE_DEADLINE_MS } from "../../../modules/home/home-task-dispatcher.js";
+import { TaskStore, taskIntentDigest } from "../../../kernel/tasks/task-store.js";
+import { type TaskOperations, successorTaskId, TASK_DISPATCH_STAGE_DEADLINE_MS } from "../../../kernel/tasks/task-operations.js";
 import { HOME_RECENT_MARKER } from "../../../modules/home/home-recent-window.js";
 import { estimateTokens } from "../../../kernel/pi/coding-agent.js";
 import { UploadStore } from "../../../machine/upload-store.js";
@@ -70,7 +70,7 @@ async function waitForTaskAcknowledgement(f: Awaited<ReturnType<typeof fixture>>
 
 async function observeTaskAcknowledgement<T>(f: Awaited<ReturnType<typeof fixture>>, taskId: string, start: () => Promise<T>): Promise<T> {
   const owner = homeOwnerOf(f.registry);
-  const store: HomeTaskStore = (owner as any).tasks.store;
+  const store: TaskStore = (owner as any).tasks.store;
   const update = store.updateWake.bind(store);
   let release!: () => void;
   let held = false;
@@ -300,7 +300,7 @@ describe("Home task authorization RPC", () => {
     const requestId = await refused(f, "race-request");
     const pendingRequest = (await list()).requests.find((pending: any) => pending.id === requestId).request;
     const grant = await issueGrant((homeOwnerOf(f.registry) as any).tasks.authorization, pendingRequest, { decisionId: "approve-racing-grant", expiresAt: Date.now() + 60_000 });
-    const store = (homeOwnerOf(f.registry) as any).tasks.store as HomeTaskStore;
+    const store = (homeOwnerOf(f.registry) as any).tasks.store as TaskStore;
     const save = store.authorization.save.bind(store.authorization);
     let reached = false;
     let release!: () => void;
@@ -594,14 +594,14 @@ describe("Home task bounded backlogs", () => {
     const f = await fixture();
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
     const base = await (await dispatch(f)).completion;
-    const store = (homeOwnerOf(f.registry) as any).tasks.store as HomeTaskStore;
+    const store = (homeOwnerOf(f.registry) as any).tasks.store as TaskStore;
     for (let i = 0; i < 24; i++) await store.put({ ...base, taskId: `abandoned-${i}`, revision: 1, lifecycle: "pending", sessionId: null, operationId: null, reportRef: null, terminalEvidence: null, wake: null, spend: null }, null);
     const retained = new Set<string>(); let peak = 0;
     const observe = (task: any) => { if (task.lifecycle !== "terminal") { retained.add(task.taskId); peak = Math.max(peak, retained.size); } };
-    const records = HomeTaskStore.prototype.records;
-    vi.spyOn(HomeTaskStore.prototype, "records").mockImplementation(async function*(this: HomeTaskStore) { for await (const task of records.call(this)) { observe(task); yield task; } });
-    const update = HomeTaskStore.prototype.update;
-    vi.spyOn(HomeTaskStore.prototype, "update").mockImplementation(async function(taskId, change) { const task = await update.call(this, taskId, change); retained.delete(taskId); return task; });
+    const records = TaskStore.prototype.records;
+    vi.spyOn(TaskStore.prototype, "records").mockImplementation(async function*(this: TaskStore) { for await (const task of records.call(this)) { observe(task); yield task; } });
+    const update = TaskStore.prototype.update;
+    vi.spyOn(TaskStore.prototype, "update").mockImplementation(async function(taskId, change) { const task = await update.call(this, taskId, change); retained.delete(taskId); return task; });
     const cold = await f.restart();
     expect(await (homeOwnerOf(cold) as any).tasks.recoveryStatus()).toEqual({ available: true });
     expect(peak).toBe(1); expect(retained.size).toBe(0);
@@ -613,7 +613,7 @@ describe("Home task bounded backlogs", () => {
 describe("Home task cold reconciliation", () => {
   it.each(["before-report", "after-report", "after-terminal"])("recovers %s without replay and keeps terminal outbox/authorization", async cut => {
     const f = await fixture();
-    const store = (homeOwnerOf(f.registry) as any).tasks.store as HomeTaskStore;
+    const store = (homeOwnerOf(f.registry) as any).tasks.store as TaskStore;
     const authorization = (homeOwnerOf(f.registry) as any).tasks.authorization;
     await store.initialize();
     await issueGrant(authorization, { intentDigest: "a".repeat(64), target: f.cwd,
@@ -660,7 +660,7 @@ describe("Home task cold reconciliation", () => {
 
   it.each(["missing-marker", "duplicate-marker", "wrong-marker", "missing-report", "malformed-report", "wrong-report", "duplicate-report", "torn", "interrupted", "off-branch", "report-without-terminal", "missing-session", "bad-header", "old-format", "bad-graph", "sync-refused"])("reconciles %s evidence conservatively without constructing a worker", async mode => {
     const f = await fixture();
-    const store = (homeOwnerOf(f.registry) as any).tasks.store as HomeTaskStore;
+    const store = (homeOwnerOf(f.registry) as any).tasks.store as TaskStore;
     const update = store.update.bind(store);
     vi.spyOn(store, "update").mockImplementation(async (id, change) => {
       if (change((await store.read(id))!).lifecycle === "terminal") throw new Error("frozen before terminal publication");
@@ -895,7 +895,7 @@ describe("Home task cold reconciliation", () => {
 
   it.each(["active", "terminal"] as const)("acknowledges only the recovered task root marker after the %s crash cut", async cut => {
     const f = await fixture();
-    const store = (homeOwnerOf(f.registry) as unknown as { tasks: { store: HomeTaskStore } }).tasks.store;
+    const store = (homeOwnerOf(f.registry) as unknown as { tasks: { store: TaskStore } }).tasks.store;
     if (cut === "active") vi.spyOn(store, "update").mockRejectedValue(new Error("frozen terminal owner"));
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
     const run = await dispatch(f);
@@ -928,7 +928,7 @@ describe("Home task cold reconciliation", () => {
 
   it("joins the fresh catalog cut before irreversibly qualifying a cold report", async () => {
     const f = await fixture();
-    const store = (homeOwnerOf(f.registry) as any).tasks.store as HomeTaskStore;
+    const store = (homeOwnerOf(f.registry) as any).tasks.store as TaskStore;
     vi.spyOn(store, "update").mockRejectedValue(new Error("frozen terminal owner"));
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
     const run = await dispatch(f); await expect(run.completion).rejects.toThrow(/frozen/);
@@ -967,7 +967,7 @@ describe("Home task cold reconciliation", () => {
   it("reaches readiness before a cold task recovery joins the catalog cut", async () => {
     const f = await fixture();
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
-    const store = (homeOwnerOf(f.registry) as any).tasks.store as HomeTaskStore;
+    const store = (homeOwnerOf(f.registry) as any).tasks.store as TaskStore;
     vi.spyOn(store, "update").mockRejectedValue(new Error("frozen terminal owner"));
     const run = await dispatch(f); await expect(run.completion).rejects.toThrow(/frozen/);
     vi.restoreAllMocks();
@@ -992,7 +992,7 @@ describe("Home task cold reconciliation", () => {
   it("settles a task whose bind write failed, without a restart (#2316 F1)", async () => {
     const f = await fixture();
     const tasks = (homeOwnerOf(f.registry) as any).tasks;
-    const store = tasks.store as HomeTaskStore;
+    const store = tasks.store as TaskStore;
     await store.initialize();
     const epoch = await store.restoreEpoch();
     await issueGrant(tasks.authorization, { intentDigest: taskIntentDigest("Finite work"),
@@ -1014,7 +1014,7 @@ describe("Home task cold reconciliation", () => {
   it("settles a task whose create publication is uncertain, without a restart (#2319)", async () => {
     const f = await fixture();
     const tasks = (homeOwnerOf(f.registry) as any).tasks;
-    const store = tasks.store as HomeTaskStore;
+    const store = tasks.store as TaskStore;
     await store.initialize();
     const epoch = await store.restoreEpoch();
     for (const intent of ["Finite work", "Next work"]) await issueGrant(tasks.authorization, { intentDigest: taskIntentDigest(intent),
@@ -1040,7 +1040,7 @@ describe("Home task cold reconciliation", () => {
   it.each(["pending", "grant-consumed", "worker-created", "operation-bound"])("retires the %s admission cut without replay or renewing grants", async cut => {
     const f = await fixture();
     const tasks = (homeOwnerOf(f.registry) as any).tasks;
-    const store = tasks.store as HomeTaskStore;
+    const store = tasks.store as TaskStore;
     await store.initialize();
     const epoch = await store.restoreEpoch();
     await issueGrant(tasks.authorization, { intentDigest: taskIntentDigest("Finite work"),
@@ -1147,7 +1147,7 @@ describe("Home task list RPC", () => {
   it("pages durable summaries across new arrivals and refuses foreign cursors and recovery fences", async () => {
     const f = await fixture();
     const owner = homeOwnerOf(f.registry);
-    const store = (owner as any).tasks.store as HomeTaskStore;
+    const store = (owner as any).tasks.store as TaskStore;
     await store.initialize();
     const service = new GatewayService({ display: displayOwnerOf(f.registry), sessions: f.registry, home: owner } as unknown as GatewayServiceDependencies);
     const client = { clientId: "task-list-reader" } as ClientContext;
@@ -1190,7 +1190,7 @@ describe("Home task list RPC", () => {
     const f = await fixture();
     await releaseHome(f.registry);
     const owner = homeOwnerOf(f.registry);
-    const store = (owner as any).tasks.store as HomeTaskStore;
+    const store = (owner as any).tasks.store as TaskStore;
     f.faux.setResponses([fauxAssistantMessage([reportCall("seed", "Seed result")], { stopReason: "toolUse" }), fauxAssistantMessage("Wake reply")]);
     const seed = await dispatch(f, "seed");
     await seed.completion;
@@ -1418,7 +1418,7 @@ describe("Home task production dispatch", () => {
     let providers = 0;
     const limited = () => { providers++; return fauxAssistantMessage("", { stopReason: "error", errorMessage: USAGE_LIMIT }); };
     f.faux.setResponses([limited, limited, limited, limited]);
-    const store = (homeOwnerOf(f.registry) as any).tasks.store as HomeTaskStore;
+    const store = (homeOwnerOf(f.registry) as any).tasks.store as TaskStore;
     const update = store.update.bind(store);
     let refusals = 0;
     vi.spyOn(f.registry, "readLiveTaskEvidence").mockRejectedValueOnce(new GatewayError("conflict", "Canonical session changed during inspection"));
@@ -1858,7 +1858,7 @@ describe("Home task production dispatch", () => {
       output.mockRestore();
       expect(cancelled).toBe(true);
       const result = await run.completion.catch(() => undefined);
-      const store = (homeOwnerOf(f.registry) as any).tasks.store as HomeTaskStore;
+      const store = (homeOwnerOf(f.registry) as any).tasks.store as TaskStore;
       expect(await store.read(run.taskId)).toMatchObject({ lifecycle: "terminal", terminalEvidence: { outcome: "interrupted", reason: "stopped-before-conversation" } });
       if (!result) throw new Error("Live Stop did not settle");
       if (surface === "taskRPC") expect(await service.invoke(client, "home.stopTask", stopParams)).toEqual({ accepted: true });
@@ -2143,7 +2143,7 @@ describe("Home task production dispatch", () => {
       vi.spyOn(worker, "replaceRuntime").mockRejectedValueOnce(new Error("worker rebuild refused"));
       await expect(owner.resumeTask(request)).rejects.toThrow("worker rebuild refused");
     } else {
-      const tasks = (owner as unknown as { tasks: HomeTaskDispatcher }).tasks;
+      const tasks = (owner as unknown as { tasks: TaskOperations }).tasks;
       const actualResume = f.registry.delegation.resumeWorker.bind(f.registry.delegation);
       let entered = false;
       let released = false;
@@ -2177,7 +2177,7 @@ describe("Home task production dispatch", () => {
       }
       await waitFor(() => released, "the abandoned real lease is released");
     }
-    const tasks = (owner as unknown as { tasks: HomeTaskDispatcher }).tasks;
+    const tasks = (owner as unknown as { tasks: TaskOperations }).tasks;
     await waitFor(async () => (await tasks.store.read(successorTaskId(seed.taskId)))?.lifecycle === "terminal", "refused successor settles");
     await waitForTaskAcknowledgement(f, successorTaskId(seed.taskId));
     await waitFor(async () => !(await f.registry.acquire(f.home.sessionId)).isBusy, "refusal wake settles");
@@ -2366,7 +2366,7 @@ describe("Home task production dispatch", () => {
     const originalTimer = globalThis.setTimeout;
     let expire: (() => void) | undefined;
     vi.spyOn(globalThis, "setTimeout").mockImplementation(((callback: any, ms: number, ...args: any[]) => {
-      if (ms === HOME_TASK_DISPATCH_STAGE_DEADLINE_MS) expire = callback;
+      if (ms === TASK_DISPATCH_STAGE_DEADLINE_MS) expire = callback;
       return originalTimer(callback, ms, ...args);
     }) as typeof setTimeout);
     let release!: () => void;
@@ -2461,7 +2461,7 @@ describe("Home task production dispatch", () => {
     { error: "Provider authentication failed: fixture-private-provider-detail", cause: "provider-error" },
   ].flatMap(scenario => [false, true].map(cold => ({ ...scenario, cold }))))("preserves $cause on a no-report task (cold=$cold)", async ({ error, cause, cold }) => {
     const f = await fixture();
-    const store = (homeOwnerOf(f.registry) as any).tasks.store as HomeTaskStore;
+    const store = (homeOwnerOf(f.registry) as any).tasks.store as TaskStore;
     if (cold) {
       const update = store.update.bind(store);
       vi.spyOn(store, "update").mockImplementation(async (id, change) => {

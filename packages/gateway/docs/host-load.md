@@ -60,7 +60,7 @@ daemons or `disown`).
 
 ## Host-pressure signal
 
-`HostPressure` (`packages/gateway/src/modules/home/host-pressure.ts`) owns the level
+`HostPressure` (`packages/gateway/src/kernel/tasks/host-pressure.ts`) owns the level
 (`normal`, `elevated`, `critical`), derived from the busy share of all CPUs (kernel ticks
 from `os.cpus()`) and event-loop utilisation against its thresholds.
 

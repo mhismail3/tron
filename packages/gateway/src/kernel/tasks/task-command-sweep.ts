@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import {
   bindTaskCommandScope, listTaskCommandScopes, readProcessArgs, readProcessTable, reapTaskCommandScope, settleTaskCommandScope,
   taskCommandProcesses, taskCommandScopeOf, type ProcessTable, type TaskScopeReap,
-} from "../../kernel/run/task-command-scope.js";
+} from "../run/task-command-scope.js";
 import { sampleHostMemory } from "../../foundation/host-memory.js";
 import { busyShare, readCpuTicks, type CpuTicks } from "./host-pressure.js";
 

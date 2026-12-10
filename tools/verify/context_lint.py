@@ -18,7 +18,7 @@ def layers(root: Path) -> dict[str, dict[Path, str]]:
     gateway = root / "packages/gateway/src"
     home = gateway / "modules/home/tron-home-extension.ts"
     task_actions = gateway / "modules/home/home-task-actions.ts"
-    contracts = [gateway / "admin/home-rules-migration.ts", gateway / "kernel/delegation/task-worker-extension.ts", gateway / "modules/home/home-task-dispatcher.ts",
+    contracts = [gateway / "admin/home-rules-migration.ts", gateway / "kernel/delegation/task-worker-extension.ts", gateway / "kernel/tasks/task-operations.ts",
                  gateway / "modules/home/home-request-policy.ts"]
     core = [gateway / "kernel/host/tron-context.ts", gateway / "workspace/tron-core-extension.ts"]
     tools = {}

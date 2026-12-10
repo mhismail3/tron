@@ -9,7 +9,7 @@ import { waitFor } from "../../../../test-support/wait-for.js";
 import type { RuntimeSlot } from "../../../kernel/run/runtime-slot.js";
 import { disposeFixtures, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
-import type { HomeTaskDispatcher } from "../../../modules/home/home-task-dispatcher.js";
+import type { TaskOperations } from "../../../kernel/tasks/task-operations.js";
 import { droppingAnyTurnFrame } from "../../../../test-support/turn-frame.js";
 
 const PROVIDER = "local-anthropic";
@@ -116,7 +116,7 @@ describe("Home's task tool on the wire (#961)", () => {
     };
 
     expect((await homeCalls("task", { action: "list" })).json().host).toBe("unavailable");
-    const sweep = (homeOwnerOf(f.registry) as unknown as { tasks: HomeTaskDispatcher }).tasks.commands;
+    const sweep = (homeOwnerOf(f.registry) as unknown as { tasks: TaskOperations }).tasks.commands;
     await sweep.dispose();
     const definition = wire.requests[0]!.tools!.find(tool => tool.name === "task")!;
     const schema = definition.input_schema as { type: string; properties: Record<string, { description?: string; enum?: string[] }>; required: string[] };

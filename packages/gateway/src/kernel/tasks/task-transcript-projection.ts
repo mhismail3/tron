@@ -1,7 +1,7 @@
-import type { EpisodicCanonicalEntry } from "../../kernel/session/canonical-reader.js";
+import type { EpisodicCanonicalEntry } from "../session/canonical-reader.js";
 import { asRecord } from "../../foundation/json.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
-import { HOME_TASK_REPORT } from "../../kernel/delegation/task-report.js";
+import { HOME_TASK_REPORT } from "../delegation/task-report.js";
 
 type TranscriptKind = "user" | "talk" | "echo" | "event";
 const CAP_CHARS = 30_000;

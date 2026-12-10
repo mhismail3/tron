@@ -1,9 +1,9 @@
 import { GatewayError } from "../../errors.js";
-import type { HomeTaskRecord } from "./home-task-store.js";
+import type { TaskRecord } from "./task-store.js";
 
-export function homeTaskLineages(records: HomeTaskRecord[]): HomeTaskRecord[][] {
+export function taskLineages(records: TaskRecord[]): TaskRecord[][] {
   const byId = new Map(records.map(task => [task.taskId, task]));
-  const groups = new Map<string, HomeTaskRecord[]>();
+  const groups = new Map<string, TaskRecord[]>();
   for (const task of records) {
     let root = task;
     const visited = new Set<string>();
@@ -22,6 +22,6 @@ export function homeTaskLineages(records: HomeTaskRecord[]): HomeTaskRecord[][] 
   return [...groups.values()].map(lineage => lineage.sort((a, b) => a.createdAt - b.createdAt || a.taskId.localeCompare(b.taskId)));
 }
 
-export function currentHomeTask(lineage: HomeTaskRecord[]): HomeTaskRecord {
+export function currentTask(lineage: TaskRecord[]): TaskRecord {
   return lineage.findLast(task => task.operationId !== null || task.lifecycle !== "terminal") ?? lineage[0]!;
 }

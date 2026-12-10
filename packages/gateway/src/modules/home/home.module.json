@@ -18,6 +18,7 @@
     "gateway/session-catalog",
     "gateway/history",
     "gateway/settings",
-    "gateway/workspace"
+    "gateway/workspace",
+    "gateway/tasks"
   ]
 }

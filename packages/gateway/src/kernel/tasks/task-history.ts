@@ -1,30 +1,30 @@
 import { createHash } from "node:crypto";
 import { GatewayError } from "../../errors.js";
-import type { SessionOperations } from "../../kernel/session/runtime-registry.js";
-import { parseHomeTaskCheckin, parseHomeTaskCheckinRequest } from "../../kernel/delegation/task-checkin.js";
+import type { SessionOperations } from "../session/runtime-registry.js";
+import { parseHomeTaskCheckin, parseHomeTaskCheckinRequest } from "../delegation/task-checkin.js";
 import type { HomeTaskCheckin, HomeTaskHistoryItem, HomeTaskHistoryPage } from "../../protocol/types.js";
-import type { HomeTaskRecord, HomeTaskStore } from "./home-task-store.js";
-import { homeTaskLineages } from "./home-task-lineage.js";
-import { homeTaskOperationSpan } from "../../kernel/delegation/task-report.js";
+import type { TaskRecord, TaskStore } from "./task-store.js";
+import { taskLineages } from "./task-lineage.js";
+import { homeTaskOperationSpan } from "../delegation/task-report.js";
 
 const refuse = () => new GatewayError("conflict", "Task history evidence or cursor changed; reload history");
 const compare = (a: Pick<HomeTaskHistoryItem, "at" | "id">, b: Pick<HomeTaskHistoryItem, "at" | "id">) =>
   Date.parse(b.at) - Date.parse(a.at) || a.id.localeCompare(b.id);
 
-export async function readHomeTaskHistory(store: HomeTaskStore, sessions: SessionOperations,
+export async function readTaskHistory(store: TaskStore, sessions: SessionOperations,
   input: { taskId: string; limit?: number; cursor?: string }, signal?: AbortSignal,
   summary?: (value: { taskHash: string; counts: { lineages: number; operations: number; resumes: number; complete: number; rootCreatedAtMs: number } }) => void,
 ): Promise<HomeTaskHistoryPage> {
   const limit = input.limit ?? 20;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new GatewayError("invalid_request", "Invalid history limit");
   const epoch = await store.restoreEpoch();
-  const records: HomeTaskRecord[] = [];
+  const records: TaskRecord[] = [];
   const writes = store.writeCount;
   for await (const task of store.records()) {
     signal?.throwIfAborted(); records.push(task);
   }
   if (store.writeCount !== writes) throw refuse();
-  const lineage = homeTaskLineages(records).find(group => group.some(task => task.taskId === input.taskId));
+  const lineage = taskLineages(records).find(group => group.some(task => task.taskId === input.taskId));
   if (!lineage) throw new GatewayError("not_found", "No task with this id");
   const root = lineage[0]!.taskId;
   let after: Pick<HomeTaskHistoryItem, "at" | "id"> | undefined;

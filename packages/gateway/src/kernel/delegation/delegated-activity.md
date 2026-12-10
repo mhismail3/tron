@@ -9,7 +9,7 @@ and the one artifact-read run liveness; `OwnedTurnOwner` for live run/artifact a
 
 `worker-contract.ts` owns the actual control identity, finite refusal reasons and
 shared worker/control diagnostic records. Home's broader business diagnostics compose
-these records; native frames do not import the Home dispatcher for their contracts.
+these records; native frames do not import the task operations for their contracts.
 
 `WorkerSettlement` owns the live worker's delivery/detached waiter sets and
 operation-deadline/disposal-grace join. Native publications address that owner directly;

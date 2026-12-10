@@ -4,9 +4,8 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TronWorkspace } from "../../workspace/tron-workspace.js";
-import { HomeTaskAuthorization, HomeTaskAuthorizationError } from "./home-task-authorization.js";
-import { WakeInboxOwner } from "./home-wake-inbox.js";
-import { HomeTaskStore, taskIntentDigest, type HomeTaskRecord, type HomeTaskWrite, type HomeTaskStoreDiagnostic } from "./home-task-store.js";
+import { TaskAuthorization, TaskAuthorizationError } from "./task-authorization.js";
+import { TaskStore, taskIntentDigest, taskResultWake, type TaskRecord, type TaskWrite, type TaskStoreDiagnostic } from "./task-store.js";
 import { issueGrant } from "../../../test-support/home-task-grant.js";
 
 const fileReads = vi.hoisted(() => ({ active: false, tasks: 0, authority: 0 }));
@@ -61,14 +60,14 @@ async function fixture() {
   const workspace = new TronWorkspace(root);
   workspaces.push(workspace);
   await workspace.initialize();
-  const diagnostics: HomeTaskStoreDiagnostic[] = [];
-  const store = new HomeTaskStore(root, workspace, { diagnostic: record => diagnostics.push(record) });
+  const diagnostics: TaskStoreDiagnostic[] = [];
+  const store = new TaskStore(root, workspace, "home", { diagnostic: record => diagnostics.push(record) });
   const directory = join(root, "state", "home", "tasks");
   const marker = join(root, "state", "workspace-state", "home-tasks-initialized.json");
   return { root, workspace, store, diagnostics, directory, marker, taskPath: async () => join(directory, (await readdir(directory)).find(name => name.endsWith("-task-1.json"))!), authPath: join(directory, "authorization.json") };
 }
 
-function task(): HomeTaskWrite {
+function task(): TaskWrite {
   const intent = { text: "Investigate a trusted project" };
   return {
     version: 1, taskId: "task-1", revision: 1, homeId: "home-1", generation: 1, routeGeneration: 1,
@@ -79,8 +78,8 @@ function task(): HomeTaskWrite {
   };
 }
 
-function authorization(store: HomeTaskStore) {
-  return new HomeTaskAuthorization({
+function authorization(store: TaskStore) {
+  return new TaskAuthorization({
     store: store.authorization, now: () => 1_000,
     resolveTrustedTarget: async target => target === "/trusted/project" ? target : undefined,
   });
@@ -93,13 +92,13 @@ async function bytes(directory: string): Promise<Record<string, string>> {
   return result;
 }
 
-async function collectRecords(store: HomeTaskStore): Promise<HomeTaskRecord[]> {
-  const records: HomeTaskRecord[] = [];
+async function collectRecords(store: TaskStore): Promise<TaskRecord[]> {
+  const records: TaskRecord[] = [];
   for await (const record of store.records()) records.push(record);
   return records;
 }
 
-describe("HomeTaskStore durable namespace", () => {
+describe("TaskStore durable namespace", () => {
   it("refuses a namespace symlink introduced between streamed record yields", async () => {
     const f = await fixture(); await f.store.initialize();
     await f.store.put(task(), null); await f.store.put({ ...task(), taskId: "task-2" }, null);
@@ -121,7 +120,7 @@ describe("HomeTaskStore durable namespace", () => {
     const current = { ...request, restoreEpoch: epoch };
     const owner = authorization(f.store);
     const scope = await owner.enableInitialScope(epoch);
-    const restarted = new HomeTaskStore(f.root, f.workspace);
+    const restarted = new TaskStore(f.root, f.workspace, "home");
     expect(await restarted.restoreEpoch()).toBe(epoch);
     await expect(authorization(restarted).authorize(current)).resolves.toMatchObject({ kind: "standing-scope" });
     await f.store.put(task(), null);
@@ -144,7 +143,7 @@ describe("HomeTaskStore durable namespace", () => {
 
   it("never replaces an already terminal immutable result", async () => {
     const f = await fixture(); await f.store.initialize();
-    const terminal: HomeTaskWrite = { ...task(), wake: new WakeInboxOwner(f.store, {} as never).event(task() as HomeTaskRecord), lifecycle: "terminal", terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "no-report" } };
+    const terminal: TaskWrite = { ...task(), wake: taskResultWake(task()), lifecycle: "terminal", terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "no-report" } };
     await f.store.put(terminal, null);
     await expect(f.store.put({ ...terminal, revision: 2, terminalEvidence: { ...terminal.terminalEvidence!, reason: "edited" } }, 1)).rejects.toMatchObject({ code: "invalid-record" });
     expect(await f.store.read(terminal.taskId)).toMatchObject(terminal);
@@ -172,7 +171,7 @@ describe("HomeTaskStore durable namespace", () => {
     const results = await Promise.allSettled([f.store.put(next, 1), f.store.put(structuredClone(next), 1)]);
     expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
     expect(results.filter(result => result.status === "rejected")).toHaveLength(1);
-    const restarted = new HomeTaskStore(f.root, f.workspace);
+    const restarted = new TaskStore(f.root, f.workspace, "home");
     expect(await collectRecords(restarted)).toMatchObject([next]);
     const before = await readFile(await f.taskPath(), "utf8");
     const changedIntent = { text: "Changed intent" };
@@ -188,18 +187,18 @@ describe("HomeTaskStore durable namespace", () => {
     const owner = authorization(f.store);
     const scope = await owner.enableInitialScope("epoch-1");
     await expect(owner.enableInitialScope("epoch-2")).rejects.toMatchObject({ code: "invalid-record" });
-    const restarted = new HomeTaskStore(f.root, f.workspace);
+    const restarted = new TaskStore(f.root, f.workspace, "home");
     await expect(authorization(restarted).authorize(request)).resolves.toEqual({ kind: "standing-scope", scopeId: scope.id });
     await expect(authorization(restarted).authorize({ ...request, restoreEpoch: "epoch-2" })).rejects.toMatchObject({ code: "scope-reconfirmation-required" });
     await authorization(restarted).revokeScope(scope.id);
     const grant = await issueGrant(authorization(restarted), request, { decisionId: "decision-1", expiresAt: 2_000 });
-    const afterGrant = new HomeTaskStore(f.root, f.workspace);
+    const afterGrant = new TaskStore(f.root, f.workspace, "home");
     const before = await afterGrant.authorization.load();
     expect(before.grants[0]).toMatchObject({ id: grant.id, state: "available", restoreEpoch: "epoch-1" });
     await expect(authorization(afterGrant).authorize({ ...request, restoreEpoch: "epoch-2" })).rejects.toMatchObject({ code: "scope-reconfirmation-required" });
     await authorization(afterGrant).authorize(request);
     await expect(afterGrant.authorization.save(before)).rejects.toMatchObject({ code: "revision-conflict" });
-    const afterConsumption = new HomeTaskStore(f.root, f.workspace);
+    const afterConsumption = new TaskStore(f.root, f.workspace, "home");
     expect((await afterConsumption.authorization.load()).grants[0].state).toBe("consumed");
     await expect(authorization(afterConsumption).authorize(request)).rejects.toMatchObject({ code: "grant-required" });
     await expect(authorization(afterConsumption).authorize({ ...request, restoreEpoch: "epoch-2" })).rejects.toMatchObject({ code: "grant-required" });
@@ -249,7 +248,7 @@ describe("HomeTaskStore durable namespace", () => {
       { ...task(), surprise: true },
       { ...terminalTask("task-terminal"), wake: { ...terminalTask("task-terminal").wake!, state: "cancelled-before-admission" } },
     ];
-    for (const record of invalid) await expect(f.store.put(record as HomeTaskRecord, null)).rejects.toMatchObject({ code: "invalid-record" });
+    for (const record of invalid) await expect(f.store.put(record as TaskRecord, null)).rejects.toMatchObject({ code: "invalid-record" });
     expect(await bytes(f.directory)).toEqual(before);
   });
 
@@ -284,7 +283,7 @@ describe("HomeTaskStore durable namespace", () => {
     await f.store.put({ ...task(), taskId: "task-3", target: "/trusted/other" }, null);
     const binding = { intentDigest: task().intentDigest, target: "/trusted/project", authorizationScope: "full-work", restoreEpoch: epoch };
     const refused = await owner.authorize(binding).then(() => { throw new Error("authorized without a grant"); },
-      error => error as HomeTaskAuthorizationError);
+      error => error as TaskAuthorizationError);
     expect(refused).toMatchObject({ code: "grant-required" });
     const rows = async () => Object.fromEntries((await f.store.page({})).items.map(row => [row.task.taskId, row.pendingGrant]));
     expect(await rows()).toEqual({ "task-1": true, "task-2": false, "task-3": false });
@@ -399,7 +398,7 @@ describe("HomeTaskStore durable namespace", () => {
     };
     await expect(f.store.initialize()).rejects.toMatchObject({ code: "publication-uncertain" });
     await expect(f.store.put(task(), null)).rejects.toMatchObject({ code: "publication-uncertain" });
-    await new HomeTaskStore(f.root, f.workspace).put(task(), null);
+    await new TaskStore(f.root, f.workspace, "home").put(task(), null);
   });
 
   it("preserves pre-rename failures, fences visible uncertain publication, and reloads with a new owner", async () => {
@@ -407,12 +406,12 @@ describe("HomeTaskStore durable namespace", () => {
     await f.store.initialize();
     await f.store.put(task(), null);
     const before = await readFile(await f.taskPath(), "utf8");
-    const pre = new HomeTaskStore(f.root, f.workspace, { fileSystem: { mkdir, open, rm, rename: async () => { throw new Error("pre-rename"); } } });
+    const pre = new TaskStore(f.root, f.workspace, "home", { fileSystem: { mkdir, open, rm, rename: async () => { throw new Error("pre-rename"); } } });
     await expect(pre.put({ ...task(), revision: 2 }, 1)).rejects.toMatchObject({ code: "write-failed" });
     expect(await readFile(await f.taskPath(), "utf8")).toBe(before);
     expect(await readdir(f.directory)).toEqual(expect.arrayContaining(["authorization.json", basename(await f.taskPath())]));
     expect((await readdir(f.directory)).some(name => name.endsWith(".tmp"))).toBe(false);
-    const uncertain = new HomeTaskStore(f.root, f.workspace, { fileSystem: {
+    const uncertain = new TaskStore(f.root, f.workspace, "home", { fileSystem: {
       mkdir, rename, rm, open: async (...args: Parameters<typeof open>) => {
         if (args[0] === f.directory) throw new Error("directory fsync unavailable");
         return open(...args);
@@ -420,7 +419,7 @@ describe("HomeTaskStore durable namespace", () => {
     } });
     await expect(uncertain.put({ ...task(), revision: 2 }, 1)).rejects.toMatchObject({ code: "publication-uncertain" });
     await expect(uncertain.put({ ...task(), revision: 3 }, 2)).rejects.toMatchObject({ code: "publication-uncertain" });
-    expect((await collectRecords(new HomeTaskStore(f.root, f.workspace)))[0].revision).toBe(2);
+    expect((await collectRecords(new TaskStore(f.root, f.workspace, "home")))[0].revision).toBe(2);
   });
 });
 
@@ -440,7 +439,7 @@ describe("Home task recency pages", () => {
     await f.store.put({ ...original, revision: 2 }, 1);
     expect((await readdir(f.directory)).filter(name => name.endsWith("-page-5.json"))).toEqual([name]);
     expect(await f.store.read("page-5")).toMatchObject({ createdAt: original.createdAt, updatedAt: expect.any(Number), revision: 2 });
-    const reopened = new HomeTaskStore(f.root, f.workspace);
+    const reopened = new TaskStore(f.root, f.workspace, "home");
     expect((await reopened.page({ limit: 2 })).items.map(row => row.task.taskId)).toEqual(["page-5", "page-4"]);
     await f.store.put({ ...task(), taskId: "newest" }, null);
     const second = await reopened.page({ limit: 2, cursor: first.nextCursor });
@@ -520,7 +519,7 @@ describe("Home task recency pages", () => {
   });
 });
 
-describe("HomeTaskStore staged publications", () => {
+describe("TaskStore staged publications", () => {
   const leftover = (name: string) => `${name}.4242.0123456789ab.tmp`;
 
   it("skips a crash-leftover temporary in every enumeration and removes it only at recovery", async () => {
@@ -557,7 +556,7 @@ describe("HomeTaskStore staged publications", () => {
   });
 });
 
-function terminalTask(taskId: string): HomeTaskWrite {
+function terminalTask(taskId: string): TaskWrite {
   return { ...task(), taskId, lifecycle: "terminal", revision: 1, terminalEvidence: { outcome: "unknown", sessionId: null, entryIds: [], reason: "cold-no-report" },
     wake: { eventId: `task-result-${createHash("sha256").update(taskId).digest("hex")}`, routeGeneration: 1, createdAt: new Date(1_000).toISOString(),
       state: "pending", push: "pending", delivery: null, acknowledgedAt: null, redeliveries: [] } };
@@ -569,7 +568,7 @@ async function fileReadsDuring(operation: () => Promise<unknown>): Promise<{ tas
   return { tasks: fileReads.tasks, authority: fileReads.authority };
 }
 
-describe("HomeTaskStore operation cost", () => {
+describe("TaskStore operation cost", () => {
   it("reads only the target record and authority for each by-ID operation, at any task count", async () => {
     const f = await fixture(); await f.store.initialize();
     await f.store.put(task(), null);
@@ -609,7 +608,7 @@ describe("HomeTaskStore operation cost", () => {
     await f.store.put({ ...task(), taskId: "task-b" }, null);
     const stream = f.store.records();
     try {
-      const first = (await stream.next()).value as HomeTaskRecord;
+      const first = (await stream.next()).value as TaskRecord;
       const other = first.taskId === "task-a" ? "task-b" : "task-a";
       const grant = await issueGrant(authorization(f.store), request, { decisionId: "decision-1", expiresAt: 2_000 });
       const current = (await f.store.read(other))!;

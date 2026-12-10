@@ -7,13 +7,13 @@ import { afterEach, expect, it } from "vitest";
 import { fixture, disposeFixtures, reportCall } from "../../../../test-support/home-task-fixture.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { waitFor } from "../../../../test-support/wait-for.js";
-import type { HomeTaskHandle } from "../../../modules/home/home-task-dispatcher.js";
+import type { TaskHandle } from "../../../kernel/tasks/task-operations.js";
 import { enabledTaskAction, initialTaskModel, stepTaskModel, type TaskAction, type TaskLifecycleModel } from "../../../kernel/run/task-lifecycle.reference-model.js";
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 interface Real {
   fixture: Fixture;
-  runs: HomeTaskHandle[];
+  runs: TaskHandle[];
   release?: () => void;
   entered: number;
   trace: string[];

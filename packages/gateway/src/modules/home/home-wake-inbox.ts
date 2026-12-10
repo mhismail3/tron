@@ -9,7 +9,7 @@ import { GatewayError } from "../../errors.js";
 import { injectedText, INJECTED_TEXT_BODY_BYTES } from "../../kernel/host/injected-text.js";
 import { EpisodicMemoryError } from "../../errors.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
-import { stallEventId, type HomeTaskRecord, type HomeTaskStore } from "./home-task-store.js";
+import { type TaskRecord, type TaskStore, type TaskWakeEvent } from "../../kernel/tasks/task-store.js";
 import type { HomeTaskSubagents } from "../../kernel/delegation/task-subagents.js";
 import type { InboundEvent } from "../../protocol/types.js";
 import { core as wakePush } from "../../core/home/wake-push/facade.js";
@@ -17,33 +17,23 @@ import { core as wakePush } from "../../core/home/wake-push/facade.js";
 export { HOME_TASK_RESULT_MESSAGE };
 const HOME_TASK_PENDING_MESSAGE = "tron.home-task-pending.v1";
 export interface HomeWakeRoute { homeId: string; routeGeneration: number; generation: number; enabled: boolean; sessionId: string }
-export interface HomeWakeEvent {
-  eventId: string;
-  routeGeneration: number;
-  createdAt: string;
-  state: "pending" | "claimed" | "admitted" | "terminal" | "acknowledged" | "blocked" | "outcome-unknown";
-  push: "pending" | "decided";
-  delivery: { sessionId: string; operationId: string; generation: number; routeGeneration: number; messageDigest: string } | null;
-  acknowledgedAt: string | null;
-  redeliveries: Array<{ from: number; to: number }>;
-}
 export interface HomeWakeMessage {
   customType: typeof HOME_TASK_RESULT_MESSAGE | typeof HOME_TASK_PENDING_MESSAGE;
   content: string;
   display: true;
-  details: { eventId: string; taskId: string; taskTitle?: string; resultRef: HomeTaskRecord["reportRef"]; terminalEvidence: HomeTaskRecord["terminalEvidence"]; operationId: string; routeGeneration: number; inbound: InboundEvent };
+  details: { eventId: string; taskId: string; taskTitle?: string; resultRef: TaskRecord["reportRef"]; terminalEvidence: TaskRecord["terminalEvidence"]; operationId: string; routeGeneration: number; inbound: InboundEvent };
 }
 export interface HomeWakeTrigger { taskId: string; message: HomeWakeMessage }
 export interface HomeWakeEvidence {
   type: string; id: string; sessionId: string; customType?: string; details?: unknown; data?: unknown; content?: unknown;
 }
 export interface HomeWakeEvidenceScope { sessionId: string; taskId: string; eventId: string; operationId: string }
-export interface HomeWakeDiagnostic { event: "home.task.inbox"; eventHash: string; state: HomeWakeEvent["state"]; reason: string }
+export interface HomeWakeDiagnostic { event: "home.task.inbox"; eventHash: string; state: TaskWakeEvent["state"]; reason: string }
 interface Options {
   notify: (input: { sessionId: string; sourceId: string; kind: "agent_finished" | "waiting"; title: string; message: string; route?: { sessionId: string; machineId: string } }) => Promise<unknown>;
   pushSession: (homeId: string) => string | undefined;
   machineId?: string;
-  result: (taskId: string) => Promise<{ task: HomeTaskRecord | undefined; title?: string; text: string; subagents: HomeTaskSubagents }>;
+  result: (taskId: string) => Promise<{ task: TaskRecord | undefined; title?: string; text: string; subagents: HomeTaskSubagents }>;
   evidence: (scope: HomeWakeEvidenceScope) => Promise<HomeWakeEvidence[]>;
   wakeAvailable: (homeId: string) => Promise<boolean>;
   wake: (homeId: string) => void;
@@ -54,9 +44,9 @@ const hash = (value: string) => createHash("sha256").update(value).digest("hex")
 export class WakeInboxOwner {
   private readonly mutex = new AsyncMutex();
   private quietProof: { at: number; actionable: Set<string> } | undefined;
-  constructor(private readonly store: HomeTaskStore, private readonly options: Options) {}
+  constructor(private readonly store: TaskStore, private readonly options: Options) {}
 
-  private async *actionable(): AsyncGenerator<HomeTaskRecord> {
+  private async *actionable(): AsyncGenerator<TaskRecord> {
     const start = this.store.writeCount;
     const written = this.quietProof && this.store.taskWritesSince(this.quietProof.at);
     const found = new Set<string>();
@@ -70,28 +60,25 @@ export class WakeInboxOwner {
     this.quietProof = { at: start, actionable: found };
   }
 
-  private async *events(): AsyncGenerator<HomeTaskRecord> {
+  private async *events(): AsyncGenerator<TaskRecord> {
     for await (const task of this.store.records()) yield* this.outboxes(task);
   }
-  private async *candidates(taskIds: Set<string>): AsyncGenerator<HomeTaskRecord> {
+  private async *candidates(taskIds: Set<string>): AsyncGenerator<TaskRecord> {
     for (const taskId of taskIds) {
       const task = await this.store.read(taskId);
       if (task) yield* this.outboxes(task);
     }
   }
-  private *outboxes(task: HomeTaskRecord): Generator<HomeTaskRecord> {
+  private *outboxes(task: TaskRecord): Generator<TaskRecord> {
     if (task.wake) yield task;
     if (task.stall) yield this.sideTask(task, task.stall.wake);
   }
-  private sideTask(task: HomeTaskRecord, wake: HomeWakeEvent): HomeTaskRecord {
+  private sideTask(task: TaskRecord, wake: TaskWakeEvent): TaskRecord {
     return { ...task, wake, reportRef: null, terminalEvidence: null };
   }
-  private isStall(task: HomeTaskRecord): boolean { return task.wake?.eventId === task.stall?.wake.eventId; }
-  private view(stored: HomeTaskRecord, before: HomeTaskRecord): HomeTaskRecord {
+  private isStall(task: TaskRecord): boolean { return task.wake?.eventId === task.stall?.wake.eventId; }
+  private view(stored: TaskRecord, before: TaskRecord): TaskRecord {
     return this.isStall(before) && stored.stall ? this.sideTask(stored, stored.stall.wake) : stored;
-  }
-  stallEvent(task: HomeTaskRecord, operationId: string, idleSince: string, at: string): HomeWakeEvent {
-    return { ...this.event(task), eventId: stallEventId(operationId, idleSince), createdAt: at, push: "decided" };
   }
   async publishStall(taskId: string): Promise<void> {
     await this.mutex.run(async () => {
@@ -99,11 +86,6 @@ export class WakeInboxOwner {
       const pending = task?.stall?.wake.state === "pending";
       if (wakePush.PublishStall(pending, pending && await this.options.wakeAvailable(task!.homeId))) this.options.wake(task!.homeId);
     });
-  }
-
-  event(task: HomeTaskRecord): HomeWakeEvent {
-    return { eventId: `task-result-${hash(task.taskId)}`, routeGeneration: task.routeGeneration,
-      createdAt: new Date().toISOString(), state: "pending", push: "pending", delivery: null, acknowledgedAt: null, redeliveries: [] };
   }
 
   async publish(taskId: string): Promise<void> {
@@ -117,14 +99,14 @@ export class WakeInboxOwner {
     });
   }
 
-  private async pushTask(task: HomeTaskRecord): Promise<void> {
+  private async pushTask(task: TaskRecord): Promise<void> {
     await this.decide([task], "push-task-finished");
     await this.notify(task.homeId, task.wake!.eventId, "agent_finished",
       `Task finished: ${task.terminalEvidence!.outcome}. Open Home to review the result.`);
   }
 
-  async pendingTasks(homeId: string): Promise<HomeTaskRecord[]> {
-    const pending: HomeTaskRecord[] = [];
+  async pendingTasks(homeId: string): Promise<TaskRecord[]> {
+    const pending: TaskRecord[] = [];
     for await (const task of this.actionable()) {
       if (task.homeId === homeId && task.wake?.state === "pending") pending.push(task);
     }
@@ -133,7 +115,7 @@ export class WakeInboxOwner {
 
   async pushPending(homeId: string, mode: "task" | "waiting"): Promise<void> {
     await this.mutex.run(async () => {
-      const pending: HomeTaskRecord[] = [];
+      const pending: TaskRecord[] = [];
       for await (const task of this.actionable()) {
         if (task.homeId === homeId && task.wake?.state === "pending" && task.wake.push === "pending") pending.push(task);
       }
@@ -147,7 +129,7 @@ export class WakeInboxOwner {
 
   async recover(route: HomeWakeRoute): Promise<void> {
     await this.mutex.run(async () => {
-      const proven = new Map<string, HomeTaskRecord[]>();
+      const proven = new Map<string, TaskRecord[]>();
       const unfinished = new Set<string>();
       for await (const task of this.actionable()) {
         if (!task.wake || task.wake.state === "acknowledged") continue;
@@ -172,7 +154,7 @@ export class WakeInboxOwner {
     });
   }
 
-  private async decideDrained(tasks: HomeTaskRecord[]): Promise<void> {
+  private async decideDrained(tasks: TaskRecord[]): Promise<void> {
     await this.decide(tasks, "push-drained-by-user-activation");
   }
 
@@ -180,7 +162,7 @@ export class WakeInboxOwner {
     append: (message: HomeWakeMessage) => Promise<void>, prepareEnvelope: () => Promise<InputEnvelope>): Promise<HomeWakeTrigger | undefined> {
     if (!route.enabled) return undefined;
     return this.mutex.run(async () => {
-      const candidates: HomeTaskRecord[] = [];
+      const candidates: TaskRecord[] = [];
       for await (const task of this.actionable()) {
         if (task.homeId !== route.homeId || task.wake?.state !== "pending") continue;
         if (task.wake.routeGeneration !== route.routeGeneration) {
@@ -200,7 +182,7 @@ export class WakeInboxOwner {
       let tokens = envelope.tokens - cost(count);
       let bytes = envelope.bytes - canonicalMessageBytes(count);
       let entries = envelope.entries - 2;
-      const selected: Array<{ task: HomeTaskRecord; message: HomeWakeMessage; tokens: number; bytes: number }> = [];
+      const selected: Array<{ task: TaskRecord; message: HomeWakeMessage; tokens: number; bytes: number }> = [];
       let remaining = pending;
       for (const task of candidates) {
         if (!(remaining > 0 && tokens > 0 && bytes > 0 && entries >= 2)) break;
@@ -255,7 +237,7 @@ export class WakeInboxOwner {
     });
   }
 
-  private async deliver(route: HomeWakeRoute, operationId: string, item: { task: HomeTaskRecord; message: HomeWakeMessage }, envelope: InputEnvelope): Promise<void> {
+  private async deliver(route: HomeWakeRoute, operationId: string, item: { task: TaskRecord; message: HomeWakeMessage }, envelope: InputEnvelope): Promise<void> {
     const task = item.task;
     const delivery = { sessionId: route.sessionId, operationId, generation: route.generation, routeGeneration: route.routeGeneration,
       messageDigest: hash(item.message.content) };
@@ -279,7 +261,7 @@ export class WakeInboxOwner {
 
   async settle(route: HomeWakeRoute, operationId: string): Promise<void> {
     await this.mutex.run(async () => {
-      const proven: HomeTaskRecord[] = [];
+      const proven: TaskRecord[] = [];
       let delivered = false;
       for await (const task of this.actionable()) {
         if (task.wake?.delivery?.operationId === operationId) delivered = true;
@@ -297,8 +279,8 @@ export class WakeInboxOwner {
     });
   }
 
-  private async finishOperation(route: HomeWakeRoute, operationId: string, proven: HomeTaskRecord[]): Promise<void> {
-    const pending: HomeTaskRecord[] = [];
+  private async finishOperation(route: HomeWakeRoute, operationId: string, proven: TaskRecord[]): Promise<void> {
+    const pending: TaskRecord[] = [];
     let replied = false;
     let open = false;
     for await (const task of this.events()) {
@@ -330,20 +312,20 @@ export class WakeInboxOwner {
     });
   }
 
-  private async release(task: HomeTaskRecord): Promise<void> {
+  private async release(task: TaskRecord): Promise<void> {
     await this.change(task, current => ({ ...current, state: "pending", delivery: null }), "admission-aborted");
   }
 
-  private assertRoute(task: HomeTaskRecord, route: HomeWakeRoute): void {
+  private assertRoute(task: TaskRecord, route: HomeWakeRoute): void {
     if (!route.enabled || task.homeId !== route.homeId || task.wake!.routeGeneration !== route.routeGeneration
       || task.wake!.delivery?.routeGeneration !== route.routeGeneration) throw new GatewayError("conflict", "Inbox acknowledgement route is stale");
   }
-  private async ack(task: HomeTaskRecord, route: HomeWakeRoute): Promise<void> {
+  private async ack(task: TaskRecord, route: HomeWakeRoute): Promise<void> {
     this.assertRoute(task, route);
     await this.change(task, wake => ({ ...wake, state: "acknowledged", acknowledgedAt: new Date().toISOString() }), "canonical-consumed");
   }
 
-  private async prove(task: HomeTaskRecord): Promise<"proven" | "missing" | "unreadable" | "deferred"> {
+  private async prove(task: TaskRecord): Promise<"proven" | "missing" | "unreadable" | "deferred"> {
     const delivery = task.wake!.delivery!;
     let entries: HomeWakeEvidence[];
     try {
@@ -354,7 +336,7 @@ export class WakeInboxOwner {
     return this.proof(task, entries) ? "proven" : "missing";
   }
 
-  private proof(task: HomeTaskRecord, entries: HomeWakeEvidence[]): boolean {
+  private proof(task: TaskRecord, entries: HomeWakeEvidence[]): boolean {
     const wake = task.wake!; const delivery = wake.delivery;
     if (!delivery) return false;
     const messages = entries.filter(entry => entry.type === "custom_message" && entry.customType === HOME_TASK_RESULT_MESSAGE
@@ -374,7 +356,7 @@ export class WakeInboxOwner {
       && JSON.stringify(details.terminalEvidence) === JSON.stringify(task.terminalEvidence);
   }
 
-  private async decide(tasks: HomeTaskRecord[], reason: string): Promise<void> {
+  private async decide(tasks: TaskRecord[], reason: string): Promise<void> {
     for (const task of tasks) await this.change(task, wake => ({ ...wake, push: "decided" }), reason);
   }
 
@@ -387,7 +369,7 @@ export class WakeInboxOwner {
     } catch { }
   }
 
-  private async change(before: HomeTaskRecord, change: (wake: HomeWakeEvent) => HomeWakeEvent, reason: string): Promise<HomeTaskRecord> {
+  private async change(before: TaskRecord, change: (wake: TaskWakeEvent) => TaskWakeEvent, reason: string): Promise<TaskRecord> {
     const stored = await this.store.updateWake(before.taskId, change, before.wake!.eventId);
     const task = this.view(stored, before);
     this.options.diagnostic?.({ event: "home.task.inbox", eventHash: hash(task.wake!.eventId).slice(0, 16), state: task.wake!.state, reason });
@@ -411,7 +393,7 @@ export function isWakeEvidence(scope: HomeWakeEvidenceScope, entry: HomeWakeEvid
   return false;
 }
 
-function deliveryOrder(a: HomeTaskRecord, b: HomeTaskRecord): number {
+function deliveryOrder(a: TaskRecord, b: TaskRecord): number {
   return wakeOrder(a.wake!, b.wake!);
 }
 

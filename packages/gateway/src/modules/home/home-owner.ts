@@ -2,7 +2,7 @@ import type { TaskWorkerControl, TaskControlRefusalReason } from "../../kernel/d
 import type { InputEnvelope, InputDelivery, InputTrigger, InputMessage, InputTriggerInbox } from "../../kernel/host/input-admission.js";
 import type { ImageContent } from "../../kernel/pi/ai.js";
 import { utf8Page } from "../../kernel/host/utf8-page.js";
-import { isWakeEvidence, WakeInboxOwner, type HomeWakeEvidence, type HomeWakeEvidenceScope, type HomeWakeRoute, type HomeWakeTrigger } from "./home-wake-inbox.js";
+import { isWakeEvidence, WakeInboxOwner, type HomeWakeDiagnostic, type HomeWakeEvidence, type HomeWakeEvidenceScope, type HomeWakeRoute, type HomeWakeTrigger } from "./home-wake-inbox.js";
 import { parseEntry, readCanonicalSession, visitCanonicalSessionEntries } from "../../kernel/session/canonical-reader.js";
 import { canonicalItems, homeRecentBudget, selectRecentWindow, type RecentItem } from "./home-recent-window.js";
 import { historyEvent, type HistoryStore } from "../../history/history-store.js";
@@ -11,16 +11,15 @@ import { core as wakePush, type Attempt } from "../../core/home/wake-push/facade
 import type { NotificationService } from "../../notifications/notification-service.js";
 import { randomUUID } from "node:crypto";
 import type { SessionOperations } from "../../kernel/session/runtime-registry.js";
-import type { HomeTaskPolicy } from "./home-task-worker-choice.js";
 import { HomeChapterMaterializer } from "./home-chapter-materialization.js";
-import { HomeTaskStore, HomeTaskStoreError } from "./home-task-store.js";
+import { TaskStore, TaskStoreError } from "../../kernel/tasks/task-store.js";
 import { readHomeTaskMetrics } from "./home-task-metrics.js";
-import { HomeTaskAuthorization } from "./home-task-authorization.js";
-import { HomeTaskDispatcher, successorTaskId, type HomeTaskDiagnostic, type HomeTaskDispatchRequest, type HomeTaskGrantApproval, type HomeTaskResumeRequest } from "./home-task-dispatcher.js";
+import { TaskAuthorization } from "../../kernel/tasks/task-authorization.js";
+import { TaskOperations, successorTaskId, type TaskControlRow, type TaskDiagnostic, type TaskPolicy, type TaskDispatchRequest, type TaskGrantApproval, type TaskResumeRequest } from "../../kernel/tasks/task-operations.js";
 import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 import type { HomeTaskSubagents } from "../../kernel/delegation/task-subagents.js";
 import { HomeChapterContentsReader } from "./home-chapter-contents.js";
-import { projectTranscript } from "./task-transcript-projection.js";
+import { projectTranscript } from "../../kernel/tasks/task-transcript-projection.js";
 import { chmod, mkdir, open, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { HomeChapterEvents, HomeChapterTranscript, HomeHistoryContext, HomeHistorySearchPage, HomeHistorySourceKind, HomeChapterList, HomeHistory, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, ModelRef } from "../../protocol/types.js";
@@ -37,6 +36,7 @@ import { HomeMemoryRefusal, HomeRequestPolicy, type HomeRequestRecord } from "./
 import { HOME_HARD_BYTES, HOME_HARD_ENTRIES, HOME_SOFT_BYTES, HOME_SOFT_ENTRIES, unsealedHomeChapterState, type HomeChapterState } from "./home-chapter-state.js";
 import type { HomeDiagnostic, HomeDiagnosticRecord } from "./home-diagnostic.js";
 import { admitHomeTaskToolRequest, homeSystemPrompt } from "./tron-home-extension.js";
+import { rowActions, type HomeTaskRowAction } from "./home-task-actions.js";
 import { HomeRulesFiles } from "./home-rules.js";
 import { HOME_TASK_THINKING_LEVELS } from "./home-task-worker-choice.js";
 import type { ProfileStore } from "./profile-store.js";
@@ -85,6 +85,9 @@ export interface HomeSessionPort {
   wakeHome(sessionId: string): () => Promise<{ delivered: boolean }>;
 }
 
+export type HomeTaskDiagnostic = TaskDiagnostic | HomeWakeDiagnostic
+  | { event: "home.inbox.admission-slow"; delivery: "user" | "wake" | "steer"; durationMs: number };
+
 export interface HomeOwnerOptions {
   tronHome: string;
   agentDir: string;
@@ -94,7 +97,7 @@ export interface HomeOwnerOptions {
   diagnostic?: HomeDiagnostic;
   workspace: TronWorkspace;
   requestDiagnostic?: (record: HomeRequestRecord) => void;
-  taskPolicy: HomeTaskPolicy;
+  taskPolicy: TaskPolicy;
   notifications?: NotificationService;
   machineId?: string;
   taskDiagnostic?: (record: HomeTaskDiagnostic) => void;
@@ -108,6 +111,14 @@ export interface HomeOwnerOptions {
 
 export interface HomeDeliveryPlan { startable?: boolean; path: string; reason: string; revision: string; running?: string; migrations?: string[]; iphoneBuild?: { id: string; page: string } | null }
 export interface HomeDelivery { plan(): Promise<HomeDeliveryPlan>; start(expected: { revision: string; migrations: string[] }): Promise<unknown> }
+
+type HomeTaskControlRow = TaskControlRow & { actions: Array<"status" | "report" | HomeTaskRowAction> };
+
+function withRowActions(row: TaskControlRow): HomeTaskControlRow {
+  const actions: HomeTaskControlRow["actions"] = row.continuedAs ? ["status", "report"]
+    : ["status", ...(row.state === "settled" ? ["report" as const] : []), ...rowActions(row.state === "running" ? ["running"] : row.state === "settled" && row.sessionId ? ["settled with a session"] : [])];
+  return { ...row, actions };
+}
 
 export function homeWorkspaceDirectory(tronHome: string): string {
   return tronHomePath(tronHome, "state/home/workspace");
@@ -125,7 +136,7 @@ export class HomeOwner {
   private record: HomeRecord | undefined;
   private unavailable: string | undefined;
   publicationUncertain = false;
-  private readonly tasks: HomeTaskDispatcher;
+  private readonly tasks: TaskOperations;
   readonly materializer: HomeChapterMaterializer;
   private readonly inbox: WakeInboxOwner;
   private wakeRequested = false;
@@ -139,8 +150,8 @@ export class HomeOwner {
     this.directory = tronHomePath(options.tronHome, "state/home");
     this.recordPath = join(this.directory, "home.json");
     this.workspacePath = homeWorkspaceDirectory(options.tronHome);
-    const store = new HomeTaskStore(options.tronHome, options.workspace, options.taskDiagnostic ? { diagnostic: options.taskDiagnostic } : {});
-    const authorization = new HomeTaskAuthorization({ store: store.authorization,
+    const store = new TaskStore(options.tronHome, options.workspace, "home", options.taskDiagnostic ? { diagnostic: options.taskDiagnostic } : {});
+    const authorization = new TaskAuthorization({ store: store.authorization,
       ...(options.taskDiagnostic ? { diagnostic: options.taskDiagnostic } : {}),
       resolveTrustedTarget: async target => {
         const inspection = await options.trust.inspect(target);
@@ -158,11 +169,11 @@ export class HomeOwner {
     });
     this.rules = new HomeRulesFiles(options.tronHome, options.diagnostic);
     this.materializer = new HomeChapterMaterializer(this, options.runtimes, options.trust, options.diagnostic);
-    this.tasks = new HomeTaskDispatcher(store, authorization, options.runtimes, options.taskDiagnostic, this.inbox, options.taskPolicy,
+    this.tasks = new TaskOperations(store, authorization, options.runtimes, options.taskDiagnostic, this.inbox, options.taskPolicy,
       (decisionId, sessionId) => options.decisionWait?.(decisionId, sessionId) ?? "foreign", decisionId => options.decisionWaitChanged?.(decisionId));
   }
 
-  async dispatchTask(sessionId: string, request: HomeTaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) {
+  async dispatchTask(sessionId: string, request: TaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) {
     await this.taskOwner();
     const record = this.record;
     if (this.unavailable || !record?.enabled || homeSessionId(record) !== sessionId) {
@@ -187,7 +198,7 @@ export class HomeOwner {
     this.requestWake();
   }
 
-  private async taskOwner(): Promise<HomeTaskDispatcher> {
+  private async taskOwner(): Promise<TaskOperations> {
     await this.tasks.assertAvailable();
     return this.tasks;
   }
@@ -196,7 +207,7 @@ export class HomeOwner {
     const owner = await this.taskOwner();
     try { return await owner.permissions(); }
     catch (error) {
-      if (error instanceof HomeTaskStoreError) throw new GatewayError("conflict", "Home task permissions refused", false, { reason: error.code });
+      if (error instanceof TaskStoreError) throw new GatewayError("conflict", "Home task permissions refused", false, { reason: error.code });
       throw error;
     }
   }
@@ -243,14 +254,14 @@ export class HomeOwner {
     if (action === "checkpoint") return this.replaceCheckpoint(sessionId, confirm);
     if (action === "list" || (action === "status" && request.taskId === undefined)) {
       const catalog = await owner.controlCatalog(request.limit ?? 20).catch(error => {
-        if (error instanceof HomeTaskStoreError && error.code === "not-initialized") return { tasks: [], counts: { active: 0, finished: 0 }, more: false };
+        if (error instanceof TaskStoreError && error.code === "not-initialized") return { tasks: [], counts: { active: 0, finished: 0 }, more: false };
         throw error;
       });
-      return { ...catalog, workers: owner.workers(), host: owner.hostReading() };
+      return { ...catalog, tasks: catalog.tasks.map(withRowActions), workers: owner.workers(), host: owner.hostReading() };
     }
     const taskId = request.taskId!;
     const named = await this.tasks.store.read(taskId).catch(error => {
-      if (error instanceof HomeTaskStoreError && error.code === "not-initialized") return undefined;
+      if (error instanceof TaskStoreError && error.code === "not-initialized") return undefined;
       throw error;
     });
     if (!named) {
@@ -260,7 +271,7 @@ export class HomeOwner {
         + "Call {\"action\":\"list\"} for your tasks.", false, { taskId, similar }));
     }
     if (named.homeId !== record.homeId) throw refuse(new GatewayError("conflict", `task ${action}: "${taskId}" belongs to another Home`), "home-generation-changed");
-    if (action === "status") return { control: await owner.controlRow(named, await this.continuation(named)), ...await this.taskStatus(taskId), host: owner.hostReading() };
+    if (action === "status") return { control: withRowActions(await owner.controlRow(named, await this.continuation(named))), ...await this.taskStatus(taskId), host: owner.hostReading() };
     if (action === "transcript") {
       if (!named.sessionId) throw new GatewayError("not_found", "Task has no worker session");
       const binding = this.routeBinding();
@@ -271,13 +282,13 @@ export class HomeOwner {
       return { taskId: named.taskId, sessionId: source.sessionId, untrusted: true, thinking: "excluded", ...utf8Page(text, "task transcript", request.offset, request.limit) };
     }
     if (action === "report") {
-      if (named.lifecycle !== "terminal") return { taskId: named.taskId, settled: false, control: await owner.controlRow(named) };
+      if (named.lifecycle !== "terminal") return { taskId: named.taskId, settled: false, control: withRowActions(await owner.controlRow(named)) };
       const { text } = await this.immutableTaskReport(taskId);
       return { taskId: named.taskId, ...utf8Page(text, "task report", request.offset, request.limit) };
     }
     const continuedAs = await this.continuation(named);
     const task = continuedAs ? (await this.tasks.store.read(continuedAs)) ?? named : named;
-    const row = await owner.controlRow(task);
+    const row = withRowActions(await owner.controlRow(task));
     const resolved = task.taskId === named.taskId ? {} : { resolvedFrom: named.taskId };
     const state = `"${task.taskId}" is ${row.state}${row.outcome ? ` (${row.outcome}${row.reason ? `: ${row.reason}` : ""}${row.detail ? `, ${row.detail}` : ""})` : ""}`;
     if (!row.actions.includes(action)) {
@@ -311,7 +322,7 @@ export class HomeOwner {
     } catch (error) {
       if (!(error instanceof GatewayError)) throw error;
       const after = await this.tasks.store.read(task.taskId).catch(() => undefined);
-      const now = after ? await owner.controlRow(after) : row;
+      const now = after ? withRowActions(await owner.controlRow(after)) : row;
       throw new GatewayError(error.code, `task ${action} "${task.taskId}" refused (${error.code}): ${error.message}. The task is now ${now.state}${now.reason ? ` (${now.reason})` : ""}.`, error.retryable, { ...now, ...resolved });
     }
     return { accepted: true, action, taskId: task.taskId, sessionId: task.sessionId, operationId, ...resolved };
@@ -326,7 +337,7 @@ export class HomeOwner {
       throw new GatewayError("invalid_request", "settings: taskId targets a delegated worker and is available only in Tron Home");
     }
     const named = await this.tasks.store.read(taskId).catch(error => {
-      if (error instanceof HomeTaskStoreError && error.code === "not-initialized") return undefined;
+      if (error instanceof TaskStoreError && error.code === "not-initialized") return undefined;
       throw error;
     });
     if (!named) {
@@ -347,7 +358,7 @@ export class HomeOwner {
       ...(task.taskId === named.taskId ? {} : { resolvedFrom: named.taskId }) };
   }
 
-  private async continuation(task: import("./home-task-store.js").HomeTaskRecord): Promise<string | undefined> {
+  private async continuation(task: import("../../kernel/tasks/task-store.js").TaskRecord): Promise<string | undefined> {
     let current: string | undefined;
     for (let id = task.taskId; ;) {
       let next: string;
@@ -360,7 +371,7 @@ export class HomeOwner {
     return current;
   }
 
-  async resumeTask(request: HomeTaskResumeRequest, sessionId?: string, workToken?: string, images: ImageContent[] = [], approval?: HomeTaskGrantApproval) {
+  async resumeTask(request: TaskResumeRequest, sessionId?: string, workToken?: string, images: ImageContent[] = [], approval?: TaskGrantApproval) {
     await this.taskOwner();
     const record = this.record;
     if (this.unavailable || !record?.enabled || (sessionId !== undefined && homeSessionId(record) !== sessionId)) {
@@ -391,10 +402,10 @@ export class HomeOwner {
   private async replaceCheckpoint(sessionId: string, confirm?: ConfirmChange): Promise<unknown> {
     const delivery = this.options.delivery;
     if (!delivery) throw new GatewayError("unsupported", "This Gateway cannot replace the Mac app");
-    const active: Awaited<ReturnType<HomeTaskDispatcher["list"]>>["items"] = [];
+    const active: Awaited<ReturnType<TaskOperations["list"]>>["items"] = [];
     for (let cursor: string | undefined, more = true; more;) {
       const page = await this.tasks.list({ filter: "open", limit: 50, ...(cursor ? { cursor } : {}) }).catch(error => {
-        if (error instanceof HomeTaskStoreError && error.code === "not-initialized") return { items: [], nextCursor: undefined };
+        if (error instanceof TaskStoreError && error.code === "not-initialized") return { items: [], nextCursor: undefined };
         throw error;
       });
       active.push(...page.items.filter(row => row.lifecycle === "active"));
@@ -428,7 +439,7 @@ export class HomeOwner {
     const status = await this.tasks.recoveryStatus();
     if (status.available) return;
     const refuse = (reason: string) => new GatewayError("conflict", "Home task records are unavailable, so worker sessions can't be told apart", false, { reason });
-    const present = await this.tasks.store.present().catch(error => { throw error instanceof HomeTaskStoreError ? refuse(error.code) : error; });
+    const present = await this.tasks.store.present().catch(error => { throw error instanceof TaskStoreError ? refuse(error.code) : error; });
     if (!present) return;
     if (status.reason === "not-started") throw new GatewayError("busy", "Home is still loading its tasks; try again in a moment", true);
     throw refuse(status.reason);
@@ -455,7 +466,7 @@ export class HomeOwner {
     await (await this.taskOwner()).validateWorkerMarker(sessionId, marker);
   }
 
-  private async immutableTaskReport(taskId: string): Promise<{ task: import("./home-task-store.js").HomeTaskRecord; title: string; text: string; subagents: HomeTaskSubagents }> {
+  private async immutableTaskReport(taskId: string): Promise<{ task: import("../../kernel/tasks/task-store.js").TaskRecord; title: string; text: string; subagents: HomeTaskSubagents }> {
     const task = await this.tasks.result(taskId);
     const report = task.reportRef;
     const entries = report && task.sessionId ? await this.options.runtimes.readTaskEvidence(task.sessionId, { appendStable: true }) : [];
@@ -469,7 +480,7 @@ export class HomeOwner {
     if (this.unavailable) throw new GatewayError("conflict", "Home is unavailable", false, { reason: this.unavailable });
     try { return await owner.list(input, signal); }
     catch (error) {
-      if (error instanceof HomeTaskStoreError) throw new GatewayError("conflict", "Home task list refused", false, { reason: error.code });
+      if (error instanceof TaskStoreError) throw new GatewayError("conflict", "Home task list refused", false, { reason: error.code });
       throw error;
     }
   }
@@ -479,7 +490,7 @@ export class HomeOwner {
     if (this.unavailable) throw new GatewayError("conflict", "Home is unavailable", false, { reason: this.unavailable });
     try { return await owner.activeTargets(); }
     catch (error) {
-      if (error instanceof HomeTaskStoreError) throw new GatewayError("conflict", "Home task list refused", false, { reason: error.code });
+      if (error instanceof TaskStoreError) throw new GatewayError("conflict", "Home task list refused", false, { reason: error.code });
       throw error;
     }
   }

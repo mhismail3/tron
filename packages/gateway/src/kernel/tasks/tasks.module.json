@@ -1,0 +1,21 @@
+{
+  "layer": "L2",
+  "owns": [
+    "**"
+  ],
+  "dependsOn": [
+    "gateway/core",
+    "gateway/delegation",
+    "gateway/extensions",
+    "gateway/host",
+    "gateway/pi",
+    "gateway/protocol",
+    "gateway/receipts",
+    "gateway/run",
+    "gateway/session-catalog",
+    "gateway/settings"
+  ],
+  "verify": [
+    "scripts/tron test gateway src/kernel/tasks/task-store.integration.test.ts src/kernel/tasks/task-store.lock.integration.test.ts"
+  ]
+}

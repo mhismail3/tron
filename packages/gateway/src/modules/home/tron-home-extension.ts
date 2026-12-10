@@ -1,7 +1,8 @@
 import type { ExtensionFactory } from "../../kernel/pi/coding-agent.js";
 import { StringEnum, Type } from "../../kernel/pi/ai.js";
 import { GatewayError } from "../../errors.js";
-import type { HomeTaskDispatchRequest, HomeTaskHandle } from "./home-task-dispatcher.js";
+import type { TaskDispatchRequest } from "../../kernel/tasks/task-operations.js";
+import type { HomeTaskHandle } from "./home-task-worker-choice.js";
 import { homeProfileTurnState, type HomeProfileChangeAccess } from "./home-profile.js";
 import { PROFILE_AREAS_SECTION } from "./home-profile-hierarchy.js";
 import { homeProfileTool } from "./home-profile-tool.js";
@@ -72,7 +73,7 @@ export async function homeSystemPrompt(base: string, knowledge: () => ProfileSto
 }
 
 export function createTronHomeExtension(
-  delegate: (request: HomeTaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) => Promise<HomeTaskHandle>,
+  delegate: (request: TaskDispatchRequest, signal?: AbortSignal, confirm?: ConfirmChange) => Promise<HomeTaskHandle>,
   task: (request: unknown, confirm?: ConfirmChange) => Promise<unknown>,
   knowledge: () => ProfileStore | undefined,
   profileChanges: () => HomeProfileChangeAccess | undefined, requestChange: NativeChangeRequest): ExtensionFactory {
