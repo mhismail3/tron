@@ -67,7 +67,7 @@ Known consequences: SwiftPM `Package.swift` counts as code by its suffix;
 hosted fixtures count as tests although they compile into the iOS app target
 under `HOSTED_TEST`, as does `ChatHostedProbe.swift`. Tracked generated outputs
 today are data files (model release dates, asset catalogs), so there is no
-generated-code category. Ownership-based classification arrives with the 0.4 manifests.
+generated-code category.
 
 **Package** = the second path segment under `packages/`, else the first segment,
 else `(root)`.

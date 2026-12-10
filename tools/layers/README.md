@@ -58,14 +58,12 @@ compiler resolved them.
   stamp, a dirty tree, or a missing stamp or store is refused with "run
   `scripts/tron-ios-test build`". There is no fallback to a text scan. Every
   commit changes the revision, so check after a build of the commit you
-  evaluate. A build with no Swift change was incremental and took about 20 s
-  (#1459).
+  evaluate.
 - **Units left by earlier builds** for files no longer tracked are ignored.
 - **Coverage gaps are ratcheted, not hidden.** Owned `.swift` files the
   stamped build does not index count as `unindexed <module>` entries in the
-  same shrink-only baseline. Today that is 15 files: `ProfilingTests` (12),
-  whose target the UI Validation build does not compile, and the
-  `MacTerminalSSH` package (3), which is compiled as a module without index
+  same shrink-only baseline: `ProfilingTests`, whose target the UI Validation build does not
+  compile, and the `MacTerminalSSH` package, which is compiled as a module without index
   records. The UI Validation scheme builds `TronMobileE2ETests` (not in its
   test plan) so those files are indexed. Their references are **not**
   checked.
@@ -89,11 +87,11 @@ a production file not owned by `gateway/pi` (`src/kernel/pi/`) must neither impo
 name `@earendil-works` in its text (a runtime resolution such as `import.meta.resolve`).
 It has no baseline: every finding fails. Tests and test support are outside the program.
 
-**Test boundary** (`scripts/tron layers tests`, report only, #2316 T2.9): the same compiler graph
+**Test boundary** (`scripts/tron layers tests`, report only): the same compiler graph
 over every Gateway `*.test.ts`, `test-support/` and `test-fixtures/` file. Per module it prints how
 many of its test files reach another module's files, the shared `gateway/test-support`, and
 `test-support/gateway-registry` directly (tests that boot it through another helper are not
-counted). It never fails on findings: it becomes an enforced ratchet in T2.9, or is deleted.
+counted). It never fails on findings.
 
 The ratchet is the module pair, not its file edges: splitting a file or adding
 code inside an already-violating pair never fails. Edge counts are reported
