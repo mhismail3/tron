@@ -29,7 +29,7 @@ document holds no policy.
   intraword, so `2*3*4` and `__init__.py` survive; nested pairs included), fence lines, headings,
   quotes, list bullets and rules are dropped, `|`-delimited table rows become comma-separated cells,
   links keep their text and whitespace collapses. Text that is only markup becomes empty and is refused as `invalid_request`.
-- **Admission** is persisted before dispatch, expires after 15 minutes and returns
+- **Admission** is persisted before dispatch, expires after `INTENT_TTL_MS` and returns
   `queued`, `suppressed`, `rate_limited` or `unavailable`; APNs acceptance is never
   called delivery. Capacity refusals create no intent or inbox row. Failure is
   diagnostic only and never fails canonical settlement.
@@ -41,8 +41,8 @@ document holds no policy.
   (`agent_before_settle` is the last actionable boundary). RuntimeSlot matches the
   exact final run's canonical assistant and queues its one-line outcome (`outcomeLine`: the first
   non-empty plain-text line of the final text, or of the redacted provider error, behind a fixed prefix for
-  limited, failed and unknown; `Stopped`/`Interrupted` alone; control characters become spaces; at most
-  160 characters and 480 bytes); exact
+  limited, failed and unknown; `Stopped`/`Interrupted` alone; control characters become spaces; within
+  `OUTCOME_LINE_CHARACTERS` and `OUTCOME_LINE_BYTES`); exact
   Gateway abort ownership wins. The dedup source is the assistant entry ID, else the
   invocation terminal receipt ID, else the operation identity. Admission follows the
   canonical terminal receipt: a receipt that exists only in memory after a failed
@@ -63,8 +63,8 @@ document holds no policy.
   a widening that needs the native card, turning it off is routine.
 - **Presence.** A mobile subscription or local connection may publish
   `session.presentation.set` after sync: token-bound, revisioned, one per connection,
-  visible leases expiring after 45 s. A clean close (1000), `session.close` or a hidden
-  set ends a lease at once; a dropped socket holds it for a 20 s reconnect grace, ended
+  visible leases expiring after `SESSION_PRESENTATION_LEASE_MS`. A clean close (1000), `session.close` or a hidden
+  set ends a lease at once; a dropped socket holds it for a `RECONNECT_GRACE_MS` reconnect grace, ended
   early by the next set for that session. Present or held at observation (latched before receipt
   I/O) means a durable `suppressed` receipt with no intent, inbox row or quota charge.
 - **Copy.** Terminal alerts carry the session title (an automation run's: the automation's name)
@@ -80,7 +80,7 @@ document holds no policy.
   or APNs request ID) is idempotent; `notification.inbox.readAll {through}` reads only
   rows at or before the cut. Retention evicts read rows before unread. Committed
   changes coalesce into one `notification.inbox.changed {revision, unreadCount}` within
-  about 250 ms. A `queued` row proves durable admission only.
+  `INBOX_CHANGED_DEBOUNCE_MS`. A `queued` row proves durable admission only.
 - **Opening reads.** A fresh visible presentation (not `session.open`, hidden or
   provisional) reads every unread row of that chat; for Home, of every chapter the
   Home ledger owns. Selection linearizes with admission under the store mutex; only
@@ -99,13 +99,13 @@ document holds no policy.
   revocation disables push before removing the bearer and keeps a tombstone.
 - **Relay.** The origin comes only from maintainer-owned `config/PushService.xcconfig`
   (exact public HTTPS). One `/v3/notifications` route, no category/action metadata,
-  no redirects, 20 s deadline, 2 KiB request and
-  16 KiB response bounds, HMAC over method, path, timestamp, request ID and body hash.
+  no redirects, a `TIMEOUT_MS` deadline, `REQUEST_MAX_BYTES` request and
+  `RESPONSE_MAX_BYTES` response bounds, HMAC over method, path, timestamp, request ID and body hash.
   Transient outcomes retry with the same request ID after the relay's `retryAfterSeconds`
   (else the schedule in `notification-service.ts`) until the intent expires; ambiguous ones are terminal.
   Relay `invalid_signature`/`installation_unavailable` invalidate the grant. The relay
-  owns the per-device backstop (120/hour, 1,000 routine/day; ask and explicit notify
-  skip the daily cap); `rate_limited` is terminal. The Gateway adds no quota.
+  owns the per-device backstop ([push relay](../../../push-relay/README.md); ask and explicit
+  notify skip the daily cap); `rate_limited` is terminal. The Gateway adds no quota.
 
 ## Invariants
 
