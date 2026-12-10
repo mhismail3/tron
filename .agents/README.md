@@ -13,7 +13,6 @@ skill's metadata is valid.
 | [tron-ios](skills/tron-ios/SKILL.md) | Required routing for iOS build, test, simulator, device, signing, archive, and artifact work |
 | [tron-workspace-housekeeping](skills/tron-workspace-housekeeping/SKILL.md) | Evidence-based post-merge cleanup of branches, inactive worktrees, and stale Git metadata; protect active agents and unmerged work |
 | [tron-tool-views](skills/tron-tool-views/SKILL.md) | Change a tool or inbound-event sheet through its Gateway template or a `state/tool-views` override, with validation feedback |
-| [tron-work](skills/tron-work/SKILL.md) | Ordinary Git/gh issue research, isolated work and landing; guarded publication and exact-head preservation |
 
 Capability-use skills (`jev`, `raindrop`, `x`) are global, not project skills. Reusable webpage
 source follows [tools/web](../tools/web/README.md). Attribution for adapted guidance:

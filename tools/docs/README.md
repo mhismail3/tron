@@ -2,7 +2,7 @@
 
 `scripts/tron docs` prints cross-module indexes from manifests and code, so no
 doc keeps a hand-edited copy of them; documentation otherwise sits beside its
-owner ([AGENTS.md](../../AGENTS.md#documentation)).
+owner ([AGENTS.md](../../AGENTS.md)).
 It uses only the standard library of Python and the pinned Node.
 
 ```bash

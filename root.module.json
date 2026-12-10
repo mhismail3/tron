@@ -9,8 +9,7 @@
     "README.md",
     "VERSION.env",
     "config/**",
-    "root.module.json",
-    "tools/AGENTS.md"
+    "root.module.json"
   ],
   "layout": {
     "root": [
