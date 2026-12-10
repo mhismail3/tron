@@ -70,25 +70,41 @@ export class GatewayScheduleToolOperations implements ScheduleToolOperations {
     private readonly now: () => number = Date.now,
   ) {}
 
+  private homeSession(sessionId: string): boolean {
+    try { return this.service.homeRoute().sessionId === sessionId; } catch { return false; }
+  }
+
   private belongsToSession(automation: AutomationRecord, sessionId: string): boolean {
-    if (automation.target.kind === "home") {
-      try { const route = this.service.homeRoute(); if (route.sessionId === sessionId && route.homeId === automation.target.homeId && route.routeGeneration === automation.target.routeGeneration) return true; }
-      catch { }
-    }
-    return (automation.target.kind === "existingSession" && automation.target.sessionId === sessionId)
+    return this.homeSession(sessionId)
+      || (automation.target.kind === "existingSession" && automation.target.sessionId === sessionId)
       || (automation.provenance.kind === "assistant" && automation.provenance.sessionId === sessionId);
+  }
+
+  private ownerSessionId(automation: AutomationRecord): string | undefined {
+    if (automation.provenance.kind === "assistant") return automation.provenance.sessionId;
+    if (automation.target.kind === "existingSession") return automation.target.sessionId;
+    if (automation.target.kind !== "home") return undefined;
+    try {
+      const route = this.service.homeRoute();
+      return route.homeId === automation.target.homeId && route.routeGeneration === automation.target.routeGeneration ? route.sessionId : undefined;
+    } catch { return undefined; }
   }
 
   async execute(sessionId: string, toolCallId: string, request: ScheduleToolRequest): Promise<ScheduleToolResult> {
     if (request.action === "list") {
-      const all = this.service.list().items.filter((automation) =>
-        this.belongsToSession(this.service.get(automation.id), sessionId));
-      const shown = all.slice(0, 50);
-      const lines = shown.map((automation) => `${automation.name} (${automation.id}) — ${automation.activation}, revision ${automation.revision}`);
-      return result(lines.length > 0 ? lines.join("\n") : "No automations target this session.", {
-        automations: shown,
-        omittedCount: Math.max(0, all.length - shown.length),
+      const all = this.service.list().items.flatMap((automation) => {
+        const record = this.service.get(automation.id);
+        if (!this.belongsToSession(record, sessionId)) return [];
+        const ownerSessionId = this.ownerSessionId(record);
+        return [ownerSessionId === undefined ? automation : { ...automation, ownerSessionId }];
       });
+      const offset = request.offset ?? 0;
+      const shown = all.slice(offset, offset + 50);
+      const omittedCount = Math.max(0, all.length - offset - shown.length);
+      const lines = shown.map((automation) => `${automation.name} (${automation.id}) — ${automation.activation}, revision ${automation.revision}, `
+        + ("ownerSessionId" in automation ? `owned by session ${automation.ownerSessionId}` : "no owning session"));
+      if (omittedCount > 0) lines.push(`${omittedCount} more; list again with offset ${offset + shown.length}.`);
+      return result(lines.length > 0 ? lines.join("\n") : "No automations this session can manage.", { automations: shown, omittedCount });
     }
     if (request.action === "show") {
       const automation = this.service.get(requireField(request.automationId, "automationId"));
@@ -117,8 +133,7 @@ export class GatewayScheduleToolOperations implements ScheduleToolOperations {
 
   private home(target: AutomationRecord["target"]): boolean {
     if (target.kind === "home") return true;
-    if (target.kind !== "existingSession") return false;
-    try { return this.service.homeRoute().sessionId === target.sessionId; } catch { return false; }
+    return target.kind === "existingSession" && this.homeSession(target.sessionId);
   }
 
   private async target(sessionId: string, target: ScheduleToolRequest["target"]): Promise<AutomationRecord["target"]> {

@@ -2,7 +2,7 @@
   "AGENTS.md": 4654,
   "packages/gateway/src/admin/home-rules-migration.ts": 6950,
   "packages/gateway/src/admin/tron-settings-extension.ts": 4342,
-  "packages/gateway/src/automations/tron-schedule-extension.ts": 1612,
+  "packages/gateway/src/automations/tron-schedule-extension.ts": 1611,
   "packages/gateway/src/display/computer-child.ts": 405,
   "packages/gateway/src/display/computer-contract.ts": 1526,
   "packages/gateway/src/display/tron-computer-extension.ts": 1908,

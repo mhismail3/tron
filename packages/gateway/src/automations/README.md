@@ -111,7 +111,11 @@ uses those same identity codecs as the scheduler, executor and cold catalog.
   `.run.cancel`, `.run.resolve`. Definitions use revision fences; scheduler state has
   its own revision. `automation.changed` is only an invalidation hint.
 - **`schedule` tool** targets its own persisted session, a new session in its
-  workspace, or `home` for an attributed Home message, and dedupes by tool-call identity. One tool authority check uses live session profile
+  workspace, or `home` for an attributed Home message, and dedupes by tool-call identity. A session lists, shows and
+  manages the automations it created or that target it; the current Home route's session manages every automation,
+  as paired clients do, and `list` names each one's owning session (creator, else target session, else the current
+  Home for a current-route Home target), 50 per page from `offset`, with the remaining count and next offset in its text. An `update` `target` always resolves from the calling session, so
+  Home can move another session's automation only onto its own session, workspace or Home. Revision fences still apply. One tool authority check uses live session profile
   and delegated-worker facts: Home mutates without confirmation, delegated workers
   (including their subagents) cannot mutate, and ordinary sessions need a UI
   confirmation on every turn, automation-originated included, and are refused without a UI. A trigger grants no approval authority. Paired credentials are machine-administrator
