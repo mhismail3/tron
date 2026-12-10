@@ -7,103 +7,27 @@ The embedded runtime stays canonical for sessions, provider/model semantics,
 credentials, settings, packages, resources, compaction and retries; the Gateway keeps
 no session database or event journal.
 
-Index only. Module READMEs own each contract (sections: Purpose, Owns, Contract,
-Invariants, Entry points, Signals, Verify, Not here). Generated indexes replace
-hand-kept tables:
+Module READMEs own each contract; `scripts/tron docs modules packages/gateway` maps
+them, and `scripts/tron docs rpc|settings|signals` prints the other indexes.
+Cross-module contracts live in [`docs/`](docs).
 
-```bash
-scripts/tron docs modules packages/gateway   # module map with each README
-scripts/tron docs rpc                        # RPC methods by namespace
-scripts/tron docs settings                   # settings keys and record subjects
-scripts/tron docs signals                    # Signals rows of every module README
-```
+## Trust
 
-Cross-module contracts live in [`docs/`](docs): wire families (below), [settings
-contract](docs/settings-contract.md), [Pi SDK maintenance](docs/pi-sdk-maintenance.md),
-[connection resilience](docs/connection-resilience.md),
-[observability](docs/observability.md).
+Trust gates project resources, which run with the Mac user's authority, but is not a
+sandbox; review package and extension source before installing. A trust change persists
+only after every open project runtime reloads with it, else the prior decision is
+restored ([resources](src/kernel/resources/README.md)).
 
-## Chat semantics
+## Diagnostic bundle
 
-Invocation receipts, terminal settlement, Stop and transcript order:
-[gateway/run](src/sessions/README.md#contract). Protocol version steps:
-[transport](src/transport/README.md#contract).
-
-## Pi SDK boundary map
-
-Pi built-ins: [extensions](src/extensions/README.md#contract). Nested execution and
-materialization: [gateway/run](src/sessions/README.md#contract). MCP: [MCP
-servers](docs/mcp.md). Virtual models and Jev: [providers](src/providers/README.md).
-
-## Connection boundaries
-
-Account envelopes and bindings: [connection management](docs/connections.md);
-read-only connection snapshots: [integrations](src/integrations/README.md).
-
-## Profile and research boundaries
-
-[Profile](src/modules/home/profile.md) owns current-format personal notes. Knowledge
-files are ordinary workspace files accessed through the normal file tools, not a
-runtime-managed store. Public web research belongs to [workspace](src/workspace/README.md);
-the [Knowledge files contract](../../docs/development.md#knowledge-files) describes their current use.
-
-## Pi SDK maintenance
-
-Pi SDK and `pi-subagents` change only through their updaters:
-[Pi SDK maintenance](docs/pi-sdk-maintenance.md#update-rules).
-
-## Ownership
-
-The Gateway owns mobile infrastructure: enrollment and device credentials
-([security](src/security)), HTTP/WebSocket serving ([transport](src/transport/README.md)),
-one serialized lane and live runtime per session ([gateway/run](src/sessions/README.md)),
-filesystem/Git/PTY access ([machine](src/machine/README.md)), administration and
-settings ([admin](src/admin/README.md), [settings contract](docs/settings-contract.md)),
-and push admission ([notifications](src/notifications/README.md)). MCP
-administration: [MCP servers](docs/mcp.md#administration). Agent home:
-[foundation](src/README.md#state-layout). Provider account usage:
-[providers](src/providers/README.md#contract). Internal workspace: [workspace module](src/workspace/README.md),
-[internal workspace](docs/internal-workspace.md), [artifacts](src/modules/artifacts/README.md).
-Tron Home: [Home module](src/modules/home/README.md), [Home tasks](src/modules/home/tasks.md),
-[host load](docs/host-load.md).
-
-## Runtime and state
-
-State layout, process environment and background work:
-[foundation](src/README.md#contract). Logging: [transport](src/transport/README.md#contract)
-and [observability](docs/observability.md); startup and shutdown records: [foundation](src/README.md#signals).
-
-### Diagnostic bundle
-
-`scripts/tron diagnose [--since <count><s|m|h|d>] [--out <path>]` writes one read-only
-bundle: the `~/.tron/logs` streams in the window (default 2h), device exports, payload
-selection documents, launchd `com.tron.server` records, `/health`, Tron processes,
-`scripts/tron mac verify` and Tailscale paths. Commands are time-bounded; text is
-redacted with the logger's rules; output is one new `0600` file. It needs a Gateway
-build (`npm run build`) and exits 66 until `dist/admin/diagnose.js` is built.
-
-## Transport
-
-Wire families and the subscription barrier: [transport](src/transport/README.md#contract).
-Also [display](src/display/README.md), [uploads](src/machine/uploads.md),
-[runtime configuration](src/admin/runtime-configuration.md) (models, context windows,
-login) and [host control](src/admin/host-control.md) (update, drain, exit).
-
-## Trust and execution
-
-Trust gates project resources (settings, extensions, skills, prompts, packages,
-system prompt files run with the Mac user's authority) but is not a sandbox; review
-package and extension source before installing. Trust mutations serialize, reload every
-open project runtime with the proposed decision and persist only after all reloads
-succeed, else restore the prior decision (`TrustService`, [admin](src/admin/README.md)).
-Global provider runtime: [providers](src/providers/README.md#contract). Tron context
-and delegated children: [workspace](src/workspace/README.md#contract).
+`scripts/tron diagnose` writes one read-only bundle for an incident. Commands are
+time-bounded; text is redacted with the logger's rules; output is one new `0600` file.
+It needs a Gateway build and exits 66 until `dist/admin/diagnose.js` is built.
 
 ## Signals
 
 Rows of the Pi SDK and managed-provider updater scripts (`gateway/pi-sdk`), kept here until it
-has a README; every other Gateway module's rows are in its own README
-(`scripts/tron docs signals`).
+has a README; every other Gateway module's rows are in its own README.
 
 | Signal | Level | Meaning |
 |---|---|---|
