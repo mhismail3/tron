@@ -56,7 +56,7 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   View All, selection, toggles, progress and usage bars, toolbar and floating buttons, the
   Decisions badge; `.labelStyle(.tronAccentIcon)` colors only a `Label`'s icon. Chips and pills keep
   their own tone-colored text. `tronTextMuted` is the one
-  neutral text gray (slate remains as a status, unselected-option, neutral-pill, usage-track and Rename-swipe accent), kept for timestamps, placeholders, disabled controls, read inbox rows, unselected
+  neutral text gray (slate remains as a status, unselected-option, neutral-pill and usage-track accent), kept for timestamps, placeholders, disabled controls, read inbox rows, unselected
   radio marks and transcript trace/quote/diff-context text. Semantic colors (warning, error,
   success, follow-up, subagent, paused/finished slate) keep their hues.
   `TronSettingsVisualTheme` carries one accent through inherited destinations.

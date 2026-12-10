@@ -620,14 +620,14 @@ struct WorkspaceInspectorSheet: View {
                     }
                     HStack(spacing: 8) {
                         Text(commit.authorName)
-                        Text(row.relativeTimestamp)
+                        Text(row.relativeTimestamp).foregroundStyle(Color.tronTextMuted)
                         if commit.parents.count > 1 {
                             Label("Merge", systemImage: "arrow.triangle.merge")
                                 .foregroundStyle(accent)
                         }
                     }
                     .font(TronTypography.sans(size: TronTypography.sizeBody2, weight: .medium))
-                    .foregroundStyle(Color.tronAccent)
+                    .foregroundStyle(Color.tronPrimary)
                     if !commit.decorations.isEmpty {
                         Text(commit.decorations.joined(separator: " · "))
                             .font(TronTypography.sans(size: TronTypography.sizeBody2, weight: .semibold))

@@ -116,7 +116,7 @@ struct AppearanceSettingsView: View {
                         TronSettingsDivider(accent: .tronCyan)
                         Text("let result = await tron.run()")
                             .font(TronFont.mono(14))
-                            .foregroundStyle(Color.tronAccentText)
+                            .foregroundStyle(Color.tronPrimary)
                             .textSelection(.enabled)
                             .padding(14)
                     }
