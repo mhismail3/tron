@@ -11,7 +11,8 @@ iPhone, and whose answers wake whoever waits.
 - `decision-store.ts`: the only authority for decision state, at `state/decisions/` (one
   `<id>.json` envelope per item with the store revision and a content digest, written with
   `durableAtomicWriteJson` under one `AsyncMutex`; evidence images re-encoded to PNG by `sips`, downscaled until each fits `DECISION_BUDGET.imageBytes` so a
-  `decision.evidence` read fits one mobile frame, into
+  `decision.evidence` read fits one mobile frame; evidence videos copied byte for byte after a box parse
+  finds `ftyp`, `moov` and only H.264/HEVC video tracks, and read in `VIDEO_CHUNK_BYTES` chunks by `offset`; both into
   `state/decisions/evidence/<id>/`). Every transition asks the proven block `home/decisions`
   (`packages/core`); a refusal writes nothing. Start removes staged `.tmp` files and closes the
   replaced item of a supersede whose second write a crash cut off, so one item stays open.
@@ -23,8 +24,8 @@ iPhone, and whose answers wake whoever waits.
 - `decision-admission.ts`: post admission and the card-face budget (`DECISION_BUDGET`, the one
   source of the tool schema's limits): kinds `choice` and `action` only, characters per field,
   2–4 options with a recommended one, a `pattern` from the closed vocabulary `PATTERNS` (each named
-  pattern bound to one category; `one-off` fits any category and never earns a rule or quotes earlier answers), evidence for the details sheet (8 images and 1 excerpt of 4 × 60), a one-line `context` (120), up to 12
-  sources, `log`, `commit` and image paths resolved against the poster's working directory and
+  pattern bound to one category; `one-off` fits any category and never earns a rule or quotes earlier answers), evidence for the details sheet (`DECISION_BUDGET.images` images, `.videos` .mp4/.mov videos of at most `.videoBytes`, and 1 excerpt of 4 × 60), a one-line `context` (120), up to 12
+  sources, `log`, `commit`, image and video paths resolved against the poster's working directory and
   admitted only under it or the internal workspace `files/`, an expiry and log range bounded by `DECISION_BUDGET`, 64 KiB per
   record, and a `rule` card's summary holding a line `Moves: <metric> from <baseline>; check after
   <yyyy-mm-dd>` that the weekly self-check reads back. It collects every problem and refuses once, naming each field, its length and limit, and

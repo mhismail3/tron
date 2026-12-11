@@ -26,8 +26,10 @@ extension AppModel {
         try await decisionCall("decision.context", ["id": .string(id)], DecisionContext.decode)
     }
 
-    func decisionEvidence(_ id: String, name: String) async throws -> DecisionEvidenceFile {
-        try await decisionCall("decision.evidence", ["id": .string(id), "name": .string(name)], DecisionEvidenceFile.decode)
+    func decisionEvidence(_ id: String, name: String, offset: Int = 0) async throws -> DecisionEvidenceFile {
+        var params: [String: JSONValue] = ["id": .string(id), "name": .string(name)]
+        if offset > 0 { params["offset"] = .number(Double(offset)) }
+        return try await decisionCall("decision.evidence", params, DecisionEvidenceFile.decode)
     }
 
     func decisionMetrics() async throws -> DecisionMetrics {

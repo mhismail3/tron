@@ -127,6 +127,16 @@ final class DecisionCenterUITests: XCTestCase {
             keep(app, "decision-evidence-viewer-\(dark ? "dark" : "light")")
             close.tap()
             XCTAssertTrue(close.waitForNonExistence(timeout: 10), "Close returns to the details: \(app.debugDescription)")
+            let video = app.buttons["decision-evidence-video"]
+            XCTAssertTrue(video.waitForExistence(timeout: 10), "The video evidence loads its first frame: \(app.debugDescription)")
+            for _ in 0..<4 where !video.isHittable { app.swipeUp() }
+            keep(app, "decision-video-tile-\(dark ? "dark" : "light")")
+            video.tap()
+            let player = app.buttons.matching(NSPredicate(format: "label IN {'Close', 'Done', 'Dismiss'}")).firstMatch
+            XCTAssertTrue(player.waitForExistence(timeout: 10), "Tapping the video opens the system player: \(app.debugDescription)")
+            keep(app, "decision-video-player-\(dark ? "dark" : "light")")
+            player.tap()
+            XCTAssertTrue(video.waitForExistence(timeout: 10), "Dismissing the player returns to the details: \(app.debugDescription)")
             app.buttons["decision-details-done"].tap()
             let card = app.otherElements["decision-card-dc-11111111-2222-3333-4444-555555555555"]
             card.swipeLeft()

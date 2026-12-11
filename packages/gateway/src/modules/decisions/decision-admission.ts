@@ -6,11 +6,11 @@ import { decodeDecision, type Decision, type DecisionAudience, type DecisionBloc
 
 export const DECISION_BUDGET = {
   title: 70, question: 160, context: 120, why: 280, blocks: 60, label: 48, consequence: 110,
-  summary: 600, detail: 240, steps: 12, stepText: 160, command: 2000, excerptLines: 4, excerptLineChars: 60, images: 8, sources: 12, logLines: 40,
-  imageBytes: 640 * 1024, recordBytes: 64 * 1024, answerTextBytes: 4096, expiryMs: 14 * 24 * 60 * 60 * 1000,
+  summary: 600, detail: 240, steps: 12, stepText: 160, command: 2000, excerptLines: 4, excerptLineChars: 60, images: 8, videos: 2, sources: 12, logLines: 40,
+  imageBytes: 640 * 1024, videoBytes: 16 * 1024 * 1024, recordBytes: 64 * 1024, answerTextBytes: 4096, expiryMs: 14 * 24 * 60 * 60 * 1000,
 } as const;
 
-export type DecisionEvidenceInput = { kind: "image"; path: string } | { kind: "text"; text: string } | { kind: "stored"; from: string; name: string };
+export type DecisionEvidenceInput = { kind: "image" | "video"; path: string } | { kind: "text"; text: string } | { kind: "stored"; from: string; name: string };
 export interface DecisionPostInput {
   key: string;
   kind: "choice" | "action";
@@ -94,9 +94,13 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
   }
   if (!input.recommended) problems.push("recommended is required");
   else if (!ids.has(input.recommended)) problems.push(`recommended must name one of the option ids${ids.size ? ` (${[...ids].join(", ")})` : ""}`);
-  const images = input.evidence.filter(item => item.kind !== "text").length;
+  const videos = input.evidence.filter(item => item.kind === "video" || item.kind === "stored" && VIDEO.test(item.name)).length;
+  const images = input.evidence.filter(item => item.kind !== "text").length - videos;
   const texts = input.evidence.flatMap(item => item.kind === "text" ? [item.text] : []);
-  if (images > DECISION_BUDGET.images || texts.length > 1) problems.push(`evidence is at most ${DECISION_BUDGET.images} images and 1 text excerpt`);
+  if (images > DECISION_BUDGET.images || videos > DECISION_BUDGET.videos || texts.length > 1) {
+    problems.push(`evidence is at most ${DECISION_BUDGET.images} images, ${DECISION_BUDGET.videos} videos and 1 text excerpt`);
+  }
+  for (const item of input.evidence) if (item.kind === "video" && !VIDEO.test(item.path)) problems.push(`an evidence video ${item.path} must be .mp4 or .mov`);
   for (const excerpt of texts) {
     const lines = excerpt.split("\n");
     if (!excerpt.trim() || lines.length > DECISION_BUDGET.excerptLines || lines.some(line => chars(line) > DECISION_BUDGET.excerptLineChars)) {
@@ -109,6 +113,43 @@ export function admitPost(input: DecisionPostInput, now: number): string[] {
     if (!Number.isFinite(at) || at <= now || at > now + DECISION_BUDGET.expiryMs) problems.push(`expiresAt must be an ISO time in the next ${DECISION_BUDGET.expiryMs / 86_400_000} days`);
   }
   return problems;
+}
+
+export const VIDEO = /\.(?:mp4|mov)$/iu;
+const CODECS = new Set(["avc1", "avc3", "hvc1", "hev1"]);
+interface Box { type: string; start: number; end: number }
+
+function boxes(data: Buffer, from: number, to: number): Box[] {
+  const found: Box[] = [];
+  for (let at = from; at < to;) {
+    let size = data.readUInt32BE(at);
+    let header = 8;
+    if (size === 1) { size = Number(data.readBigUInt64BE(at + 8)); header = 16; } else if (size === 0) size = to - at;
+    if (size < header || at + size > to) throw new RangeError("box");
+    found.push({ type: data.toString("latin1", at + 4, at + 8), start: at + header, end: at + size });
+    at += size;
+  }
+  return found;
+}
+
+const child = (data: Buffer, box: Box | undefined, type: string) => box && boxes(data, box.start, box.end).find(item => item.type === type);
+
+export function videoProblem(data: Buffer): string | undefined {
+  try {
+    const top = boxes(data, 0, data.length);
+    const moov = top.find(box => box.type === "moov");
+    if (top[0]?.type !== "ftyp" || !moov) return "is not an MP4 or QuickTime movie";
+    const codecs = boxes(data, moov.start, moov.end).filter(box => box.type === "trak").flatMap(trak => {
+      const mdia = child(data, trak, "mdia");
+      const hdlr = child(data, mdia, "hdlr");
+      if (!hdlr || data.toString("latin1", hdlr.start + 8, hdlr.start + 12) !== "vide") return [];
+      const stsd = child(data, child(data, child(data, mdia, "minf"), "stbl"), "stsd");
+      return [stsd ? data.toString("latin1", stsd.start + 12, stsd.start + 16) : "none"];
+    });
+    return codecs.length && codecs.every(codec => CODECS.has(codec)) ? undefined : `has no H.264 or HEVC video track (${codecs.join(", ") || "no video track"})`;
+  } catch {
+    return "could not be read as a movie";
+  }
 }
 
 export async function admitPath(path: string, roots: readonly string[], label: string, problems: string[]): Promise<string | undefined> {

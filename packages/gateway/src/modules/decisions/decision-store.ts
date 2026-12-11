@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFile, lstat, mkdir, readdir, readFile, rm, stat } from "node:fs/promises";
+import { copyFile, lstat, mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { GatewayError } from "../../errors.js";
@@ -10,10 +10,11 @@ import { core, type Answerer, type Event } from "../../core/home/decisions/facad
 import type { ChangeReview, Decision, DecisionAnswerReceipt, DecisionCategory, DecisionEvidence, DecisionListPage, DecisionPoster } from "../../protocol/types.js";
 import { AsyncMutex } from "../../util/async-mutex.js";
 import { redactCredentials } from "../../util/credential-redaction.js";
-import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, refuseProblems, type DecisionPostInput } from "./decision-admission.js";
+import { admitPath, admitPost, admitRecord, admitSources, DECISION_BUDGET, refuseProblems, VIDEO, videoProblem, type DecisionPostInput } from "./decision-admission.js";
 
 const RETAINED = 10_000;
 const RAW_IMAGE_BYTES = 32 * 1024 * 1024;
+export const VIDEO_CHUNK_BYTES = 512 * 1024;
 const run = promisify(execFile);
 
 interface Envelope { version: 1; storeRevision: number; digest?: string; decision: Decision }
@@ -55,6 +56,15 @@ async function reencode(source: string, target: string): Promise<number> {
     if (bytes <= DECISION_BUDGET.imageBytes) return bytes;
   }
   return refuse("invalid_request", `an evidence image does not fit ${DECISION_BUDGET.imageBytes} bytes as PNG at ${IMAGE_SIDES.at(-1)} px`);
+}
+
+async function copyVideo(source: string, target: string): Promise<number> {
+  const info = await stat(source);
+  if (!info.isFile() || info.size > DECISION_BUDGET.videoBytes) refuse("invalid_request", `an evidence video must be a file of at most ${DECISION_BUDGET.videoBytes / 1024 / 1024} MB`);
+  const problem = videoProblem(await readFile(source));
+  if (problem) refuse("invalid_request", `an evidence video ${problem}`);
+  await copyFile(source, target);
+  return info.size;
 }
 
 interface Prepared { id: string; input: DecisionPostInput; evidence: DecisionEvidence[]; digest: string }
@@ -132,12 +142,21 @@ export class DecisionStore {
       openCount: open.length, countsByCategory: counts, revision: this.storeRevision };
   }
 
-  async evidence(id: string, name: string): Promise<{ name: string; mimeType: string; data: string }> {
-    const item = this.record(id).evidence.find(entry => entry.kind === "image" && entry.name === name);
-    if (!item || item.kind !== "image") return refuse("not_found", `decision ${id} has no evidence ${name}`);
+  async evidence(id: string, name: string, offset = 0): Promise<{ name: string; mimeType: string; data: string }> {
+    const item = this.record(id).evidence.find(entry => entry.kind !== "text" && entry.name === name);
+    if (!item || item.kind === "text") return refuse("not_found", `decision ${id} has no evidence ${name}`);
+    if (item.kind === "image" ? offset !== 0 : offset >= item.bytes) refuse("invalid_request", `offset ${offset} is outside evidence ${name}`);
     const path = join(this.directory, "evidence", id, name);
     if (!(await lstat(path).catch(() => undefined))?.isFile()) refuse("not_found", `evidence ${name} is unavailable`);
-    return { name, mimeType: item.mimeType, data: (await readFile(path)).toString("base64") };
+    if (item.kind === "image") return { name, mimeType: item.mimeType, data: (await readFile(path)).toString("base64") };
+    const file = await open(path, "r");
+    try {
+      const chunk = Buffer.alloc(Math.min(VIDEO_CHUNK_BYTES, item.bytes - offset));
+      const { bytesRead } = await file.read(chunk, 0, chunk.length, offset);
+      return { name, mimeType: item.mimeType, data: chunk.subarray(0, bytesRead).toString("base64") };
+    } finally {
+      await file.close();
+    }
   }
 
   async post(caller: DecisionCaller, input: DecisionPostInput, roots: readonly string[]): Promise<{ decision: Decision; existing: boolean; replaced?: string }> {
@@ -259,12 +278,12 @@ export class DecisionStore {
     const input = redactInput(raw);
     const found = admitPost(input, Date.now());
     input.sources = await admitSources(input.sources, roots, found);
-    const images: string[] = [];
+    const files: string[] = [];
     for (const item of input.evidence) {
-      if (item.kind === "image") images.push(await admitPath(item.path, roots, "an evidence image", found) ?? "");
+      if (item.kind === "image" || item.kind === "video") files.push(await admitPath(item.path, roots, `an evidence ${item.kind}`, found) ?? "");
       if (item.kind === "stored") {
-        if (item.from !== replaces || !/^\d+\.png$/u.test(item.name)) refuse("invalid_request", "stored evidence comes only from the replaced decision");
-        images.push(join(this.directory, "evidence", item.from, item.name));
+        if (item.from !== replaces || !/^\d+\.(?:png|mp4|mov)$/u.test(item.name)) refuse("invalid_request", "stored evidence comes only from the replaced decision");
+        files.push(join(this.directory, "evidence", item.from, item.name));
       }
     }
     refuseProblems(found);
@@ -275,10 +294,13 @@ export class DecisionStore {
       for (const item of input.evidence) {
         if (item.kind === "text") { evidence.push(item); continue; }
         await mkdir(folder, { recursive: true, mode: 0o700 });
-        const name = `${evidence.length + 1}.png`;
-        const source = images.shift()!;
-        if (item.kind === "stored") await copyFile(source, join(folder, name));
-        evidence.push({ kind: "image", name, mimeType: "image/png", bytes: item.kind === "stored" ? (await stat(join(folder, name))).size : await reencode(source, join(folder, name)) });
+        const source = files.shift()!;
+        const movie = item.kind === "video" || item.kind === "stored" && VIDEO.test(item.name);
+        const name = `${evidence.length + 1}.${movie ? (item.kind === "stored" ? item.name : item.path).split(".").pop()!.toLowerCase() : "png"}`;
+        const target = join(folder, name);
+        if (item.kind === "stored") await copyFile(source, target);
+        const bytes = item.kind === "stored" ? (await stat(target)).size : item.kind === "video" ? await copyVideo(source, target) : await reencode(source, target);
+        evidence.push(movie ? { kind: "video", name, mimeType: name.endsWith(".mov") ? "video/quicktime" : "video/mp4", bytes } : { kind: "image", name, mimeType: "image/png", bytes });
       }
     } catch (error) {
       await rm(folder, { recursive: true, force: true });

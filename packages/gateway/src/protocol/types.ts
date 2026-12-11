@@ -3686,16 +3686,18 @@ export function encodeDecisionBlocks(v: DecisionBlocks): string {
   return "{" + (',"text":' + JSON.stringify(v.text) + (v.taskId === undefined ? "" : ',"taskId":' + JSON.stringify(v.taskId))).slice(1) + "}";
 }
 /**
- * Proof the details sheet shows: an image copied into the store at post time (read through
- * `decision.evidence` by name), or one short text excerpt.
+ * Proof the details sheet shows: an image or H.264/HEVC video copied into the store at post time
+ * (read through `decision.evidence` by name; a video in chunks by offset), or one short text excerpt.
  */
 export type DecisionEvidence =
   | { kind: "image"; name: string; mimeType: string; bytes: number }
+  | { kind: "video"; name: string; mimeType: string; bytes: number }
   | { kind: "text"; text: string };
 export function decodeDecisionEvidence(v: unknown, p = "$"): DecisionEvidence {
   const o = obj(v, p);
   switch (own(o, "kind")) {
     case "image": only(o, p, ["kind","name","mimeType","bytes"]); return { kind: "image", name: str(own(o, "name"), p + ".name"), mimeType: str(own(o, "mimeType"), p + ".mimeType"), bytes: int(own(o, "bytes"), p + ".bytes") };
+    case "video": only(o, p, ["kind","name","mimeType","bytes"]); return { kind: "video", name: str(own(o, "name"), p + ".name"), mimeType: str(own(o, "mimeType"), p + ".mimeType"), bytes: int(own(o, "bytes"), p + ".bytes") };
     case "text": only(o, p, ["kind","text"]); return { kind: "text", text: str(own(o, "text"), p + ".text") };
     default: throw new WireError(p + ".kind", `unknown variant ${JSON.stringify(own(o, "kind"))}`);
   }
@@ -3703,6 +3705,7 @@ export function decodeDecisionEvidence(v: unknown, p = "$"): DecisionEvidence {
 export function encodeDecisionEvidence(v: DecisionEvidence): string {
   switch (v.kind) {
     case "image": return "{\"kind\":\"image\"" + ',"name":' + JSON.stringify(v.name) + ',"mimeType":' + JSON.stringify(v.mimeType) + ',"bytes":' + encNum(v.bytes) + "}";
+    case "video": return "{\"kind\":\"video\"" + ',"name":' + JSON.stringify(v.name) + ',"mimeType":' + JSON.stringify(v.mimeType) + ',"bytes":' + encNum(v.bytes) + "}";
     case "text": return "{\"kind\":\"text\"" + ',"text":' + JSON.stringify(v.text) + "}";
   }
 }
@@ -3935,7 +3938,7 @@ export function decodeDecisionContext(v: unknown, p = "$"): DecisionContext {
 export function encodeDecisionContext(v: DecisionContext): string {
   return "{" + (',"id":' + JSON.stringify(v.id) + (v.summary === undefined ? "" : ',"summary":' + JSON.stringify(v.summary)) + ',"options":' + "[" + v.options.map((x) => encodeDecisionOption(x)).join(",") + "]" + ',"sources":' + "[" + v.sources.map((x) => encodeDecisionResolvedSource(x)).join(",") + "]" + ',"history":' + "[" + v.history.map((x) => encodeDecisionPatternAnswer(x)).join(",") + "]").slice(1) + "}";
 }
-/** `decision.evidence`: one evidence file, base64. */
+/** `decision.evidence`: one evidence image, or one chunk of a video from the requested offset, base64. */
 export interface DecisionEvidenceFile { name: string; mimeType: string; data: string }
 export function decodeDecisionEvidenceFile(v: unknown, p = "$"): DecisionEvidenceFile {
   const o = obj(v, p);

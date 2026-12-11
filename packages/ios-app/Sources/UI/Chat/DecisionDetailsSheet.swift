@@ -57,6 +57,9 @@ struct DecisionDetailsSheet: View {
                                     }
                                 }
                                 if !DecisionPresentation.images(decision).isEmpty { DecisionEvidenceImages(decision: decision) }
+                                ForEach(DecisionPresentation.videos(decision), id: \.name) { video in
+                                    DecisionEvidenceVideo(decisionID: decision.id, video: video)
+                                }
                             }
                             .padding(14)
                         }
