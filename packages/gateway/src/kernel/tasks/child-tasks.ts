@@ -193,7 +193,7 @@ export class ChildTasks {
     owner.running.set(taskId, completion);
     void completion.catch(() => {}).finally(() => {
       if (owner.running.get(taskId) === completion) owner.running.delete(taskId);
-      void owner.inbox.publish(taskId);
+      if (owner.stopped.has(taskId)) void owner.inbox.publish(taskId);
     });
     if (wake) return { taskId, sessionId, operationId };
     const stop = () => void owner.tasks.stop({ taskId, operationId }).catch(() => {});
