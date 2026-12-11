@@ -20,6 +20,7 @@ interface HomeTaskWorkerIdentity {
   generation: number;
   operationId: string;
 }
+type TaskWorkerIdentity = HomeTaskWorkerIdentity | { taskId: string; parentSessionId: string; operationId: string };
 interface HomeTaskReportRequest {
   resultId: string;
   outcome: "progress" | "final";
@@ -85,9 +86,11 @@ export class HomeTaskReportOwner {
     }
   }
   async joinStop(): Promise<void> { await this.stopping; }
-  readonly identity: Readonly<HomeTaskWorkerIdentity>;
+  readonly identity: Readonly<TaskWorkerIdentity>;
+  get child(): boolean { return "parentSessionId" in this.identity; }
+  childTools: readonly string[] = [];
   private admission: { interrupt: () => Promise<void> } | undefined;
-  constructor(identity: HomeTaskWorkerIdentity, interrupt: () => Promise<void>,
+  constructor(identity: TaskWorkerIdentity, interrupt: () => Promise<void>,
     private readonly checkin?: (sessionId: string, request: HomeTaskCheckinRequest) => Promise<{ checkin: HomeTaskCheckin; reply: string }>,
     private readonly deliverRelease?: (text: string) => Promise<boolean>,
     private readonly decisionWaitChanged?: (decisionId: string) => void) {
@@ -141,7 +144,7 @@ export class HomeTaskReportOwner {
 
   private reportReminderSent = false;
   takeReportReminder(): boolean {
-    if (this.reportReminderSent || !this.acceptsSteering || this.signal.aborted) return false;
+    if (this.child || this.reportReminderSent || !this.acceptsSteering || this.signal.aborted) return false;
     this.reportReminderSent = true;
     return true;
   }
@@ -161,6 +164,8 @@ export class HomeTaskReportOwner {
     append: (report: HomeTaskReport) => Promise<string>): Promise<string> {
     const request = admit(value);
     if (operationId !== this.identity.operationId) throw new Error("Stale task operation");
+    if (!("homeId" in this.identity)) throw new Error("A child task ends with its last message");
+    const identity = this.identity;
     return this.mutex.run(async () => {
       if (!this.admission) throw new Error("Task operation is retired");
       const payload = JSON.stringify(request);
@@ -169,7 +174,7 @@ export class HomeTaskReportOwner {
         return this.sealed.entryId;
       }
       if (this.stopping) throw new Error("Task operation is stopping");
-      const report: HomeTaskReport = { version: 1, ...this.identity, ...request,
+      const report: HomeTaskReport = { version: 1, ...identity, ...request,
         receiptId: `report:${this.identity.operationId}`, sessionId, acceptedAt: new Date().toISOString() };
       const entryId = await append(report);
       this.sealed = { request: payload, report, entryId };

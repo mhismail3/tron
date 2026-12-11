@@ -19,7 +19,7 @@ import type { ConfirmChange } from "../settings/tool-contract.js";
 
 export type TaskGrantApproval = { confirm: ConfirmChange } | { maintainerCommand: string };
 const TASK_GRANT_USE_MS = 60_000;
-import { TaskStore, TaskStoreError, taskIntentDigest, taskResultWake, taskStallWake, type TaskRecord, type TaskWrite, type TaskFailureCause, type TaskStoreDiagnostic, type TaskStoreCode } from "./task-store.js";
+import { TaskStore, TaskStoreError, parentFields, parentOf, taskIntentDigest, taskResultWake, taskStallWake, type HomeParent, type TaskParent, type TaskRecord, type TaskWrite, type TaskFailureCause, type TaskStoreDiagnostic, type TaskStoreCode } from "./task-store.js";
 import { taskPromptTokens, taskSpend, type TaskSpend } from "./task-spend.js";
 import { HOME_TASK_CHECKIN_LIMIT, HOME_TASK_CHECKIN_VISIBLE, homeTaskWaitText } from "../delegation/task-checkin.js";
 import { HOME_TASK_MARKER, HOME_TASK_REPORT, HomeTaskReportOwner, homeTaskOperationSpan, parseHomeTaskReport, type HomeTaskReport } from "../delegation/task-report.js";
@@ -71,13 +71,14 @@ export interface TaskPolicy {
   hostMemory(): Promise<HostMemory>;
   modelQueues(): Promise<TaskModelQueues>;
   admitChoice(choice: TaskWorkerChoice): Promise<TaskWorkerChoice>;
+  readonly runningLimit?: number;
 }
 export interface TaskResultInbox {
   publish(taskId: string): Promise<void>;
   publishStall(taskId: string): Promise<void>;
 }
 export interface TaskDispatchRequest extends TaskWorkerChoice {
-  taskId: string; intent: string; target: string; title?: string; reason?: string;
+  taskId: string; intent: string; target: string; title?: string; reason?: string; tools?: readonly string[];
   provenance?: { model: Pick<FixedSetting, "via" | "reason">; thinking: Pick<FixedSetting, "via" | "reason"> };
   modelQueues?: TaskModelQueues;
 }
@@ -85,7 +86,7 @@ export interface TaskOwnerSettlement {
   taskId: string; sessionId: string; operationId: string;
   markerEntryId: string; terminalEntryId: string; settlementEntryId: string; stoppedAtEnd: number;
 }
-type TaskStatus = Omit<TaskRecord, "checkins"> & HomeTaskDisplay & { checkins: HomeTaskCheckin[]; workerModel: { provider: string; id: string } | null; subagents: HomeTaskSubagents; subagentRuns: HomeTaskSubagentRuns; ownerSettlement: TaskOwnerSettlement | null };
+type TaskStatus<P extends TaskParent> = Omit<TaskRecord<P>, "checkins"> & HomeTaskDisplay & { checkins: HomeTaskCheckin[]; workerModel: { provider: string; id: string } | null; subagents: HomeTaskSubagents; subagentRuns: HomeTaskSubagentRuns; ownerSettlement: TaskOwnerSettlement | null };
 export interface TaskControlRow {
   taskId: string;
   title: string;
@@ -138,7 +139,7 @@ function interruptedQuestion(run: readonly FileEntry[]): InterruptedQuestion | u
     ? { title: data.title, questions: data.questions } : undefined;
 }
 
-function resumeBrief(previous: TaskRecord, instructions: readonly string[], pending: InterruptedQuestion | undefined): string {
+function resumeBrief(previous: TaskRecord<TaskParent>, instructions: readonly string[], pending: InterruptedQuestion | undefined): string {
   const parts = [`Continue Home task ${previous.taskId} in place. It stopped (${previous.terminalEvidence?.outcome ?? "unknown"}: ${previous.terminalEvidence?.reason ?? "unknown"}); this is the same worker session, so its worktree and branch are still yours. Pick up exactly where it stopped: re-check the state you were in before acting.`];
   if (instructions.length === 1) parts.push(`Instruction:\n${instructions[0]}`);
   else if (instructions.length > 1) parts.push(`Instructions, oldest first (the earlier ones never reached you because a previous resume was refused):\n\n${instructions.join("\n\n---\n\n")}`);
@@ -149,9 +150,9 @@ function resumeBrief(previous: TaskRecord, instructions: readonly string[], pend
   }
   return parts.join("\n\n");
 }
-export interface TaskHandle { taskId: string; sessionId: string; operationId: string; completion: Promise<TaskRecord> }
-interface TaskLaunch {
-  task: TaskRecord; authority: Awaited<ReturnType<TaskAuthorization["authorize"]>>;
+export interface TaskHandle<P extends TaskParent = HomeParent> { taskId: string; sessionId: string; operationId: string; completion: Promise<TaskRecord<P>> }
+interface TaskLaunch<P extends TaskParent> {
+  task: TaskRecord<P>; authority: Awaited<ReturnType<TaskAuthorization["authorize"]>>;
   input: TaskDispatchRequest; title: string | undefined;
   choice: TaskWorkerChoice; deferredThinking: TaskDispatchRequest["thinking"];
   resume?: { sessionId: string; images: ImageContent[]; exceptWorkToken?: string };
@@ -195,12 +196,18 @@ export type TaskHostReading = "unavailable" | {
   heavy: Record<string, readonly HeavyProcessKind[] | "unavailable">;
 };
 
-const rowUpdatedAt = (task: TaskRecord, lastEntryAt: string | undefined): number =>
+const rowUpdatedAt = (task: TaskRecord<TaskParent>, lastEntryAt: string | undefined): number =>
   Math.max(task.updatedAt, lastEntryAt ? Date.parse(lastEntryAt) || 0 : 0);
-const currentCheckins = (task: TaskRecord): HomeTaskCheckin[] =>
+const currentCheckins = (task: TaskRecord<TaskParent>): HomeTaskCheckin[] =>
   (task.checkins ?? []).filter(checkin => checkin.operationId === task.operationId).slice(-HOME_TASK_CHECKIN_VISIBLE);
 
-export class TaskOperations {
+function workerParent(task: TaskParent): { homeId: string; generation: number } | { parentSessionId: string } {
+  return "parent" in task ? { parentSessionId: task.parent.sessionId } : { homeId: task.homeId, generation: task.generation };
+}
+const sameWorkerParent = (task: TaskParent, value: Record<string, unknown>) =>
+  Object.entries(workerParent(task)).every(([key, expected]) => value[key] === expected);
+
+export class TaskOperations<P extends TaskParent = HomeParent> {
   private readonly listFlights = new Map<string, ListFlight>();
   private readonly running = new Set<string>();
   private readonly live = new Map<string, LiveOperation>();
@@ -211,7 +218,7 @@ export class TaskOperations {
   readonly commands: TaskCommandSweep;
   private readonly setup = new AsyncMutex();
   private recovery: Promise<TaskRecoveryStatus> | undefined;
-  constructor(readonly store: TaskStore, readonly authorization: TaskAuthorization,
+  constructor(readonly store: TaskStore<P>, readonly authorization: TaskAuthorization,
     private readonly sessions: SessionOperations, private readonly diagnostic: ((record: TaskDiagnostic) => void) | undefined,
     private readonly inbox: TaskResultInbox, private readonly policy: TaskPolicy,
     private readonly decisionWait: (decisionId: string, sessionId: string) => "open" | "closed" | "foreign" = () => "foreign",
@@ -222,8 +229,9 @@ export class TaskOperations {
     record => this.diagnostic?.(record));
   }
 
-  recover(): Promise<TaskRecoveryStatus> {
+  recover(sweeps = true): Promise<TaskRecoveryStatus> {
     return this.recovery ??= this.recoverOwned().then(() => {
+      if (!sweeps) return { available: true as const };
       this.commands.start();
       this.stallTimer ??= setInterval(() => void this.sweepStalls().catch(() => {}), HOME_TASK_STALL_SWEEP_MS);
       this.stallTimer.unref();
@@ -258,7 +266,7 @@ export class TaskOperations {
     }
   }
 
-  private async recoverTask(task: TaskRecord): Promise<void> {
+  private async recoverTask(task: TaskRecord<P>): Promise<void> {
     if (task.lifecycle !== "terminal") await this.reconcile(task, "cold");
     else if (task.wake?.push === "pending") {
       await this.inbox.publish(task.taskId);
@@ -266,7 +274,7 @@ export class TaskOperations {
     if (task.sessionId && task.operationId) await this.sessions.clearOwnedOperationMarker(task.sessionId, task.operationId);
   }
 
-  private async reconcile(task: TaskRecord, origin: "cold" | "live", detail?: string): Promise<TaskRecord> {
+  private async reconcile(task: TaskRecord<P>, origin: "cold" | "live", detail?: string): Promise<TaskRecord<P>> {
     const reasons = origin === "cold"
       ? { report: "cold-explicit-report", none: "cold-no-report", unavailable: "cold-evidence-unavailable" }
       : { report: "explicit-report", none: "settlement-failed", unavailable: "evidence-unavailable" };
@@ -315,7 +323,7 @@ export class TaskOperations {
     return final;
   }
 
-  private async reportEvidence(task: TaskRecord, entries: readonly FileEntry[]): Promise<{ report: HomeTaskReport; entryId: string } | undefined> {
+  private async reportEvidence(task: TaskRecord<P>, entries: readonly FileEntry[]): Promise<{ report: HomeTaskReport; entryId: string } | undefined> {
     const ofOperation = (entry: FileEntry) => entry.type === "custom" && (entry.data as { operationId?: unknown } | null)?.operationId === task.operationId;
     const markers = entries.filter(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER && ofOperation(entry));
     if (markers.length !== 1 || markers[0]?.type !== "custom" || !task.sessionId) throw new GatewayError("conflict", "Task marker is missing or contradictory");
@@ -326,11 +334,11 @@ export class TaskOperations {
     if (!entry || entry.type !== "custom") return undefined;
     const report = parseHomeTaskReport(entry.data);
     if (entries.indexOf(entry) <= entries.indexOf(markers[0]) || report.taskId !== task.taskId
-      || report.homeId !== task.homeId || report.generation !== task.generation || report.operationId !== task.operationId || report.sessionId !== task.sessionId) throw new GatewayError("conflict", "Task report reference is contradictory");
+      || !sameWorkerParent(task, report as unknown as Record<string, unknown>) || report.operationId !== task.operationId || report.sessionId !== task.sessionId) throw new GatewayError("conflict", "Task report reference is contradictory");
     return { report, entryId: entry.id };
   }
 
-  async start(identity: { homeId: string; generation: number; routeGeneration: number }, request: TaskDispatchRequest, signal?: AbortSignal, approval?: TaskGrantApproval): Promise<TaskHandle> {
+  async start(identity: P, request: TaskDispatchRequest, signal?: AbortSignal, approval?: TaskGrantApproval): Promise<TaskHandle<P>> {
     if (signal?.aborted) throw new TaskDispatchStageError("choice", "cancelled");
     await this.assertAvailable();
     const registry = this.sessions.administrativeWorkRegistry;
@@ -374,7 +382,7 @@ export class TaskOperations {
     return new TaskDispatchStageError(stage, outcome);
   }
 
-  private async refuseAdmission(task: Pick<TaskRecord, "taskId">, reason: "admission-cancelled" | "admission-timeout"): Promise<void> {
+  private async refuseAdmission(task: { taskId: string }, reason: "admission-cancelled" | "admission-timeout"): Promise<void> {
     const final = await this.store.update(task.taskId, current => current.lifecycle === "terminal" ? current : {
       ...current, lifecycle: "terminal", wake: taskResultWake(current),
       terminalEvidence: { outcome: "unknown", sessionId: current.sessionId, entryIds: [], reason } });
@@ -382,8 +390,8 @@ export class TaskOperations {
     await this.inbox.publish(final.taskId);
   }
 
-  async resume(identity: { homeId: string; generation: number; routeGeneration: number }, request: TaskResumeRequest,
-    options: { signal?: AbortSignal; exceptWorkToken?: string; images?: ImageContent[]; approval?: TaskGrantApproval } = {}): Promise<TaskHandle & { operationId: string }> {
+  async resume(identity: P, request: TaskResumeRequest,
+    options: { signal?: AbortSignal; exceptWorkToken?: string; images?: ImageContent[]; approval?: TaskGrantApproval } = {}): Promise<TaskHandle<P> & { operationId: string }> {
     const { signal } = options;
     if (signal?.aborted) throw new TaskDispatchStageError("choice", "cancelled");
     await this.assertAvailable();
@@ -393,8 +401,8 @@ export class TaskOperations {
     catch (error) { work.settle(); throw error; }
   }
 
-  private async resumeOwned(identity: { homeId: string; generation: number; routeGeneration: number }, request: TaskResumeRequest, work: GatewayWorkHandle,
-    options: { signal?: AbortSignal; exceptWorkToken?: string; images?: ImageContent[]; approval?: TaskGrantApproval }): Promise<TaskHandle & { operationId: string }> {
+  private async resumeOwned(identity: P, request: TaskResumeRequest, work: GatewayWorkHandle,
+    options: { signal?: AbortSignal; exceptWorkToken?: string; images?: ImageContent[]; approval?: TaskGrantApproval }): Promise<TaskHandle<P> & { operationId: string }> {
     const { signal } = options;
     const text = request.text?.trim();
     if (typeof request.taskId !== "string" || typeof request.operationId !== "string"
@@ -404,7 +412,7 @@ export class TaskOperations {
       throw error;
     });
     if (!previous) throw new GatewayError("not_found", "No task with this id");
-    if (previous.homeId !== identity.homeId) throw new GatewayError("conflict", "Home task identity changed");
+    if (parentOf(previous) !== parentOf(identity)) throw new GatewayError("conflict", "Home task identity changed");
     if (previous.lifecycle !== "terminal" || previous.operationId !== request.operationId || !previous.sessionId)
       throw new GatewayError("conflict", "Only a settled task with a worker session can be resumed in place");
     const sessionId = previous.sessionId;
@@ -424,12 +432,12 @@ export class TaskOperations {
     const entries = await this.sessions.readTaskEvidence(sessionId, { appendStable: true });
     const brief = resumeBrief(previous, instructions, interruptedQuestion(homeTaskOperationSpan(entries, previous.operationId!).run));
     const task = await this.create(taskId, signal, {
-      version: 1, taskId, revision: 1, homeId: identity.homeId, generation: identity.generation, routeGeneration: identity.routeGeneration, wake: null,
+      version: 1, taskId, revision: 1, ...parentFields(identity), wake: null,
       intent: { text: brief }, intentDigest: taskIntentDigest(brief), target: previous.target,
       grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null,
       stopIntent: null, spend: null, reportRef: null, terminalEvidence: null,
       resumes: { taskId: previous.taskId, operationId: previous.operationId!, ...(text ? { instruction: text } : {}) },
-    });
+    } as TaskWrite<P>);
     this.transition(task, "created");
     let authority: Awaited<ReturnType<TaskAuthorization["authorize"]>>;
     try {
@@ -442,14 +450,14 @@ export class TaskOperations {
     return { ...handle, sessionId, operationId };
   }
 
-  private create(taskId: string, signal: AbortSignal | undefined, record: TaskWrite): Promise<TaskRecord> {
+  private create(taskId: string, signal: AbortSignal | undefined, record: TaskWrite<P>): Promise<TaskRecord<P>> {
     return this.stage("create", taskId, signal, () => this.store.put(record, null).catch(async error => {
       if (error instanceof TaskStoreError && error.code === "publication-uncertain") await this.admissionFailed(record, error).catch(() => {});
       throw error;
     }), created => { this.transition(created, "created"); void this.refuseAdmission(created, "admission-cancelled").catch(() => {}); });
   }
 
-  private async authorizeTask(task: TaskRecord, epoch: string, signal: AbortSignal | undefined, approval: TaskGrantApproval | undefined) {
+  private async authorizeTask(task: TaskRecord<P>, epoch: string, signal: AbortSignal | undefined, approval: TaskGrantApproval | undefined) {
     const request = { intentDigest: task.intentDigest, target: task.target, authorizationScope: "full-work" as const, restoreEpoch: epoch };
     try { return await this.stage("authorize", task.taskId, signal, () => this.authorization.authorize(request)); }
     catch (error) {
@@ -474,10 +482,12 @@ export class TaskOperations {
     }
   }
 
-  private async startOwned(identity: { homeId: string; generation: number; routeGeneration: number }, request: TaskDispatchRequest, work: GatewayWorkHandle, signal: AbortSignal | undefined, approval?: TaskGrantApproval): Promise<TaskHandle> {
+  private async startOwned(identity: P, request: TaskDispatchRequest, work: GatewayWorkHandle, signal: AbortSignal | undefined, approval?: TaskGrantApproval): Promise<TaskHandle<P>> {
     const input = structuredClone(request);
     const keys = Object.keys(input);
-    if (!["taskId", "intent", "target"].every(key => keys.includes(key)) || keys.some(key => !["taskId", "intent", "target", "model", "thinking", "title", "reason", "provenance", "modelQueues"].includes(key))
+    if (!["taskId", "intent", "target"].every(key => keys.includes(key)) || keys.some(key => !["taskId", "intent", "target", "model", "thinking", "title", "reason", "provenance", "modelQueues", "tools"].includes(key))
+      || (input.tools === undefined) !== (this.store.parentSessionId === undefined)
+      || (input.tools !== undefined && (!Array.isArray(input.tools) || input.tools.some(name => typeof name !== "string")))
       || typeof input.taskId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u.test(input.taskId)
       || typeof input.intent !== "string" || !input.intent.trim() || Buffer.byteLength(input.intent) > 65536) throw new GatewayError("invalid_request", "Invalid task intent");
     const title = typeof input.title === "string" ? input.title.trim() : undefined;
@@ -494,11 +504,11 @@ export class TaskOperations {
     if (await this.stage("lookup", taskId, signal, () => this.store.read(taskId))) throw new GatewayError("conflict", "Task already exists; accepted work is never replayed");
     const target = await this.stage("target", taskId, signal, () => this.policy.canonicalTarget(input.target));
     let task = await this.create(taskId, signal, {
-      version: 1, taskId, revision: 1, homeId: identity.homeId, generation: identity.generation, routeGeneration: identity.routeGeneration, wake: null,
+      version: 1, taskId, revision: 1, ...parentFields(identity), wake: null,
       intent: { text: input.intent }, intentDigest: taskIntentDigest(input.intent), target,
       grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null,
       stopIntent: null, spend: null, reportRef: null, terminalEvidence: null,
-    });
+    } as TaskWrite<P>);
     this.transition(task, "created");
     let authority: Awaited<ReturnType<TaskAuthorization["authorize"]>>;
     try {
@@ -508,9 +518,11 @@ export class TaskOperations {
     return this.admit({ task, authority, input, title, choice, deferredThinking }, work, signal);
   }
 
-  private async admit(launch: TaskLaunch, work: GatewayWorkHandle, signal: AbortSignal | undefined): Promise<TaskHandle> {
+  private async admit(launch: TaskLaunch<P>, work: GatewayWorkHandle, signal: AbortSignal | undefined): Promise<TaskHandle<P>> {
     try {
       await this.stage("host-memory", launch.task.taskId, signal, () => this.setup.run(async () => {
+        const limit = this.policy.runningLimit;
+        if (limit !== undefined && this.running.size >= limit) throw new GatewayError("conflict", `At most ${limit} child tasks run at once per session; wait for one to finish, then start this one`);
         const memory = await this.policy.hostMemory();
         if (hostAdmission(memory) !== "admit") throw new GatewayError("conflict", `Host memory pressure is ${memory.pressure}; start the task once it returns to normal`);
         this.running.add(launch.task.taskId);
@@ -519,7 +531,7 @@ export class TaskOperations {
     return this.launch(launch, work, signal);
   }
 
-  private async launch(launch: TaskLaunch, work: GatewayWorkHandle, signal: AbortSignal | undefined): Promise<TaskHandle> {
+  private async launch(launch: TaskLaunch<P>, work: GatewayWorkHandle, signal: AbortSignal | undefined): Promise<TaskHandle<P>> {
     let { task } = launch;
     const { authority, input, title, choice, deferredThinking } = launch;
     const taskId = task.taskId;
@@ -529,7 +541,7 @@ export class TaskOperations {
     const dispatch = this.sessions.delegation;
     try {
       const operationId = launch.operationId ?? `task-${randomUUID()}`;
-      const reports = new HomeTaskReportOwner({ taskId: task.taskId, homeId: task.homeId, generation: task.generation, operationId }, async () => {
+      const reports = new HomeTaskReportOwner({ taskId: task.taskId, ...workerParent(task), operationId }, async () => {
         await this.store.update(task.taskId, current => {
           if (current.lifecycle !== "active" || current.operationId !== operationId) throw new GatewayError("conflict", "Task operation changed before Stop");
           return current.stopIntent ? current : { ...current, stopIntent: { operationId, requestedAt: new Date().toISOString() } };
@@ -582,6 +594,12 @@ export class TaskOperations {
         if (clamped) source.reason = [source.reason, clamped].filter(Boolean).join("; ");
         await slot.setThinking(thinking, undefined, undefined, source);
       }
+      if (input.tools) {
+        const registered = new Set(slot.runtime.session.getAllTools().map(tool => tool.name));
+        const tools = input.tools.filter(name => registered.has(name));
+        reports.childTools = tools;
+        await slot.setTools(tools, undefined, { value: tools, from: "delegate", at: new Date().toISOString(), ref: randomUUID() });
+      }
       });
       task = { ...task, revision: task.revision + 1, lifecycle: "active", sessionId: slot.id, operationId,
         grantRef: authority.kind === "one-use-grant" ? authority.grantId : null,
@@ -602,8 +620,9 @@ export class TaskOperations {
       const bounded = dispatch.enforceDeadline({ operationId, completion: terminal, cancel: cancellation }, deadline);
       work.transition("foreground-agent-operation", slot.id);
       const originalText = task.intent.text;
-      const admitted = slot.prompt(injectedText(originalText, "tron-home", "brief", "task"), launch.resume?.images ?? [], undefined, undefined, undefined,
-        { operationId, originalText, signal: reports.signal, origin: { kind: "gateway", ownerId: task.taskId, title: "Home task", confidence: "boundary" }, onTerminal: resolve });
+      const child = this.store.parentSessionId !== undefined;
+      const admitted = slot.prompt(injectedText(originalText, child ? "worker" : "tron-home", "brief", "task"), launch.resume?.images ?? [], undefined, undefined, undefined,
+        { operationId, originalText, signal: reports.signal, origin: { kind: "gateway", ownerId: task.taskId, title: child ? "Child task" : "Home task", confidence: "boundary" }, onTerminal: resolve });
       void admitted.catch(async () => {
         await cancellation("admission-refused").catch(() => {});
         if (slot.snapshot().operation?.id !== operationId) resolve({ lifecycle: "outcomeUnknown", operationId, invocationId: "admission-unknown", errorCode: "admission-refused" });
@@ -638,6 +657,7 @@ export class TaskOperations {
               && receipt.operationId === outcome.terminal.operationId && receipt.invocationId === outcome.terminal.invocationId && receipt.sessionId === slot.id;
           });
         const interrupted = interruption !== undefined || (outcome.state === "terminal" && outcome.terminal.errorCode === TASK_STOP_WAITING);
+        const lastMessageResult = child && lastMessage?.stopReason === "stop";
         const stoppedBeforeConversation = cut.state === "absent";
         if (stoppedBeforeConversation && (!cut.operationSettled || !(await this.store.read(active.taskId))?.stopIntent || deadlineStopFailed || reportStopFailed || detached)) {
           throw new GatewayError("conflict", "Task canonical evidence is unavailable");
@@ -648,9 +668,9 @@ export class TaskOperations {
             reason: current.stopIntent ? "wait-stopped" : deadlineStopped ? "wait-deadline" : !this.sessions.administrativeWorkRegistry.isAdmissionOpen ? "wait-drained" : "wait-ended",
             detail: [...`Waiting for ${homeTaskWaitText(wait)}`].slice(0, HOME_TASK_REFUSAL_DETAIL_CHARACTERS).join("") } } : { ...current, lifecycle: "terminal", spend, wake: taskResultWake(current),
           reportRef: report && evidence ? { resultId: report.resultId, sessionId: slot.id, entryId: evidence.entryId, digest: reportDigest(report) } : null,
-          terminalEvidence: { outcome: stoppedBeforeConversation ? "interrupted" : detached || deadlineStopFailed || reportStopFailed ? "unknown" : report ? report.outcome : deadlineStopped || lastMessage?.stopReason === "length" ? "limited" : interrupted && current.stopIntent ? "interrupted" : "unknown",
+          terminalEvidence: { outcome: stoppedBeforeConversation ? "interrupted" : detached || deadlineStopFailed || reportStopFailed ? "unknown" : report ? report.outcome : deadlineStopped || lastMessage?.stopReason === "length" ? "limited" : interrupted && current.stopIntent ? "interrupted" : lastMessageResult ? "final" : "unknown",
             sessionId: slot.id, entryIds: evidence ? [evidence.entryId] : [...(interruption ? [interruption.id] : []), ...(last ? [last.id] : [])],
-            reason: stoppedBeforeConversation ? "stopped-before-conversation" : detached ? "detached-work-outlived-task" : deadlineStopFailed ? "deadline-stop-failed" : reportStopFailed ? current.stopIntent ? "task-stop-failed" : "report-stop-failed" : report ? "explicit-report" : deadlineStopped ? "deadline" : lastMessage?.stopReason === "length" ? "length" : interrupted && current.stopIntent ? "task-stop" : "no-report",
+            reason: stoppedBeforeConversation ? "stopped-before-conversation" : detached ? "detached-work-outlived-task" : deadlineStopFailed ? "deadline-stop-failed" : reportStopFailed ? current.stopIntent ? "task-stop-failed" : "report-stop-failed" : report ? "explicit-report" : deadlineStopped ? "deadline" : lastMessage?.stopReason === "length" ? "length" : interrupted && current.stopIntent ? "task-stop" : lastMessageResult ? "last-message" : "no-report",
             ...(failureCause && !current.stopIntent ? { failureCause } : {}) } });
         this.transition(final, final.terminalEvidence!.reason);
         if (detached) this.diagnostic?.({ event: "home.task.detached-work", taskHash: hash(final.taskId), operationHash: hash(operationId), reason: "detached-work-outlived-task" });
@@ -689,7 +709,7 @@ export class TaskOperations {
     }
   }
 
-  private async admissionFailed(task: Pick<TaskRecord, "taskId">, error: unknown): Promise<void> {
+  private async admissionFailed(task: { taskId: string }, error: unknown): Promise<void> {
     if (error instanceof TaskDispatchStageError) {
       void this.refuseAdmission(task, error.outcome === "timeout" ? "admission-timeout" : "admission-cancelled")
         .catch(() => { });
@@ -846,11 +866,12 @@ export class TaskOperations {
 
   private async validateMarkerEvidence(sessionId: string, marker: unknown): Promise<void> {
     const value = marker as Record<string, unknown>;
-    if (!value || Object.keys(value).sort().join(",") !== "generation,homeId,operationId,receiptId,sessionId,taskId,version"
+    const parentKeys = this.store.parentSessionId === undefined ? ["generation", "homeId"] : ["parentSessionId"];
+    if (!value || Object.keys(value).sort().join(",") !== [...parentKeys, "operationId", "receiptId", "sessionId", "taskId", "version"].sort().join(",")
       || value.version !== 1 || typeof value.taskId !== "string" || value.sessionId !== sessionId) throw new GatewayError("conflict", "Invalid task marker");
     const task = await this.store.read(value.taskId);
     if (!task || task.sessionId !== sessionId || task.operationId !== value.operationId
-      || task.homeId !== value.homeId || task.generation !== value.generation || value.receiptId !== `task:${task.operationId}`) throw new GatewayError("conflict", "Referenced task is missing or contradictory");
+      || !sameWorkerParent(task, value) || value.receiptId !== `task:${task.operationId}`) throw new GatewayError("conflict", "Referenced task is missing or contradictory");
   }
 
   async permissions() {
@@ -928,7 +949,7 @@ export class TaskOperations {
     return { interrupted: interrupted.interrupted };
   }
 
-  async rename(task: TaskRecord, title: string): Promise<{ title: string; previousTitle: string }> {
+  async rename(task: TaskRecord<P>, title: string): Promise<{ title: string; previousTitle: string }> {
     const control = { taskId: task.taskId, ...(task.operationId === null ? {} : { operationId: task.operationId }) };
     const previousTitle = await (async () => {
       const name = title.replace(/[\r\n]+/g, " ").trim();
@@ -963,11 +984,11 @@ export class TaskOperations {
     }
   }
 
-  async releaseDrained(identity: { homeId: string; generation: number; routeGeneration: number }, text: string): Promise<{ released: string[]; refused: string[] }> {
+  async releaseDrained(identity: P, text: string): Promise<{ released: string[]; refused: string[] }> {
     await this.assertAvailable();
-    const parked: TaskRecord[] = [];
+    const parked: TaskRecord<P>[] = [];
     for await (const task of this.store.records()) {
-      if (task.homeId === identity.homeId && task.lifecycle === "terminal" && task.terminalEvidence?.reason === "wait-drained" && task.sessionId && task.operationId) parked.push(task);
+      if (parentOf(task) === parentOf(identity) && task.lifecycle === "terminal" && task.terminalEvidence?.reason === "wait-drained" && task.sessionId && task.operationId) parked.push(task);
     }
     const released: string[] = [], refused: string[] = [];
     for (const task of parked) {
@@ -978,9 +999,9 @@ export class TaskOperations {
     return { released, refused };
   }
 
-  async latestTaskForSession(sessionId: string): Promise<TaskRecord | undefined> {
+  async latestTaskForSession(sessionId: string): Promise<TaskRecord<P> | undefined> {
     await this.assertAvailable();
-    let latest: TaskRecord | undefined;
+    let latest: TaskRecord<P> | undefined;
     for await (const task of this.store.records()) {
       if (task.sessionId !== sessionId) continue;
       if (!latest || task.createdAt > latest.createdAt || (task.createdAt === latest.createdAt && task.resumes?.taskId === latest.taskId)) latest = task;
@@ -1002,7 +1023,7 @@ export class TaskOperations {
     await this.refusingControl("stop", control, () => this.sessions.delegation.stopWorker(task.sessionId!, control));
   }
 
-  async controlRow(task: TaskRecord, continuedAs?: string): Promise<TaskControlRow> {
+  async controlRow(task: TaskRecord<P>, continuedAs?: string): Promise<TaskControlRow> {
     const state: TaskControlRow["state"] = task.lifecycle === "active" ? "running" : task.lifecycle === "terminal" ? "settled" : "starting";
     const evidence = task.terminalEvidence;
     const activity = state === "running" ? this.activity(task.taskId, task.operationId) : {};
@@ -1038,14 +1059,14 @@ export class TaskOperations {
     return scored.sort((a, b) => a.score - b.score || b.createdAt - a.createdAt).slice(0, 5).map(item => item.taskId);
   }
 
-  private async activeControl(control: TaskWorkerControl): Promise<TaskRecord> {
+  private async activeControl(control: TaskWorkerControl): Promise<TaskRecord<P>> {
     await this.assertAvailable();
     const task = await this.store.read(control.taskId);
     if (!task || task.lifecycle !== "active" || !task.sessionId || task.operationId !== control.operationId) throw new GatewayError("conflict", "Stale or terminal task operation");
     return task;
   }
 
-  async status(taskId: string): Promise<TaskStatus> {
+  async status(taskId: string): Promise<TaskStatus<P>> {
     const task = await this.result(taskId);
     const workerModel = task.sessionId ? await this.sessions.taskWorkerModel(task.sessionId) ?? null : null;
     const status = { ...task, checkins: currentCheckins(task), ...await this.display(task), workerModel, subagents: await this.subagents(task),
@@ -1053,7 +1074,7 @@ export class TaskOperations {
     if (task.lifecycle === "terminal" && task.terminalEvidence?.reason === "no-report") {
       const current = await this.store.read(taskId);
       if (!current || current.taskId !== task.taskId || current.sessionId !== task.sessionId
-        || current.operationId !== task.operationId || current.homeId !== task.homeId || current.generation !== task.generation
+        || current.operationId !== task.operationId || !sameWorkerParent(current, workerParent(task))
         || current.lifecycle !== task.lifecycle || JSON.stringify(current.terminalEvidence) !== JSON.stringify(task.terminalEvidence)) {
         throw new GatewayError("conflict", "Task identity or lifecycle changed during status inspection");
       }
@@ -1061,7 +1082,7 @@ export class TaskOperations {
     return status;
   }
 
-  private async ownerSettlement(task: TaskRecord): Promise<TaskOwnerSettlement | null> {
+  private async ownerSettlement(task: TaskRecord<P>): Promise<TaskOwnerSettlement | null> {
     if (task.lifecycle !== "terminal" || task.terminalEvidence?.outcome !== "unknown"
       || task.terminalEvidence.reason !== "no-report" || !task.sessionId || !task.operationId
       || task.terminalEvidence.sessionId !== task.sessionId) return null;
@@ -1078,9 +1099,8 @@ export class TaskOperations {
       const marker = markers[0]!, terminal = terminals[0]!, settlement = settlements[0]!;
       if (marker.type !== "custom" || terminal.type !== "custom" || settlement.type !== "custom") return null;
       await this.validateMarkerEvidence(task.sessionId, marker.data);
-      const binding = marker.data as { taskId: string; operationId: string; homeId: string; generation: number };
-      if (binding.taskId !== task.taskId || binding.operationId !== task.operationId
-        || binding.homeId !== task.homeId || binding.generation !== task.generation) return null;
+      const binding = marker.data as { taskId: string; operationId: string } & Record<string, unknown>;
+      if (binding.taskId !== task.taskId || binding.operationId !== task.operationId || !sameWorkerParent(task, binding)) return null;
       const receipt = parseInvocationReceipt(terminal.data);
       if (!receipt || receipt.receiptKind !== "terminal" || receipt.operationId !== task.operationId
         || receipt.sessionId !== task.sessionId || receipt.source !== "plain" || receipt.lifecycle === "outcomeUnknown"
@@ -1155,19 +1175,19 @@ export class TaskOperations {
       summary => this.diagnostic?.({ event: "home.task.history-summary", ...summary }));
   }
 
-  async display(task: TaskRecord): Promise<HomeTaskDisplay> {
+  async display(task: TaskRecord<P>): Promise<HomeTaskDisplay> {
     const workerName = task.sessionId ? await this.sessions.taskWorkerName(task.sessionId) : undefined;
     return { title: homeTaskTitle(task.intent.text, workerName), project: basename(task.target) };
   }
 
-  async liveSubagentRuns(task: TaskRecord): Promise<HomeTaskSubagentRuns> {
+  async liveSubagentRuns(task: TaskRecord<P>): Promise<HomeTaskSubagentRuns> {
     if (task.lifecycle !== "active" || !task.sessionId) return { total: 0, runs: [] };
     const runs = await (await this.sessions.acquire(task.sessionId)).ownedTurns.liveSubagentRuns();
     const newestFirst = [...runs].sort((left, right) => Date.parse(right.startedAt) - Date.parse(left.startedAt));
     return { total: runs.length, runs: newestFirst.slice(0, HOME_TASK_STATUS_RUN_LIMIT) };
   }
 
-  async subagents(task: TaskRecord): Promise<HomeTaskSubagents> {
+  async subagents(task: TaskRecord<P>): Promise<HomeTaskSubagents> {
     if (task.sessionId && task.operationId) {
       const sessionId = task.sessionId;
       const operationId = task.operationId;
@@ -1176,7 +1196,7 @@ export class TaskOperations {
     return { started: 0, stoppedAtEnd: 0 };
   }
 
-  async result(taskId: string): Promise<TaskRecord> {
+  async result(taskId: string): Promise<TaskRecord<P>> {
     await this.assertAvailable();
     let task = await this.store.read(taskId).catch(error => {
       if (error instanceof TaskStoreError && error.code === "not-initialized") return undefined;
@@ -1203,7 +1223,7 @@ export class TaskOperations {
     }
     return task;
   }
-  private transition(task: TaskRecord, reason: string, errorCode?: string): void {
+  private transition(task: TaskRecord<P>, reason: string, errorCode?: string): void {
     this.diagnostic?.({ event: "home.task.transition", taskHash: hash(task.taskId), revision: task.revision,
       transition: task.lifecycle, reason, operationHash: task.operationId ? hash(task.operationId) : null, ...(errorCode ? { errorCode } : {}),
       ...(task.terminalEvidence?.failureCause ? { failureCause: task.terminalEvidence.failureCause } : {}) });

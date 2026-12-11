@@ -45,6 +45,7 @@
     "state/home/task.md": {"owner": "gateway/home"},
     "state/home/tasks": {"owner": "gateway/home", "subtree": true},
     "state/home/workspace": {"owner": "gateway/home", "subtree": true},
+    "state/session-tasks": {"owner": "gateway/tasks", "subtree": true},
     "state/mac-terminal.lock": {"owner": "gateway/security", "class": "scratch", "container": true, "prune": {"when": "its lifecycle lease releases"}},
     "state/settings": {"owner": "gateway/settings", "container": true},
     "state/settings/changes": {"owner": "gateway/settings", "subtree": true},
