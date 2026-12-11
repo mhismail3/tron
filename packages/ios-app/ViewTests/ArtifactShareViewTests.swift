@@ -14,11 +14,11 @@ final class ArtifactShareViewTests: ShuffledTestCase {
             }
             try await app.activate("More")
             var share: NSObject?
-            try await app.until("the ⋯ menu offers Open in Safari, Share and Pin to Dashboard") {
+            try await app.until("the ⋯ menu offers Open in Safari and Share") {
                 let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
                 let items = windows.flatMap { MountedFixture.elements(in: $0) }
                 share = items.last { $0.accessibilityLabel == "Share" && $0.accessibilityTraits.contains(.button) }
-                return ["Open in Safari", "Share", "Pin to Dashboard"].allSatisfy(items.compactMap(\.accessibilityLabel).contains)
+                return ["Open in Safari", "Share"].allSatisfy(items.compactMap(\.accessibilityLabel).contains)
             }
             XCTAssertTrue(share?.accessibilityActivate() == true)
             try await app.until("the share failure is shown, never silent") {

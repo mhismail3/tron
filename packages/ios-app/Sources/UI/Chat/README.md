@@ -18,7 +18,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   that file, since the tailnet URL works only on the tailnet. Apps are native screens, not pages, and do not pin).
   `ArtifactPins` keeps pins on this iPhone (`UserDefaults` `dashboard.artifactPins.v1`), per server and URL path, in
   pin order; each `artifacts.list` read, and the dashboard's on connect and foreground, refreshes their titles and drops
-  any the Mac no longer lists. A page's microphone request
+  any the Mac no longer lists (the list holds each kind's newest 500, so an older pin past that is dropped too). A page's microphone request
   (`getUserMedia`) gets the system prompt under `NSMicrophoneUsageDescription`; camera capture is denied.
 - Chat route: `ChatView` (composition and lifecycle root), `ChatRoutes`, `ChatTranscriptSheetRoutes`,
   `ChatSessionPresentation`, `ChatTranscriptScrollView`, `ChatTranscriptOrientation`,

@@ -36,9 +36,9 @@ struct ArtifactsListing: Decodable {
         pins = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Pin].self, from: $0) } ?? []
     }
 
-    func entries(profileID: String?) -> [ArtifactEntry] { pins.filter { $0.profileID == profileID }.map(\.entry) }
+    func entries(profileID: String) -> [ArtifactEntry] { pins.filter { $0.profileID == profileID }.map(\.entry) }
 
-    func contains(_ entry: ArtifactEntry, profileID: String?) -> Bool {
+    func contains(_ entry: ArtifactEntry, profileID: String) -> Bool {
         pins.contains { $0.profileID == profileID && $0.entry.url.path == entry.url.path }
     }
 
