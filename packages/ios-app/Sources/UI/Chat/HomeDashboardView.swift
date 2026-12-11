@@ -9,7 +9,6 @@ struct HomeDashboardSections: Equatable {
     let inProgress: [CatalogSession]
     let completed: [CatalogSession]
     let otherSessions: [CatalogSession]
-    let backgroundSources: [BackgroundSource]
     let hasArchived: Bool
 
     init(sessions: [CatalogSession], hasArchived: Bool) {
@@ -18,22 +17,16 @@ struct HomeDashboardSections: Equatable {
         inProgress = sessions.filter { $0.isHomeWorker && !settled($0) }
         completed = sessions.filter { $0.isHomeWorker && settled($0) }
         otherSessions = sessions.filter { $0.kind == .user && !$0.isHomeWorker && !$0.background }
-        backgroundSources = BackgroundSource.group(sessions)
-    }
-
-    func recentBackgroundSources(now: Date = .now) -> [BackgroundSource] {
-        backgroundSources.filter { $0.isRecent(now: now) }
     }
 
     enum Section: String, Hashable, Identifiable {
-        case inProgress = "in-progress", completed, otherSessions = "other-sessions", background
+        case inProgress = "in-progress", completed, otherSessions = "other-sessions"
         var id: String { rawValue }
         var title: String {
             switch self {
             case .inProgress: "In Progress"
             case .completed: "Recently Completed"
             case .otherSessions: "Other Sessions"
-            case .background: "Background"
             }
         }
     }
@@ -43,7 +36,6 @@ struct HomeDashboardSections: Equatable {
         case .inProgress: inProgress
         case .completed: completed
         case .otherSessions: otherSessions
-        case .background: []
         }
     }
 
@@ -65,8 +57,6 @@ struct HomeSectionRowsSheet: View, Equatable {
 
     let section: HomeDashboardSections.Section
     let rows: [Row]
-    var backgroundSources: [BackgroundSource] = []
-    var onOpenSource: (BackgroundSource) -> Void = { _ in }
     let onOpen: (CatalogSession) -> Void
     let onUnarchive: (CatalogSession) -> Void
     let onDelete: (CatalogSession) -> Void
@@ -78,7 +68,7 @@ struct HomeSectionRowsSheet: View, Equatable {
     @AppStorage(OtherSessionsLayout.key) private var layout = OtherSessionsLayout.recent
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.section == rhs.section && lhs.rows == rhs.rows && lhs.backgroundSources == rhs.backgroundSources
+        lhs.section == rhs.section && lhs.rows == rhs.rows
     }
 
     var body: some View {
@@ -102,26 +92,19 @@ struct HomeSectionRowsSheet: View, Equatable {
                 }
             }
         ) {
-            if section == .background {
-                backgroundList
-            } else {
-                if rows.isEmpty {
-                    TronPlaceholderState(
-                        title: "No sessions",
-                        detail: "There are no sessions in this section on the selected servers.",
-                        icon: "bubble.left.and.bubble.right",
-                        accent: .tronAccent
-                    )
-                }
-                list(rows, dated: section == .completed)
-                archived(nil)
+            if rows.isEmpty {
+                TronPlaceholderState(
+                    title: "No sessions",
+                    detail: "There are no sessions in this section on the selected servers.",
+                    icon: "bubble.left.and.bubble.right",
+                    accent: .tronAccent
+                )
             }
+            list(rows, dated: section == .completed)
+            archived(nil)
         } results: {
             let visible = SessionTitleSearch.filter(rows, query: query) { $0.session.title }
-            let runs = section == .background
-                ? SessionTitleSearch.filter(backgroundSources.flatMap(\.runs).filter(\.background), query: query) { $0.title }
-                : []
-            if visible.isEmpty, runs.isEmpty, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if visible.isEmpty, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 TronPlaceholderState(
                     title: "No matches",
                     detail: "No session title matches “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.",
@@ -130,7 +113,6 @@ struct HomeSectionRowsSheet: View, Equatable {
                 )
             }
             list(visible)
-            backgroundRuns(runs)
             archived(query)
         }
         .sessionArchiveConfirmation($unarchiving) { onUnarchive($0.session) }
@@ -143,35 +125,6 @@ struct HomeSectionRowsSheet: View, Equatable {
                 icon: "trash",
                 onConfirm: { onDelete(session) }
             )
-        }
-    }
-
-    @ViewBuilder private var backgroundList: some View {
-        if backgroundSources.isEmpty {
-            TronPlaceholderState(
-                title: "No background sources",
-                detail: "Automation runs you have not typed in appear here.",
-                icon: BackgroundSourcePresentation.icon,
-                accent: .tronAccent
-            )
-        }
-        LazyVStack(alignment: .leading, spacing: TronSpacing.md) {
-            ForEach(backgroundSources) { source in
-                Button { onOpenSource(source) } label: { BackgroundSourceRow(source: source) }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("home-background-source-\(source.id)")
-            }
-        }
-    }
-
-    private func backgroundRuns(_ runs: [CatalogSession]) -> some View {
-        LazyVStack(alignment: .leading, spacing: TronSpacing.md) {
-            ForEach(runs, id: \.dashboardID) { session in
-                Button { onOpen(session) } label: {
-                    HistoricalSessionRow(session: session, activity: .idle, showsContext: true)
-                }
-                .buttonStyle(.plain)
-            }
         }
     }
 
