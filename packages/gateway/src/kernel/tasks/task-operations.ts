@@ -574,7 +574,12 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         ? await this.stage("create-worker", taskId, signal, () => dispatch.resumeWorker(resume.sessionId, reports, resume.exceptWorkToken), late => dispatch.abandonWorker(late, reports))
         : await this.stage("create-worker", taskId, signal, () => dispatch.createWorker(task.target, reports), late => dispatch.abandonWorker(late, reports));
       const { slot } = lease;
-      if (resume && child) reports.childTools = slot.runtime.session.getActiveToolNames();
+      if (resume && child) await this.stage("configure-worker", taskId, signal, async () => {
+        const recorded = slot.settingsSessionLayer().fixed?.["tools.active"];
+        if (!recorded || !Array.isArray(recorded.value)) throw new GatewayError("conflict", "The child task's tool list is missing");
+        reports.childTools = recorded.value as string[];
+        await slot.setTools([...reports.childTools], undefined, recorded);
+      });
       if (!resume) await this.stage("configure-worker", taskId, signal, async () => {
       if (title) await slot.rename(title);
       await slot.setHomeTaskModelQueues(input.modelQueues ?? await this.policy.modelQueues());
