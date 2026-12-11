@@ -136,7 +136,6 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .accessibilityIdentifier("tron-sheet-search-field")
-                    .onAppear { if isPresented { focused = true } }
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             }
             if !text.isEmpty {
@@ -171,12 +170,12 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     }
 
     private func open() {
-        let wasMounted = mounted
-        withAnimation(M.motion(reduceMotion: reduceMotion)) {
+        withAnimation(M.motion(reduceMotion: reduceMotion), completionCriteria: .logicallyComplete) {
             mounted = true
             isPresented = true
+        } completion: {
+            if isPresented { focused = true }
         }
-        if wasMounted { focused = true }
     }
 
     private func close() {

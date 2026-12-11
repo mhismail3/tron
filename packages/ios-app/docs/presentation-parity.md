@@ -116,7 +116,8 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   trailing toolbar control (measured from the navigation bar, so it sits under Done at the same 44 pt
   size), the content is pushed down by the field row while it fades and the results follow it in; cancel
   runs the same spring back into the magnifier. Under Reduce Motion everything crossfades in place. The
-  field focuses as it mounts, so the keyboard rises during the same motion, and swaps the sheet's content for
+  field focuses once the spring is logically complete, so the keyboard's first appearance never stalls
+  the morph, and search swaps the sheet's content for
   its results (optional scopes are chips under the field); the magnifier glyph, clear and cancel buttons
   and chips use the sheet tint (`TronSheetTint`), never system grey. On the iPhone stage the sheet keeps
   its frame while search is active (the stage neither refits nor lets the keyboard shorten it; results
