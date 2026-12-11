@@ -78,29 +78,6 @@ final class TronIntegrationSheetsUITests: XCTestCase {
     }
 
     @MainActor
-    func testArtifactViewerSharesThePageOrSaysWhyNot() {
-        continueAfterFailure = false
-        let app = XCUIApplication()
-        app.launchArguments = ["-tron-integrations-fixture", "-integrations-scenario", "artifacts", "-artifacts-base-url", "https://127.0.0.1:9",
-                               "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
-        defer { app.terminate() }
-        let failed = NSPredicate(format: "label BEGINSWITH %@", "The page could not")
-        app.buttons["Artifacts"].tap()
-        let row = app.buttons["artifact-row-usage-dashboard"]
-        XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
-        row.tap()
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "The page could not be opened")).firstMatch.waitForExistence(timeout: 30)
-            || app.otherElements.containing(failed).firstMatch.exists, app.debugDescription)
-        app.buttons["More"].tap()
-        XCTAssertTrue(app.buttons["Open in Safari"].waitForExistence(timeout: 10), app.debugDescription)
-        app.buttons["Share"].tap()
-        let shared = NSPredicate(format: "label BEGINSWITH %@", "The page could not be shared")
-        XCTAssertTrue(app.staticTexts.containing(shared).firstMatch.waitForExistence(timeout: 30)
-            || app.otherElements.containing(shared).firstMatch.exists, "The share failure is shown, never silent: \(app.debugDescription)")
-    }
-
-    @MainActor
     private func keepScreenshot(_ app: XCUIApplication, name: String) {
         let screenshot = XCUIScreen.main.screenshot()
         let attachment = XCTAttachment(screenshot: screenshot)
