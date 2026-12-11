@@ -8564,6 +8564,7 @@ package struct DecisionBlocks: Hashable, Sendable {
 }
 package indirect enum DecisionEvidence: Hashable, Sendable {
   case image(name: String, mimeType: String, bytes: Int)
+  case video(name: String, mimeType: String, bytes: Int)
   case text(text: String)
   package static func decode(_ v: WireJSON, _ p: String = "$") throws -> DecisionEvidence {
     let o = try wObj(v, p)
@@ -8573,6 +8574,11 @@ package indirect enum DecisionEvidence: Hashable, Sendable {
       let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
       let f_bytes: Int = wAbsent(o.value("bytes")) ? 0 : try wInt(o.value("bytes")!, p + ".bytes", nat: false)
       return .image(name: f_name, mimeType: f_mimeType, bytes: f_bytes)
+    case .string("video")?:
+      let f_name: String = wAbsent(o.value("name")) ? "" : try wStr(o.value("name")!, p + ".name")
+      let f_mimeType: String = wAbsent(o.value("mimeType")) ? "" : try wStr(o.value("mimeType")!, p + ".mimeType")
+      let f_bytes: Int = wAbsent(o.value("bytes")) ? 0 : try wInt(o.value("bytes")!, p + ".bytes", nat: false)
+      return .video(name: f_name, mimeType: f_mimeType, bytes: f_bytes)
     case .string("text")?:
       let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
       return .text(text: f_text)
@@ -8583,6 +8589,12 @@ package indirect enum DecisionEvidence: Hashable, Sendable {
     switch self {
     case .image(let name, let mimeType, let bytes):
       var s = "{\"kind\":" + wEscape("image")
+      s += ",\"name\":" + wEscape(name)
+      s += ",\"mimeType\":" + wEscape(mimeType)
+      s += ",\"bytes\":" + String(bytes)
+      return s + "}"
+    case .video(let name, let mimeType, let bytes):
+      var s = "{\"kind\":" + wEscape("video")
       s += ",\"name\":" + wEscape(name)
       s += ",\"mimeType\":" + wEscape(mimeType)
       s += ",\"bytes\":" + String(bytes)

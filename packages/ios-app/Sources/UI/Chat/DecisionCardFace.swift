@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 import TronMobileCore
 
@@ -51,6 +52,10 @@ enum DecisionPresentation {
 
     static func images(_ decision: Decision) -> [String] {
         decision.evidence.compactMap { item -> String? in if case .image(let name, _, _) = item { return name }; return nil }
+    }
+
+    static func videos(_ decision: Decision) -> [DecisionVideo] {
+        decision.evidence.compactMap { item -> DecisionVideo? in if case .video(let name, _, let bytes) = item { return DecisionVideo(name: name, bytes: bytes) }; return nil }
     }
 
     static func state(_ decision: Decision) -> String {
@@ -341,6 +346,104 @@ private struct DecisionEvidenceImage: View {
             .accessibilityHint("Opens full size")
             .accessibilityIdentifier(image == nil ? "" : "decision-evidence-loaded")
         }
+    }
+}
+
+struct DecisionVideo: Hashable {
+    let name: String
+    let bytes: Int
+}
+
+private struct DecisionVideoClip {
+    let url: URL
+    let poster: UIImage
+    let duration: String
+}
+
+struct DecisionEvidenceVideo: View {
+    @Environment(AppModel.self) private var model
+    let decisionID: String
+    let video: DecisionVideo
+    @State private var clip: DecisionVideoClip?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let clip {
+                Button { Self.play(clip.url) } label: {
+                    Image(uiImage: clip.poster).resizable().scaledToFill()
+                        .frame(maxWidth: .infinity).frame(height: 200)
+                        .overlay {
+                            Image(systemName: "play.fill").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                                .frame(width: 52, height: 52).background(.black.opacity(0.45), in: Circle())
+                        }
+                        .overlay(alignment: .bottomTrailing) {
+                            Text(clip.duration).font(TronFont.mono(12, weight: .semibold)).foregroundStyle(.white)
+                                .padding(.horizontal, 7).padding(.vertical, 3).background(.black.opacity(0.55), in: Capsule()).padding(8)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Evidence video, \(clip.duration)")
+                .accessibilityHint("Plays full screen")
+                .accessibilityIdentifier("decision-evidence-video")
+            } else if failed {
+                Label("Video unavailable", systemImage: "exclamationmark.triangle")
+                    .font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextMuted)
+                    .frame(maxWidth: .infinity).frame(height: 72)
+                    .background(Color.tronSurfaceElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .accessibilityIdentifier("decision-evidence-video-failed")
+            } else {
+                TronLoadingPlaceholder(label: "Loading evidence video") { Color.tronSurfaceElevated }
+                    .frame(maxWidth: .infinity).frame(height: 200)
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+        }
+        .task(id: "\(decisionID)/\(video.name)") {
+            guard clip == nil, !failed else { return }
+            do { clip = try await load() } catch { if !(error is CancellationError) { failed = true } }
+        }
+    }
+
+    private func load() async throws -> DecisionVideoClip {
+        let url = FileManager.default.temporaryDirectory.appending(path: "decision-evidence-\(decisionID)-\((video.name as NSString).lastPathComponent)")
+        if (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) != video.bytes {
+            var chunks: [String] = []
+            var count = 0
+            while count < video.bytes {
+                let file = try await model.decisionEvidence(decisionID, name: video.name, offset: count)
+                chunks.append(file.data)
+                count += file.data.count / 4 * 3 - file.data.suffix(2).filter { $0 == "=" }.count
+                if file.data.isEmpty { throw URLError(.cannotDecodeContentData) }
+            }
+            try Task.checkCancellation()
+            try await Task.detached {
+                var data = Data(capacity: count)
+                for chunk in chunks {
+                    guard let bytes = Data(base64Encoded: chunk) else { throw URLError(.cannotDecodeContentData) }
+                    data.append(bytes)
+                }
+                try data.write(to: url, options: .atomic)
+            }.value
+        }
+        let asset = AVURLAsset(url: url)
+        let length = try await asset.load(.duration).seconds
+        let seconds = length.isFinite ? max(0, Int(length.rounded())) : 0
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: 1200, height: 1200)
+        let (frame, _) = try await generator.image(at: .zero)
+        return DecisionVideoClip(url: url, poster: UIImage(cgImage: frame), duration: "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60)")
+    }
+
+    private static func play(_ url: URL) {
+        guard var presenter = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController else { return }
+        while let next = presenter.presentedViewController, !next.isBeingDismissed { presenter = next }
+        let controller = AVPlayerViewController()
+        controller.player = AVPlayer(url: url)
+        controller.modalPresentationStyle = .fullScreen
+        presenter.present(controller, animated: true) { controller.player?.play() }
     }
 }
 

@@ -2394,11 +2394,12 @@ module Protocol {
   // @wire
   datatype DecisionBlocks = DecisionBlocks(text: string, taskId: Option<string>)
 
-  /// Proof the details sheet shows: an image copied into the store at post time (read through
-  /// `decision.evidence` by name), or one short text excerpt.
+  /// Proof the details sheet shows: an image or H.264/HEVC video copied into the store at post time
+  /// (read through `decision.evidence` by name; a video in chunks by offset), or one short text excerpt.
   // @wire tag=kind
   datatype DecisionEvidence =
     | {:wire "image"} Image(name: string, mimeType: string, bytes: int)
+    | {:wire "video"} Video(name: string, mimeType: string, bytes: int)
     | {:wire "text"} Text(text: string)
 
   /// A typed reference the poster names; `decision.context` resolves it through its owner when the details
@@ -2524,7 +2525,7 @@ module Protocol {
       history: seq<DecisionPatternAnswer>
     )
 
-  /// `decision.evidence`: one evidence file, base64.
+  /// `decision.evidence`: one evidence image, or one chunk of a video from the requested offset, base64.
   // @wire
   datatype DecisionEvidenceFile = DecisionEvidenceFile(name: string, mimeType: string, data: string)
 

@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -10,7 +10,7 @@ import { homeOwnerOf } from "../../../test-support/gateway-registry.js";
 import { startLockGateway, type LockGateway } from "../../../test-support/gateway-lock-harness.js";
 import { droppingAnyTurnFrame } from "../../../test-support/turn-frame.js";
 import { waitFor } from "../../../test-support/wait-for.js";
-import { DecisionStore } from "./decision-store.js";
+import { DecisionStore, VIDEO_CHUNK_BYTES } from "./decision-store.js";
 import { DecisionPush } from "./decision-push.js";
 import { DecisionDelivery } from "./decision-delivery.js";
 import { changeReview } from "../../kernel/settings/settings-types.js";
@@ -117,6 +117,45 @@ it("posting an open key again with new content replaces the poster session's car
   onTestFinished(() => reopened.dispose());
   expect(reopened.list({ state: "open", limit: 50 }).items.map(item => item.id)).toEqual([second.decision.id]);
   expect(reopened.get(first.id)).toMatchObject({ state: "superseded", reason: `superseded by ${second.decision.id}` });
+});
+
+it("video evidence: a wrong codec, a non-movie and an oversize file are refused; an admitted one is stored, survives its source's deletion and a supersede, and reads back in chunks", async () => {
+  const root = await home();
+  const store = new DecisionStore(root);
+  await store.initialize();
+  onTestFinished(() => store.dispose());
+  const movie = (codec: string) => {
+    const box = (type: string, ...body: Buffer[]) => { const data = Buffer.concat(body); const head = Buffer.alloc(8); head.writeUInt32BE(data.length + 8); head.write(type, 4, "latin1"); return Buffer.concat([head, data]); };
+    const hdlr = box("hdlr", Buffer.alloc(8), Buffer.from("vide", "latin1"), Buffer.alloc(12));
+    const stsd = box("stsd", Buffer.from([0, 0, 0, 0, 0, 0, 0, 1]), box(codec, Buffer.alloc(78)));
+    return Buffer.concat([box("ftyp", Buffer.from("isom\0\0\0\0", "latin1")), box("moov", box("trak", box("mdia", hdlr, box("minf", box("stbl", stsd))))),
+      box("mdat", Buffer.alloc(VIDEO_CHUNK_BYTES + 1000, 7))]);
+  };
+  const source = await home();
+  const path = (name: string) => join(source, name);
+  await writeFile(path("ok.mp4"), movie("avc1"));
+  await writeFile(path("mpeg4.mp4"), movie("mp4v"));
+  await writeFile(path("notes.mov"), "not a movie");
+  await writeFile(path("ok.webm"), movie("avc1"));
+  await writeFile(path("big.mov"), "");
+  await truncate(path("big.mov"), 16 * 1024 * 1024 + 1);
+  for (const [name, refusal] of [["mpeg4.mp4", /no H\.264 or HEVC video track \(mp4v\)/u], ["notes.mov", /could not be read as a movie/u], ["big.mov", /at most 16 MB/u], ["ok.webm", /must be \.mp4 or \.mov/u]] as const) {
+    await expect(store.post(poster, post(`bad-${name}`, { evidence: [{ kind: "video", path: path(name) }] }), [source])).rejects.toThrow(refusal);
+  }
+  const three = [path("ok.mp4"), path("ok.mp4"), path("ok.mp4")].map(file => ({ kind: "video" as const, path: file }));
+  await expect(store.post(poster, post("three", { evidence: three }), [source])).rejects.toThrow(/2 videos/u);
+  const { decision } = await store.post(poster, post("video", { evidence: [{ kind: "video", path: path("ok.mp4") }] }), [source]);
+  await rm(path("ok.mp4"));
+  expect(decision.evidence).toEqual([{ kind: "video", name: "1.mp4", mimeType: "video/mp4", bytes: movie("avc1").length }]);
+  const next = await store.supersede(poster, decision.id, post("video", { title: "Split it now?", evidence: [{ kind: "stored", from: decision.id, name: "1.mp4" }] }), [source]);
+  const reopened = new DecisionStore(root);
+  await reopened.initialize();
+  onTestFinished(() => reopened.dispose());
+  expect(reopened.get(next.id).evidence).toEqual(decision.evidence);
+  const first = await reopened.evidence(next.id, "1.mp4");
+  const rest = await reopened.evidence(next.id, "1.mp4", VIDEO_CHUNK_BYTES);
+  expect(Buffer.concat([Buffer.from(first.data, "base64"), Buffer.from(rest.data, "base64")])).toEqual(movie("avc1"));
+  await expect(reopened.evidence(next.id, "1.mp4", movie("avc1").length)).rejects.toThrow(/outside evidence/u);
 });
 
 it("an id prefix resolves only among the caller's own decisions and never names another session's id; Home withdraws a maintainer item only once its poster is not a running worker", async () => {

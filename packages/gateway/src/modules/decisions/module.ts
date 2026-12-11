@@ -87,8 +87,9 @@ export function createDecisionsModule(owners: () => DecisionOwners, started: (de
             return json(waiting(store.get(string(params.id, "id", { max: 64 })), await owners().waiters()));
           }),
           "decision.evidence": read(async params => {
-            rejectUnknownFields(params, ["id", "name"], "decision.evidence");
-            return json(await store.evidence(string(params.id, "id", { max: 64 }), string(params.name, "name", { max: 16 })));
+            rejectUnknownFields(params, ["id", "name", "offset"], "decision.evidence");
+            return json(await store.evidence(string(params.id, "id", { max: 64 }), string(params.name, "name", { max: 16 }),
+              params.offset === undefined ? 0 : integer(params.offset, "offset", 0, Number.MAX_SAFE_INTEGER)));
           }),
           "decision.context": read(async (params, context) => {
             rejectUnknownFields(params, ["id"], "decision.context");
