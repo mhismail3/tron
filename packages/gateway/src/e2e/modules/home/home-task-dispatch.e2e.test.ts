@@ -3061,8 +3061,8 @@ describe("Session child tasks", () => {
     f.faux.setResponses(Array.from({ length: 8 }, () => respond));
     const run = await dispatch(f, "self-stop-task");
     const worker = await f.registry.acquire(run.sessionId);
-    await waitFor(() => step === 3 && worker.ownedTurns.waitingTask !== undefined, "worker parked while its stopped child settles");
-    release();
+    try { await waitFor(() => step === 3 && worker.ownedTurns.waitingTask !== undefined, "worker parked while its stopped child settles"); }
+    finally { release(); }
     expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
     expect(wakes(worker, "self-a")).toBe(1);
     expect(await childRecord(f, f.registry, run.sessionId, "self-a")).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" }, wake: { state: "acknowledged" } });

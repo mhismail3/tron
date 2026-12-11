@@ -108,6 +108,7 @@ export class ChildTasks {
       for (const task of settled) {
         const text = await owner.tasks.resultText(task);
         await acknowledge(owner.tasks.store, task.taskId, parentSessionId, text);
+        forget(owner, task.taskId);
         results.push({ task: (await owner.tasks.store.read(task.taskId))!, text });
       }
       return results;
@@ -202,6 +203,7 @@ export class ChildTasks {
       const task = await completion;
       const text = await owner.tasks.resultText(task);
       await acknowledge(owner.tasks.store, taskId, task.parent.sessionId, text);
+      forget(owner, taskId);
       return { task: (await owner.tasks.store.read(taskId))!, text };
     } finally {
       signal?.removeEventListener("abort", stop);
@@ -247,6 +249,11 @@ export class ChildTasks {
     if (!status.available) throw new GatewayError("conflict", "Child task records are unavailable", false, { reason: status.reason });
     return owner;
   }
+}
+
+function forget(owner: Owner, taskId: string): void {
+  owner.cascaded.delete(taskId);
+  owner.stopped.delete(taskId);
 }
 
 function hold(owner: Owner, taskId: string): void {
@@ -299,7 +306,7 @@ class ChildResultInbox implements TaskResultInbox {
       const own = evidence.reason === "task-stop" && this.stops.stopped.has(taskId);
       if (own && worker && this.stops.live(taskId)) return;
       const parked = worker && slot.ownedTurns.waitingTask && slot.ownedTurns.waitingTask.wakeOperationId === undefined;
-      if (evidence.reason.startsWith("admission-") || (evidence.reason === "task-stop" && (!worker || this.stops.cascaded.has(taskId) || (own && !parked)))) {
+      if (evidence.reason.startsWith("admission-") || this.stops.cascaded.has(taskId) || (evidence.reason === "task-stop" && (!worker || (own && !parked)))) {
         await this.mark(taskId, "acknowledged", operationId, ""); return;
       }
       if (worker ? !worker.acceptsSteering : slot.canonicalTaskEvidence().some(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER)) {
