@@ -48,7 +48,10 @@ the full task contract.
   `checkin`, `report`), set as its tool list and refused at call time otherwise; a resumed child
   keeps its list. `stopChildren` and the start signal stop them; stopping the parent session's agent
   operation (`RunAbortOwner.abort`, kind `agent`, through the registry's `stopChildren` hook) stops every
-  running child of that parent, also when the abort itself refuses. A parent's first child start creates its namespace and, as Home's first task does,
+  running child of that parent once the abort succeeds: a user Stop, a chapter-limit or automation cancel
+  and a foreground subagent stop alike, since each ends the parent's operation. A refused (stale) abort
+  stops nothing; a failed cascade is a `child-stop-failed` session diagnostic. A child settled by Stop
+  (reason `task-stop`) is acknowledged without a wake, so a stopped parent is not prompted again. A parent's first child start creates its namespace and, as Home's first task does,
   writes one standing `all-trusted-projects` scope into that namespace's `authorization.json`; the
   child policy's `canonicalTarget` refuses any folder outside the parent's trusted project, so the
   scope reaches only what the parent itself may touch. Child owners record no Home worker
@@ -86,8 +89,9 @@ the full task contract.
   `session:<parentSessionId>`): `list`, `status`, `report`, `transcript`, `wait`, `spend` (reads) and
   `steer`, `stop`, `resume` (receipted mutations, from `maintainer`). An owner reaches only its own
   namespace: a session with no namespace lists nothing, spends nothing and answers `not_found` for any
-  task, and an invalid owner is `invalid_request`. Home's owner goes through `HomeOwner.taskPort()`, so
-  Home's availability fence and resume policy apply; a child resume is wake mode. `report` is the
+  task, and an invalid owner is `invalid_request`. Home's owner goes through `HomeOwner.taskPort()`: its task
+  recovery fence applies to every call and its resume policy to `resume`, while `steer` and `stop` act as
+  the maintainer's `home.steerTask`/`home.stopTask` do; a child resume is wake mode. `report` is the
   settled result text (Home's report text, or a child's last message); `wait` waits for 1 to 8 named
   tasks to settle (`TaskOperations.whenSettled`) without acknowledging a child's wake. Home's
   `home.task*` RPCs stay: they carry Home's route (`homeId`, redelivery, permissions) that the iOS

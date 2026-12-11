@@ -42,7 +42,12 @@ export class TaskOwners {
 
   async wait(owner: TaskOwnerId, taskIds: readonly string[], signal?: AbortSignal): Promise<TaskWaitResult> {
     const tasks = await this.required(owner);
-    await refusing(() => Promise.all(taskIds.map(taskId => tasks.whenSettled(taskId, signal))));
+    const waits = new AbortController();
+    const stop = () => waits.abort(signal?.reason);
+    signal?.addEventListener("abort", stop, { once: true });
+    if (signal?.aborted) stop();
+    try { await refusing(() => Promise.all(taskIds.map(taskId => tasks.whenSettled(taskId, waits.signal)))); }
+    finally { signal?.removeEventListener("abort", stop); waits.abort(); }
     return { tasks: await Promise.all(taskIds.map(async taskId => statusResult(owner, await refusing(() => tasks.status(taskId))))) };
   }
 
@@ -81,10 +86,6 @@ export class TaskOwners {
   async spend(owner: TaskOwnerId): Promise<TaskSpendTotal> {
     const tasks = await this.operations(owner);
     return tasks ? refusing(() => tasks.spendTotal()) : { tasks: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 };
-  }
-
-  stopChildren(parentSessionId: string): Promise<string[]> {
-    return this.options.children().stopChildren(parentSessionId);
   }
 
   private async operations(owner: TaskOwnerId): Promise<Tasks | undefined> {

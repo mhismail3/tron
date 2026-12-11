@@ -256,7 +256,7 @@ class ChildResultInbox implements TaskResultInbox {
       if (task.wake.state === "claimed") { await this.settleClaim(taskId, operationId); continue; }
       if (this.held(task)) return;
       const evidence = task.terminalEvidence!;
-      if (evidence.reason.startsWith("admission-")) { await this.mark(taskId, "acknowledged", operationId, ""); return; }
+      if (evidence.reason.startsWith("admission-") || evidence.reason === "task-stop") { await this.mark(taskId, "acknowledged", operationId, ""); return; }
       const slot = await this.sessions.acquire(this.parentSessionId);
       const changed = slot.waitForStateChange();
       if (slot.isBusy) { await changed; continue; }

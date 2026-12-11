@@ -2764,7 +2764,7 @@ describe("Session child tasks", () => {
     expect(existsSync(homeTasks) ? await readdir(homeTasks) : null).toEqual(homeBefore);
   });
 
-  it("keys the tasks RPCs by owner: no session reaches another owner's or Home's tasks, and stopping a parent stops its children", async () => {
+  it("keys the tasks RPCs by owner: no owner reads or controls another owner's or Home's tasks, and stopping a parent stops its children", async () => {
     const f = await fixture();
     f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
     const home = await dispatch(f, "home-1");
@@ -2808,6 +2808,12 @@ describe("Session child tasks", () => {
     })]);
     await tasks.start(parent.id, { taskId: "a-2", intent: "Hold", tools: "read-only", wake: true });
     await waitFor(() => started, "wake child running");
+    const running = { taskId: "a-2", operationId: (await childRecord(f, f.registry, parent.id, "a-2"))!.operationId };
+    await expect(rpc("tasks.stop", { owner: "home", ...running, commandId: "stop-as-home" })).rejects.toMatchObject({ code: "not_found" });
+    await expect(rpc("tasks.steer", { owner: "home", ...running, text: "x", commandId: "steer-as-home" })).rejects.toMatchObject({ code: "not_found" });
+    await expect(rpc("tasks.stop", { owner: `session:${other.id}`, ...running, commandId: "stop-as-other" })).rejects.toMatchObject({ code: "not_found" });
+    await expect(parent.abort("agent", "stale-operation")).rejects.toMatchObject({ code: "conflict" });
+    expect((await childRecord(f, f.registry, parent.id, "a-2"))?.lifecycle).toBe("active");
     await parent.abort().catch(() => {});
     await waitFor(async () => (await childRecord(f, f.registry, parent.id, "a-2"))?.lifecycle === "terminal", "parent stop stopped its child");
     expect(await childRecord(f, f.registry, parent.id, "a-2")).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" } });
