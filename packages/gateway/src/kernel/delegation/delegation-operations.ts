@@ -50,9 +50,9 @@ export class DelegationOperations<Session extends OwnedSession> {
     return homeTaskLiveSubagentRuns(asyncDirs, this.resources.delegatedArtifactRoot);
   }
 
-  async steerWorker(sessionId: string, control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", title: string): Promise<void> {
+  async steerWorker(sessionId: string, control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", title: string, authority?: "task"): Promise<void> {
     const slot = await this.sessions.acquire(sessionId);
-    await slot.prompt(...taskWorkerSteeringInput(control, text, from, title));
+    await slot.prompt(...taskWorkerSteeringInput(control, text, from, title, authority));
   }
 
   async interruptWorker(sessionId: string, control: TaskWorkerControl, from: "tron-home" | "maintainer", text?: string): Promise<string[]> {

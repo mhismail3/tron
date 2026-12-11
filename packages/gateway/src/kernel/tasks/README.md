@@ -32,26 +32,48 @@ the full task contract.
 - `task-spend.ts`, `task-lineage.ts`, `task-history.ts`: spend from canonical usage, resume
   lineages and the read-only history page.
 - `task-transcript-projection.ts`: the untrusted worker transcript text.
-- `child-tasks.ts`: `ChildTasks`, one `TaskOperations` per parent session. `start` blocks until the
-  child settles and returns its last assistant message (outcome `final`, reason `last-message`, no
-  report). A child cannot start children; at most 8 run at once per parent (`TaskPolicy.runningLimit`);
-  its folder must sit inside the parent's trusted project; it runs the parent's model and thinking;
-  `tools` is `read-only` (`read`, `grep`, `find`, `ls`) or `inherit` (the parent's active tools minus
-  `subagent`, `subagent_supervisor`, `bg_wait`, `checkin`, `report`), set as its tool list and refused
-  at call time otherwise. `spend` sums the children's canonical usage; `stopChildren` and the start
-  signal stop them. A parent's first child start creates its namespace and, as Home's first task
-  does, writes one standing `all-trusted-projects` scope into that namespace's `authorization.json`;
-  the child policy's `canonicalTarget` refuses any folder outside the parent's trusted project, so
-  the scope reaches only what the parent itself may touch. Child owners run no command or stall
-  sweep timer (settlement still reaps the child's commands) and record no Home worker attribution or
-  attention. Nothing outside tests constructs it yet: no tool, RPC or wake reaches it.
+- `child-tasks.ts`: `ChildTasks`, one `TaskOperations` per parent session. A child's result is its
+  last assistant message (outcome `final`, reason `last-message`); children skip the task contract,
+  `report` and `checkin` on purpose, and a child that needs an answer ends with the question and is
+  resumed. `start` and `resume` either block until the child settles and return its result, or with
+  `wake: true` return at once and wake the parent with the result. `wait` takes child IDs or `all`
+  (every running child and every unread result) and returns their results; `steer` (authority
+  `task`, from `worker`) and `stop` act on one child. A child cannot start children; at most 8 run
+  at once per parent (`TaskPolicy.runningLimit`); its folder must sit inside the parent's trusted
+  project; it runs the parent's model and thinking; `tools` is `read-only` (`read`, `grep`, `find`,
+  `ls`) or `inherit` (the parent's active tools minus `subagent`, `subagent_supervisor`, `bg_wait`,
+  `checkin`, `report`), set as its tool list and refused at call time otherwise; a resumed child
+  keeps its list. `spend` sums the children's canonical usage; `stopChildren` and the start signal
+  stop them. A parent's first child start creates its namespace and, as Home's first task does,
+  writes one standing `all-trusted-projects` scope into that namespace's `authorization.json`; the
+  child policy's `canonicalTarget` refuses any folder outside the parent's trusted project, so the
+  scope reaches only what the parent itself may touch. Child owners record no Home worker
+  attribution or attention and run no stall or command sweep timer: a stall wake is Home's
+  attention signal, settlement reaps a child's commands, and `recover` reaps the scopes of children
+  that settled while the Gateway was down. `hostMemory` is the composition's sampler, as Home's is.
+
+  A child record's `wake` says whether its parent has read the result; it uses only Home's states:
+
+  | State | Meaning | Next |
+  | --- | --- | --- |
+  | `pending` | Settled, unread | `acknowledged` when a blocking `start`, `resume` or `wait` returns it, or the parent resumes it; `claimed` when the parent is idle and nothing holds the child |
+  | `claimed` | A wake prompt `child-result-<sha256(taskId)[0..32]>` is being admitted to the parent | `acknowledged` once admitted; `pending` (delivery cleared) if admission failed or, at recovery, the parent has no start receipt for that operation |
+  | `acknowledged` | The parent has the result | none |
+
+  `delivery` names the parent session, that operation, generation 1 and the digest of the wake text;
+  `push` stays `pending` (children send no push). So a result wakes its parent at most once, across
+  restarts too.
+
+  Restart recovery: at Gateway start `ChildTasks.recover` opens every parent under
+  `state/session-tasks/`; a child still running is settled from its canonical evidence (no replay)
+  and its parent is woken with that settlement and the `resume` IDs, so the parent decides whether to
+  resume it. Nothing outside tests starts a child yet: no tool or RPC reaches `ChildTasks`.
 - `host-pressure.ts`, `task-command-sweep.ts`: host load level and per-task command scopes.
 
 ## Not here
 
 Worker binding and control (`gateway/delegation`), session runtime (`gateway/run`), Home's wake
-inbox, row actions, metrics and tool text (`gateway/home`). Child wake-on-result, `wait`, resume and
-restart recovery are not built; a child's result inbox publishes nothing. Home's persisted format is
+inbox, row actions, metrics and tool text (`gateway/home`). Home's persisted format is
 unchanged by ownership.
 
 ## Verify

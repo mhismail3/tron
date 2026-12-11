@@ -5,9 +5,10 @@ import { GatewayError } from "../../errors.js";
 import type { TaskWorkerControl } from "./worker-contract.js";
 import type { HomeTaskReportOwner } from "./task-report.js";
 
-export function taskWorkerSteeringInput(control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", title: string) {
+export function taskWorkerSteeringInput(control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", title: string,
+  authority: "none" | "task" = from === "gateway" || from === "worker" ? "none" : "task") {
   const images: ImageContent[] = [];
-  return [injectedText(text, from, "steer", from === "gateway" || from === "worker" ? "none" : "task"), images, "steer", undefined, undefined, {
+  return [injectedText(text, from, "steer", authority), images, "steer", undefined, undefined, {
     operationId: randomUUID(), originalText: text, taskFence: structuredClone(control),
     origin: { kind: "gateway", ownerId: control.taskId, title, confidence: "boundary" }, onTerminal: () => {},
   }] as const;

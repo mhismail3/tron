@@ -541,6 +541,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     const dispatch = this.sessions.delegation;
     try {
       const operationId = launch.operationId ?? `task-${randomUUID()}`;
+      const child = this.store.parentSessionId !== undefined;
       const reports = new HomeTaskReportOwner({ taskId: task.taskId, ...workerParent(task), operationId }, async () => {
         await this.store.update(task.taskId, current => {
           if (current.lifecycle !== "active" || current.operationId !== operationId) throw new GatewayError("conflict", "Task operation changed before Stop");
@@ -573,6 +574,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         ? await this.stage("create-worker", taskId, signal, () => dispatch.resumeWorker(resume.sessionId, reports, resume.exceptWorkToken), late => dispatch.abandonWorker(late, reports))
         : await this.stage("create-worker", taskId, signal, () => dispatch.createWorker(task.target, reports), late => dispatch.abandonWorker(late, reports));
       const { slot } = lease;
+      if (resume && child) reports.childTools = slot.runtime.session.getActiveToolNames();
       if (!resume) await this.stage("configure-worker", taskId, signal, async () => {
       if (title) await slot.rename(title);
       await slot.setHomeTaskModelQueues(input.modelQueues ?? await this.policy.modelQueues());
@@ -620,7 +622,6 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       const bounded = dispatch.enforceDeadline({ operationId, completion: terminal, cancel: cancellation }, deadline);
       work.transition("foreground-agent-operation", slot.id);
       const originalText = task.intent.text;
-      const child = this.store.parentSessionId !== undefined;
       const admitted = slot.prompt(injectedText(originalText, child ? "worker" : "tron-home", "brief", "task"), launch.resume?.images ?? [], undefined, undefined, undefined,
         { operationId, originalText, signal: reports.signal, origin: { kind: "gateway", ownerId: task.taskId, title: child ? "Child task" : "Home task", confidence: "boundary" }, onTerminal: resolve });
       void admitted.catch(async () => {
@@ -927,12 +928,13 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     catch { return false; }
   }
 
-  async steer(control: TaskWorkerControl & { text: string }, from: "tron-home" | "maintainer"): Promise<void> {
+  async steer(control: TaskWorkerControl & { text: string }, from: "tron-home" | "maintainer" | "parent"): Promise<void> {
     await this.refusingControl("steer", control, async () => {
       const task = await this.activeControl(control);
       if (!this.running.has(task.taskId)) throw new GatewayError("conflict", "Task has no live worker; stop settles it");
       if (typeof control.text !== "string" || !control.text.trim() || Buffer.byteLength(control.text) > 65536) throw new GatewayError("invalid_request", "Invalid task steering text");
-      await this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, from, steeringTitle(from));
+      await (from === "parent" ? this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, "worker", "Parent steering", "task")
+        : this.sessions.delegation.steerWorker(task.sessionId!, control, control.text, from, steeringTitle(from)));
     });
   }
 
