@@ -319,17 +319,13 @@ private struct DecisionEvidenceImage: View {
     var body: some View {
         if !failed {
             Button { if image != nil { onOpen() } } label: {
-                VStack(spacing: 0) {
+                DecisionEvidenceTile {
                     if let image {
                         Image(uiImage: image).resizable().scaledToFill()
                     } else {
                         TronLoadingPlaceholder(label: "Loading evidence image") { Color.tronSurfaceElevated }
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .frame(height: 200)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .task(id: "\(decisionID)/\(name)") {
@@ -346,6 +342,19 @@ private struct DecisionEvidenceImage: View {
             .accessibilityHint("Opens full size")
             .accessibilityIdentifier(image == nil ? "" : "decision-evidence-loaded")
         }
+    }
+}
+
+private struct DecisionEvidenceTile<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Color.tronSurfaceElevated
+            .frame(maxWidth: .infinity)
+            .frame(height: 200)
+            .overlay { ZStack { content() } }
+            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
     }
 }
 
@@ -368,38 +377,32 @@ struct DecisionEvidenceVideo: View {
     @State private var failed = false
 
     var body: some View {
-        Group {
-            if let clip {
-                Button { Self.play(clip.url) } label: {
+        Button { if let clip { Self.play(clip.url) } } label: {
+            DecisionEvidenceTile {
+                if let clip {
                     Image(uiImage: clip.poster).resizable().scaledToFill()
-                        .frame(maxWidth: .infinity).frame(height: 200)
-                        .overlay {
-                            Image(systemName: "play.fill").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
-                                .frame(width: 52, height: 52).background(.black.opacity(0.45), in: Circle())
-                        }
-                        .overlay(alignment: .bottomTrailing) {
-                            Text(clip.duration).font(TronFont.mono(12, weight: .semibold)).foregroundStyle(.white)
-                                .padding(.horizontal, 7).padding(.vertical, 3).background(.black.opacity(0.55), in: Capsule()).padding(8)
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .contentShape(Rectangle())
+                } else if !failed {
+                    TronLoadingPlaceholder(label: "Loading evidence video") { Color.tronSurfaceElevated }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Evidence video, \(clip.duration)")
-                .accessibilityHint("Plays full screen")
-                .accessibilityIdentifier("decision-evidence-video")
-            } else if failed {
-                Label("Video unavailable", systemImage: "exclamationmark.triangle")
-                    .font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextMuted)
-                    .frame(maxWidth: .infinity).frame(height: 72)
-                    .background(Color.tronSurfaceElevated, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .accessibilityIdentifier("decision-evidence-video-failed")
-            } else {
-                TronLoadingPlaceholder(label: "Loading evidence video") { Color.tronSurfaceElevated }
-                    .frame(maxWidth: .infinity).frame(height: 200)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                if failed {
+                    Label("Video unavailable", systemImage: "exclamationmark.triangle")
+                        .font(TronTypography.sans(size: TronTypography.sizeBody3)).foregroundStyle(Color.tronTextMuted)
+                } else {
+                    Image(systemName: "play.fill").font(.system(size: 22, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 52, height: 52).background(.black.opacity(0.45), in: Circle())
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if let clip {
+                    Text(clip.duration).font(TronFont.mono(12, weight: .semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 7).padding(.vertical, 3).background(.black.opacity(0.55), in: Capsule()).padding(8)
+                }
             }
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(failed ? "Video unavailable" : clip.map { "Evidence video, \($0.duration)" } ?? "Loading evidence video")
+        .accessibilityHint(clip == nil ? "" : "Plays full screen")
+        .accessibilityIdentifier(failed ? "decision-evidence-video-failed" : clip == nil ? "" : "decision-evidence-video")
         .task(id: "\(decisionID)/\(video.name)") {
             guard clip == nil, !failed else { return }
             do { clip = try await load() } catch { if !(error is CancellationError) { failed = true } }
