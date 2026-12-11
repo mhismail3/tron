@@ -161,11 +161,9 @@ struct ArtifactsSheet: View {
             .toolbar {
                 if listing != nil, !searching {
                     ToolbarItem(placement: .topBarLeading) {
-                        TronFilterMenu(value: section?.rawValue ?? "All", identifier: "artifacts-filter") {
-                            Picker("Section", selection: $section) {
-                                Text("All artifacts").tag(ArtifactsPresentation.Section?.none)
-                                ForEach(ArtifactsPresentation.Section.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
-                            }
+                        TronFilterMenu(isFiltered: section != nil, identifier: "artifacts-filter", value: section?.rawValue ?? "All artifacts") {
+                            TronFilterPicker(title: "Section", selection: $section, options: [("All artifacts", nil)]
+                                + ArtifactsPresentation.Section.allCases.map { ($0.rawValue, Optional($0)) })
                         }
                     }
                 }

@@ -156,21 +156,45 @@ extension View {
 
 enum TronSymbol {
     static let filter = "line.3.horizontal.decrease"
+    static let filterActive = "line.3.horizontal.decrease.circle.fill"
 }
 
 struct TronFilterMenu<Content: View>: View {
-    let value: String
+    let isFiltered: Bool
     let identifier: String
-    var accent: Color? = nil
+    var value: String? = nil
+    var reset: (title: String, action: () -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        Menu(content: content) {
-            Image(systemName: TronSymbol.filter).font(TronTypography.buttonSM).tronToolbarAction(accent: accent)
+        Menu {
+            if let reset {
+                Toggle(reset.title, isOn: Binding(get: { !isFiltered }, set: { if $0 { reset.action() } }))
+                content().pickerStyle(.menu)
+            } else {
+                content()
+            }
+        } label: {
+            Image(systemName: isFiltered ? TronSymbol.filterActive : TronSymbol.filter)
+                .font(TronTypography.buttonSM)
+                .contentTransition(.symbolEffect(.replace))
+                .tronToolbarAction()
         }
         .menuOrder(.fixed)
         .accessibilityLabel("Filter")
-        .accessibilityValue(value)
+        .accessibilityValue(value ?? (isFiltered ? "Filtered" : "All"))
         .accessibilityIdentifier(identifier)
+    }
+}
+
+struct TronFilterPicker<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [(title: String, value: Value)]
+
+    var body: some View {
+        Picker(title, selection: $selection) {
+            ForEach(options, id: \.value) { Text($0.title).tag($0.value) }
+        }
     }
 }

@@ -31,24 +31,14 @@ extension HomeSheet {
     }
 
     func profileFilterMenu(_ list: HomeProfileList) -> some View {
-        TronFilterMenu(value: profileFilter.isEmpty ? "All" : "Filtered", identifier: "home-profile-filter", accent: accent) {
-            Button { profileFilter = HomeProfileFilter() } label: {
-                Label("All notes", systemImage: profileFilter.isEmpty ? "checkmark" : "list.bullet")
-            }
-            Picker("Area", selection: $profileFilter.area) {
-                Text("Any area").tag(String?.none)
-                ForEach(HomeProfilePresentation.areaOptions(in: list), id: \.0) { Text($0.1).tag(Optional($0.0)) }
-            }.pickerStyle(.menu)
-            Picker("Kind", selection: $profileFilter.kind) {
-                Text("Any kind").tag(HomeProfileListItemKind?.none)
-                ForEach(HomeProfileListItemKind.allCases, id: \.self) {
-                    Label(HomeProfilePresentation.kindTitle($0), systemImage: HomeProfilePresentation.kindIcon($0)).tag(Optional($0))
-                }
-            }.pickerStyle(.menu)
-            Picker("Status", selection: $profileFilter.state) {
-                Text("Any status").tag(HomeProfileFilter.State?.none)
-                ForEach(HomeProfileFilter.State.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
-            }.pickerStyle(.menu)
+        TronFilterMenu(isFiltered: !profileFilter.isEmpty, identifier: "home-profile-filter",
+                       reset: ("All notes", { profileFilter = HomeProfileFilter() })) {
+            TronFilterPicker(title: "Area", selection: $profileFilter.area, options: [("Any area", nil)]
+                + HomeProfilePresentation.areaOptions(in: list).map { ($0.1, Optional($0.0)) })
+            TronFilterPicker(title: "Kind", selection: $profileFilter.kind, options: [("Any kind", nil)]
+                + HomeProfileListItemKind.allCases.map { (HomeProfilePresentation.kindTitle($0), Optional($0)) })
+            TronFilterPicker(title: "Status", selection: $profileFilter.state, options: [("Any status", nil)]
+                + HomeProfileFilter.State.allCases.map { ($0.title, Optional($0)) })
         }
     }
 

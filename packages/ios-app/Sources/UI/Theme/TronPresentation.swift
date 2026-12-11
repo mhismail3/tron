@@ -833,26 +833,6 @@ struct TronDashboardFilterSheet<Content: View, LeadingActions: View, Floating: V
     }
 }
 
-struct TronDashboardFilterSectionTitle: View {
-    let title: String
-    var detail: String? = nil
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: TronSpacing.xs) {
-            Text(title)
-                .font(TronTypography.sheetSectionHeader)
-                .foregroundStyle(Color.tronPrimary)
-                .accessibilityAddTraits(.isHeader)
-            if let detail {
-                Text(detail)
-                    .font(TronTypography.secondaryDescription)
-                    .foregroundStyle(Color.tronPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-    }
-}
-
 struct TronDashboardFilterOption: View {
     let title: String
     var detail: String? = nil
