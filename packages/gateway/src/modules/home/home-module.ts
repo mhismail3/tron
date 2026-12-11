@@ -73,6 +73,7 @@ export interface HomeComposition {
   modelQueue?: ModelQueueOwner | undefined;
   homeWebTransport?: WebResearchTransport | undefined;
   hostMemory?: HomeTaskPolicyInputs["hostMemory"];
+  validateChildMarker?: (sessionId: string, marker: unknown) => Promise<void>;
 }
 
 function homeOwnerFactory(workspace: TronWorkspace, inputs: () => HomeComposition, native: () => SessionOperations, history: () => HistoryStore | undefined): () => HomeOwner {
@@ -198,7 +199,8 @@ function homeModuleServices(owner: HomeOwner, platform: HomeComposition, session
       dispose: () => owner.dispose(),
     },
     taskLedger: {
-      validateMarker: (sessionId, marker) => owner.validateTaskMarker(sessionId, marker),
+      validateMarker: (sessionId, marker) => (marker as { parentSessionId?: unknown } | null)?.parentSessionId !== undefined && platform.validateChildMarker
+        ? platform.validateChildMarker(sessionId, marker) : owner.validateTaskMarker(sessionId, marker),
       contract: () => owner.rules.task(),
       assertWorkersKnown: () => owner.assertTaskWorkersKnown(),
       settingsTarget: (sessionId, taskId, purpose) => owner.taskSettingsTarget(sessionId, taskId, purpose),

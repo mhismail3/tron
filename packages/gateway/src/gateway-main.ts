@@ -313,7 +313,7 @@ const homeComposition: HomeComposition = {
   },
   homeTaskDiagnostic,
 };
-const { modules, home, projects } = await startGatewayModules({ tronHome: config.tronHome, log: logger },
+const { modules, home, projects, childTasks } = await startGatewayModules({ tronHome: config.tronHome, log: logger },
   () => ({ registry: sessions, home: homeComposition, openAIModelEligibility, connections, scheduleToolOperations, history,
     automationName: automationId => automations?.list().items.find(record => record.id === automationId)?.name, maxUploadBytes: config.maxUploadBytes,
     display, iphone, decisionsChanged: change => transport?.broadcast("decision.changed", change),
@@ -863,6 +863,10 @@ await sessions.recoverCanonicalAttention();
 startupCheckpoint("attention-recovery");
 await home().recoverTasks();
 startupCheckpoint("home-task-recovery");
+await childTasks().recover().then(({ parents, refused }) => {
+  if (refused.length > 0) logger.log("warning", `Child task recovery refused ${refused.length} of ${parents} parents`, { event: "child-tasks.recovery-refused", source: "tasks", counts: { parents, refused: refused.length } });
+});
+startupCheckpoint("child-task-recovery");
 historyRefreshTask = (async () => {
   if (stopping || !history) return;
   const startedAt = performance.now();

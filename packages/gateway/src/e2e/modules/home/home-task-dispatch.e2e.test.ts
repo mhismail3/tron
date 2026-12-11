@@ -1,4 +1,4 @@
-import { displayOwnerOf, createTestRegistry, homeOwnerOf, workspaceOf } from "../../../../test-support/gateway-registry.js";
+import { childTasksOf, displayOwnerOf, createTestRegistry, homeOwnerOf, workspaceOf } from "../../../../test-support/gateway-registry.js";
 import * as fileSystem from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
@@ -34,7 +34,6 @@ import { GatewayError, publicError } from "../../../errors.js";
 import { freezeHomeLedgerWriter } from "../../../../test-support/home-ledger-crash-frozen-owner.js";
 import { dispatch, disposeFixtures, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { issueGrant } from "../../../../test-support/home-task-grant.js";
-import { ChildTasks } from "../../../kernel/tasks/child-tasks.js";
 
 const evidence: Array<Record<string, unknown>> = [];
 afterEach(async () => {
@@ -2716,11 +2715,19 @@ describe("Home task production dispatch", () => {
 
 describe("Session child tasks", () => {
   async function children(f: Awaited<ReturnType<typeof fixture>>) {
-    const parent = await f.registry.create(f.cwd);
-    const tasks = new ChildTasks({ tronHome: f.tronHome, workspace: workspaceOf(f.registry), sessions: f.registry, trust: f.trust,
-      hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" as const }) });
-    return { parent, tasks };
+    return { parent: await f.registry.create(f.cwd), tasks: childTasksOf(f.registry) };
   }
+  const childRecord = (f: Awaited<ReturnType<typeof fixture>>, registry: typeof f.registry, parentId: string, taskId: string) =>
+    new TaskStore<any>(f.tronHome, workspaceOf(registry), `session:${parentId}`).read(taskId);
+  const wakes = (slot: { canonicalSessionEntries(): unknown[] }, taskId: string) =>
+    slot.canonicalSessionEntries().filter((entry: any) => entry.type === "message" && entry.message.role === "user"
+      && JSON.stringify(entry.message.content).includes(`Child task ${taskId} settled`)).length;
+  const persisted = async (f: Awaited<ReturnType<typeof fixture>>, parent: Awaited<ReturnType<typeof f.registry.create>>) => {
+    f.faux.setResponses([fauxAssistantMessage("parent ready")]);
+    await parent.prompt("Start the parent");
+    await waitFor(() => parent.snapshot().phase === "idle" && JSON.stringify(parent.canonicalSessionEntries()).includes("parent ready"), "parent persisted");
+  };
+  const gate = () => { let open!: (text: string) => void; const reply = new Promise<string>(resolve => { open = resolve; }); return { open, reply }; };
   const parentOnly = ["subagent", "subagent_supervisor", "bg_wait", "checkin", "report"];
 
   it("blocks for the child's last message, inherits the parent's tools, refuses grandchildren and outside folders, and rolls spend up", async () => {
@@ -2795,5 +2802,121 @@ describe("Session child tasks", () => {
     expect((await tasks.stopChildren(parent.id)).sort()).toEqual(Array.from({ length: 7 }, (_unused, index) => `held-${index + 1}`).sort());
     for (const run of await Promise.all(runs.slice(1))) expect(run.task.terminalEvidence).toMatchObject({ outcome: "interrupted", reason: "task-stop" });
     expect(await tasks.stopChildren(parent.id)).toEqual([]);
+  });
+
+  it("wakes an idle parent once with a wake-mode child's last message, also across a restart", async () => {
+    const f = await fixture();
+    const { parent, tasks } = await children(f);
+    await persisted(f, parent);
+    f.faux.setResponses([fauxAssistantMessage("woken child answer"), fauxAssistantMessage("parent read the result")]);
+    const started = await tasks.start(parent.id, { taskId: "wake-1", intent: "Answer later", tools: "read-only", wake: true });
+    expect(started).toEqual({ taskId: "wake-1", sessionId: expect.any(String), operationId: expect.any(String) });
+    await waitFor(async () => (await childRecord(f, f.registry, parent.id, "wake-1"))?.wake?.state === "acknowledged", "child wake acknowledged");
+    await waitFor(() => parent.snapshot().phase === "idle" && JSON.stringify(parent.canonicalSessionEntries()).includes("parent read the result"), "parent answered the wake");
+    const woken = parent.canonicalSessionEntries().find((entry: any) => entry.type === "message" && entry.message.role === "user"
+      && JSON.stringify(entry.message.content).includes("Child task wake-1 settled")) as any;
+    expect(JSON.stringify(woken.message.content)).toContain("woken child answer");
+    expect(JSON.stringify(woken.message.content)).toContain(`resume taskId wake-1 with operationId ${started.operationId}`);
+    expect((await childRecord(f, f.registry, parent.id, "wake-1"))!.wake).toMatchObject({ push: "pending",
+      delivery: { sessionId: parent.id, operationId: expect.stringMatching(/^child-result-[0-9a-f]{32}$/), generation: 1, routeGeneration: 1 } });
+    const cold = await f.restart();
+    const recovered = childTasksOf(cold);
+    expect(await recovered.recover()).toEqual({ parents: 1, refused: [] });
+    expect(await recovered.wait(parent.id, "all")).toEqual([]);
+    expect(wakes(await cold.acquire(parent.id), "wake-1")).toBe(1);
+  });
+
+  it("holds wakes for children a parent waits on, returns all of them, and steers one with task authority", async () => {
+    const f = await fixture();
+    const { parent, tasks } = await children(f);
+    const a = gate(), b = gate();
+    let calls = 0;
+    const byIntent = async (context: { messages: unknown }) => { calls++; return fauxAssistantMessage(await (JSON.stringify(context.messages).includes("First") ? a.reply : b.reply)); };
+    f.faux.setResponses([byIntent, byIntent, () => { calls++; return fauxAssistantMessage("steered answer"); }]);
+    const first = await tasks.start(parent.id, { taskId: "all-a", intent: "First", tools: "read-only", wake: true });
+    await tasks.start(parent.id, { taskId: "all-b", intent: "Second", tools: "read-only", wake: true });
+    await waitFor(() => calls === 2, "both children running");
+    const waiting = tasks.wait(parent.id, "all");
+    await tasks.steer(parent.id, { taskId: "all-a", operationId: first.operationId, text: "Answer briefly" });
+    a.open("first answer"); b.open("second answer");
+    const results = await waiting;
+    expect(results.map(result => [result.task.taskId, result.text]).sort()).toEqual([["all-a", "steered answer"], ["all-b", "second answer"]]);
+    for (const result of results) expect(result.task.wake).toMatchObject({ state: "acknowledged", delivery: { operationId: expect.stringMatching(/^child-wait-/) } });
+    expect(JSON.stringify(await f.registry.readTaskEvidence(first.sessionId))).toContain("[from: worker; kind: steer; authority: task]");
+    expect(wakes(parent, "all-a") + wakes(parent, "all-b")).toBe(0);
+    expect(calls).toBe(3);
+  });
+
+  it.each(["after-claim", "after-admission"])("delivers a wake cut %s exactly once after a restart", async cut => {
+    const f = await fixture();
+    const { parent, tasks } = await children(f);
+    await persisted(f, parent);
+    const updateWake = TaskStore.prototype.updateWake;
+    vi.spyOn(TaskStore.prototype, "updateWake").mockImplementation(async function(this: TaskStore<any>, taskId, change, eventId) {
+      const next = change(structuredClone((await this.read(taskId))!.wake!)).state;
+      if (cut === "after-claim" && next === "claimed") { await updateWake.call(this, taskId, change, eventId); throw new Error("frozen after the claim"); }
+      if (cut === "after-admission" && next === "acknowledged") throw new Error("frozen before the acknowledgement");
+      return updateWake.call(this, taskId, change, eventId);
+    });
+    f.faux.setResponses([fauxAssistantMessage("cut child answer"), fauxAssistantMessage("parent read it")]);
+    await tasks.start(parent.id, { taskId: "cut-wake", intent: "Answer", tools: "read-only", wake: true });
+    await waitFor(async () => (await childRecord(f, f.registry, parent.id, "cut-wake"))?.wake?.state === "claimed", "wake claimed");
+    if (cut === "after-admission") await waitFor(() => wakes(parent, "cut-wake") === 1 && parent.snapshot().phase === "idle", "wake admitted before the cut");
+    expect(wakes(parent, "cut-wake")).toBe(cut === "after-claim" ? 0 : 1);
+    await f.registry.dispose(); await f.registry.administrativeWorkRegistry.waitUntilSettled();
+    vi.restoreAllMocks();
+    f.faux.setResponses([fauxAssistantMessage("parent read it after restart")]);
+    const cold = await f.restart();
+    expect((await childRecord(f, cold, parent.id, "cut-wake"))?.wake?.state).toBe("claimed");
+    await childTasksOf(cold).recover();
+    await waitFor(async () => (await childRecord(f, cold, parent.id, "cut-wake"))?.wake?.state === "acknowledged", "wake acknowledged after restart");
+    const coldParent = await cold.acquire(parent.id);
+    await waitFor(() => coldParent.snapshot().phase === "idle", "parent idle after restart");
+    expect(wakes(coldParent, "cut-wake")).toBe(1);
+  });
+
+  it("interrupts a running child at restart, wakes its parent with the resume IDs, and resumes it in place", async () => {
+    const f = await fixture();
+    const { parent, tasks } = await children(f);
+    await persisted(f, parent);
+    let started = false;
+    f.faux.setResponses([(_context, options) => new Promise((_resolve, reject) => {
+      started = true;
+      options?.signal?.addEventListener("abort", () => reject(new Error("faux stopped")), { once: true });
+    })]);
+    const update = TaskStore.prototype.update;
+    vi.spyOn(TaskStore.prototype, "update").mockImplementation(async function(this: TaskStore<any>, taskId, change) {
+      if (this.parentSessionId === parent.id && change((await this.read(taskId))!).lifecycle === "terminal") throw new Error("frozen before terminal publication");
+      return update.call(this, taskId, change);
+    });
+    const run = await tasks.start(parent.id, { taskId: "cut-1", intent: "Long work", tools: "read-only", wake: true });
+    await waitFor(() => started, "child running");
+    await f.registry.dispose(); await f.registry.administrativeWorkRegistry.waitUntilSettled();
+    vi.restoreAllMocks();
+    f.faux.setResponses([fauxAssistantMessage("parent saw the interruption"), fauxAssistantMessage("resumed answer")]);
+    const cold = await f.restart();
+    expect((await childRecord(f, cold, parent.id, "cut-1"))?.lifecycle).toBe("active");
+    const recovered = childTasksOf(cold);
+    let refusedClaim = false;
+    const updateWake = TaskStore.prototype.updateWake;
+    vi.spyOn(TaskStore.prototype, "updateWake").mockImplementation(async function(this: TaskStore<any>, taskId, change, eventId) {
+      if (!refusedClaim && change(structuredClone((await this.read(taskId))!.wake!)).state === "claimed") { refusedClaim = true; throw new Error("claim refused once"); }
+      return updateWake.call(this, taskId, change, eventId);
+    });
+    await recovered.recover();
+    await waitFor(() => refusedClaim, "first wake claim refused");
+    expect((await childRecord(f, cold, parent.id, "cut-1"))?.wake?.state).toBe("pending");
+    await expect(recovered.resume(parent.id, { taskId: "cut-1", operationId: "task-wrong", text: "Carry on" })).rejects.toThrow(/resumed in place/);
+    await waitFor(async () => (await childRecord(f, cold, parent.id, "cut-1"))?.wake?.state === "acknowledged", "interrupted child acknowledged");
+    const coldParent = await cold.acquire(parent.id);
+    await waitFor(() => coldParent.snapshot().phase === "idle" && JSON.stringify(coldParent.canonicalSessionEntries()).includes("parent saw the interruption"), "parent woken after restart");
+    expect(await childRecord(f, cold, parent.id, "cut-1")).toMatchObject({ lifecycle: "terminal", terminalEvidence: { outcome: "unknown", reason: "cold-no-report" } });
+    expect(JSON.stringify(coldParent.canonicalSessionEntries())).toContain(`resume taskId cut-1 with operationId ${run.operationId}`);
+    const resumed = await recovered.resume(parent.id, { taskId: "cut-1", operationId: run.operationId, text: "Carry on" });
+    expect((await cold.acquire(run.sessionId)).runtime.session.getActiveToolNames().sort()).toEqual(["find", "grep", "ls", "read"]);
+    expect(resumed).toMatchObject({ text: "resumed answer", task: { taskId: "cut-1.resume-1", sessionId: run.sessionId, wake: { state: "acknowledged" },
+      terminalEvidence: { outcome: "final", reason: "last-message" } } });
+    expect(wakes(coldParent, "cut-1")).toBe(1);
+    expect(wakes(coldParent, "cut-1.resume-1")).toBe(0);
   });
 });
