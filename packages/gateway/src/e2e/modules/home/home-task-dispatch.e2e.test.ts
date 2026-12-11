@@ -2747,7 +2747,7 @@ describe("Session child tasks", () => {
       cacheWriteTokens: spend.cacheWriteTokens ?? 0, outputTokens: spend.outputTokens });
     expect(await readdir(join(f.tronHome, "state/session-tasks", parent.id, "tasks"))).toHaveLength(2);
     expect(existsSync(homeTasks) ? await readdir(homeTasks) : null).toEqual(homeBefore);
-  }, 30_000);
+  });
 
   it("enforces the read-only tool list on calls the model makes anyway", async () => {
     const f = await fixture();
@@ -2766,7 +2766,7 @@ describe("Session child tasks", () => {
       .find(entry => entry.type === "message" && entry.message?.role === "toolResult" && entry.message.toolCallId === "read-only-bash")?.message;
     expect(refused).toMatchObject({ isError: true });
     expect(result).toMatchObject({ text: "read-only answer", task: { terminalEvidence: { outcome: "final", reason: "last-message" } } });
-  }, 30_000);
+  });
 
   it("runs at most eight children per parent and stops them with the parent's signal or the parent's stop", async () => {
     const f = await fixture();
@@ -2788,5 +2788,5 @@ describe("Session child tasks", () => {
     expect((await tasks.stopChildren(parent.id)).sort()).toEqual(Array.from({ length: 7 }, (_unused, index) => `held-${index + 1}`).sort());
     for (const run of await Promise.all(runs.slice(1))) expect(run.task.terminalEvidence).toMatchObject({ outcome: "interrupted", reason: "task-stop" });
     expect(await tasks.stopChildren(parent.id)).toEqual([]);
-  }, 60_000);
+  });
 });

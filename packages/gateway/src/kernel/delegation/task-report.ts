@@ -164,7 +164,7 @@ export class HomeTaskReportOwner {
     append: (report: HomeTaskReport) => Promise<string>): Promise<string> {
     const request = admit(value);
     if (operationId !== this.identity.operationId) throw new Error("Stale task operation");
-    if (!("homeId" in this.identity)) throw new Error("A child task ends with its last message");
+    if (!("homeId" in this.identity)) throw new Error("Invalid task report");
     const identity = this.identity;
     return this.mutex.run(async () => {
       if (!this.admission) throw new Error("Task operation is retired");

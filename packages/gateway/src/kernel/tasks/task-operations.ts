@@ -522,7 +522,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     try {
       await this.stage("host-memory", launch.task.taskId, signal, () => this.setup.run(async () => {
         const limit = this.policy.runningLimit;
-        if (limit !== undefined && this.running.size >= limit) throw new GatewayError("conflict", `At most ${limit} child tasks run at once per session; wait for one to finish, then start this one`);
+        if (limit !== undefined && this.running.size >= limit) throw new GatewayError("conflict", `At most ${limit} child tasks run at once`);
         const memory = await this.policy.hostMemory();
         if (hostAdmission(memory) !== "admit") throw new GatewayError("conflict", `Host memory pressure is ${memory.pressure}; start the task once it returns to normal`);
         this.running.add(launch.task.taskId);

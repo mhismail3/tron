@@ -2,7 +2,6 @@ import type { ExtensionFactory } from "../pi/coding-agent.js";
 
 export const HOME_TASK_PRODUCER_REFUSAL_REASON = "Home tasks can't schedule work, launch or attach a mission, subscribe to a wake, control a run the task did not start, or use an unverified producer; do the work directly or report back.";
 export const HOME_TASK_SEALED_REASON = "The task report is sealed, so this task has ended; no further work runs.";
-const CHILD_TOOL_REFUSAL_REASON = "This child task's tool list does not include that tool.";
 export type HomeTaskProducerRefusal = "subagent-mutation" | "unverified-provider" | "schedule" | "wake-subscription";
 const READ_ONLY_ACTIONS = new Set(["guide", "children.list", "status", "list", "get", "models"]);
 const OWN_RUN_ACTIONS = new Set(["steer", "resume", "interrupt", "stop", "command.status", "command.yield", "command.cancel"]);
@@ -56,7 +55,7 @@ export function createHomeTaskWorkerExtension(input: {
     pi.on("before_agent_start", async event => { if (!input.childTools()) event.systemPromptOptions.sections.task = await input.contract(); });
     pi.on("tool_call", async event => {
       if (input.reportSealed()) return { block: true, reason: HOME_TASK_SEALED_REASON };
-      if (input.childTools()?.includes(event.toolName) === false) return { block: true, reason: CHILD_TOOL_REFUSAL_REASON };
+      if (input.childTools()?.includes(event.toolName) === false) return { block: true, reason: "Tool unavailable" };
       let reason: HomeTaskProducerRefusal | undefined;
       if (event.toolName === "schedule") reason = "schedule";
       else if (event.toolName === "subagent" || event.toolName === "subagent_supervisor" || event.toolName === "bg_wait") {
