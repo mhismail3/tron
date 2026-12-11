@@ -32,7 +32,6 @@ struct AutomationsSheet: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @PresentationState private var preferences = AutomationDashboardPreferencesOwner()
-    @PresentationState private var showingFilters = false
     @PresentationState private var createPresented = false
 
     private var viewPreferences: AutomationDashboardViewPreferences {
@@ -65,14 +64,7 @@ struct AutomationsSheet: View {
             accent: .tronAccent,
             onDone: onDone
         ) {
-            Button { showingFilters = true } label: {
-                Image(systemName: TronSymbol.filter)
-                    .font(TronTypography.buttonSM)
-            }
-            .tronToolbarAction(accent: .tronAccent)
-            .accessibilityLabel("Filter")
-            .accessibilityValue(isFiltered ? "Filtered" : "All")
-            .accessibilityIdentifier("automations.filter")
+            filterMenu
         } content: {
             content(rows)
         } floating: {
@@ -107,9 +99,6 @@ struct AutomationsSheet: View {
         }
         .tronManagedSheet(isPresented: $createPresented, identity: "automation.create") {
             AutomationFormView(selection: nil, onSaved: { createPresented = false })
-        }
-        .tronManagedSheet(isPresented: $showingFilters, identity: "automation.filters") {
-            automationFilterSheet
         }
     }
 
@@ -154,73 +143,22 @@ struct AutomationsSheet: View {
         viewPreferences = next
     }
 
-    private var automationFilterSheet: some View {
-        TronDashboardFilterSheet(
-            title: "Filter",
-            accent: .tronAccent,
-            onDone: { showingFilters = false }
-        ) {
-            TronDashboardFilterSectionTitle(
-                title: "Status",
-                detail: "Limit the list by lifecycle state."
-            )
-            ForEach(AutomationInventoryFilter.allCases) { option in
-                TronDashboardFilterOption(
-                    title: option.rawValue,
-                    selected: filter == option,
-                    accent: .tronAccent
-                ) {
-                    updateViewPreferences { $0.inventoryFilter = option }
-                }
-            }
-
-            TronDashboardFilterSectionTitle(
-                title: "Action",
-                detail: "Show prompts, notifications, or both."
-            )
-            .padding(.top, TronSpacing.md)
-            TronDashboardFilterOption(
-                title: "All action types",
-                selected: actionFilter == nil,
-                accent: .tronAccent
-            ) {
-                updateViewPreferences { $0.actionFilter = nil }
-            }
-            ForEach(AutomationActionKind.allCases, id: \.self) { action in
-                TronDashboardFilterOption(
-                    title: action.label,
-                    selected: actionFilter == action,
-                    accent: .tronAccent
-                ) {
-                    updateViewPreferences { $0.actionFilter = action }
-                }
-            }
-
+    private var filterMenu: some View {
+        TronFilterMenu(isFiltered: isFiltered, identifier: "automations.filter", accent: .tronAccent,
+                       reset: ("All Automations", { updateViewPreferences { $0 = AutomationDashboardViewPreferences() } })) {
+            TronFilterPicker(title: "Status", selection: binding(\.inventoryFilter),
+                             options: AutomationInventoryFilter.allCases.map { ($0 == .all ? "Any status" : $0.rawValue, $0) })
+            TronFilterPicker(title: "Action", selection: binding(\.actionFilter),
+                             options: [("Any action", nil)] + AutomationActionKind.allCases.map { ($0.label, Optional($0)) })
             if availableBuckets.count > 1 {
-                TronDashboardFilterSectionTitle(
-                    title: "Gateway",
-                    detail: "Show Automations from one connected Gateway or all of them."
-                )
-                .padding(.top, TronSpacing.md)
-                TronDashboardFilterOption(
-                    title: "All Gateways",
-                    selected: serverFilter == nil,
-                    accent: .tronAccent
-                ) {
-                    updateViewPreferences { $0.selectedProfileID = nil }
-                }
-                ForEach(availableBuckets) { bucket in
-                    TronDashboardFilterOption(
-                        title: bucket.profile.label,
-                        detail: "Connected",
-                        selected: serverFilter == bucket.profile.id,
-                        accent: .tronAccent
-                    ) {
-                        updateViewPreferences { $0.selectedProfileID = bucket.profile.id }
-                    }
-                }
+                TronFilterPicker(title: "Gateway", selection: Binding(get: { serverFilter }, set: { id in updateViewPreferences { $0.selectedProfileID = id } }),
+                                 options: [("Any Gateway", nil)] + availableBuckets.map { ($0.profile.label, Optional($0.profile.id)) })
             }
         }
+    }
+
+    private func binding<Value>(_ key: WritableKeyPath<AutomationDashboardViewPreferences, Value>) -> Binding<Value> {
+        Binding(get: { viewPreferences[keyPath: key] }, set: { value in updateViewPreferences { $0[keyPath: key] = value } })
     }
 }
 
