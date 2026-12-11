@@ -22,6 +22,7 @@ struct ChatRoutes: ViewModifier {
     let sessionID: String
     let initialHistoryEntryID: String?
     let onForkCreated: (AppModel.SessionNavigationRoute) -> Void
+    var onOpenFromHomeSheet: ((AppModel.SessionNavigationRoute, HomeSheetRoute) -> Void)? = nil
     @Binding var showContext: Bool
     @Binding var showSettings: Bool
     @Binding var queuedMessageEditor: QueuedMessageEditorRoute?
@@ -54,6 +55,7 @@ struct ChatRoutes: ViewModifier {
     @Binding var homeSheet: HomeSheetRoute?
     @Environment(AppModel.self) private var model
     @State private var forkNavigation = ChatForkNavigationOwner()
+    @State private var stagedReturnSheet: HomeSheetRoute?
 
     func body(content: Content) -> some View {
         content
@@ -63,6 +65,7 @@ struct ChatRoutes: ViewModifier {
                               guard let staged = try? model.navigationRouteForHomeSession(
                                   profileID: route.profileID, sessionID: openedSessionID) else { return }
                               forkNavigation.stage(staged)
+                              stagedReturnSheet = route
                               homeSheet = nil
                           })
             }
@@ -190,9 +193,11 @@ struct ChatRoutes: ViewModifier {
     }
 
     private func completeStagedNavigationAfterDismissal() {
+        let returnSheet = stagedReturnSheet
+        stagedReturnSheet = nil
         guard let route = forkNavigation.consume(),
               model.ownsNavigationRoute(route) else { return }
-        onForkCreated(route)
+        if let returnSheet, let onOpenFromHomeSheet { onOpenFromHomeSheet(route, returnSheet) } else { onForkCreated(route) }
     }
 }
 

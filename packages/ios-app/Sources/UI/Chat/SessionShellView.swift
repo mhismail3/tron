@@ -65,6 +65,14 @@ struct SessionShellProfileRouteOwner {
     }
 }
 
+enum DashboardReturnSheet {
+    case automations(AutomationSummarySelection?)
+    case backgroundSource(BackgroundSource)
+    case homeSection(HomeDashboardSections.Section)
+    case decisions
+    case homeChat(AppModel.SessionNavigationRoute, HomeSheetRoute)
+}
+
 struct SessionShellView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -73,6 +81,9 @@ struct SessionShellView: View {
     @State private var showNewSession = false
     @State private var showSettings = false
     @State private var showingAutomations = false
+    @State private var automationSelection: AutomationSummarySelection?
+    @State private var returnPoint: (routeID: String, sheet: DashboardReturnSheet)?
+    @State private var restoredHomeSheet: (routeID: String, sheet: HomeSheetRoute)?
     @State private var showingArtifacts = false
     @State private var presentedSession: AppModel.SessionNavigationRoute?
     @State private var sessionToDelete: CatalogSession?
@@ -148,8 +159,8 @@ struct SessionShellView: View {
                 }
                     .tronTopBlur(.sheet)
             }
-            .automationsSheet(isPresented: $showingAutomations, identity: "dashboard.automations",
-                              onOpenSession: openAutomationSession)
+            .automationsSheet(isPresented: $showingAutomations, selection: $automationSelection, identity: "dashboard.automations",
+                              onOpenSession: { openAutomationSession(profileID: $0, sessionID: $1, from: .automations(automationSelection)) })
             .tronManagedSheet(isPresented: $showingArtifacts, identity: "dashboard.artifacts") {
                 ArtifactsSheet()
             }
@@ -165,7 +176,7 @@ struct SessionShellView: View {
             .tronManagedSheet(isPresented: $showingDecisions, identity: "dashboard.decisions") {
                 DecisionCenterSheet(onOpenSession: { sessionID in
                     guard let profileID = model.profiles.selected?.id else { return }
-                    Task { if let route = try? await model.navigationRoute(profileID: profileID, sessionID: sessionID) { present(route) } }
+                    Task { if let route = try? await model.navigationRoute(profileID: profileID, sessionID: sessionID) { present(route, returningTo: .decisions) } }
                 }, onDone: { showingDecisions = false })
             }
             .tronManagedSheet(item: $homeSectionSheet, identity: { "dashboard.home-section.\($0.id)" }) { section in
@@ -174,7 +185,7 @@ struct SessionShellView: View {
             .tronManagedSheet(item: $backgroundSource, identity: { "dashboard.background-source.\($0.id)" }) { source in
                 BackgroundSourcePage(source: source, onOpenSession: { profileID, sessionID in
                     backgroundSource = nil
-                    openAutomationSession(profileID: profileID, sessionID: sessionID)
+                    openAutomationSession(profileID: profileID, sessionID: sessionID, from: .backgroundSource(source))
                 }, onDone: { backgroundSource = nil })
             }
             .tronManagedSheet(
@@ -220,6 +231,7 @@ struct SessionShellView: View {
                     revoke: model.revokePresentationIntake
                 )
                 if presentedSession != route {
+                    returnPoint = nil
                     navigationOwner.invalidate()
                     routeReplacementOwner.invalidate()
                     presentedSession = route
@@ -267,7 +279,7 @@ struct SessionShellView: View {
         .tint(Color.tronAccent)
     }
 
-    private func openAutomationSession(profileID: String, sessionID: String) {
+    private func openAutomationSession(profileID: String, sessionID: String, from sheet: DashboardReturnSheet) {
         guard openingSessionID == nil else { return }
         openingSessionID = "\(profileID):\(sessionID)"
         let navigationIntent = navigationOwner.begin()
@@ -277,7 +289,7 @@ struct SessionShellView: View {
                 let route = try await model.navigationRoute(profileID: profileID, sessionID: sessionID)
                 guard navigationOwner.admit(navigationIntent), model.ownsNavigationRoute(route) else { return }
                 showingAutomations = false
-                present(route)
+                present(route, returningTo: sheet)
             } catch is CancellationError {
                 return
             } catch {
@@ -289,7 +301,7 @@ struct SessionShellView: View {
     private var sessionDashboardScreen: some View {
         DashboardChrome(
             header: dashboardHeader,
-            onOpenAutomations: { showingAutomations = true },
+            onOpenAutomations: { automationSelection = nil; showingAutomations = true },
             onOpenArtifacts: { showingArtifacts = true },
             actions: dashboardMenuActions,
             home: model.homeStatus.isAvailable
@@ -308,7 +320,9 @@ struct SessionShellView: View {
                     initialModel: route.initialModel,
                     initialHistoryEntryID: route.initialHistoryEntryID,
                     isHomeRoute: route.isHome,
-                    onForkCreated: present,
+                    onForkCreated: { present($0) },
+                    onOpenFromHomeSheet: { present($0, returningTo: .homeChat(route, $1)) },
+                    initialHomeSheet: restoredHomeSheet?.routeID == route.id ? restoredHomeSheet?.sheet : nil,
                     performanceSignposts: model.performanceSignposts
                 )
                 .onChange(of: activity.allowsPresentationPublication) { _, _ in
@@ -345,14 +359,21 @@ struct SessionShellView: View {
                             )
                         }
                     }
-                    completeRouteReplacement(afterRetiring: route.id, token: token)
+                    let returning = returnPoint?.routeID == route.id ? returnPoint?.sheet : nil
+                    if returning != nil { returnPoint = nil }
+                    if restoredHomeSheet?.routeID == route.id { restoredHomeSheet = nil }
+                    if !completeRouteReplacement(afterRetiring: route.id, token: token),
+                       presentedSession == nil, let returning {
+                        restore(returning)
+                    }
                 }
             )
         }
     }
 
-    private func present(_ route: AppModel.SessionNavigationRoute) {
+    private func present(_ route: AppModel.SessionNavigationRoute, returningTo sheet: DashboardReturnSheet? = nil) {
         guard model.ownsNavigationRoute(route) else { return }
+        returnPoint = sheet.map { (route.id, $0) }
         navigationOwner.invalidate()
         let current = presentedSession
         let action = routeReplacementOwner.request(
@@ -376,14 +397,29 @@ struct SessionShellView: View {
         }
     }
 
+    private func restore(_ sheet: DashboardReturnSheet) {
+        switch sheet {
+        case .automations(let selection):
+            automationSelection = selection
+            showingAutomations = true
+        case .backgroundSource(let source): backgroundSource = source
+        case .homeSection(let section): homeSectionSheet = section
+        case .decisions: showingDecisions = true
+        case .homeChat(let route, let homeSheet):
+            restoredHomeSheet = (route.id, homeSheet)
+            present(route)
+        }
+    }
+
+    @discardableResult
     private func completeRouteReplacement(
         afterRetiring routeID: String,
         token: PresentationSurfaceToken
-    ) {
+    ) -> Bool {
         guard let replacement = routeReplacementOwner.completeRetirement(
             routeID: routeID,
             token: token
-        ) else { return }
+        ) else { return false }
         Task { @MainActor in
             await Task.yield()
             guard presentedSession == nil,
@@ -392,12 +428,14 @@ struct SessionShellView: View {
             transaction.disablesAnimations = true
             withTransaction(transaction) { presentedSession = replacement }
         }
+        return true
     }
 
     @MainActor
     private func presentPushNavigation(_ request: AppModel.PushNavigationRequest) async {
         navigationOwner.invalidate()
         routeReplacementOwner.invalidate()
+        returnPoint = nil
         showNewSession = false
         showSettings = false
         showingAutomations = false
@@ -631,7 +669,7 @@ struct SessionShellView: View {
             },
             onOpen: { session in
                 homeSectionSheet = nil
-                openSession(session)
+                openSession(session, from: .homeSection(section))
             },
             onUnarchive: { setArchived($0, archived: false) },
             onDelete: { delete($0) },
@@ -698,7 +736,7 @@ struct SessionShellView: View {
         }
     }
 
-    private func openSession(_ session: CatalogSession) {
+    private func openSession(_ session: CatalogSession, from sheet: DashboardReturnSheet? = nil) {
         guard openingSessionID == nil else { return }
         openingSessionID = session.dashboardID
         let navigationIntent = navigationOwner.begin()
@@ -708,7 +746,7 @@ struct SessionShellView: View {
                 let route = try await model.navigationRoute(for: session)
                 guard navigationOwner.admit(navigationIntent),
                       model.ownsNavigationRoute(route) else { return }
-                present(route)
+                present(route, returningTo: sheet)
             } catch is CancellationError {
                 return
             } catch {

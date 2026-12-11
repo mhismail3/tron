@@ -10,18 +10,20 @@ struct AutomationSummarySelection: Hashable, Identifiable {
 extension View {
     func automationsSheet(
         isPresented: Binding<Bool>,
+        selection: Binding<AutomationSummarySelection?>,
         identity: String,
         opensSessions: @escaping (String) -> Bool = { _ in true },
         onOpenSession: @escaping @MainActor (String, String) -> Void
     ) -> some View {
         tronManagedSheet(isPresented: isPresented, identity: identity) {
-            AutomationsSheet(opensSessions: opensSessions, onOpenSession: onOpenSession,
+            AutomationsSheet(selected: selection, opensSessions: opensSessions, onOpenSession: onOpenSession,
                              onDone: { isPresented.wrappedValue = false })
         }
     }
 }
 
 struct AutomationsSheet: View {
+    @Binding var selected: AutomationSummarySelection?
     let opensSessions: (String) -> Bool
     let onOpenSession: @MainActor (String, String) -> Void
     let onDone: () -> Void
@@ -31,7 +33,6 @@ struct AutomationsSheet: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @PresentationState private var preferences = AutomationDashboardPreferencesOwner()
     @PresentationState private var showingFilters = false
-    @PresentationState private var selected: AutomationSummarySelection?
     @PresentationState private var createPresented = false
 
     private var viewPreferences: AutomationDashboardViewPreferences {
