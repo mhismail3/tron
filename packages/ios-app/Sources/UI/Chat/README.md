@@ -214,7 +214,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   Context Window), read from `settings.resolve`, the model catalog and the session's thinking levels; writes
   go through `settings.change`; the shared approval sheet owns request review.
   Session container: Workspace (`workspace-inspector.v1`), Instructions, Session
-  History (`session-history-pages.v1`), Subagent History;
+  History (`session-history-pages.v1`), Subagent History, Tasks (`TasksSheet(owner: .session(id))`, the session's child tasks);
   Terminal and Export as HTML/JSON. Workspace gives its single-line horizontally scrolling path a full line above a
   horizontally scrolling status-pill row; status content stays clipped to that row. Manage Session, the Home sheet and every sheet they open take
   the selected primary sheet theme (semantic colors aside). Session's usage, Model, workspace/history
@@ -239,8 +239,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `home.prompt` and follows a successor chapter carrying the unsent draft. A chat claiming Home reads
   **Home** in its top bar: its ring opens the Home sheet, its gear opens Settings, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
   and read through `HomeSheetReadOwner`; Tasks follow the Gateway
-  [Home contract](../../../../gateway/src/modules/home/tasks.md). Task Stop and Steer live in the worker's chat
-  (#911). `HomeContextSummaryCard` shows a native used-fraction ring, state and pressure-colored
+  [Home contract](../../../../gateway/src/modules/home/tasks.md). `HomeContextSummaryCard` shows a native used-fraction ring, state and pressure-colored
   worker pills, cumulative Total tokens (`input + output + cacheRead + cacheWrite`) and the latest
   cache-hit percentage, with the ring centered against title and subtext together. Its stats line
   uses `SessionSummaryTypography.usageValue` (the shared Dynamic Type code family at the settings
@@ -284,12 +283,18 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   tap presents a `TronConfirmationSheet` before the mutation. An unresolved Home command replaces them
   with Check completion (`home-manage-check-completion`).
 - Home delegation is global (one Home per Gateway) and shows in the Manage Home subsheet below its rows
-  (`HomeTaskSheet(permissionsFor:)`, polled `home.taskPermissions`) only when there is something to act on:
+  (`HomeTaskPermissionsView`, polled `home.taskPermissions`) only when there is something to act on:
   an active or to-be-reconfirmed scope (`home-delegation`: title "Home delegation", subtitle "All trusted
   projects", Active/Reconfirm pill and Revoke as trailing content that stacks below the labels before it
   could cover them), Reconfirm permissions when needed, and each available one-use grant (key, target, Revoke).
   With none, it shows nothing, including no loading or error state. Every Revoke confirms in a
   `TronConfirmationSheet`; granting stays on the native approval card.
+- **Tasks.** One `TasksSheet(owner:)` serves Home (owner `home`, Home sheet › Tasks) and a session's children
+  (owner `session:<id>`, Manage Session › Tasks), reading `tasks.list` and `tasks.spend` (the caption's token total).
+  A row opens `TaskSheet`: `tasks.status` detail, Output (Report from `tasks.report`, settled only; Transcript from
+  `tasks.transcript`, each paged in `TaskTextSheet`), Control (Steer and Stop while active, Resume once settled,
+  through `tasks.steer`/`tasks.stop`/`tasks.resume` with a confirmation or text entry). Home adds View all
+  check-ins (`home.taskHistory`) and Redeliver (`home.redeliverTaskResult`), which carry Home's route.
 - Tasks default to all work; the top-leading `TronFilterMenu` narrows to in-progress or finished. The list has no Reload: it re-reads its first page every 5 s while active and only that page is loaded (a second page ends the poll); a failed read waits
   for Retry. View all check-ins keeps Reload and does not poll. The Gateway owns grouping by explicit resume links, never by title.
 - Task check-ins use shared list insets and line/block spacing once per record: summary headline,
