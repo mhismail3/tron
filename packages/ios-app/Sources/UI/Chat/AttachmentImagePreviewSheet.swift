@@ -79,9 +79,7 @@ struct AttachmentImagePreviewSheet: View {
     private var pager: some View {
         let margin = AttachmentImagePreviewLayout.margin
         let paged = pages.count > 1
-        let corners = (top: TronSheetStage.topRadius - margin,
-                       bottom: paged ? AttachmentImagePreviewLayout.photoCornerRadius
-                           : TronSheetStage.surfaceBottomRadius(minimum: AttachmentImagePreviewLayout.photoCornerRadius, inset: margin))
+        let corners = (top: TronSheetStage.topRadius - margin, bottom: AttachmentImagePreviewLayout.photoCornerRadius)
         return VStack(spacing: 0) {
             GeometryReader { geometry in ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
@@ -109,17 +107,21 @@ struct AttachmentImagePreviewSheet: View {
                 .scrollEdgeEffectHidden(true, for: .all)
                 .onChange(of: geometry.size.width, initial: true) { proxy.scrollTo(pages[index].id) }
             } }
-            if paged {
-                AttachmentImagePageControl(count: pages.count, index: index) { next in
-                    withAnimation(reduceMotion ? nil : .smooth) { selection = pages[next].id }
+            Group {
+                if paged {
+                    AttachmentImagePageControl(count: pages.count, index: index) { next in
+                        withAnimation(reduceMotion ? nil : .smooth) { selection = pages[next].id }
+                    }
+                } else {
+                    Color.clear
                 }
-                .frame(height: AttachmentImagePreviewLayout.pageControlHeight)
-                .padding(.bottom, max(TronSheetStage.bottomSafeArea - AttachmentImagePreviewLayout.pageControlHeight / 2, margin))
-                .opacity(isZoomed ? 0 : 1)
-                .allowsHitTesting(!isZoomed)
-                .accessibilityHidden(isZoomed)
-                .animation(ChatMotion.attachmentPreview(reduceMotion: reduceMotion), value: isZoomed)
             }
+            .frame(height: AttachmentImagePreviewLayout.pageControlHeight)
+            .padding(.bottom, max(TronSheetStage.bottomSafeArea - AttachmentImagePreviewLayout.pageControlHeight / 2, margin))
+            .opacity(isZoomed ? 0 : 1)
+            .allowsHitTesting(!isZoomed)
+            .accessibilityHidden(isZoomed)
+            .animation(ChatMotion.attachmentPreview(reduceMotion: reduceMotion), value: isZoomed)
         }
         .ignoresSafeArea(.container, edges: .bottom)
     }
