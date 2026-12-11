@@ -49,7 +49,8 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                 content
                     .environment(\.tronSheetKeyboardLifts, false)
                     .scrollDismissesKeyboard(.interactively)
-                    .padding(.top, isPresented ? chrome : 0)
+                    .environment(\.tronTopBlurExtent, isPresented ? chrome : 0)
+                    .safeAreaPadding(.top, isPresented ? chrome : 0)
                     .transaction { if !morphs { $0.animation = nil } }
             } else {
                 content
@@ -64,7 +65,8 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                     .environment(\.tronSheetFitsContent, false)
                     .tronSheetFitReports(false)
                     .scrollDismissesKeyboard(.interactively)
-                    .padding(.top, chrome)
+                    .environment(\.tronTopBlurExtent, chrome)
+                    .safeAreaPadding(.top, chrome)
                     .offset(y: isPresented || !morphs ? 0 : -chrome)
                     .opacity(isPresented ? 1 : 0)
                     .allowsHitTesting(isPresented)

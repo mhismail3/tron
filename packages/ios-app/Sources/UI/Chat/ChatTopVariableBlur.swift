@@ -29,14 +29,16 @@ enum TronTopBlurStyle {
 struct TronTopBlurOverlay: View {
     let style: TronTopBlurStyle
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.tronTopBlurExtent) private var extent
 
     var body: some View {
+        let lead = extent / (style.height + extent)
         ZStack {
-            ChatTopVariableBlur(maxBlurRadius: style.radius, darkMode: colorScheme == .dark)
-            TronEdgeBlurTint(edge: .top)
+            ChatTopVariableBlur(maxBlurRadius: style.radius, darkMode: colorScheme == .dark, lead: lead)
+            TronEdgeBlurTint(edge: .top, lead: lead)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: style.height)
+        .frame(height: style.height + extent)
         .frame(maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
@@ -47,6 +49,7 @@ struct TronTopBlurOverlay: View {
 private struct TronEdgeBlurTint: View {
     let edge: VerticalEdge
     var strength: Double = 1
+    var lead: CGFloat = 0
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -66,7 +69,7 @@ private struct TronEdgeBlurTint: View {
                     Color.tronBackground.opacity(0.28 * strength),
                     Color.clear,
                 ],
-            startPoint: edge == .top ? .top : .bottom,
+            startPoint: UnitPoint(x: 0.5, y: edge == .top ? lead : 1 - lead),
             endPoint: edge == .top ? .bottom : .top
         )
     }
@@ -165,6 +168,8 @@ private struct TronTopBlurFlippedKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    @Entry var tronTopBlurExtent: CGFloat = 0
+
     var tronTopBlurFlipped: Bool {
         get { self[TronTopBlurFlippedKey.self] }
         set { self[TronTopBlurFlippedKey.self] = newValue }
@@ -292,12 +297,14 @@ struct ChatTopVariableBlur: UIViewRepresentable {
     var maxBlurRadius: CGFloat = 18
     var darkMode = false
     var fadesFromBottom = false
+    var lead: CGFloat = 0
 
     func makeUIView(context: Context) -> VariableBackdropBlurView {
         VariableBackdropBlurView(
             maxBlurRadius: maxBlurRadius,
             darkMode: darkMode,
-            fadesFromBottom: fadesFromBottom
+            fadesFromBottom: fadesFromBottom,
+            lead: lead
         )
     }
 
@@ -305,6 +312,7 @@ struct ChatTopVariableBlur: UIViewRepresentable {
         blurView.maxBlurRadius = maxBlurRadius
         blurView.darkMode = darkMode
         blurView.fadesFromBottom = fadesFromBottom
+        blurView.lead = lead
     }
 }
 
@@ -327,13 +335,24 @@ final class VariableBackdropBlurView: UIVisualEffectView {
     var fadesFromBottom: Bool {
         didSet {
             guard fadesFromBottom != oldValue else { return }
-            installEdgeMask()
-            #if TRON_PRIVATE_VARIABLE_BLUR
-            renderedMask = nil
-            configuredRadius = nil
-            #endif
-            setNeedsLayout()
+            refreshMasks()
         }
+    }
+
+    var lead: CGFloat {
+        didSet {
+            guard lead != oldValue else { return }
+            refreshMasks()
+        }
+    }
+
+    private func refreshMasks() {
+        installEdgeMask()
+        #if TRON_PRIVATE_VARIABLE_BLUR
+        renderedMask = nil
+        configuredRadius = nil
+        #endif
+        setNeedsLayout()
     }
 
     private let edgeMask = CAGradientLayer()
@@ -347,10 +366,11 @@ final class VariableBackdropBlurView: UIVisualEffectView {
     private var renderedMaskScale: CGFloat = 0
     #endif
 
-    init(maxBlurRadius: CGFloat, darkMode: Bool = false, fadesFromBottom: Bool = false) {
+    init(maxBlurRadius: CGFloat, darkMode: Bool = false, fadesFromBottom: Bool = false, lead: CGFloat = 0) {
         self.maxBlurRadius = maxBlurRadius
         self.darkMode = darkMode
         self.fadesFromBottom = fadesFromBottom
+        self.lead = lead
         #if TRON_PRIVATE_VARIABLE_BLUR
         variableBlurFilter = TronMakePrivateVariableBlurFilter()
         #endif
@@ -389,7 +409,7 @@ final class VariableBackdropBlurView: UIVisualEffectView {
     private func installEdgeMask() {
         edgeMask.colors = Self.edgeMaskColors
         edgeMask.locations = Self.edgeMaskLocations
-        edgeMask.startPoint = CGPoint(x: 0.5, y: fadesFromBottom ? 1 : 0)
+        edgeMask.startPoint = CGPoint(x: 0.5, y: fadesFromBottom ? 1 - lead : lead)
         edgeMask.endPoint = CGPoint(x: 0.5, y: fadesFromBottom ? 0 : 1)
         layer.mask = edgeMask
     }
@@ -444,7 +464,8 @@ final class VariableBackdropBlurView: UIVisualEffectView {
             renderedMask = Self.makeTopGradientMask(
                 size: bounds.size,
                 scale: renderedMaskScale,
-                fadesFromBottom: fadesFromBottom
+                fadesFromBottom: fadesFromBottom,
+                lead: lead
             )
         }
         guard let renderedMask else { return false }
@@ -464,7 +485,8 @@ final class VariableBackdropBlurView: UIVisualEffectView {
     private static func makeTopGradientMask(
         size: CGSize,
         scale: CGFloat,
-        fadesFromBottom: Bool
+        fadesFromBottom: Bool,
+        lead: CGFloat
     ) -> CGImage? {
         guard size.width > 0, size.height > 0 else { return nil }
 
@@ -481,7 +503,7 @@ final class VariableBackdropBlurView: UIVisualEffectView {
 
             rendererContext.cgContext.drawLinearGradient(
                 gradient,
-                start: CGPoint(x: size.width / 2, y: fadesFromBottom ? size.height : 0),
+                start: CGPoint(x: size.width / 2, y: (fadesFromBottom ? 1 - lead : lead) * size.height),
                 end: CGPoint(x: size.width / 2, y: fadesFromBottom ? 0 : size.height),
                 options: [.drawsBeforeStartLocation, .drawsAfterEndLocation]
             )
