@@ -362,7 +362,6 @@ struct ToolTechnicalDetails: View {
                         identifier: "technical-view-all-\(section.title)",
                         action: { full = ToolFullText(title: section.title, text: section.text) }
                     ) : nil) { TronTechnicalSectionLabel(section.title) }
-                        .foregroundStyle(accent)
                     ToolViewFlatText(text: section.text)
                 }
                 .containerValue(\.tronSettingsSection, false)
