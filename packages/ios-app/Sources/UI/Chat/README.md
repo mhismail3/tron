@@ -56,17 +56,14 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   per server. Its rows open the session; Unarchive and Delete are in the row's context menu (the sheet
   is a ScrollView, so there are no swipes) and its accessibility actions, each confirmed. Sheet search
   filters loaded archived titles too, loading the first pages when a query starts.
-- **Background.** The Gateway's `SessionSummary.background` decides placement; iOS only groups by it.
-  Background rows leave Other Sessions and appear last under **Background**, one row per Automation
-  (name from the Automation catalog, last run time, ✓ / pulse / red dot), only sources run in the last
-  three days; its View All opens a **Background** sheet of every source, whose search lists matching
-  background runs. A `child` task's session is also `background` but belongs to no source, so it shows
-  only in its parent's Manage Session › Tasks. A source row opens the Automation
-  page, whose Recent Runs read one line per run (day and time, status, a chat glyph once promoted);
-  a source missing from its Gateway's loaded catalog opens a full-height **Deleted Automation** list of
-  its runs (titled **Automation** while that Gateway's catalog is loading or failed).
-  A run's title is "<source> · <time>" and its envelope header is a **Started by** chip opening the
-  source; a promoted run shows a "from <source>" pill in Other Sessions.
+- **Automation runs.** The Gateway's `SessionSummary.background` decides placement: a background
+  session (an Automation run or `child` task nobody has typed into) is not on the dashboard. Runs stay
+  reachable from Automations › an Automation's Recent Runs (status, a chat glyph once promoted); a
+  `child` task's session from its parent's Manage Session › Tasks. A run's title is "<Automation> ·
+  <time>" and its envelope header is a **Started by** chip opening the Automation (a **Deleted
+  Automation** sheet when its Gateway's loaded catalog no longer has it).
+- **Row markers.** A session row's trailing `SessionRowMarker` icons name aspects of the session
+  (Automation-created, forked), each with an accessibility label and no text.
   The **Decisions** row always shows when the Gateway has `decisions.v1`, with a check seal while
   nothing is open; its subtitle reads "No decisions waiting" only once a read confirms that.
   A newer archive authority retires an in-flight pass and starts a fresh first-page pass; a
@@ -231,7 +228,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   bar state never moves it during an interactive back swipe (`InteractivePopGestureEnabler` keeps the
   edge gesture). UI tests find it as `chat.top-bar`.
 - **Back to the opening sheet.** A chat opened from a dashboard sheet (Automations and its detail,
-  a Background source, a View All section, Decisions) or from a Home sheet inside a chat (Tasks' Open
+  a View All section, Decisions) or from a Home sheet inside a chat (Tasks' Open
   Session, Manage Home's Automations) records that sheet with its route; when the chat is popped (Back or
   swipe) with no replacement route, `SessionShellView` re-presents the sheet. Sheet-local state such as
   scroll position is not kept; the dashboard Automations sheet keeps its open detail, and a Home sheet

@@ -67,7 +67,6 @@ struct SessionShellProfileRouteOwner {
 
 enum DashboardReturnSheet {
     case automations(AutomationSummarySelection?)
-    case backgroundSource(BackgroundSource)
     case homeSection(HomeDashboardSections.Section)
     case decisions
     case homeChat(AppModel.SessionNavigationRoute, HomeSheetRoute)
@@ -104,7 +103,6 @@ struct SessionShellView: View {
     @State private var homeStatusSurfaceToken: PresentationSurfaceToken?
     @State private var mountedHomeChatRouteID: String?
     @State private var homeSectionSheet: HomeDashboardSections.Section?
-    @State private var backgroundSource: BackgroundSource?
     @State private var showingDecisions = false
     @State private var openedArtifact: ArtifactEntry?
     private let pins = ArtifactPins.shared
@@ -186,12 +184,6 @@ struct SessionShellView: View {
             }
             .tronManagedSheet(item: $homeSectionSheet, identity: { "dashboard.home-section.\($0.id)" }) { section in
                 homeSectionRowsSheet(section)
-            }
-            .tronManagedSheet(item: $backgroundSource, identity: { "dashboard.background-source.\($0.id)" }) { source in
-                BackgroundSourcePage(source: source, onOpenSession: { profileID, sessionID in
-                    backgroundSource = nil
-                    openAutomationSession(profileID: profileID, sessionID: sessionID, from: .backgroundSource(source))
-                }, onDone: { backgroundSource = nil })
             }
             .tronManagedSheet(
                 isPresented: $showingHomeUsageProviders,
@@ -408,7 +400,6 @@ struct SessionShellView: View {
         case .automations(let selection):
             automationSelection = selection
             showingAutomations = true
-        case .backgroundSource(let source): backgroundSource = source
         case .homeSection(let section): homeSectionSheet = section
         case .decisions: showingDecisions = true
         case .homeChat(let route, let homeSheet):
@@ -620,30 +611,6 @@ struct SessionShellView: View {
                               viewsAll: hasArchived,
                               hint: "Shows every other session, read or unread")
         }
-        let recent = sections.recentBackgroundSources()
-        if !recent.isEmpty {
-            let backgroundOrder = (order.values.max() ?? 0) + 1
-            Section {
-                ForEach(recent.prefix(HomeDashboardLayout.sectionRowLimit)) { source in
-                    Button { backgroundSource = source } label: { BackgroundSourceRow(source: source) }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("home-background-source-\(source.id)")
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(SessionDashboardLayout.rowInsets)
-                        .tronDashboardSectionReveal(order: backgroundOrder, revealStart: homeRevealStart)
-                }
-            } header: {
-                dashboardSectionHeader(HomeDashboardSections.Section.background.title, viewAll: TronSectionHeaderAction(
-                    title: "View All",
-                    accessibilityLabel: "View all background sources",
-                    hint: "Shows every source, including idle ones",
-                    identifier: "home-background-view-all",
-                    action: { homeSectionSheet = .background }
-                ))
-                .tronDashboardSectionReveal(order: backgroundOrder, revealStart: homeRevealStart)
-            }
-        }
     }
 
     private func cappedHomeSection(
@@ -676,11 +643,6 @@ struct SessionShellView: View {
             section: section,
             rows: sections.sheetRows(section).map {
                 HomeSectionRowsSheet.Row(session: $0, activity: dashboardPresentation.activity(for: $0))
-            },
-            backgroundSources: sections.backgroundSources,
-            onOpenSource: { source in
-                homeSectionSheet = nil
-                backgroundSource = source
             },
             onOpen: { session in
                 homeSectionSheet = nil
@@ -1059,11 +1021,32 @@ struct DashboardIndicatorSwap<State: Hashable, Content: View>: View {
     }
 }
 
+enum SessionRowMarker {
+    case automation, fork
+
+    var symbol: String {
+        switch self {
+        case .automation: "clock.arrow.circlepath"
+        case .fork: "arrow.triangle.branch"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .automation: "From Automation"
+        case .fork: "forked session"
+        }
+    }
+
+    static func markers(for session: CatalogSession) -> [SessionRowMarker] {
+        (session.isAutomationCreated ? [.automation] : []) + (session.isFork ? [.fork] : [])
+    }
+}
+
 struct HistoricalSessionRow: View {
     let session: CatalogSession
     let activity: DashboardSessionActivity
     let showsContext: Bool
-    @Environment(AppModel.self) private var model
     @Environment(\.tronPresentationActivity) private var presentationActivity
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1091,19 +1074,8 @@ struct HistoricalSessionRow: View {
             DashboardIndicatorSwap(state: indicatorState) { _ in sessionIndicator }
         } trailing: {
             HStack(spacing: 5) {
-                if let origin = session.creationOrigin, !session.background {
-                    TronStatusPill(text: "from \(model.backgroundSourceName(profileID: session.gatewayProfileID, automationID: origin.automationId))",
-                                   accent: .tronAccent)
-                        .fixedSize()
-                        .task { model.loadAutomationNames() }
-                } else if session.isAutomationCreated {
-                    Image(systemName: BackgroundSourcePresentation.icon)
-                        .font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .semibold))
-                        .foregroundStyle(Color.tronAccent)
-                        .accessibilityHidden(true)
-                }
-                if session.isFork {
-                    Image(systemName: "arrow.triangle.branch")
+                ForEach(markers, id: \.self) { marker in
+                    Image(systemName: marker.symbol)
                         .font(TronTypography.sans(size: TronTypography.sizeCaption, weight: .semibold))
                         .foregroundStyle(Color.tronAccent)
                         .accessibilityHidden(true)
@@ -1112,8 +1084,10 @@ struct HistoricalSessionRow: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(session.title)\(session.isAutomationCreated ? ", Automation-created session" : "")\(session.isFork ? ", forked session" : ""), \(activity.accessibilityDescription)\(session.isUnread ? ", unread" : ""), \(relativeActivity)")
+        .accessibilityLabel("\(([session.title] + markers.map(\.label)).joined(separator: ", ")), \(activity.accessibilityDescription)\(session.isUnread ? ", unread" : ""), \(relativeActivity)")
     }
+
+    private var markers: [SessionRowMarker] { SessionRowMarker.markers(for: session) }
 
     private var indicatorState: DashboardSessionIndicatorState {
         DashboardSessionIndicatorState(activity: activity, isUnread: session.isUnread)

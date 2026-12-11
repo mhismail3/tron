@@ -46,7 +46,7 @@ struct AutomationPromptMessageView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let automationID = item.semantic?.origin.ownerId {
-                BackgroundStartedByChip(automationID: automationID)
+                AutomationStartedByChip(automationID: automationID)
             }
 
             CanonicalResourceChips(owner: item.id, resources: (item.semantic?.resourceInvocations ?? []).map(ComposerResourceInvocation.init))

@@ -2657,7 +2657,8 @@ struct ChatView: View {
         if isHomeRoute { return "Home" }
         let session = model.sessions.first { $0.id == sessionID }
         if selectedAuthoritativeSnapshot?.name == nil, let session, session.name == nil, let origin = session.creationOrigin {
-            return BackgroundSourcePresentation.runTitle(session, source: model.backgroundSourceName(profileID: session.gatewayProfileID, automationID: origin.automationId))
+            let source = model.automationName(profileID: session.gatewayProfileID, automationID: origin.automationId)
+            return GatewayTimestamp.parse(session.createdAt).map { "\(source) · \($0.formatted(date: .omitted, time: .shortened))" } ?? source
         }
         return selectedAuthoritativeSnapshot?.name ?? session?.title ?? "Session"
     }
