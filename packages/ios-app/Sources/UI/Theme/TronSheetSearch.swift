@@ -52,8 +52,8 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
             } else {
                 content
                     .environment(\.tronSheetKeyboardLifts, false)
-                    .animation(isPresented || !morphs ? motion : nil) { $0.opacity(isPresented ? 0 : 1) }
                     .offset(y: isPresented && morphs ? chrome : 0)
+                    .opacity(isPresented ? 0 : 1)
                     .allowsHitTesting(!isPresented)
                     .accessibilityHidden(isPresented)
             }
@@ -63,7 +63,8 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                     .tronSheetFitReports(false)
                     .scrollDismissesKeyboard(.interactively)
                     .padding(.top, chrome)
-                    .animation(isPresented || !morphs ? motion : nil) { $0.opacity(isPresented ? 1 : 0) }
+                    .offset(y: isPresented || !morphs ? 0 : -chrome)
+                    .opacity(isPresented ? 1 : 0)
                     .allowsHitTesting(isPresented)
                     .accessibilityHidden(!isPresented)
                     .accessibilityElement(children: .contain)
