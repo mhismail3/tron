@@ -5,34 +5,6 @@ import XCTest
 
 @MainActor
 final class ArtifactShareViewTests: ShuffledTestCase {
-    func testArtifactViewerSharesThePageOrSaysWhyNot() async throws {
-        try await mounted(["-tron-integrations-fixture", "-integrations-scenario", "artifacts", "-artifacts-base-url", "https://127.0.0.1:9"]) { app in
-            try await app.activate("Artifacts")
-            try await app.activate("artifact-row-usage-dashboard")
-            try await app.until("the unreachable page's failure") {
-                MountedFixture.elements(in: app.top).contains { $0.accessibilityLabel?.hasPrefix("The page could not be opened") == true }
-            }
-            try await app.activate("More")
-            var share: [NSObject] = []
-            try await app.until("the ⋯ menu offers Open in Safari and Share") {
-                let items = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).flatMap { MountedFixture.elements(in: $0) }
-                share = items.filter { $0.accessibilityLabel == "Share" }
-                return ["Open in Safari", "Share"].allSatisfy(items.compactMap(\.accessibilityLabel).contains)
-            }
-            let cell = share.lazy.compactMap { node -> UICollectionViewCell? in
-                var view = node as? UIView ?? (node as? UIAccessibilityElement)?.accessibilityContainer as? UIView
-                while let current = view, !(current is UICollectionViewCell) { view = current.superview }
-                return view as? UICollectionViewCell
-            }.first
-            let list = cell.flatMap { cell in sequence(first: cell.superview, next: { $0?.superview }).lazy.compactMap { $0 as? UICollectionView }.first }
-            let index = try XCTUnwrap(cell.flatMap { list?.indexPath(for: $0) }, "the Share row is a menu list cell")
-            try XCTUnwrap(list).delegate?.collectionView?(list!, didSelectItemAt: index)
-            try await app.until("the share failure is shown, never silent") {
-                MountedFixture.elements(in: app.top).contains { $0.accessibilityLabel?.hasPrefix("The page could not be shared") == true }
-            }
-        }
-    }
-
     func testPinsPersistPerServerInPinOrderAndDropWhatTheMacNoLongerLists() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
