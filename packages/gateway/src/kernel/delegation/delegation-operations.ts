@@ -55,11 +55,11 @@ export class DelegationOperations<Session extends OwnedSession> {
     await slot.prompt(...taskWorkerSteeringInput(control, text, from, title, authority));
   }
 
-  async interruptWorker(sessionId: string, control: TaskWorkerControl, from: "tron-home" | "maintainer", text?: string): Promise<string[]> {
+  async interruptWorker(sessionId: string, control: TaskWorkerControl, text?: string): Promise<string[]> {
     const slot = await this.sessions.acquire(sessionId);
     return await interruptTaskWorker(slot.ownedTurns.worker, control,
-      () => this.interruptTools(slot, from === "maintainer" ? "the maintainer" : "Home",
-        text === undefined ? undefined : async () => { await slot.prompt(...taskWorkerSteeringInput(control, text, from, steeringTitle(from))); }));
+      () => this.interruptTools(slot, "Home",
+        text === undefined ? undefined : async () => { await slot.prompt(...taskWorkerSteeringInput(control, text, "tron-home", steeringTitle("tron-home"))); }));
   }
 
   async stopWorker(sessionId: string, control: TaskWorkerControl): Promise<void> {

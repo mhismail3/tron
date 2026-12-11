@@ -302,19 +302,17 @@ class Runner:
         """Stop running Home workers that are not parked on a wait; the drain settles parked ones and the version event resumes them."""
         platform, active, cursor = self.platform, [], None
         while True:
-            page = platform.rpc('home.taskList', {'limit': 50, **({'cursor': cursor} if cursor else {})})
+            page = platform.rpc('tasks.list', {'owner': 'home', 'limit': 50, **({'cursor': cursor} if cursor else {})})
             active += [task for task in page.get('items', []) if task.get('lifecycle') == 'active' and task.get('sessionId') and not task.get('waitingFor')]
             cursor = page.get('nextCursor')
             if not cursor:
                 break
         known = {worker['taskId'] for worker in self.data['workers']}
         for task in active:
-            status = platform.rpc('home.taskStatus', {'taskId': task['taskId']})
-            record = status.get('task', status)
-            operation = record.get('operationId')
+            operation = platform.rpc('tasks.status', {'owner': 'home', 'taskId': task['taskId']}).get('operationId')
             if not operation:
                 continue
-            platform.mutation('home.stopTask', {'taskId': task['taskId'], 'operationId': operation})
+            platform.mutation('tasks.stop', {'owner': 'home', 'taskId': task['taskId'], 'operationId': operation})
             if task['taskId'] not in known:
                 self.data['workers'].append({'taskId': task['taskId'], 'sessionId': task['sessionId'],
                                              'title': task.get('title') or task['taskId'], 'stoppedAt': now()})
@@ -322,8 +320,7 @@ class Runner:
         deadline = time.monotonic() + WORKER_STOP_TIMEOUT
         for task in active:
             while True:
-                status = platform.rpc('home.taskStatus', {'taskId': task['taskId']})
-                if status.get('task', status).get('lifecycle') == 'terminal':
+                if platform.rpc('tasks.status', {'owner': 'home', 'taskId': task['taskId']}).get('lifecycle') == 'terminal':
                     break
                 if time.monotonic() > deadline:
                     raise Failure(f'worker {task["taskId"]} did not stop within {WORKER_STOP_TIMEOUT // 60} minutes')

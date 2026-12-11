@@ -2,7 +2,8 @@ import { settingsInventorySource } from "./settings-dependencies.js";
 import { piCliBundle } from "../src/kernel/pi/packages.js";
 import { McpAdminService } from "../src/admin/mcp-admin-service.js";
 import { TEST_SETTINGS_SCHEMA } from "./settings-schema.js";
-import { createTestRegistry, homeOwnerOf, displayOwnerOf } from "./gateway-registry.js";
+import { childTasksOf, createTestRegistry, homeOwnerOf, displayOwnerOf } from "./gateway-registry.js";
+import { TaskOwners } from "../src/kernel/tasks/task-owners.js";
 import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -248,7 +249,8 @@ export async function startLockGateway(name: string, options: LockGatewayOptions
   const service = new GatewayService({
     config: { machineId: "lock-machine", machineGroupID: "lock-group", machineName: "Lock Mac", tronHome, agentDir, maxUploadBytes: 1_048_576 },
     modelRuntime, devices, sessions: registry, display: displayOwnerOf(registry), trust, settingsModel, settingsChanges, receipts,
-    ...(options.home ? { home: homeOwnerOf(registry) } : {}),
+    ...(options.home ? { home: homeOwnerOf(registry),
+      tasks: new TaskOwners({ home: () => homeOwnerOf(registry).taskPort(), children: () => childTasksOf(registry), sessions: registry }) } : {}),
     ...(automations ? { automations } : {}),
     ...(knowledge ? { knowledge } : {}),
     notifications: notificationService

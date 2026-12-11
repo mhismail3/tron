@@ -1,4 +1,5 @@
-import { displayOwnerOf, homeOwnerOf } from "../../../../test-support/gateway-registry.js";
+import { childTasksOf, displayOwnerOf, homeOwnerOf } from "../../../../test-support/gateway-registry.js";
+import { TaskOwners } from "../../../kernel/tasks/task-owners.js";
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
@@ -50,6 +51,7 @@ async function listen(f: Fixture, extra: Partial<GatewayServiceDependencies> = {
   };
   const service = new GatewayService({
     display: displayOwnerOf(f.registry), config: { tronHome: f.tronHome }, sessions: f.registry, home: homeOwnerOf(f.registry), uploads,
+    tasks: new TaskOwners({ home: () => homeOwnerOf(f.registry).taskPort(), children: () => childTasksOf(f.registry), sessions: f.registry }),
     receipts: new CommandReceiptStore(join(f.root, "receipts")), logger: { log: () => {} }, ...extra } as unknown as GatewayServiceDependencies);
   const server = new GatewayServer({ display: displayOwnerOf(f.registry), host: "127.0.0.1", port: 0, maxFrameBytes: 1_048_576, devices, sessions: f.registry, service,
     uploads: uploads as never,
@@ -158,9 +160,9 @@ describe("resuming a stopped Home worker in place", () => {
     ]);
     const task = await homeOwnerOf(f.registry).dispatchTask(f.home.sessionId, { taskId: "checkin-worker", intent: "Finite work", target: f.cwd });
     await waitFor(() => entered.count === 1, "worker continues after checkin");
-    const status = await client.request("home.taskStatus", { taskId: task.taskId }) as any;
+    const status = await client.request("tasks.status", { owner: "home", taskId: task.taskId }) as any;
     expect(status.checkins).toEqual([expect.objectContaining({ ...checkin, taskId: task.taskId, operationId: task.operationId, sessionId: task.sessionId, at: expect.any(String) })]);
-    const list = await client.request("home.taskList", {}) as any;
+    const list = await client.request("tasks.list", { owner: "home" }) as any;
     expect(list.items.find((row: any) => row.taskId === task.taskId).checkins).toEqual(status.checkins);
     const toolList = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "list" }) as any;
     expect(toolList.tasks.find((row: any) => row.taskId === task.taskId).checkins).toEqual(status.checkins);
@@ -168,17 +170,17 @@ describe("resuming a stopped Home worker in place", () => {
     expect(f.signals.filter(row => row.outcome === "wake" && row.decision === "admitted")).toHaveLength(0);
     await homeOwnerOf(f.registry).stopTask({ taskId: task.taskId, operationId: task.operationId });
     await task.completion;
-    expect((await client.request("home.taskStatus", { taskId: task.taskId }) as any).checkins).toEqual(status.checkins);
+    expect((await client.request("tasks.status", { owner: "home", taskId: task.taskId }) as any).checkins).toEqual(status.checkins);
     f.faux.setResponses([
       fauxAssistantMessage([fauxToolCall("checkin", { step: "Validating the fix", done: "Resumed in place", next: "Report evidence" })], { stopReason: "toolUse" }),
       fauxAssistantMessage([reportCall()], { stopReason: "toolUse" }),
     ]);
     const resumed = await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "resume", taskId: task.taskId }) as { taskId: string; operationId: string };
     await waitFor(async () => (await homeOwnerOf(f.registry).taskStatus(resumed.taskId)).lifecycle === "terminal", "checkin successor settles");
-    const final = await client.request("home.taskStatus", { taskId: resumed.taskId }) as any;
+    const final = await client.request("tasks.status", { owner: "home", taskId: resumed.taskId }) as any;
     expect(final.checkins).toEqual([expect.objectContaining({ taskId: resumed.taskId, operationId: resumed.operationId, sessionId: task.sessionId, step: "Validating the fix" })]);
     expect((await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "status", taskId: resumed.taskId }) as any).control.checkins).toEqual(final.checkins);
-    expect((await client.request("home.taskStatus", { taskId: task.taskId }) as any).checkins).toEqual(status.checkins);
+    expect((await client.request("tasks.status", { owner: "home", taskId: task.taskId }) as any).checkins).toEqual(status.checkins);
     await client.close();
     const cold = await f.restart();
     expect((await homeOwnerOf(cold).taskStatus(resumed.taskId) as any).checkins).toEqual(final.checkins);
@@ -196,7 +198,7 @@ describe("resuming a stopped Home worker in place", () => {
     f.faux.setResponses([fauxAssistantMessage([fauxToolCall("checkin", { step: "Review resumed work", done: "Clean 99a69ce97\nretained", next: "Capture 4 light/dark images" })], { stopReason: "toolUse" }), holding(entered)]);
     const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: first.taskId }) as { taskId: string; operationId: string };
     await waitFor(() => entered.count === 1, "resumed worker check-in");
-    const page = await service.invoke(client, "home.taskList", { limit: 1 }) as any;
+    const page = await service.invoke(client, "tasks.list", { owner: "home", limit: 1 }) as any;
     expect(page.items.map((row: any) => row.taskId)).toEqual([resumed.taskId]);
     expect(page.nextCursor).toBeUndefined();
     expect(page.counts).toEqual({ active: 1, finished: 0 });
@@ -206,9 +208,9 @@ describe("resuming a stopped Home worker in place", () => {
     await waitFor(async () => (await owner.taskStatus(resumed.taskId)).lifecycle === "terminal", "resume stopped");
     f.faux.setResponses([fauxAssistantMessage([reportCall("separate-result")], { stopReason: "toolUse" })]);
     await (await owner.dispatchTask(f.home.sessionId, { taskId: "separate", intent: "Same title", target: f.cwd })).completion;
-    const all = await service.invoke(client, "home.taskList", {}) as any;
+    const all = await service.invoke(client, "tasks.list", { owner: "home" }) as any;
     expect(all.items.map((row: any) => row.taskId)).toEqual(["separate", resumed.taskId]);
-    expect((await service.invoke(client, "home.taskList", { filter: "open" }) as any).items).toEqual([]);
+    expect((await service.invoke(client, "tasks.list", { owner: "home", filter: "open" }) as any).items).toEqual([]);
     expect((await owner.taskStatus(first.taskId)).terminalEvidence?.outcome).toBe("progress");
     evidence.push({ case: "one-row-per-lineage", page, all });
   }, 60_000);
@@ -268,7 +270,7 @@ describe("resuming a stopped Home worker in place", () => {
     const entered = { count: 0 }; f.faux.setResponses([holding(entered)]);
     const resumed = await owner.taskTool(f.home.sessionId, { action: "resume", taskId: first.taskId }) as { taskId: string; operationId: string };
     await waitFor(() => entered.count === 1, "resumed worker before its first check-in");
-    const page = await service.invoke(client, "home.taskList", { filter: "open" }) as any;
+    const page = await service.invoke(client, "tasks.list", { owner: "home", filter: "open" }) as any;
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({ taskId: resumed.taskId, lifecycle: "active", checkins: [] });
     expect((await owner.taskStatus(first.taskId)).checkins).toHaveLength(1);
@@ -354,7 +356,7 @@ describe("resuming a stopped Home worker in place", () => {
     const record = JSON.parse(await readFile(file, "utf8"));
     record.resumes = { taskId: "missing-parent", operationId: "missing-operation" };
     await writeFile(file, JSON.stringify(record));
-    await expect(service.invoke(client, "home.taskList", {})).rejects.toMatchObject({ code: "conflict" });
+    await expect(service.invoke(client, "tasks.list", { owner: "home" })).rejects.toMatchObject({ code: "conflict" });
     await expect(service.invoke(client, "home.taskHistory", { taskId: task.taskId })).rejects.toMatchObject({ code: "conflict" });
     evidence.push({ case: "invalid-lineage-fails-closed-with-conflict" });
   }, 60_000);
@@ -621,7 +623,7 @@ print(json.dumps([task['taskId'] for task in stopped]))
     const waitedOn = (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.find(row => row.taskId === "parked-worker")!.waitingFor!.decision!;
     const announcements = () => f.events.filter(event => event.topic === "decision.changed" && (event.payload as { ids: string[] }).ids.includes(waitedOn)).length;
     expect(announcements(), "the post, then the worker parking on it, each announce the decision").toBe(2);
-    await homeOwnerOf(f.registry).maintainTask({ taskId: parked.taskId, operationId: parked.operationId, text: "Keep waiting" });
+    await (await homeOwnerOf(f.registry).taskPort().tasks()).steer({ taskId: parked.taskId, operationId: parked.operationId, text: "Keep waiting" }, "maintainer");
     await waitFor(async () => parkedTurns === 3 && (await homeOwnerOf(f.registry).taskList({ limit: 50 })).items.some(row => row.taskId === "parked-worker" && row.waitingFor?.decision === waitedOn), "the steered worker parks again");
     expect(announcements(), "a steer ending the wait and the worker parking again each announce the decision").toBe(4);
     expect(await app.request("mac.replace.complete", { commandId: randomUUID(), operationId: operation })).toEqual({ state: "unavailable" });

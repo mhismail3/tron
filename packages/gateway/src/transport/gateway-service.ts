@@ -11,7 +11,6 @@ import { runtimeIdentity } from "./runtime-identity.js";
 import { DeviceLogStore } from "./device-logs.js";
 import { HOME_CAPABILITY, HOME_CHAPTER_LIST_CAPABILITY, HOME_PROFILE_LIST_CAPABILITY, HOME_PROFILE_EDIT_CAPABILITY } from "../protocol/capabilities.js";
 import type { AdministrativeDrainSnapshot, CommandDetail, GatewayLimits, GatewayRestartResponse, JsonValue, ModelPage, ModelRef, SessionCommands, SessionListPage } from "../protocol/types.js";
-import { encodeHomeTaskStatusResult } from "../protocol/types.js";
 import { GATEWAY_VERSION, MIN_PROTOCOL_VERSION, PROTOCOL_VERSION } from "../version.js";
 import { PI_VERSION } from "../kernel/pi/version.js";
 import type { SettingsStoreAdapter } from "../admin/settings-model.js";
@@ -224,7 +223,7 @@ function drainInProgress(drain: AdministrativeDrainSnapshot): boolean {
 }
 
 const restartDrainMethods = new Set([
-  "system.info", "command.status", "gateway.update.config.status", "gateway.update.status", "gateway.restart", "gateway.stop", "gateway.drain.status", "mac.replace.status", "home.status", "home.context", "home.open", "home.chapterList", "home.history", "home.historySearch", "home.historyRead", "home.chapterEvents", "home.chapterTranscript", "home.profileList", "home.taskStatus", "home.taskList", "home.taskHistory", "home.taskPermissions", "home.stopTask",
+  "system.info", "command.status", "gateway.update.config.status", "gateway.update.status", "gateway.restart", "gateway.stop", "gateway.drain.status", "mac.replace.status", "home.status", "home.context", "home.open", "home.chapterList", "home.history", "home.historySearch", "home.historyRead", "home.chapterEvents", "home.chapterTranscript", "home.profileList", "home.taskHistory", "home.taskPermissions",
   "tasks.list", "tasks.status", "tasks.report", "tasks.transcript", "tasks.wait", "tasks.spend", "tasks.stop",
   "device.install.config.status", "device.install.status",
   "session.history.list", "session.history.entry",
@@ -543,26 +542,12 @@ export class GatewayService {
         if (Object.keys(params).length > 0) throw new GatewayError("invalid_request", "Home profile list accepts no parameters");
         return safeJson(await this.requireHome().profileList());
       }
-      case "home.taskList": {
-        rejectUnknownFields(params, ["limit", "cursor", "filter", "since"], method);
-        if (params.since !== undefined && (!Number.isSafeInteger(params.since) || (params.since as number) < 0)) throw new GatewayError("invalid_request", "Invalid task count instant");
-        if (params.filter !== undefined && !["all", "open", "finished"].includes(params.filter as string)) throw new GatewayError("invalid_request", "Invalid task filter");
-        if (params.limit !== undefined && (!Number.isSafeInteger(params.limit) || (params.limit as number) < 1 || (params.limit as number) > 50)) throw new GatewayError("invalid_request", "Invalid task page limit");
-        return safeJson(await this.requireHome().taskList({ ...(params.limit === undefined ? {} : { limit: params.limit as number }),
-          ...(params.filter === undefined ? {} : { filter: params.filter as "all" | "open" | "finished" }),
-          ...(params.since === undefined ? {} : { since: params.since as number }),
-          ...(params.cursor === undefined ? {} : { cursor: string(params.cursor, "cursor", { max: 1024 }) }) }, client.signal));
-      }
       case "home.taskHistory": {
         rejectUnknownFields(params, ["taskId", "limit", "cursor"], method);
         if (params.limit !== undefined && (!Number.isSafeInteger(params.limit) || (params.limit as number) < 1 || (params.limit as number) > 50)) throw new GatewayError("invalid_request", "Invalid task history limit");
         return safeJson(await this.requireHome().taskHistory({ taskId: string(params.taskId, "taskId", { max: 160 }),
           ...(params.limit === undefined ? {} : { limit: params.limit as number }),
           ...(params.cursor === undefined ? {} : { cursor: string(params.cursor, "cursor", { max: 1024 }) }) }, client.signal));
-      }
-      case "home.taskStatus": {
-        rejectUnknownFields(params, ["taskId"], method);
-        return JSON.parse(encodeHomeTaskStatusResult(await this.requireHome().taskStatus(string(params.taskId, "taskId", { max: 160 })))) as JsonValue;
       }
       case "home.redeliverTaskResult":
         return this.mutation(client, method, params, async () => {
@@ -601,22 +586,6 @@ export class GatewayService {
           rejectUnknownFields(params, ["commandId"], method);
           return safeJson(await this.requireHome().reconfirmTaskPermissions());
         });
-      case "home.interruptTask":
-        return this.mutation(client, method, params, async () => {
-          rejectUnknownFields(params, ["commandId", "taskId", "operationId", "text"], method);
-          const control = { taskId: string(params.taskId, "taskId", { max: 160 }), operationId: string(params.operationId, "operationId", { max: 160 }),
-            ...(params.text === undefined ? {} : { text: string(params.text, "text", { max: 65536 }) }) };
-          return safeJson({ accepted: true, ...await this.requireHome().interruptTask(control) });
-        });
-      case "home.steerTask":
-      case "home.stopTask":
-        return this.mutation(client, method, params, async () => {
-          rejectUnknownFields(params, method === "home.steerTask" ? ["commandId", "taskId", "operationId", "text"] : ["commandId", "taskId", "operationId"], method);
-          const control = { taskId: string(params.taskId, "taskId", { max: 160 }), operationId: string(params.operationId, "operationId", { max: 160 }) };
-          if (method === "home.steerTask") await this.requireHome().maintainTask({ ...control, text: string(params.text, "text", { max: 65536 }) });
-          else await this.requireHome().stopTask(control);
-          return safeJson({ accepted: true });
-        }, method === "home.stopTask");
       case "tasks.list": {
         rejectUnknownFields(params, ["owner", "limit", "cursor", "filter", "since"], method);
         return safeJson(await this.requireTasks().list(taskOwnerId(string(params.owner, "owner", { max: 210 })), {

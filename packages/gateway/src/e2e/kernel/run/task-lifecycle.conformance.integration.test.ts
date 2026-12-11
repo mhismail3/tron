@@ -115,9 +115,9 @@ class TaskCommand implements fc.AsyncCommand<TaskLifecycleModel, Real> {
       }
       await current!.completion;
     } else if (this.action === "steer") {
-      await owner.maintainTask({ taskId: current!.taskId, operationId: current!.operationId, text: "Retain this operation and report its evidence." });
+      await (await owner.taskPort().tasks()).steer({ taskId: current!.taskId, operationId: current!.operationId, text: "Retain this operation and report its evidence." }, "maintainer");
     } else if (this.action === "interrupt") {
-      expect(await owner.interruptTask({ taskId: current!.taskId, operationId: current!.operationId })).toEqual({ interrupted: [] });
+      expect(await owner.taskTool(real.fixture.home.sessionId, { action: "interrupt", taskId: current!.taskId, operationId: current!.operationId })).toMatchObject({ interrupted: [] });
     } else if (this.action === "terminal-stop") {
       await expect(owner.stopTask({ taskId: current!.taskId, operationId: current!.operationId })).rejects.toThrow();
     }

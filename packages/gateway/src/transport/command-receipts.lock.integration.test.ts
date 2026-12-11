@@ -14,7 +14,7 @@ const RECEIPT_FILE: Record<string, string> = {
   "rename-0001|session.archive": "FC51c18J7P0L-8BCJ8z4sdMGrWY4nKGq_6gUh1O4k4M",
   "delete-0001|session.delete": "gwNnMsXkalpGrTskE0ZKGUyr693mlNCxK3JA3VFhTEI",
   "fork-0001|session.fork": "E4VG8KzLFZFE4YVeufKAcSF7lFSEHLyOsWKVHWoflMU",
-  "steer-0001|home.steerTask": "fiZl0dXMav1j01ZY7AB4g3i1Xc6A_N1dq01sGtoI_Uc",
+  "home-0001|home.prompt": "wKCFQz8dgotMoBeAXzNqjyOrrehJlCAtN8d0A_IAlN8",
   "prompt-0001|session.prompt": "buU3IMhRdft8xqINjbscedLiCLkHW0gG12WtgtxnSug",
   "export-0001|session.export": "DNQlhl9Bw3qgcIniS_W21v6KJI5gMe5vnK6GmCe__FQ",
   "editor-0001|extension.editor.update": "je0FSFERaKJTKu7TJlzhN9WEBUi8lTxKKKeMJIpFutw",
@@ -114,12 +114,12 @@ it("command-receipt-paths: execute, replay, fence, bound, prune and dispose", as
   await holds("the fence");
   const routes: string[] = [];
   const bound = { onRouteBound: (category: string) => { routes.push(category); }, resolveBinding: () => ({ homeId: "home-1", bindingRevision: 2, physicalSessionId: "chapter-1" }) };
-  expect(await store.execute(phone, "home.steerTask", "steer-0001", h.run({ steered: true }), bound), "a bound command").toEqual({ steered: true });
+  expect(await store.execute(phone, "home.prompt", "home-0001", h.run({ accepted: true }), bound), "a bound command").toEqual({ accepted: true });
   expect(routes, "records its route").toEqual(["fresh"]);
-  expected[fileOf("steer-0001|home.steerTask")] = receiptDocument("steer-0001", "home.steerTask", "completed", T(0),
-    { result: { steered: true }, binding: { homeId: "home-1", bindingRevision: 2, physicalSessionId: "chapter-1" } });
+  expected[fileOf("home-0001|home.prompt")] = receiptDocument("home-0001", "home.prompt", "completed", T(0),
+    { result: { accepted: true }, binding: { homeId: "home-1", bindingRevision: 2, physicalSessionId: "chapter-1" } });
   await holds("a bound command writes a version 2 receipt with its binding");
-  expect(await store.execute(phone, "home.steerTask", "steer-0001", h.run({ steered: false }), bound), "its replay").toEqual({ steered: true });
+  expect(await store.execute(phone, "home.prompt", "home-0001", h.run({ accepted: false }), bound), "its replay").toEqual({ accepted: true });
   expect(routes, "reports a replayed route").toEqual(["fresh", "replay"]);
   expect(await outcome(() => store.execute(phone, "session.rename", "early-0001", h.run({}), { respondBeforeCompletion: true })),
     "an early response is refused for a non-prompt method").toEqual(plain("Early receipt responses are restricted to prompt methods"));

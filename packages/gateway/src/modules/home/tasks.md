@@ -19,7 +19,7 @@ following symlinks).
   missing namespace, marker or authorization file is lost state.
 - A task is `tasks/<13-digit-createdAt>-<taskId>.json` (≤ `TASK_BYTES`), strict v1: `version`,
   `taskId`, `revision` (create 1, replace at expected + 1), store-owned `createdAt`/`updatedAt` (wake and stall bookkeeping keep `updatedAt`; a running
-  `home.taskList` or `task` control row shows the later of it and the worker's newest canonical entry),
+  `tasks.list` or `task` control row shows the later of it and the worker's newest canonical entry),
   immutable `homeId`, `generation`, `routeGeneration`, `intent` (`{ text }` ≤ 64 KiB) with
   SHA-256 `intentDigest`, absolute `target` (≤ 4 KiB, not authority), `grantRef` or `scopeRef`,
   `lifecycle` (`pending | active | terminal`), `sessionId`, `operationId`, `stopIntent`
@@ -106,7 +106,7 @@ task ID, operation and worker slot.
   Any wait is refused while the worker is in a heavy phase. Waiting on itself or an unknown task is refused, a cycle is refused by reply (checked synchronously as the wait opens), and a target already terminal (not merely pending) continues at once.
 - Any accepted steer ends the wait. Stop, the 24-hour ceiling or a drain settle
   an open wait as `needs-input` (`wait-stopped`, `wait-deadline`, `wait-drained`, else `wait-ended`)
-  with the wait as `detail`; resume continues it as usual. `home.taskList` rows carry a running
+  with the wait as `detail`; resume continues it as usual. `tasks.list` rows carry a running
   worker's open wait as `waitingFor`; a worker parked on an open check-in wait is no drain blocker (one parked only on detached work still is), and the Mac replacement
   stops only active workers without one, leaving parked workers for the drain. After a Mac replacement settles at a new
   revision, `mac.replace.complete` resumes in place every Home task whose latest record settled
@@ -202,7 +202,7 @@ next startup; it is not treated as a successful cleanup.
 
 ## Control and spend status
 
-- `home.taskList` pages one current operation per explicit resume lineage by `createdAt`
+- `tasks.list` (owner `home`) pages one current operation per explicit resume lineage by `createdAt`
   desc, ID asc. Separate delegations stay separate even with the same title. Exact
   `counts: { active, finished }` count these current operations, not superseded records; an
   optional `since` (epoch ms) adds `counts.since`, those created at or after it.
@@ -225,7 +225,7 @@ next startup; it is not treated as a successful cleanup.
   names an evidence gap instead of inventing records. State is current, not a fabricated
   historical phase at check-in time. A changed task store or authority epoch during the
   canonical read refuses rather than mixing operation versions.
-- `home.taskStatus` remains the exact named operation, adding result, worker model,
+- `tasks.status` (owner `home`) is the exact named operation, adding result, worker model,
   subagents and ≤ 20 live runs. It, `task status` and the `task` control row show only that
   operation's check-ins; a resume starts with none, so a settled predecessor's blocker never
   reads as current. Historical task records and worker sessions are not deleted ([catalog](../../sessions/catalog.md)).
