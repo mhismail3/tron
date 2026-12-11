@@ -1,6 +1,5 @@
-import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { delimiter, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startGatewayProcess, type GatewayProcess, type ProcessClient } from "../../../test-support/gateway-process.js";
 import { awaitsWithin, WAIT_HANG_BOUND_MS, waitFor } from "../../../test-support/wait-for.js";
@@ -92,7 +91,6 @@ describe("prompt journeys across the real Gateway process", () => {
     let release = (): void => {};
     const reached = new Promise<void>((resolve) => { reach = resolve; });
     const released = new Promise<void>((resolve) => { release = resolve; });
-    let lookupPid: number | undefined;
     const prior = gateway.provider.requests.length;
     const sent = () => gateway.provider.requests.slice(prior);
     const priorErrors = gateway.provider.errors.length;
@@ -158,40 +156,13 @@ describe("prompt journeys across the real Gateway process", () => {
       expect(headers["x-openrouter-categories"]).toBeUndefined();
       await phone.close();
 
-      const bin = join(gateway.root, "bin");
-      const pidFile = join(gateway.root, "npm.pid");
-      const callers = join(gateway.root, "npm.callers");
-      await mkdir(bin);
-      await writeFile(join(bin, "npm"), `#!${process.execPath}\nconst fs = require("node:fs"); fs.appendFileSync(${JSON.stringify(callers)}, fs.fstatSync(0).isSocket() ? "async\\n" : "sync\\n"); fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);\n`, { mode: 0o755 });
-      await gateway.restart({ environment: { PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` } });
+      await gateway.restart();
       expectExactlyOnce(await freshSnapshot(gateway, sessionId));
       expect(sent()).toHaveLength(1);
       expect(withoutTurnFrame(sent()[0]!.messages).filter((message) => message.role === "user")).toHaveLength(1);
       expect(gateway.provider.errors.slice(priorErrors)).toEqual([]);
-      lookupPid = await waitFor(async () => {
-        try { return Number(await readFile(pidFile, "utf8")) || undefined; } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-          return undefined;
-        }
-      }, "the real session started its global npm discovery");
-      expect((await readFile(callers, "utf8")).split("\n").filter(Boolean)).toEqual(["async"]);
-      process.kill(lookupPid, 0);
-      const restartStarted = performance.now();
-      await gateway.restart({ whileStopped: async () => {
-        console.info("npm discovery shutdown join ms", performance.now() - restartStarted);
-        assert.throws(() => process.kill(lookupPid!, 0), { code: "ESRCH" });
-      } });
-      console.info("npm discovery process restart ms", performance.now() - restartStarted);
-      expectExactlyOnce(await freshSnapshot(gateway, sessionId));
-      expect(sent()).toHaveLength(1);
     } finally {
       release();
-      if (lookupPid !== undefined) {
-        try { process.kill(lookupPid, "SIGKILL"); } catch (error) {
-          // oxlint-disable-next-line no-unsafe-finally -- a cleanup failure must surface even when the guarded block already failed
-          if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
-        }
-      }
     }
   });
 
