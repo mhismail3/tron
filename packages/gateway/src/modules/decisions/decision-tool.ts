@@ -34,7 +34,7 @@ const PARAMETERS = Type.Object({
   title: Type.Optional(text(B.title)), question: Type.Optional(text(B.question)),
   context: Type.Optional(text(B.context, "One plain line under the question on the card face: the one fact he needs to answer.")),
   evidence: Type.Optional(Type.Array(Type.Union([
-    Type.Object({ kind: StringEnum(["image", "video"] as const), path: text(4096, "Under your working directory or the internal workspace files/; relative to the former.") }, { additionalProperties: false }),
+    Type.Object({ kind: StringEnum(["image", "video"] as const), path: text(4096, "Absolute, or relative to your working directory; must sit under it or the internal workspace files/.") }, { additionalProperties: false }),
     Type.Object({ kind: Type.Literal("text"), text: text(B.excerptLines * (B.excerptLineChars + 1), `At most ${B.excerptLines} lines of ${B.excerptLineChars} characters.`) }, { additionalProperties: false }),
   ]), { maxItems: B.images + B.videos + 1, description: `Details-sheet proof: up to ${B.images} screenshots, ${B.videos} H.264/HEVC .mp4/.mov videos of ${B.videoBytes / 1048576} MB each, and 1 text excerpt.` })),
   options: Type.Optional(Type.Array(Type.Object({ id: text(32, "Lowercase slug, unique"), label: text(B.label), consequence: text(B.consequence, "One line: what this option causes."),

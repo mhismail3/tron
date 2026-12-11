@@ -409,22 +409,32 @@ struct DecisionEvidenceVideo: View {
     private func load() async throws -> DecisionVideoClip {
         let url = FileManager.default.temporaryDirectory.appending(path: "decision-evidence-\(decisionID)-\((video.name as NSString).lastPathComponent)")
         if (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) != video.bytes {
-            var data = Data(capacity: video.bytes)
-            while data.count < video.bytes {
-                let file = try await model.decisionEvidence(decisionID, name: video.name, offset: data.count)
-                guard let chunk = Data(base64Encoded: file.data), !chunk.isEmpty else { throw URLError(.cannotDecodeContentData) }
-                data.append(chunk)
+            var chunks: [String] = []
+            var count = 0
+            while count < video.bytes {
+                let file = try await model.decisionEvidence(decisionID, name: video.name, offset: count)
+                chunks.append(file.data)
+                count += file.data.count / 4 * 3 - file.data.suffix(2).filter { $0 == "=" }.count
+                if file.data.isEmpty { throw URLError(.cannotDecodeContentData) }
             }
             try Task.checkCancellation()
-            try data.write(to: url, options: .atomic)
+            try await Task.detached {
+                var data = Data(capacity: count)
+                for chunk in chunks {
+                    guard let bytes = Data(base64Encoded: chunk) else { throw URLError(.cannotDecodeContentData) }
+                    data.append(bytes)
+                }
+                try data.write(to: url, options: .atomic)
+            }.value
         }
         let asset = AVURLAsset(url: url)
-        let seconds = Int(try await asset.load(.duration).seconds.rounded())
+        let length = try await asset.load(.duration).seconds
+        let seconds = length.isFinite ? max(0, Int(length.rounded())) : 0
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 1200, height: 1200)
         let (frame, _) = try await generator.image(at: .zero)
-        return DecisionVideoClip(url: url, poster: UIImage(cgImage: frame), duration: String(format: "%d:%02d", seconds / 60, seconds % 60))
+        return DecisionVideoClip(url: url, poster: UIImage(cgImage: frame), duration: "\(seconds / 60):" + (seconds % 60 < 10 ? "0" : "") + "\(seconds % 60)")
     }
 
     private static func play(_ url: URL) {

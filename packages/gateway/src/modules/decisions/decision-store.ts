@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { copyFile, lstat, mkdir, open, readdir, readFile, rm, stat } from "node:fs/promises";
+import { copyFile, lstat, mkdir, open, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { GatewayError } from "../../errors.js";
@@ -61,10 +61,12 @@ async function reencode(source: string, target: string): Promise<number> {
 async function copyVideo(source: string, target: string): Promise<number> {
   const info = await stat(source);
   if (!info.isFile() || info.size > DECISION_BUDGET.videoBytes) refuse("invalid_request", `an evidence video must be a file of at most ${DECISION_BUDGET.videoBytes / 1024 / 1024} MB`);
-  const problem = videoProblem(await readFile(source));
+  const data = await readFile(source);
+  if (data.length > DECISION_BUDGET.videoBytes) refuse("invalid_request", `an evidence video must be a file of at most ${DECISION_BUDGET.videoBytes / 1024 / 1024} MB`);
+  const problem = videoProblem(data);
   if (problem) refuse("invalid_request", `an evidence video ${problem}`);
-  await copyFile(source, target);
-  return info.size;
+  await writeFile(target, data, { mode: 0o600 });
+  return data.length;
 }
 
 interface Prepared { id: string; input: DecisionPostInput; evidence: DecisionEvidence[]; digest: string }
