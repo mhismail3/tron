@@ -2758,7 +2758,7 @@ describe("Session child tasks", () => {
     await expect(tasks.start(untrustedParent.id, { taskId: "untrusted", intent: "Run", tools: "read-only" })).rejects.toThrow(/inside its parent's trusted folder/);
     const spend = result.task.spend!;
     expect(spend.outputTokens).toBeGreaterThan(0);
-    expect(await tasks.spend(parent.id)).toEqual({ children: 1, inputTokens: spend.inputTokens, cacheReadTokens: spend.cacheReadTokens ?? 0,
+    expect(await (await tasks.existing(parent.id))!.spendTotal()).toEqual({ tasks: 1, inputTokens: spend.inputTokens, cacheReadTokens: spend.cacheReadTokens ?? 0,
       cacheWriteTokens: spend.cacheWriteTokens ?? 0, outputTokens: spend.outputTokens });
     expect(await readdir(join(f.tronHome, "state/session-tasks", parent.id, "tasks"))).toHaveLength(2);
     expect(existsSync(homeTasks) ? await readdir(homeTasks) : null).toEqual(homeBefore);
