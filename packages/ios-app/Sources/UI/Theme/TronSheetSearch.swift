@@ -1,9 +1,21 @@
 import SwiftUI
+import UIKit
 
 struct TronSheetSearchScope<Value: Hashable>: Identifiable {
     let label: String
     let value: Value
     var id: Value { value }
+}
+
+enum TronSheetSearchMetrics {
+    static let control: CGFloat = 44
+    static let gap: CGFloat = 8
+    static let padding: CGFloat = 8
+    static let scopes: CGFloat = 44
+
+    static func motion(reduceMotion: Bool) -> Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.4)
+    }
 }
 
 private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModifier {
@@ -17,42 +29,54 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     @Environment(\.tronSettingsVisualTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
+    @State private var mounted = false
+    @State private var button: CGRect?
+    @State private var stage = CGRect.zero
+    @State private var column: CGFloat?
 
+    private typealias M = TronSheetSearchMetrics
     private var accent: Color { TronSheetTint.resolve(nil, theme: theme) }
-    private var motion: Animation { ChatMotion.transcriptViewReveal(reduceMotion: reduceMotion) }
+    private var morphs: Bool { !reduceMotion }
+    private var fieldRow: CGFloat { M.control + 2 * M.padding }
+    private var chrome: CGFloat { fieldRow + (scope == nil ? 0 : M.scopes) }
 
     func body(content: Content) -> some View {
-        ZStack {
+        ZStack(alignment: .top) {
             content
                 .environment(\.tronSheetKeyboardLifts, false)
+                .offset(y: isPresented && morphs ? chrome : 0)
                 .opacity(isPresented ? 0 : 1)
                 .allowsHitTesting(!isPresented)
                 .accessibilityHidden(isPresented)
-            if isPresented {
-                VStack(spacing: 0) {
-                    field
-                    if let scope { chips(scope) }
-                    results
-                        .environment(\.tronSheetFitsContent, false)
-                        .tronSheetFitReports(false)
-                        .scrollDismissesKeyboard(.interactively)
-                }
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("tron-sheet-search-results")
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
+            if mounted {
+                results
+                    .environment(\.tronSheetFitsContent, false)
+                    .tronSheetFitReports(false)
+                    .scrollDismissesKeyboard(.interactively)
+                    .padding(.top, chrome)
+                    .offset(y: isPresented || !morphs ? 0 : -chrome)
+                    .opacity(isPresented ? 1 : 0)
+                    .allowsHitTesting(isPresented)
+                    .accessibilityHidden(!isPresented)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("tron-sheet-search-results")
+                    .transition(.asymmetric(insertion: morphs ? .opacity.combined(with: .offset(y: -chrome)) : .opacity, removal: .identity))
             }
+            bar
         }
-        .tronSheetHoldsHeight(isPresented)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { stage = $0 }
+        .background { TronNavigationBarColumn { column = $0 } }
+        .onChange(of: isPresented, initial: true) { _, now in if now { mounted = true } }
+        .tronSheetHoldsHeight(isPresented || mounted)
         .interactiveDismissDisabled(isPresented)
         .toolbar {
             if !isPresented {
                 ToolbarItem(placement: placement) {
-                    Button {
-                        withAnimation(motion) { isPresented = true } completion: { focused = true }
-                    } label: {
+                    Button(action: open) {
                         Image(systemName: "magnifyingglass")
                             .font(TronTypography.buttonSM)
                             .tronToolbarAction()
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { button = $0 }
                     }
                     .accessibilityLabel("Search")
                     .accessibilityIdentifier("tron-sheet-search-button")
@@ -61,12 +85,47 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
         }
     }
 
-    private var field: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
-                    .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
-                    .accessibilityHidden(true)
+    private var bar: some View {
+        let center = column ?? stage.width - TronSheetLayout.inset - M.control / 2
+        let cancel = CGRect(x: center - M.control / 2, y: M.padding, width: M.control, height: M.control)
+        let open = CGRect(x: TronSheetLayout.inset, y: M.padding,
+                          width: max(M.control, cancel.minX - M.gap - TronSheetLayout.inset), height: M.control)
+        let closed = morphs ? button.map {
+            CGRect(x: $0.midX - stage.minX - M.control / 2, y: $0.midY - stage.minY - M.control / 2, width: M.control, height: M.control)
+        } ?? CGRect(origin: open.origin, size: CGSize(width: M.control, height: M.control)) : open
+        let field = isPresented ? open : closed
+        let close = isPresented || !morphs ? cancel : CGRect(x: closed.maxX - M.control, y: closed.minY, width: M.control, height: M.control)
+        return ZStack(alignment: .topLeading) {
+            GlassEffectContainer(spacing: M.gap) {
+                ZStack(alignment: .topLeading) {
+                    fieldCapsule
+                        .frame(width: field.width, height: field.height)
+                        .offset(x: field.minX, y: field.minY)
+                    cancelButton
+                        .scaleEffect(isPresented || !morphs ? 1 : 0.5)
+                        .offset(x: close.minX, y: close.minY)
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+            }
+            if let scope {
+                chips(scope)
+                    .frame(height: M.scopes)
+                    .offset(y: isPresented || !morphs ? fieldRow : field.minY)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .foregroundStyle(accent)
+        .opacity(isPresented ? 1 : 0)
+        .allowsHitTesting(isPresented)
+        .accessibilityHidden(!isPresented)
+    }
+
+    private var fieldCapsule: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
+                .accessibilityHidden(true)
+            if mounted {
                 TextField(prompt, text: $text)
                     .font(TronTypography.sans(size: TronTypography.sizeBody))
                     .foregroundStyle(Color.tronPrimary)
@@ -76,41 +135,56 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .accessibilityIdentifier("tron-sheet-search-field")
-                if !text.isEmpty {
-                    Button { text = "" } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(TronTypography.sans(size: TronTypography.sizeBody))
-                            .frame(minWidth: 28, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear")
-                    .accessibilityIdentifier("tron-sheet-search-clear")
+                    .onAppear { if isPresented { focused = true } }
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            }
+            if !text.isEmpty {
+                Button { text = "" } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(TronTypography.sans(size: TronTypography.sizeBody))
+                        .frame(minWidth: 28, minHeight: M.control)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear")
+                .accessibilityIdentifier("tron-sheet-search-clear")
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .glassEffect(.regular.interactive(), in: Capsule())
-            Button(action: close) {
-                Image(systemName: "xmark")
-                    .font(TronTypography.buttonSM)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: Circle())
-            .accessibilityLabel("Cancel search")
-            .accessibilityIdentifier("tron-sheet-search-cancel")
         }
-        .foregroundStyle(accent)
-        .padding(.horizontal, TronSheetLayout.inset)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .clipShape(Capsule())
+        .glassEffect(.regular.interactive(), in: Capsule())
+    }
+
+    private var cancelButton: some View {
+        Button(action: close) {
+            Image(systemName: "xmark")
+                .font(TronTypography.buttonSM)
+                .frame(width: M.control, height: M.control)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: Circle())
+        .accessibilityLabel("Cancel search")
+        .accessibilityIdentifier("tron-sheet-search-cancel")
+    }
+
+    private func open() {
+        let wasMounted = mounted
+        withAnimation(M.motion(reduceMotion: reduceMotion)) {
+            mounted = true
+            isPresented = true
+        }
+        if wasMounted { focused = true }
     }
 
     private func close() {
         focused = false
-        text = ""
-        withAnimation(motion) { isPresented = false }
+        withAnimation(M.motion(reduceMotion: reduceMotion)) { isPresented = false } completion: {
+            guard !isPresented else { return }
+            mounted = false
+            text = ""
+        }
     }
 
     private func chips(_ scope: Binding<Scope>) -> some View {
@@ -126,7 +200,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                             .glassEffect(.regular.tint(accent.opacity(selected ? 0.22 : 0)).interactive(), in: Capsule())
                     }
                     .buttonStyle(.plain)
-                    .frame(minHeight: 44)
+                    .frame(minHeight: M.control)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
@@ -134,6 +208,55 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
         }
         .scrollIndicators(.hidden)
         .accessibilityIdentifier("tron-sheet-search-scopes")
+    }
+}
+
+private struct TronNavigationBarColumn: UIViewRepresentable {
+    let report: (CGFloat) -> Void
+
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.isUserInteractionEnabled = false
+        probe.report = report
+        return probe
+    }
+
+    func updateUIView(_ probe: Probe, context: Context) {
+        probe.report = report
+        probe.setNeedsLayout()
+    }
+
+    final class Probe: UIView {
+        var report: ((CGFloat) -> Void)?
+        private var reported: CGFloat?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            measure()
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            measure()
+        }
+
+        private func measure() {
+            var responder: UIResponder? = self
+            while let next = responder, !(next is UIViewController) { responder = next.next }
+            guard window != nil, let bar = (responder as? UIViewController)?.navigationController?.navigationBar else { return }
+            let trailing = Self.controls(in: bar).map { $0.convert($0.bounds, to: bar) }.filter { $0.midX > bar.bounds.midX }.max { $0.maxX < $1.maxX }
+            let edge = bar.bounds.maxX - bar.directionalLayoutMargins.trailing - TronSheetSearchMetrics.control / 2
+            let center = bar.convert(CGPoint(x: trailing?.midX ?? edge, y: 0), to: self).x
+            guard center != reported else { return }
+            reported = center
+            DispatchQueue.main.async { [report] in report?(center) }
+        }
+
+        private static func controls(in view: UIView) -> [UIControl] {
+            view.subviews.filter { !$0.isHidden && $0.alpha > 0 }.flatMap { child in
+                (child as? UIControl).map { [$0] } ?? controls(in: child)
+            }
+        }
     }
 }
 
