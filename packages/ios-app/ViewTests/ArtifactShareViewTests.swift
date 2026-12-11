@@ -12,16 +12,21 @@ final class ArtifactShareViewTests: ShuffledTestCase {
             try await app.until("the unreachable page's failure") {
                 MountedFixture.elements(in: app.top).contains { $0.accessibilityLabel?.hasPrefix("The page could not be opened") == true }
             }
-            var actions: [UIAction] = []
+            try await app.activate("More")
+            var share: [NSObject] = []
             try await app.until("the ⋯ menu offers Open in Safari and Share") {
-                let bars = MountedFixture.views(UINavigationBar.self, in: app.top)
-                let menus = bars.flatMap { $0.items ?? [] }.flatMap { ($0.leftBarButtonItems ?? []) + ($0.rightBarButtonItems ?? []) }.compactMap(\.menu)
-                    + MountedFixture.views(UIButton.self, in: app.top).compactMap(\.menu)
-                func leaves(_ menu: UIMenu) -> [UIAction] { menu.children.flatMap { ($0 as? UIMenu).map(leaves) ?? [$0 as? UIAction].compactMap { $0 } } }
-                actions = menus.flatMap(leaves)
-                return Set(actions.map(\.title)).isSuperset(of: ["Open in Safari", "Share"])
+                let items = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).flatMap { MountedFixture.elements(in: $0) }
+                share = items.filter { $0.accessibilityLabel == "Share" }
+                return ["Open in Safari", "Share"].allSatisfy(items.compactMap(\.accessibilityLabel).contains)
             }
-            try XCTUnwrap(actions.first { $0.title == "Share" }).performWithSender(nil, target: nil)
+            let cell = share.lazy.compactMap { node -> UICollectionViewCell? in
+                var view = node as? UIView ?? (node as? UIAccessibilityElement)?.accessibilityContainer as? UIView
+                while let current = view, !(current is UICollectionViewCell) { view = current.superview }
+                return view as? UICollectionViewCell
+            }.first
+            let list = cell.flatMap { cell in sequence(first: cell.superview, next: { $0?.superview }).lazy.compactMap { $0 as? UICollectionView }.first }
+            let index = try XCTUnwrap(cell.flatMap { list?.indexPath(for: $0) }, "the Share row is a menu list cell")
+            try XCTUnwrap(list).delegate?.collectionView?(list!, didSelectItemAt: index)
             try await app.until("the share failure is shown, never silent") {
                 MountedFixture.elements(in: app.top).contains { $0.accessibilityLabel?.hasPrefix("The page could not be shared") == true }
             }
