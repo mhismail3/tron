@@ -11,6 +11,7 @@ import type { ModelRuntime } from "../src/kernel/pi/coding-agent.js";
 import { createProviderModelRuntime } from "../src/providers/provider-runtime.js";
 import { OpenAIModelEligibility, sessionRuntimeView } from "../src/providers/openai-model-eligibility.js";
 import { applyHomeCacheRetention } from "../src/modules/home/home-request-policy.js";
+import type { ChildTasks } from "../src/kernel/tasks/child-tasks.js";
 import { startGatewayModules, type ModuleOwners } from "../src/main/modules.js";
 import { workspaceModule } from "../src/workspace/workspace-module.js";
 import type { TronWorkspace } from "../src/workspace/tron-workspace.js";
@@ -34,6 +35,13 @@ const recents = new WeakMap<RuntimeRegistry, RecentModelStore>();
 const queues = new WeakMap<RuntimeRegistry, ModelQueueOwner>();
 const displays = new WeakMap<RuntimeRegistry, DisplayOwner>();
 const workspaces = new WeakMap<RuntimeRegistry, TronWorkspace>();
+const children = new WeakMap<RuntimeRegistry, () => ChildTasks>();
+
+export function childTasksOf(registry: RuntimeRegistry): ChildTasks {
+  const owner = children.get(registry);
+  if (!owner) throw new Error("This registry was not built by createTestRegistry");
+  return owner();
+}
 
 export function workspaceOf(registry: RuntimeRegistry): TronWorkspace {
   const workspace = workspaces.get(registry);
@@ -96,7 +104,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
     homeTaskDiagnostic: options.homeTaskDiagnostic, homeDiagnostic, homeRequestDiagnostic, homeWebTransport,
     hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" }),
   };
-  const { modules, home: owner, projects: projectOwner, recentModels } = await startGatewayModules({ tronHome: options.tronHome, log: { log: () => {} } },
+  const { modules, home: owner, projects: projectOwner, recentModels, childTasks } = await startGatewayModules({ tronHome: options.tronHome, log: { log: () => {} } },
     () => ({ registry, home, display, decisionsChanged, openAIModelEligibility, connections, scheduleToolOperations, recentModelsChanged, persistenceDiagnostic: options.persistenceDiagnostic, history: history?.(), maxUploadBytes }), projectOptions);
   const registry: RuntimeRegistry = new RuntimeRegistry({ ...registryOptions, modules, settingsSchema: TEST_SETTINGS_SCHEMA,
     beforeSessionRekey: async (previousId, nextId, runtime) => {
@@ -109,6 +117,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
   workspaces.set(registry, modules.contract(workspaceModule));
   if (modelQueue) queues.set(registry, modelQueue);
   homes.set(registry, owner);
+  children.set(registry, childTasks);
   recents.set(registry, recentModels);
   return registry;
 }

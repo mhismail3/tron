@@ -1,4 +1,4 @@
-import { displayOwnerOf, createTestRegistry, homeOwnerOf, workspaceOf } from "../../../../test-support/gateway-registry.js";
+import { childTasksOf, displayOwnerOf, createTestRegistry, homeOwnerOf, workspaceOf } from "../../../../test-support/gateway-registry.js";
 import * as fileSystem from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
@@ -34,7 +34,6 @@ import { GatewayError, publicError } from "../../../errors.js";
 import { freezeHomeLedgerWriter } from "../../../../test-support/home-ledger-crash-frozen-owner.js";
 import { dispatch, disposeFixtures, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { issueGrant } from "../../../../test-support/home-task-grant.js";
-import { ChildTasks } from "../../../kernel/tasks/child-tasks.js";
 
 const evidence: Array<Record<string, unknown>> = [];
 afterEach(async () => {
@@ -2715,10 +2714,8 @@ describe("Home task production dispatch", () => {
 });
 
 describe("Session child tasks", () => {
-  const childTasks = (f: Awaited<ReturnType<typeof fixture>>, registry = f.registry) => new ChildTasks({ tronHome: f.tronHome, workspace: workspaceOf(registry),
-    sessions: registry, trust: f.trust, hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" as const }) });
   async function children(f: Awaited<ReturnType<typeof fixture>>) {
-    return { parent: await f.registry.create(f.cwd), tasks: childTasks(f) };
+    return { parent: await f.registry.create(f.cwd), tasks: childTasksOf(f.registry) };
   }
   const childRecord = (f: Awaited<ReturnType<typeof fixture>>, registry: typeof f.registry, parentId: string, taskId: string) =>
     new TaskStore<any>(f.tronHome, workspaceOf(registry), `session:${parentId}`).read(taskId);
@@ -2823,7 +2820,7 @@ describe("Session child tasks", () => {
     expect((await childRecord(f, f.registry, parent.id, "wake-1"))!.wake).toMatchObject({ push: "pending",
       delivery: { sessionId: parent.id, operationId: expect.stringMatching(/^child-result-[0-9a-f]{32}$/), generation: 1, routeGeneration: 1 } });
     const cold = await f.restart();
-    const recovered = childTasks(f, cold);
+    const recovered = childTasksOf(cold);
     expect(await recovered.recover()).toEqual({ parents: 1, refused: [] });
     expect(await recovered.wait(parent.id, "all")).toEqual([]);
     expect(wakes(await cold.acquire(parent.id), "wake-1")).toBe(1);
@@ -2871,7 +2868,7 @@ describe("Session child tasks", () => {
     f.faux.setResponses([fauxAssistantMessage("parent saw the interruption"), fauxAssistantMessage("resumed answer")]);
     const cold = await f.restart();
     expect((await childRecord(f, cold, parent.id, "cut-1"))?.lifecycle).toBe("active");
-    const recovered = childTasks(f, cold);
+    const recovered = childTasksOf(cold);
     await recovered.recover();
     await waitFor(async () => (await childRecord(f, cold, parent.id, "cut-1"))?.wake?.state === "acknowledged", "interrupted child acknowledged");
     const coldParent = await cold.acquire(parent.id);

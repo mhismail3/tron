@@ -128,6 +128,12 @@ export class ChildTasks {
     return active.filter((_control, index) => stopped[index]!.status === "fulfilled").map(control => control.taskId);
   }
 
+  async validateMarker(sessionId: string, marker: unknown): Promise<void> {
+    const parentSessionId = (marker as { parentSessionId?: unknown } | null)?.parentSessionId;
+    if (typeof parentSessionId !== "string") throw new GatewayError("conflict", "Invalid task marker");
+    await (await this.owner(parentSessionId)).tasks.validateWorkerMarker(sessionId, marker);
+  }
+
   async recover(): Promise<{ parents: number; refused: string[] }> {
     const parents = await readdir(tronHomePath(this.options.tronHome, "state/session-tasks")).catch((error: NodeJS.ErrnoException) => {
       if (error.code === "ENOENT") return [];

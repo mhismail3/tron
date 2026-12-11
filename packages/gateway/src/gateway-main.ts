@@ -92,7 +92,6 @@ import { delegatedArtifactRoot, delegatedProviderEnvironment, ensureDelegatedArt
 import { runtimeIdentity } from "./transport/runtime-identity.js";
 import { tronHomePath } from "./foundation/tron-home-layout.js";
 import { sampleHostMemory } from "./foundation/host-memory.js";
-import { ChildTasks } from "./kernel/tasks/child-tasks.js";
 
 const moduleGraphLoadedAt = performance.now();
 const tronHome = resolveTronHome();
@@ -314,7 +313,7 @@ const homeComposition: HomeComposition = {
   },
   homeTaskDiagnostic,
 };
-const { modules, home, projects } = await startGatewayModules({ tronHome: config.tronHome, log: logger },
+const { modules, home, projects, childTasks } = await startGatewayModules({ tronHome: config.tronHome, log: logger },
   () => ({ registry: sessions, home: homeComposition, openAIModelEligibility, connections, scheduleToolOperations, history,
     automationName: automationId => automations?.list().items.find(record => record.id === automationId)?.name, maxUploadBytes: config.maxUploadBytes,
     display, iphone, decisionsChanged: change => transport?.broadcast("decision.changed", change),
@@ -864,8 +863,7 @@ await sessions.recoverCanonicalAttention();
 startupCheckpoint("attention-recovery");
 await home().recoverTasks();
 startupCheckpoint("home-task-recovery");
-const childTasks = new ChildTasks({ tronHome: config.tronHome, workspace: modules.contract(workspaceModule), sessions, trust, hostMemory: sampleHostMemory });
-await childTasks.recover().then(({ parents, refused }) => {
+await childTasks().recover().then(({ parents, refused }) => {
   if (refused.length > 0) logger.log("warning", `Child task recovery refused ${refused.length} of ${parents} parents`, { event: "child-tasks.recovery-refused", source: "tasks", counts: { parents, refused: refused.length } });
 });
 startupCheckpoint("child-task-recovery");

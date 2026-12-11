@@ -33,6 +33,8 @@ import { sessionImportModule } from "../modules/session-import/session-import-mo
 import { createDecisionsModule } from "../modules/decisions/module.js";
 import type { DecisionDelivery } from "../modules/decisions/decision-delivery.js";
 import { GatewayError } from "../errors.js";
+import { ChildTasks } from "../kernel/tasks/child-tasks.js";
+import { sampleHostMemory } from "../foundation/host-memory.js";
 
 export interface ModuleOwners extends RecentModelSignals {
   registry: RuntimeRegistry;
@@ -48,12 +50,13 @@ export interface ModuleOwners extends RecentModelSignals {
   decisionsChanged?: ((change: { revision: number; openCount: number; ids: string[] }) => void) | undefined;
 }
 
-export function gatewayModules(owners: () => ModuleOwners, projectOptions?: ConstructorParameters<typeof ProjectLifecycle>[2]) {
+export function gatewayModules(owners: () => ModuleOwners, projectOptions?: ConstructorParameters<typeof ProjectLifecycle>[2],
+  validateChildMarker?: (sessionId: string, marker: unknown) => Promise<void>) {
   const registry = () => owners().registry;
   let decisions: DecisionDelivery | undefined;
   const home = createHomeModules(() => {
     const composition = owners().home;
-    return { composition: { ...composition, triggerSources: () => [...composition.triggerSources?.() ?? [], ...decisions ? [decisions] : []],
+    return { composition: { ...composition, ...(validateChildMarker ? { validateChildMarker } : {}), triggerSources: () => [...composition.triggerSources?.() ?? [], ...decisions ? [decisions] : []],
       decisionWait: (decisionId, sessionId) => decisions?.waitState(decisionId, sessionId) ?? "foreign",
       decisionWaitChanged: decisionId => decisions?.announce(decisionId) }, sessions: registry(), history: () => owners().history };
   });
@@ -138,7 +141,10 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
 
 export async function startGatewayModules(platform: Omit<GatewayHost, "contract">, owners: () => ModuleOwners, projectOptions?: ConstructorParameters<typeof ProjectLifecycle>[2]) {
   initTheme();
-  const composition = gatewayModules(owners, projectOptions);
+  let children: ChildTasks | undefined;
+  const childTasks = () => children ??= new ChildTasks({ tronHome: owners().home.tronHome, workspace: modules.contract(workspaceModule),
+    sessions: owners().registry, trust: owners().home.trust, hostMemory: owners().home.hostMemory ?? sampleHostMemory });
+  const composition = gatewayModules(owners, projectOptions, (sessionId, marker) => childTasks().validateMarker(sessionId, marker));
   const modules = await ModuleHost.start(composition.modules, platform, composition.runtimeOrder);
-  return { modules, home: composition.home, projects: modules.contract(composition.projects), recentModels: modules.contract(composition.providers) };
+  return { modules, home: composition.home, projects: modules.contract(composition.projects), recentModels: modules.contract(composition.providers), childTasks };
 }
