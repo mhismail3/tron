@@ -84,11 +84,14 @@ the full task contract.
   and its parent is woken with that settlement and the `resume` IDs, so the parent decides whether to
   resume it.
 
-  A worker parent (a Home task or a child's own parent being a task worker): its `report` is refused
-  while `liveCount` is above zero, a turn that ends with a running child parks the task like a
-  `checkin waitFor`, a wake result is delivered as task-fenced steering into the running or parked
-  task turn (a settled worker acknowledges it without a wake), and settlement stops every child
-  still running before the evidence cut.
+  A parent that is a Home task worker: its `report` is refused while `liveCount` is above zero, a
+  turn that ends with a running child parks the task like a `checkin waitFor`, a wake result is
+  admitted as a wake (`subagentWake` ownership, which leaves the task's own `waitFor` in place) into
+  the running or parked task turn (a settled worker acknowledges it without a wake), and settlement
+  stops every child still running before the evidence cut (a failure is a `child-stop-failed`
+  session diagnostic). A child stopped by `child stop` or a cascade is acknowledged without a wake;
+  one stopped by another owner (the maintainer's `tasks.stop`) wakes a worker parent, so a parked
+  turn never waits on a child that will not report.
 - `child-tool.ts`: module `tron-child`, the model-visible `child` tool in every ordinary session
   (Home keeps `delegate` and `task`): `start` (blocking, or `wake: true`), `wait` (`taskIds` or
   `"all"`), `status`, `list`, `steer`, `stop` and `resume`, each scoped to the calling session's own
