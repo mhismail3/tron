@@ -62,7 +62,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   values resolved to colors only at the view boundary. Every tappable pill/chip opening a sheet
   uses clear Liquid Glass through its shared surface. Provider-error runs retain centered
   alignment and clear glass with contrast-safe red error ink; no flat error override.
-- **Role palette.** User input and tools system primary text with theme-accent icons, commands indigo, attributed extension
+- **Role palette.** User input uses `promptText` (theme ink in dark, label in light); tools system primary text with theme-accent icons, commands indigo, attributed extension
   context violet, informational notifications system primary, unknown context slate, warnings amber,
   failures red. Producer and category stay in text so color is never the only signal.
 
@@ -299,7 +299,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   destination reachable elsewhere reads the inherited theme and names only its standalone
   fallback (`tronSettingsVisualTheme(inheriting:)`). Project Trust, Gateway actions and
   warning/error/destructive/log-level colors stay semantic as ink; glass surfaces carry no tint.
-  Text is the system label color; icons and interactive accents use the theme accent.
+  Text is the system label color (typed composer text and user prompts take the theme ink in dark
+  mode); icons and interactive accents use the theme accent, or the sheet accent inside a sheet that
+  sets one.
 - **Captions and notices.** Passive explanations use `TronSettingsCaption` in
   `TronTypography.settingsRowSubtext` (never smaller than rows), attached eight points below with
   `tronSettingsCaption`. Actionable failures use `TronSettingsNotice` with a trailing Retry.

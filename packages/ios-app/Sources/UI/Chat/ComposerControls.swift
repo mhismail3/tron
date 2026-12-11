@@ -126,7 +126,7 @@ struct MultilineComposerTextView: UIViewRepresentable {
             coordinator?.textViewDidLayout(view)
         }
         view.backgroundColor = .clear
-        view.textColor = UIColor(Color.inputText)
+        view.textColor = UIColor(Color.promptText)
         view.tintColor = UIColor(Color.tronAccent)
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
@@ -149,7 +149,7 @@ struct MultilineComposerTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: LayoutAwareTextView, context: Context) {
-        view.textColor = UIColor(Color.inputText)
+        view.textColor = UIColor(Color.promptText)
         view.tintColor = UIColor(Color.tronAccent)
         view.scrollsToTop = !context.environment.chatOwnsStatusBar
         context.coordinator.parent.responder?.detach(view)

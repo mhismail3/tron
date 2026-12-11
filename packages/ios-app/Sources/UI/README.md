@@ -52,10 +52,12 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   tile carries a checkmark and the `isSelected` trait; tiles have no border.
   Glass carries no tint: `tronGlassSurface`, buttons, pills and fields use clear `.regular` glass.
   `Color.tronPrimary` is the system label color (white in dark mode, black in light) for body
-  text. Titles (sheet, chat and dashboard titles, section headers), the composer placeholder and the
+  text. Typed composer text and user prompt bubbles use `promptText`: the theme's dark ink in dark
+  mode, label in light. Titles (sheet, chat and dashboard titles, section headers), the composer placeholder and the
   code-block header use the theme accent; the skills/prompts picker close button stays label color, and
   Home's picker hides the User/Project scope tags because Home loads only user-scope resources. `Color.tronAccent` is the selected theme's `ink` for icons and interactive accents: links,
-  View All, selection, toggles, progress and usage bars, toolbar and floating buttons, the
+  View All (inside a sheet that sets `TronSettingsVisualTheme`, such as Technical details, View All
+  and similar inline actions take that sheet's accent through `TronSheetTint`), selection, toggles, progress and usage bars, toolbar and floating buttons, the
   Decisions badge; `.labelStyle(.tronAccentIcon)` colors only a `Label`'s icon. Chips and pills keep
   their own tone-colored text. `tronTextMuted` is the one
   neutral text gray (slate remains as a status, unselected-option, neutral-pill and usage-track accent), kept for timestamps, placeholders, disabled controls, read inbox rows, unselected
@@ -64,7 +66,7 @@ The feature folders under `UI/` are their own modules with their own READMEs: [C
   `TronSettingsVisualTheme` carries one accent through inherited destinations.
   Semantic status and resource identities stay independent. UIKit inputs refresh primary ink
   on update, not only creation. Home and session composer placeholders share `inputPlaceholder`,
-  primary ink at 60% opacity; typed text and controls retain full primary ink. Normal usage labels, context-ring arcs and Changes states use primary;
+  accent ink at 60% opacity; typed text uses `promptText` and controls retain full primary ink. Normal usage labels, context-ring arcs and Changes states use primary;
   warning and failure colors remain semantic. Memory kind icons use smaller primary symbols.
   `ProcessActivityOrb` defaults to primary ink for both solving dots and thinking strands;
   dashboard activity and the composer's active/recent activity and extension-content glyph

@@ -487,22 +487,10 @@ enum UserPromptTextLayoutPolicy {
     }
 }
 
-enum UserPromptTextTone: Hashable {
-    case user
-    case standard
-
-    @MainActor var color: Color {
-        switch self {
-        case .user: .userMessageText
-        case .standard: .tronPrimary
-        }
-    }
-}
-
 struct UserPromptText: View {
     let text: String
-    var tone: UserPromptTextTone = .user
     @State private var fontSettings = FontSettings.shared
+    @State private var appearance = AppearanceSettings.shared
 
     var body: some View {
         let family = fontSettings.selectedFamily
@@ -510,8 +498,7 @@ struct UserPromptText: View {
         let casual = fontSettings.axisValue(for: family, axis: .casual)
         UserPromptLabel(
             text: text,
-            tone: tone,
-            fontRevision: "\(family.rawValue):\(weight):\(casual)"
+            revision: "\(family.rawValue):\(weight):\(casual):\(appearance.themeColor.rawValue)"
         )
         .accessibilityLabel(text)
     }
@@ -520,8 +507,7 @@ struct UserPromptText: View {
 private struct UserPromptLabel: UIViewRepresentable {
     final class Coordinator {
         var text: String?
-        var tone: UserPromptTextTone?
-        var fontRevision: String?
+        var revision: String?
         var sizeCategory: ContentSizeCategory?
         var layoutDirection: LayoutDirection?
         var preferredContentSizeCategory: UIContentSizeCategory?
@@ -529,8 +515,7 @@ private struct UserPromptLabel: UIViewRepresentable {
     }
 
     let text: String
-    let tone: UserPromptTextTone
-    let fontRevision: String
+    let revision: String
     @Environment(\.sizeCategory) private var sizeCategory
     @Environment(\.layoutDirection) private var layoutDirection
 
@@ -591,15 +576,13 @@ private struct UserPromptLabel: UIViewRepresentable {
         let preferredCategory = label.traitCollection.preferredContentSizeCategory
         let interfaceStyle = label.traitCollection.userInterfaceStyle
         guard coordinator.text != text
-                || coordinator.tone != tone
-                || coordinator.fontRevision != fontRevision
+                || coordinator.revision != revision
                 || coordinator.sizeCategory != sizeCategory
                 || coordinator.layoutDirection != layoutDirection
                 || coordinator.preferredContentSizeCategory != preferredCategory
                 || coordinator.interfaceStyle != interfaceStyle else { return }
         coordinator.text = text
-        coordinator.tone = tone
-        coordinator.fontRevision = fontRevision
+        coordinator.revision = revision
         coordinator.sizeCategory = sizeCategory
         coordinator.layoutDirection = layoutDirection
         coordinator.preferredContentSizeCategory = preferredCategory
@@ -622,7 +605,7 @@ private struct UserPromptLabel: UIViewRepresentable {
             string: text,
             attributes: [
                 .font: font,
-                .foregroundColor: UIColor(tone.color),
+                .foregroundColor: UIColor(Color.promptText),
                 .paragraphStyle: paragraph,
             ]
         )
