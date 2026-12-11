@@ -575,9 +575,9 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         : await this.stage("create-worker", taskId, signal, () => dispatch.createWorker(task.target, reports), late => dispatch.abandonWorker(late, reports));
       const { slot } = lease;
       if (resume && child) await this.stage("configure-worker", taskId, signal, async () => {
-        const tools = slot.settingsSessionLayer().fixed!["tools.active"]!.value as string[];
-        reports.childTools = tools;
-        await slot.setTools([...tools], undefined, { value: tools, from: "delegate", at: new Date().toISOString(), ref: randomUUID() });
+        const recorded = slot.settingsSessionLayer().fixed!["tools.active"]!;
+        reports.childTools = recorded.value as string[];
+        await slot.setTools([...reports.childTools], undefined, recorded);
       });
       if (!resume) await this.stage("configure-worker", taskId, signal, async () => {
       if (title) await slot.rename(title);

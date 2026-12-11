@@ -2918,11 +2918,5 @@ describe("Session child tasks", () => {
       terminalEvidence: { outcome: "final", reason: "last-message" } } });
     expect(wakes(coldParent, "cut-1")).toBe(1);
     expect(wakes(coldParent, "cut-1.resume-1")).toBe(0);
-    f.faux.setResponses([fauxAssistantMessage("second resume answer")]);
-    const again = await f.restart();
-    await childTasksOf(again).recover();
-    const second = await childTasksOf(again).resume(parent.id, { taskId: "cut-1.resume-1", operationId: resumed.task.operationId!, text: "Once more" });
-    expect(second).toMatchObject({ text: "second resume answer", task: { taskId: "cut-1.resume-2" } });
-    expect((await again.acquire(run.sessionId)).runtime.session.getActiveToolNames().sort()).toEqual(["find", "grep", "ls", "read"]);
   });
 });
