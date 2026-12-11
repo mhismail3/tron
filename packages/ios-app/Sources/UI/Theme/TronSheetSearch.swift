@@ -33,6 +33,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     @State private var button: CGRect?
     @State private var stage = CGRect.zero
     @State private var column: CGFloat?
+    @State private var closing = 0
 
     private typealias M = TronSheetSearchMetrics
     private var accent: Color { TronSheetTint.resolve(nil, theme: theme) }
@@ -180,8 +181,10 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
 
     private func close() {
         focused = false
+        closing += 1
+        let pass = closing
         withAnimation(M.motion(reduceMotion: reduceMotion)) { isPresented = false } completion: {
-            guard !isPresented else { return }
+            guard !isPresented, pass == closing else { return }
             mounted = false
             text = ""
         }
