@@ -229,9 +229,9 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     record => this.diagnostic?.(record));
   }
 
-  recover(sweeps = true): Promise<TaskRecoveryStatus> {
+  recover(): Promise<TaskRecoveryStatus> {
     return this.recovery ??= this.recoverOwned().then(() => {
-      if (!sweeps) return { available: true as const };
+      if (this.store.parentSessionId !== undefined) return { available: true as const };
       this.commands.start();
       this.stallTimer ??= setInterval(() => void this.sweepStalls().catch(() => {}), HOME_TASK_STALL_SWEEP_MS);
       this.stallTimer.unref();
@@ -262,7 +262,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         await this.recoverTask(task);
       }
     } finally {
-      if (workers.length + successors.length > 0) this.sessions.recordTaskWorkers([...workers, ...successors]);
+      if (workers.length + successors.length > 0 && this.store.parentSessionId === undefined) this.sessions.recordTaskWorkers([...workers, ...successors]);
     }
   }
 
@@ -1227,9 +1227,9 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     this.diagnostic?.({ event: "home.task.transition", taskHash: hash(task.taskId), revision: task.revision,
       transition: task.lifecycle, reason, operationHash: task.operationId ? hash(task.operationId) : null, ...(errorCode ? { errorCode } : {}),
       ...(task.terminalEvidence?.failureCause ? { failureCause: task.terminalEvidence.failureCause } : {}) });
-    if (task.sessionId) this.sessions.recordTaskWorkers([[task.sessionId, task.taskId]]);
+    if (task.sessionId && this.store.parentSessionId === undefined) this.sessions.recordTaskWorkers([[task.sessionId, task.taskId]]);
     if (task.lifecycle === "terminal") { this.settled.add(task.taskId); this.releaseWaits(); }
-    if (task.lifecycle === "terminal" && task.sessionId) {
+    if (task.lifecycle === "terminal" && task.sessionId && this.store.parentSessionId === undefined) {
       const sessionId = task.sessionId;
       void Promise.resolve().then(() => this.sessions.taskWorkerSettled(sessionId, task.taskId)).catch(() => {});
     }

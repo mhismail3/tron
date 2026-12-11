@@ -39,7 +39,12 @@ the full task contract.
   `tools` is `read-only` (`read`, `grep`, `find`, `ls`) or `inherit` (the parent's active tools minus
   `subagent`, `subagent_supervisor`, `bg_wait`, `checkin`, `report`), set as its tool list and refused
   at call time otherwise. `spend` sums the children's canonical usage; `stopChildren` and the start
-  signal stop them. Nothing outside tests constructs it yet: no tool, RPC or wake reaches it.
+  signal stop them. A parent's first child start creates its namespace and, as Home's first task
+  does, writes one standing `all-trusted-projects` scope into that namespace's `authorization.json`;
+  the child policy's `canonicalTarget` refuses any folder outside the parent's trusted project, so
+  the scope reaches only what the parent itself may touch. Child owners run no command or stall
+  sweep timer (settlement still reaps the child's commands) and record no Home worker attribution or
+  attention. Nothing outside tests constructs it yet: no tool, RPC or wake reaches it.
 - `host-pressure.ts`, `task-command-sweep.ts`: host load level and per-task command scopes.
 
 ## Not here

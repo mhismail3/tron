@@ -1,4 +1,4 @@
-import { displayOwnerOf, createTestRegistry, homeOwnerOf } from "../../../../test-support/gateway-registry.js";
+import { displayOwnerOf, createTestRegistry, homeOwnerOf, workspaceOf } from "../../../../test-support/gateway-registry.js";
 import * as fileSystem from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
@@ -2717,7 +2717,7 @@ describe("Home task production dispatch", () => {
 describe("Session child tasks", () => {
   async function children(f: Awaited<ReturnType<typeof fixture>>) {
     const parent = await f.registry.create(f.cwd);
-    const tasks = new ChildTasks({ tronHome: f.tronHome, workspace: (homeOwnerOf(f.registry) as any).options.workspace, sessions: f.registry, trust: f.trust,
+    const tasks = new ChildTasks({ tronHome: f.tronHome, workspace: workspaceOf(f.registry), sessions: f.registry, trust: f.trust,
       hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" as const }) });
     return { parent, tasks };
   }
@@ -2741,6 +2741,13 @@ describe("Session child tasks", () => {
       operationId: result.task.operationId, sessionId: result.task.sessionId });
     await expect(tasks.start(result.task.sessionId!, { taskId: "grandchild", intent: "Nest", tools: "read-only" })).rejects.toThrow(/cannot start children/);
     await expect(tasks.start(parent.id, { taskId: "outside", intent: "Escape", tools: "read-only", folder: f.root })).rejects.toThrow(/inside its parent's trusted folder/);
+    await fileSystem.symlink(f.root, join(f.cwd, "escape"));
+    await expect(tasks.start(parent.id, { taskId: "symlink", intent: "Escape", tools: "read-only", folder: join(f.cwd, "escape") })).rejects.toThrow(/inside its parent's trusted folder/);
+    const untrusted = join(f.root, "untrusted");
+    await mkdir(untrusted);
+    await f.trust.set(untrusted, false);
+    const untrustedParent = await f.registry.create(untrusted);
+    await expect(tasks.start(untrustedParent.id, { taskId: "untrusted", intent: "Run", tools: "read-only" })).rejects.toThrow(/inside its parent's trusted folder/);
     const spend = result.task.spend!;
     expect(spend.outputTokens).toBeGreaterThan(0);
     expect(await tasks.spend(parent.id)).toEqual({ children: 1, inputTokens: spend.inputTokens, cacheReadTokens: spend.cacheReadTokens ?? 0,

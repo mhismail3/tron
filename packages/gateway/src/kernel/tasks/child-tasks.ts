@@ -5,7 +5,7 @@ import type { ModelThinkingLevel } from "../pi/ai.js";
 import type { SessionOperations } from "../session/runtime-registry.js";
 import { HOME_TASK_MARKER, homeTaskOperationSpan } from "../delegation/task-report.js";
 import { TaskAuthorization } from "./task-authorization.js";
-import { TaskOperations, type TaskDiagnostic } from "./task-operations.js";
+import { TaskOperations } from "./task-operations.js";
 import { TaskStore, type SessionParent, type TaskNamespaceWorkspace, type TaskRecord } from "./task-store.js";
 
 const CHILD_TASK_LIMIT = 8;
@@ -22,7 +22,7 @@ export class ChildTasks {
 
   constructor(private readonly options: {
     tronHome: string; workspace: TaskNamespaceWorkspace; sessions: SessionOperations; trust: Trust;
-    hostMemory?: () => Promise<HostMemory>; diagnostic?: (record: TaskDiagnostic) => void;
+    hostMemory?: () => Promise<HostMemory>;
   }) {}
 
   async start(parentSessionId: string, request: ChildTaskRequest, signal?: AbortSignal): Promise<ChildTaskResult> {
@@ -43,6 +43,7 @@ export class ChildTasks {
     }, signal);
     const stop = () => void tasks.stop({ taskId: handle.taskId, operationId: handle.operationId }).catch(() => {});
     signal?.addEventListener("abort", stop, { once: true });
+    if (signal?.aborted) stop();
     try {
       const task = await handle.completion;
       const entries = await this.options.sessions.readTaskEvidence(handle.sessionId, { appendStable: true });
@@ -81,14 +82,14 @@ export class ChildTasks {
   private async owner(parentSessionId: string): Promise<TaskOperations<SessionParent>> {
     let tasks = this.owners.get(parentSessionId);
     if (!tasks) {
-      const { tronHome, workspace, sessions, trust, diagnostic } = this.options;
-      const store = new TaskStore<SessionParent>(tronHome, workspace, `session:${parentSessionId}`, diagnostic ? { diagnostic } : {});
-      const authorization = new TaskAuthorization({ store: store.authorization, ...(diagnostic ? { diagnostic } : {}),
+      const { tronHome, workspace, sessions, trust } = this.options;
+      const store = new TaskStore<SessionParent>(tronHome, workspace, `session:${parentSessionId}`);
+      const authorization = new TaskAuthorization({ store: store.authorization,
         resolveTrustedTarget: async target => {
           const inspection = await trust.inspect(target);
           return inspection.effectiveDecision === true ? inspection.cwd : undefined;
         } });
-      tasks = new TaskOperations<SessionParent>(store, authorization, sessions, diagnostic, { publish: async () => {}, publishStall: async () => {} }, {
+      tasks = new TaskOperations<SessionParent>(store, authorization, sessions, undefined, { publish: async () => {}, publishStall: async () => {} }, {
         runningLimit: CHILD_TASK_LIMIT,
         canonicalTarget: async target => {
           const root = await trust.inspect((await sessions.acquire(parentSessionId)).cwd);
@@ -105,7 +106,7 @@ export class ChildTasks {
       });
       this.owners.set(parentSessionId, tasks);
     }
-    const status = await tasks.recover(false);
+    const status = await tasks.recover();
     if (!status.available) throw new GatewayError("conflict", "Child task records are unavailable", false, { reason: status.reason });
     return tasks;
   }
