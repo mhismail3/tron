@@ -71,7 +71,7 @@ wait
     const stubborn = await pid("stubborn.pid");
     const operationId = (await homeOwnerOf(f.registry).taskStatus("lander")).operationId!;
     const escalation = Date.now();
-    expect(await homeOwnerOf(f.registry).interruptTask({ taskId: "lander", operationId, text: "MAINTAINER-INTERRUPT finish" })).toEqual({ interrupted: ["bash"] });
+    expect(await homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "interrupt", taskId: "lander", operationId, text: "ESCALATED-INTERRUPT finish" })).toMatchObject({ interrupted: ["bash"] });
     await waitFor(() => !alive(stubborn), "the stubborn command to be killed", { boundMs: 20_000 });
     const escalationMs = Date.now() - escalation;
     expect(escalationMs).toBeGreaterThanOrEqual(9_000);
@@ -81,9 +81,9 @@ wait
     expect(results[0]).toMatch(/Interrupted by Home: this bash call was cancelled before it finished/u);
     expect(results[0]).toMatch(/Command aborted/u);
     expect(seen).toEqual(["[from: tron-home; kind: steer; authority: task]\nINTERRUPT-STEER skip the land",
-      "[from: maintainer; kind: steer; authority: task]\nMAINTAINER-INTERRUPT finish"]);
+      "[from: tron-home; kind: steer; authority: task]\nESCALATED-INTERRUPT finish"]);
     expect(order[0]).toBe("toolResult,user");
-    expect(results[1]).toMatch(/Interrupted by the maintainer: this bash call was cancelled/u);
+    expect(results[1]).toMatch(/Interrupted by Home: this bash call was cancelled/u);
     evidence.push({ case: "interrupt-in-flight-command", pids, killMs, escalationMs, results: results.map(text => text.slice(0, 400)), steer: seen[0] });
 
     await expect(homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "interrupt", taskId: "lander" })).rejects.toThrow(/is settled .*so interrupt does not apply/u);

@@ -108,15 +108,15 @@ the full task contract.
   `steer`, `stop`, `resume` (receipted mutations, from `maintainer`). An owner reaches only its own
   namespace: a session with no namespace lists nothing, spends nothing and answers `not_found` for any
   task, and an invalid owner is `invalid_request`. Home's owner goes through `HomeOwner.taskPort()`: its task
-  recovery fence applies to every call and its resume policy to `resume`, while `steer` and `stop` act as
-  the maintainer's `home.steerTask`/`home.stopTask` do; a child resume is wake mode. `report` is the
+  recovery fence applies to every call and its resume policy to `resume`; `steer` is the maintainer's
+  steering and `stop` joins the worker's settlement; a child resume is wake mode. `report` is the
   settled result text (Home's report text, or a child's last message); `wait` waits for 1 to 8 named
-  tasks to settle (`TaskOperations.whenSettled`) without acknowledging a child's wake. iOS reads
-  and controls every owner's tasks through `tasks.*`. `home.taskHistory`, `home.taskPermissions`,
-  `home.revokeTask*`, `home.reconfirmPermissions` and `home.redeliverTaskResult` stay Home's (route,
-  check-ins, permissions); `home.taskList`, `home.taskStatus`, `home.steerTask`, `home.stopTask` and
-  `home.interruptTask` are no longer read by iOS and go with slice 6's protocol bump once the terminal
-  chat client and `tron_mac_replace.py` move to `tasks.*`.
+  tasks to settle (`TaskOperations.whenSettled`) without acknowledging a child's wake. iOS, the
+  terminal chat client and `tron_mac_replace.py` read and control every owner's tasks through
+  `tasks.*`. `home.taskHistory`, `home.taskPermissions`, `home.revokeTask*`,
+  `home.reconfirmPermissions` and `home.redeliverTaskResult` stay Home's (route, check-ins,
+  permissions). Interrupting a worker's in-flight tool calls is Home's `task` tool action only; no RPC
+  interrupts a task.
 - `host-pressure.ts`, `task-command-sweep.ts`: host load level and per-task command scopes.
 
 ## Not here

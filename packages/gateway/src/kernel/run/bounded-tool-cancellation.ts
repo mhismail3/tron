@@ -10,14 +10,14 @@ type AgentToolLike = { name: string; execute: (...args: never[]) => Promise<unkn
 type InFlightCall = { readonly name: string; readonly controller: AbortController };
 
 export class ToolCallInterrupt extends Error {
-  constructor(readonly by: string) {
-    super(`interrupted by ${by}`);
+  constructor() {
+    super("interrupted by Home");
     this.name = "ToolCallInterrupt";
   }
 }
 
-const interruptedText = (interrupt: ToolCallInterrupt, name: string, output: string) =>
-  `Interrupted by ${interrupt.by}: this ${name} call was cancelled before it finished${name === "bash" ? ", and its command was stopped with its child processes" : ""}. `
+const interruptedText = (name: string, output: string) =>
+  `Interrupted by Home: this ${name} call was cancelled before it finished${name === "bash" ? ", and its command was stopped with its child processes" : ""}. `
   + "Your session, worktree, branch and commits are unchanged; a following message may say what to do instead."
   + (output.trim() ? `\n\nOutput before the interrupt:\n${output}` : "");
 
@@ -63,7 +63,7 @@ export function boundToolCancellation(session: AgentSession, graceMs = TOOL_CANC
           timer = setTimeout(() => {
             settle();
             resolve({ isError: true, details: { abandonedAfterCancellationMs: ms },
-              content: [{ type: "text", text: `${interrupted ? `${interruptedText(interrupted, tool.name, "")}\n\n` : ""}Tool ${tool.name} did not stop within ${ms} ms of cancellation; its call was abandoned and any later result is discarded.` }] });
+              content: [{ type: "text", text: `${interrupted ? `${interruptedText(tool.name, "")}\n\n` : ""}Tool ${tool.name} did not stop within ${ms} ms of cancellation; its call was abandoned and any later result is discarded.` }] });
           }, ms);
           timer.unref?.();
         };
@@ -75,8 +75,8 @@ export function boundToolCancellation(session: AgentSession, graceMs = TOOL_CANC
         try { running = Promise.resolve(withToolCallSignal(controller.signal, () => execute.call(tool, id, params, controller.signal, ...rest))); }
         catch (error) { running = Promise.reject(error); }
         running.then(
-          value => { const interrupted = interrupt(); if (interrupted) reject(new Error(interruptedText(interrupted, tool.name, resultText(value)))); else resolve(value); },
-          error => { const interrupted = interrupt(); reject(interrupted ? new Error(interruptedText(interrupted, tool.name, error instanceof Error ? error.message : String(error))) : error); },
+          value => { const interrupted = interrupt(); if (interrupted) reject(new Error(interruptedText(tool.name, resultText(value)))); else resolve(value); },
+          error => { const interrupted = interrupt(); reject(interrupted ? new Error(interruptedText(tool.name, error instanceof Error ? error.message : String(error))) : error); },
         ).finally(settle);
       });
     } } as AgentToolLike;

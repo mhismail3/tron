@@ -315,7 +315,7 @@ export class HomeOwner {
       }
       if (action === "steer") await this.steerTask(sessionId, { taskId: task.taskId, operationId, text: request.text! });
       else if (action === "interrupt") {
-        const { interrupted } = await this.tasks.interrupt({ taskId: task.taskId, operationId, ...(request.text === undefined ? {} : { text: request.text }) }, "tron-home");
+        const { interrupted } = await this.tasks.interrupt({ taskId: task.taskId, operationId, ...(request.text === undefined ? {} : { text: request.text }) });
         return { accepted: true, action, taskId: task.taskId, sessionId: task.sessionId, operationId, interrupted, ...resolved };
       }
       else if (action === "stop") await this.stopTask({ taskId: task.taskId, operationId });
@@ -454,14 +454,6 @@ export class HomeOwner {
   taskPort(): HomeTaskPort {
     return { tasks: () => this.taskOwner(), list: (input, signal) => this.taskList(input, signal),
       resume: async control => { const { taskId, sessionId, operationId } = await this.resumeTask(control); return { taskId, sessionId, operationId }; } };
-  }
-
-  async maintainTask(control: TaskWorkerControl & { text: string }): Promise<void> {
-    await this.tasks.steer(control, "maintainer");
-  }
-
-  async interruptTask(control: TaskWorkerControl & { text?: string }): Promise<{ interrupted: string[] }> {
-    return await this.tasks.interrupt(control, "maintainer");
   }
 
   async stopTask(control: TaskWorkerControl): Promise<void> {

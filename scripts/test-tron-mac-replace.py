@@ -588,11 +588,11 @@ server.on("connection", (ws, request) => {
       return ws.send(JSON.stringify({ type: "response", id: frame.id, ok: true,
         result: JSON.parse(fs.readFileSync(process.argv[1] + ".drain", "utf8")) }));
     }
-    if (frame.type === "request" && frame.method === "home.taskStatus") {
+    if (frame.type === "request" && frame.method === "tasks.status") {
       return ws.send(JSON.stringify({ type: "response", id: frame.id, ok: true,
-        result: { task: { taskId: frame.params.taskId, lifecycle: "terminal" } } }));
+        result: { owner: frame.params.owner, taskId: frame.params.taskId, lifecycle: "terminal" } }));
     }
-    if (frame.type !== "request" || frame.method !== "home.taskList") return ws.close(1008, "unexpected request");
+    if (frame.type !== "request" || frame.method !== "tasks.list") return ws.close(1008, "unexpected request");
     if (fs.existsSync(process.argv[1] + ".pages")) {
       const total = Number(fs.readFileSync(process.argv[1] + ".pages", "utf8"));
       const page = Number(frame.params.cursor || 0);
@@ -657,7 +657,7 @@ def rpc_journey():
                             return [f'ws://127.0.0.1:{port}/v1/socket']
 
                     platform = RpcPlatform(home)
-                    page = platform.rpc('home.taskList', {'limit': 50})
+                    page = platform.rpc('tasks.list', {'owner': 'home', 'limit': 50})
                     check(len(page['items']) == 50 and all(item['title'] == 'history 🦊 ' * 4096 + f'tail-{i}'
                           for i, item in enumerate(page['items'])),
                           'large task history survives the child stdout pipe intact, including its tail and Unicode', evidence)
@@ -669,11 +669,11 @@ def rpc_journey():
                         ('error', 'conflict', 'fixture task list refused'),
                         ('handshake-error', 'unauthorized', 'fixture handshake refused'),
                         ('closed', 'connection-lost', '1008: fixture refused request'),
-                        ('timeout', 'timeout', 'home.taskList timed out'),
+                        ('timeout', 'timeout', 'tasks.list timed out'),
                     ):
                         began = time.monotonic()
                         try:
-                            platform.rpc('home.taskList', {'scenario': scenario}, timeout=5 if scenario == 'closed' else 0.5)
+                            platform.rpc('tasks.list', {'owner': 'home', 'scenario': scenario}, timeout=5 if scenario == 'closed' else 0.5)
                         except replace.RpcError as error:
                             check(error.code == code and message in error.message,
                                   f'{scenario} reports its exact cause, not no response: {error}', evidence)
@@ -681,7 +681,7 @@ def rpc_journey():
                             check(False, f'{scenario} must refuse', evidence)
                         if scenario == 'closed':
                             check(time.monotonic() - began < 3, 'socket closure is reported without waiting for the request deadline', evidence)
-                    check(calls.read_text().splitlines() == ['home.taskList'] * 6,
+                    check(calls.read_text().splitlines() == ['tasks.list'] * 6,
                           'the no-worker and diagnostic journeys never send a stop or any other method', evidence)
                     pages = calls.with_name(calls.name + '.pages')
                     pages.write_text('41')
@@ -764,7 +764,7 @@ def drain_blocker_journey(base, home, root, calls, evidence):
           f'the failure names each blocker by category, session and age: {message}', evidence)
     check(lifecycle == [] and not data.get('stopRequested') and not data['swap'],
           f'nothing is quit, relaunched or swapped while the drain is blocked: {lifecycle}', evidence)
-    check(sent == ['home.taskList', 'gateway.drain.status', 'mac.replace.complete'],
+    check(sent == ['tasks.list', 'gateway.drain.status', 'mac.replace.complete'],
           f'the runner reads drain status before any stop and sends no stop: {sent}', evidence)
 
     data, sent = operation('draining', dict(blocked, phase='waiting'))
@@ -776,7 +776,7 @@ def drain_blocker_journey(base, home, root, calls, evidence):
     check(data['error']['step'] == 'stop-gateway' and 'fixture: Quit reached' in data['error']['message']
           and lifecycle == ['quit'] and data.get('stopRequested'),
           f'an idle Gateway proceeds to Quit as before: {data.get("error")} {lifecycle}', evidence)
-    check(sent[:2] == ['home.taskList', 'gateway.drain.status'], f'idle drain status is read before Quit: {sent}', evidence)
+    check(sent[:2] == ['tasks.list', 'gateway.drain.status'], f'idle drain status is read before Quit: {sent}', evidence)
 
     import threading
     platform.drain_settle_timeout = 30

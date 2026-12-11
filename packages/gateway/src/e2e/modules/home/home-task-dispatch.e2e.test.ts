@@ -749,7 +749,7 @@ describe("Home task cold reconciliation", () => {
       ["status", () => owner.taskResult(run.taskId)],
       ["task-tool", () => owner.taskTool(f.home.sessionId, { action: "status", taskId: run.taskId })],
       ["home-steer", () => owner.steerTask(f.home.sessionId, control)],
-      ["maintainer-steer", () => owner.maintainTask(control)],
+      ["maintainer-steer", async () => (await owner.taskPort().tasks()).steer(control, "maintainer")],
       ["stop", () => owner.stopTask(control)],
       ["reconfirm", () => owner.reconfirmTaskPermissions()],
       ["redelivery", () => owner.redeliverTaskResult(run.taskId, { homeId: f.home.homeId, routeGeneration: 1 })],
@@ -1150,7 +1150,7 @@ describe("Home task list RPC", () => {
     const owner = homeOwnerOf(f.registry);
     const store = (owner as any).tasks.store as TaskStore;
     await store.initialize();
-    const service = new GatewayService({ display: displayOwnerOf(f.registry), sessions: f.registry, home: owner } as unknown as GatewayServiceDependencies);
+    const service = new GatewayService({ display: displayOwnerOf(f.registry), sessions: f.registry, home: owner, tasks: new TaskOwners({ home: () => homeOwnerOf(f.registry).taskPort(), children: () => childTasksOf(f.registry), sessions: f.registry }), } as unknown as GatewayServiceDependencies);
     const client = { clientId: "task-list-reader" } as ClientContext;
     const intent = { text: "Finite work" };
     for (let i = 0; i < 5; i++) {
@@ -1160,7 +1160,7 @@ describe("Home task list RPC", () => {
         sessionId: null, operationId: null, stopIntent: null, spend: null,
         reportRef: null, terminalEvidence: null, wake: null }, null);
     }
-    const first = await service.invoke(client, "home.taskList", { limit: 2 }) as any;
+    const first = await service.invoke(client, "tasks.list", { owner: "home", limit: 2 }) as any;
     expect(first.items.map((row: any) => row.taskId)).toEqual(["list-4", "list-3"]);
     expect(first.counts).toEqual({ active: 5, finished: 0 });
     expect(first.items[0]).toMatchObject({ createdAt: expect.any(Number), updatedAt: expect.any(Number), title: "Finite work", lifecycle: "pending", spend: null });
@@ -1168,22 +1168,23 @@ describe("Home task list RPC", () => {
     const oldestBytes = await readFile(oldestPath);
     try {
       await writeFile(oldestPath, "{torn", { mode: 0o600 });
-      await expect(service.invoke(client, "home.taskList", { limit: 1 })).rejects.toMatchObject({ code: "conflict" });
+      await expect(service.invoke(client, "tasks.list", { owner: "home", limit: 1 })).rejects.toMatchObject({ code: "conflict" });
     } finally { await writeFile(oldestPath, oldestBytes, { mode: 0o600 }); }
-    expect((await service.invoke(client, "home.taskList", { limit: 1 }) as any).counts).toEqual({ active: 5, finished: 0 });
+    expect((await service.invoke(client, "tasks.list", { owner: "home", limit: 1 }) as any).counts).toEqual({ active: 5, finished: 0 });
     const base = (await store.read("list-4"))!;
     await store.put({ ...base, taskId: "arrived", revision: 1 }, null);
-    const second = await service.invoke(client, "home.taskList", { limit: 2, cursor: first.nextCursor }) as any;
-    const third = await service.invoke(client, "home.taskList", { limit: 2, cursor: second.nextCursor }) as any;
+    const second = await service.invoke(client, "tasks.list", { owner: "home", limit: 2, cursor: first.nextCursor }) as any;
+    const third = await service.invoke(client, "tasks.list", { owner: "home", limit: 2, cursor: second.nextCursor }) as any;
     expect([...second.items, ...third.items].map((row: any) => row.taskId)).toEqual(["list-2", "list-1", "list-0"]);
     const copy = join(f.root, "tasks-copy"); const directory = join(f.tronHome, "state/home/tasks");
     await cp(directory, copy, { recursive: true }); await rm(directory, { recursive: true }); await rename(copy, directory);
-    await expect(service.invoke(client, "home.taskList", { cursor: first.nextCursor })).rejects.toMatchObject({ code: "conflict" });
+    await expect(service.invoke(client, "tasks.list", { owner: "home", cursor: first.nextCursor })).rejects.toMatchObject({ code: "conflict" });
     await chmod(f.tronHome, 0o755);
     const cold = await f.restart();
-    const fenced = new GatewayService({ display: displayOwnerOf(cold), sessions: cold, home: homeOwnerOf(cold) } as unknown as GatewayServiceDependencies);
+    const fenced = new GatewayService({ display: displayOwnerOf(cold), sessions: cold, home: homeOwnerOf(cold),
+      tasks: new TaskOwners({ home: () => homeOwnerOf(cold).taskPort(), children: () => childTasksOf(cold), sessions: cold }) } as unknown as GatewayServiceDependencies);
     await chmod(f.tronHome, 0o700);
-    await expect(fenced.invoke(client, "home.taskList", {})).rejects.toMatchObject({ code: "conflict", details: { reason: "unsafe-state" } });
+    await expect(fenced.invoke(client, "tasks.list", { owner: "home" })).rejects.toMatchObject({ code: "conflict", details: { reason: "unsafe-state" } });
     evidence.push({ case: "task-list-pages", first, second, third, staleCursorRefused: true, recoveryFenceRefused: true });
   }, 20_000);
 
@@ -1219,10 +1220,10 @@ describe("Home task list RPC", () => {
       if (records.has(`${info.dev}:${info.ino}`)) reads += 0.5;
       return info;
     });
-    const service = new GatewayService({ display: displayOwnerOf(f.registry), sessions: f.registry, home: owner } as unknown as GatewayServiceDependencies);
+    const service = new GatewayService({ display: displayOwnerOf(f.registry), sessions: f.registry, home: owner, tasks: new TaskOwners({ home: () => homeOwnerOf(f.registry).taskPort(), children: () => childTasksOf(f.registry), sessions: f.registry }), } as unknown as GatewayServiceDependencies);
     const client = { clientId: "task-list-reader" } as ClientContext;
     reads = 0;
-    const lists = await Promise.all(Array.from({ length: 20 }, () => service.invoke(client, "home.taskList", { limit: 50 }))) as Array<{ items: unknown[]; counts: { finished: number } }>;
+    const lists = await Promise.all(Array.from({ length: 20 }, () => service.invoke(client, "tasks.list", { owner: "home", limit: 50 }))) as Array<{ items: unknown[]; counts: { finished: number } }>;
     expect(lists.every(page => page.items.length === 50 && page.counts.finished === 100)).toBe(true);
     const listReads = reads;
     const home = await f.registry.acquire(f.home.sessionId);
@@ -1774,24 +1775,24 @@ describe("Home task production dispatch", () => {
         expect(called).toEqual([homeSteer]);
       } finally { if (observationTimer) clearTimeout(observationTimer); releaseSteer?.(); }
       await Promise.all([first, second]);
-      await homeOwnerOf(f.registry).maintainTask({ ...control, text: "Maintainer third" });
+      await (await homeOwnerOf(f.registry).taskPort().tasks()).steer({ ...control, text: "Maintainer third" }, "maintainer");
       expect(called).toEqual([homeSteer, "Maintainer second", maintainerSteer]);
       expect(f.signals.filter(record => record.event === "home.task.control" && record.action === "steer")).toHaveLength(3);
       expect((slot as any).runtime.session.getSteeringMessages()).toEqual([homeSteer, "Maintainer second", maintainerSteer]);
       expect(slot.commands()).toContainEqual(expect.objectContaining({ name: "owned-command", source: "extension" }));
       const command = { ...control, text: "/owned-command argument" };
       await expect(homeOwnerOf(f.registry).steerTask(f.home.sessionId, command)).rejects.toThrow("Extension commands cannot be scheduled");
-      await expect(homeOwnerOf(f.registry).maintainTask(command)).rejects.toThrow("Extension commands cannot be scheduled");
+      await expect((await homeOwnerOf(f.registry).taskPort().tasks()).steer(command, "maintainer")).rejects.toThrow("Extension commands cannot be scheduled");
       await expect(homeOwnerOf(f.registry).taskTool(f.home.sessionId, { action: "interrupt", ...command })).rejects.toThrow("Extension commands cannot be scheduled");
-      await expect(homeOwnerOf(f.registry).interruptTask(command)).rejects.toThrow("Extension commands cannot be scheduled");
       expect(called).toEqual([homeSteer, "Maintainer second", maintainerSteer]);
       await expect(homeOwnerOf(f.registry).steerTask(f.home.sessionId, { ...control, operationId: "stale-operation", text: "stale" })).rejects.toThrow(/stale|changed|conflict/i);
       await expect(slot.prompt(...taskWorkerSteeringInput({ ...control, operationId: "stale-operation" }, "stale slot control", "tron-home", "Home steering"))).rejects.toThrow(/stale|changed|conflict/i);
       const service = new GatewayService({ display: displayOwnerOf(f.registry), config: { tronHome: f.tronHome }, sessions: f.registry, home: homeOwnerOf(f.registry),
+        tasks: new TaskOwners({ home: () => homeOwnerOf(f.registry).taskPort(), children: () => childTasksOf(f.registry), sessions: f.registry }),
         receipts: new CommandReceiptStore(join(f.root, "control-receipts")) } as unknown as GatewayServiceDependencies);
       const client = { id: "control-terminal", identity: "device:control-test", isLocal: true } as unknown as ClientContext;
-      await expect(service.invoke(client, "home.stopTask",
-        { commandId: "stop-with-removed-fence", taskId: run.taskId, operationId: run.operationId, controllerGeneration: 1 })).rejects.toThrow(/unknown fields/);
+      await expect(service.invoke(client, "tasks.stop",
+        { commandId: "stop-with-removed-fence", owner: "home", taskId: run.taskId, operationId: run.operationId, controllerGeneration: 1 })).rejects.toThrow(/unknown fields/);
       release();
       const result = await run.completion;
       expect(result.terminalEvidence?.outcome).toBe("final");
@@ -1844,11 +1845,12 @@ describe("Home task production dispatch", () => {
       await expect(stopTaskWorker(slot.ownedTurns.worker, { ...control, operationId: "stale-operation" })).rejects.toThrow(/changed|stale|conflict/i);
       expect(cancelled).toBe(false);
       const service = new GatewayService({ display: displayOwnerOf(f.registry), config: { tronHome: f.tronHome }, sessions: f.registry, home: homeOwnerOf(f.registry),
+        tasks: new TaskOwners({ home: () => homeOwnerOf(f.registry).taskPort(), children: () => childTasksOf(f.registry), sessions: f.registry }),
         receipts: new CommandReceiptStore(join(f.root, "control-receipts")) } as unknown as GatewayServiceDependencies);
       (service as any).restartRequested = true;
       const client = { id: "control-terminal", identity: "device:control-test", isLocal: true } as unknown as ClientContext;
       let stopParams: unknown;
-      const terminal = { request: async (method: string, params: unknown) => { if (method === "home.stopTask") stopParams = params; return service.invoke(client, method, params); } };
+      const terminal = { request: async (method: string, params: unknown) => { if (method === "tasks.stop") stopParams = params; return service.invoke(client, method, params); } };
       const output = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
       const stopping = surface === "sessionStop" ? slot.abort("compaction", slot.snapshot().operation!.id)
         : runHomeInput(terminal as any, `/home stop ${run.taskId}`);
@@ -1862,7 +1864,7 @@ describe("Home task production dispatch", () => {
       const store = (homeOwnerOf(f.registry) as any).tasks.store as TaskStore;
       expect(await store.read(run.taskId)).toMatchObject({ lifecycle: "terminal", terminalEvidence: { outcome: "interrupted", reason: "stopped-before-conversation" } });
       if (!result) throw new Error("Live Stop did not settle");
-      if (surface === "taskRPC") expect(await service.invoke(client, "home.stopTask", stopParams)).toEqual({ accepted: true });
+      if (surface === "taskRPC") expect(await service.invoke(client, "tasks.stop", stopParams)).toEqual({ accepted: true });
       expect(await homeOwnerOf(f.registry).taskResult(run.taskId)).toEqual(result);
       expect(providerCalls).toBe(0);
       expect(result.stopIntent).toMatchObject({ operationId: run.operationId });

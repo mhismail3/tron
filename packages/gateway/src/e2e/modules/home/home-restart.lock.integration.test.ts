@@ -135,7 +135,7 @@ describe("gateway/home contention, publication and restart lock", () => {
     const statusAfterRefusal = await phone.request("home.status", {});
     const paused = await command("home.pauseMemory");
     const resumed = await command("home.resumeMemory");
-    const taskBeforeRestart = await phone.request("home.taskStatus", { taskId: TASK_ID });
+    const taskBeforeRestart = await phone.request("tasks.status", { owner: "home", taskId: TASK_ID });
 
     const firstRecord = first.record();
     firstDisposed = true;
@@ -151,7 +151,7 @@ describe("gateway/home contention, publication and restart lock", () => {
     await waitFor(async () => (await owner.taskResult(TASK_ID)).wake?.state === "acknowledged", "the recovered result's wake to be acknowledged");
     await waitFor(() => callers.some((entry) => entry.phase === "restarted" && entry.caller === "home-wake"), "the recovered result's wake activation");
     await restarted.settled(homeSessionId);
-    const taskAfterRestart = await mac.request("home.taskStatus", { taskId: TASK_ID });
+    const taskAfterRestart = await mac.request("tasks.status", { owner: "home", taskId: TASK_ID });
     const statusAfterRestart = await mac.request("home.status", {});
     const reopened = await mac.request("home.open", {});
     const reopenedSession = await mac.request("session.open", { sessionId: homeSessionId });

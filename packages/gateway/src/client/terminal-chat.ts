@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline/promises";
 import { resolveBindHost } from "../config.js";
 import { resolveTronHome } from "../tron-home.js";
-import type { ContentPart, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, HomeTaskStatusResult, JsonValue, SessionSnapshot, SessionTranscriptDelta, TranscriptItem } from "../protocol/types.js";
+import type { ContentPart, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, JsonValue, SessionSnapshot, SessionTranscriptDelta, TaskStatusResult, TranscriptItem } from "../protocol/types.js";
 import { applyTranscriptDelta } from "../protocol/transcript-delta.js";
 import { GatewayClientError, GatewayProtocolClient } from "./gateway-client.js";
 import { readLocalCredential } from "./local-credential.js";
@@ -181,7 +181,7 @@ const HOME_COMMANDS = [
   "/home [status]", "/home designate [provider/id]", "/home disable", "/home context",
   "/home reconfirm-permissions", "/home permissions", "/home revoke-scope <id>", "/home revoke-grant <id>",
   "/home task <id>",
-  "/home steer <id> <text>", "/home interrupt <id> [text]", "/home stop <id>", "/home redeliver <id>",
+  "/home steer <id> <text>", "/home stop <id>", "/home redeliver <id>",
 ];
 const HOME_USAGE = `Usage: ${HOME_COMMANDS.join(" | ")}\n`;
 
@@ -204,7 +204,6 @@ export type HomeCommand =
   | { kind: "task"; taskId: string }
   | { kind: "stop-task"; taskId: string }
   | { kind: "steer-task"; taskId: string; text: string }
-  | { kind: "interrupt-task"; taskId: string; text?: string }
   | { kind: "context" }
   | { kind: "usage" };
 
@@ -218,10 +217,9 @@ function parseHomeCommand(input: string): HomeCommand | undefined {
   if (revoke) return revoke[1] === "scope" ? { kind: "revoke-scope", scopeId: revoke[2]! } : { kind: "revoke-grant", grantId: revoke[2]! };
   const redeliver = /^\/home redeliver ([A-Za-z0-9][A-Za-z0-9._-]{0,159})$/u.exec(input);
   if (redeliver) return { kind: "redeliver-task", taskId: redeliver[1]! };
-  const task = /^\/home (task|stop|steer|interrupt) ([A-Za-z0-9][A-Za-z0-9._-]{0,159})(?: (.+))?$/u.exec(input);
+  const task = /^\/home (task|stop|steer) ([A-Za-z0-9][A-Za-z0-9._-]{0,159})(?: (.+))?$/u.exec(input);
   if (task) {
     if (task[1] === "steer" && task[3]?.trim()) return { kind: "steer-task", taskId: task[2]!, text: task[3] };
-    if (task[1] === "interrupt") return { kind: "interrupt-task", taskId: task[2]!, ...(task[3]?.trim() ? { text: task[3] } : {}) };
     if (task[1] !== "steer" && !task[3]) return { kind: task[1] === "stop" ? "stop-task" : "task", taskId: task[2]! };
   }
   if (input === "/home context") return { kind: "context" };
@@ -323,21 +321,15 @@ async function runHomeCommand(client: Pick<GatewayProtocolClient, "request">, co
     else if (command.kind === "reconfirm-permissions") {
       await client.request("home.reconfirmPermissions", { commandId: randomUUID() });
       process.stdout.write("Home task standing permissions reconfirmed. Revoked scopes and one-use grants were not renewed.\n");
-    } else if (command.kind === "task" || command.kind === "stop-task" || command.kind === "steer-task" || command.kind === "interrupt-task") {
-      const task = await client.request("home.taskStatus", { taskId: command.taskId }) as unknown as HomeTaskStatusResult;
+    } else if (command.kind === "task" || command.kind === "stop-task" || command.kind === "steer-task") {
+      const task = await client.request("tasks.status", { owner: "home", taskId: command.taskId }) as unknown as TaskStatusResult;
       if (command.kind === "task") {
         const spend = task.spend;
         process.stdout.write(`Task ${task.taskId}: ${task.lifecycle}${task.terminalEvidence ? ` (${task.terminalEvidence.outcome})` : ""}; ${spend?.cacheReadTokens === undefined ? `${spend?.inputTokens ?? 0} input/cache` : `${spend.inputTokens} input + ${spend.cacheReadTokens} cache read + ${spend.cacheWriteTokens} cache write`} + ${spend?.outputTokens ?? 0} output tokens.\n`);
       } else {
         if (task.lifecycle !== "active" || !task.operationId) throw new Error("Task is not active");
-        if (command.kind === "interrupt-task") {
-          const result = await client.request("home.interruptTask", { commandId: randomUUID(), taskId: task.taskId, operationId: task.operationId,
-            ...(command.text === undefined ? {} : { text: command.text }) }) as { interrupted: string[] };
-          process.stdout.write(`Task ${task.taskId}: ${result.interrupted.length ? `interrupted ${result.interrupted.join(", ")}` : "no command was running"}${command.text === undefined ? "" : "; steering accepted"}.\n`);
-          return;
-        }
-        await client.request(command.kind === "stop-task" ? "home.stopTask" : "home.steerTask", { commandId: randomUUID(),
-          taskId: task.taskId, operationId: task.operationId,
+        await client.request(command.kind === "stop-task" ? "tasks.stop" : "tasks.steer", { commandId: randomUUID(),
+          owner: "home", taskId: task.taskId, operationId: task.operationId,
           ...(command.kind === "steer-task" ? { text: command.text } : {}) });
         process.stdout.write(`Task ${task.taskId}: ${command.kind === "stop-task" ? "Stop joined" : "steering accepted"}.\n`);
       }

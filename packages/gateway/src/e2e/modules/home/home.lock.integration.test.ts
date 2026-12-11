@@ -11,7 +11,7 @@ import { NotificationService } from "../../../notifications/notification-service
 import { PushRelayClient } from "../../../notifications/relay-client.js";
 import { homeOwnerOf } from "../../../../test-support/gateway-registry.js";
 import { droppingAnyTurnFrame } from "../../../../test-support/turn-frame.js";
-import { decodeHomeTaskStatusResult } from "../../../protocol/types.js";
+import { decodeTaskStatusResult } from "../../../protocol/types.js";
 
 const LOCK = "home-activation-wake";
 const LOCK_PROVIDER = `tron-lock-${LOCK}`;
@@ -194,12 +194,12 @@ describe("gateway/home scenario lock", () => {
     await waitFor(() => callers.includes("home-wake"), "the wake activation's request");
     await gateway.settled(homeSessionId);
 
-    const task = await phone.request("home.taskStatus", { taskId: TASK_ID });
+    const task = await phone.request("tasks.status", { owner: "home", taskId: TASK_ID });
     expect(task.ok, JSON.stringify(task)).toBe(true);
-    expect(decodeHomeTaskStatusResult(task.result), "home.taskStatus sends exactly HomeTaskStatusResult").toEqual(task.result);
+    expect(decodeTaskStatusResult(task.result), "tasks.status sends exactly TaskStatusResult").toEqual(task.result);
     const workerSessionId = task.result.sessionId as string;
     await gateway.settled(workerSessionId);
-    expect((await phone.request("home.taskList", {})).ok).toBe(true);
+    expect((await phone.request("tasks.list", { owner: "home" })).ok).toBe(true);
     expect((await phone.request("home.status", {})).ok).toBe(true);
     const context = await phone.request("home.context", {});
     expect(context.ok, JSON.stringify(context)).toBe(true);
@@ -215,7 +215,7 @@ describe("gateway/home scenario lock", () => {
     const exchanges = stable(recorded.exchanges) as Array<{ client: string; method: string; response: any }>;
     expect(exchanges.map((exchange) => `${exchange.client} ${exchange.method}`), "the client's requests, in order").toEqual([
       "phone push.registration.upsert", "phone home.status", "phone home.designate", "phone settings.change", "phone home.open", "phone session.open",
-      "phone session.sync", "phone home.status", "phone home.prompt", "phone home.taskStatus", "phone home.taskList", "phone home.status",
+      "phone session.sync", "phone home.status", "phone home.prompt", "phone tasks.status", "phone tasks.list", "phone home.status",
       "phone home.context", "phone session.transcript", "reopen session.open",
     ]);
     const answers = exchanges.map((exchange) => exchange.response);
@@ -255,7 +255,7 @@ describe("gateway/home scenario lock", () => {
       wake: { acknowledgedAt: "<timestamp>", createdAt: "<timestamp>", eventId: EVENT_ID, push: "decided", redeliveries: [], routeGeneration: 1, state: "acknowledged",
         delivery: { generation: 1, messageDigest: "<base64:64>", operationId: "<id>", routeGeneration: 1, sessionId: "<id>" } } };
     expect(answers[9], "the task: terminal by its explicit report, its wake delivered and acknowledged").toEqual({ error: null, ok: true, result: {
-      checkins: [], createdAt: "<timestamp>", homeId: "<id>", intent: { text: INTENT }, lifecycle: "terminal", operationId: "<id>", project: "workspace",
+      checkins: [], createdAt: "<timestamp>", intent: { text: INTENT }, lifecycle: "terminal", operationId: "<id>", owner: "home", project: "workspace",
       sessionId: "<id>", spend: SPEND, subagentRuns: { runs: [], total: 0 }, subagents: { started: 0, stoppedAtEnd: 0 }, target: "<tmp>/workspace",
       taskId: TASK_ID, terminalEvidence: { outcome: "final", reason: "explicit-report" }, title: "Lock task", updatedAt: "<timestamp>",
       wake: { delivery: TASK.wake.delivery, routeGeneration: 1, state: "acknowledged" }, workerModel: { id: "<id>", provider: LOCK_PROVIDER } } });

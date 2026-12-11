@@ -3417,7 +3417,7 @@ export function decodeHomeTaskSummarySpend(v: unknown, p = "$"): HomeTaskSummary
 export function encodeHomeTaskSummarySpend(v: HomeTaskSummarySpend): string {
   return "{" + (',"sourceDigest":' + JSON.stringify(v.sourceDigest) + ',"inputTokens":' + encNum(v.inputTokens) + ',"outputTokens":' + encNum(v.outputTokens) + (v.cacheReadTokens === undefined ? "" : ',"cacheReadTokens":' + encNum(v.cacheReadTokens)) + (v.cacheWriteTokens === undefined ? "" : ',"cacheWriteTokens":' + encNum(v.cacheWriteTokens))).slice(1) + "}";
 }
-/** home.taskList: one current row per resume lineage, newest first; no canonical reports. */
+/** tasks.list: one current row per resume lineage, newest first; no canonical reports. */
 export interface HomeTaskSummary {
   title: string;
   /** The target directory's last path component. */
@@ -3542,42 +3542,6 @@ export function encodeHomeTaskWorkerModel(v: HomeTaskWorkerModel): string {
   return "{" + (',"provider":' + JSON.stringify(v.provider) + ',"id":' + JSON.stringify(v.id)).slice(1) + "}";
 }
 /**
- * home.taskStatus: the fields a client reads from one task's current status. The
- * Gateway's status value is checked against this type where the RPC returns it.
- */
-export interface HomeTaskStatusResult {
-  taskId: string;
-  homeId: string;
-  createdAt: number;
-  updatedAt: number;
-  intent: HomeTaskIntent;
-  /** The name a task is shown by (HomeTaskDisplay). */
-  title: string;
-  /** The target directory's last path component. */
-  project: string;
-  /** The worker session the task dispatched, or null before dispatch. */
-  sessionId: string | null;
-  target: string;
-  lifecycle: HomeTaskLifecycle;
-  operationId: string | null;
-  spend: HomeTaskSummarySpend | null;
-  terminalEvidence: HomeTaskTerminalEvidence | null;
-  wake: HomeTaskWake | null;
-  workerModel: HomeTaskWorkerModel | null;
-  subagents: HomeTaskSubagents;
-  subagentRuns: HomeTaskSubagentRuns;
-  /** The latest check-ins, oldest first. */
-  checkins: HomeTaskCheckin[];
-}
-export function decodeHomeTaskStatusResult(v: unknown, p = "$"): HomeTaskStatusResult {
-  const o = obj(v, p);
-  only(o, p, ["taskId","homeId","createdAt","updatedAt","intent","title","project","sessionId","target","lifecycle","operationId","spend","terminalEvidence","wake","workerModel","subagents","subagentRuns","checkins"]);
-  return { taskId: str(own(o, "taskId"), p + ".taskId"), homeId: str(own(o, "homeId"), p + ".homeId"), createdAt: int(own(o, "createdAt"), p + ".createdAt"), updatedAt: int(own(o, "updatedAt"), p + ".updatedAt"), intent: decodeHomeTaskIntent(own(o, "intent"), p + ".intent"), title: str(own(o, "title"), p + ".title"), project: str(own(o, "project"), p + ".project"), sessionId: (own(o, "sessionId") === null ? null : str(own(o, "sessionId"), p + ".sessionId")), target: str(own(o, "target"), p + ".target"), lifecycle: decodeHomeTaskLifecycle(own(o, "lifecycle"), p + ".lifecycle"), operationId: (own(o, "operationId") === null ? null : str(own(o, "operationId"), p + ".operationId")), spend: (own(o, "spend") === null ? null : decodeHomeTaskSummarySpend(own(o, "spend"), p + ".spend")), terminalEvidence: (own(o, "terminalEvidence") === null ? null : decodeHomeTaskTerminalEvidence(own(o, "terminalEvidence"), p + ".terminalEvidence")), wake: (own(o, "wake") === null ? null : decodeHomeTaskWake(own(o, "wake"), p + ".wake")), workerModel: (own(o, "workerModel") === null ? null : decodeHomeTaskWorkerModel(own(o, "workerModel"), p + ".workerModel")), subagents: decodeHomeTaskSubagents(own(o, "subagents"), p + ".subagents"), subagentRuns: decodeHomeTaskSubagentRuns(own(o, "subagentRuns"), p + ".subagentRuns"), checkins: seq(own(o, "checkins"), p + ".checkins", (x, q) => decodeHomeTaskCheckin(x, q)) };
-}
-export function encodeHomeTaskStatusResult(v: HomeTaskStatusResult): string {
-  return "{" + (',"taskId":' + JSON.stringify(v.taskId) + ',"homeId":' + JSON.stringify(v.homeId) + ',"createdAt":' + encNum(v.createdAt) + ',"updatedAt":' + encNum(v.updatedAt) + ',"intent":' + encodeHomeTaskIntent(v.intent) + ',"title":' + JSON.stringify(v.title) + ',"project":' + JSON.stringify(v.project) + ',"sessionId":' + (v.sessionId === null ? "null" : JSON.stringify(v.sessionId)) + ',"target":' + JSON.stringify(v.target) + ',"lifecycle":' + encodeHomeTaskLifecycle(v.lifecycle) + ',"operationId":' + (v.operationId === null ? "null" : JSON.stringify(v.operationId)) + ',"spend":' + (v.spend === null ? "null" : encodeHomeTaskSummarySpend(v.spend)) + ',"terminalEvidence":' + (v.terminalEvidence === null ? "null" : encodeHomeTaskTerminalEvidence(v.terminalEvidence)) + ',"wake":' + (v.wake === null ? "null" : encodeHomeTaskWake(v.wake)) + ',"workerModel":' + (v.workerModel === null ? "null" : encodeHomeTaskWorkerModel(v.workerModel)) + ',"subagents":' + encodeHomeTaskSubagents(v.subagents) + ',"subagentRuns":' + encodeHomeTaskSubagentRuns(v.subagentRuns) + ',"checkins":' + "[" + v.checkins.map((x) => encodeHomeTaskCheckin(x)).join(",") + "]").slice(1) + "}";
-}
-/**
  * A finite lineage event: every operation, including those with no check-ins, and
  * every accepted canonical check-in. Operation state is current, not state at check-in.
  */
@@ -3630,7 +3594,7 @@ export function encodeHomeTaskPage(v: HomeTaskPage): string {
 }
 /**
  * tasks.status and tasks.wait: one task's current status under its owner (`home` or
- * `session:<parentSessionId>`); the fields of HomeTaskStatusResult without Home's route.
+ * `session:<parentSessionId>`).
  */
 export interface TaskStatusResult {
   owner: string;
