@@ -183,10 +183,11 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
         focused = false
         closing += 1
         let pass = closing
-        withAnimation(M.motion(reduceMotion: reduceMotion)) { isPresented = false } completion: {
-            guard !isPresented, pass == closing else { return }
-            mounted = false
+        withAnimation(M.motion(reduceMotion: reduceMotion)) {
             text = ""
+            isPresented = false
+        } completion: {
+            if !isPresented, pass == closing { mounted = false }
         }
     }
 
