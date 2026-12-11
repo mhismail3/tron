@@ -64,9 +64,12 @@ export class ChildTasks {
   async resume(parentSessionId: string, request: ChildTaskResumeRequest & { wake?: true }, signal?: AbortSignal): Promise<ChildTaskResult | ChildTaskStarted> {
     const owner = await this.owner(parentSessionId);
     const wake = request.wake === true;
-    await acknowledge(owner.tasks.store, request.taskId, parentSessionId, "").catch(() => {});
-    return this.follow(owner, request.taskId, wake, signal, () => owner.tasks.resume({ parent: { sessionId: parentSessionId } },
-      { taskId: request.taskId, operationId: request.operationId, ...(request.text === undefined ? {} : { text: request.text }) }, wake || !signal ? {} : { signal }));
+    return this.follow(owner, request.taskId, wake, signal, async () => {
+      const handle = await owner.tasks.resume({ parent: { sessionId: parentSessionId } },
+        { taskId: request.taskId, operationId: request.operationId, ...(request.text === undefined ? {} : { text: request.text }) }, wake || !signal ? {} : { signal });
+      await acknowledge(owner.tasks.store, request.taskId, parentSessionId, "").catch(() => {});
+      return handle;
+    });
   }
 
   async wait(parentSessionId: string, taskIds: readonly string[] | "all", signal?: AbortSignal): Promise<ChildTaskResult[]> {
@@ -268,8 +271,10 @@ class ChildResultInbox implements TaskResultInbox {
       const evidence = task.terminalEvidence!;
       if (evidence.reason.startsWith("admission-")) { await this.mark(taskId, "acknowledged", operationId, ""); return; }
       const slot = await this.sessions.acquire(this.parentSessionId);
-      if (slot.isBusy) { await slot.waitForStateChange(); continue; }
+      const changed = slot.waitForStateChange();
+      if (slot.isBusy) { await changed; continue; }
       const text = await this.text(task);
+      if (this.held(task)) return;
       const resume = task.sessionId && task.operationId ? ` To continue it, resume taskId ${task.taskId} with operationId ${task.operationId}.` : "";
       const content = injectedText(`Child task ${task.taskId} settled (${evidence.outcome}: ${evidence.reason}).${resume}${text ? `\n\n${text}` : ""}`,
         "worker", "task-result", "none", `child session ${task.sessionId}`);
@@ -285,7 +290,7 @@ class ChildResultInbox implements TaskResultInbox {
       } catch (error) {
         await this.settleClaim(taskId, operationId);
         if (!(error instanceof GatewayError && (error.retryable || error.code === "busy"))) return;
-        await slot.waitForStateChange();
+        await changed;
         continue;
       }
       await this.mark(taskId, "acknowledged", operationId, content);

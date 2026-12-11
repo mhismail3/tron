@@ -2831,8 +2831,8 @@ describe("Session child tasks", () => {
     const { parent, tasks } = await children(f);
     const a = gate(), b = gate();
     let calls = 0;
-    f.faux.setResponses([async () => { calls++; return fauxAssistantMessage(await a.reply); }, async () => { calls++; return fauxAssistantMessage(await b.reply); },
-      () => { calls++; return fauxAssistantMessage("steered answer"); }]);
+    const byIntent = async (context: { messages: unknown }) => { calls++; return fauxAssistantMessage(await (JSON.stringify(context.messages).includes("First") ? a.reply : b.reply)); };
+    f.faux.setResponses([byIntent, byIntent, () => { calls++; return fauxAssistantMessage("steered answer"); }]);
     const first = await tasks.start(parent.id, { taskId: "all-a", intent: "First", tools: "read-only", wake: true });
     await tasks.start(parent.id, { taskId: "all-b", intent: "Second", tools: "read-only", wake: true });
     await waitFor(() => calls === 2, "both children running");
@@ -2845,6 +2845,34 @@ describe("Session child tasks", () => {
     expect(JSON.stringify(await f.registry.readTaskEvidence(first.sessionId))).toContain("[from: worker; kind: steer; authority: task]");
     expect(wakes(parent, "all-a") + wakes(parent, "all-b")).toBe(0);
     expect(calls).toBe(3);
+  });
+
+  it.each(["after-claim", "after-admission"])("delivers a wake cut %s exactly once after a restart", async cut => {
+    const f = await fixture();
+    const { parent, tasks } = await children(f);
+    await persisted(f, parent);
+    const updateWake = TaskStore.prototype.updateWake;
+    vi.spyOn(TaskStore.prototype, "updateWake").mockImplementation(async function(this: TaskStore<any>, taskId, change, eventId) {
+      const next = change(structuredClone((await this.read(taskId))!.wake!)).state;
+      if (cut === "after-claim" && next === "claimed") { await updateWake.call(this, taskId, change, eventId); throw new Error("frozen after the claim"); }
+      if (cut === "after-admission" && next === "acknowledged") throw new Error("frozen before the acknowledgement");
+      return updateWake.call(this, taskId, change, eventId);
+    });
+    f.faux.setResponses([fauxAssistantMessage("cut child answer"), fauxAssistantMessage("parent read it")]);
+    await tasks.start(parent.id, { taskId: "cut-wake", intent: "Answer", tools: "read-only", wake: true });
+    await waitFor(async () => (await childRecord(f, f.registry, parent.id, "cut-wake"))?.wake?.state === "claimed", "wake claimed");
+    if (cut === "after-admission") await waitFor(() => wakes(parent, "cut-wake") === 1 && parent.snapshot().phase === "idle", "wake admitted before the cut");
+    expect(wakes(parent, "cut-wake")).toBe(cut === "after-claim" ? 0 : 1);
+    await f.registry.dispose(); await f.registry.administrativeWorkRegistry.waitUntilSettled();
+    vi.restoreAllMocks();
+    f.faux.setResponses([fauxAssistantMessage("parent read it after restart")]);
+    const cold = await f.restart();
+    expect((await childRecord(f, cold, parent.id, "cut-wake"))?.wake?.state).toBe("claimed");
+    await childTasksOf(cold).recover();
+    await waitFor(async () => (await childRecord(f, cold, parent.id, "cut-wake"))?.wake?.state === "acknowledged", "wake acknowledged after restart");
+    const coldParent = await cold.acquire(parent.id);
+    await waitFor(() => coldParent.snapshot().phase === "idle", "parent idle after restart");
+    expect(wakes(coldParent, "cut-wake")).toBe(1);
   });
 
   it("interrupts a running child at restart, wakes its parent with the resume IDs, and resumes it in place", async () => {
@@ -2875,7 +2903,9 @@ describe("Session child tasks", () => {
     await waitFor(() => coldParent.snapshot().phase === "idle" && JSON.stringify(coldParent.canonicalSessionEntries()).includes("parent saw the interruption"), "parent woken after restart");
     expect(await childRecord(f, cold, parent.id, "cut-1")).toMatchObject({ lifecycle: "terminal", terminalEvidence: { outcome: "unknown", reason: "cold-no-report" } });
     expect(JSON.stringify(coldParent.canonicalSessionEntries())).toContain(`resume taskId cut-1 with operationId ${run.operationId}`);
+    await expect(recovered.resume(parent.id, { taskId: "cut-1", operationId: "task-wrong", text: "Carry on" })).rejects.toThrow(/resumed in place/);
     const resumed = await recovered.resume(parent.id, { taskId: "cut-1", operationId: run.operationId, text: "Carry on" });
+    expect((await cold.acquire(run.sessionId)).runtime.session.getActiveToolNames().sort()).toEqual(["find", "grep", "ls", "read"]);
     expect(resumed).toMatchObject({ text: "resumed answer", task: { taskId: "cut-1.resume-1", sessionId: run.sessionId, wake: { state: "acknowledged" },
       terminalEvidence: { outcome: "final", reason: "last-message" } } });
     expect(wakes(coldParent, "cut-1")).toBe(1);

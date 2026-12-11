@@ -50,7 +50,9 @@ the full task contract.
   scope reaches only what the parent itself may touch. Child owners record no Home worker
   attribution or attention and run no stall or command sweep timer: a stall wake is Home's
   attention signal, settlement reaps a child's commands, and `recover` reaps the scopes of children
-  that settled while the Gateway was down. `hostMemory` is the composition's sampler, as Home's is.
+  that settled while the Gateway was down. Home's command sweep reads only Home's records, so it
+  skips a running child's command scope: a child's commands are not reaped mid-run and its CPU
+  counts as non-task in the host-load flag. `hostMemory` is the composition's sampler, as Home's is.
 
   A child record's `wake` says whether its parent has read the result; it uses only Home's states:
 
@@ -61,13 +63,19 @@ the full task contract.
   | `acknowledged` | The parent has the result | none |
 
   `delivery` names the parent session, that operation, generation 1 and the digest of the wake text;
+  a result a blocking `start`, `resume` or `wait` returned names operation
+  `child-wait-<sha256(taskId)[0..32]>` and the digest of the returned text (an empty text for a
+  resumed result). `wait` holds a child before reading it and the inbox checks the hold again after
+  reading the result text, so only a parent turn starting between that check and the claim can see a
+  result both ways;
   `push` stays `pending` (children send no push). So a result wakes its parent at most once, across
   restarts too.
 
   Restart recovery: at Gateway start `ChildTasks.recover` opens every parent under
   `state/session-tasks/`; a child still running is settled from its canonical evidence (no replay)
   and its parent is woken with that settlement and the `resume` IDs, so the parent decides whether to
-  resume it. Nothing outside tests starts a child yet: no tool or RPC reaches `ChildTasks`.
+  resume it. Nothing outside tests starts a child yet: no tool or RPC reaches `ChildTasks`, so
+  `start`, `resume`, `wait`, `steer`, `stop`, `spend` and `stopChildren` are unwired until slice 4.
 - `host-pressure.ts`, `task-command-sweep.ts`: host load level and per-task command scopes.
 
 ## Not here
