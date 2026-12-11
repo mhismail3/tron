@@ -37,7 +37,8 @@ the full task contract.
 - `child-tasks.ts`: `ChildTasks`, one `TaskOperations` per parent session. A child's result is its
   last assistant message (outcome `final`, reason `last-message`); children skip the task contract,
   `report` and `checkin` on purpose, and a child that needs an answer ends with the question and is
-  resumed. `existing` returns a parent's `TaskOperations` only when its namespace already exists, so a
+  resumed. A child's session projects `background` (off the dashboard; its parent's Tasks opens it):
+  the registry learns it at creation and from each parent's record recovery. `existing` returns a parent's `TaskOperations` only when its namespace already exists, so a
   read never creates one. `start` and `resume` either block until the child settles and return its result, or with
   `wake: true` return at once and wake the parent with the result. `wait` takes child IDs or `all`
   (every running child and every unread result) and returns their results; `steer` (authority

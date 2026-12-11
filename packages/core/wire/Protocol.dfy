@@ -134,7 +134,7 @@ module Protocol {
       /// The Home task that created this worker session, from the task ledger.
       /// Absent for every session no Home task dispatched.
       homeTaskId: Option<string>,
-      /// True while an Automation created the session and the maintainer has never typed in it.
+      /// True while an Automation or another session's `child` task created the session and the maintainer has never typed in it.
       background: Option<bool> := Some(false),
       /// One bounded line of the latest assistant reply; sent only for Automation-created sessions.
       lastReply: Option<string>,

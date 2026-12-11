@@ -26,13 +26,14 @@ struct HomeDashboardSections: Equatable {
     }
 
     enum Section: String, Hashable, Identifiable {
-        case inProgress = "in-progress", completed, otherSessions = "other-sessions"
+        case inProgress = "in-progress", completed, otherSessions = "other-sessions", background
         var id: String { rawValue }
         var title: String {
             switch self {
             case .inProgress: "In Progress"
             case .completed: "Recently Completed"
             case .otherSessions: "Other Sessions"
+            case .background: "Background"
             }
         }
     }
@@ -42,6 +43,7 @@ struct HomeDashboardSections: Equatable {
         case .inProgress: inProgress
         case .completed: completed
         case .otherSessions: otherSessions
+        case .background: []
         }
     }
 
@@ -73,7 +75,6 @@ struct HomeSectionRowsSheet: View, Equatable {
     @PresentationState private var searching = false
     @PresentationState private var unarchiving: SessionArchiveConfirmation?
     @PresentationState private var deleting: CatalogSession?
-    @PresentationState private var tab = HomeSectionTab.chats
     @AppStorage(OtherSessionsLayout.key) private var layout = OtherSessionsLayout.recent
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -101,10 +102,7 @@ struct HomeSectionRowsSheet: View, Equatable {
                 }
             }
         ) {
-            if section == .otherSessions {
-                TronSegmentedControl(options: HomeSectionTab.allCases.map { ($0.rawValue, $0) }, selection: $tab)
-            }
-            if section == .otherSessions && tab == .background {
+            if section == .background {
                 backgroundList
             } else {
                 if rows.isEmpty {
@@ -120,7 +118,10 @@ struct HomeSectionRowsSheet: View, Equatable {
             }
         } results: {
             let visible = SessionTitleSearch.filter(rows, query: query) { $0.session.title }
-            if visible.isEmpty, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let runs = section == .background
+                ? SessionTitleSearch.filter(backgroundSources.flatMap(\.runs).filter(\.background), query: query) { $0.title }
+                : []
+            if visible.isEmpty, runs.isEmpty, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 TronPlaceholderState(
                     title: "No matches",
                     detail: "No session title matches “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.",
@@ -129,7 +130,7 @@ struct HomeSectionRowsSheet: View, Equatable {
                 )
             }
             list(visible)
-            backgroundMatches(query)
+            backgroundRuns(runs)
             archived(query)
         }
         .sessionArchiveConfirmation($unarchiving) { onUnarchive($0.session) }
@@ -163,20 +164,13 @@ struct HomeSectionRowsSheet: View, Equatable {
         }
     }
 
-    @ViewBuilder private func backgroundMatches(_ query: String) -> some View {
-        let runs = section == .otherSessions
-            ? SessionTitleSearch.filter(backgroundSources.flatMap(\.runs).filter(\.background), query: query) { $0.title }
-            : []
-        if !runs.isEmpty {
-            LazyVStack(alignment: .leading, spacing: TronSpacing.md) {
-                TronListSectionHeader(title: "Background", count: runs.count)
-                    .padding(.horizontal, SessionDashboardLayout.rowContentHorizontalPadding)
-                ForEach(runs, id: \.dashboardID) { session in
-                    Button { onOpen(session) } label: {
-                        HistoricalSessionRow(session: session, activity: .idle, showsContext: true)
-                    }
-                    .buttonStyle(.plain)
+    private func backgroundRuns(_ runs: [CatalogSession]) -> some View {
+        LazyVStack(alignment: .leading, spacing: TronSpacing.md) {
+            ForEach(runs, id: \.dashboardID) { session in
+                Button { onOpen(session) } label: {
+                    HistoricalSessionRow(session: session, activity: .idle, showsContext: true)
                 }
+                .buttonStyle(.plain)
             }
         }
     }
@@ -223,10 +217,6 @@ struct HomeSectionRowsSheet: View, Equatable {
         .buttonStyle(.plain)
         .accessibilityIdentifier("home-\(section.rawValue)-sheet-row-\(row.session.dashboardID)")
     }
-}
-
-enum HomeSectionTab: String, CaseIterable, Hashable {
-    case chats = "Chats", background = "Background"
 }
 
 enum OtherSessionsLayout: String {

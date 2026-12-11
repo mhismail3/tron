@@ -358,6 +358,7 @@ export interface SessionOperations extends LineageRuntimePort<RuntimeSlot>, Owne
   readTaskWorkerEntries(sessionId: string): Promise<FileEntry[]>;
   readTaskWorkerTranscript(sessionId: string, subagentSessionId?: string): Promise<{ sessionId: string; subagents: string[]; entries: SessionEntry[] }>;
   recordTaskWorkers(workers: Iterable<readonly [sessionId: string, taskId: string]>): void;
+  recordChildTaskSessions(sessionIds: Iterable<string>): void;
   taskWorkerSettled(sessionId: string, taskId: string): Promise<void>;
   taskWorkerModel(sessionId: string): Promise<{ provider: string; id: string } | undefined>;
   taskWorkerName(sessionId: string): Promise<string | undefined>;
@@ -420,6 +421,7 @@ export class RuntimeRegistry implements SessionOperations {
   private readonly idleEvictions = new Map<string, IdleEviction>();
   private readonly summaryRevisions = new Map<string, number>();
   private readonly latestSummaries = new Map<string, SessionSummaryUpdate>();
+  private readonly childTaskSessions = new Set<string>();
   private readonly pendingAttentionRemovals = new Set<string>();
   private readonly pendingArchiveRemovals = new Set<string>();
   private readonly pendingArchiveRestorations = new Set<string>();
@@ -894,11 +896,12 @@ export class RuntimeRegistry implements SessionOperations {
     const creationOrigin = owner
       ? { kind: "automation", automationId: owner.automationId } as const
       : slot.persistedSessionFile ? this.sessionCatalog.row(slot.persistedSessionFile)?.creationOrigin : undefined;
-    if (!creationOrigin) return {};
+    const childTask = this.childTaskSessions.has(sessionId);
+    if (!creationOrigin && !childTask) return {};
     const facts = slot.placementFacts();
     return {
-      ...(isBackgroundSession(creationOrigin, facts.maintainerTyped) ? { background: true } as const : {}),
-      ...(facts.lastReply ? { lastReply: facts.lastReply } : {}),
+      ...(isBackgroundSession(creationOrigin !== undefined || childTask, facts.maintainerTyped) ? { background: true } as const : {}),
+      ...(creationOrigin && facts.lastReply ? { lastReply: facts.lastReply } : {}),
     };
   }
 
@@ -1876,7 +1879,8 @@ export class RuntimeRegistry implements SessionOperations {
           ...(latest.background ? { background: true } as const : {}),
           ...(latest.lastReply ? { lastReply: latest.lastReply } : {}),
         } : {
-          ...(isBackgroundSession(session.creationOrigin, session.maintainerTyped === true) ? { background: true } as const : {}),
+          ...(isBackgroundSession(session.creationOrigin !== undefined || this.childTaskSessions.has(session.id), session.maintainerTyped === true)
+            ? { background: true } as const : {}),
           ...(session.lastReply ? { lastReply: session.lastReply } : {}),
         }),
         createdAt: session.created.toISOString(),
@@ -2081,6 +2085,7 @@ export class RuntimeRegistry implements SessionOperations {
         if (this.slots.has(manager.getSessionId())) {
           throw new GatewayError("conflict", "Replacement session is already active");
         }
+        if (taskWorker?.child) this.childTaskSessions.add(manager.getSessionId());
       },
     });
   }
@@ -3220,6 +3225,14 @@ export class RuntimeRegistry implements SessionOperations {
     }
     if (acknowledge.length > 0) void this.acknowledgeTaskWorkers(acknowledge);
     if (!changed) return;
+    this.catalogProjectionGeneration += 1;
+    this.options.sessionListChanged();
+  }
+
+  recordChildTaskSessions(sessionIds: Iterable<string>): void {
+    const size = this.childTaskSessions.size;
+    for (const sessionId of sessionIds) this.childTaskSessions.add(sessionId);
+    if (this.childTaskSessions.size === size) return;
     this.catalogProjectionGeneration += 1;
     this.options.sessionListChanged();
   }

@@ -1,4 +1,3 @@
-import type { SessionCreationOrigin } from "../protocol/types.js";
 import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../kernel/receipts/invocation-receipts.js";
 import { boundedSummaryText } from "../util/bounded-text.js";
 
@@ -26,6 +25,6 @@ export function applySessionPlacementEntry(target: SessionPlacementFacts, entry:
   if (text) target.lastReply = boundedSummaryText(text, LAST_REPLY_BYTES);
 }
 
-export function isBackgroundSession(creationOrigin: SessionCreationOrigin | undefined, maintainerTyped: boolean): boolean {
-  return creationOrigin !== undefined && !maintainerTyped;
+export function isBackgroundSession(machineCreated: boolean, maintainerTyped: boolean): boolean {
+  return machineCreated && !maintainerTyped;
 }

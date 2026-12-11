@@ -263,7 +263,9 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         await this.recoverTask(task);
       }
     } finally {
-      if (workers.length + successors.length > 0 && this.store.parentSessionId === undefined) this.sessions.recordTaskWorkers([...workers, ...successors]);
+      const sessions = [...workers, ...successors];
+      if (sessions.length > 0 && this.store.parentSessionId === undefined) this.sessions.recordTaskWorkers(sessions);
+      else if (sessions.length > 0) this.sessions.recordChildTaskSessions(sessions.map(([sessionId]) => sessionId));
     }
   }
 
