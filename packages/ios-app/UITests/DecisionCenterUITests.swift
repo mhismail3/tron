@@ -127,7 +127,7 @@ final class DecisionCenterUITests: XCTestCase {
             keep(app, "decision-evidence-viewer-\(dark ? "dark" : "light")")
             close.tap()
             XCTAssertTrue(close.waitForNonExistence(timeout: 10), "Close returns to the details: \(app.debugDescription)")
-            let video = app.buttons["decision-evidence-video"]
+            let video = app.buttons["decision-evidence-video"].firstMatch
             XCTAssertTrue(video.waitForExistence(timeout: 10), "The video evidence loads its first frame: \(app.debugDescription)")
             for _ in 0..<4 where !video.isHittable { app.swipeUp() }
             keep(app, "decision-video-tile-\(dark ? "dark" : "light")")
