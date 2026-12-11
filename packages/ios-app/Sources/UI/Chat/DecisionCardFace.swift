@@ -125,7 +125,7 @@ struct DecisionCardFace: View {
                             .accessibilityIdentifier("decision-note-\(decision.id)")
                     }
                     .padding(12)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.32)))
                     if selection != nil || !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { submit }
                 }
             }
@@ -221,7 +221,7 @@ struct DecisionCardFace: View {
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronAccent.opacity(0.12 * emphasis)))
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.55)))
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.tronSurfaceElevated.opacity(0.32)))
         .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Color.tronAccent.opacity(0.35 * emphasis), lineWidth: 1))
         .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.86), value: emphasis)
         .contentShape(Rectangle())

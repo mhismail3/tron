@@ -211,7 +211,7 @@ private struct TronScrollSurfaceModifier: ViewModifier {
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
             .contentShape(shape)
-            .background { shape.fill(Color.tronSurfaceElevated.opacity(0.78)) }
+            .background { shape.fill(Color.tronSurfaceElevated.opacity(0.45)) }
             .overlay { shape.stroke(Color.tronBorder.opacity(0.55), lineWidth: 0.5) }
     }
 }
@@ -459,7 +459,7 @@ private struct TronTextEditorSurfaceModifier: ViewModifier {
             #if HOSTED_TEST
             .background { Color.clear.accessibilityElement().accessibilityIdentifier(fits ? "tron-sheet-surface.concentric" : "tron-sheet-surface") }
             #endif
-            .background(Color.tronSurfaceElevated.opacity(0.55), in: shape)
+            .background(Color.tronSurfaceElevated.opacity(0.32), in: shape)
             .overlay { shape.stroke(Color.tronBorder.opacity(0.55), lineWidth: 0.5) }
     }
 }
