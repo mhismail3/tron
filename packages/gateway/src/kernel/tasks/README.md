@@ -43,9 +43,11 @@ the full task contract.
   (every running child and every unread result) and returns their results; `steer` (authority
   `task`, from `worker`) and `stop` act on one child. A child cannot start children; at most 8 run
   at once per parent (`TaskPolicy.runningLimit`); its folder must sit inside the parent's trusted
-  project; it runs the parent's model and thinking; `tools` is `read-only` (`read`, `grep`, `find`,
-  `ls`) or `inherit` (the parent's active tools minus `subagent`, `subagent_supervisor`, `bg_wait`,
-  `checkin`, `report`), set as its tool list and refused at call time otherwise; a resumed child
+  project; it runs the requested model, else the first available `model.queue[role=subagent]` model
+  (the parent's fixed task queue when it has one, else the global queue; that queue becomes the child's
+  own worker queue, so a usage limit moves it along), else the parent's model, with the parent's
+  thinking; `tools` is `read-only` (`read`, `grep`, `find`, `ls`) or `inherit` (the parent's active
+  tools minus `child`, `checkin`, `report`), set as its tool list and refused at call time otherwise; a resumed child
   keeps its list. `stopChildren` and the start signal stop them; stopping the parent session's agent
   operation (`RunAbortOwner.abort`, kind `agent`, through the registry's `stopChildren` hook) stops every
   running child of that parent once the abort succeeds: a user Stop, a chapter-limit or automation cancel
@@ -80,7 +82,20 @@ the full task contract.
   Restart recovery: at Gateway start `ChildTasks.recover` opens every parent under
   `state/session-tasks/`; a child still running is settled from its canonical evidence (no replay)
   and its parent is woken with that settlement and the `resume` IDs, so the parent decides whether to
-  resume it. No model tool starts a child yet; `start` and `wait` are reached only by tests.
+  resume it.
+
+  A worker parent (a Home task or a child's own parent being a task worker): its `report` is refused
+  while `liveCount` is above zero, a turn that ends with a running child parks the task like a
+  `checkin waitFor`, a wake result is delivered as task-fenced steering into the running or parked
+  task turn (a settled worker acknowledges it without a wake), and settlement stops every child
+  still running before the evidence cut.
+- `child-tool.ts`: module `tron-child`, the model-visible `child` tool in every ordinary session
+  (Home keeps `delegate` and `task`): `start` (blocking, or `wake: true`), `wait` (`taskIds` or
+  `"all"`), `status`, `list`, `steer`, `stop` and `resume`, each scoped to the calling session's own
+  namespace by its session ID; controls take only a `taskId` and read the operation from the record.
+  Workflow scripts and parallel or chain modes do not exist. The production composition passes no
+  managed pi-subagents provider to sessions, so no session offers `subagent`, `subagent_supervisor`
+  or `bg_wait`; the provider's code, pin and tests go in slice 8.
 
   Home's command sweep stays on Home's records on purpose: settlement and `recover` already reap a
   child's commands, so reading every parent namespace each minute would add a directory walk per

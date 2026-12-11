@@ -145,8 +145,8 @@ task operations record pending intent, authorize the snapshot, create the worker
   per host in the host-wide queue ([host load](../../../docs/host-load.md)).
 - Model: the first available `model.queue[role=worker]` (else Home's model) and
   `model.thinking[role=worker]` (else Home's), clamped; an explicit choice needs a `reason`.
-  Choices are fixed in the brief and reported (`worker`, `subagentModels`; subagents default to
-  `tron/subagent`). A usage limit moves to the next worker model in place. Any other provider
+  Choices are fixed in the brief and reported (`worker`, `subagentModels`; a worker's `child`
+  starts default to the first available of those Subagent models). A usage limit moves to the next worker model in place. Any other provider
   error Pi's retries gave up on (not context overflow, abort or Stop) waits 60 s once per
   operation (Stop or drain ends the wait and settles), retries the same model, and on a later
   error moves down the queue without touching the shared usage ledger (a resume keeps the moved-to
@@ -162,13 +162,10 @@ task operations record pending intent, authorize the snapshot, create the worker
   attention without stamping the task's root run marker. A notice or report reminder
   can continue the same invocation without conflicting with an earlier reply's
   completion. Terminal invocation cleanup or final task acknowledgement retires it.
-- Workers (not Home) load the managed subagent provider. Its canonical admission predicate
-  compares the pin with the reviewed Home-task version and verifies installed-tool identity.
-  A missing or unreviewed pin or unknown tool fails closed; the task guard consumes that
-  decision without a second version comparison. The task extension admits launches,
-  reads, run controls, workflow `reuseFrom` and supervisor `reply` only for runs the task owns
-  (by `id`/`runId`/`reuseFrom`, never `dir`) and refuses missions, scheduling and non-blocking `bg_wait`, also in nested
-  codemode. Trusted extensions are not a sandbox.
+- Workers (not Home) hand work to children with the `child` tool
+  ([tasks](../../kernel/tasks/README.md)); `report` is refused while one runs, a turn that ends
+  with one running parks until its result arrives, and settlement stops any still running. The
+  task extension refuses scheduling. Trusted extensions are not a sandbox.
 
 ## Subagent runs
 

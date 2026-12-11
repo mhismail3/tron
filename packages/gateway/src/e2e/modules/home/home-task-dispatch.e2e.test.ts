@@ -3001,9 +3001,9 @@ describe("Session child tasks", () => {
     let step = 0;
     const refusals: string[] = [];
     const respond: FauxResponseFactory = (context, options) => {
-      const first = JSON.stringify(context.messages[0] ?? "");
-      if (first.includes("from: worker; kind: brief")) {
-        if (first.includes("First held")) return a.reply.then(text => fauxAssistantMessage(text));
+      const all = JSON.stringify(context.messages);
+      if (all.includes("from: worker; kind: brief")) {
+        if (all.includes("First held")) return a.reply.then(text => fauxAssistantMessage(text));
         return new Promise((_resolve, reject) => { options?.signal?.addEventListener("abort", () => reject(new Error("faux stopped")), { once: true }); });
       }
       const last = context.messages.at(-1) as { role?: string; isError?: boolean; content?: unknown } | undefined;
