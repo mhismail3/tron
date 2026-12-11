@@ -63,7 +63,7 @@ extension HomeSheet {
             TronGlassCard {
                 VStack(spacing: 0) { controlRows(read?.status) }
             }
-            if read?.status.admitsTaskReads == true { HomeTaskSheet(permissionsFor: profileID) }
+            if read?.status.admitsTaskReads == true { HomeTaskPermissionsView(profileID: profileID) }
         }
     }
 

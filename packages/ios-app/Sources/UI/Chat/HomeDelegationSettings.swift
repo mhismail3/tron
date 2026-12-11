@@ -1,7 +1,7 @@
 import SwiftUI
 import TronMobileCore
 
-extension HomeTaskSheet.PendingRevocation.Target {
+extension HomeTaskPermissionsView.PendingRevocation.Target {
     var title: String {
         switch self {
         case .scope: "Revoke this scope?"
@@ -24,7 +24,7 @@ extension HomeTaskSheet.PendingRevocation.Target {
     }
 }
 
-extension HomeTaskSheet {
+extension HomeTaskPermissionsView {
     @ViewBuilder func permissionList(_ permissions: HomeTaskPermissionsDTO) -> some View {
         let scope = permissions.scopes.first(where: \.active)
         let grants = permissions.grants.filter { $0.state == .available }

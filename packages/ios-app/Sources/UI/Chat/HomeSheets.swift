@@ -8,7 +8,6 @@ enum HomeSheetDestination: Identifiable {
     case profile
     case profileItem(HomeProfileListItem)
     case tasks
-    case task(HomeTaskSummary)
     case taskHistory(String)
     case checkin(HomeTaskHistoryItem)
 
@@ -20,7 +19,6 @@ enum HomeSheetDestination: Identifiable {
         case .profile: "profile"
         case .profileItem: "profile-item"
         case .tasks: "tasks"
-        case .task: "task"
         case .taskHistory: "task-history"
         case .checkin: "checkin"
         }
@@ -32,7 +30,7 @@ enum HomeSheetDestination: Identifiable {
         case .controls: "Manage Home"
         case .history: "History"
         case .profile, .profileItem: "Profile"
-        case .tasks, .task: "Tasks"
+        case .tasks: "Tasks"
         case .taskHistory: "Check-ins"
         case .checkin: "Check-in"
         }
@@ -43,8 +41,7 @@ enum HomeSheetDestination: Identifiable {
         case .manage, .controls: .manage
         case .history, .checkin: .history
         case .profile, .profileItem: .profile
-        case .tasks: .tasks(nil)
-        case .task(let row): .task(row.taskId)
+        case .tasks: .tasks(.home, nil)
         case .taskHistory(let id): .taskHistory(id, cursor: nil)
         }
     }
@@ -55,10 +52,6 @@ enum HomeSheetDestination: Identifiable {
 
     var isManage: Bool {
         switch self { case .manage, .controls: true; default: false }
-    }
-
-    var isTaskSurface: Bool {
-        switch self { case .tasks, .task, .taskHistory, .checkin: true; default: false }
     }
 
     var loadsPage: Bool {
@@ -138,15 +131,13 @@ struct HomeSheet: View {
     var body: some View {
         Group {
             if case .tasks = destination {
-                HomePagedListSheet(destination: destination, profileID: profileID, onOpenSession: onOpenSession)
-            } else if case .taskHistory = destination {
-                HomePagedListSheet(destination: destination, profileID: profileID, onOpenSession: onOpenSession)
+                TasksSheet(owner: .home, profileID: profileID, onOpenSession: onOpenSession)
+            } else if case .taskHistory(let taskID) = destination {
+                HomeTaskHistorySheet(taskID: taskID, profileID: profileID)
             } else if case .checkin(let item) = destination {
                 HomeTaskCheckinSheet(item: item)
             } else if case .history = destination {
                 HomeHistoryBrowser(profileID: profileID)
-            } else if destination.isTaskSurface {
-                HomeTaskSheet(destination: destination, profileID: profileID, onOpenSession: onOpenSession)
             } else {
                 NavigationStack { sheetContent }
             }
@@ -261,7 +252,7 @@ struct HomeSheet: View {
             if read.identity.profileID == profileID && read.identity.surfaceToken == token {
                 switch content {
                 case .manage(let manage): manageSheet(manage)
-                case .profile, .tasks, .task, .taskHistory, .permissions, .history, .chapters, .historySearch, .historyContext, .chapterEvents, .chapterTranscript: EmptyView()
+                case .profile, .tasks, .task, .taskHistory, .permissions, .taskText, .taskSpend, .history, .chapters, .historySearch, .historyContext, .chapterEvents, .chapterTranscript: EmptyView()
                 }
             } else if destination.isManage {
                 manageSheet(nil)

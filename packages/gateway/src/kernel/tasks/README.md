@@ -93,9 +93,12 @@ the full task contract.
   recovery fence applies to every call and its resume policy to `resume`, while `steer` and `stop` act as
   the maintainer's `home.steerTask`/`home.stopTask` do; a child resume is wake mode. `report` is the
   settled result text (Home's report text, or a child's last message); `wait` waits for 1 to 8 named
-  tasks to settle (`TaskOperations.whenSettled`) without acknowledging a child's wake. Home's
-  `home.task*` RPCs stay: they carry Home's route (`homeId`, redelivery, permissions) that the iOS
-  Home sheet reads until slice 5 moves it to `tasks.*`.
+  tasks to settle (`TaskOperations.whenSettled`) without acknowledging a child's wake. iOS reads
+  and controls every owner's tasks through `tasks.*`. `home.taskHistory`, `home.taskPermissions`,
+  `home.revokeTask*`, `home.reconfirmPermissions` and `home.redeliverTaskResult` stay Home's (route,
+  check-ins, permissions); `home.taskList`, `home.taskStatus`, `home.steerTask`, `home.stopTask` and
+  `home.interruptTask` are no longer read by iOS and go with slice 6's protocol bump once the terminal
+  chat client and `tron_mac_replace.py` move to `tasks.*`.
 - `host-pressure.ts`, `task-command-sweep.ts`: host load level and per-task command scopes.
 
 ## Not here
