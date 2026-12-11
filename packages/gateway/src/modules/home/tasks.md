@@ -167,24 +167,9 @@ task operations record pending intent, authorize the snapshot, create the worker
   with one running parks until its result arrives, and settlement stops any still running. The
   task extension refuses scheduling. Trusted extensions are not a sandbox.
 
-## Subagent runs
+## Settlement
 
-A task owns every run its worker starts (canonical launches, async runs by `asyncDir`, children
-its workflows name); nothing extra is persisted.
-
-- Settlement order: operation terminal; report stop joined; live runs stopped and joined;
-  completion notices recorded; `tron-home-task-subagents` fact (`{ receiptId, operationId, stoppedAtEnd }`, only if async runs launched); evidence cut; outcome. The join is bounded by
-  one minute (or the 24-hour deadline) plus 5 s; a run still live makes the task `unknown`
-  (`detached-work-outlived-task`). Undelivered `subagent-notify` messages count as
-  `noticesUndelivered`.
-- A normal stop turn without a report while owned work is live keeps the operation open; the
-  provider's wake starts the next turn. `report` is refused while any owned run is live.
-  The task's work entry is bound to its worker session, so an administrative drain waits on
-  it. The drain refuses that wake and a refused wake is never replayed, so once no owned run is
-  live the task settles `unknown:no-report` (resumable) and the drain completes.
-- `home.taskStatus.subagents` is `{ started, stoppedAtEnd }` from canonical evidence;
-  `ownerSettlement` proves an `unknown:no-report` cut but never makes it a success.
-- A worker session keeps receiving entries after settlement (a late `subagent-notify`, a
+- A worker session keeps receiving entries after settlement (a late child result, a
   resumed successor). Status, report and resume reads of a settled operation or an existing
   report reference use an append-stable cut: a later append returns the earlier prefix rather
   than refusing. Settlement and cold reconcile, which decide absence, keep the exact cut.

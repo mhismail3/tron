@@ -163,7 +163,6 @@ export async function loadPackageProvides(request: PackageProvidesRequest): Prom
       request.agentDir,
       request.trust,
       request.cwd,
-      request.managedSubagents,
     );
     extensions = loaded.extensions;
     if (loaded.errors.length > 0) {

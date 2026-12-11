@@ -9,7 +9,7 @@ import type { SessionParent, TaskRecord } from "./task-store.js";
 const DESCRIPTION = "Run finite work in a child session and get its last message back. "
   + "start blocks until the child ends and returns its result; with wake: true it returns at once and the result arrives later as a message (in a task, while you keep working or after your turn ends). "
   + "Start several with wake: true, then wait with taskIds: \"all\" to collect them. "
-  + "A child cannot start children; at most 8 run at once; its folder must sit inside this project; it inherits this session's permissions and its spend counts toward this session; stopping this session stops it. "
+  + "A child cannot start children; at most 8 run at once; its folder must sit inside this project; it inherits this session's permissions and its spend is recorded under this session's children; stopping this session stops it. "
   + "A child that needs an answer ends with its question: resume it with the answer. "
   + "status, list, steer, stop and resume act only on this session's children.";
 

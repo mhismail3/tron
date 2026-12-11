@@ -1,4 +1,3 @@
-import type { ManagedSubagents } from "../kernel/delegation/managed-subagents.js";
 import type { GatewayWorkRegistry } from "../kernel/run/gateway-work-registry.js";
 import {
   createBashToolDefinition, createEditToolDefinition, createFindToolDefinition, createGrepToolDefinition,
@@ -19,7 +18,6 @@ export class ScopeToolCatalog {
     private readonly agentDir: string,
     private readonly trust: TrustService,
     private readonly workRegistry?: GatewayWorkRegistry,
-    private readonly managedSubagents?: ManagedSubagents,
   ) {}
 
   async list(cwd?: string): Promise<ToolCatalogEntry[]> {
@@ -29,7 +27,7 @@ export class ScopeToolCatalog {
     });
     try {
       return await this.mutex.run(async () => {
-        const loaded = await loadSessionFreeExtensions(this.agentDir, this.trust, cwd, this.managedSubagents);
+        const loaded = await loadSessionFreeExtensions(this.agentDir, this.trust, cwd);
         const workingDirectory = cwd ?? process.cwd();
         const builtIns = [
           createReadToolDefinition(workingDirectory), createBashToolDefinition(workingDirectory),

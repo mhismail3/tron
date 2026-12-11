@@ -2995,15 +2995,12 @@ describe("Session child tasks", () => {
       terminalEvidence: { outcome: "final", reason: "last-message" } });
   });
 
-  it("refuses a worker's report while its children run, parks its turn until a wake child's result arrives, and stops and waits through the tool", async () => {
+  it("refuses a worker's report while its children run, parks its turn until another owner's stop of a child wakes it, and stops and waits through the tool silently", async () => {
     const f = await fixture();
-    const a = gate();
     let step = 0;
     const refusals: string[] = [];
     const respond: FauxResponseFactory = (context, options) => {
-      const all = JSON.stringify(context.messages);
-      if (all.includes("from: worker; kind: brief")) {
-        if (all.includes("First held")) return a.reply.then(text => fauxAssistantMessage(text));
+      if (JSON.stringify(context.messages).includes("from: worker; kind: brief")) {
         return new Promise((_resolve, reject) => { options?.signal?.addEventListener("abort", () => reject(new Error("faux stopped")), { once: true }); });
       }
       for (const message of context.messages as Array<{ role?: string; isError?: boolean; content?: unknown }>) {
@@ -3024,15 +3021,18 @@ describe("Session child tasks", () => {
     f.faux.setResponses(Array.from({ length: 12 }, () => respond));
     const run = await dispatch(f, "parent-task");
     const worker = await f.registry.acquire(run.sessionId);
-    await waitFor(() => worker.ownedTurns.waitingTask !== undefined, "worker turn parked on its children");
+    await waitFor(() => step === 3 && worker.ownedTurns.waitingTask !== undefined, "worker turn parked on its children");
     expect(refusals.join("")).toContain("2 children this task started are still running");
-    expect((await childRecord(f, f.registry, run.sessionId, "w-a"))?.lifecycle).toBe("active");
-    a.open("first child answer");
+    const a = await childRecord(f, f.registry, run.sessionId, "w-a");
+    expect(a?.lifecycle).toBe("active");
+    await (await childTasksOf(f.registry).existing(run.sessionId))!.stop({ taskId: "w-a", operationId: a!.operationId! });
     const result = await run.completion;
     expect(result.terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
     expect(wakes(worker, "w-a")).toBe(1);
-    expect(JSON.stringify(worker.canonicalSessionEntries())).toContain("first child answer");
-    expect(await childRecord(f, f.registry, run.sessionId, "w-a")).toMatchObject({ terminalEvidence: { outcome: "final", reason: "last-message" }, wake: { state: "acknowledged" } });
-    expect(await childRecord(f, f.registry, run.sessionId, "w-b")).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" }, wake: { state: "acknowledged" } });
+    expect(JSON.stringify(worker.canonicalSessionEntries())).toContain("Child task w-a settled (interrupted: task-stop)");
+    expect(wakes(worker, "w-b")).toBe(0);
+    for (const id of ["w-a", "w-b"]) {
+      expect(await childRecord(f, f.registry, run.sessionId, id)).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" }, wake: { state: "acknowledged" } });
+    }
   });
 });

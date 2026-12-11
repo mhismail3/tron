@@ -1,4 +1,3 @@
-import type { ManagedSubagents } from "../kernel/delegation/managed-subagents.js";
 import { basename } from "node:path";
 import { projectHookRegistrations, type HookRegistrationProjection } from "../kernel/projection/hook-projection.js";
 import type { GatewayWorkRegistry } from "../kernel/run/gateway-work-registry.js";
@@ -13,7 +12,6 @@ export class HookResources {
     private readonly agentDir: string,
     private readonly trust: TrustService,
     private readonly workRegistry?: GatewayWorkRegistry,
-    private readonly managedSubagents?: ManagedSubagents,
   ) {}
 
   async list(cwd?: string): Promise<HookRegistrationProjection> {
@@ -23,7 +21,7 @@ export class HookResources {
     });
     try {
       return await this.mutex.run(async () => {
-        const loaded = await loadSessionFreeExtensions(this.agentDir, this.trust, cwd, this.managedSubagents);
+        const loaded = await loadSessionFreeExtensions(this.agentDir, this.trust, cwd);
         return projectHookRegistrations(loaded.extensions.map((extension) => ({
           name: basename(extension.path),
           path: extension.path,

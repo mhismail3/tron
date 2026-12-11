@@ -29,7 +29,7 @@ interface ChildTaskResult { task: TaskRecord<SessionParent>; text: string }
 interface ChildTaskStarted { taskId: string; sessionId: string; operationId: string }
 interface Trust { inspect(path: string): Promise<{ cwd: string; projectDir: string; effectiveDecision: boolean | null }> }
 type Task = TaskRecord<SessionParent>;
-interface Owner { tasks: TaskOperations<SessionParent>; inbox: ChildResultInbox; held: Map<string, number>; running: Map<string, Promise<Task>> }
+interface Owner { tasks: TaskOperations<SessionParent>; inbox: ChildResultInbox; held: Map<string, number>; running: Map<string, Promise<Task>>; cascaded: Set<string> }
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -58,7 +58,7 @@ export class ChildTasks {
     const owner = await this.owner(parentSessionId);
     const wake = request.wake === true;
     return this.follow(owner, request.taskId, wake, signal, () => owner.tasks.start({ parent: { sessionId: parentSessionId } }, {
-      taskId: request.taskId, intent: request.intent, target: request.folder ?? parent.cwd, tools, modelQueues: { worker: queue, subagent: queue },
+      taskId: request.taskId, intent: request.intent, target: request.folder ?? parent.cwd, tools, modelQueues: { worker: queue, subagent: [] },
       ...(request.title === undefined ? {} : { title: request.title }),
       ...(model ? { model: { provider: model.provider, id: model.id } } : {}),
       ...(model && thinkingLevel ? { thinking: thinkingLevel as ModelThinkingLevel } : {}),
@@ -136,18 +136,24 @@ export class ChildTasks {
   }
 
   async stop(parentSessionId: string, control: TaskWorkerControl): Promise<void> {
-    await (await this.owner(parentSessionId)).tasks.stop(control);
+    const owner = await this.owner(parentSessionId);
+    owner.cascaded.add(control.taskId);
+    await owner.tasks.stop(control);
   }
 
   async stopChildren(parentSessionId: string): Promise<string[]> {
     const tasks = await this.existing(parentSessionId);
     if (!tasks) return [];
+    const { cascaded } = this.owners.get(parentSessionId)!;
     const active: Array<{ taskId: string; operationId: string }> = [];
     for await (const record of tasks.store.records()) {
       if (record.lifecycle === "active" && record.operationId) active.push({ taskId: record.taskId, operationId: record.operationId });
     }
+    for (const control of active) cascaded.add(control.taskId);
     const stopped = await Promise.allSettled(active.map(control => tasks.stop(control)));
-    return active.filter((_control, index) => stopped[index]!.status === "fulfilled").map(control => control.taskId);
+    const failed = active.filter((_control, index) => stopped[index]!.status === "rejected").map(control => control.taskId);
+    if (failed.length) throw new GatewayError("conflict", `Could not stop child tasks ${failed.join(", ")}`);
+    return active.map(control => control.taskId);
   }
 
   async validateMarker(sessionId: string, marker: unknown): Promise<void> {
@@ -209,7 +215,8 @@ export class ChildTasks {
           return inspection.effectiveDecision === true ? inspection.cwd : undefined;
         } });
       const held = new Map<string, number>();
-      const inbox = new ChildResultInbox(parentSessionId, store, sessions,
+      const cascaded = new Set<string>();
+      const inbox = new ChildResultInbox(parentSessionId, store, sessions, cascaded,
         task => held.has(task.taskId) || (task.resumes !== undefined && held.has(task.resumes.taskId)),
         task => tasks.resultText(task).catch(() => ""));
       const tasks = new TaskOperations<SessionParent>(store, authorization, sessions, undefined, inbox, {
@@ -227,7 +234,7 @@ export class ChildTasks {
         modelQueues: async () => ({ worker: await sessions.modelQueueOf("worker"), subagent: await sessions.modelQueueOf("subagent") }),
         admitChoice: async choice => ({ ...(choice.model ? { model: choice.model } : {}), ...(choice.thinking === undefined ? {} : { thinking: choice.thinking }) }),
       });
-      owner = { tasks, inbox, held, running: new Map() };
+      owner = { tasks, inbox, held, running: new Map(), cascaded };
       this.owners.set(parentSessionId, owner);
     }
     const status = await owner.tasks.recover();
@@ -263,6 +270,7 @@ class ChildResultInbox implements TaskResultInbox {
   private readonly queue = new AsyncMutex();
 
   constructor(private readonly parentSessionId: string, private readonly store: TaskStore<SessionParent>, private readonly sessions: SessionOperations,
+    private readonly cascaded: Set<string>,
     private readonly held: (task: Task) => boolean, private readonly text: (task: Task) => Promise<string>) {}
 
   async publishStall(): Promise<void> {}
@@ -279,10 +287,13 @@ class ChildResultInbox implements TaskResultInbox {
       if (task.wake.state === "claimed") { await this.settleClaim(taskId, operationId); continue; }
       if (this.held(task)) return;
       const evidence = task.terminalEvidence!;
-      if (evidence.reason.startsWith("admission-") || evidence.reason === "task-stop") { await this.mark(taskId, "acknowledged", operationId, ""); return; }
       const slot = await this.sessions.acquire(this.parentSessionId);
       const changed = slot.waitForStateChange();
       const worker = slot.ownedTurns.worker;
+      if (evidence.reason.startsWith("admission-") || (evidence.reason === "task-stop" && (!worker || this.cascaded.has(taskId)))) {
+        this.cascaded.delete(taskId);
+        await this.mark(taskId, "acknowledged", operationId, ""); return;
+      }
       if (worker ? !worker.acceptsSteering : slot.canonicalTaskEvidence().some(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER)) {
         await this.mark(taskId, "acknowledged", operationId, ""); return;
       }
@@ -297,8 +308,7 @@ class ChildResultInbox implements TaskResultInbox {
       const origin = { kind: "gateway" as const, ownerId: task.taskId, title: "Child task", confidence: "boundary" as const };
       try {
         if (worker) {
-          await slot.prompt(content, [], "steer", undefined, undefined, { operationId, origin, onTerminal: () => {},
-            taskFence: { taskId: worker.identity.taskId, operationId: worker.identity.operationId } });
+          await slot.prompt(content, [], "steer", undefined, undefined, { kind: "subagentWake", operationId, origin, expandPromptTemplates: false });
         } else {
           const lease = await this.sessions.acquireOwnedSessionLease(this.parentSessionId);
           let released = false;
