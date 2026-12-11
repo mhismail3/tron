@@ -3950,25 +3950,31 @@ extension AppModel {
             let context = try HomeContextProjection.validated(try await contextValue)
             let history = try HomeHistory.validated(try await historyValue)
             let tasks = status.admitsTaskReads ? try await optionalRead {
-                try HomeTaskPage.validated(try await read("home.taskList", .object(["limit": .number(1),
+                try HomeTaskPage.validated(try await read("tasks.list", .object(["owner": .string(TaskOwner.home.wire), "limit": .number(1),
                     "since": .number((Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 * 1000).rounded())])))
             } : nil
             return .manage(HomeManageDTO(status: status, context: context, history: history, tasks: tasks,
                                          profile: try await profileList))
-        case .tasks(let cursor, let filter):
-            let status = try await readTaskStatus()
-            var params: [String: JSONValue] = ["limit": .number(20), "filter": .string(filter.rawValue)]
+        case .tasks(let owner, let cursor, let filter):
+            let status = owner == .home ? try await readTaskStatus() : nil
+            var params: [String: JSONValue] = ["owner": .string(owner.wire), "limit": .number(20), "filter": .string(filter.rawValue)]
             if let cursor { params["cursor"] = .string(cursor) }
-            return .tasks(status.admitsTaskReads ? try HomeTaskPage.validated(try await read("home.taskList", .object(params))) : nil, status)
+            return .tasks(status?.admitsTaskReads != false ? try HomeTaskPage.validated(try await read("tasks.list", .object(params))) : nil, status)
         case .taskHistory(let id, let cursor):
             let status = try await readTaskStatus()
             guard status.admitsTaskReads else { throw GatewayFailure(code: "unavailable", message: "Home task history is unavailable.", retryable: false, details: nil) }
             var params: [String: JSONValue] = ["taskId": .string(id), "limit": .number(20)]
             if let cursor { params["cursor"] = .string(cursor) }
             return .taskHistory(try HomeTaskHistoryPage.validated(try await read("home.taskHistory", .object(params))))
-        case .task(let id):
-            let status = try await readTaskStatus()
-            return .task(status.admitsTaskReads ? try HomeTaskStatusResult.validated(try await read("home.taskStatus", .object(["taskId": .string(id)])), taskID: id) : nil, status)
+        case .task(let owner, let id):
+            let status = owner == .home ? try await readTaskStatus() : nil
+            return .task(status?.admitsTaskReads != false ? try TaskStatusResult.validated(
+                try await read("tasks.status", .object(["owner": .string(owner.wire), "taskId": .string(id)])), owner: owner, taskID: id) : nil, status)
+        case .taskText(let owner, let id, let kind, let offset):
+            return .taskText(try TaskTextPage.validated(try await read(kind.method, .object(["owner": .string(owner.wire), "taskId": .string(id),
+                "offset": .number(Double(offset))])), taskID: id, offset: offset))
+        case .taskSpend(let owner):
+            return .taskSpend(try TaskSpendTotal.validated(try await read("tasks.spend", .object(["owner": .string(owner.wire)]))))
         case .permissions:
             let status = try await readTaskStatus()
             return .permissions(status.admitsTaskReads ? try HomeTaskPermissionsDTO.decode(try await read("home.taskPermissions")) : nil, status)
@@ -4042,6 +4048,22 @@ extension AppModel {
             to: ComposerDraftScope(profileID: profileID, sessionID: next.sessionID)
         )
         return next
+    }
+
+    func controlTask(_ control: TaskControl, owner: TaskOwner, taskID: String, operationID: String) async throws -> TaskStarted? {
+        let commandID = uuidSource.next().uuidString
+        var params: [String: JSONValue] = ["commandId": .string(commandID), "owner": .string(owner.wire),
+                                           "taskId": .string(taskID), "operationId": .string(operationID)]
+        switch control {
+        case .steer(let text): params["text"] = .string(text)
+        case .stop: break
+        case .resume(let text): if let text { params["text"] = .string(text) }
+        }
+        let value = try await mutationExecutor.performValue(method: control.method, commandID: commandID, replayMissingReceipt: false) {
+            try await self.client.requestValue(control.method, JSONValue.object(params))
+        }
+        guard case .resume = control else { return nil }
+        return try value.decodeWire(TaskStarted.decode)
     }
 
     func performHomeControl(_ command: HomeMutationCoordinator.Command, authority: HomeMutationCoordinator.Authority) async throws {

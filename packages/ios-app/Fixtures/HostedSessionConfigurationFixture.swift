@@ -373,6 +373,10 @@ private actor HostedSessionConfigurationSocket: GatewaySocketConnection {
         case "model.list": result = try JSONValue.wire(ModelPage(models: Self.models).encode())
         case "provider.list": result = .object(["providers": .array([])])
         case "session.workspace.inspect": result = .object(["cwd": .string("/workspace"), "exists": .bool(true), "isGitRepository": .bool(false)])
+        case "tasks.list" where params["owner"]?.stringValue == "session:\(snapshot.sessionId)":
+            result = .object(["items": .array([]), "counts": .object(["active": .number(0), "finished": .number(0)])])
+        case "tasks.spend" where params["owner"]?.stringValue == "session:\(snapshot.sessionId)":
+            result = .object(["tasks": .number(0), "inputTokens": .number(0), "cacheReadTokens": .number(0), "cacheWriteTokens": .number(0), "outputTokens": .number(0)])
         default: result = .object([:])
         }
         try enqueue(.object(["type": .string("response"), "id": .string(id), "ok": .bool(true), "result": result]))

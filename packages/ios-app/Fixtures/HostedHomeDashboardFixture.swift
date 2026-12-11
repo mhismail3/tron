@@ -434,7 +434,7 @@ private actor HostedHomeShellGateway {
     private var onHomeRead: (@MainActor @Sendable (String) -> Void)?
     func observeHomeReads(_ observer: @escaping @MainActor @Sendable (String) -> Void) { onHomeRead = observer }
     func homeReadSummary() -> String {
-        ["home.status", "home.context", "home.history", "home.chapterList", "home.taskList", "home.taskStatus", "home.taskPermissions"]
+        ["home.status", "home.context", "home.history", "home.chapterList", "tasks.list", "tasks.status", "home.taskPermissions"]
             .map { "\($0)=\(homeReads[$0, default: 0])" }.joined(separator: ",")
     }
 
@@ -489,7 +489,7 @@ private actor HostedHomeShellGateway {
 
     func handle(_ method: String, _ params: [String: JSONValue]) async throws -> (JSONValue?, JSONValue?) {
         await ForegroundSheetProbe.record("rpc", method, params: params)
-        if method.hasPrefix("home.") {
+        if method.hasPrefix("home.") || method.hasPrefix("tasks.") {
             homeReads[method, default: 0] += 1
             if let onHomeRead { await onHomeRead(homeReadSummary()) }
         }
@@ -529,7 +529,8 @@ private actor HostedHomeShellGateway {
             return profileUndo(params)
         case "home.taskHistory" where HostedHomeTaskHistoryFixture.enabled:
             return (HostedHomeTaskHistoryFixture.history(params), nil)
-        case "home.taskList":
+        case "tasks.list":
+            guard params["owner"]?.stringValue == "home" else { return taskRefusal() }
             taskListReads += 1
             if HostedHomeTaskHistoryFixture.enabled {
                 let active = HostedHomeTaskHistoryFixture.row(taskSummary("active"))
@@ -563,8 +564,9 @@ private actor HostedHomeShellGateway {
             let empty = sheetState == "tasks-empty"
             return (.object(["items": .array(empty ? [] : [taskSummary("active"), taskSummary("terminal")]),
                              "counts": .object(["active": .number(empty ? 0 : 1), "finished": .number(empty ? 0 : 1), "since": .number(empty ? 0 : 2)])]), nil)
-        case "home.taskStatus":
+        case "tasks.status":
             taskStatusReads += 1
+            guard params["owner"]?.stringValue == "home" else { return taskRefusal() }
             guard let id = params["taskId"]?.stringValue,
                   ["active", "terminal"].contains(id) || (sheetState == "paging" && id.hasPrefix("paged-")) else { return taskRefusal() }
             if HostedHomeTaskHistoryFixture.enabled {
@@ -586,6 +588,21 @@ private actor HostedHomeShellGateway {
                                  "requests": .array([]), "decisions": .array([]), "grants": .array([])]), nil)
             }
             return (taskPermissions(), nil)
+        case "tasks.spend":
+            return (.object(["tasks": .number(2), "inputTokens": .number(24), "cacheReadTokens": .number(960), "cacheWriteTokens": .number(0), "outputTokens": .number(6)]), nil)
+        case "tasks.report", "tasks.transcript":
+            guard params["owner"]?.stringValue == "home", let id = params["taskId"]?.stringValue, ["active", "terminal"].contains(id) else { return taskRefusal() }
+            let text = method == "tasks.report"
+                ? (id == "terminal" ? "## Garden review email\n\nDrafted the summary of Thursday's review and **sent it for approval**.\n\n- Beds 3 and 4 move to spring\n- Irrigation quote attached" : "")
+                : "entry=e1 kind=user\nDraft the email that summarises Thursday's garden review.\n\nentry=e2 kind=assistant\nReading the review notes now.\n\nentry=e3 kind=tool\nread notes/garden-review.md\n\nentry=e4 kind=assistant\nThe draft is ready and sent for approval."
+            return (.object(["taskId": .string(id), "settled": .bool(id == "terminal"), "offset": .number(0), "bytes": .number(Double(text.utf8.count)),
+                             "text": .string(text), "nextOffset": .null]), nil)
+        case "tasks.steer", "tasks.stop", "tasks.resume":
+            guard params["commandId"]?.stringValue != nil, params["owner"]?.stringValue == "home", let id = params["taskId"]?.stringValue,
+                  params["operationId"]?.stringValue == "task-operation" else { return taskRefusal() }
+            controlCount += 1
+            return (method == "tasks.resume" ? .object(["taskId": .string("\(id)-resumed"), "sessionId": .string("worker-session"), "operationId": .string("resume-operation")])
+                : .object(["accepted": .bool(true)]), nil)
         case "home.redeliverTaskResult":
             guard params["commandId"]?.stringValue != nil, params["taskId"]?.stringValue == "terminal",
                   params["homeId"]?.stringValue == "home-fixture", params["routeGeneration"]?.intValue == 2 else { return taskRefusal() }
@@ -824,7 +841,7 @@ private actor HostedHomeShellGateway {
     private func taskRecord(_ id: String) -> JSONValue {
         var record = taskSummary(id).objectValue!
         record["version"] = .number(1); record["revision"] = .number(1)
-        record["homeId"] = .string("home-fixture"); record["generation"] = .number(1); record["routeGeneration"] = .number(1)
+        record["owner"] = .string("home")
         record["intentDigest"] = .string(String(repeating: "a", count: 64)); record["grantRef"] = .null; record["scopeRef"] = .string("scope-one")
         record["sessionId"] = .string("worker-session"); record["stopIntent"] = .null
         record["workerModel"] = .object(["provider": .string("anthropic"), "id": .string("claude-opus-5-5")])

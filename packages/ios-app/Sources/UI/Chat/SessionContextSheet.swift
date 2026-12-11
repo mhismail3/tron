@@ -2,7 +2,7 @@ import SwiftUI
 import TronMobileCore
 
 private enum ManageSessionDestination: String, Identifiable {
-    case agentInstructions, history, processHistory, workspace
+    case agentInstructions, history, processHistory, childTasks, workspace
     var id: String { rawValue }
 }
 
@@ -310,6 +310,10 @@ struct SessionContextSheet: View {
                         )
                     case .processHistory:
                         ProcessHistorySheet(sessionID: sessionID)
+                    case .childTasks:
+                        if let profileID = model.selectedGatewayProfileID() {
+                            TasksSheet(owner: .session(sessionID), profileID: profileID)
+                        }
                     case .workspace:
                         WorkspaceInspectorSheet(sessionID: sessionID)
                     }
@@ -446,6 +450,11 @@ struct SessionContextSheet: View {
                 ) { destination = .history }
                 divider()
                 processHistoryRow(snapshot)
+                divider()
+                manageRow(icon: "checklist", title: "Tasks", subtitle: "Workers this session starts", accent: .tronAccent) {
+                    destination = .childTasks
+                }
+                .accessibilityIdentifier("manage-session-tasks")
                 ForEach(Array(snapshot.diagnostics.enumerated()), id: \.offset) { _, diagnostic in
                     divider()
                     TronSettingsRow(

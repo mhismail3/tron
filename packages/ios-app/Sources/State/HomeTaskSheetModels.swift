@@ -50,10 +50,40 @@ extension HomeTaskWake {
     }
 }
 
-extension HomeTaskStatusResult {
-    static func validated(_ value: JSONValue, taskID: String) throws -> Self {
+enum TaskOwner: Hashable, Sendable {
+    case home
+    case session(String)
+    var wire: String {
+        switch self {
+        case .home: "home"
+        case .session(let id): "session:\(id)"
+        }
+    }
+}
+
+enum TaskTextKind: String, Hashable, Sendable, Identifiable {
+    case report, transcript
+    var id: String { rawValue }
+    var method: String { "tasks.\(rawValue)" }
+    var title: String { self == .report ? "Report" : "Transcript" }
+    var icon: String { self == .report ? "doc.text" : "text.bubble" }
+}
+
+enum TaskControl: Equatable, Sendable {
+    case steer(String), stop, resume(String?)
+    var method: String {
+        switch self {
+        case .steer: "tasks.steer"
+        case .stop: "tasks.stop"
+        case .resume: "tasks.resume"
+        }
+    }
+}
+
+extension TaskStatusResult {
+    static func validated(_ value: JSONValue, owner: TaskOwner, taskID: String) throws -> Self {
         let task = try value.decodeWire(Self.decode)
-        guard task.taskId == taskID, homeID(task.taskId), homeID(task.homeId),
+        guard task.owner == owner.wire, task.taskId == taskID, homeID(task.taskId),
               safeHomeCount(task.createdAt), safeHomeCount(task.updatedAt), task.updatedAt >= task.createdAt,
               homeText(task.intent.text, bytes: 65536), homeText(task.target, bytes: 4096),
               task.target.hasPrefix("/"), task.spend.value?.valid ?? true,
@@ -68,6 +98,26 @@ extension HomeTaskStatusResult {
               task.subagentRuns.total >= 0 && task.subagentRuns.runs.count <= 20 && task.subagentRuns.runs.count <= task.subagentRuns.total,
               task.workerModel.value.map({ !$0.provider.isEmpty && !$0.id.isEmpty }) ?? true else { throw invalidHomeTask() }
         return task
+    }
+}
+
+extension TaskTextPage {
+    static func validated(_ value: JSONValue, taskID: String, offset: Int) throws -> Self {
+        let page = try value.decodeWire(Self.decode)
+        guard page.taskId == taskID, page.offset == offset, safeHomeCount(page.bytes), page.bytes >= page.offset,
+              !page.text.contains("\0"), page.text.utf8.count <= 4096,
+              page.nextOffset.value.map({ $0 > page.offset && $0 <= page.bytes }) ?? true else { throw invalidHomeTask() }
+        return page
+    }
+}
+
+extension TaskSpendTotal {
+    static func validated(_ value: JSONValue) throws -> Self {
+        let spend = try value.decodeWire(Self.decode)
+        guard [spend.tasks, spend.inputTokens, spend.cacheReadTokens, spend.cacheWriteTokens, spend.outputTokens].allSatisfy(safeHomeCount) else {
+            throw invalidHomeTask()
+        }
+        return spend
     }
 }
 
@@ -182,12 +232,20 @@ private func invalidHomeTask() -> GatewayFailure {
 
 enum HomeTaskPresentation {
     static func spendText(_ spend: HomeTaskSummarySpend) -> String {
+        spendText(input: spend.inputTokens, cacheRead: spend.cacheReadTokens, cacheWrite: spend.cacheWriteTokens, output: spend.outputTokens)
+    }
+
+    static func spendText(_ spend: TaskSpendTotal) -> String {
+        spendText(input: spend.inputTokens, cacheRead: spend.cacheReadTokens, cacheWrite: spend.cacheWriteTokens, output: spend.outputTokens)
+    }
+
+    private static func spendText(input: Int, cacheRead: Int?, cacheWrite: Int?, output: Int) -> String {
         func count(_ value: Int) -> String { value.formatted(.number.notation(.compactName)) }
-        guard let read = spend.cacheReadTokens, let write = spend.cacheWriteTokens else {
-            return "\(count(spend.inputTokens)) in incl. cached · \(count(spend.outputTokens)) out"
+        guard let read = cacheRead, let write = cacheWrite else {
+            return "\(count(input)) in incl. cached · \(count(output)) out"
         }
-        return (["\(count(spend.inputTokens)) in", "\(count(read)) cached"] + (write > 0 ? ["\(count(write)) cache write"] : [])
-            + ["\(count(spend.outputTokens)) out"]).joined(separator: " · ")
+        return (["\(count(input)) in", "\(count(read)) cached"] + (write > 0 ? ["\(count(write)) cache write"] : [])
+            + ["\(count(output)) out"]).joined(separator: " · ")
     }
 
     static func title(title: String, briefText: String?, project: String) -> String {
