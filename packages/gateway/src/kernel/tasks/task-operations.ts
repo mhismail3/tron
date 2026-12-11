@@ -212,6 +212,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
   private readonly running = new Set<string>();
   private readonly live = new Map<string, LiveOperation>();
   private readonly settled = new Set<string>();
+  private readonly settledWaiters = new Map<string, Set<() => void>>();
   private stallTimer: NodeJS.Timeout | undefined;
   private readonly liveness = new ProgressLiveness();
   private readonly pressure: HostPressure;
@@ -1202,6 +1203,48 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     return { started: 0, stoppedAtEnd: 0 };
   }
 
+  async resultText(task: TaskRecord<P>): Promise<string> {
+    if (!task.sessionId || !task.operationId) return "";
+    const entries = await this.sessions.readTaskEvidence(task.sessionId, { appendStable: true });
+    const report = task.reportRef && entries.find(entry => entry.id === task.reportRef!.entryId);
+    if (report?.type === "custom") return parseHomeTaskReport(report.data).text;
+    const last = homeTaskOperationSpan(entries, task.operationId).run
+      .findLast(entry => entry.type === "message" && entry.message.role === "assistant");
+    return last?.type === "message" && last.message.role === "assistant"
+      ? last.message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("") : "";
+  }
+
+  async whenSettled(taskId: string, signal?: AbortSignal): Promise<TaskRecord<P>> {
+    for (;;) {
+      let wake!: () => void;
+      const changed = new Promise<void>(resolve => { wake = resolve; });
+      const waiters = this.settledWaiters.get(taskId) ?? new Set();
+      this.settledWaiters.set(taskId, waiters.add(wake));
+      try {
+        const task = await this.result(taskId);
+        if (task.lifecycle === "terminal") return task;
+        await abortableRead(signal, () => changed);
+      } finally {
+        waiters.delete(wake);
+        if (waiters.size === 0 && this.settledWaiters.get(taskId) === waiters) this.settledWaiters.delete(taskId);
+      }
+    }
+  }
+
+  async spendTotal(): Promise<{ tasks: number; inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number }> {
+    await this.assertAvailable();
+    const total = { tasks: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 };
+    for await (const record of this.store.records()) {
+      const spend = spendCounters((record.lifecycle === "active" ? await this.result(record.taskId) : record).spend);
+      total.tasks += 1;
+      total.inputTokens += spend.inputTokens;
+      total.cacheReadTokens += spend.cacheReadTokens;
+      total.cacheWriteTokens += spend.cacheWriteTokens;
+      total.outputTokens += spend.outputTokens;
+    }
+    return total;
+  }
+
   async result(taskId: string): Promise<TaskRecord<P>> {
     await this.assertAvailable();
     let task = await this.store.read(taskId).catch(error => {
@@ -1234,7 +1277,12 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       transition: task.lifecycle, reason, operationHash: task.operationId ? hash(task.operationId) : null, ...(errorCode ? { errorCode } : {}),
       ...(task.terminalEvidence?.failureCause ? { failureCause: task.terminalEvidence.failureCause } : {}) });
     if (task.sessionId && this.store.parentSessionId === undefined) this.sessions.recordTaskWorkers([[task.sessionId, task.taskId]]);
-    if (task.lifecycle === "terminal") { this.settled.add(task.taskId); this.releaseWaits(); }
+    if (task.lifecycle === "terminal") {
+      this.settled.add(task.taskId);
+      this.releaseWaits();
+      for (const wake of this.settledWaiters.get(task.taskId) ?? []) wake();
+      this.settledWaiters.delete(task.taskId);
+    }
     if (task.lifecycle === "terminal" && task.sessionId && this.store.parentSessionId === undefined) {
       const sessionId = task.sessionId;
       void Promise.resolve().then(() => this.sessions.taskWorkerSettled(sessionId, task.taskId)).catch(() => {});

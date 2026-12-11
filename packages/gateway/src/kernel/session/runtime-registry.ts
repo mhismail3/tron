@@ -478,6 +478,7 @@ export class RuntimeRegistry implements SessionOperations {
       sessionRekeyed?: (previousId: string, nextId: string) => void;
       beforeSessionRekey?: (previousId: string, nextId: string, runtime: RuntimeSlot) => Promise<void>;
       beforeSessionDelete?: (sessionId: string) => Promise<void>;
+      stopChildren?: (sessionId: string) => Promise<unknown>;
       sessionClosed?: (sessionId: string) => void;
       persistenceDiagnostic?: (sessionId: string, code: string) => void;
       runtimeLifecycleRecord?: (record: RuntimeLifecycleRecord) => void;
@@ -1209,6 +1210,7 @@ export class RuntimeRegistry implements SessionOperations {
       ...(this.options.persistenceDiagnostic ? { persistenceDiagnostic: this.options.persistenceDiagnostic } : {}),
       ...(this.options.compactionDiagnostic ? { compactionDiagnostic: this.options.compactionDiagnostic } : {}),
       ...(this.options.stopSteeringDiagnostic ? { stopSteeringDiagnostic: this.options.stopSteeringDiagnostic } : {}),
+      ...(this.options.stopChildren ? { stopChildren: this.options.stopChildren } : {}),
       ...(this.options.manualCompactionAdopted ? { manualCompactionAdopted: this.options.manualCompactionAdopted } : {}),
       ...(this.options.requestRecord ? { requestRecord: this.options.requestRecord } : {}),
       ...(this.options.capabilityDiagnostic ? { capabilityDiagnostic: this.options.capabilityDiagnostic } : {}),

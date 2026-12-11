@@ -23,6 +23,7 @@ import { RunMarkerStore } from "../../../kernel/run/run-markers.js";
 import { stopTaskWorker, taskWorkerSteeringInput } from "../../../kernel/delegation/worker-control.js";
 import { SessionCatalog } from "../../../sessions/session-catalog.js";
 import { OWNED_OPERATION_DEADLINE_MS, DelegationOperations } from "../../../kernel/delegation/delegation-operations.js";
+import { TaskOwners } from "../../../kernel/tasks/task-owners.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../../transport/gateway-service.js";
 import { CommandReceiptStore } from "../../../transport/command-receipts.js";
 import { GatewayLogger } from "../../../transport/logger.js";
@@ -2757,10 +2758,65 @@ describe("Session child tasks", () => {
     await expect(tasks.start(untrustedParent.id, { taskId: "untrusted", intent: "Run", tools: "read-only" })).rejects.toThrow(/inside its parent's trusted folder/);
     const spend = result.task.spend!;
     expect(spend.outputTokens).toBeGreaterThan(0);
-    expect(await tasks.spend(parent.id)).toEqual({ children: 1, inputTokens: spend.inputTokens, cacheReadTokens: spend.cacheReadTokens ?? 0,
+    expect(await (await tasks.existing(parent.id))!.spendTotal()).toEqual({ tasks: 1, inputTokens: spend.inputTokens, cacheReadTokens: spend.cacheReadTokens ?? 0,
       cacheWriteTokens: spend.cacheWriteTokens ?? 0, outputTokens: spend.outputTokens });
     expect(await readdir(join(f.tronHome, "state/session-tasks", parent.id, "tasks"))).toHaveLength(2);
     expect(existsSync(homeTasks) ? await readdir(homeTasks) : null).toEqual(homeBefore);
+  });
+
+  it("keys the tasks RPCs by owner: no owner reads or controls another owner's or Home's tasks, and stopping a parent stops its children", async () => {
+    const f = await fixture();
+    f.faux.setResponses([fauxAssistantMessage([reportCall()], { stopReason: "toolUse" })]);
+    const home = await dispatch(f, "home-1");
+    await home.completion;
+    const { parent, tasks } = await children(f);
+    const other = await f.registry.create(f.cwd);
+    f.faux.setResponses([fauxAssistantMessage("a answer")]);
+    const child = await tasks.start(parent.id, { taskId: "a-1", intent: "Answer", tools: "read-only" });
+    const service = new GatewayService({ display: displayOwnerOf(f.registry), sessions: f.registry, home: homeOwnerOf(f.registry),
+      tasks: new TaskOwners({ home: () => homeOwnerOf(f.registry).taskPort(), children: () => childTasksOf(f.registry), sessions: f.registry }),
+      receipts: new CommandReceiptStore(join(f.root, "tasks-receipts")) } as unknown as GatewayServiceDependencies);
+    const rpc = async (method: string, params: Record<string, unknown>) => await service.invoke(maintainerPhone, method, params) as any;
+    const owner = `session:${parent.id}`;
+    expect((await rpc("tasks.list", { owner })).items.map((item: any) => item.taskId)).toEqual(["a-1"]);
+    expect(await rpc("tasks.status", { owner, taskId: "a-1" })).toMatchObject({ owner, taskId: "a-1", lifecycle: "terminal", sessionId: child.task.sessionId });
+    expect(await rpc("tasks.report", { owner, taskId: "a-1" })).toMatchObject({ settled: true, text: "a answer", nextOffset: null });
+    expect((await rpc("tasks.transcript", { owner, taskId: "a-1" })).text).toContain("a answer");
+    expect((await rpc("tasks.wait", { owner, taskIds: ["a-1"] })).tasks).toMatchObject([{ taskId: "a-1", lifecycle: "terminal" }]);
+    expect(await rpc("tasks.spend", { owner })).toMatchObject({ tasks: 1, outputTokens: child.task.spend!.outputTokens });
+    expect((await rpc("tasks.list", { owner: "home" })).items.map((item: any) => item.taskId)).toEqual(["home-1"]);
+    const control = { taskId: "a-1", operationId: child.task.operationId };
+    for (const foreign of [`session:${other.id}`, `session:${child.task.sessionId}`, `session:${f.home.sessionId}`]) {
+      expect((await rpc("tasks.list", { owner: foreign })).items).toEqual([]);
+      expect(await rpc("tasks.spend", { owner: foreign })).toMatchObject({ tasks: 0 });
+      for (const [method, params] of [["tasks.status", { taskId: "a-1" }], ["tasks.status", { taskId: "home-1" }], ["tasks.report", { taskId: "a-1" }],
+        ["tasks.transcript", { taskId: "a-1" }], ["tasks.wait", { taskIds: ["a-1"] }], ["tasks.steer", { ...control, text: "x", commandId: `steer-${foreign}` }],
+        ["tasks.stop", { ...control, commandId: `stop-${foreign}` }], ["tasks.resume", { ...control, commandId: `resume-${foreign}` }]] as const) {
+        await expect(rpc(method, { owner: foreign, ...params }), `${method} as ${foreign}`).rejects.toMatchObject({ code: "not_found" });
+      }
+      expect(existsSync(join(f.tronHome, "state/session-tasks", foreign.slice("session:".length)))).toBe(false);
+    }
+    await expect(rpc("tasks.status", { owner: "home", taskId: "a-1" })).rejects.toMatchObject({ code: "not_found" });
+    await expect(rpc("tasks.status", { owner, taskId: "home-1" })).rejects.toMatchObject({ code: "not_found" });
+    for (const invalid of ["session:../home", "session:", "Home", "session:a/b"]) {
+      await expect(rpc("tasks.list", { owner: invalid })).rejects.toMatchObject({ code: "invalid_request" });
+    }
+    let started = false;
+    f.faux.setResponses([(_context, options) => new Promise((_resolve, reject) => {
+      started = true;
+      options?.signal?.addEventListener("abort", () => reject(new Error("faux stopped")), { once: true });
+    })]);
+    await tasks.start(parent.id, { taskId: "a-2", intent: "Hold", tools: "read-only", wake: true });
+    await waitFor(() => started, "wake child running");
+    const running = { taskId: "a-2", operationId: (await childRecord(f, f.registry, parent.id, "a-2"))!.operationId };
+    await expect(rpc("tasks.stop", { owner: "home", ...running, commandId: "stop-as-home" })).rejects.toMatchObject({ code: "conflict" });
+    await expect(rpc("tasks.steer", { owner: "home", ...running, text: "x", commandId: "steer-as-home" })).rejects.toMatchObject({ code: "conflict" });
+    await expect(rpc("tasks.stop", { owner: `session:${other.id}`, ...running, commandId: "stop-as-other" })).rejects.toMatchObject({ code: "not_found" });
+    await expect(parent.abort("agent", "stale-operation")).rejects.toMatchObject({ code: "conflict" });
+    expect((await childRecord(f, f.registry, parent.id, "a-2"))?.lifecycle).toBe("active");
+    await parent.abort().catch(() => {});
+    await waitFor(async () => (await childRecord(f, f.registry, parent.id, "a-2"))?.lifecycle === "terminal", "parent stop stopped its child");
+    expect(await childRecord(f, f.registry, parent.id, "a-2")).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" } });
   });
 
   it("enforces the read-only tool list on calls the model makes anyway", async () => {

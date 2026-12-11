@@ -52,6 +52,10 @@ export class RunAbortOwner {
       });
     }
     const recovered = await this.abortSerialized(kind, expectedOperationId, terminalErrorCode, queuedAtStop);
+    if (kind === "agent") {
+      await this.operations.dependencies.stopChildren?.(this.operations.id).catch((error: unknown) => this.operations.emit("session.diagnostic", {
+        code: "child-stop-failed", message: error instanceof Error ? error.message : String(error) }));
+    }
     if (recovered.length > 0) {
       await this.operations.lane.run(() => this.redeliverStoppedSteering(recovered, true));
     }

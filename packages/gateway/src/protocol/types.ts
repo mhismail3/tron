@@ -3628,6 +3628,93 @@ export function decodeHomeTaskPage(v: unknown, p = "$"): HomeTaskPage {
 export function encodeHomeTaskPage(v: HomeTaskPage): string {
   return "{" + (',"items":' + "[" + v.items.map((x) => encodeHomeTaskSummary(x)).join(",") + "]" + (v.nextCursor === undefined ? "" : ',"nextCursor":' + JSON.stringify(v.nextCursor)) + ',"counts":' + encodeHomeTaskCounts(v.counts)).slice(1) + "}";
 }
+/**
+ * tasks.status and tasks.wait: one task's current status under its owner (`home` or
+ * `session:<parentSessionId>`); the fields of HomeTaskStatusResult without Home's route.
+ */
+export interface TaskStatusResult {
+  owner: string;
+  taskId: string;
+  createdAt: number;
+  updatedAt: number;
+  intent: HomeTaskIntent;
+  title: string;
+  project: string;
+  sessionId: string | null;
+  target: string;
+  lifecycle: HomeTaskLifecycle;
+  operationId: string | null;
+  spend: HomeTaskSummarySpend | null;
+  terminalEvidence: HomeTaskTerminalEvidence | null;
+  wake: HomeTaskWake | null;
+  workerModel: HomeTaskWorkerModel | null;
+  subagents: HomeTaskSubagents;
+  subagentRuns: HomeTaskSubagentRuns;
+  checkins: HomeTaskCheckin[];
+}
+export function decodeTaskStatusResult(v: unknown, p = "$"): TaskStatusResult {
+  const o = obj(v, p);
+  only(o, p, ["owner","taskId","createdAt","updatedAt","intent","title","project","sessionId","target","lifecycle","operationId","spend","terminalEvidence","wake","workerModel","subagents","subagentRuns","checkins"]);
+  return { owner: str(own(o, "owner"), p + ".owner"), taskId: str(own(o, "taskId"), p + ".taskId"), createdAt: int(own(o, "createdAt"), p + ".createdAt"), updatedAt: int(own(o, "updatedAt"), p + ".updatedAt"), intent: decodeHomeTaskIntent(own(o, "intent"), p + ".intent"), title: str(own(o, "title"), p + ".title"), project: str(own(o, "project"), p + ".project"), sessionId: (own(o, "sessionId") === null ? null : str(own(o, "sessionId"), p + ".sessionId")), target: str(own(o, "target"), p + ".target"), lifecycle: decodeHomeTaskLifecycle(own(o, "lifecycle"), p + ".lifecycle"), operationId: (own(o, "operationId") === null ? null : str(own(o, "operationId"), p + ".operationId")), spend: (own(o, "spend") === null ? null : decodeHomeTaskSummarySpend(own(o, "spend"), p + ".spend")), terminalEvidence: (own(o, "terminalEvidence") === null ? null : decodeHomeTaskTerminalEvidence(own(o, "terminalEvidence"), p + ".terminalEvidence")), wake: (own(o, "wake") === null ? null : decodeHomeTaskWake(own(o, "wake"), p + ".wake")), workerModel: (own(o, "workerModel") === null ? null : decodeHomeTaskWorkerModel(own(o, "workerModel"), p + ".workerModel")), subagents: decodeHomeTaskSubagents(own(o, "subagents"), p + ".subagents"), subagentRuns: decodeHomeTaskSubagentRuns(own(o, "subagentRuns"), p + ".subagentRuns"), checkins: seq(own(o, "checkins"), p + ".checkins", (x, q) => decodeHomeTaskCheckin(x, q)) };
+}
+export function encodeTaskStatusResult(v: TaskStatusResult): string {
+  return "{" + (',"owner":' + JSON.stringify(v.owner) + ',"taskId":' + JSON.stringify(v.taskId) + ',"createdAt":' + encNum(v.createdAt) + ',"updatedAt":' + encNum(v.updatedAt) + ',"intent":' + encodeHomeTaskIntent(v.intent) + ',"title":' + JSON.stringify(v.title) + ',"project":' + JSON.stringify(v.project) + ',"sessionId":' + (v.sessionId === null ? "null" : JSON.stringify(v.sessionId)) + ',"target":' + JSON.stringify(v.target) + ',"lifecycle":' + encodeHomeTaskLifecycle(v.lifecycle) + ',"operationId":' + (v.operationId === null ? "null" : JSON.stringify(v.operationId)) + ',"spend":' + (v.spend === null ? "null" : encodeHomeTaskSummarySpend(v.spend)) + ',"terminalEvidence":' + (v.terminalEvidence === null ? "null" : encodeHomeTaskTerminalEvidence(v.terminalEvidence)) + ',"wake":' + (v.wake === null ? "null" : encodeHomeTaskWake(v.wake)) + ',"workerModel":' + (v.workerModel === null ? "null" : encodeHomeTaskWorkerModel(v.workerModel)) + ',"subagents":' + encodeHomeTaskSubagents(v.subagents) + ',"subagentRuns":' + encodeHomeTaskSubagentRuns(v.subagentRuns) + ',"checkins":' + "[" + v.checkins.map((x) => encodeHomeTaskCheckin(x)).join(",") + "]").slice(1) + "}";
+}
+export interface TaskWaitResult { tasks: TaskStatusResult[] }
+export function decodeTaskWaitResult(v: unknown, p = "$"): TaskWaitResult {
+  const o = obj(v, p);
+  only(o, p, ["tasks"]);
+  return { tasks: seq(own(o, "tasks"), p + ".tasks", (x, q) => decodeTaskStatusResult(x, q)) };
+}
+export function encodeTaskWaitResult(v: TaskWaitResult): string {
+  return "{" + (',"tasks":' + "[" + v.tasks.map((x) => encodeTaskStatusResult(x)).join(",") + "]").slice(1) + "}";
+}
+/**
+ * tasks.report (a settled task's result: its report text, or a child's last message) and
+ * tasks.transcript (the untrusted worker transcript): one UTF-8 byte page of the text.
+ */
+export interface TaskTextPage {
+  taskId: string;
+  settled: boolean;
+  offset: number;
+  bytes: number;
+  text: string;
+  nextOffset: number | null;
+}
+export function decodeTaskTextPage(v: unknown, p = "$"): TaskTextPage {
+  const o = obj(v, p);
+  only(o, p, ["taskId","settled","offset","bytes","text","nextOffset"]);
+  return { taskId: str(own(o, "taskId"), p + ".taskId"), settled: bool(own(o, "settled"), p + ".settled"), offset: int(own(o, "offset"), p + ".offset"), bytes: int(own(o, "bytes"), p + ".bytes"), text: str(own(o, "text"), p + ".text"), nextOffset: (own(o, "nextOffset") === null ? null : int(own(o, "nextOffset"), p + ".nextOffset")) };
+}
+export function encodeTaskTextPage(v: TaskTextPage): string {
+  return "{" + (',"taskId":' + JSON.stringify(v.taskId) + ',"settled":' + JSON.stringify(v.settled) + ',"offset":' + encNum(v.offset) + ',"bytes":' + encNum(v.bytes) + ',"text":' + JSON.stringify(v.text) + ',"nextOffset":' + (v.nextOffset === null ? "null" : encNum(v.nextOffset))).slice(1) + "}";
+}
+/** tasks.spend: canonical token usage summed over every task of one owner. */
+export interface TaskSpendTotal {
+  tasks: number;
+  inputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  outputTokens: number;
+}
+export function decodeTaskSpendTotal(v: unknown, p = "$"): TaskSpendTotal {
+  const o = obj(v, p);
+  only(o, p, ["tasks","inputTokens","cacheReadTokens","cacheWriteTokens","outputTokens"]);
+  return { tasks: int(own(o, "tasks"), p + ".tasks"), inputTokens: int(own(o, "inputTokens"), p + ".inputTokens"), cacheReadTokens: int(own(o, "cacheReadTokens"), p + ".cacheReadTokens"), cacheWriteTokens: int(own(o, "cacheWriteTokens"), p + ".cacheWriteTokens"), outputTokens: int(own(o, "outputTokens"), p + ".outputTokens") };
+}
+export function encodeTaskSpendTotal(v: TaskSpendTotal): string {
+  return "{" + (',"tasks":' + encNum(v.tasks) + ',"inputTokens":' + encNum(v.inputTokens) + ',"cacheReadTokens":' + encNum(v.cacheReadTokens) + ',"cacheWriteTokens":' + encNum(v.cacheWriteTokens) + ',"outputTokens":' + encNum(v.outputTokens)).slice(1) + "}";
+}
+/** tasks.resume: the continued task, running. */
+export interface TaskStarted { taskId: string; sessionId: string; operationId: string }
+export function decodeTaskStarted(v: unknown, p = "$"): TaskStarted {
+  const o = obj(v, p);
+  only(o, p, ["taskId","sessionId","operationId"]);
+  return { taskId: str(own(o, "taskId"), p + ".taskId"), sessionId: str(own(o, "sessionId"), p + ".sessionId"), operationId: str(own(o, "operationId"), p + ".operationId") };
+}
+export function encodeTaskStarted(v: TaskStarted): string {
+  return "{" + (',"taskId":' + JSON.stringify(v.taskId) + ',"sessionId":' + JSON.stringify(v.sessionId) + ',"operationId":' + JSON.stringify(v.operationId)).slice(1) + "}";
+}
 export type DecisionKind = "choice" | "action" | "tap" | "rule";
 const DecisionKindValues: ReadonlyArray<unknown> = ["choice", "action", "tap", "rule"];
 export function decodeDecisionKind(v: unknown, p = "$"): DecisionKind { if (!DecisionKindValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as DecisionKind; }

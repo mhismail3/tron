@@ -20,6 +20,7 @@ import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
 import type { HomeTaskSubagents } from "../../kernel/delegation/task-subagents.js";
 import { HomeChapterContentsReader } from "./home-chapter-contents.js";
 import { projectTranscript } from "../../kernel/tasks/task-transcript-projection.js";
+import type { HomeTaskPort } from "../../kernel/tasks/task-owners.js";
 import { chmod, mkdir, open, realpath, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { HomeChapterEvents, HomeChapterTranscript, HomeHistoryContext, HomeHistorySearchPage, HomeHistorySourceKind, HomeChapterList, HomeHistory, HomeProfileList, HomeChapterSummary, HomeContextProjection, HomeDesignation, HomeOpen, HomeStatus, ModelRef } from "../../protocol/types.js";
@@ -448,6 +449,11 @@ export class HomeOwner {
   async latestWorkerTask(sessionId: string): Promise<{ taskId: string; lifecycle: string; operationId: string | null } | undefined> {
     const task = await (await this.taskOwner()).latestTaskForSession(sessionId);
     return task ? { taskId: task.taskId, lifecycle: task.lifecycle, operationId: task.operationId } : undefined;
+  }
+
+  taskPort(): HomeTaskPort {
+    return { tasks: () => this.taskOwner(), list: (input, signal) => this.taskList(input, signal),
+      resume: async control => { const { taskId, sessionId, operationId } = await this.resumeTask(control); return { taskId, sessionId, operationId }; } };
   }
 
   async maintainTask(control: TaskWorkerControl & { text: string }): Promise<void> {

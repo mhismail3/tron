@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { sep } from "node:path";
 import { GatewayError } from "../../errors.js";
@@ -10,7 +11,7 @@ import { injectedText } from "../host/injected-text.js";
 import type { ModelThinkingLevel } from "../pi/ai.js";
 import { INVOCATION_RECEIPT_TYPE, parseInvocationReceipt } from "../receipts/invocation-receipts.js";
 import type { SessionOperations } from "../session/runtime-registry.js";
-import { HOME_TASK_MARKER, homeTaskOperationSpan } from "../delegation/task-report.js";
+import { HOME_TASK_MARKER } from "../delegation/task-report.js";
 import type { TaskWorkerControl } from "../delegation/worker-contract.js";
 import { TaskAuthorization } from "./task-authorization.js";
 import { TaskOperations, type TaskHandle, type TaskResultInbox } from "./task-operations.js";
@@ -24,7 +25,6 @@ interface ChildTaskRequest { taskId: string; intent: string; tools: "read-only" 
 interface ChildTaskResumeRequest extends TaskWorkerControl { text?: string }
 interface ChildTaskResult { task: TaskRecord<SessionParent>; text: string }
 interface ChildTaskStarted { taskId: string; sessionId: string; operationId: string }
-interface ChildSpend { children: number; inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number }
 interface Trust { inspect(path: string): Promise<{ cwd: string; projectDir: string; effectiveDecision: boolean | null }> }
 type Task = TaskRecord<SessionParent>;
 interface Owner { tasks: TaskOperations<SessionParent>; inbox: ChildResultInbox; held: Map<string, number>; running: Map<string, Promise<Task>> }
@@ -72,6 +72,15 @@ export class ChildTasks {
     });
   }
 
+  async existing(parentSessionId: string): Promise<TaskOperations<SessionParent> | undefined> {
+    if (!this.owners.has(parentSessionId)) {
+      try { new TaskStore<SessionParent>(this.options.tronHome, this.options.workspace, `session:${parentSessionId}`); }
+      catch { throw new GatewayError("invalid_request", "Invalid task owner session"); }
+      if (!existsSync(tronHomePath(this.options.tronHome, "state/session-tasks", parentSessionId))) return undefined;
+    }
+    return (await this.owner(parentSessionId)).tasks;
+  }
+
   async wait(parentSessionId: string, taskIds: readonly string[] | "all", signal?: AbortSignal): Promise<ChildTaskResult[]> {
     const owner = await this.owner(parentSessionId);
     const ids: string[] = [];
@@ -91,7 +100,7 @@ export class ChildTasks {
       })));
       const results: ChildTaskResult[] = [];
       for (const task of settled) {
-        const text = await this.lastText(task);
+        const text = await owner.tasks.resultText(task);
         await acknowledge(owner.tasks.store, task.taskId, parentSessionId, text);
         results.push({ task: (await owner.tasks.store.read(task.taskId))!, text });
       }
@@ -107,22 +116,9 @@ export class ChildTasks {
     await (await this.owner(parentSessionId)).tasks.stop(control);
   }
 
-  async spend(parentSessionId: string): Promise<ChildSpend> {
-    const { tasks } = await this.owner(parentSessionId);
-    const total: ChildSpend = { children: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 };
-    for await (const record of tasks.store.records()) {
-      const spend = (record.lifecycle === "active" ? await tasks.result(record.taskId) : record).spend;
-      total.children += 1;
-      total.inputTokens += spend?.inputTokens ?? 0;
-      total.cacheReadTokens += spend?.cacheReadTokens ?? 0;
-      total.cacheWriteTokens += spend?.cacheWriteTokens ?? 0;
-      total.outputTokens += spend?.outputTokens ?? 0;
-    }
-    return total;
-  }
-
   async stopChildren(parentSessionId: string): Promise<string[]> {
-    const { tasks } = await this.owner(parentSessionId);
+    const tasks = await this.existing(parentSessionId);
+    if (!tasks) return [];
     const active: Array<{ taskId: string; operationId: string }> = [];
     for await (const record of tasks.store.records()) {
       if (record.lifecycle === "active" && record.operationId) active.push({ taskId: record.taskId, operationId: record.operationId });
@@ -169,7 +165,7 @@ export class ChildTasks {
     if (signal?.aborted) stop();
     try {
       const task = await completion;
-      const text = await this.lastText(task);
+      const text = await owner.tasks.resultText(task);
       await acknowledge(owner.tasks.store, taskId, task.parent.sessionId, text);
       return { task: (await owner.tasks.store.read(taskId))!, text };
     } finally {
@@ -177,15 +173,6 @@ export class ChildTasks {
       release(owner, [held]);
       await owner.inbox.publish(taskId);
     }
-  }
-
-  private async lastText(task: Task): Promise<string> {
-    if (!task.sessionId || !task.operationId) return "";
-    const entries = await this.options.sessions.readTaskEvidence(task.sessionId, { appendStable: true });
-    const last = homeTaskOperationSpan(entries, task.operationId).run
-      .findLast(entry => entry.type === "message" && entry.message.role === "assistant");
-    return last?.type === "message" && last.message.role === "assistant"
-      ? last.message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("") : "";
   }
 
   private async owner(parentSessionId: string): Promise<Owner> {
@@ -201,7 +188,7 @@ export class ChildTasks {
       const held = new Map<string, number>();
       const inbox = new ChildResultInbox(parentSessionId, store, sessions,
         task => held.has(task.taskId) || (task.resumes !== undefined && held.has(task.resumes.taskId)),
-        task => this.lastText(task).catch(() => ""));
+        task => tasks.resultText(task).catch(() => ""));
       const tasks = new TaskOperations<SessionParent>(store, authorization, sessions, undefined, inbox, {
         runningLimit: CHILD_TASK_LIMIT,
         canonicalTarget: async target => {
@@ -269,7 +256,7 @@ class ChildResultInbox implements TaskResultInbox {
       if (task.wake.state === "claimed") { await this.settleClaim(taskId, operationId); continue; }
       if (this.held(task)) return;
       const evidence = task.terminalEvidence!;
-      if (evidence.reason.startsWith("admission-")) { await this.mark(taskId, "acknowledged", operationId, ""); return; }
+      if (evidence.reason.startsWith("admission-") || evidence.reason === "task-stop") { await this.mark(taskId, "acknowledged", operationId, ""); return; }
       const slot = await this.sessions.acquire(this.parentSessionId);
       const changed = slot.waitForStateChange();
       if (slot.isBusy) { await changed; continue; }

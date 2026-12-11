@@ -73,6 +73,7 @@ import { ProviderUsageOwner, providerUsageSupported, providerUsageLentTo, provid
 import { openAIModelEligibility } from "../providers/openai-model-eligibility.js";
 import type { ProfileStore } from "../modules/home/profile-store.js";
 import type { HomeOwner } from "../modules/home/home-owner.js";
+import { taskOwnerId, type TaskOwners } from "../kernel/tasks/task-owners.js";
 import { isVirtualModel } from "../providers/virtual-model.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 
@@ -224,6 +225,7 @@ function drainInProgress(drain: AdministrativeDrainSnapshot): boolean {
 
 const restartDrainMethods = new Set([
   "system.info", "command.status", "gateway.update.config.status", "gateway.update.status", "gateway.restart", "gateway.stop", "gateway.drain.status", "mac.replace.status", "home.status", "home.context", "home.open", "home.chapterList", "home.history", "home.historySearch", "home.historyRead", "home.chapterEvents", "home.chapterTranscript", "home.profileList", "home.taskStatus", "home.taskList", "home.taskHistory", "home.taskPermissions", "home.stopTask",
+  "tasks.list", "tasks.status", "tasks.report", "tasks.transcript", "tasks.wait", "tasks.spend", "tasks.stop",
   "device.install.config.status", "device.install.status",
   "session.history.list", "session.history.entry",
   "session.list", "session.open", "session.sync", "session.close", "session.presentation.set", "session.transcript", "session.attention.read",
@@ -286,6 +288,7 @@ export interface GatewayServiceDependencies {
   automations?: AutomationService;
   knowledge?: ProfileStore;
   home?: HomeOwner;
+  tasks?: TaskOwners;
   homeTriggers?: { versionChanged(change: { from: string; to: string; migrations: readonly string[]; rolledBack: boolean; released: readonly string[] }): string };
   providerUsage?: ProviderUsageOwner;
   mcpAdmin?: McpAdminService;
@@ -614,6 +617,50 @@ export class GatewayService {
           else await this.requireHome().stopTask(control);
           return safeJson({ accepted: true });
         }, method === "home.stopTask");
+      case "tasks.list": {
+        rejectUnknownFields(params, ["owner", "limit", "cursor", "filter", "since"], method);
+        return safeJson(await this.requireTasks().list(taskOwnerId(string(params.owner, "owner", { max: 210 })), {
+          ...(params.limit === undefined ? {} : { limit: integer(params.limit, "limit", 1, 50) }),
+          ...(params.filter === undefined ? {} : { filter: oneOf(params.filter, "filter", ["all", "open", "finished"] as const) }),
+          ...(params.since === undefined ? {} : { since: integer(params.since, "since", 0, Number.MAX_SAFE_INTEGER) }),
+          ...(params.cursor === undefined ? {} : { cursor: string(params.cursor, "cursor", { max: 1024 }) }) }, client.signal));
+      }
+      case "tasks.status":
+      case "tasks.spend": {
+        rejectUnknownFields(params, method === "tasks.status" ? ["owner", "taskId"] : ["owner"], method);
+        const owner = taskOwnerId(string(params.owner, "owner", { max: 210 }));
+        return safeJson(method === "tasks.status" ? await this.requireTasks().status(owner, string(params.taskId, "taskId", { max: 160 }))
+          : await this.requireTasks().spend(owner));
+      }
+      case "tasks.wait": {
+        rejectUnknownFields(params, ["owner", "taskIds"], method);
+        const taskIds = arrayOfStrings(params.taskIds, "taskIds", 8);
+        if (taskIds.length === 0) throw new GatewayError("invalid_request", "taskIds names 1 to 8 tasks");
+        return safeJson(await this.requireTasks().wait(taskOwnerId(string(params.owner, "owner", { max: 210 })), taskIds, client.signal));
+      }
+      case "tasks.report":
+      case "tasks.transcript": {
+        rejectUnknownFields(params, ["owner", "taskId", "offset", "limit"], method);
+        const owner = taskOwnerId(string(params.owner, "owner", { max: 210 }));
+        const page = { ...(params.offset === undefined ? {} : { offset: integer(params.offset, "offset", 0, Number.MAX_SAFE_INTEGER) }),
+          ...(params.limit === undefined ? {} : { limit: integer(params.limit, "limit", 1, 4096) }) };
+        const taskId = string(params.taskId, "taskId", { max: 160 });
+        return safeJson(method === "tasks.report" ? await this.requireTasks().report(owner, taskId, page) : await this.requireTasks().transcript(owner, taskId, page));
+      }
+      case "tasks.steer":
+      case "tasks.stop":
+      case "tasks.resume":
+        return this.mutation(client, method, params, async () => {
+          rejectUnknownFields(params, method === "tasks.stop" ? ["commandId", "owner", "taskId", "operationId"] : ["commandId", "owner", "taskId", "operationId", "text"], method);
+          const owner = taskOwnerId(string(params.owner, "owner", { max: 210 }));
+          const control = { taskId: string(params.taskId, "taskId", { max: 160 }), operationId: string(params.operationId, "operationId", { max: 160 }) };
+          if (method === "tasks.resume") {
+            return safeJson(await this.requireTasks().resume(owner, { ...control, ...(params.text === undefined ? {} : { text: string(params.text, "text", { max: 65536 }) }) }));
+          }
+          if (method === "tasks.steer") await this.requireTasks().steer(owner, { ...control, text: string(params.text, "text", { max: 65536 }) });
+          else await this.requireTasks().stop(owner, control);
+          return safeJson({ accepted: true });
+        }, method === "tasks.stop");
       case "home.open": {
         if (Object.keys(params).length > 0) throw new GatewayError("invalid_request", "Home open accepts no parameters");
         const home = this.requireHome();
@@ -2082,6 +2129,11 @@ export class GatewayService {
     if (["starting", "building", "staging", "draining", "promoting", "restart", "rollback", "rollback-requested", "restart-requested"].includes(status.state)) {
       throw new GatewayError("busy", "Wait for the active Gateway update or rollback to finish before installing iOS", true);
     }
+  }
+
+  private requireTasks(): TaskOwners {
+    if (!this.dependencies.tasks) throw new GatewayError("unsupported", "Tasks are unavailable in this Gateway build");
+    return this.dependencies.tasks;
   }
 
   private requireHome(): HomeOwner {
