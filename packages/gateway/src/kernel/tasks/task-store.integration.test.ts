@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TronWorkspace } from "../../workspace/tron-workspace.js";
 import { TaskAuthorization, TaskAuthorizationError } from "./task-authorization.js";
-import { TaskStore, taskIntentDigest, taskResultWake, type TaskRecord, type TaskWrite, type TaskStoreDiagnostic } from "./task-store.js";
+import { TaskStore, taskIntentDigest, taskResultWake, type SessionParent, type TaskRecord, type TaskWrite, type TaskStoreDiagnostic } from "./task-store.js";
 import { issueGrant } from "../../../test-support/home-task-grant.js";
 
 const fileReads = vi.hoisted(() => ({ active: false, tasks: 0, authority: 0 }));
@@ -161,6 +161,39 @@ describe("TaskStore durable namespace", () => {
     const before = await bytes(f.directory);
     await f.store.initialize();
     expect(await bytes(f.directory)).toEqual(before);
+  });
+
+  it("keeps a session owner's children in their own lazily created namespace, keyed by that parent", async () => {
+    const f = await fixture();
+    const store = new TaskStore<SessionParent>(f.root, f.workspace, "session:parent-1");
+    const directory = join(f.root, "state", "session-tasks", "parent-1", "tasks");
+    const { homeId: _homeId, generation: _generation, routeGeneration: _routeGeneration, ...body } = task();
+    const child: TaskWrite<SessionParent> = { ...body, parent: { sessionId: "parent-1" } };
+    await expect(store.put(child, null)).rejects.toMatchObject({ code: "not-initialized" });
+    await expect(lstat(join(f.root, "state", "session-tasks"))).rejects.toMatchObject({ code: "ENOENT" });
+    await store.initialize();
+    await store.put(child, null);
+    for (const path of [join(f.root, "state", "session-tasks"), join(f.root, "state", "session-tasks", "parent-1"), directory]) expect((await lstat(path)).mode & 0o777).toBe(0o700);
+    expect(JSON.parse(await readFile(join(f.root, "state", "workspace-state", "session-tasks-parent-1-initialized.json"), "utf8"))).toEqual({ version: 1 });
+    await expect(lstat(f.directory)).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(f.workspace.featureInitialized("home-tasks")).resolves.toBe(false);
+    const active = await store.update("task-1", current => ({ ...current, lifecycle: "active", sessionId: "child-session", operationId: "op-1", scopeRef: null,
+      grantRef: null }) as TaskRecord<SessionParent>).catch(error => error);
+    expect(active).toMatchObject({ code: "invalid-record" });
+    const final = await store.update("task-1", current => ({ ...current, lifecycle: "terminal", wake: taskResultWake(current),
+      terminalEvidence: { outcome: "final", sessionId: null, entryIds: [], reason: "last-message" } }));
+    expect(final).toMatchObject({ parent: { sessionId: "parent-1" }, reportRef: null, wake: { routeGeneration: 1 } });
+    expect(final).not.toHaveProperty("homeId");
+    const other = new TaskStore<SessionParent>(f.root, f.workspace, "session:parent-2");
+    await other.initialize();
+    await expect(other.put({ ...child, taskId: "task-2", parent: { sessionId: "parent-1" } }, null)).rejects.toMatchObject({ code: "invalid-record" });
+    await expect(other.put({ ...task(), taskId: "task-3" } as unknown as TaskWrite<SessionParent>, null)).rejects.toMatchObject({ code: "invalid-record" });
+    await expect(f.store.put({ ...child, taskId: "task-4" } as unknown as TaskWrite, null)).rejects.toMatchObject({ code: "not-initialized" });
+    await f.store.initialize();
+    await expect(f.store.put({ ...child, taskId: "task-4" } as unknown as TaskWrite, null)).rejects.toMatchObject({ code: "invalid-record" });
+    await rm(join(f.root, "state", "session-tasks", "parent-1"), { recursive: true });
+    await expect(store.read("task-1")).rejects.toMatchObject({ code: "missing-state" });
+    expect(() => new TaskStore<SessionParent>(f.root, f.workspace, "session:../escape")).toThrow(/invalid-record/);
   });
 
   it("serializes expected-revision replacements and preserves immutable identity/intent across restart", async () => {

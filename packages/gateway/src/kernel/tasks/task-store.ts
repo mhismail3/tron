@@ -18,12 +18,30 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u;
 const OUTCOMES = ["progress", "needs-input", "final", "limited", "interrupted", "unknown"] as const;
 const FAILURE_CAUSES = ["provider-usage-limit", "provider-error"] as const;
 export type TaskFailureCause = typeof FAILURE_CAUSES[number];
-export type TaskOwnerId = "home";
-const NAMESPACES = { home: { root: "state/home", feature: "home-tasks" } } as const satisfies Record<TaskOwnerId, { root: string; feature: string }>;
+export interface HomeParent { homeId: string; generation: number; routeGeneration: number }
+export interface SessionParent { parent: { sessionId: string } }
+export type TaskParent = HomeParent | SessionParent;
+type TaskOwnerId = "home" | `session:${string}`;
+type OwnerOf<P extends TaskParent> = P extends HomeParent ? "home" : `session:${string}`;
+type TaskNamespaceFeature = "home-tasks" | `session-tasks-${string}`;
 export interface TaskNamespaceWorkspace {
   describe(): Promise<{ available: boolean }>;
-  featureInitialized(feature: "home-tasks"): Promise<boolean>;
-  markFeatureInitialized(feature: "home-tasks"): Promise<void>;
+  featureInitialized(feature: TaskNamespaceFeature): Promise<boolean>;
+  markFeatureInitialized(feature: TaskNamespaceFeature): Promise<void>;
+}
+function taskNamespace(tronHome: string, owner: TaskOwnerId): { root: string; container?: string; feature: TaskNamespaceFeature; sessionId?: string } {
+  if (owner === "home") return { root: tronHomePath(tronHome, "state/home"), feature: "home-tasks" };
+  const sessionId = owner.slice("session:".length);
+  if (!identifier(sessionId)) throw new TaskStoreError("invalid-record");
+  return { root: tronHomePath(tronHome, "state/session-tasks", sessionId), container: tronHomePath(tronHome, "state/session-tasks"),
+    feature: `session-tasks-${sessionId}`, sessionId };
+}
+export function parentOf(task: TaskParent): string {
+  return "parent" in task ? `session:${task.parent.sessionId}` : task.homeId;
+}
+export function parentFields<P extends TaskParent>(task: P): P {
+  return ("parent" in task ? { parent: { sessionId: task.parent.sessionId } }
+    : { homeId: task.homeId, generation: task.generation, routeGeneration: task.routeGeneration }) as P;
 }
 const ownedTemporaryName = /^(?:authorization|\d{13}-.+)\.json\.\d+\.[0-9a-f]{12}\.tmp$/u;
 
@@ -38,15 +56,12 @@ export interface TaskWakeEvent {
   redeliveries: Array<{ from: number; to: number }>;
 }
 
-export interface TaskRecord {
+interface TaskRecordBody {
   version: 1;
   taskId: string;
   revision: number;
   createdAt: number;
   updatedAt: number;
-  homeId: string;
-  generation: number;
-  routeGeneration: number;
   wake: TaskWakeEvent | null;
   checkins?: HomeTaskCheckin[];
   stall?: { operationId: string; idleSince: string; runningTool: string | null; wake: TaskWakeEvent };
@@ -72,13 +87,14 @@ export interface TaskRecord {
     detail?: string;
   } | null;
 }
+export type TaskRecord<P extends TaskParent = HomeParent> = TaskRecordBody & P;
 
-function taskState(task: TaskRecord): string {
+function taskState(task: TaskRecord<TaskParent>): string {
   const { revision: _revision, updatedAt: _updatedAt, wake: _wake, stall: _stall, ...state } = task;
   return JSON.stringify(state);
 }
 
-export type TaskWrite = Omit<TaskRecord, "createdAt" | "updatedAt">;
+export type TaskWrite<P extends TaskParent = HomeParent> = Omit<TaskRecordBody, "createdAt" | "updatedAt"> & P;
 
 export function taskIntentDigest(text: string): string {
   return createHash("sha256").update(text).digest("hex");
@@ -101,12 +117,12 @@ interface Options {
   fileSystem?: DurableJsonFileSystem;
 }
 
-interface HomeTaskPageItem {
-  task: TaskRecord;
+interface HomeTaskPageItem<P extends TaskParent> {
+  task: TaskRecord<P>;
   pendingGrant: boolean;
 }
 
-export class TaskStore {
+export class TaskStore<P extends TaskParent = HomeParent> {
   private readonly mutex = new AsyncMutex();
   private readonly home: string;
   private readonly directory: string;
@@ -123,11 +139,16 @@ export class TaskStore {
     return this.journal.slice(since - first).filter((taskId): taskId is string => taskId !== null);
   }
 
-  private readonly feature: typeof NAMESPACES[TaskOwnerId]["feature"];
+  private readonly feature: TaskNamespaceFeature;
+  private readonly container: string | undefined;
+  readonly parentSessionId: string | undefined;
 
-  constructor(private readonly tronHome: string, private readonly workspace: TaskNamespaceWorkspace, owner: TaskOwnerId, private readonly options: Options = {}) {
-    this.home = tronHomePath(tronHome, NAMESPACES[owner].root);
-    this.feature = NAMESPACES[owner].feature;
+  constructor(private readonly tronHome: string, private readonly workspace: TaskNamespaceWorkspace, owner: OwnerOf<P>, private readonly options: Options = {}) {
+    const namespace = taskNamespace(tronHome, owner);
+    this.home = namespace.root;
+    this.feature = namespace.feature;
+    this.container = namespace.container;
+    this.parentSessionId = namespace.sessionId;
     this.directory = join(this.home, "tasks");
     this.authorizationPath = join(this.directory, "authorization.json");
     this.authorization = {
@@ -154,13 +175,19 @@ export class TaskStore {
   async initialize(): Promise<boolean> {
     return this.run(async () => {
       if (await this.inspect()) return false;
+      if (this.container) {
+        await mkdir(this.container, { mode: 0o700 }).catch(error => {
+          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        });
+        await assertDirectory(this.container);
+      }
       await mkdir(this.home, { mode: 0o700 }).catch(error => {
         if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       });
       await assertDirectory(this.home);
       await mkdir(this.directory, { mode: 0o700 });
       await this.publish(this.authorizationPath, { version: 1, revision: 1, scopes: [], requests: [], decisions: [], grants: [] }, AUTHORIZATION_BYTES);
-      for (const path of [this.home, tronHomePath(this.tronHome, "state")]) {
+      for (const path of [this.home, ...this.container ? [this.container] : [], tronHomePath(this.tronHome, "state")]) {
         const handle = await open(path, "r");
         try { await syncDurably(handle); } finally { await handle.close(); }
       }
@@ -180,7 +207,7 @@ export class TaskStore {
     });
   }
 
-  async *records(): AsyncGenerator<TaskRecord> {
+  async *records(): AsyncGenerator<TaskRecord<P>> {
     let authority = await this.run(() => this.inspect());
     if (!authority) return;
     for await (const name of this.taskNames()) {
@@ -199,7 +226,7 @@ export class TaskStore {
     }
   }
 
-  async read(taskId: string): Promise<TaskRecord | undefined> {
+  async read(taskId: string): Promise<TaskRecord<P> | undefined> {
     return this.run(async () => {
       if (!identifier(taskId) || taskId === "authorization") throw new TaskStoreError("invalid-record");
       const authority = await this.inspectAuthority();
@@ -208,7 +235,7 @@ export class TaskStore {
     });
   }
 
-  async put(record: TaskWrite, expectedRevision: number | null): Promise<TaskRecord> {
+  async put(record: TaskWrite<P>, expectedRevision: number | null): Promise<TaskRecord<P>> {
     const input = structuredClone(record);
     return this.run(async () => {
       const authorization = await this.inspectAuthority();
@@ -218,8 +245,8 @@ export class TaskStore {
       let creationTime = Date.now();
       if (!current) for await (const name of this.taskNames()) creationTime = Math.max(creationTime, name.createdAt + 1);
       const createdAt = current?.createdAt ?? creationTime;
-      const next: TaskRecord = { ...input, createdAt, updatedAt: Math.max(Date.now(), current?.updatedAt ?? createdAt) };
-      validateTask(next);
+      const next = { ...input, createdAt, updatedAt: Math.max(Date.now(), current?.updatedAt ?? createdAt) } as TaskRecord<P>;
+      this.validate(next);
       validateAuthorityReferences(next, authorization);
       if ((current?.revision ?? null) !== expectedRevision
         || next.revision !== (expectedRevision ?? 0) + 1) throw new TaskStoreError("revision-conflict");
@@ -234,7 +261,7 @@ export class TaskStore {
     });
   }
 
-  async update(taskId: string, change: (current: TaskRecord) => TaskRecord): Promise<TaskRecord> {
+  async update(taskId: string, change: (current: TaskRecord<P>) => TaskRecord<P>): Promise<TaskRecord<P>> {
     return this.run(async () => {
       if (!identifier(taskId) || taskId === "authorization") throw new TaskStoreError("invalid-record");
       const authorization = await this.inspectAuthority();
@@ -245,7 +272,7 @@ export class TaskStore {
       if (JSON.stringify(next) === JSON.stringify(current)) return current;
       next.revision = current.revision + 1;
       next.updatedAt = taskState(current) === taskState(next) ? current.updatedAt : Math.max(Date.now(), current.updatedAt);
-      validateTask(next);
+      this.validate(next);
       validateAuthorityReferences(next, authorization);
       if (current.lifecycle === "terminal" || immutableTask(current) !== immutableTask(next)
         || current.operationId !== next.operationId || current.sessionId !== next.sessionId
@@ -257,7 +284,7 @@ export class TaskStore {
     }, undefined, taskId);
   }
 
-  async updateWake(taskId: string, change: (wake: TaskWakeEvent) => TaskWakeEvent, eventId?: string): Promise<TaskRecord> {
+  async updateWake(taskId: string, change: (wake: TaskWakeEvent) => TaskWakeEvent, eventId?: string): Promise<TaskRecord<P>> {
     return this.run(async () => {
       if (!identifier(taskId) || taskId === "authorization") throw new TaskStoreError("invalid-record");
       const authorization = await this.inspectAuthority();
@@ -272,7 +299,7 @@ export class TaskStore {
         || before.state === "acknowledged" || (before.push === "decided" && wake.push !== "decided")) throw new TaskStoreError("invalid-record");
       const next = { ...current, revision: current.revision + 1,
         ...(stall ? { stall: { ...current.stall!, wake } } : { wake }) };
-      validateTask(next);
+      this.validate(next);
       await this.publish(this.taskPath(next), next, TASK_BYTES);
       return next;
     });
@@ -328,7 +355,7 @@ export class TaskStore {
     await assertDirectory(tronHomePath(this.tronHome, "state"));
     await assertDirectory(tronHomePath(this.tronHome, "state/workspace-state"));
     const initialized = await this.workspace.featureInitialized(this.feature).catch(() => { throw new TaskStoreError("invalid-record"); });
-    const homePresent = await directoryPresent(this.home);
+    const homePresent = (!this.container || await directoryPresent(this.container)) && await directoryPresent(this.home);
     const present = homePresent && await directoryPresent(this.directory);
     if (!present) {
       if (initialized) throw new TaskStoreError("missing-state");
@@ -372,7 +399,11 @@ export class TaskStore {
     }
   }
 
-  private async readTask(taskId: string, authority: TaskAuthorizationState): Promise<TaskRecord | undefined> {
+  private validate(value: unknown): TaskRecord<P> {
+    return validateTask(value, this.parentSessionId) as unknown as TaskRecord<P>;
+  }
+
+  private async readTask(taskId: string, authority: TaskAuthorizationState): Promise<TaskRecord<P> | undefined> {
     let name: TaskName | undefined;
     for await (const candidate of this.taskNames()) {
       if (candidate.taskId === taskId) name = candidate;
@@ -383,10 +414,10 @@ export class TaskStore {
     return task;
   }
 
-  private async readNamedTask(name: TaskName): Promise<TaskRecord> {
+  private async readNamedTask(name: TaskName): Promise<TaskRecord<P>> {
     const read = await readSecureJson<unknown>(this.taskPath(name), TASK_BYTES);
     if (!read.present) throw new TaskStoreError("missing-state");
-    const task = validateTask(read.value);
+    const task = this.validate(read.value);
     if (task.taskId !== name.taskId || task.createdAt !== name.createdAt) invalid();
     return task;
   }
@@ -411,7 +442,7 @@ export class TaskStore {
     });
   }
 
-  async page(input: { limit?: number; cursor?: string; lineages?: boolean; filter?: "all" | "open" | "finished"; since?: number }, signal?: AbortSignal): Promise<{ items: HomeTaskPageItem[]; nextCursor?: string; counts: HomeTaskCounts }> {
+  async page(input: { limit?: number; cursor?: string; lineages?: boolean; filter?: "all" | "open" | "finished"; since?: number }, signal?: AbortSignal): Promise<{ items: HomeTaskPageItem<P>[]; nextCursor?: string; counts: HomeTaskCounts }> {
     return this.run(async () => {
       const limit = input.limit ?? 20;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) invalid();
@@ -432,9 +463,9 @@ export class TaskStore {
           after = { createdAt: value.createdAt as number, taskId: value.taskId as string };
         } catch { invalid(); }
       }
-      const selected: TaskRecord[] = [];
-      const lineageRecords: TaskRecord[] = [];
-      const select = (task: TaskRecord) => {
+      const selected: TaskRecord<P>[] = [];
+      const lineageRecords: TaskRecord<P>[] = [];
+      const select = (task: TaskRecord<P>) => {
         if (task.lifecycle === "terminal") counts.finished += 1;
         else counts.active += 1;
         if (counts.since !== undefined && task.createdAt >= input.since!) counts.since += 1;
@@ -487,7 +518,7 @@ function keys(value: unknown, required: string[], optional: string[] = []): valu
 }
 function positive(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) > 0; }
 function count(value: unknown): value is number { return Number.isSafeInteger(value) && (value as number) >= 0; }
-function spendRegressed(current: TaskRecord["spend"], next: TaskRecord["spend"]): boolean {
+function spendRegressed(current: TaskRecordBody["spend"], next: TaskRecordBody["spend"]): boolean {
   if (current === null) return false;
   return next === null || taskPromptTokens(next) < taskPromptTokens(current) || next.outputTokens < current.outputTokens
     || (current.cacheReadTokens !== undefined && next.cacheReadTokens === undefined);
@@ -500,26 +531,28 @@ function nullableId(value: unknown): boolean { return value === null || identifi
 function timestamp(value: unknown): boolean { return typeof value === "number" && Number.isSafeInteger(value) && value >= 0; }
 function unique(records: Record<string, unknown>[]): boolean { return new Set(records.map(record => record.id)).size === records.length; }
 function invalid(): never { throw new TaskStoreError("invalid-record"); }
-function immutableTask(task: TaskRecord): string {
-  return JSON.stringify([task.createdAt, task.taskId, task.homeId, task.generation, task.routeGeneration, task.intent.text, task.intentDigest, task.target, task.resumes ?? null]);
+function immutableTask(task: TaskRecord<TaskParent>): string {
+  return JSON.stringify([task.createdAt, task.taskId, parentOf(task), "generation" in task ? [task.generation, task.routeGeneration] : null, task.intent.text, task.intentDigest, task.target, task.resumes ?? null]);
 }
 
-function authorityReferencesResolve(task: TaskRecord, authorization: TaskAuthorizationState): boolean {
+function authorityReferencesResolve(task: TaskRecord<TaskParent>, authorization: TaskAuthorizationState): boolean {
   return (task.scopeRef === null || authorization.scopes.some(scope => scope.id === task.scopeRef))
     && (task.grantRef === null || authorization.grants.some(grant => grant.id === task.grantRef));
 }
 
-function validateAuthorityReferences(task: TaskRecord, authorization: TaskAuthorizationState): void {
+function validateAuthorityReferences(task: TaskRecord<TaskParent>, authorization: TaskAuthorizationState): void {
   if (!authorityReferencesResolve(task, authorization)) invalid();
 }
 
-function validateTask(value: unknown): TaskRecord {
-  if (!keys(value, ["version", "taskId", "revision", "createdAt", "updatedAt", "homeId", "generation", "intent", "intentDigest", "target",
-    "grantRef", "scopeRef", "lifecycle", "sessionId", "operationId", "stopIntent", "spend", "reportRef", "terminalEvidence", "routeGeneration", "wake"], ["resumes", "queuedAt", "checkins", "stall"])
+function validateTask(value: unknown, parentSessionId: string | undefined): TaskRecord<TaskParent> {
+  const parent = parentSessionId === undefined ? ["homeId", "generation", "routeGeneration"] : ["parent"];
+  if (!keys(value, ["version", "taskId", "revision", "createdAt", "updatedAt", ...parent, "intent", "intentDigest", "target",
+    "grantRef", "scopeRef", "lifecycle", "sessionId", "operationId", "stopIntent", "spend", "reportRef", "terminalEvidence", "wake"], ["resumes", "queuedAt", "checkins", "stall"])
     || value.version !== 1 || !identifier(value.taskId) || value.taskId === "authorization" || !positive(value.revision)
     || !timestamp(value.createdAt) || (value.createdAt as number) > 9_999_999_999_999
     || !timestamp(value.updatedAt) || (value.updatedAt as number) < (value.createdAt as number)
-    || !identifier(value.homeId) || !positive(value.generation) || !positive(value.routeGeneration)
+    || (parentSessionId === undefined ? !identifier(value.homeId) || !positive(value.generation) || !positive(value.routeGeneration)
+      : !keys(value.parent, ["sessionId"]) || value.parent.sessionId !== parentSessionId)
     || !keys(value.intent, ["text"]) || !text(value.intent.text, 64 * 1_024)
     || value.intentDigest !== taskIntentDigest(value.intent.text)
     || !text(value.target, 4_096) || !isAbsolute(value.target)
@@ -552,7 +585,7 @@ function validateTask(value: unknown): TaskRecord {
   if ((value.lifecycle === "terminal") !== (evidence !== null)
     || (value.lifecycle === "active" && (value.sessionId === null || value.operationId === null
       || (value.grantRef === null && value.scopeRef === null)))
-    || (evidence !== null && evidence.outcome === "final" && reportRef === null)) invalid();
+    || (evidence !== null && evidence.outcome === "final" && reportRef === null && parentSessionId === undefined)) invalid();
   if (value.checkins !== undefined) {
     if (!Array.isArray(value.checkins) || value.checkins.length > HOME_TASK_CHECKIN_LIMIT) invalid();
     try { value.checkins.forEach(parseHomeTaskCheckin); } catch { invalid(); }
@@ -580,7 +613,7 @@ function validateTask(value: unknown): TaskRecord {
       || wake.delivery.routeGeneration !== wake.routeGeneration)) invalid();
     if (["claimed", "admitted", "terminal", "acknowledged", "outcome-unknown"].includes(wake.state as string) === (wake.delivery === null)) invalid();
   }
-  return value as unknown as TaskRecord;
+  return value as unknown as TaskRecord<TaskParent>;
 }
 
 function validateAuthorization(value: unknown): TaskAuthorizationState {
@@ -640,12 +673,12 @@ function compareTaskNames(a: TaskName, b: TaskName): number {
   return b.createdAt - a.createdAt || (a.taskId < b.taskId ? -1 : a.taskId > b.taskId ? 1 : 0);
 }
 
-export function taskResultWake(task: Pick<TaskRecord, "taskId" | "routeGeneration">): TaskWakeEvent {
-  return { eventId: `task-result-${createHash("sha256").update(task.taskId).digest("hex")}`, routeGeneration: task.routeGeneration,
+export function taskResultWake(task: Pick<TaskRecordBody, "taskId"> & (Pick<HomeParent, "routeGeneration"> | SessionParent)): TaskWakeEvent {
+  return { eventId: `task-result-${createHash("sha256").update(task.taskId).digest("hex")}`, routeGeneration: "parent" in task ? 1 : task.routeGeneration,
     createdAt: new Date().toISOString(), state: "pending", push: "pending", delivery: null, acknowledgedAt: null, redeliveries: [] };
 }
 
-export function taskStallWake(task: Pick<TaskRecord, "taskId" | "routeGeneration">, operationId: string, idleSince: string, at: string): TaskWakeEvent {
+export function taskStallWake(task: Parameters<typeof taskResultWake>[0], operationId: string, idleSince: string, at: string): TaskWakeEvent {
   return { ...taskResultWake(task), eventId: stallEventId(operationId, idleSince), createdAt: at, push: "decided" };
 }
 

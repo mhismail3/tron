@@ -48,12 +48,14 @@ export function createHomeTaskWorkerExtension(input: {
   resolveOwnedSubagentRun: ResolveRun;
   ownsSupervisorRequest: (requestId: string) => Promise<boolean>;
   contract: () => Promise<string>;
+  childTools: () => readonly string[] | undefined;
 }): ExtensionFactory {
   return pi => {
-    pi.on("session_start", () => { pi.setActiveTools([...new Set([...pi.getActiveTools(), "checkin", "message", "report"])]); });
-    pi.on("before_agent_start", async event => { event.systemPromptOptions.sections.task = await input.contract(); });
+    pi.on("session_start", () => { if (!input.childTools()) pi.setActiveTools([...new Set([...pi.getActiveTools(), "checkin", "message", "report"])]); });
+    pi.on("before_agent_start", async event => { if (!input.childTools()) event.systemPromptOptions.sections.task = await input.contract(); });
     pi.on("tool_call", async event => {
       if (input.reportSealed()) return { block: true, reason: HOME_TASK_SEALED_REASON };
+      if (input.childTools()?.includes(event.toolName) === false) return { block: true, reason: "Tool unavailable" };
       let reason: HomeTaskProducerRefusal | undefined;
       if (event.toolName === "schedule") reason = "schedule";
       else if (event.toolName === "subagent" || event.toolName === "subagent_supervisor" || event.toolName === "bg_wait") {
