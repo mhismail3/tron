@@ -13,6 +13,7 @@ struct TasksSheet: View {
     @Environment(\.tronSettingsVisualTheme) private var theme
     @PresentationState private var store = FeedStore<HomeSheetContent, HomeSheetReadQuery, ReadIdentity>()
     @PresentationState private var spend: TaskSpendTotal?
+    @PresentationState private var spendStale = true
     @PresentationState private var selected: HomeTaskSummary?
     @PresentationState private var filter: HomeTaskFilter = .all
     @PresentationState private var deferredMore = false
@@ -96,13 +97,14 @@ struct TasksSheet: View {
                 guard active, let identity else { store.suspend(); return }
                 deferredMore = false
                 polling = false
+                spendStale = true
                 var request = store.request(for: identity)
-                if case .taskSpend(let total)? = try? await model.readHomeSheet(.taskSpend(owner), identity: identity.admission,
-                                                                                isCurrent: { active && self.identity == identity }) {
-                    spend = total
-                }
                 while !Task.isCancelled {
                     if let request { await load(request, identity: identity) }
+                    if spendStale, case .taskSpend(let total)? = try? await model.readHomeSheet(.taskSpend(owner), identity: identity.admission,
+                                                                                                isCurrent: { active && self.identity == identity }) {
+                        spendStale = false; spend = total
+                    }
                     polling = false
                     guard !Task.isCancelled else { return }
                     if deferredMore, !store.loading { deferredMore = false; loadMore() }
@@ -113,7 +115,7 @@ struct TasksSheet: View {
             }
             .onChange(of: active) { _, active in if !active { store.suspend() } }
             .onPresentationRetire { store.suspend() }
-            .tronManagedSheet(item: $selected, identity: { "tasks.\(owner.wire).\($0.id)" }) {
+            .tronManagedSheet(item: $selected, identity: { "tasks.\(owner.wire).\($0.id)" }, onDismiss: { spendStale = true }) {
                 TaskSheet(owner: owner, row: $0, profileID: profileID, onOpenSession: onOpenSession)
                     .tronSettingsVisualTheme(accent: accent)
             }

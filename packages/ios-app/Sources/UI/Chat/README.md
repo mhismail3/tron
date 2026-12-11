@@ -296,7 +296,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   through `tasks.steer`/`tasks.stop`/`tasks.resume` with a confirmation or text entry). Home adds View all
   check-ins (`home.taskHistory`) and Redeliver (`home.redeliverTaskResult`), which carry Home's route.
   Accessibility identifiers take the owner's prefix (`home-…`, `session-…`); the caption's token total covers every
-  task of the owner, whatever the filter.
+  task of the owner, whatever the filter; it is read after the first page and again on the next poll after a task sheet closes.
 - Tasks default to all work; the top-leading `TronFilterMenu` narrows to in-progress or finished. The list has no Reload: it re-reads its first page every 5 s while active and only that page is loaded (a second page ends the poll); a failed read waits
   for Retry. View all check-ins keeps Reload and does not poll. The Gateway owns grouping by explicit resume links, never by title.
 - Task check-ins use shared list insets and line/block spacing once per record: summary headline,
