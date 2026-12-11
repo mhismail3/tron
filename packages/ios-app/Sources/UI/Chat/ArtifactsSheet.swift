@@ -139,7 +139,7 @@ struct ArtifactsSheet: View {
                             .accessibilityIdentifier("artifacts-empty")
                     }
                 } else if listing != nil {
-                    feed.tronSheetSearch(text: $query, isPresented: $searching, prompt: "Search artifacts", placement: .topBarLeading) { feed }
+                    feed.tronSheetSearch(text: $query, isPresented: $searching, prompt: "Search artifacts", placement: .topBarLeading)
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {

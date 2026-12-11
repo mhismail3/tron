@@ -162,7 +162,7 @@ struct HomeSheet: View {
             if let list = profileList {
                 profileFeed(list)
                     .tronSheetSearch(text: $profileQuery, isPresented: $profileSearching, prompt: "Search notes and areas",
-                                     placement: .topBarLeading) { profileFeed(list) }
+                                     placement: .topBarLeading)
             } else {
                 ScrollView {
                     TronSettingsSections(alignment: .leading, spacing: 18) {

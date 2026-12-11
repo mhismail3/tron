@@ -40,16 +40,26 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     private var morphs: Bool { !reduceMotion }
     private var fieldRow: CGFloat { M.control + 2 * M.padding }
     private var chrome: CGFloat { fieldRow + (scope == nil ? 0 : M.scopes) }
+    private var motion: Animation { M.motion(reduceMotion: reduceMotion) }
+    private var inPlace: Bool { Results.self == EmptyView.self }
 
     func body(content: Content) -> some View {
         ZStack(alignment: .top) {
-            content
-                .environment(\.tronSheetKeyboardLifts, false)
-                .offset(y: isPresented && morphs ? chrome : 0)
-                .opacity(isPresented ? 0 : 1)
-                .allowsHitTesting(!isPresented)
-                .accessibilityHidden(isPresented)
-            if mounted {
+            if inPlace {
+                content
+                    .environment(\.tronSheetKeyboardLifts, false)
+                    .scrollDismissesKeyboard(.interactively)
+                    .padding(.top, isPresented ? chrome : 0)
+                    .transaction { if !morphs { $0.animation = nil } }
+            } else {
+                content
+                    .environment(\.tronSheetKeyboardLifts, false)
+                    .offset(y: isPresented && morphs ? chrome : 0)
+                    .opacity(isPresented ? 0 : 1)
+                    .allowsHitTesting(!isPresented)
+                    .accessibilityHidden(isPresented)
+            }
+            if mounted, !inPlace {
                 results
                     .environment(\.tronSheetFitsContent, false)
                     .tronSheetFitReports(false)
@@ -171,7 +181,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     }
 
     private func open() {
-        withAnimation(M.motion(reduceMotion: reduceMotion)) {
+        withAnimation(motion) {
             mounted = true
             isPresented = true
         } completion: {
@@ -183,7 +193,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
         focused = false
         closing += 1
         let pass = closing
-        withAnimation(M.motion(reduceMotion: reduceMotion)) {
+        withAnimation(motion) {
             text = ""
             isPresented = false
         } completion: {
@@ -266,6 +276,11 @@ private struct TronNavigationBarColumn: UIViewRepresentable {
 }
 
 extension View {
+    func tronSheetSearch(text: Binding<String>, isPresented: Binding<Bool>, prompt: String,
+                         placement: ToolbarItemPlacement = .topBarTrailing) -> some View {
+        tronSheetSearch(text: text, isPresented: isPresented, prompt: prompt, placement: placement) { EmptyView() }
+    }
+
     func tronSheetSearch<Results: View>(text: Binding<String>, isPresented: Binding<Bool>, prompt: String,
                                         placement: ToolbarItemPlacement = .topBarTrailing, @ViewBuilder results: () -> Results) -> some View {
         modifier(TronSheetSearchModifier<Int, Results>(text: text, isPresented: isPresented, prompt: prompt,
