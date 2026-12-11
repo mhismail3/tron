@@ -373,7 +373,7 @@ selected primary theme; semantic statuses keep their colors.
   12 pt subtext, then tags and time; a row with neither status nor time carries its tags top-right
   (below the title when both do not fit); a row with only a title and time keeps both on one line
   (the time below at accessibility sizes). The Artifacts sheet is such a feed: an Apps section, a Tools section by
-  last update, then Reports grouped by day, narrowed by a top-leading `TronFilterMenu` (Apps, Tools, Reports) and a title search, each headed by the shared `TronListSectionHeader`. Actions are in the detail and a matching long-press menu.
+  last update, then Reports grouped by day, narrowed by a top-leading `TronFilterMenu` (Apps, Tools, Reports) and a title search, each headed by the shared `TronListSectionHeader`. Actions are in the detail's top-leading ⋯ menu and a matching long-press menu.
   Instructions subsheet entries are `TronSettingsRow`s: centred icon, trailing source tag. Chapters
   names the active chapter's soft-limit share: the larger of bytes/24 MiB and entries/50,000.
   Reads are revisioned snapshots, labelled as such, read once per open: live Home session events never

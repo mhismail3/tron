@@ -2,7 +2,7 @@ import SwiftUI
 
 struct TronDocumentSheet<Content: View>: View {
     let title: String
-    let leadingActions: [TronDocumentSheetAction]
+    let menuActions: [TronDocumentSheetAction]
     let hostsNavigation: Bool
     @ViewBuilder let content: () -> Content
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
@@ -11,12 +11,12 @@ struct TronDocumentSheet<Content: View>: View {
 
     init(
         title: String,
-        leadingActions: [TronDocumentSheetAction] = [],
+        menuActions: [TronDocumentSheetAction] = [],
         hostsNavigation: Bool = true,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.title = title
-        self.leadingActions = leadingActions
+        self.menuActions = menuActions
         self.hostsNavigation = hostsNavigation
         self.content = content
     }
@@ -26,7 +26,7 @@ struct TronDocumentSheet<Content: View>: View {
             if hostsNavigation {
                 NavigationStack {
                     content()
-                        .tronDocumentSheetChrome(title: title, leadingActions: leadingActions)
+                        .tronDocumentSheetChrome(title: title, menuActions: menuActions)
                 }
             } else {
                 content()
@@ -40,7 +40,7 @@ struct TronDocumentSheet<Content: View>: View {
 
 private struct TronDocumentSheetChrome: ViewModifier {
     let title: String
-    let leadingActions: [TronDocumentSheetAction]
+    let menuActions: [TronDocumentSheetAction]
     @Environment(\.dismiss) private var dismiss
     @Environment(\.tronSettingsVisualTheme) private var settingsTheme
 
@@ -54,16 +54,17 @@ private struct TronDocumentSheetChrome: ViewModifier {
             .toolbarBackgroundVisibility(.hidden, for: .navigationBar, .bottomBar)
             .toolbar(.hidden, for: .bottomBar)
             .toolbar {
-                if !leadingActions.isEmpty {
-                    ToolbarItemGroup(placement: .topBarLeading) {
-                        ForEach(leadingActions, id: \.accessibilityLabel) { action in
-                            Button(action: action.action) {
-                                Image(systemName: action.systemImage)
-                                    .font(TronTypography.buttonSM)
-                                    .tronToolbarAction(accent: resolvedAccent)
-                            }
-                            .accessibilityLabel(action.accessibilityLabel)
+                if !menuActions.isEmpty {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu {
+                            ForEach(menuActions, id: \.title) { Button($0.title, systemImage: $0.systemImage, action: $0.action) }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(TronTypography.buttonSM)
+                                .tronToolbarAction(accent: resolvedAccent)
                         }
+                        .menuOrder(.fixed)
+                        .accessibilityLabel("More")
                     }
                 }
                 ToolbarItem(placement: .principal) {
@@ -86,13 +87,13 @@ private struct TronDocumentSheetChrome: ViewModifier {
 }
 
 extension View {
-    func tronDocumentSheetChrome(title: String, leadingActions: [TronDocumentSheetAction] = []) -> some View {
-        modifier(TronDocumentSheetChrome(title: title, leadingActions: leadingActions))
+    func tronDocumentSheetChrome(title: String, menuActions: [TronDocumentSheetAction] = []) -> some View {
+        modifier(TronDocumentSheetChrome(title: title, menuActions: menuActions))
     }
 }
 
 struct TronDocumentSheetAction {
+    let title: String
     let systemImage: String
-    let accessibilityLabel: String
     let action: () -> Void
 }

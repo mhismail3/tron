@@ -12,9 +12,13 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `ArtifactsSheet` (an Apps section first: a static list of native in-app tools, today only the
   Lip Reading Lab in `LipLab/`, with the `apps.iphone` icon; then `artifacts.list`: a `TronFeed` with a Tools section by last update and Reports
   grouped by day; it loads on open and has no Reload; the top-leading `TronFilterMenu` narrows to Apps, Tools or
-  Reports and the sheet search matches titles; a row opens the page in the in-app WebKit viewer, its menu and the viewer's
-  toolbar in Safari; the viewer's Share downloads the page to a title-named `.html` file and shares
-  that file, since the tailnet URL works only on the tailnet). A page's microphone request
+  Reports and the sheet search matches titles; a row opens the page in the in-app WebKit viewer. A tool or report row's
+  long-press menu and the viewer's top-leading ⋯ menu (`TronDocumentSheet` `menuActions`) offer Open in Safari and
+  Pin/Unpin to Dashboard, the viewer's also Share, which downloads the page to a title-named `.html` file and shares
+  that file, since the tailnet URL works only on the tailnet. Apps are native screens, not pages, and do not pin).
+  `ArtifactPins` keeps pins on this iPhone (`UserDefaults` `dashboard.artifactPins.v1`), per server and URL path, in
+  pin order; each `artifacts.list` read, and the dashboard's on connect and foreground, refreshes their titles and drops
+  any the Mac no longer lists. A page's microphone request
   (`getUserMedia`) gets the system prompt under `NSMicrophoneUsageDescription`; camera capture is denied.
 - Chat route: `ChatView` (composition and lifecycle root), `ChatRoutes`, `ChatTranscriptSheetRoutes`,
   `ChatSessionPresentation`, `ChatTranscriptScrollView`, `ChatTranscriptOrientation`,
@@ -35,7 +39,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   secondary read; dashboard rows never become a subscription fallback.
 - **Dashboard.** Rows are profile-qualified and only user sessions (subagent backing sessions
   stay hidden). Active rows first, held by `activeSince`; settled rows by `updatedAt`. The
-  dashboard shows usage, Home's In Progress and Recently Completed workers, then Other Sessions;
+  dashboard shows usage, Decisions, the selected server's Pinned artifacts (hidden when none; a row opens the artifact
+  viewer, a trailing swipe unpins it), Home's In Progress and Recently Completed workers, then Other Sessions;
   each capped section's View All opens its full list in a sheet. Recently Completed's sheet groups
   its rows under Today, Yesterday, Previous 7 Days, Previous 30 Days, then one header per month
   (`TronDateSections.recency`). A session row keeps one `TimelineView` whose relative-time clock pauses
