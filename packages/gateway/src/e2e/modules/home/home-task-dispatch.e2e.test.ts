@@ -2875,12 +2875,16 @@ describe("Session child tasks", () => {
       && JSON.stringify(entry.message.content).includes("Child task wake-1 settled")) as any;
     expect(JSON.stringify(woken.message.content)).toContain("woken child answer");
     expect(JSON.stringify(woken.message.content)).toContain("call child resume with taskId wake-1");
+    const placement = async (registry: typeof f.registry) => (await registry.catalog("user")).sessions
+      .filter(session => session.id === parent.id || session.id === started.sessionId).map(session => [session.id, session.background === true]);
+    expect(await placement(f.registry)).toEqual(expect.arrayContaining([[parent.id, false], [started.sessionId, true]]));
     expect((await childRecord(f, f.registry, parent.id, "wake-1"))!.wake).toMatchObject({ push: "pending",
       delivery: { sessionId: parent.id, operationId: expect.stringMatching(/^child-result-[0-9a-f]{32}$/), generation: 1, routeGeneration: 1 } });
     const cold = await f.restart();
     const recovered = childTasksOf(cold);
     expect(await recovered.recover()).toEqual({ parents: 1, refused: [] });
     expect(await recovered.wait(parent.id, "all")).toEqual([]);
+    expect(await placement(cold)).toEqual(expect.arrayContaining([[parent.id, false], [started.sessionId, true]]));
     expect(wakes(await cold.acquire(parent.id), "wake-1")).toBe(1);
   });
 

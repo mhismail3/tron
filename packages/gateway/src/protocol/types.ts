@@ -193,7 +193,7 @@ export interface SessionSummary {
    * Absent for every session no Home task dispatched.
    */
   homeTaskId?: string;
-  /** True while an Automation created the session and the maintainer has never typed in it. */
+  /** True while an Automation or another session's `child` task created the session and the maintainer has never typed in it. */
   background?: boolean;
   /** One bounded line of the latest assistant reply; sent only for Automation-created sessions. */
   lastReply?: string;

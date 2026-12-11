@@ -51,7 +51,7 @@ Owner: `gateway/session-catalog` (`session-catalog.ts`, `catalog-jsonl.ts`,
   the cut; an unprovable file keeps its row. Index version 5 rebuilds counts on
   demand (a version mismatch rebuilds every row from its JSONL); `messageCount` excludes Pi `system` deltas.
 - Placement (`session-placement.ts`): a session is `background` while it has an Automation
-  `creationOrigin` and no invocation start receipt with origin `user`; the live slot folds the same
+  `creationOrigin` or is a `child` task's session, and has no invocation start receipt with origin `user`; the live slot folds the same
   entries, so the first typed message clears it on the next summary. `lastReply` is the latest
   assistant text, bounded to 280 bytes, kept only for Automation-created rows.
 - A file the owner cannot prove keeps its old row and refuses retryably

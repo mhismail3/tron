@@ -59,8 +59,9 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
 - **Background.** The Gateway's `SessionSummary.background` decides placement; iOS only groups by it.
   Background rows leave Other Sessions and appear last under **Background**, one row per Automation
   (name from the Automation catalog, last run time, ✓ / pulse / red dot), only sources run in the last
-  three days; Other Sessions' View All has **Chats** and **Background** tabs (every source), and its
-  search lists matching background runs under a Background header. A source row opens the Automation
+  three days; its View All opens a **Background** sheet of every source, whose search lists matching
+  background runs. A `child` task's session is also `background` but belongs to no source, so it shows
+  only in its parent's Manage Session › Tasks. A source row opens the Automation
   page, whose Recent Runs read one line per run (day and time, status, a chat glyph once promoted);
   a source missing from its Gateway's loaded catalog opens a full-height **Deleted Automation** list of
   its runs (titled **Automation** while that Gateway's catalog is loading or failed).

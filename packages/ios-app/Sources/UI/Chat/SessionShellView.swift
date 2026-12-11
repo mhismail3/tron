@@ -617,7 +617,7 @@ struct SessionShellView: View {
         if let otherOrder = order[.otherSessions] {
             cappedHomeSection(.otherSessions,
                               rows: sections.otherSessions, order: otherOrder,
-                              viewsAll: hasArchived || !sections.backgroundSources.isEmpty,
+                              viewsAll: hasArchived,
                               hint: "Shows every other session, read or unread")
         }
         let recent = sections.recentBackgroundSources()
@@ -634,12 +634,12 @@ struct SessionShellView: View {
                         .tronDashboardSectionReveal(order: backgroundOrder, revealStart: homeRevealStart)
                 }
             } header: {
-                dashboardSectionHeader("Background", viewAll: TronSectionHeaderAction(
+                dashboardSectionHeader(HomeDashboardSections.Section.background.title, viewAll: TronSectionHeaderAction(
                     title: "View All",
                     accessibilityLabel: "View all background sources",
                     hint: "Shows every source, including idle ones",
                     identifier: "home-background-view-all",
-                    action: { homeSectionSheet = .otherSessions }
+                    action: { homeSectionSheet = .background }
                 ))
                 .tronDashboardSectionReveal(order: backgroundOrder, revealStart: homeRevealStart)
             }
