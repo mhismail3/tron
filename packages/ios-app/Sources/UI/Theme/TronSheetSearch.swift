@@ -153,3 +153,24 @@ extension View {
                                          scope: scope, scopes: scopes, placement: placement, results: results()))
     }
 }
+
+enum TronSymbol {
+    static let filter = "line.3.horizontal.decrease"
+}
+
+struct TronFilterMenu<Content: View>: View {
+    let value: String
+    let identifier: String
+    var accent: Color? = nil
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        Menu(content: content) {
+            Image(systemName: TronSymbol.filter).font(TronTypography.buttonSM).tronToolbarAction(accent: accent)
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel("Filter")
+        .accessibilityValue(value)
+        .accessibilityIdentifier(identifier)
+    }
+}

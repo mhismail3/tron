@@ -109,6 +109,9 @@ struct HomeSheet: View {
     @PresentationState private var returnsFromBrowsing = false
     @PresentationState private var sliderPresentation = ConfigurationSliderPresentation()
     @PresentationState var profileEdit = HomeProfileEditState()
+    @PresentationState var profileFilter = HomeProfileFilter()
+    @PresentationState var profileSearching = false
+    @PresentationState var profileQuery = ""
     @PresentationState var pendingControl: HomeManagePendingControl?
     @PresentationState var controlFailure: String?
     @PresentationState var showsArtifacts = false
@@ -155,8 +158,10 @@ struct HomeSheet: View {
 
     private var sheetContent: some View {
         Group {
-            if let list = emptyProfileList {
-                emptyProfile(list)
+            if let list = profileList {
+                profileFeed(list)
+                    .tronSheetSearch(text: $profileQuery, isPresented: $profileSearching, prompt: "Search notes and areas",
+                                     placement: .topBarLeading) { profileFeed(list) }
             } else {
                 ScrollView {
                     TronSettingsSections(alignment: .leading, spacing: 18) {
@@ -172,6 +177,9 @@ struct HomeSheet: View {
         .toolbar {
             if case .manage = destination {
                 ToolbarItem(placement: .topBarLeading) { MacTerminalToolbarButton(id: "home-mac-terminal") { showsMacTerminal = true } }
+            }
+            if let list = profileList, !profileSearching {
+                ToolbarItem(placement: .topBarLeading) { profileFilterMenu(list) }
             }
             ToolbarItem(placement: .principal) { TronSheetTitle(title: destination.title, accent: accent) }
             ToolbarItem(placement: .confirmationAction) {
@@ -231,10 +239,11 @@ struct HomeSheet: View {
         }
     }
 
-    private var emptyProfileList: HomeProfileList? {
+    private var profileList: HomeProfileList? {
+        guard case .profile = destination else { return nil }
         switch owner.state {
         case .loaded(let read, .profile(let list)), .loading(let read, .some(.profile(let list))):
-            return read.identity.profileID == profileID && read.identity.surfaceToken == token && list.items.isEmpty ? list : nil
+            return read.identity.profileID == profileID && read.identity.surfaceToken == token ? list : nil
         default: return nil
         }
     }
@@ -251,8 +260,7 @@ struct HomeSheet: View {
             if read.identity.profileID == profileID && read.identity.surfaceToken == token {
                 switch content {
                 case .manage(let manage): manageSheet(manage)
-                case .profile(let list): profile(list)
-                case .tasks, .task, .taskHistory, .permissions, .history, .chapters, .historySearch, .historyContext, .chapterEvents, .chapterTranscript: EmptyView()
+                case .profile, .tasks, .task, .taskHistory, .permissions, .history, .chapters, .historySearch, .historyContext, .chapterEvents, .chapterTranscript: EmptyView()
                 }
             } else if destination.isManage {
                 manageSheet(nil)

@@ -2,37 +2,54 @@ import SwiftUI
 import TronMobileCore
 
 extension HomeSheet {
-    func profile(_ list: HomeProfileList) -> some View {
-        let active = list.active
-        let inactive = list.items.filter { $0.status != .active }
-        return TronSettingsSections(alignment: .leading, spacing: 18) {
+    func profileFeed(_ list: HomeProfileList) -> some View {
+        let groups = HomeProfilePresentation.groups(list, filter: profileFilter, query: profileQuery)
+        let items = groups.flatMap(\.items)
+        return TronFeedScroll(identifier: "home-profile-viewport", ordinals: TronFeedOrdinals.of(items.map(\.id)), first: groups.first?.title,
+                              total: items.count) {
             profileHeader(list)
-            if active.isEmpty { profileEmptyPlaceholder }
-            ForEach(HomeProfilePresentation.groups(active) + (inactive.isEmpty ? [] : [.init(title: "No longer applied", items: inactive)]),
-                    id: \.title) { group in
-                VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
-                    TronListSectionHeader(title: group.title, count: group.items.count)
-                    ForEach(group.items) { item in
-                        TronListCard(HomeProfilePresentation.rowContent(item), identifier: "home-profile-item-\(item.id)") {
-                            present(.profileItem(item))
-                        }
+            if items.isEmpty, profileFilter.isEmpty, profileQuery.isEmpty { profileEmptyPlaceholder }
+            else if items.isEmpty {
+                TronPlaceholderState(title: "No matches", detail: "Change the filter or search to show more notes.", icon: TronSymbol.filter)
+            }
+            ForEach(groups, id: \.title) { group in
+                TronListSectionHeader(title: group.title, count: group.items.count)
+                    .padding(.top, TronListMetrics.sectionGap - TronListMetrics.feedGap)
+                    .id(group.title)
+                ForEach(group.items) { item in
+                    TronListCard(HomeProfilePresentation.rowContent(item), identifier: "home-profile-item-\(item.id)") {
+                        present(.profileItem(item))
                     }
+                    .id(item.id)
                 }
             }
-            if !inactive.isEmpty {
+            if groups.contains(where: { $0.title == HomeProfilePresentation.inactiveTitle }) {
                 TronSettingsCaption("Superseded or retired items stay in Knowledge.").containerValue(\.tronSettingsSection, false)
             }
             if list.unclassified > 0 { profileUnclassifiedCaption(list) }
         }
     }
 
-    func emptyProfile(_ list: HomeProfileList) -> some View {
-        TronFeedEmptyState(identifier: "home-profile-viewport") {
-            TronSettingsSections(alignment: .leading, spacing: 18) {
-                profileHeader(list)
-                if list.unclassified > 0 { profileUnclassifiedCaption(list) }
+    func profileFilterMenu(_ list: HomeProfileList) -> some View {
+        TronFilterMenu(value: profileFilter.isEmpty ? "All" : "Filtered", identifier: "home-profile-filter", accent: accent) {
+            Button { profileFilter = HomeProfileFilter() } label: {
+                Label("All notes", systemImage: profileFilter.isEmpty ? "checkmark" : "list.bullet")
             }
-        } placeholder: { profileEmptyPlaceholder }
+            Picker("Area", selection: $profileFilter.area) {
+                Text("Any area").tag(String?.none)
+                ForEach(HomeProfilePresentation.areaOptions(in: list), id: \.0) { Text($0.1).tag(Optional($0.0)) }
+            }.pickerStyle(.menu)
+            Picker("Kind", selection: $profileFilter.kind) {
+                Text("Any kind").tag(HomeProfileListItemKind?.none)
+                ForEach(HomeProfileListItemKind.allCases, id: \.self) {
+                    Label(HomeProfilePresentation.kindTitle($0), systemImage: HomeProfilePresentation.kindIcon($0)).tag(Optional($0))
+                }
+            }.pickerStyle(.menu)
+            Picker("Status", selection: $profileFilter.state) {
+                Text("Any status").tag(HomeProfileFilter.State?.none)
+                ForEach(HomeProfileFilter.State.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+            }.pickerStyle(.menu)
+        }
     }
 
     @ViewBuilder private func profileHeader(_ list: HomeProfileList) -> some View {
@@ -370,12 +387,26 @@ enum HomeProfilePresentation {
         ("corrections", "Corrections"), ("inferred", "Unsorted"), ("prior", "Prior organization")
     ]
 
-    static func groups(_ items: [HomeProfileListItem]) -> [Group] {
-        areas.compactMap { path, title in
-            let members = items.filter { $0.path == path || $0.path.hasPrefix(path + "/") }
+    static let inactiveTitle = "No longer applied"
+
+    static func groups(_ list: HomeProfileList, filter: HomeProfileFilter, query: String) -> [Group] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let items = list.items.filter { item in
+            (filter.area.map { item.path == $0 || item.path.hasPrefix($0 + "/") } ?? true)
+                && (filter.kind.map { item.kind == $0 } ?? true)
+                && (filter.state.map { $0.matches(item) } ?? true)
+                && (needle.isEmpty || item.text.localizedCaseInsensitiveContains(needle) || item.path.localizedCaseInsensitiveContains(needle))
+        }
+        let inactive = items.filter { $0.status != .active }
+        return areas.compactMap { path, title in
+            let members = items.filter { $0.status == .active && ($0.path == path || $0.path.hasPrefix(path + "/")) }
                 .sorted { $0.path == $1.path ? $0.createdAt < $1.createdAt : $0.path < $1.path }
             return members.isEmpty ? nil : Group(title: title, items: members)
-        }
+        } + (inactive.isEmpty ? [] : [Group(title: inactiveTitle, items: inactive)])
+    }
+
+    static func areaOptions(in list: HomeProfileList) -> [(String, String)] {
+        areas.filter { path, _ in list.items.contains { $0.path == path || $0.path.hasPrefix(path + "/") } }
     }
 
     static func kindTitle(_ kind: HomeProfileListItemKind) -> String {
@@ -426,4 +457,22 @@ enum HomeProfilePresentation {
                            status: TronListStatus(text: stateLabel(item), tone: stateAccent(item)),
                            tags: [TronListTag(text: item.path == "prior" ? "Prior organization" : item.path), TronListTag(text: kindTitle(item.kind))])
     }
+}
+
+struct HomeProfileFilter: Hashable {
+    enum State: CaseIterable, Hashable {
+        case confirmed, inferred, inactive
+        var title: String { switch self { case .confirmed: "Confirmed by you"; case .inferred: "Inferred"; case .inactive: "No longer applied" } }
+        func matches(_ item: HomeProfileListItem) -> Bool {
+            switch self {
+            case .confirmed: item.status == .active && item.confirmed
+            case .inferred: item.status == .active && !item.confirmed
+            case .inactive: item.status != .active
+            }
+        }
+    }
+    var area: String?
+    var kind: HomeProfileListItemKind?
+    var state: State?
+    var isEmpty: Bool { area == nil && kind == nil && state == nil }
 }

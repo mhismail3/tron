@@ -437,7 +437,6 @@ struct TronFeedPositionChip: View {
     }
 }
 
-
 struct TronFeedEmptyState<Header: View, Placeholder: View>: View {
     let identifier: String
     @ViewBuilder let header: () -> Header
@@ -481,49 +480,65 @@ struct TronFeed<Item: Identifiable, Header: View, Row: View>: View where Item.ID
     let retry: () -> Void
     @ViewBuilder let header: () -> Header
     @ViewBuilder let row: (Item) -> Row
+
+    var body: some View {
+        let trigger = items.count > 5 ? items[items.count - 5].id : items.last?.id
+        TronFeedScroll(identifier: identifier, ordinals: Dictionary(items.map { ($0.id, ordinal($0)) }, uniquingKeysWith: { first, _ in first }),
+                       first: items.first?.id, total: total, totalIsExact: totalIsExact) {
+            header()
+            ForEach(items) { item in
+                row(item)
+                    .id(item.id)
+                    .onAppear { if item.id == trigger { loadMore() } }
+            }
+            TronFeedStateRow(tail: tail, retry: retry)
+                .onAppear { if tail == .idle { loadMore() } }
+        }
+    }
+}
+
+struct TronFeedScroll<ID: Hashable & Sendable, Content: View>: View {
+    let identifier: String
+    let ordinals: [ID: Int]
+    let first: ID?
+    let total: Int?
+    var totalIsExact = true
+    @ViewBuilder let content: () -> Content
     @State private var position = TronFeedPosition()
-    @State private var ordinals: [Item.ID: Int] = [:]
     @Environment(\.tronSheetFitsContent) private var fits
     @ScaledMetric(relativeTo: .caption) private var chipRoom = TronFeedPositionChip.height
 
     var body: some View {
-        let trigger = items.count > 5 ? items[items.count - 5].id : items.last?.id
         ScrollViewReader { reader in
             ScrollView {
-                TronFeedStack(eager: fits) {
-                    header()
-                    ForEach(items) { item in
-                        row(item)
-                            .id(item.id)
-                            .onAppear { if item.id == trigger { loadMore() } }
-                    }
-                    TronFeedStateRow(tail: tail, retry: retry)
-                        .onAppear { if tail == .idle { loadMore() } }
-                }
-                .tronSheetContentInsets(top: 4)
+                TronFeedStack(eager: fits) { content() }
+                    .tronSheetContentInsets(top: 4)
             }
             .safeAreaPadding(.bottom, fits ? 0 : chipRoom)
             .accessibilityIdentifier(identifier)
             .tronScrollEdgeChrome()
             .overlay(alignment: .bottom) {
                 TronFeedPositionChip(position: position, total: total, totalIsExact: totalIsExact) {
-                    guard let first = items.first?.id else { return }
+                    guard let first else { return }
                     withAnimation(.snappy) { reader.scrollTo(first, anchor: .top) }
                 }
             }
             .onScrollGeometryChange(for: Bool.self) {
                 $0.contentInsets.top + $0.contentSize.height + $0.contentInsets.bottom > $0.containerSize.height + 0.5
             } action: { _, overflows in position.overflows = overflows }
-            .onScrollTargetVisibilityChange(idType: Item.ID.self, threshold: 0.3) { visible in
+            .onScrollTargetVisibilityChange(idType: ID.self, threshold: 0.3) { visible in
                 let values = visible.compactMap { ordinals[$0] }
                 guard let newest = values.max(), let oldest = values.min(),
                       newest != position.newest || oldest != position.oldest else { return }
                 position.newest = newest; position.oldest = oldest
             }
-            .onChange(of: items.count, initial: true) { _, _ in
-                ordinals = Dictionary(items.map { ($0.id, ordinal($0)) }, uniquingKeysWith: { first, _ in first })
-            }
         }
+    }
+}
+
+enum TronFeedOrdinals {
+    static func of<ID: Hashable>(_ ids: some Sequence<ID>) -> [ID: Int] {
+        Dictionary(ids.enumerated().map { ($1, $0 + 1) }, uniquingKeysWith: { first, _ in first })
     }
 }
 

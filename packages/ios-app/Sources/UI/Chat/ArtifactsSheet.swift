@@ -24,7 +24,16 @@ private struct ArtifactsListing: Decodable {
         let position: Int
     }
 
-    static func items(tools: [ArtifactEntry], reports: [ArtifactEntry]) -> [Item] {
+    enum Section: String, CaseIterable { case apps = "Apps", tools = "Tools", reports = "Reports" }
+
+    static func matches(_ title: String, _ query: String) -> Bool {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return needle.isEmpty || title.localizedCaseInsensitiveContains(needle)
+    }
+
+    static func items(tools: [ArtifactEntry], reports: [ArtifactEntry], section: Section?, query: String) -> [Item] {
+        let tools = section == nil || section == .tools ? tools.filter { matches($0.title, query) } : []
+        let reports = section == nil || section == .reports ? reports.filter { matches($0.title, query) } : []
         var items: [Item] = []
         var position = 0
         if !tools.isEmpty {
@@ -93,6 +102,9 @@ struct ArtifactsSheet: View {
     @PresentationState private var store = FeedStore<ArtifactsListing, Int, ReadIdentity>()
     @PresentationState private var opened: ArtifactEntry?
     @PresentationState private var openedApp = false
+    @PresentationState private var section: ArtifactsPresentation.Section?
+    @PresentationState private var searching = false
+    @PresentationState private var query = ""
 
     private struct ReadIdentity: PresentationReadIdentity, Hashable {
         let knowledge: KnowledgePresentationIdentity
@@ -104,7 +116,14 @@ struct ArtifactsSheet: View {
     private var active: Bool { PresentationPublicationPolicy.allows(ambient: activity, coordinator: coordinator, token: token) }
     private var listing: ArtifactsListing? { store.pages.first?.page }
     private var items: [ArtifactsPresentation.Item] {
-        listing.map { ArtifactsPresentation.items(tools: $0.tools, reports: $0.reports) } ?? []
+        listing.map { ArtifactsPresentation.items(tools: $0.tools, reports: $0.reports, section: section, query: query) } ?? []
+    }
+    private var apps: [ArtifactsPresentation.App] {
+        section == nil || section == .apps ? ArtifactsPresentation.apps.filter { ArtifactsPresentation.matches($0.title, query) } : []
+    }
+    private var isEmpty: Bool {
+        guard let listing else { return false }
+        return listing.tools.isEmpty && listing.reports.isEmpty && store.error == nil && !store.loading
     }
     private var tail: TronFeedTail {
         if let error = store.error, store.hasPage { return .failed(error) }
@@ -114,23 +133,19 @@ struct ArtifactsSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let listing, listing.tools.isEmpty, listing.reports.isEmpty, store.error == nil, !store.loading {
+                if isEmpty {
                     TronFeedEmptyState(identifier: "artifacts-viewport") { caption } placeholder: {
                         TronPlaceholderState(title: "No artifacts yet", detail: "Tools and reports Tron makes for you appear here.", icon: "doc.richtext")
                             .accessibilityIdentifier("artifacts-empty")
                     }
                 } else if listing != nil {
-                    TronFeed(items: items, identifier: "artifacts-viewport", ordinal: \.position,
-                             total: (listing?.tools.count ?? 0) + (listing?.reports.count ?? 0), tail: tail,
-                             loadMore: {}, retry: reload) {
-                        caption
-                    } row: { row($0) }
+                    feed.tronSheetSearch(text: $query, isPresented: $searching, prompt: "Search artifacts", placement: .topBarLeading) { feed }
                 } else {
                     ScrollView {
                         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
                             caption
                             if let error = store.error {
-                                TronSettingsNotice(message: "Artifacts could not be loaded. \(error)", retry: reload)
+                                TronSettingsNotice(message: "Artifacts could not be loaded. \(error)", retry: retry)
                                     .accessibilityIdentifier("artifacts-error")
                             } else {
                                 placeholder
@@ -144,11 +159,15 @@ struct ArtifactsSheet: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button(action: reload) {
-                        TronToolbarTextLabel("Reload", systemImage: "arrow.clockwise", isWorking: store.loading)
-                            .tronToolbarAction(accent: .tronAccent)
-                    }.disabled(!active || store.loading)
+                if listing != nil, !searching {
+                    ToolbarItem(placement: .topBarLeading) {
+                        TronFilterMenu(value: section?.rawValue ?? "All", identifier: "artifacts-filter") {
+                            Picker("Section", selection: $section) {
+                                Text("All artifacts").tag(ArtifactsPresentation.Section?.none)
+                                ForEach(ArtifactsPresentation.Section.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
+                            }
+                        }
+                    }
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Artifacts", accent: .tronAccent) }
                 ToolbarItem(placement: .confirmationAction) {
@@ -186,16 +205,29 @@ struct ArtifactsSheet: View {
         .accessibilityIdentifier("artifacts-placeholder")
     }
 
+    private var feed: some View {
+        TronFeed(items: items, identifier: "artifacts-viewport", ordinal: \.position,
+                 total: items.filter { if case .header = $0.kind { return false }; return true }.count, tail: tail,
+                 loadMore: {}, retry: retry) {
+            caption
+        } row: { row($0) }
+    }
+
     private var caption: some View {
         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) {
             TronSettingsCaption("Apps run natively on this iPhone. Tools stay current and are ordered by last update. Reports are one-off pages, newest day first.")
                 .containerValue(\.tronSettingsSection, false)
-            TronListSectionHeader(title: "Apps", count: ArtifactsPresentation.apps.count)
-                .accessibilityIdentifier("artifacts-header-apps")
-            ForEach(ArtifactsPresentation.apps) { app in
-                TronListCard(ArtifactsPresentation.appRow(app), identifier: "artifact-app-\(app.id)", action: { if active { openedApp = true } })
+            if !apps.isEmpty {
+                TronListSectionHeader(title: "Apps", count: apps.count)
+                    .accessibilityIdentifier("artifacts-header-apps")
+                ForEach(apps) { app in
+                    TronListCard(ArtifactsPresentation.appRow(app), identifier: "artifact-app-\(app.id)", action: { if active { openedApp = true } })
+                }
+                Color.clear.frame(height: TronListMetrics.sectionGap - 2 * TronListMetrics.feedGap)
             }
-            Color.clear.frame(height: TronListMetrics.sectionGap - 2 * TronListMetrics.feedGap)
+            if !isEmpty, items.isEmpty, apps.isEmpty {
+                TronPlaceholderState(title: "No matches", detail: "Change the filter or search to show more artifacts.", icon: TronSymbol.filter)
+            }
         }
     }
 
@@ -223,9 +255,9 @@ struct ArtifactsSheet: View {
         }
     }
 
-    private func reload() {
+    private func retry() {
         guard active, !store.loading else { return }
-        Task { await load(.reset) }
+        Task { await load(store.failed ?? .reset) }
     }
 }
 

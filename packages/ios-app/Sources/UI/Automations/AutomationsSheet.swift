@@ -65,7 +65,7 @@ struct AutomationsSheet: View {
             onDone: onDone
         ) {
             Button { showingFilters = true } label: {
-                Image(systemName: isFiltered ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease")
+                Image(systemName: TronSymbol.filter)
                     .font(TronTypography.buttonSM)
             }
             .tronToolbarAction(accent: .tronAccent)
@@ -123,7 +123,7 @@ struct AutomationsSheet: View {
                 detail: isFiltered
                     ? "Adjust the filters to show more Automations."
                     : "Create a durable prompt or notification schedule for a persisted session.",
-                icon: isFiltered ? "line.3.horizontal.decrease.circle" : "clock.badge.checkmark",
+                icon: isFiltered ? TronSymbol.filter : "clock.badge.checkmark",
                 accent: .tronAccent
             )
             .transition(.opacity)
