@@ -575,8 +575,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         : await this.stage("create-worker", taskId, signal, () => dispatch.createWorker(task.target, reports), late => dispatch.abandonWorker(late, reports));
       const { slot } = lease;
       if (resume && child) await this.stage("configure-worker", taskId, signal, async () => {
-        const recorded = slot.settingsSessionLayer().fixed?.["tools.active"];
-        if (!recorded || !Array.isArray(recorded.value)) throw new GatewayError("conflict", "The child task's tool list is missing");
+        const recorded = slot.settingsSessionLayer().fixed!["tools.active"]!;
         reports.childTools = recorded.value as string[];
         await slot.setTools([...reports.childTools], undefined, recorded);
       });
