@@ -2983,7 +2983,7 @@ describe("Session child tasks", () => {
     f.faux.setResponses([
       fauxAssistantMessage([fauxToolCall("child", { action: "start", taskId: "tool-1", intent: "Answer via the tool", tools: "read-only" }, { id: "start-child" })], { stopReason: "toolUse" }),
       fauxAssistantMessage("child via tool"),
-      context => { toolResult = JSON.stringify(context.messages.at(-1)); return fauxAssistantMessage("parent done"); },
+      context => { toolResult = JSON.stringify(context.messages.filter(message => message.role === "toolResult")); return fauxAssistantMessage("parent done"); },
     ]);
     await parent.prompt("Ask a child");
     await waitFor(() => parent.snapshot().phase === "idle" && JSON.stringify(parent.canonicalSessionEntries()).includes("parent done"), "parent finished");
@@ -3006,8 +3006,9 @@ describe("Session child tasks", () => {
         if (all.includes("First held")) return a.reply.then(text => fauxAssistantMessage(text));
         return new Promise((_resolve, reject) => { options?.signal?.addEventListener("abort", () => reject(new Error("faux stopped")), { once: true }); });
       }
-      const last = context.messages.at(-1) as { role?: string; isError?: boolean; content?: unknown } | undefined;
-      if (last?.role === "toolResult" && last.isError) refusals.push(JSON.stringify(last.content));
+      for (const message of context.messages as Array<{ role?: string; isError?: boolean; content?: unknown }>) {
+        if (message.role === "toolResult" && message.isError) refusals.push(JSON.stringify(message.content));
+      }
       switch (step++) {
         case 0: return fauxAssistantMessage([
           fauxToolCall("child", { action: "start", taskId: "w-a", intent: "First held", tools: "read-only", wake: true }, { id: "start-a" }),
