@@ -3035,4 +3035,36 @@ describe("Session child tasks", () => {
       expect(await childRecord(f, f.registry, run.sessionId, id)).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" }, wake: { state: "acknowledged" } });
     }
   });
+
+  it("wakes a worker parked while its own stopped child was still settling", async () => {
+    const f = await fixture();
+    let step = 0;
+    let release!: () => void;
+    const terminal = new Promise<void>(resolve => { release = resolve; });
+    const update = TaskStore.prototype.update;
+    vi.spyOn(TaskStore.prototype, "update").mockImplementation(async function(this: TaskStore<any>, taskId, change) {
+      if (taskId === "self-a" && change((await this.read(taskId))!).lifecycle === "terminal") await terminal;
+      return update.call(this, taskId, change);
+    });
+    const respond: FauxResponseFactory = (context, options) => {
+      if (JSON.stringify(context.messages).includes("from: worker; kind: brief")) {
+        return new Promise((_resolve, reject) => { options?.signal?.addEventListener("abort", () => reject(new Error("faux stopped")), { once: true }); });
+      }
+      switch (step++) {
+        case 0: return fauxAssistantMessage([fauxToolCall("child", { action: "start", taskId: "self-a", intent: "Held", tools: "read-only", wake: true }, { id: "start-self" })], { stopReason: "toolUse" });
+        case 1: return fauxAssistantMessage([fauxToolCall("child", { action: "stop", taskId: "self-a" }, { id: "stop-self" })], { stopReason: "toolUse" });
+        case 2: return fauxAssistantMessage("Stopped it.");
+        case 3: return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
+        default: return fauxAssistantMessage("noted");
+      }
+    };
+    f.faux.setResponses(Array.from({ length: 8 }, () => respond));
+    const run = await dispatch(f, "self-stop-task");
+    const worker = await f.registry.acquire(run.sessionId);
+    await waitFor(() => step === 3 && worker.ownedTurns.waitingTask !== undefined, "worker parked while its stopped child settles");
+    release();
+    expect((await run.completion).terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
+    expect(wakes(worker, "self-a")).toBe(1);
+    expect(await childRecord(f, f.registry, run.sessionId, "self-a")).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" }, wake: { state: "acknowledged" } });
+  });
 });
