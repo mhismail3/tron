@@ -299,7 +299,9 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   destination reachable elsewhere reads the inherited theme and names only its standalone
   fallback (`tronSettingsVisualTheme(inheriting:)`). Project Trust, Gateway actions and
   warning/error/destructive/log-level colors stay semantic as ink; glass surfaces carry no tint.
-  Text is the system label color; icons and interactive accents use the theme accent.
+  Text is the system label color (typed composer text and user prompts take the theme ink in dark
+  mode); icons and interactive accents use the theme accent, or the sheet accent inside a sheet that
+  sets one.
 - **Captions and notices.** Passive explanations use `TronSettingsCaption` in
   `TronTypography.settingsRowSubtext` (never smaller than rows), attached eight points below with
   `tronSettingsCaption`. Actionable failures use `TronSettingsNotice` with a trailing Retry.

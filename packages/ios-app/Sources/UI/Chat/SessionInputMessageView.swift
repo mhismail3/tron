@@ -51,7 +51,7 @@ struct AutomationPromptMessageView: View {
 
             CanonicalResourceChips(owner: item.id, resources: (item.semantic?.resourceInvocations ?? []).map(ComposerResourceInvocation.init))
             if let promptText {
-                PromptTextPreview(text: promptText, tone: .user)
+                PromptTextPreview(text: promptText)
             }
         }
         .padding(.horizontal, ChatPromptContainerStyle.horizontalPadding)

@@ -3,7 +3,6 @@ import UIKit
 
 struct PromptTextPreview: View {
     let text: String
-    var tone: UserPromptTextTone = .user
     var onOpen: (() -> Void)?
     @State private var fullHeight: CGFloat = 0 // view-local: measured text overflow
     @Environment(\.chatTranscriptSheetRoutes) private var sheetRoutes
@@ -20,7 +19,7 @@ struct PromptTextPreview: View {
     private var canOpen: Bool { overflowing && (onOpen != nil || sheetRoutes != nil) }
 
     var body: some View {
-        UserPromptText(text: text, tone: tone)
+        UserPromptText(text: text)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
             .frame(maxHeight: maximumHeight, alignment: .top)
             .clipped()

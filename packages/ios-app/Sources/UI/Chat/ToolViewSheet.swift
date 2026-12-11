@@ -58,7 +58,7 @@ struct ToolViewBlockView: View {
                     .padding(14)
             }
         case let .code(title, text):
-            section(title) { ToolViewFlatText(text: text, accent: accent) }
+            section(title) { ToolViewFlatText(text: text) }
         case let .diff(title, patch):
             section(title) {
                 if let lines = ToolDiffPresentation.make(unifiedPatch: patch)?.lines {
@@ -162,7 +162,7 @@ struct ToolViewBlockView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         case let .json(title, value):
-            section(title) { ToolViewFlatText(text: JSONValue(value).prettyPrinted, accent: accent) }
+            section(title) { ToolViewFlatText(text: JSONValue(value).prettyPrinted) }
         case let .display(display):
             ToolViewDisplayLink(display: display, accent: accent)
         case let .messages(title, highlight, empty, note, items):
@@ -322,7 +322,6 @@ struct ToolViewMessageRow: View {
 
 struct ToolViewFlatText: View {
     let text: String
-    let accent: Color
 
     var body: some View {
         Text(verbatim: ToolTextPreview.make(text).text)
@@ -364,7 +363,7 @@ struct ToolTechnicalDetails: View {
                         action: { full = ToolFullText(title: section.title, text: section.text) }
                     ) : nil) { TronTechnicalSectionLabel(section.title) }
                         .foregroundStyle(accent)
-                    ToolViewFlatText(text: section.text, accent: .tronAccent)
+                    ToolViewFlatText(text: section.text)
                 }
                 .containerValue(\.tronSettingsSection, false)
             }
