@@ -406,6 +406,7 @@ struct SessionShellView: View {
         case .homeSection(let section): homeSectionSheet = section
         case .decisions: showingDecisions = true
         case .homeChat(let route, let homeSheet):
+            guard model.ownsNavigationRoute(route) else { return }
             restoredHomeSheet = (route.id, homeSheet)
             present(route)
         }

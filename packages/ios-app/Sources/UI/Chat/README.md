@@ -228,7 +228,8 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   a Background source, a View All section, Decisions) or from a Home sheet inside a chat (Tasks' Open
   Session, Manage Home's Automations) records that sheet with its route; when the chat is popped (Back or
   swipe) with no replacement route, `SessionShellView` re-presents the sheet. Sheet-local state such as
-  scroll position is not kept; the Automation detail and the Home sheet destination are.
+  scroll position is not kept; the dashboard Automations sheet keeps its open detail, and a Home sheet
+  returns to its own destination (Manage Home for its Automations).
 - **Home.** The floating Home button routes the `openSessionId` from `home.status`; Home's composer sends
   `home.prompt` and follows a successor chapter carrying the unsent draft. A chat claiming Home reads
   **Home** in its top bar: its ring opens the Home sheet, its gear opens Settings, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
@@ -241,7 +242,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   subtext size), independent of the selected reading family. Both Manage
   surfaces place their model card immediately below the summary. Normal sessions retain their own summary. Profile groups active notes by personal area, then superseded or retired notes under No longer applied, in a `TronFeedScroll` and shows exact scope paths; its top-leading `TronFilterMenu` narrows by area, kind and status and its sheet search matches note text and path, both over the loaded list, with **Confirmed by you** / **Inferred** states; confirmation is per exact note, never bulk. Prior organization stays read-only until explicit placement review. Placement does not grant execution permission. Retire uses destructive styling throughout. Chapter cards show the
   opening of the first maintainer message (else the first message) among its first ten and keep their message/task counts in shared tags. Every `TronSettingsRow` and `TronListRow` subtitle uses
-  `TronTypography.subheadline`, with no per-row override; task Result and Worker values, including timestamps,
+  `TronTypography.subheadline`, with no per-row override except `monoSubtext` paths in code type; task Result and Worker values, including timestamps,
   multiline check-ins and live-run times, read the same. Values wrap without a line cap; titles keep their existing typography.
   Message attribution tags are unchanged. History Entry metadata
   labels share the title’s leading edge past its icon; values stay trailing-aligned. Its metadata,

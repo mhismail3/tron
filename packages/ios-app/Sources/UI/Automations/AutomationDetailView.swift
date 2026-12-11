@@ -220,7 +220,6 @@ struct AutomationDetailView: View {
                 confirmation = .activation(record)
             }
             .disabled(outcomeUnknown || record.activation == .expired)
-            Spacer(minLength: 0)
             controlButton("Delete", icon: "trash", titled: titled, destructive: true) { confirmation = .delete(record) }
         }
         .fixedSize(horizontal: true, vertical: false)
