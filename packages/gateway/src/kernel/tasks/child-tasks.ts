@@ -19,9 +19,11 @@ import { TaskStore, type SessionParent, type TaskNamespaceWorkspace, type TaskRe
 
 const CHILD_TASK_LIMIT = 8;
 const READ_ONLY_TOOLS = ["read", "grep", "find", "ls"];
-const PARENT_ONLY_TOOLS = new Set(["subagent", "subagent_supervisor", "bg_wait", "checkin", "report"]);
+const PARENT_ONLY_TOOLS = new Set(["child", "checkin", "report"]);
+const SUBAGENT_QUEUE = "model.queue[role=subagent]";
 
-interface ChildTaskRequest { taskId: string; intent: string; tools: "read-only" | "inherit"; folder?: string; title?: string }
+interface ChildTaskRequest { taskId: string; intent: string; tools: "read-only" | "inherit"; folder?: string; title?: string; model?: ModelRef }
+type ModelRef = { provider: string; id: string };
 interface ChildTaskResumeRequest extends TaskWorkerControl { text?: string }
 interface ChildTaskResult { task: TaskRecord<SessionParent>; text: string }
 interface ChildTaskStarted { taskId: string; sessionId: string; operationId: string }
@@ -36,6 +38,7 @@ export class ChildTasks {
 
   constructor(private readonly options: {
     tronHome: string; workspace: TaskNamespaceWorkspace; sessions: SessionOperations; trust: Trust; hostMemory: () => Promise<HostMemory>;
+    subagentModel: (queue: readonly string[]) => Promise<ModelRef | undefined>;
   }) {}
 
   start(parentSessionId: string, request: ChildTaskRequest & { wake: true }): Promise<ChildTaskStarted>;
@@ -48,11 +51,14 @@ export class ChildTasks {
     }
     const tools = request.tools === "read-only" ? READ_ONLY_TOOLS
       : parent.runtime.session.getActiveToolNames().filter(name => !PARENT_ONLY_TOOLS.has(name));
-    const { model, thinkingLevel } = parent.snapshot();
+    const selected = parent.settingsSessionLayer().fixed?.[SUBAGENT_QUEUE]?.value as readonly string[] | undefined;
+    const queue = [...selected ?? await this.options.sessions.modelQueueOf("subagent")];
+    const { model: parentModel, thinkingLevel } = parent.snapshot();
+    const model = request.model ?? await this.options.subagentModel(queue) ?? parentModel;
     const owner = await this.owner(parentSessionId);
     const wake = request.wake === true;
     return this.follow(owner, request.taskId, wake, signal, () => owner.tasks.start({ parent: { sessionId: parentSessionId } }, {
-      taskId: request.taskId, intent: request.intent, target: request.folder ?? parent.cwd, tools,
+      taskId: request.taskId, intent: request.intent, target: request.folder ?? parent.cwd, tools, modelQueues: { worker: queue, subagent: queue },
       ...(request.title === undefined ? {} : { title: request.title }),
       ...(model ? { model: { provider: model.provider, id: model.id } } : {}),
       ...(model && thinkingLevel ? { thinking: thinkingLevel as ModelThinkingLevel } : {}),
@@ -106,6 +112,23 @@ export class ChildTasks {
       }
       return results;
     } finally { release(owner, ids); }
+  }
+
+  async record(parentSessionId: string, taskId: string): Promise<Task> {
+    const tasks = await this.existing(parentSessionId);
+    if (!tasks) throw new GatewayError("not_found", "No child with this id");
+    return tasks.result(taskId);
+  }
+
+  async records(parentSessionId: string): Promise<Task[]> {
+    const tasks = await this.existing(parentSessionId);
+    const records: Task[] = [];
+    if (tasks) for await (const record of tasks.store.records()) records.push(record);
+    return records.sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  liveCount(parentSessionId: string): number {
+    return this.owners.get(parentSessionId)?.running.size ?? 0;
   }
 
   async steer(parentSessionId: string, control: TaskWorkerControl & { text: string }): Promise<void> {
@@ -259,24 +282,33 @@ class ChildResultInbox implements TaskResultInbox {
       if (evidence.reason.startsWith("admission-") || evidence.reason === "task-stop") { await this.mark(taskId, "acknowledged", operationId, ""); return; }
       const slot = await this.sessions.acquire(this.parentSessionId);
       const changed = slot.waitForStateChange();
-      if (slot.isBusy) { await changed; continue; }
+      const worker = slot.ownedTurns.worker;
+      if (worker ? !worker.acceptsSteering : slot.canonicalTaskEvidence().some(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER)) {
+        await this.mark(taskId, "acknowledged", operationId, ""); return;
+      }
+      const parked = worker && slot.ownedTurns.waitingTask && slot.ownedTurns.waitingTask.wakeOperationId === undefined;
+      if (worker ? !parked && !(slot.hasActiveAgentRun && worker.acceptsSteering) : slot.isBusy) { await changed; continue; }
       const text = await this.text(task);
       if (this.held(task)) return;
-      const resume = task.sessionId && task.operationId ? ` To continue it, resume taskId ${task.taskId} with operationId ${task.operationId}.` : "";
+      const resume = task.sessionId && task.operationId ? ` To continue it, call child resume with taskId ${task.taskId}.` : "";
       const content = injectedText(`Child task ${task.taskId} settled (${evidence.outcome}: ${evidence.reason}).${resume}${text ? `\n\n${text}` : ""}`,
         "worker", "task-result", "none", `child session ${task.sessionId}`);
       await this.mark(taskId, "claimed", operationId, content);
+      const origin = { kind: "gateway" as const, ownerId: task.taskId, title: "Child task", confidence: "boundary" as const };
       try {
-        const lease = await this.sessions.acquireOwnedSessionLease(this.parentSessionId);
-        let released = false;
-        const done = () => { if (!released) { released = true; lease.release(); } };
-        try {
-          await lease.slot.prompt(content, [], undefined, undefined, undefined, { operationId,
-            origin: { kind: "gateway", ownerId: task.taskId, title: "Child task", confidence: "boundary" }, onTerminal: done });
-        } catch (error) { done(); throw error; }
+        if (worker) {
+          await slot.prompt(content, [], "steer", undefined, undefined, { operationId, origin, onTerminal: () => {},
+            taskFence: { taskId: worker.identity.taskId, operationId: worker.identity.operationId } });
+        } else {
+          const lease = await this.sessions.acquireOwnedSessionLease(this.parentSessionId);
+          let released = false;
+          const done = () => { if (!released) { released = true; lease.release(); } };
+          try { await lease.slot.prompt(content, [], undefined, undefined, undefined, { operationId, origin, onTerminal: done }); }
+          catch (error) { done(); throw error; }
+        }
       } catch (error) {
         await this.settleClaim(taskId, operationId);
-        if (!(error instanceof GatewayError && (error.retryable || error.code === "busy"))) return;
+        if (!(error instanceof GatewayError && (error.retryable || error.code === "busy" || (worker && error.code === "conflict")))) return;
         await changed;
         continue;
       }

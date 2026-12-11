@@ -67,9 +67,9 @@ export function parseHomeTaskReport(value: unknown): HomeTaskReport {
 }
 
 export function reportLiveRunsRefusal(count: number): string {
-  const runs = count === 1 ? "1 subagent run this task started is" : `${count} subagent runs this task started are`;
+  const runs = count === 1 ? "1 child this task started is" : `${count} children this task started are`;
   const pronoun = count === 1 ? "it" : "them";
-  return `Report refused: ${runs} still live. Wait for ${pronoun} (subagent status, or a blocking bg_wait) or stop ${pronoun}, then report.`;
+  return `Report refused: ${runs} still running. Wait for ${pronoun} (child wait) or stop ${pronoun} (child stop), then report.`;
 }
 
 export class HomeTaskReportOwner {
@@ -199,7 +199,7 @@ export class HomeTaskReportOwner {
 
   tool(sessionId: () => string, operationId: () => string | undefined,
     append: (report: HomeTaskReport) => Promise<string>): ToolDefinition {
-    return { name: "report", label: "Report", annotations: { openWorldHint: false }, description: "Seal the task's explicit immutable result with acceptance evidence. Ends this task immediately; do no work afterwards. Refused while a subagent run this task started is still live: wait for it or stop it first.",
+    return { name: "report", label: "Report", annotations: { openWorldHint: false }, description: "Seal the task's explicit immutable result with acceptance evidence. Ends this task immediately; do no work afterwards. Refused while a child this task started is still running: wait for it or stop it first.",
       parameters: PARAMETERS, executionMode: "sequential",
       execute: async (_id, request) => {
         const entryId = await this.accept(sessionId(), operationId(), request, append);

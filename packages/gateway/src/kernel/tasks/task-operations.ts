@@ -642,6 +642,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
         if (!deadlineStopFailed) await admitted.catch(() => {});
         let reportStopFailed = false;
         try { await reports.joinStop(); } catch { reportStopFailed = true; }
+        await slot.dependencies.stopChildren?.(slot.id).catch(() => {});
         const settled = await settleTaskSubagents(slot, operationId, deadline!.signal);
         await this.commands.settle(slot.id, active.taskId);
         const cut = await this.sessions.readLiveTaskEvidence(slot.id, operationId);

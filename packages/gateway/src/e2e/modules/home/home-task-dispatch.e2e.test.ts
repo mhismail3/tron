@@ -2729,7 +2729,7 @@ describe("Session child tasks", () => {
     await waitFor(() => parent.snapshot().phase === "idle" && JSON.stringify(parent.canonicalSessionEntries()).includes("parent ready"), "parent persisted");
   };
   const gate = () => { let open!: (text: string) => void; const reply = new Promise<string>(resolve => { open = resolve; }); return { open, reply }; };
-  const parentOnly = ["subagent", "subagent_supervisor", "bg_wait", "checkin", "report"];
+  const parentOnly = ["child", "checkin", "report"];
 
   it("blocks for the child's last message, inherits the parent's tools, refuses grandchildren and outside folders, and rolls spend up", async () => {
     const f = await fixture();
@@ -2872,7 +2872,7 @@ describe("Session child tasks", () => {
     const woken = parent.canonicalSessionEntries().find((entry: any) => entry.type === "message" && entry.message.role === "user"
       && JSON.stringify(entry.message.content).includes("Child task wake-1 settled")) as any;
     expect(JSON.stringify(woken.message.content)).toContain("woken child answer");
-    expect(JSON.stringify(woken.message.content)).toContain(`resume taskId wake-1 with operationId ${started.operationId}`);
+    expect(JSON.stringify(woken.message.content)).toContain("call child resume with taskId wake-1");
     expect((await childRecord(f, f.registry, parent.id, "wake-1"))!.wake).toMatchObject({ push: "pending",
       delivery: { sessionId: parent.id, operationId: expect.stringMatching(/^child-result-[0-9a-f]{32}$/), generation: 1, routeGeneration: 1 } });
     const cold = await f.restart();
@@ -2967,12 +2967,71 @@ describe("Session child tasks", () => {
     const coldParent = await cold.acquire(parent.id);
     await waitFor(() => coldParent.snapshot().phase === "idle" && JSON.stringify(coldParent.canonicalSessionEntries()).includes("parent saw the interruption"), "parent woken after restart");
     expect(await childRecord(f, cold, parent.id, "cut-1")).toMatchObject({ lifecycle: "terminal", terminalEvidence: { outcome: "unknown", reason: "cold-no-report" } });
-    expect(JSON.stringify(coldParent.canonicalSessionEntries())).toContain(`resume taskId cut-1 with operationId ${run.operationId}`);
+    expect(JSON.stringify(coldParent.canonicalSessionEntries())).toContain("call child resume with taskId cut-1");
     const resumed = await recovered.resume(parent.id, { taskId: "cut-1", operationId: run.operationId, text: "Carry on" });
     expect((await cold.acquire(run.sessionId)).runtime.session.getActiveToolNames().sort()).toEqual(["find", "grep", "ls", "read"]);
     expect(resumed).toMatchObject({ text: "resumed answer", task: { taskId: "cut-1.resume-1", sessionId: run.sessionId, wake: { state: "acknowledged" },
       terminalEvidence: { outcome: "final", reason: "last-message" } } });
     expect(wakes(coldParent, "cut-1")).toBe(1);
     expect(wakes(coldParent, "cut-1.resume-1")).toBe(0);
+  });
+
+  it("gives an ordinary session the child tool and no subagent tool; a blocking start returns the child's last message to the model", async () => {
+    const f = await fixture();
+    const parent = await f.registry.create(f.cwd);
+    let toolResult = "";
+    f.faux.setResponses([
+      fauxAssistantMessage([fauxToolCall("child", { action: "start", taskId: "tool-1", intent: "Answer via the tool", tools: "read-only" }, { id: "start-child" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("child via tool"),
+      context => { toolResult = JSON.stringify(context.messages.at(-1)); return fauxAssistantMessage("parent done"); },
+    ]);
+    await parent.prompt("Ask a child");
+    await waitFor(() => parent.snapshot().phase === "idle" && JSON.stringify(parent.canonicalSessionEntries()).includes("parent done"), "parent finished");
+    const tools = parent.runtime.session.getActiveToolNames();
+    expect(tools).toContain("child");
+    expect(tools.filter(name => ["subagent", "subagent_supervisor", "bg_wait"].includes(name))).toEqual([]);
+    expect(toolResult).toContain("child via tool");
+    expect(await childRecord(f, f.registry, parent.id, "tool-1")).toMatchObject({ lifecycle: "terminal", wake: { state: "acknowledged" },
+      terminalEvidence: { outcome: "final", reason: "last-message" } });
+  });
+
+  it("refuses a worker's report while its children run, parks its turn until a wake child's result arrives, and stops and waits through the tool", async () => {
+    const f = await fixture();
+    const a = gate();
+    let step = 0;
+    const refusals: string[] = [];
+    const respond: FauxResponseFactory = (context, options) => {
+      const first = JSON.stringify(context.messages[0] ?? "");
+      if (first.includes("from: worker; kind: brief")) {
+        if (first.includes("First held")) return a.reply.then(text => fauxAssistantMessage(text));
+        return new Promise((_resolve, reject) => { options?.signal?.addEventListener("abort", () => reject(new Error("faux stopped")), { once: true }); });
+      }
+      const last = context.messages.at(-1) as { role?: string; isError?: boolean; content?: unknown } | undefined;
+      if (last?.role === "toolResult" && last.isError) refusals.push(JSON.stringify(last.content));
+      switch (step++) {
+        case 0: return fauxAssistantMessage([
+          fauxToolCall("child", { action: "start", taskId: "w-a", intent: "First held", tools: "read-only", wake: true }, { id: "start-a" }),
+          fauxToolCall("child", { action: "start", taskId: "w-b", intent: "Second held", tools: "read-only", wake: true }, { id: "start-b" })], { stopReason: "toolUse" });
+        case 1: return fauxAssistantMessage([reportCall("early")], { stopReason: "toolUse" });
+        case 2: return fauxAssistantMessage("Waiting for my children.");
+        case 3: return fauxAssistantMessage([fauxToolCall("child", { action: "stop", taskId: "w-b" }, { id: "stop-b" })], { stopReason: "toolUse" });
+        case 4: return fauxAssistantMessage([fauxToolCall("child", { action: "wait", taskIds: ["w-b"] }, { id: "wait-b" })], { stopReason: "toolUse" });
+        case 5: return fauxAssistantMessage([reportCall()], { stopReason: "toolUse" });
+        default: return fauxAssistantMessage("noted");
+      }
+    };
+    f.faux.setResponses(Array.from({ length: 12 }, () => respond));
+    const run = await dispatch(f, "parent-task");
+    const worker = await f.registry.acquire(run.sessionId);
+    await waitFor(() => worker.ownedTurns.waitingTask !== undefined, "worker turn parked on its children");
+    expect(refusals.join("")).toContain("2 children this task started are still running");
+    expect((await childRecord(f, f.registry, run.sessionId, "w-a"))?.lifecycle).toBe("active");
+    a.open("first child answer");
+    const result = await run.completion;
+    expect(result.terminalEvidence).toMatchObject({ outcome: "final", reason: "explicit-report" });
+    expect(wakes(worker, "w-a")).toBe(1);
+    expect(JSON.stringify(worker.canonicalSessionEntries())).toContain("first child answer");
+    expect(await childRecord(f, f.registry, run.sessionId, "w-a")).toMatchObject({ terminalEvidence: { outcome: "final", reason: "last-message" }, wake: { state: "acknowledged" } });
+    expect(await childRecord(f, f.registry, run.sessionId, "w-b")).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" }, wake: { state: "acknowledged" } });
   });
 });

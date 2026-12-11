@@ -11,6 +11,7 @@ interface WorkerTurnRuntime {
   readonly lifecycle: { readonly isDraining: boolean };
   readonly dependencies: { homeTaskDiagnostic?: (record: TaskWorkerDiagnostic) => void };
   hasDetachedDashboardWork(): boolean;
+  hasLiveChildren(): boolean;
   abort(kind: "agent", operationId: string, reason: "task-report"): Promise<void>;
 }
 
@@ -27,7 +28,7 @@ export function workerFinishTurn(worker: WorkerTurnRuntime, created: { readonly 
       }
       if (taskWorker.waiting) return taskWorker.takeOpenedWait() && turn.message.stopReason === "toolUse" && !created.session.agent.hasQueuedMessages() ? { action: "end" } : decision ?? undefined;
       if (!decision && turn.message.stopReason === "stop" && !signal?.aborted
-        && !created.session.agent.hasQueuedMessages() && !worker.hasDetachedDashboardWork()
+        && !created.session.agent.hasQueuedMessages() && !worker.hasDetachedDashboardWork() && !worker.hasLiveChildren()
         && taskWorker.takeReportReminder()) {
         await created.session.sendCustomMessage({ customType: "tron.home-task-report-reminder.v1",
           content: injectedText("Call report now with the current outcome and partial evidence. Do not continue implementation or validation. Use progress for unfinished work, naming any decision you posted for a blocker; do not claim final success without acceptance evidence. If you cannot report, the task will settle with no report.", "gateway", "reminder", "task"),

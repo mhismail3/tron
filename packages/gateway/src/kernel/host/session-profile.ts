@@ -31,7 +31,7 @@ export type SessionProfile = ProfileRecipe & (
 
 export const ORDINARY_SESSION_PROFILE: SessionProfile = Object.freeze<SessionProfile>({
   name: "ordinary", extensions: "ordinary", resources: Object.freeze({}), projectTrust: "inspect",
-  projectSettings: true, managedSubagents: true, directBash: true, modelRuntime: "session",
+  projectSettings: true, managedSubagents: false, directBash: true, modelRuntime: "session",
   launchDefaults: "none", compaction: "policy", settingsActor: "agent", workerSettings: false,
-  chapter: false, subagentCatalog: true, profileChanges: false, requestPolicy: false,
+  chapter: false, subagentCatalog: false, profileChanges: false, requestPolicy: false,
 });

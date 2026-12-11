@@ -161,7 +161,7 @@ export class OwnedTurnOwner {
     const last = this.operations.sessionManager.getBranch().findLast(entry => entry.type === "message" && entry.message.role === "assistant");
     if (last?.type !== "message" || last.message.role !== "assistant") return false;
     const waiting = this.worker.waiting !== undefined && !this.operations.lifecycle.isDraining;
-    return (last.message.stopReason === "stop" && (this.operations.hasDetachedDashboardWork() || waiting))
+    return (last.message.stopReason === "stop" && (this.operations.hasDetachedDashboardWork() || this.operations.hasLiveChildren() || waiting))
       || (last.message.stopReason === "toolUse" && waiting);
   }
 

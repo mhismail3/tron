@@ -16,6 +16,7 @@ const RESERVED_FIRST_PARTY_TOOLS: ReadonlyArray<readonly [string, string]> = [
   ["computer", "tron-computer"],
   ["chrome", "tron-computer"],
   ["web_search", "tron-web-research"],
+  ["child", "tron-child"],
 ];
 const GENERIC_EXTENSION_NAMES: ReadonlySet<string> = new Set([
   "index", "main", "mod", "entry", "extension", "extensions", "bundle",

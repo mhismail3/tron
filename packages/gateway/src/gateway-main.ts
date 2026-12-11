@@ -369,6 +369,7 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
   },
   beforeSessionDelete: (sessionId) => automations.blockSessionTarget(sessionId),
   stopChildren: (sessionId) => childTasks().stopChildren(sessionId),
+  liveChildren: (sessionId) => childTasks().liveCount(sessionId),
   sessionClosed: (sessionId) => {
     auth.cancelSession(sessionId);
   },
