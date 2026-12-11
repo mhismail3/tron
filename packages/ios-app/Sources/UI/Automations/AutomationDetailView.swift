@@ -196,56 +196,77 @@ struct AutomationDetailView: View {
                     }
                     TronSettingsDivider()
                 }
-                Group {
-                    if let run = record.currentRun {
-                        AutomationActionRow(icon: "stop.circle", title: "Cancel run") { confirmation = .cancel(record, run) }
-                        TronSettingsDivider()
-                    }
-                    AutomationActionRow(icon: "play.fill", title: "Run Now") { confirmation = .run(record) }
-                        .disabled(record.activation == .expired)
-                    TronSettingsDivider()
-                    AutomationActionRow(icon: "pencil", title: "Edit") { formPresented = true }
-                    TronSettingsDivider()
-                    AutomationActionRow(icon: record.activation == .enabled ? "pause.fill" : "play.circle",
-                                        title: record.activation == .enabled ? "Pause" : "Enable") {
-                        confirmation = .activation(record)
-                    }
-                    .disabled(outcomeUnknown || record.activation == .expired)
-                    TronSettingsDivider()
-                    AutomationActionRow(icon: "trash", title: "Delete", destructive: true) { confirmation = .delete(record) }
+                ViewThatFits(in: .horizontal) {
+                    controlButtons(record, outcomeUnknown: outcomeUnknown, titled: true)
+                    controlButtons(record, outcomeUnknown: outcomeUnknown, titled: false)
                 }
+                .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
+                .padding(.vertical, TronSpacing.xs)
                 .disabled(!canPerformAction)
             }
         }
     }
 
+    private func controlButtons(_ record: GatewayAutomationRecord, outcomeUnknown: Bool, titled: Bool) -> some View {
+        HStack(spacing: TronSpacing.md) {
+            if let run = record.currentRun {
+                controlButton("Cancel run", icon: "stop.circle", titled: titled) { confirmation = .cancel(record, run) }
+            }
+            controlButton("Run Now", icon: "play.fill", titled: titled) { confirmation = .run(record) }
+                .disabled(record.activation == .expired)
+            controlButton("Edit", icon: "pencil", titled: titled) { formPresented = true }
+            controlButton(record.activation == .enabled ? "Pause" : "Enable",
+                          icon: record.activation == .enabled ? "pause.fill" : "play.circle", titled: titled) {
+                confirmation = .activation(record)
+            }
+            .disabled(outcomeUnknown || record.activation == .expired)
+            controlButton("Delete", icon: "trash", titled: titled, destructive: true) { confirmation = .delete(record) }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func controlButton(_ title: String, icon: String, titled: Bool, destructive: Bool = false,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            TronInlineActionLabel(titled ? title : "", icon: icon, alignment: .leading, usesSemanticAccent: destructive)
+        }
+        .tronSettingsVisualTheme(accent: destructive ? .tronError : .tronAccent)
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+
     private var recentRuns: some View {
         let sessions = Dictionary(model.visibleSessions.filter { $0.gatewayProfileID == nil || $0.gatewayProfileID == selection.profileID }
             .map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let groups = TronDateSections.group(runs, date: { GatewayTimestamp.parse($0.scheduledFor) }, title: { TronDateSections.day($0) })
         return TronSettingsGroup("Recent Runs") {
             VStack(spacing: 0) {
                 if runs.isEmpty {
                     TronSettingsRow(icon: "clock.arrow.circlepath", title: "No runs yet",
                                     subtitle: "Scheduled and manual runs will appear here.")
                 }
-                ForEach(groups) { group in
-                    TronListSectionHeader(title: group.title, count: group.items.count)
-                        .padding(.horizontal, TronSettingsLayoutPolicy.rowHorizontalPadding)
-                        .padding(.top, TronSpacing.md)
-                    ForEach(group.items) { run in
-                        let session = run.executionSessionId.flatMap { sessions[$0] }
-                        let time = GatewayTimestamp.parse(run.scheduledFor)?.formatted(date: .omitted, time: .shortened) ?? ""
-                        Button { openRun(run) } label: {
-                            TronSettingsRow(icon: AutomationStatusPresentation.icon(run.state),
-                                            title: [time, run.state.label, session.map { $0.background ? nil : "continued in chat" } ?? nil]
-                                                .compactMap { $0 }.joined(separator: " · "),
-                                            subtitle: session?.lastReply,
-                                            subtitleFont: TronTypography.subheadline)
-                                .tronSettingsVisualTheme(accent: AutomationStatusPresentation.color(.enabled, run: run.state))
+                ForEach(Array(runs.enumerated()), id: \.element.id) { index, run in
+                    if index > 0 { TronSettingsDivider() }
+                    let session = run.executionSessionId.flatMap { sessions[$0] }
+                    let date = GatewayTimestamp.parse(run.scheduledFor)
+                    Button { openRun(run) } label: {
+                        TronSettingsRow(icon: AutomationStatusPresentation.icon(run.state),
+                                        title: date.map { "\(TronDateSections.day($0)) · \($0.formatted(date: .omitted, time: .shortened))" } ?? "Undated",
+                                        titleFont: TronTypography.sans(size: TronTypography.sizeBody, weight: .regular)) {
+                            Text(run.state.label)
+                                .font(TronTypography.subheadline)
+                                .foregroundStyle(Color.tronTextMuted)
+                                .lineLimit(1)
+                            if session?.background == false {
+                                Image(systemName: "bubble.left.and.bubble.right")
+                                    .font(TronTypography.subheadline)
+                                    .foregroundStyle(Color.tronTextMuted)
+                                    .accessibilityLabel("continued in chat")
+                            }
                         }
-                        .buttonStyle(.plain)
+                        .tronSettingsVisualTheme(accent: AutomationStatusPresentation.color(.enabled, run: run.state))
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }

@@ -3,7 +3,7 @@ import { GatewayError } from "../../errors.js";
 import type { SessionOperations } from "../session/runtime-registry.js";
 import { parseHomeTaskCheckin, parseHomeTaskCheckinRequest } from "../delegation/task-checkin.js";
 import type { HomeTaskCheckin, HomeTaskHistoryItem, HomeTaskHistoryPage } from "../../protocol/types.js";
-import type { TaskRecord, TaskStore } from "./task-store.js";
+import type { TaskParent, TaskRecord, TaskStore } from "./task-store.js";
 import { taskLineages } from "./task-lineage.js";
 import { homeTaskOperationSpan } from "../delegation/task-report.js";
 
@@ -11,14 +11,14 @@ const refuse = () => new GatewayError("conflict", "Task history evidence or curs
 const compare = (a: Pick<HomeTaskHistoryItem, "at" | "id">, b: Pick<HomeTaskHistoryItem, "at" | "id">) =>
   Date.parse(b.at) - Date.parse(a.at) || a.id.localeCompare(b.id);
 
-export async function readTaskHistory(store: TaskStore, sessions: SessionOperations,
+export async function readTaskHistory<P extends TaskParent>(store: TaskStore<P>, sessions: SessionOperations,
   input: { taskId: string; limit?: number; cursor?: string }, signal?: AbortSignal,
   summary?: (value: { taskHash: string; counts: { lineages: number; operations: number; resumes: number; complete: number; rootCreatedAtMs: number } }) => void,
 ): Promise<HomeTaskHistoryPage> {
   const limit = input.limit ?? 20;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50) throw new GatewayError("invalid_request", "Invalid history limit");
   const epoch = await store.restoreEpoch();
-  const records: TaskRecord[] = [];
+  const records: TaskRecord<P>[] = [];
   const writes = store.writeCount;
   for await (const task of store.records()) {
     signal?.throwIfAborted(); records.push(task);

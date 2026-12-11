@@ -12,6 +12,8 @@ import { createProviderModelRuntime } from "../src/providers/provider-runtime.js
 import { OpenAIModelEligibility, sessionRuntimeView } from "../src/providers/openai-model-eligibility.js";
 import { applyHomeCacheRetention } from "../src/modules/home/home-request-policy.js";
 import { startGatewayModules, type ModuleOwners } from "../src/main/modules.js";
+import { workspaceModule } from "../src/workspace/workspace-module.js";
+import type { TronWorkspace } from "../src/workspace/tron-workspace.js";
 import type { HistoryStore } from "../src/history/history-store.js";
 import { migrateHomeRules } from "../src/admin/home-rules-migration.js";
 import type { HomeComposition } from "../src/modules/home/home-module.js";
@@ -31,6 +33,13 @@ const homes = new WeakMap<RuntimeRegistry, () => HomeOwner>();
 const recents = new WeakMap<RuntimeRegistry, RecentModelStore>();
 const queues = new WeakMap<RuntimeRegistry, ModelQueueOwner>();
 const displays = new WeakMap<RuntimeRegistry, DisplayOwner>();
+const workspaces = new WeakMap<RuntimeRegistry, TronWorkspace>();
+
+export function workspaceOf(registry: RuntimeRegistry): TronWorkspace {
+  const workspace = workspaces.get(registry);
+  if (!workspace) throw new Error("This registry was not built by createTestRegistry");
+  return workspace;
+}
 
 export function displayOwnerOf(registry: RuntimeRegistry): DisplayOwner {
   const owner = displays.get(registry);
@@ -97,6 +106,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
     createModelRuntime: () => createProviderModelRuntime(options.agentDir, modelRuntimeFactory) });
   projects.set(registry, projectOwner);
   displays.set(registry, display);
+  workspaces.set(registry, modules.contract(workspaceModule));
   if (modelQueue) queues.set(registry, modelQueue);
   homes.set(registry, owner);
   recents.set(registry, recentModels);

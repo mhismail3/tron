@@ -1,4 +1,4 @@
-import { displayOwnerOf, createTestRegistry, homeOwnerOf } from "../../../../test-support/gateway-registry.js";
+import { displayOwnerOf, createTestRegistry, homeOwnerOf, workspaceOf } from "../../../../test-support/gateway-registry.js";
 import * as fileSystem from "node:fs/promises";
 import { spawn, spawnSync } from "node:child_process";
 import os from "node:os";
@@ -34,6 +34,7 @@ import { GatewayError, publicError } from "../../../errors.js";
 import { freezeHomeLedgerWriter } from "../../../../test-support/home-ledger-crash-frozen-owner.js";
 import { dispatch, disposeFixtures, fixture, reportCall, releaseHome } from "../../../../test-support/home-task-fixture.js";
 import { issueGrant } from "../../../../test-support/home-task-grant.js";
+import { ChildTasks } from "../../../kernel/tasks/child-tasks.js";
 
 const evidence: Array<Record<string, unknown>> = [];
 afterEach(async () => {
@@ -2711,4 +2712,88 @@ describe("Home task production dispatch", () => {
     evidence.push({ case: "deadline-join-failed", injectedFailure: true, outcome: "unknown", lateReportRefused: true, actualStopCleanedUp: true });
   }, 20_000);
 
+});
+
+describe("Session child tasks", () => {
+  async function children(f: Awaited<ReturnType<typeof fixture>>) {
+    const parent = await f.registry.create(f.cwd);
+    const tasks = new ChildTasks({ tronHome: f.tronHome, workspace: workspaceOf(f.registry), sessions: f.registry, trust: f.trust,
+      hostMemory: async () => ({ freeBytes: 1, totalBytes: 2, pressure: "normal" as const }) });
+    return { parent, tasks };
+  }
+  const parentOnly = ["subagent", "subagent_supervisor", "bg_wait", "checkin", "report"];
+
+  it("blocks for the child's last message, inherits the parent's tools, refuses grandchildren and outside folders, and rolls spend up", async () => {
+    const f = await fixture();
+    const homeTasks = join(f.tronHome, "state/home/tasks");
+    const homeBefore = existsSync(homeTasks) ? await readdir(homeTasks) : null;
+    const { parent, tasks } = await children(f);
+    let childTools: string[] = [];
+    f.faux.setResponses([context => { childTools = getCurrentTools(context.messages).map(tool => tool.name); return fauxAssistantMessage("child answer"); }]);
+    const result = await tasks.start(parent.id, { taskId: "child-1", intent: "Answer the question", tools: "inherit" });
+    expect(result.text).toBe("child answer");
+    expect(result.task).toMatchObject({ parent: { sessionId: parent.id }, lifecycle: "terminal", reportRef: null,
+      terminalEvidence: { outcome: "final", reason: "last-message" } });
+    expect(result.task).not.toHaveProperty("homeId");
+    expect(new Set(childTools)).toEqual(new Set(parent.runtime.session.getActiveToolNames().filter(name => !parentOnly.includes(name))));
+    const marker = (await f.registry.readTaskEvidence(result.task.sessionId!)).find(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER) as any;
+    expect(marker.data).toEqual({ version: 1, receiptId: `task:${result.task.operationId}`, taskId: "child-1", parentSessionId: parent.id,
+      operationId: result.task.operationId, sessionId: result.task.sessionId });
+    await expect(tasks.start(result.task.sessionId!, { taskId: "grandchild", intent: "Nest", tools: "read-only" })).rejects.toThrow(/cannot start children/);
+    await expect(tasks.start(parent.id, { taskId: "outside", intent: "Escape", tools: "read-only", folder: f.root })).rejects.toThrow(/inside its parent's trusted folder/);
+    await fileSystem.symlink(f.root, join(f.cwd, "escape"));
+    await expect(tasks.start(parent.id, { taskId: "symlink", intent: "Escape", tools: "read-only", folder: join(f.cwd, "escape") })).rejects.toThrow(/inside its parent's trusted folder/);
+    const untrusted = join(f.root, "untrusted");
+    await mkdir(untrusted);
+    await f.trust.set(untrusted, false);
+    const untrustedParent = await f.registry.create(untrusted);
+    await expect(tasks.start(untrustedParent.id, { taskId: "untrusted", intent: "Run", tools: "read-only" })).rejects.toThrow(/inside its parent's trusted folder/);
+    const spend = result.task.spend!;
+    expect(spend.outputTokens).toBeGreaterThan(0);
+    expect(await tasks.spend(parent.id)).toEqual({ children: 1, inputTokens: spend.inputTokens, cacheReadTokens: spend.cacheReadTokens ?? 0,
+      cacheWriteTokens: spend.cacheWriteTokens ?? 0, outputTokens: spend.outputTokens });
+    expect(await readdir(join(f.tronHome, "state/session-tasks", parent.id, "tasks"))).toHaveLength(2);
+    expect(existsSync(homeTasks) ? await readdir(homeTasks) : null).toEqual(homeBefore);
+  });
+
+  it("enforces the read-only tool list on calls the model makes anyway", async () => {
+    const f = await fixture();
+    const { parent, tasks } = await children(f);
+    const effect = join(f.cwd, "read-only-effect");
+    let childTools: string[] = [];
+    f.faux.setResponses([context => {
+      childTools = getCurrentTools(context.messages).map(tool => tool.name);
+      return fauxAssistantMessage([fauxToolCall("bash", { command: `touch ${effect}` }, { id: "read-only-bash" })], { stopReason: "toolUse" });
+    }, () => fauxAssistantMessage("read-only answer")]);
+    const result = await tasks.start(parent.id, { taskId: "child-read-only", intent: "Look only", tools: "read-only" });
+    expect(childTools).toContain("read");
+    expect(childTools.every(name => ["read", "grep", "find", "ls"].includes(name))).toBe(true);
+    expect(existsSync(effect)).toBe(false);
+    const refused = (await f.registry.readTaskEvidence(result.task.sessionId!) as any[])
+      .find(entry => entry.type === "message" && entry.message?.role === "toolResult" && entry.message.toolCallId === "read-only-bash")?.message;
+    expect(refused).toMatchObject({ isError: true });
+    expect(result).toMatchObject({ text: "read-only answer", task: { terminalEvidence: { outcome: "final", reason: "last-message" } } });
+  });
+
+  it("runs at most eight children per parent and stops them with the parent's signal or the parent's stop", async () => {
+    const f = await fixture();
+    const { parent, tasks } = await children(f);
+    let started = 0;
+    const held: FauxResponseFactory = (_context, options) => new Promise((_resolve, reject) => {
+      started++;
+      options?.signal?.addEventListener("abort", () => reject(new Error("faux stopped")), { once: true });
+    });
+    f.faux.setResponses(Array.from({ length: 8 }, () => held));
+    const parentTurn = new AbortController();
+    const runs = Array.from({ length: 8 }, (_unused, index) =>
+      tasks.start(parent.id, { taskId: `held-${index}`, intent: "Hold", tools: "read-only" }, index === 0 ? parentTurn.signal : undefined));
+    await waitFor(() => started === 8, "eight children running");
+    await expect(tasks.start(parent.id, { taskId: "ninth", intent: "One too many", tools: "read-only" })).rejects.toThrow(/At most 8 child tasks run at once/);
+    expect(started).toBe(8);
+    parentTurn.abort();
+    expect((await runs[0]!).task.terminalEvidence).toMatchObject({ outcome: "interrupted", reason: "task-stop" });
+    expect((await tasks.stopChildren(parent.id)).sort()).toEqual(Array.from({ length: 7 }, (_unused, index) => `held-${index + 1}`).sort());
+    for (const run of await Promise.all(runs.slice(1))) expect(run.task.terminalEvidence).toMatchObject({ outcome: "interrupted", reason: "task-stop" });
+    expect(await tasks.stopChildren(parent.id)).toEqual([]);
+  });
 });

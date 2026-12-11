@@ -81,7 +81,7 @@ struct HomeTaskCheckinView: View {
                     .tronListMarker(.title)
                 if let metadata {
                     Text(verbatim: metadata)
-                        .font(TronTypography.settingsRowSubtext)
+                        .font(TronTypography.subheadline)
                         .foregroundStyle(Color.tronPrimary)
                         .tronListMarker(.subtext)
                 }

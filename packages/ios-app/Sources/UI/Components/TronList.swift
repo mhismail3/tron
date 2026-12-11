@@ -73,7 +73,7 @@ struct TronListRow: View {
                 titleLine
                 ForEach(content.detailLines, id: \.self) { line in
                     Text(line)
-                        .font(TronTypography.settingsRowSubtext)
+                        .font(TronTypography.subheadline)
                         .foregroundStyle(Color.tronPrimary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -81,7 +81,7 @@ struct TronListRow: View {
                 }
                 if let subtext = content.subtext, !subtext.isEmpty {
                     Text(subtext)
-                        .font(content.monoSubtext ? TronTypography.code(size: TronTypography.sizeSecondary) : TronTypography.settingsRowSubtext)
+                        .font(content.monoSubtext ? TronTypography.code(size: TronTypography.sizeSecondary) : TronTypography.subheadline)
                         .foregroundStyle(Color.tronPrimary)
                         .lineLimit(content.monoSubtext ? 1 : 2)
                         .truncationMode(content.monoSubtext ? .middle : .tail)

@@ -1255,6 +1255,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
               resolveOwnedSubagentRun: id => this.ownedTurns.resolveOwnedSubagentRun(id),
               ownsSupervisorRequest: requestId => this.ownedTurns.ownsSupervisorRequest(requestId),
               contract: this.dependencies.taskContract,
+              childTools: () => this.ownedTurns.worker?.child ? this.ownedTurns.worker.childTools : undefined,
             }) }] : []),
           ];
       const loaderSettings = managedLoaderOptions?.settingsManager ?? managedProviderSettingsView(settingsManager);
