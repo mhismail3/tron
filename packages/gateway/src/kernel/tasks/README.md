@@ -26,7 +26,9 @@ the full task contract.
   `generation`.
 - `task-authorization.ts`: standing scopes and one-use grants over that namespace.
 - `task-operations.ts`: `TaskOperations`, create, authorize, bind, prompt, settle, reconcile at
-  start, resume in place, steer/interrupt/stop, waits, stall sweep, status, list and control rows.
+  start, resume in place, steer/interrupt/stop, waits, stall sweep, status, list and control rows;
+  `resultText` (the report text, else the operation's last assistant message), `spendTotal` (canonical
+  usage over every record) and `whenSettled` (resolves when a task is terminal).
   The owner supplies `TaskPolicy` (target, host memory, model queues, worker choice) and a
   `TaskResultInbox` (where a settled or stalled task is published).
 - `task-spend.ts`, `task-lineage.ts`, `task-history.ts`: spend from canonical usage, resume
@@ -35,7 +37,8 @@ the full task contract.
 - `child-tasks.ts`: `ChildTasks`, one `TaskOperations` per parent session. A child's result is its
   last assistant message (outcome `final`, reason `last-message`); children skip the task contract,
   `report` and `checkin` on purpose, and a child that needs an answer ends with the question and is
-  resumed. `start` and `resume` either block until the child settles and return its result, or with
+  resumed. `existing` returns a parent's `TaskOperations` only when its namespace already exists, so a
+  read never creates one. `start` and `resume` either block until the child settles and return its result, or with
   `wake: true` return at once and wake the parent with the result. `wait` takes child IDs or `all`
   (every running child and every unread result) and returns their results; `steer` (authority
   `task`, from `worker`) and `stop` act on one child. A child cannot start children; at most 8 run
@@ -43,8 +46,9 @@ the full task contract.
   project; it runs the parent's model and thinking; `tools` is `read-only` (`read`, `grep`, `find`,
   `ls`) or `inherit` (the parent's active tools minus `subagent`, `subagent_supervisor`, `bg_wait`,
   `checkin`, `report`), set as its tool list and refused at call time otherwise; a resumed child
-  keeps its list. `spend` sums the children's canonical usage; `stopChildren` and the start signal
-  stop them. A parent's first child start creates its namespace and, as Home's first task does,
+  keeps its list. `stopChildren` and the start signal stop them; stopping the parent session's agent
+  operation (`RunAbortOwner.abort`, kind `agent`, through the registry's `stopChildren` hook) stops every
+  running child of that parent, also when the abort itself refuses. A parent's first child start creates its namespace and, as Home's first task does,
   writes one standing `all-trusted-projects` scope into that namespace's `authorization.json`; the
   child policy's `canonicalTarget` refuses any folder outside the parent's trusted project, so the
   scope reaches only what the parent itself may touch. Child owners record no Home worker
@@ -73,8 +77,21 @@ the full task contract.
   Restart recovery: at Gateway start `ChildTasks.recover` opens every parent under
   `state/session-tasks/`; a child still running is settled from its canonical evidence (no replay)
   and its parent is woken with that settlement and the `resume` IDs, so the parent decides whether to
-  resume it. Nothing outside tests starts a child yet: no tool or RPC reaches `ChildTasks`, so
-  `start`, `resume`, `wait`, `steer`, `stop`, `spend` and `stopChildren` are unwired until slice 4.
+  resume it. No model tool starts a child yet; `start` and `wait` are reached only by tests.
+
+  Home's command sweep stays on Home's records on purpose: settlement and `recover` already reap a
+  child's commands, so reading every parent namespace each minute would add a directory walk per
+  parent to save only the host-load attribution of a running child's CPU.
+- `task-owners.ts`: `TaskOwners`, the `tasks.*` RPCs keyed by `TaskOwnerId` (`home` or
+  `session:<parentSessionId>`): `list`, `status`, `report`, `transcript`, `wait`, `spend` (reads) and
+  `steer`, `stop`, `resume` (receipted mutations, from `maintainer`). An owner reaches only its own
+  namespace: a session with no namespace lists nothing, spends nothing and answers `not_found` for any
+  task, and an invalid owner is `invalid_request`. Home's owner goes through `HomeOwner.taskPort()`, so
+  Home's availability fence and resume policy apply; a child resume is wake mode. `report` is the
+  settled result text (Home's report text, or a child's last message); `wait` waits for 1 to 8 named
+  tasks to settle (`TaskOperations.whenSettled`) without acknowledging a child's wake. Home's
+  `home.task*` RPCs stay: they carry Home's route (`homeId`, redelivery, permissions) that the iOS
+  Home sheet reads until slice 5 moves it to `tasks.*`.
 - `host-pressure.ts`, `task-command-sweep.ts`: host load level and per-task command scopes.
 
 ## Not here
