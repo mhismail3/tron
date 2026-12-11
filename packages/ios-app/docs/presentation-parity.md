@@ -110,9 +110,15 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   inside the sheet's NavigationStack. Search is hidden by default: a magnifier sits in the top-trailing
   toolbar slot, just before the sheet's own trailing action (Done), with any top-leading actions
   unchanged; a sheet may pass `placement: .topBarLeading` (Home History beside Chapters; every
-  `TronDashboardFilterSheet`, beside its leading actions). Tapping it fades the field, chips and results in
-  (8 pt drop; a plain fade under Reduce Motion, the transcript reveal timing), focuses the field once shown, and swaps the sheet's content for
-  its results (optional scopes are chips under the field); the magnifier glyph, clear and cancel buttons
+  `TronDashboardFilterSheet`, beside its leading actions). Tapping it drives one state change under one
+  spring (`TronSheetSearchMetrics.motion`): the field's glass capsule grows out of the magnifier's frame to
+  the full row, the cancel X slides out of the capsule's trailing edge into the column of the sheet's
+  trailing toolbar control (measured from the navigation bar, so it sits under Done at the same 44 pt
+  size), the content is pushed down by the field row (and the scope chips, when present) while it fades
+  and the results follow it in; cancel runs the same spring back into the magnifier. Under Reduce Motion
+  everything crossfades in place. The field focuses once the spring is logically complete, so the
+  keyboard's first appearance never stalls the morph, and search swaps the sheet's content for its
+  results (optional scopes are chips under the field); the magnifier glyph, clear and cancel buttons
   and chips use the sheet tint (`TronSheetTint`), never system grey. On the iPhone stage the sheet keeps
   its frame while search is active (the stage neither refits nor lets the keyboard shorten it; results
   scroll under the keyboard), the sheet does not swipe-dismiss, and cancel (the X beside the field)
