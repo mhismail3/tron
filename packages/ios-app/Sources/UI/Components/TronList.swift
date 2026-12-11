@@ -389,6 +389,7 @@ struct TronFeedPositionChip: View {
     let jump: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.tronSheetFitsContent) private var fits
+    @Environment(\.tronSettingsVisualTheme) private var theme
     @State private var presentedScale: CGFloat = 1
 
     var body: some View {
@@ -404,7 +405,7 @@ struct TronFeedPositionChip: View {
                     if let total, !dynamicTypeSize.isAccessibilitySize {
                         bar(low: low, high: high, total: total)
                     }
-                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.tronAccent)
+                    Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(TronSheetTint.resolve(nil, theme: theme))
                 }
                 .monospacedDigit()
                 .padding(.horizontal, 13).padding(.vertical, 6).frame(minHeight: 30)
@@ -430,7 +431,7 @@ struct TronFeedPositionChip: View {
         let length = max(Double(high - low + 1) / Double(max(total, 1)), 0.04)
         return Capsule().fill(Color.tronPrimary.opacity(0.1)).frame(width: 44, height: 4)
             .overlay(alignment: .leading) {
-                Capsule().fill(Color.tronAccent).frame(width: 44 * min(length, 1), height: 4)
+                Capsule().fill(TronSheetTint.resolve(nil, theme: theme)).frame(width: 44 * min(length, 1), height: 4)
                     .offset(x: 44 * min(start, 1 - min(length, 1)))
             }
             .accessibilityHidden(true)

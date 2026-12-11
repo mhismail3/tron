@@ -226,6 +226,7 @@ struct TronTechnicalDetailsSheet<Content: View>: View {
                 TronSettingsSections(alignment: .leading, spacing: TronSpacing.section, lazy: true) {
                     content()
                 }
+                .tronSettingsVisualTheme(accent: accent)
                 .tronSheetContentInsets()
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }

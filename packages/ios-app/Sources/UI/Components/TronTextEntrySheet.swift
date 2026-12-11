@@ -16,7 +16,7 @@ struct TronConfirmationTextField: View {
             if !text.isEmpty {
                 Button { text = ""; focused = true } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(Color.tronAccent)
+                        .foregroundStyle(TronSheetTint.resolve(nil, theme: settingsTheme))
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)

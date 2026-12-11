@@ -493,7 +493,7 @@ enum UserPromptTextTone: Hashable {
 
     @MainActor var color: Color {
         switch self {
-        case .user: .userMessageText
+        case .user: .promptText
         case .standard: .tronPrimary
         }
     }

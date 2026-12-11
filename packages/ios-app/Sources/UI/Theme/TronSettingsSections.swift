@@ -26,6 +26,7 @@ struct TronSectionHeaderAction {
 struct TronSectionHeader<Title: View>: View {
     let action: TronSectionHeaderAction?
     @ViewBuilder let title: Title
+    @Environment(\.tronSettingsVisualTheme) private var theme
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: TronSpacing.md) {
@@ -34,7 +35,7 @@ struct TronSectionHeader<Title: View>: View {
             if let action {
                 Button(action: action.action) {
                     Text(action.title)
-                        .foregroundStyle(Color.tronAccent)
+                        .foregroundStyle(TronSheetTint.resolve(nil, theme: theme))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
