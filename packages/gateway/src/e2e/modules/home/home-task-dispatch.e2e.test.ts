@@ -2725,6 +2725,11 @@ describe("Session child tasks", () => {
   const wakes = (slot: { canonicalSessionEntries(): unknown[] }, taskId: string) =>
     slot.canonicalSessionEntries().filter((entry: any) => entry.type === "message" && entry.message.role === "user"
       && JSON.stringify(entry.message.content).includes(`Child task ${taskId} settled`)).length;
+  const persisted = async (f: Awaited<ReturnType<typeof fixture>>, parent: Awaited<ReturnType<typeof f.registry.create>>) => {
+    f.faux.setResponses([fauxAssistantMessage("parent ready")]);
+    await parent.prompt("Start the parent");
+    await waitFor(() => parent.snapshot().phase === "idle" && JSON.stringify(parent.canonicalSessionEntries()).includes("parent ready"), "parent persisted");
+  };
   const gate = () => { let open!: (text: string) => void; const reply = new Promise<string>(resolve => { open = resolve; }); return { open, reply }; };
   const parentOnly = ["subagent", "subagent_supervisor", "bg_wait", "checkin", "report"];
 
@@ -2805,6 +2810,7 @@ describe("Session child tasks", () => {
   it("wakes an idle parent once with a wake-mode child's last message, also across a restart", async () => {
     const f = await fixture();
     const { parent, tasks } = await children(f);
+    await persisted(f, parent);
     f.faux.setResponses([fauxAssistantMessage("woken child answer"), fauxAssistantMessage("parent read the result")]);
     const started = await tasks.start(parent.id, { taskId: "wake-1", intent: "Answer later", tools: "read-only", wake: true });
     expect(started).toEqual({ taskId: "wake-1", sessionId: expect.any(String), operationId: expect.any(String) });
@@ -2847,6 +2853,7 @@ describe("Session child tasks", () => {
   it("interrupts a running child at restart, wakes its parent with the resume IDs, and resumes it in place", async () => {
     const f = await fixture();
     const { parent, tasks } = await children(f);
+    await persisted(f, parent);
     let started = false;
     f.faux.setResponses([(_context, options) => new Promise((_resolve, reject) => {
       started = true;
@@ -2861,9 +2868,9 @@ describe("Session child tasks", () => {
     await waitFor(() => started, "child running");
     await f.registry.dispose(); await f.registry.administrativeWorkRegistry.waitUntilSettled();
     vi.restoreAllMocks();
-    expect((await childRecord(f, f.registry, parent.id, "cut-1"))?.lifecycle).toBe("active");
     f.faux.setResponses([fauxAssistantMessage("parent saw the interruption"), fauxAssistantMessage("resumed answer")]);
     const cold = await f.restart();
+    expect((await childRecord(f, cold, parent.id, "cut-1"))?.lifecycle).toBe("active");
     const recovered = childTasks(f, cold);
     await recovered.recover();
     await waitFor(async () => (await childRecord(f, cold, parent.id, "cut-1"))?.wake?.state === "acknowledged", "interrupted child acknowledged");
