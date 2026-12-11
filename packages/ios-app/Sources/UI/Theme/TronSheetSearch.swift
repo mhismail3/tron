@@ -7,7 +7,7 @@ struct TronSheetSearchScope<Value: Hashable>: Identifiable {
     var id: Value { value }
 }
 
-enum TronSheetSearchMetrics {
+private enum TronSheetSearchMetrics {
     static let control: CGFloat = 44
     static let gap: CGFloat = 8
     static let padding: CGFloat = 8
@@ -89,13 +89,13 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     private var bar: some View {
         let center = column ?? stage.width - TronSheetLayout.inset - M.control / 2
         let cancel = CGRect(x: center - M.control / 2, y: M.padding, width: M.control, height: M.control)
-        let open = CGRect(x: TronSheetLayout.inset, y: M.padding,
+        let full = CGRect(x: TronSheetLayout.inset, y: M.padding,
                           width: max(M.control, cancel.minX - M.gap - TronSheetLayout.inset), height: M.control)
         let closed = morphs ? button.map {
             CGRect(x: $0.midX - stage.minX - M.control / 2, y: $0.midY - stage.minY - M.control / 2, width: M.control, height: M.control)
-        } ?? CGRect(origin: open.origin, size: CGSize(width: M.control, height: M.control)) : open
-        let field = isPresented ? open : closed
-        let close = isPresented || !morphs ? cancel : CGRect(x: closed.maxX - M.control, y: closed.minY, width: M.control, height: M.control)
+        } ?? CGRect(origin: full.origin, size: CGSize(width: M.control, height: M.control)) : full
+        let field = isPresented ? full : closed
+        let cancelFrame = isPresented || !morphs ? cancel : CGRect(x: closed.maxX - M.control, y: closed.minY, width: M.control, height: M.control)
         return ZStack(alignment: .topLeading) {
             GlassEffectContainer(spacing: M.gap) {
                 ZStack(alignment: .topLeading) {
@@ -104,7 +104,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                         .offset(x: field.minX, y: field.minY)
                     cancelButton
                         .scaleEffect(isPresented || !morphs ? 1 : 0.5)
-                        .offset(x: close.minX, y: close.minY)
+                        .offset(x: cancelFrame.minX, y: cancelFrame.minY)
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
@@ -119,6 +119,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
         .opacity(isPresented ? 1 : 0)
         .allowsHitTesting(isPresented)
         .accessibilityHidden(!isPresented)
+        .accessibilitySortPriority(1)
     }
 
     private var fieldCapsule: some View {
@@ -170,7 +171,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     }
 
     private func open() {
-        withAnimation(M.motion(reduceMotion: reduceMotion), completionCriteria: .logicallyComplete) {
+        withAnimation(M.motion(reduceMotion: reduceMotion)) {
             mounted = true
             isPresented = true
         } completion: {
@@ -248,6 +249,7 @@ private struct TronNavigationBarColumn: UIViewRepresentable {
             while let next = responder, !(next is UIViewController) { responder = next.next }
             guard window != nil, let bar = (responder as? UIViewController)?.navigationController?.navigationBar else { return }
             let trailing = Self.controls(in: bar).map { $0.convert($0.bounds, to: bar) }.filter { $0.midX > bar.bounds.midX }.max { $0.maxX < $1.maxX }
+            if trailing == nil, reported != nil { return }
             let edge = bar.bounds.maxX - bar.directionalLayoutMargins.trailing - TronSheetSearchMetrics.control / 2
             let center = bar.convert(CGPoint(x: trailing?.midX ?? edge, y: 0), to: self).x
             guard center != reported else { return }
