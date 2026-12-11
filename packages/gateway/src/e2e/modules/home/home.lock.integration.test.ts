@@ -89,6 +89,7 @@ const WORKER_EXTENSIONS = [
   "<inline:tron-computer> | tools computer,chrome | on session_shutdown×1,before_agent_start×1,agent_end×1",
   "<inline:tron-notify> | tools push_retry,notify",
   "<inline:tron-decisions> | tools decision,message",
+  "<inline:tron-child> | tools child",
   "<inline:tron-model-queue> | on session_start×3,agent_before_settle×2,before_agent_start×1,session_shutdown×1,tool_call×1",
   "<inline:tron-home-task-worker> | on session_start×1,before_agent_start×1,tool_call×1",
 ];
@@ -438,7 +439,7 @@ describe("gateway/home scenario lock", () => {
     const FIXED = { "context.images.autoResize": { value: true }, "model.contextWindow": { qualifiers: { model: MODEL }, value: 128000 } };
     const HOME_TOOLS = ["ask_user", "display", "notify", "delegate", "task", "profile", "decision", "web_search", "history",
       "settings", "tool_search", "read", "write", "edit", "bash", "grep", "find", "ls", "computer"];
-    const WORKER_TOOLS = ["read", "bash", "edit", "write", "web_search", "settings", "ask_user", "display", "computer", "notify", "decision", "message", "checkin", "report", "tool_search"];
+    const WORKER_TOOLS = ["read", "bash", "edit", "write", "web_search", "settings", "ask_user", "display", "computer", "notify", "decision", "message", "child", "checkin", "report", "tool_search"];
     expect(values(homeSessionJsonl), "Home's resolved settings").toEqual({ requestPins: { "context.images.block": false }, fixed: { ...FIXED,
       "model.ref[role=chat]": { qualifiers: { role: "chat" }, value: MODEL_REF },
       "model.thinking[role=chat]": { qualifiers: { model: MODEL, role: "chat" }, value: "off" }, "tools.active": { value: HOME_TOOLS } } });

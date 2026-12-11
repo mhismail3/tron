@@ -248,6 +248,7 @@ export interface RuntimeSlotDependencies {
   abandonRuntimeDisposal: (disposal: Promise<void>) => void;
   persistenceDiagnostic?: (sessionId: string, code: string) => void;
   stopChildren?: (sessionId: string) => Promise<unknown>;
+  liveChildren?: (sessionId: string) => number;
   compactionDiagnostic?: (diagnostic: { sessionId: string; operationId?: string; reason: "manual" | "threshold" | "overflow"; outcome: "success" | "failure" | "cancelled"; errorMessage?: string }) => void;
   stopSteeringDiagnostic?: (diagnostic: { sessionId: string; queuedSteerCount: number; outcome: "started" | "completed" | "stopped" | "failed" | "unknown" }) => void;
   manualCompactionAdopted?: NonNullable<RunOperations<FixedSetting>["dependencies"]["manualCompactionAdopted"]>;
@@ -1039,6 +1040,10 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
       || this.hasDetachedDashboardWork();
   }
 
+  public hasLiveChildren(): boolean {
+    return (this.dependencies.liveChildren?.(this.id) ?? 0) > 0;
+  }
+
   public hasDetachedDashboardWork(): boolean {
     return this.ownedTurns.liveExtensionActivities().length > 0;
   }
@@ -1318,7 +1323,7 @@ export class RuntimeSlot extends RunOperations<FixedSetting> {
           directBashProcesses.toolDefinition(trust.cwd) as unknown as ToolDefinition,
           ...(this.ownedTurns.worker ? [this.ownedTurns.worker.checkinTool(() => this.id, () => this.activeOperationId && !this.runAbort.abortedOperations.has(this.activeOperationId) ? this.ownedTurns.taskTurnOperationId(this.activeOperationId) : undefined), this.ownedTurns.worker.tool(() => this.id, () => this.activeOperationId && !this.runAbort.abortedOperations.has(this.activeOperationId) ? this.ownedTurns.taskTurnOperationId(this.activeOperationId) : undefined,
             async report => {
-              const live = (await this.ownedTurns.liveSubagentRuns()).length;
+              const live = this.dependencies.liveChildren?.(this.id) ?? 0;
               if (live > 0) throw new GatewayError("conflict", reportLiveRunsRefusal(live), true);
               await this.persistCanonicalCustomEntry(HOME_TASK_REPORT, JSON.parse(JSON.stringify(report)), report.receiptId,
                 this.runWork.get(report.operationId));

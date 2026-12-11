@@ -67,6 +67,7 @@ export interface OwnedTurnRuntime {
   emit(topic: string, data: JsonValue): void;
   publishSnapshot(): void;
   hasDetachedDashboardWork(): boolean;
+  hasLiveChildren(): boolean;
   abort(kind: "agent", operationId: string, reason?: string): Promise<void>;
   extensionToolOrigin(name: string): ExtensionToolOrigin | undefined;
   processChildSessionBinding(id: string): { ref: string; producerId: string; sessionOwnerId?: string; runId?: string } | undefined;

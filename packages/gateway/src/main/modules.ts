@@ -34,6 +34,8 @@ import { createDecisionsModule } from "../modules/decisions/module.js";
 import type { DecisionDelivery } from "../modules/decisions/decision-delivery.js";
 import { GatewayError } from "../errors.js";
 import { ChildTasks } from "../kernel/tasks/child-tasks.js";
+import { childTaskModule } from "../kernel/tasks/child-tool.js";
+import { splitModelRef } from "../kernel/settings/tool-contract.js";
 import { sampleHostMemory } from "../foundation/host-memory.js";
 
 export interface ModuleOwners extends RecentModelSignals {
@@ -51,7 +53,7 @@ export interface ModuleOwners extends RecentModelSignals {
 }
 
 export function gatewayModules(owners: () => ModuleOwners, projectOptions?: ConstructorParameters<typeof ProjectLifecycle>[2],
-  validateChildMarker?: (sessionId: string, marker: unknown) => Promise<void>) {
+  validateChildMarker?: (sessionId: string, marker: unknown) => Promise<void>, childTasks?: () => ChildTasks) {
   const registry = () => owners().registry;
   let decisions: DecisionDelivery | undefined;
   const home = createHomeModules(() => {
@@ -134,6 +136,7 @@ export function gatewayModules(owners: () => ModuleOwners, projectOptions?: Cons
         return { sessionId: task.sessionId, checkins: task.checkins ?? [] };
       },
     }), delivery => { decisions = delivery; }),
+    ...(childTasks ? [childTaskModule(childTasks)] : []),
     home.home,
     home.research,
   ] };
@@ -143,8 +146,12 @@ export async function startGatewayModules(platform: Omit<GatewayHost, "contract"
   initTheme();
   let children: ChildTasks | undefined;
   const childTasks = () => children ??= new ChildTasks({ tronHome: owners().home.tronHome, workspace: modules.contract(workspaceModule),
-    sessions: owners().registry, trust: owners().home.trust, hostMemory: owners().home.hostMemory ?? sampleHostMemory });
-  const composition = gatewayModules(owners, projectOptions, (sessionId, marker) => childTasks().validateMarker(sessionId, marker));
+    sessions: owners().registry, trust: owners().home.trust, hostMemory: owners().home.hostMemory ?? sampleHostMemory,
+    subagentModel: async queue => {
+      const first = (await owners().home.modelQueue?.availability("subagent", undefined, queue))?.models.find(entry => entry.available);
+      return first ? splitModelRef(first.model) : undefined;
+    } });
+  const composition = gatewayModules(owners, projectOptions, (sessionId, marker) => childTasks().validateMarker(sessionId, marker), childTasks);
   const modules = await ModuleHost.start(composition.modules, platform, composition.runtimeOrder);
   return { modules, home: composition.home, projects: modules.contract(composition.projects), recentModels: modules.contract(composition.providers), childTasks };
 }

@@ -107,7 +107,7 @@ interface QueueOptions {
   stopSignal?: () => AbortSignal | undefined;
 }
 
-const SUBAGENT_MODELS_GUIDANCE = `Explicit eligible subagent model choices in your brief take precedence over the default queue: pass the chosen provider/model to the subagent launch. Otherwise, launch subagents with model ${SUBAGENT_QUEUE_MODEL.provider}/${SUBAGENT_QUEUE_MODEL.id}: it runs the first available one of the turn frame's Subagent models and moves along that queue on a usage-limit error. If an explicit choice is unavailable or hits a usage limit, disclose the reason and the chosen fallback; do not silently substitute the queue default.`;
+const SUBAGENT_MODELS_GUIDANCE = "Explicit eligible child model choices in your brief take precedence over the default queue: pass the chosen provider/model as the child start model. Otherwise omit model: the child runs the first available one of the turn frame's Subagent models and moves along that queue on a usage-limit error. If an explicit choice is unavailable or hits a usage limit, disclose the reason and the chosen fallback; do not silently substitute the queue default.";
 
 export function subagentModelsText(models: readonly QueueModelState[]): string {
   return models.map(entry => entry.available ? `${entry.model} (available)` : `${entry.model} (skipped: ${entry.reason ?? "unavailable"})`).join(", ");

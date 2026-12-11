@@ -164,9 +164,6 @@
     "src/e2e/sessions/session-heap.lock.integration.test.ts": {
       "timeout-literal": 2
     },
-    "src/e2e/transport/gateway-process-prompt.e2e.test.ts": {
-      "timeout-literal": 1
-    },
     "src/e2e/transport/request-span.integration.test.ts": {
       "sleep": 1,
       "timeout-literal": 2
@@ -182,6 +179,10 @@
       "timeout-literal": 12,
       "wall-clock-expect": 2
     },
+    "src/kernel/tasks/task-store.integration.test.ts": {
+      "sleep": 1,
+      "timeout-literal": 13
+    },
     "src/lifecycle/exit-after-shutdown.e2e.test.ts": {
       "sleep": 1,
       "timeout-literal": 1
@@ -194,10 +195,6 @@
     },
     "src/modules/home/home-receipt-crash.e2e.test.ts": {
       "timeout-literal": 1
-    },
-    "src/kernel/tasks/task-store.integration.test.ts": {
-      "sleep": 1,
-      "timeout-literal": 13
     },
     "src/modules/home/home-wake-inbox.integration.test.ts": {
       "timeout-literal": 2

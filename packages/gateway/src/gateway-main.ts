@@ -353,7 +353,6 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
   tronHome: config.tronHome,
   resources: resourceSampler,
   delegatedArtifactRoot: delegatedRoot,
-  managedSubagents,
   mcpAuth: { openUrl: (operationId, url, sessionId, server) => auth.openMcpAuthorizationUrl(operationId, url, sessionId, server) },
   idleRuntimeMs: config.idleRuntimeMs,
   maximumLiveRuntimes: config.maxLiveRuntimes,
@@ -369,6 +368,7 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
   },
   beforeSessionDelete: (sessionId) => automations.blockSessionTarget(sessionId),
   stopChildren: (sessionId) => childTasks().stopChildren(sessionId),
+  liveChildren: (sessionId) => childTasks().liveCount(sessionId),
   sessionClosed: (sessionId) => {
     auth.cancelSession(sessionId);
   },
@@ -510,8 +510,8 @@ const packages = new PackageService(
   managedSubagents,
   outsideSettings,
 );
-const hookResources = new HookResources(config.agentDir, trust, workRegistry, managedSubagents);
-const scopeToolCatalog = new ScopeToolCatalog(config.agentDir, trust, workRegistry, managedSubagents);
+const hookResources = new HookResources(config.agentDir, trust, workRegistry);
+const scopeToolCatalog = new ScopeToolCatalog(config.agentDir, trust, workRegistry);
 const automationStore = new AutomationStore(config.tronHome, {
   changed: (automationId) => transport?.broadcast("automation.changed", {
     catalogRevision: automationStore.status().catalogRevision,

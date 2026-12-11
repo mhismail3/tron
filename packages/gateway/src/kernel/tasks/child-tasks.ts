@@ -19,15 +19,17 @@ import { TaskStore, type SessionParent, type TaskNamespaceWorkspace, type TaskRe
 
 const CHILD_TASK_LIMIT = 8;
 const READ_ONLY_TOOLS = ["read", "grep", "find", "ls"];
-const PARENT_ONLY_TOOLS = new Set(["subagent", "subagent_supervisor", "bg_wait", "checkin", "report"]);
+const PARENT_ONLY_TOOLS = new Set(["child", "checkin", "report"]);
+const SUBAGENT_QUEUE = "model.queue[role=subagent]";
 
-interface ChildTaskRequest { taskId: string; intent: string; tools: "read-only" | "inherit"; folder?: string; title?: string }
+interface ChildTaskRequest { taskId: string; intent: string; tools: "read-only" | "inherit"; folder?: string; title?: string; model?: ModelRef }
+type ModelRef = { provider: string; id: string };
 interface ChildTaskResumeRequest extends TaskWorkerControl { text?: string }
 interface ChildTaskResult { task: TaskRecord<SessionParent>; text: string }
 interface ChildTaskStarted { taskId: string; sessionId: string; operationId: string }
 interface Trust { inspect(path: string): Promise<{ cwd: string; projectDir: string; effectiveDecision: boolean | null }> }
 type Task = TaskRecord<SessionParent>;
-interface Owner { tasks: TaskOperations<SessionParent>; inbox: ChildResultInbox; held: Map<string, number>; running: Map<string, Promise<Task>> }
+interface Owner { tasks: TaskOperations<SessionParent>; inbox: ChildResultInbox; held: Map<string, number>; running: Map<string, Promise<Task>>; cascaded: Set<string>; stopped: Set<string> }
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -36,6 +38,7 @@ export class ChildTasks {
 
   constructor(private readonly options: {
     tronHome: string; workspace: TaskNamespaceWorkspace; sessions: SessionOperations; trust: Trust; hostMemory: () => Promise<HostMemory>;
+    subagentModel: (queue: readonly string[]) => Promise<ModelRef | undefined>;
   }) {}
 
   start(parentSessionId: string, request: ChildTaskRequest & { wake: true }): Promise<ChildTaskStarted>;
@@ -48,11 +51,14 @@ export class ChildTasks {
     }
     const tools = request.tools === "read-only" ? READ_ONLY_TOOLS
       : parent.runtime.session.getActiveToolNames().filter(name => !PARENT_ONLY_TOOLS.has(name));
-    const { model, thinkingLevel } = parent.snapshot();
+    const selected = parent.settingsSessionLayer().fixed?.[SUBAGENT_QUEUE]?.value as readonly string[] | undefined;
+    const queue = [...selected ?? await this.options.sessions.modelQueueOf("subagent")];
+    const { model: parentModel, thinkingLevel } = parent.snapshot();
+    const model = request.model ?? await this.options.subagentModel(queue) ?? parentModel;
     const owner = await this.owner(parentSessionId);
     const wake = request.wake === true;
     return this.follow(owner, request.taskId, wake, signal, () => owner.tasks.start({ parent: { sessionId: parentSessionId } }, {
-      taskId: request.taskId, intent: request.intent, target: request.folder ?? parent.cwd, tools,
+      taskId: request.taskId, intent: request.intent, target: request.folder ?? parent.cwd, tools, modelQueues: { worker: queue, subagent: [] },
       ...(request.title === undefined ? {} : { title: request.title }),
       ...(model ? { model: { provider: model.provider, id: model.id } } : {}),
       ...(model && thinkingLevel ? { thinking: thinkingLevel as ModelThinkingLevel } : {}),
@@ -102,10 +108,28 @@ export class ChildTasks {
       for (const task of settled) {
         const text = await owner.tasks.resultText(task);
         await acknowledge(owner.tasks.store, task.taskId, parentSessionId, text);
+        forget(owner, task.taskId);
         results.push({ task: (await owner.tasks.store.read(task.taskId))!, text });
       }
       return results;
     } finally { release(owner, ids); }
+  }
+
+  async record(parentSessionId: string, taskId: string): Promise<Task> {
+    const tasks = await this.existing(parentSessionId);
+    if (!tasks) throw new GatewayError("not_found", "No child with this id");
+    return tasks.result(taskId);
+  }
+
+  async records(parentSessionId: string): Promise<Task[]> {
+    const tasks = await this.existing(parentSessionId);
+    const records: Task[] = [];
+    if (tasks) for await (const record of tasks.store.records()) records.push(record);
+    return records.sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  liveCount(parentSessionId: string): number {
+    return this.owners.get(parentSessionId)?.running.size ?? 0;
   }
 
   async steer(parentSessionId: string, control: TaskWorkerControl & { text: string }): Promise<void> {
@@ -113,18 +137,27 @@ export class ChildTasks {
   }
 
   async stop(parentSessionId: string, control: TaskWorkerControl): Promise<void> {
-    await (await this.owner(parentSessionId)).tasks.stop(control);
+    const owner = await this.owner(parentSessionId);
+    owner.stopped.add(control.taskId);
+    await owner.tasks.stop(control);
   }
 
   async stopChildren(parentSessionId: string): Promise<string[]> {
     const tasks = await this.existing(parentSessionId);
     if (!tasks) return [];
+    const { cascaded } = this.owners.get(parentSessionId)!;
     const active: Array<{ taskId: string; operationId: string }> = [];
     for await (const record of tasks.store.records()) {
       if (record.lifecycle === "active" && record.operationId) active.push({ taskId: record.taskId, operationId: record.operationId });
     }
+    for (const control of active) cascaded.add(control.taskId);
     const stopped = await Promise.allSettled(active.map(control => tasks.stop(control)));
-    return active.filter((_control, index) => stopped[index]!.status === "fulfilled").map(control => control.taskId);
+    const failed: string[] = [];
+    for (const [index, control] of active.entries()) {
+      if (stopped[index]!.status === "rejected" && (await tasks.store.read(control.taskId))?.lifecycle !== "terminal") failed.push(control.taskId);
+    }
+    if (failed.length) throw new GatewayError("conflict", `Could not stop child tasks ${failed.join(", ")}`);
+    return active.map(control => control.taskId);
   }
 
   async validateMarker(sessionId: string, marker: unknown): Promise<void> {
@@ -158,7 +191,10 @@ export class ChildTasks {
     catch (error) { if (!wake) release(owner, [held]); throw error; }
     const { taskId, sessionId, operationId, completion } = handle;
     owner.running.set(taskId, completion);
-    void completion.catch(() => {}).finally(() => { if (owner.running.get(taskId) === completion) owner.running.delete(taskId); });
+    void completion.catch(() => {}).finally(() => {
+      if (owner.running.get(taskId) === completion) owner.running.delete(taskId);
+      if (owner.stopped.has(taskId)) void owner.inbox.publish(taskId);
+    });
     if (wake) return { taskId, sessionId, operationId };
     const stop = () => void owner.tasks.stop({ taskId, operationId }).catch(() => {});
     signal?.addEventListener("abort", stop, { once: true });
@@ -167,6 +203,7 @@ export class ChildTasks {
       const task = await completion;
       const text = await owner.tasks.resultText(task);
       await acknowledge(owner.tasks.store, taskId, task.parent.sessionId, text);
+      forget(owner, taskId);
       return { task: (await owner.tasks.store.read(taskId))!, text };
     } finally {
       signal?.removeEventListener("abort", stop);
@@ -186,7 +223,8 @@ export class ChildTasks {
           return inspection.effectiveDecision === true ? inspection.cwd : undefined;
         } });
       const held = new Map<string, number>();
-      const inbox = new ChildResultInbox(parentSessionId, store, sessions,
+      const cascaded = new Set<string>(), stopped = new Set<string>(), running = new Map<string, Promise<Task>>();
+      const inbox = new ChildResultInbox(parentSessionId, store, sessions, { cascaded, stopped, live: taskId => running.has(taskId) },
         task => held.has(task.taskId) || (task.resumes !== undefined && held.has(task.resumes.taskId)),
         task => tasks.resultText(task).catch(() => ""));
       const tasks = new TaskOperations<SessionParent>(store, authorization, sessions, undefined, inbox, {
@@ -204,13 +242,18 @@ export class ChildTasks {
         modelQueues: async () => ({ worker: await sessions.modelQueueOf("worker"), subagent: await sessions.modelQueueOf("subagent") }),
         admitChoice: async choice => ({ ...(choice.model ? { model: choice.model } : {}), ...(choice.thinking === undefined ? {} : { thinking: choice.thinking }) }),
       });
-      owner = { tasks, inbox, held, running: new Map() };
+      owner = { tasks, inbox, held, running, cascaded, stopped };
       this.owners.set(parentSessionId, owner);
     }
     const status = await owner.tasks.recover();
     if (!status.available) throw new GatewayError("conflict", "Child task records are unavailable", false, { reason: status.reason });
     return owner;
   }
+}
+
+function forget(owner: Owner, taskId: string): void {
+  owner.cascaded.delete(taskId);
+  owner.stopped.delete(taskId);
 }
 
 function hold(owner: Owner, taskId: string): void {
@@ -240,6 +283,7 @@ class ChildResultInbox implements TaskResultInbox {
   private readonly queue = new AsyncMutex();
 
   constructor(private readonly parentSessionId: string, private readonly store: TaskStore<SessionParent>, private readonly sessions: SessionOperations,
+    private readonly stops: { cascaded: Set<string>; stopped: Set<string>; live: (taskId: string) => boolean },
     private readonly held: (task: Task) => boolean, private readonly text: (task: Task) => Promise<string>) {}
 
   async publishStall(): Promise<void> {}
@@ -256,27 +300,39 @@ class ChildResultInbox implements TaskResultInbox {
       if (task.wake.state === "claimed") { await this.settleClaim(taskId, operationId); continue; }
       if (this.held(task)) return;
       const evidence = task.terminalEvidence!;
-      if (evidence.reason.startsWith("admission-") || evidence.reason === "task-stop") { await this.mark(taskId, "acknowledged", operationId, ""); return; }
       const slot = await this.sessions.acquire(this.parentSessionId);
       const changed = slot.waitForStateChange();
-      if (slot.isBusy) { await changed; continue; }
+      const worker = slot.ownedTurns.worker;
+      const own = evidence.reason === "task-stop" && this.stops.stopped.has(taskId);
+      if (own && worker && this.stops.live(taskId)) return;
+      const parked = worker && slot.ownedTurns.waitingTask && slot.ownedTurns.waitingTask.wakeOperationId === undefined;
+      if (evidence.reason.startsWith("admission-") || this.stops.cascaded.has(taskId) || (evidence.reason === "task-stop" && (!worker || (own && !parked)))) {
+        await this.mark(taskId, "acknowledged", operationId, ""); return;
+      }
+      if (worker ? !worker.acceptsSteering : slot.canonicalTaskEvidence().some(entry => entry.type === "custom" && entry.customType === HOME_TASK_MARKER)) {
+        await this.mark(taskId, "acknowledged", operationId, ""); return;
+      }
+      if (worker ? !parked && !(slot.hasActiveAgentRun && worker.acceptsSteering) : slot.isBusy) { await changed; continue; }
       const text = await this.text(task);
       if (this.held(task)) return;
-      const resume = task.sessionId && task.operationId ? ` To continue it, resume taskId ${task.taskId} with operationId ${task.operationId}.` : "";
+      const resume = task.sessionId && task.operationId ? ` To continue it, call child resume with taskId ${task.taskId}.` : "";
       const content = injectedText(`Child task ${task.taskId} settled (${evidence.outcome}: ${evidence.reason}).${resume}${text ? `\n\n${text}` : ""}`,
         "worker", "task-result", "none", `child session ${task.sessionId}`);
       await this.mark(taskId, "claimed", operationId, content);
+      const origin = { kind: "gateway" as const, ownerId: task.taskId, title: "Child task", confidence: "boundary" as const };
       try {
-        const lease = await this.sessions.acquireOwnedSessionLease(this.parentSessionId);
-        let released = false;
-        const done = () => { if (!released) { released = true; lease.release(); } };
-        try {
-          await lease.slot.prompt(content, [], undefined, undefined, undefined, { operationId,
-            origin: { kind: "gateway", ownerId: task.taskId, title: "Child task", confidence: "boundary" }, onTerminal: done });
-        } catch (error) { done(); throw error; }
+        if (worker) {
+          await slot.prompt(content, [], "steer", undefined, undefined, { kind: "subagentWake", operationId, origin, expandPromptTemplates: false });
+        } else {
+          const lease = await this.sessions.acquireOwnedSessionLease(this.parentSessionId);
+          let released = false;
+          const done = () => { if (!released) { released = true; lease.release(); } };
+          try { await lease.slot.prompt(content, [], undefined, undefined, undefined, { operationId, origin, onTerminal: done }); }
+          catch (error) { done(); throw error; }
+        }
       } catch (error) {
         await this.settleClaim(taskId, operationId);
-        if (!(error instanceof GatewayError && (error.retryable || error.code === "busy"))) return;
+        if (!(error instanceof GatewayError && (error.retryable || error.code === "busy" || (worker && error.code === "conflict")))) return;
         await changed;
         continue;
       }
@@ -295,5 +351,6 @@ class ChildResultInbox implements TaskResultInbox {
 
   private async mark(taskId: string, state: "claimed" | "acknowledged", operationId: string, text: string): Promise<void> {
     await this.store.updateWake(taskId, wake => delivered(wake, state, this.parentSessionId, operationId, text));
+    if (state === "acknowledged") { this.stops.cascaded.delete(taskId); this.stops.stopped.delete(taskId); }
   }
 }

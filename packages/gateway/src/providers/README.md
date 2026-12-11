@@ -163,7 +163,7 @@ failures. OpenCode Go's usage endpoint retains its distinct entitlement/auth/oth
   queue, `model-queue-session.ts` adds the worker's choice (from its fixed model and
   thinking settings and their recorded source) and the live subagent queue availability
   to the turn frame, and the `tron/subagent` extension sets the `subagent_models` system
-  section with the standing launch guidance. Briefs carry only the task.
+  section with the standing guidance for `child` starts. Briefs carry only the task.
 - A worker's provider error after Pi's retries (`model-queue-extension.ts`): the first in an
   operation waits 60 s (task Stop or drain cancels it) and retries the same model; a later one
   moves down the queue without recording the model in the shared usage ledger, so other

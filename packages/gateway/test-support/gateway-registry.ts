@@ -108,6 +108,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
     () => ({ registry, home, display, decisionsChanged, openAIModelEligibility, connections, scheduleToolOperations, recentModelsChanged, persistenceDiagnostic: options.persistenceDiagnostic, history: history?.(), maxUploadBytes }), projectOptions);
   const registry: RuntimeRegistry = new RuntimeRegistry({ ...registryOptions, modules, settingsSchema: TEST_SETTINGS_SCHEMA,
     stopChildren: sessionId => childTasks().stopChildren(sessionId),
+    liveChildren: sessionId => childTasks().liveCount(sessionId),
     beforeSessionRekey: async (previousId, nextId, runtime) => {
       await display.grantReferences(previousId, nextId, runtime);
       await registryOptions.beforeSessionRekey?.(previousId, nextId, runtime);

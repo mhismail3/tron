@@ -113,6 +113,7 @@ export abstract class RunRuntime<FixedAt> {
   abstract pendingBackgroundProcesses(): string[];
   abstract notificationTitle(): string;
   abstract hasDetachedDashboardWork(): boolean;
+  abstract hasLiveChildren(): boolean;
   abstract persistCanonicalCustomEntry(type: string, data: JsonValue, identity: string, work?: GatewayWorkHandle): Promise<void>;
   abstract readonly id: string;
   abstract readonly usesHomeSettings: boolean;
@@ -136,6 +137,7 @@ export abstract class RunRuntime<FixedAt> {
     compactionDiagnostic?: (diagnostic: { sessionId: string; operationId?: string; reason: "manual" | "threshold" | "overflow"; outcome: "success" | "failure" | "cancelled"; errorMessage?: string }) => void;
     persistenceDiagnostic?: (id: string, code: string) => void;
     stopChildren?: (sessionId: string) => Promise<unknown>;
+    liveChildren?: (sessionId: string) => number;
     stopSteeringDiagnostic?: (event: {
       sessionId: string;
       queuedSteerCount: number;
