@@ -3,6 +3,7 @@ import TronMobileCore
 
 struct TaskDetailView: View {
     let task: TaskStatusResult
+    let idPrefix: String
     let status: TronListStatus
     let accent: Color
     let open: (HomeTextReading) -> Void
@@ -29,14 +30,14 @@ struct TaskDetailView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .tronGlassSurface()
             .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("home-task-header")
+            .accessibilityIdentifier("\(idPrefix)-task-header")
             briefCard(task.intent.text)
             if let terminal = task.terminalEvidence.value {
                 TronSettingsGroup("Result") {
                     TronSettingsRow(icon: Self.taskIcon(task.lifecycle, outcome: terminal.outcome),
                                     title: terminal.outcome == .needsInput ? "Stopped" : terminal.outcome.rawValue.capitalized, subtitle: terminal.reason,
                                     subtitleLineLimit: nil, accent: accent)
-                        .tronListMarkers("home-task-result")
+                        .tronListMarkers("\(idPrefix)-task-result")
                 }
             }
             workerCard(task)
@@ -52,14 +53,14 @@ struct TaskDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
                     .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("home-task-brief")
+                    .accessibilityIdentifier("\(idPrefix)-task-brief")
                 if preview.isTruncated {
                     TronSettingsDivider(accent: accent)
                     Button { open(HomeTextReading(id: "brief", title: "Brief", text: text)) } label: {
                         TronSettingsRow(icon: "text.alignleft", title: "View All", accent: accent)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityIdentifier("home-task-brief-view-all")
+                    .accessibilityIdentifier("\(idPrefix)-task-brief-view-all")
                 }
             }
         }
@@ -71,7 +72,7 @@ struct TaskDetailView: View {
                 VStack(spacing: 0) {
                     let rows = workerRows(task)
                     if let checkin = task.checkins.last {
-                        HomeTaskCheckinView(checkin: checkin, identifier: "home-task-checkin",
+                        HomeTaskCheckinView(checkin: checkin, identifier: "\(idPrefix)-task-checkin",
                             context: checkin.operationId == task.operationId.value
                                 ? "Current operation · \(HomeTaskPresentation.stateLabel(lifecycle: task.lifecycle, outcome: task.terminalEvidence.value?.outcome))"
                                 : "Earlier operation", heading: "Latest check-in")
@@ -83,8 +84,8 @@ struct TaskDetailView: View {
                                             subtitle: "Every operation and resume", accent: accent)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("home-task-view-checkins")
-                        .tronListMarkers("home-task-view-checkins")
+                        .accessibilityIdentifier("\(idPrefix)-task-view-checkins")
+                        .tronListMarkers("\(idPrefix)-task-view-checkins")
                         if !rows.isEmpty { TronSettingsDivider(accent: accent) }
                     }
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
@@ -104,7 +105,7 @@ struct TaskDetailView: View {
                                             subtitleLineLimit: nil, accent: accent) {
                                 TronStatusPill(text: run.state.rawValue.capitalized, accent: accent)
                             }
-                            .tronListMarkers("home-task-run-\(run.id)")
+                            .tronListMarkers("\(idPrefix)-task-run-\(run.id)")
                         }
                         if runs.total > runs.runs.count {
                             TronSettingsDivider(accent: accent)
@@ -117,12 +118,12 @@ struct TaskDetailView: View {
 
     private func workerRows(_ task: TaskStatusResult) -> [(icon: String, title: String, value: String, id: String)] {
         var rows: [(icon: String, title: String, value: String, id: String)] = []
-        if let model = task.workerModel.value { rows.append(("cpu", "Model", model.displayName, "home-task-model")) }
-        rows.append(("person.2", "Subagents", Self.subagentLine(task.subagents), "home-task-subagents"))
+        if let model = task.workerModel.value { rows.append(("cpu", "Model", model.displayName, "\(idPrefix)-task-model")) }
+        rows.append(("person.2", "Subagents", Self.subagentLine(task.subagents), "\(idPrefix)-task-subagents"))
         if let spend = task.spend.value {
             rows.append(("gauge.with.dots.needle.33percent", "Tokens",
                          HomeTaskPresentation.spendText(spend),
-                         "home-task-spend"))
+                         "\(idPrefix)-task-spend"))
         }
         return rows
     }
@@ -157,5 +158,52 @@ struct TaskDetailView: View {
 extension HomeSheetTime {
     static func relative(milliseconds: Int, now: Date = .now) -> String {
         RelativeDateTimeFormatter().localizedString(for: Date(timeIntervalSince1970: Double(milliseconds) / 1000), relativeTo: now)
+    }
+}
+
+extension HomeTaskPresentation {
+    static func status(_ row: HomeTaskSummary) -> TronListStatus {
+        switch row.lifecycle {
+        case .pending: return row.pendingGrant ? TronListStatus(text: "Needs Input", tone: .tronAmber) : TronListStatus(text: "Pending", tone: .tronSlate)
+        case .active:
+            return row.waitingFor == nil ? TronListStatus(text: "Running", tone: .tronEmerald, live: true)
+                : TronListStatus(text: "Waiting", tone: .tronAmber)
+        case .terminal:
+            return switch row.outcome.value {
+            case .final: TronListStatus(text: "Completed", tone: .tronSuccess)
+            case .limited: TronListStatus(text: "Limited", tone: .tronAmber)
+            case .interrupted, .needsInput: TronListStatus(text: "Stopped", tone: .tronSlate)
+            case .progress: TronListStatus(text: "Partial", tone: .tronAmber)
+            case .unknown, nil: TronListStatus(text: "Finished", tone: .tronSlate)
+            }
+        }
+    }
+
+    static func status(_ task: TaskStatusResult, row: HomeTaskSummary?) -> TronListStatus {
+        if let row, row.lifecycle == task.lifecycle, task.lifecycle != .terminal { return status(row) }
+        let outcome = task.terminalEvidence.value?.outcome
+        return TronListStatus(text: stateLabel(lifecycle: task.lifecycle, outcome: outcome), tone: TaskDetailView.taskAccent(task.lifecycle, outcome: outcome))
+    }
+
+    static func subtext(_ row: HomeTaskSummary) -> String? {
+        if let wait = row.waitingFor { return waitText(wait) }
+        if let checkin = row.checkins.last {
+            if row.lifecycle != .terminal, let blocker = checkin.blocker, !blocker.isEmpty { return "\(checkin.step) — blocked: \(blocker)" }
+            return checkin.next.isEmpty ? checkin.step : "\(checkin.step) — next: \(checkin.next)"
+        }
+        if row.pendingGrant { return "Waiting for a grant" }
+        return nil
+    }
+
+    static func waitText(_ wait: HomeTaskWaitFor) -> String {
+        if wait.decision != nil { return "Waiting for a decision" }
+        if let task = wait.task { return wait.until == .heavyDone ? "Waiting for \(task) to finish its heavy run" : "Waiting for \(task) to settle" }
+        return "Waiting for a heavy slot"
+    }
+
+    static func rowContent(_ row: HomeTaskSummary, now: Date = .now) -> TronListRowContent {
+        TronListRowContent(title: title(title: row.title, briefText: nil, project: row.project), status: status(row),
+                           subtext: subtext(row), tags: row.project.isEmpty ? [] : [TronListTag(text: row.project)],
+                           timestamp: TronListTime.short(milliseconds: row.updatedAt, now: now))
     }
 }

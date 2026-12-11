@@ -34,7 +34,6 @@ struct TasksSheet: View {
     private var pages: [HomeTaskPage] { store.pages.compactMap { if case .tasks(let page?, _) = $0.page { page } else { nil } } }
     private var homeStatus: HomeStatus? { if case .tasks(_, let status) = store.pages.first?.page { status } else { nil } }
     private var next: HomeSheetReadQuery? { pages.last?.nextCursor.map { .tasks(owner, $0, filter: filter) } }
-    private var quietPoll: Bool { polling }
 
     private struct Row: Identifiable { let row: HomeTaskSummary; let position: Int; var id: String { row.id } }
     private var rows: [Row] {
@@ -44,7 +43,7 @@ struct TasksSheet: View {
 
     private var tail: TronFeedTail {
         if let error = store.error { return .failed(error) }
-        if store.loading, !quietPoll { return .loading }
+        if store.loading, !polling { return .loading }
         guard store.hasPage, next == nil, let first = rows.last?.row else { return .idle }
         return .end("First task · \(TronListTime.short(milliseconds: first.createdAt))")
     }
@@ -54,14 +53,14 @@ struct TasksSheet: View {
     var body: some View {
         NavigationStack {
             Group {
-                if store.hasPage, store.error == nil, !store.loading || quietPoll, next == nil, rows.isEmpty {
-                    TronFeedEmptyState(identifier: "tasks-viewport") { captions } placeholder: { placeholders }
+                if store.hasPage, store.error == nil, !store.loading || polling, next == nil, rows.isEmpty {
+                    TronFeedEmptyState(identifier: "\(owner.idPrefix)-tasks-viewport") { captions } placeholder: { placeholders }
                 } else if store.hasPage {
-                    TronFeed(items: rows, identifier: "tasks-viewport", ordinal: \.position, total: rows.count, totalIsExact: next == nil,
+                    TronFeed(items: rows, identifier: "\(owner.idPrefix)-tasks-viewport", ordinal: \.position, total: rows.count, totalIsExact: next == nil,
                              tail: tail, loadMore: loadMore, retry: retry) {
                         VStack(alignment: .leading, spacing: TronListMetrics.feedGap) { captions; placeholders }.padding(.bottom, 4)
                     } row: { item in
-                        TronListCard(HomeTaskPresentation.rowContent(item.row), identifier: "task-\(item.row.taskId)") {
+                        TronListCard(HomeTaskPresentation.rowContent(item.row), identifier: "\(owner.idPrefix)-task-\(item.row.taskId)") {
                             guard canAct else { return }; selected = item.row
                         }
                     }
@@ -75,13 +74,13 @@ struct TasksSheet: View {
                         .tronSheetContentInsets(top: 4)
                     }
                     .tronScrollEdgeChrome()
-                    .accessibilityIdentifier("tasks-viewport")
+                    .accessibilityIdentifier("\(owner.idPrefix)-tasks-viewport")
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    TronFilterMenu(isFiltered: filter != .all, identifier: "tasks-filter", value: filter.title) {
+                    TronFilterMenu(isFiltered: filter != .all, identifier: "\(owner.idPrefix)-tasks-filter", value: filter.title) {
                         TronFilterPicker(title: "Tasks", selection: $filter, options: HomeTaskFilter.allCases.map { ($0.title, $0) })
                     }
                     .disabled(!active || identity == nil)
@@ -90,7 +89,7 @@ struct TasksSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: accent)
-                    }.accessibilityLabel("Done").accessibilityIdentifier("tasks-done")
+                    }.accessibilityLabel("Done").accessibilityIdentifier("\(owner.idPrefix)-sheet-done-tasks")
                 }
             }
             .task(id: LoadKey(identity: identity, active: active)) {
@@ -98,12 +97,12 @@ struct TasksSheet: View {
                 deferredMore = false
                 polling = false
                 var request = store.request(for: identity)
+                if case .taskSpend(let total)? = try? await model.readHomeSheet(.taskSpend(owner), identity: identity.admission,
+                                                                                isCurrent: { active && self.identity == identity }) {
+                    spend = total
+                }
                 while !Task.isCancelled {
                     if let request { await load(request, identity: identity) }
-                    if case .taskSpend(let total)? = try? await model.readHomeSheet(.taskSpend(owner), identity: identity.admission,
-                                                                                    isCurrent: { active && self.identity == identity }) {
-                        spend = total
-                    }
                     polling = false
                     guard !Task.isCancelled else { return }
                     if deferredMore, !store.loading { deferredMore = false; loadMore() }
@@ -123,13 +122,13 @@ struct TasksSheet: View {
 
     @ViewBuilder private var captions: some View {
         let scope = filter == .open ? "In progress." : filter == .finished ? "Finished work." : "All work."
-        let spent = spend.flatMap { $0.tasks > 0 ? " \(HomeTaskPresentation.spendText($0)) across \($0.tasks.formatted()) tasks." : nil } ?? ""
-        TronSettingsCaption("Newest first. \(scope) Open a task for its brief, worker and output.\(spent)")
+        let spent = spend.flatMap { $0.tasks > 0 ? " All \($0.tasks.formatted()) tasks used \(HomeTaskPresentation.spendText($0))." : nil } ?? ""
+        TronSettingsCaption("Newest first. \(scope) Open a task for its brief, worker, history and output.\(spent)")
             .containerValue(\.tronSettingsSection, false)
     }
 
     @ViewBuilder private var placeholders: some View {
-        if let status = homeStatus, !status.available || status.taskRecovery != .availableTrue {
+        if let status = homeStatus, !status.admitsTaskReads {
             TronPlaceholderState(title: "Task recovery needed", detail: status.taskRecovery.refusalReason ?? status.reason ?? "Task recovery is unavailable on this Gateway.", icon: "exclamationmark.triangle")
         }
         if rows.isEmpty, homeStatus?.admitsTaskReads != false {
@@ -149,7 +148,7 @@ struct TasksSheet: View {
     }
 
     private func loadMore() {
-        if quietPoll { deferredMore = true; return }
+        if polling { deferredMore = true; return }
         guard active, let identity, store.identity == identity, !store.loading, store.error == nil, let next else { return }
         Task { await load(.append(next), identity: identity) }
     }
@@ -211,7 +210,7 @@ struct TaskSheet: View {
                         }
                         .tronToolbarAction(accent: accent)
                         .accessibilityLabel("Open session")
-                        .accessibilityIdentifier("task-open-session")
+                        .accessibilityIdentifier("\(owner.idPrefix)-task-open-session")
                     }
                 }
                 ToolbarItem(placement: .principal) { TronSheetTitle(title: "Tasks", accent: accent) }
@@ -220,7 +219,7 @@ struct TaskSheet: View {
                         Image(systemName: "checkmark").font(TronTypography.buttonSM).tronToolbarAction(accent: accent)
                     }
                     .accessibilityLabel("Done")
-                    .accessibilityIdentifier("task-done")
+                    .accessibilityIdentifier("\(owner.idPrefix)-sheet-done-task")
                 }
             }
         }
@@ -269,10 +268,10 @@ struct TaskSheet: View {
                     TronPlaceholderState(title: "Task recovery needed", detail: status.taskRecovery.refusalReason ?? status.reason ?? "Task recovery is unavailable on this Gateway.", icon: "exclamationmark.triangle")
                 }
                 if let task {
-                    TaskDetailView(task: task, status: HomeTaskPresentation.status(task, row: row), accent: accent, open: { reading = $0 },
+                    TaskDetailView(task: task, idPrefix: owner.idPrefix, status: HomeTaskPresentation.status(task, row: row), accent: accent, open: { reading = $0 },
                                    viewCheckins: owner == .home ? { checkins = true } : nil)
                         .accessibilityElement(children: .contain)
-                        .accessibilityIdentifier("task-detail")
+                        .accessibilityIdentifier("\(owner.idPrefix)-task-detail")
                     outputGroup(task)
                     controlGroup(task)
                     if let status { redeliverGroup(task, status: status) }
@@ -288,10 +287,10 @@ struct TaskSheet: View {
         TronSettingsGroup("Output") {
             VStack(spacing: 0) {
                 actionRow(TaskTextKind.report.title, subtitle: task.lifecycle == .terminal ? "The settled result" : "Available when the task settles",
-                          icon: TaskTextKind.report.icon, id: "task-report", enabled: task.lifecycle == .terminal) { output = .report }
+                          icon: TaskTextKind.report.icon, id: "\(owner.idPrefix)-task-report", enabled: task.lifecycle == .terminal) { output = .report }
                 TronSettingsDivider(accent: accent)
                 actionRow(TaskTextKind.transcript.title, subtitle: "The worker's messages and tool calls", icon: TaskTextKind.transcript.icon,
-                          id: "task-transcript", enabled: task.sessionId != .null) { output = .transcript }
+                          id: "\(owner.idPrefix)-task-transcript", enabled: task.sessionId != .null) { output = .transcript }
             }
         }
     }
@@ -301,12 +300,12 @@ struct TaskSheet: View {
             TronSettingsGroup("Control") {
                 VStack(spacing: 0) {
                     if task.lifecycle == .active {
-                        actionRow("Steer", subtitle: "Send the worker a message", icon: "arrow.turn.down.right", id: "task-steer",
+                        actionRow("Steer", subtitle: "Send the worker a message", icon: "arrow.turn.down.right", id: "\(owner.idPrefix)-task-steer",
                                   enabled: canControl) { draft = ""; steering = true }
                         TronSettingsDivider(accent: accent)
-                        actionRow("Stop", icon: "stop.circle", destructive: true, id: "task-stop", enabled: canControl) { stopping = true }
+                        actionRow("Stop", icon: "stop.circle", destructive: true, id: "\(owner.idPrefix)-task-stop", enabled: canControl) { stopping = true }
                     } else {
-                        actionRow("Resume", subtitle: "Continue this task in its worker session", icon: "play.circle", id: "task-resume",
+                        actionRow("Resume", subtitle: "Continue this task in its worker session", icon: "play.circle", id: "\(owner.idPrefix)-task-resume",
                                   enabled: canControl) { draft = ""; resuming = true }
                     }
                 }
@@ -318,12 +317,12 @@ struct TaskSheet: View {
         if model.homeMutations.ownsUnresolvedCommand(profileID: profileID) {
             TronPlaceholderState(title: "Home change unresolved", detail: "Check completion; do not repeat the change.", icon: "clock")
             TronGlassCard {
-                actionRow("Check completion", icon: "arrow.clockwise", id: "task-check-completion", enabled: active && !working) { checkCompletion() }
+                actionRow("Check completion", icon: "arrow.clockwise", id: "\(owner.idPrefix)-task-check-completion", enabled: active && !working) { checkCompletion() }
             }
         } else if status.enabled, let homeID = status.homeId, let route = status.routeGeneration,
                   let wake = task.wake.value, wake.canRedeliver, wake.routeGeneration != route {
             TronSettingsGroup("Redeliver", detail: "Deliver this unadmitted result to the current Home. This does not replay the task.") {
-                actionRow("Redeliver result", icon: "arrow.uturn.forward", id: "task-redeliver", enabled: canControl && homeMutationsIdle) {
+                actionRow("Redeliver result", icon: "arrow.uturn.forward", id: "\(owner.idPrefix)-task-redeliver", enabled: canControl && homeMutationsIdle) {
                     redeliver(.redeliver(taskID: task.taskId, homeID: homeID, routeGeneration: route))
                 }
             }
@@ -345,31 +344,31 @@ struct TaskSheet: View {
     private func reload() { requestID = UUID() }
 
     private func control(_ control: TaskControl) {
-        guard canControl, let task = loaded?.task, let operationID = task.operationId.value else { return }
-        perform { _ = try await model.controlTask(control, owner: owner, taskID: task.taskId, operationID: operationID) }
+        guard canControl, let identity, let task = loaded?.task, let operationID = task.operationId.value else { return }
+        perform(identity) { try await model.controlTask(control, owner: owner, taskID: task.taskId, operationID: operationID, identity: identity) }
     }
 
     private func redeliver(_ command: HomeMutationCoordinator.Command) {
-        guard canControl, homeMutationsIdle, let authority = try? model.homeMutations.authority(profileID: profileID) else { return }
-        perform { try await model.performHomeControl(command, authority: authority) }
+        guard canControl, homeMutationsIdle, let identity, let authority = try? model.homeMutations.authority(profileID: profileID) else { return }
+        perform(identity) { try await model.performHomeControl(command, authority: authority) }
     }
 
     private func checkCompletion() {
-        guard let authority = try? model.homeMutations.authority(profileID: profileID) else { return }
-        perform { try await model.checkHomeControlCompletion(authority: authority) }
+        guard active, let identity, let authority = try? model.homeMutations.authority(profileID: profileID) else { return }
+        perform(identity) { try await model.checkHomeControlCompletion(authority: authority) }
     }
 
-    private func perform(_ operation: @escaping @MainActor () async throws -> Void) {
+    private func perform(_ admitted: HomeSheetReadIdentity, _ operation: @escaping @MainActor () async throws -> Void) {
         let intent = requestID
         working = true
         Task { @MainActor in
             defer { working = false }
             do {
                 try await operation()
-                guard requestID == intent, active else { return }
+                guard identity == admitted, requestID == intent, active else { return }
                 failure = nil; reload()
             } catch {
-                guard requestID == intent, active, !(error is CancellationError) else { return }
+                guard identity == admitted, requestID == intent, active, !(error is CancellationError) else { return }
                 failure = error.localizedDescription
             }
         }
@@ -418,7 +417,7 @@ struct TaskTextSheet: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .tronSheetContentInsets()
                 .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("task-\(kind.rawValue)-text")
+                .accessibilityIdentifier("\(owner.idPrefix)-task-\(kind.rawValue)-text")
             }
             .tronScrollEdgeChrome()
         }

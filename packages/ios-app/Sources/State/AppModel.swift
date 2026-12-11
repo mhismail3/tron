@@ -4050,7 +4050,8 @@ extension AppModel {
         return next
     }
 
-    func controlTask(_ control: TaskControl, owner: TaskOwner, taskID: String, operationID: String) async throws -> TaskStarted? {
+    func controlTask(_ control: TaskControl, owner: TaskOwner, taskID: String, operationID: String, identity: HomeSheetReadIdentity) async throws {
+        guard homeSheetReadIdentity(profileID: identity.profileID, surfaceToken: identity.surfaceToken) == identity else { throw CancellationError() }
         let commandID = uuidSource.next().uuidString
         var params: [String: JSONValue] = ["commandId": .string(commandID), "owner": .string(owner.wire),
                                            "taskId": .string(taskID), "operationId": .string(operationID)]
@@ -4059,11 +4060,13 @@ extension AppModel {
         case .stop: break
         case .resume(let text): if let text { params["text"] = .string(text) }
         }
-        let value = try await mutationExecutor.performValue(method: control.method, commandID: commandID, replayMissingReceipt: false) {
-            try await self.client.requestValue(control.method, JSONValue.object(params))
+        let value = try await mutationExecutor.performValue(method: control.method, commandID: commandID,
+            admission: .init(generation: identity.lifecycleGeneration, connectionID: nil), profileID: identity.profileID,
+            replayMissingReceipt: false) {
+            try await self.client.requestValue(control.method, JSONValue.object(params),
+                expectedConnection: GatewayConnectionAdmission(connectionID: identity.connectionID))
         }
-        guard case .resume = control else { return nil }
-        return try value.decodeWire(TaskStarted.decode)
+        if case .resume = control { _ = try value.decodeWire(TaskStarted.decode) }
     }
 
     func performHomeControl(_ command: HomeMutationCoordinator.Command, authority: HomeMutationCoordinator.Authority) async throws {

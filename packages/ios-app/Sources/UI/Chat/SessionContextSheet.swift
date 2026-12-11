@@ -313,6 +313,8 @@ struct SessionContextSheet: View {
                     case .childTasks:
                         if let profileID = model.selectedGatewayProfileID() {
                             TasksSheet(owner: .session(sessionID), profileID: profileID)
+                        } else {
+                            TronSheetLoadingState(label: "Waiting for the Gateway…", accent: .tronAccent)
                         }
                     case .workspace:
                         WorkspaceInspectorSheet(sessionID: sessionID)

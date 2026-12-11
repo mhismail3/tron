@@ -53,6 +53,7 @@ extension HomeTaskWake {
 enum TaskOwner: Hashable, Sendable {
     case home
     case session(String)
+    var idPrefix: String { self == .home ? "home" : "session" }
     var wire: String {
         switch self {
         case .home: "home"
