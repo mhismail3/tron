@@ -104,7 +104,7 @@ struct ToolViewBlockView: View {
                         ForEach(Array(cells.enumerated()), id: \.offset) { _, row in
                             GridRow {
                                 ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                                    Text(cell).font(TronTypography.subheadline).foregroundStyle(Color.tronPrimary)
+                                    Text(cell).font(TronTypography.body).foregroundStyle(Color.tronPrimary)
                                 }
                             }
                         }
@@ -124,7 +124,7 @@ struct ToolViewBlockView: View {
                             .foregroundStyle(Color.tronPrimary)
                         if let detail = item.detail {
                             Text(detail)
-                                .font(TronTypography.subheadline)
+                                .font(TronTypography.body)
                                 .foregroundStyle(Color.tronPrimary)
                         }
                         if let url = item.url, let destination = NativeExtensionText.safeURL(url) {
@@ -157,7 +157,7 @@ struct ToolViewBlockView: View {
                     }
                     if let detail { Text(detail).foregroundStyle(Color.tronPrimary) }
                 }
-                .font(TronTypography.subheadline)
+                .font(TronTypography.body)
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -200,7 +200,7 @@ struct ToolViewDisplayLink: View {
 
     var body: some View {
         let label = Label(display.title, systemImage: display.liveView == nil ? "rectangle.on.rectangle" : "safari")
-            .font(TronTypography.subheadline)
+            .font(TronTypography.body)
             .frame(maxWidth: .infinity, alignment: .leading)
         if let sessionID, let activate {
             Button {
@@ -266,7 +266,7 @@ struct ToolViewMessageRow: View {
                 }
             }
             Text(excerpt)
-                .font(TronTypography.subheadline)
+                .font(TronTypography.body)
                 .foregroundStyle(Color.tronPrimary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)

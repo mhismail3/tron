@@ -54,7 +54,7 @@ struct HomeTaskCheckinView: View {
                 .tronListMarkers("\(identifier)-timestamp")
                 .popover(isPresented: $showingTime) {
                     VStack(alignment: .leading, spacing: TronListMetrics.headerGap) {
-                        Text(verbatim: absoluteTime).font(TronTypography.subheadline)
+                        Text(verbatim: absoluteTime).font(TronTypography.body)
                         Text(verbatim: "Operation: \(checkin.operationId)").font(TronTypography.settingsRowSubtext)
                     }
                     .padding(16)
@@ -114,7 +114,7 @@ struct HomeTaskCheckinView: View {
                 .foregroundStyle(Color.tronPrimary)
                 .tronListMarker(.title)
             Text(verbatim: text)
-                .font(TronTypography.subheadline)
+                .font(TronTypography.body)
                 .foregroundStyle(Color.tronPrimary)
                 .tronListMarker(.subtext)
         }

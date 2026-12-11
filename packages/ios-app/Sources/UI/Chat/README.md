@@ -242,7 +242,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   subtext size), independent of the selected reading family. Both Manage
   surfaces place their model card immediately below the summary. Normal sessions retain their own summary. Profile groups active notes by personal area, then superseded or retired notes under No longer applied, in a `TronFeedScroll` and shows exact scope paths; its top-leading `TronFilterMenu` narrows by area, kind and status and its sheet search matches note text and path, both over the loaded list, with **Confirmed by you** / **Inferred** states; confirmation is per exact note, never bulk. Prior organization stays read-only until explicit placement review. Placement does not grant execution permission. Retire uses destructive styling throughout. Chapter cards show the
   opening of the first maintainer message (else the first message) among its first ten and keep their message/task counts in shared tags. Every `TronSettingsRow` and `TronListRow` subtitle uses
-  `TronTypography.subheadline`, with no per-row override except `monoSubtext` paths in code type; task Result and Worker values, including timestamps,
+  `TronTypography.subheadline` (13 pt, smaller than the title), with no per-row override except `monoSubtext` paths in code type; task Result and Worker values, including timestamps,
   multiline check-ins and live-run times, read the same. Values wrap without a line cap; titles keep their existing typography.
   Message attribution tags are unchanged. History Entry metadata
   labels share the title’s leading edge past its icon; values stay trailing-aligned. Its metadata,
