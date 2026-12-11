@@ -112,7 +112,7 @@ struct HomePagedListSheet: View {
                 }
                 if isTaskList {
                     ToolbarItem(placement: .topBarLeading) {
-                        TronFilterMenu(isFiltered: filter != .all, identifier: "home-tasks-filter", accent: accent) {
+                        TronFilterMenu(isFiltered: filter != .all, identifier: "home-tasks-filter", value: filter.title) {
                             TronFilterPicker(title: "Tasks", selection: $filter, options: HomeTaskFilter.allCases.map { ($0.title, $0) })
                         }
                         .disabled(!active || identity == nil)

@@ -144,7 +144,7 @@ struct AutomationsSheet: View {
     }
 
     private var filterMenu: some View {
-        TronFilterMenu(isFiltered: isFiltered, identifier: "automations.filter", accent: .tronAccent,
+        TronFilterMenu(isFiltered: isFiltered, identifier: "automations.filter",
                        reset: ("All Automations", { updateViewPreferences { $0 = AutomationDashboardViewPreferences() } })) {
             TronFilterPicker(title: "Status", selection: binding(\.inventoryFilter),
                              options: AutomationInventoryFilter.allCases.map { ($0 == .all ? "Any status" : $0.rawValue, $0) })

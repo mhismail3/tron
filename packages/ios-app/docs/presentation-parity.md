@@ -100,7 +100,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   reserved for navigation. Sheets never use pull-to-refresh: History, packages and providers expose
   Reload in the toolbar, Home Tasks re-reads its first page every 5 s while active, and dashboards
   converge through live Gateway invalidations.
-- **Filter.** A sheet filters only through `TronFilterMenu` (`Theme/TronSheetSearch.swift`) in the
+- **Filter.** A sheet's filter popup is only `TronFilterMenu` (`Theme/TronSheetSearch.swift`) in the
   top-leading toolbar slot: the native glass `Menu`, its glyph switching to the filled circle while any
   filter is on. One dimension is one inline `TronFilterPicker` whose first option is "All …". Several
   dimensions start with an "All …" reset row, then one `TronFilterPicker` submenu per dimension, each

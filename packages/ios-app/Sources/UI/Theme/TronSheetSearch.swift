@@ -162,7 +162,7 @@ enum TronSymbol {
 struct TronFilterMenu<Content: View>: View {
     let isFiltered: Bool
     let identifier: String
-    var accent: Color? = nil
+    var value: String? = nil
     var reset: (title: String, action: () -> Void)? = nil
     @ViewBuilder let content: () -> Content
 
@@ -178,11 +178,11 @@ struct TronFilterMenu<Content: View>: View {
             Image(systemName: isFiltered ? TronSymbol.filterActive : TronSymbol.filter)
                 .font(TronTypography.buttonSM)
                 .contentTransition(.symbolEffect(.replace))
-                .tronToolbarAction(accent: accent)
+                .tronToolbarAction()
         }
         .menuOrder(.fixed)
         .accessibilityLabel("Filter")
-        .accessibilityValue(isFiltered ? "Filtered" : "All")
+        .accessibilityValue(value ?? (isFiltered ? "Filtered" : "All"))
         .accessibilityIdentifier(identifier)
     }
 }

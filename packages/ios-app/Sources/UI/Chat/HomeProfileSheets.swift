@@ -31,7 +31,7 @@ extension HomeSheet {
     }
 
     func profileFilterMenu(_ list: HomeProfileList) -> some View {
-        TronFilterMenu(isFiltered: !profileFilter.isEmpty, identifier: "home-profile-filter", accent: accent,
+        TronFilterMenu(isFiltered: !profileFilter.isEmpty, identifier: "home-profile-filter",
                        reset: ("All notes", { profileFilter = HomeProfileFilter() })) {
             TronFilterPicker(title: "Area", selection: $profileFilter.area, options: [("Any area", nil)]
                 + HomeProfilePresentation.areaOptions(in: list).map { ($0.1, Optional($0.0)) })
