@@ -12,15 +12,16 @@ final class ArtifactShareViewTests: ShuffledTestCase {
             try await app.until("the unreachable page's failure") {
                 MountedFixture.elements(in: app.top).contains { $0.accessibilityLabel?.hasPrefix("The page could not be opened") == true }
             }
-            try await app.activate("More")
-            var share: NSObject?
+            var actions: [UIAction] = []
             try await app.until("the ⋯ menu offers Open in Safari and Share") {
-                let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-                let items = windows.flatMap { MountedFixture.elements(in: $0) }
-                share = items.last { $0.accessibilityLabel == "Share" && $0.accessibilityTraits.contains(.button) }
-                return ["Open in Safari", "Share"].allSatisfy(items.compactMap(\.accessibilityLabel).contains)
+                let bars = MountedFixture.views(UINavigationBar.self, in: app.top)
+                let menus = bars.flatMap { $0.items ?? [] }.flatMap { ($0.leftBarButtonItems ?? []) + ($0.rightBarButtonItems ?? []) }.compactMap(\.menu)
+                    + MountedFixture.views(UIButton.self, in: app.top).compactMap(\.menu)
+                func leaves(_ menu: UIMenu) -> [UIAction] { menu.children.flatMap { ($0 as? UIMenu).map(leaves) ?? [$0 as? UIAction].compactMap { $0 } } }
+                actions = menus.flatMap(leaves)
+                return Set(actions.map(\.title)).isSuperset(of: ["Open in Safari", "Share"])
             }
-            XCTAssertTrue(share?.accessibilityActivate() == true)
+            try XCTUnwrap(actions.first { $0.title == "Share" }).performWithSender(nil, target: nil)
             try await app.until("the share failure is shown, never silent") {
                 MountedFixture.elements(in: app.top).contains { $0.accessibilityLabel?.hasPrefix("The page could not be shared") == true }
             }
