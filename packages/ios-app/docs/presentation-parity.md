@@ -118,10 +118,10 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   without results) keeps that list as one view whose top inset grows and shrinks with the field row under
   the same spring, so it never doubles or jumps; a sheet with separate results pushes its content down by
   the field row (and the scope chips, when present) while it fades and the results follow it in. Cancel
-  runs the same spring back into the magnifier. Under Reduce Motion
-  everything crossfades in place. The field focuses once the spring is logically complete, so the
-  keyboard's first appearance never stalls the morph, and search swaps the sheet's content for its
-  results (optional scopes are chips under the field); the magnifier glyph, clear and cancel buttons
+  runs the same spring back into the magnifier. Under Reduce Motion the field and results crossfade in
+  place and an in-place list's inset changes without animation. The field focuses once the spring is
+  logically complete, so the keyboard's first appearance never stalls the morph. A results sheet swaps
+  its content for its results (optional scopes are chips under the field); the magnifier glyph, clear and cancel buttons
   and chips use the sheet tint (`TronSheetTint`), never system grey. On the iPhone stage the sheet keeps
   its frame while search is active (the stage neither refits nor lets the keyboard shorten it; results
   scroll under the keyboard), the sheet does not swipe-dismiss, and cancel (the X beside the field)

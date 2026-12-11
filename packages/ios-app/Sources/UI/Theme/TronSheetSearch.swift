@@ -41,14 +41,16 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
     private var fieldRow: CGFloat { M.control + 2 * M.padding }
     private var chrome: CGFloat { fieldRow + (scope == nil ? 0 : M.scopes) }
     private var motion: Animation { M.motion(reduceMotion: reduceMotion) }
+    private var inPlace: Bool { Results.self == EmptyView.self }
 
     func body(content: Content) -> some View {
         ZStack(alignment: .top) {
-            if Results.self == EmptyView.self {
+            if inPlace {
                 content
                     .environment(\.tronSheetKeyboardLifts, false)
                     .scrollDismissesKeyboard(.interactively)
                     .padding(.top, isPresented ? chrome : 0)
+                    .transaction { if !morphs { $0.animation = nil } }
             } else {
                 content
                     .environment(\.tronSheetKeyboardLifts, false)
@@ -57,7 +59,7 @@ private struct TronSheetSearchModifier<Scope: Hashable, Results: View>: ViewModi
                     .allowsHitTesting(!isPresented)
                     .accessibilityHidden(isPresented)
             }
-            if mounted, Results.self != EmptyView.self {
+            if mounted, !inPlace {
                 results
                     .environment(\.tronSheetFitsContent, false)
                     .tronSheetFitReports(false)

@@ -66,6 +66,7 @@ private struct TronContentFitSheetModifier: ViewModifier {
             .environment(\.tronSheetFitsContent, !loading && fits)
             .environment(\.tronSheetMeasuresContent, true)
             .onPreferenceChange(TronSheetFitKey.self) { next in
+                guard !holdsHeight else { return }
                 guard next.map({ abs($0 - (measured ?? -1)) >= 0.5 }) ?? (measured != nil) else { return }
                 update {
                     measured = next
