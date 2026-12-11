@@ -16,7 +16,7 @@ type OwnedSession = {
   readonly ownedTurns: Pick<OwnedTurnOwner, "worker" | "bindWorker" | "releaseUnadmittedWorker">;
   prompt(...input: ReturnType<typeof taskWorkerSteeringInput>): Promise<unknown>;
 };
-type InterruptWorkerTools<Session> = (slot: Session, by: string, before?: () => Promise<void>) => Promise<string[]>;
+type InterruptWorkerTools<Session> = (slot: Session, before?: () => Promise<void>) => Promise<string[]>;
 export interface OwnedSessions<Session extends OwnedSession> {
   acquire(sessionId: string): Promise<Session>;
   create(cwd: string, profile: "ordinary", report: HomeTaskReportOwner): Promise<Session>;
@@ -58,7 +58,7 @@ export class DelegationOperations<Session extends OwnedSession> {
   async interruptWorker(sessionId: string, control: TaskWorkerControl, text?: string): Promise<string[]> {
     const slot = await this.sessions.acquire(sessionId);
     return await interruptTaskWorker(slot.ownedTurns.worker, control,
-      () => this.interruptTools(slot, "Home",
+      () => this.interruptTools(slot,
         text === undefined ? undefined : async () => { await slot.prompt(...taskWorkerSteeringInput(control, text, "tron-home", steeringTitle("tron-home"))); }));
   }
 

@@ -512,7 +512,7 @@ export class RuntimeRegistry implements SessionOperations {
   ) {
     this.freshness = new ResourceFreshness({ agentDir: options.agentDir, diagnostic: options.resourceFreshnessDiagnostic });
     this.delegation = new DelegationOperations(this,
-      (slot, by, before) => interruptToolCalls(slot.runtime.session, new ToolCallInterrupt(by), before), options);
+      (slot, before) => interruptToolCalls(slot.runtime.session, new ToolCallInterrupt(), before), options);
     this.artifactDiscovery = new ExtensionArtifactDiscovery(this.slots, options);
     this.blobs = new BlobStore(undefined, Date.now, tronHomePath(options.tronHome, "state/blobs"));
     const workspace = options.modules.policy("resourceRoot")?.();
