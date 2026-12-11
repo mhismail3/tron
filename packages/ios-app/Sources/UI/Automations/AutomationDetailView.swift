@@ -210,7 +210,7 @@ struct AutomationDetailView: View {
     private func controlButtons(_ record: GatewayAutomationRecord, outcomeUnknown: Bool, titled: Bool) -> some View {
         HStack(spacing: TronSpacing.md) {
             if let run = record.currentRun {
-                controlButton("Cancel run", icon: "stop.circle", titled: titled, destructive: true) { confirmation = .cancel(record, run) }
+                controlButton("Cancel run", icon: "stop.circle", titled: titled) { confirmation = .cancel(record, run) }
             }
             controlButton("Run Now", icon: "play.fill", titled: titled) { confirmation = .run(record) }
                 .disabled(record.activation == .expired)
@@ -251,7 +251,7 @@ struct AutomationDetailView: View {
                     let date = GatewayTimestamp.parse(run.scheduledFor)
                     Button { openRun(run) } label: {
                         TronSettingsRow(icon: AutomationStatusPresentation.icon(run.state),
-                                        title: date.map { "\(TronDateSections.day($0)) · \($0.formatted(date: .omitted, time: .shortened))" } ?? "",
+                                        title: date.map { "\(TronDateSections.day($0)) · \($0.formatted(date: .omitted, time: .shortened))" } ?? "Undated",
                                         titleFont: TronTypography.sans(size: TronTypography.sizeBody, weight: .regular)) {
                             Text(run.state.label)
                                 .font(TronTypography.subheadline)

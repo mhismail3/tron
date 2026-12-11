@@ -49,7 +49,7 @@ extension HomeSheet {
                 }
                 divider()
                 row(icon: "clock.badge.checkmark", title: "Automations", subtitle: "Scheduled prompts and notifications",
-                    id: "home-manage-automations") { showsAutomations = true }
+                    id: "home-manage-automations") { automationSelection = nil; showsAutomations = true }
             }
         }
     }
