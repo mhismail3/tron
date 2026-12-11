@@ -2897,18 +2897,32 @@ describe("Session child tasks", () => {
     const cold = await f.restart();
     expect((await childRecord(f, cold, parent.id, "cut-1"))?.lifecycle).toBe("active");
     const recovered = childTasksOf(cold);
+    let refusedClaim = false;
+    const updateWake = TaskStore.prototype.updateWake;
+    vi.spyOn(TaskStore.prototype, "updateWake").mockImplementation(async function(this: TaskStore<any>, taskId, change, eventId) {
+      if (!refusedClaim && change(structuredClone((await this.read(taskId))!.wake!)).state === "claimed") { refusedClaim = true; throw new Error("claim refused once"); }
+      return updateWake.call(this, taskId, change, eventId);
+    });
     await recovered.recover();
+    await waitFor(() => refusedClaim, "first wake claim refused");
+    expect((await childRecord(f, cold, parent.id, "cut-1"))?.wake?.state).toBe("pending");
+    await expect(recovered.resume(parent.id, { taskId: "cut-1", operationId: "task-wrong", text: "Carry on" })).rejects.toThrow(/resumed in place/);
     await waitFor(async () => (await childRecord(f, cold, parent.id, "cut-1"))?.wake?.state === "acknowledged", "interrupted child acknowledged");
     const coldParent = await cold.acquire(parent.id);
     await waitFor(() => coldParent.snapshot().phase === "idle" && JSON.stringify(coldParent.canonicalSessionEntries()).includes("parent saw the interruption"), "parent woken after restart");
     expect(await childRecord(f, cold, parent.id, "cut-1")).toMatchObject({ lifecycle: "terminal", terminalEvidence: { outcome: "unknown", reason: "cold-no-report" } });
     expect(JSON.stringify(coldParent.canonicalSessionEntries())).toContain(`resume taskId cut-1 with operationId ${run.operationId}`);
-    await expect(recovered.resume(parent.id, { taskId: "cut-1", operationId: "task-wrong", text: "Carry on" })).rejects.toThrow(/resumed in place/);
     const resumed = await recovered.resume(parent.id, { taskId: "cut-1", operationId: run.operationId, text: "Carry on" });
     expect((await cold.acquire(run.sessionId)).runtime.session.getActiveToolNames().sort()).toEqual(["find", "grep", "ls", "read"]);
     expect(resumed).toMatchObject({ text: "resumed answer", task: { taskId: "cut-1.resume-1", sessionId: run.sessionId, wake: { state: "acknowledged" },
       terminalEvidence: { outcome: "final", reason: "last-message" } } });
     expect(wakes(coldParent, "cut-1")).toBe(1);
     expect(wakes(coldParent, "cut-1.resume-1")).toBe(0);
+    f.faux.setResponses([fauxAssistantMessage("second resume answer")]);
+    const again = await f.restart();
+    await childTasksOf(again).recover();
+    const second = await childTasksOf(again).resume(parent.id, { taskId: "cut-1.resume-1", operationId: resumed.task.operationId!, text: "Once more" });
+    expect(second).toMatchObject({ text: "second resume answer", task: { taskId: "cut-1.resume-2" } });
+    expect((await again.acquire(run.sessionId)).runtime.session.getActiveToolNames().sort()).toEqual(["find", "grep", "ls", "read"]);
   });
 });

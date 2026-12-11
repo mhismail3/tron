@@ -67,8 +67,7 @@ the full task contract.
   `child-wait-<sha256(taskId)[0..32]>` and the digest of the returned text (an empty text for a
   resumed result). `wait` holds a child before reading it and the inbox checks the hold again after
   reading the result text, so only a parent turn starting between that check and the claim can see a
-  result both ways;
-  `push` stays `pending` (children send no push). So a result wakes its parent at most once, across
+  result both ways. `push` stays `pending` (children send no push). So a result wakes its parent at most once, across
   restarts too.
 
   Restart recovery: at Gateway start `ChildTasks.recover` opens every parent under
