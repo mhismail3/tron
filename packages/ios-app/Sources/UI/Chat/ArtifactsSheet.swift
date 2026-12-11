@@ -2,18 +2,67 @@ import SwiftUI
 import TronMobileCore
 import WebKit
 
-struct ArtifactEntry: Decodable, Identifiable {
+struct ArtifactEntry: Codable, Equatable, Identifiable {
     let name: String
     let title: String
     let updatedAt: String
     let url: URL
     var day: String?
     var id: String { url.absoluteString }
+    var icon: String { day == nil ? "square.grid.2x2" : "doc.text" }
 }
 
-private struct ArtifactsListing: Decodable {
+struct ArtifactsListing: Decodable {
     let tools: [ArtifactEntry]
     let reports: [ArtifactEntry]
+}
+
+@MainActor @Observable final class ArtifactPins {
+    static let shared = ArtifactPins(defaults: .standard)
+    static let key = "dashboard.artifactPins.v1"
+
+    private struct Pin: Codable, Equatable {
+        let profileID: String
+        let entry: ArtifactEntry
+    }
+
+    @ObservationIgnored private let defaults: UserDefaults
+    private var pins: [Pin] {
+        didSet { if pins != oldValue, let data = try? JSONEncoder().encode(pins) { defaults.set(data, forKey: Self.key) } }
+    }
+
+    init(defaults: UserDefaults) {
+        self.defaults = defaults
+        pins = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Pin].self, from: $0) } ?? []
+    }
+
+    func entries(profileID: String) -> [ArtifactEntry] { pins.filter { $0.profileID == profileID }.map(\.entry) }
+
+    func contains(_ entry: ArtifactEntry, profileID: String) -> Bool {
+        pins.contains { $0.profileID == profileID && $0.entry.url.path == entry.url.path }
+    }
+
+    func toggle(_ entry: ArtifactEntry, profileID: String) {
+        if contains(entry, profileID: profileID) {
+            pins.removeAll { $0.profileID == profileID && $0.entry.url.path == entry.url.path }
+        } else {
+            pins.append(Pin(profileID: profileID, entry: entry))
+        }
+    }
+
+    func reconcile(_ listing: ArtifactsListing, profileID: String) {
+        let listed = Dictionary((listing.tools + listing.reports).map { ($0.url.path, $0) }, uniquingKeysWith: { first, _ in first })
+        pins = pins.compactMap { pin in
+            pin.profileID == profileID ? listed[pin.entry.url.path].map { Pin(profileID: profileID, entry: $0) } : pin
+        }
+    }
+
+    func refresh(_ model: AppModel) async {
+        guard let profileID = model.profiles.selected?.id, !entries(profileID: profileID).isEmpty,
+              let listing: ArtifactsListing = try? await model.client.request("artifacts.list", EmptyParams()),
+              model.profiles.selected?.id == profileID else { return }
+        reconcile(listing, profileID: profileID)
+    }
 }
 
 @MainActor enum ArtifactsPresentation {
@@ -64,9 +113,9 @@ private struct ArtifactsListing: Decodable {
     }
 
     static func toolRow(_ tool: ArtifactEntry) -> TronListRowContent {
-        TronListRowContent(leading: .icon("square.grid.2x2", .tronAccent), title: tool.title,
+        TronListRowContent(leading: .icon(tool.icon, .tronAccent), title: tool.title,
                            timestamp: TronListTime.short(iso: tool.updatedAt),
-                           accessibilityHint: "Opens the tool. Touch and hold to open it in Safari.")
+                           accessibilityHint: "Opens the tool. Touch and hold to open it in Safari or pin it to the dashboard.")
     }
 
     static let apps = [App(id: "lip-reading-lab", title: "Lip Reading Lab", subtext: "Silent dictation from the front camera")]
@@ -86,9 +135,9 @@ private struct ArtifactsListing: Decodable {
         let updated = GatewayTimestamp.parse(report.updatedAt)
         let sameDay = updated.map { String(format: "%04d-%02d-%02d", Calendar.current.component(.year, from: $0),
             Calendar.current.component(.month, from: $0), Calendar.current.component(.day, from: $0)) == report.day } ?? false
-        return TronListRowContent(leading: .icon("doc.text", .tronAccent), title: report.title,
+        return TronListRowContent(leading: .icon(report.icon, .tronAccent), title: report.title,
                            timestamp: sameDay ? updated?.formatted(date: .omitted, time: .shortened) : updated.map { "Updated \(TronListTime.short($0))" },
-                           accessibilityHint: "Opens the report. Touch and hold to open it in Safari.")
+                           accessibilityHint: "Opens the report. Touch and hold to open it in Safari or pin it to the dashboard.")
     }
 }
 
@@ -105,6 +154,7 @@ struct ArtifactsSheet: View {
     @PresentationState private var section: ArtifactsPresentation.Section?
     @PresentationState private var searching = false
     @PresentationState private var query = ""
+    private let pins = ArtifactPins.shared
 
     private struct ReadIdentity: PresentationReadIdentity, Hashable {
         let knowledge: KnowledgePresentationIdentity
@@ -243,14 +293,21 @@ struct ArtifactsSheet: View {
     private func card(_ entry: ArtifactEntry, _ content: TronListRowContent) -> some View {
         TronListCard(content, identifier: "artifact-row-\(entry.name)", action: { if active, store.identity == identity { opened = entry } }) {
             Button("Open in Safari", systemImage: "safari") { openURL(entry.url) }
+            if let profileID = model.profiles.selected?.id {
+                let pinned = pins.contains(entry, profileID: profileID)
+                Button(pinned ? "Unpin from Dashboard" : "Pin to Dashboard", systemImage: pinned ? "pin.slash" : "pin") {
+                    pins.toggle(entry, profileID: profileID)
+                }
+            }
         }
     }
 
     private func load(_ request: FeedStore<ArtifactsListing, Int, ReadIdentity>.Request) async {
         let identity = identity
-        await store.load(request, identity: identity, isCurrent: { active && self.identity == identity }) { _ in
+        let loaded = await store.load(request, identity: identity, isCurrent: { active && self.identity == identity }) { _ in
             try await model.client.request("artifacts.list", EmptyParams())
         }
+        if loaded, let listing, let profileID = identity.knowledge.profileID { pins.reconcile(listing, profileID: profileID) }
     }
 
     private func retry() {
@@ -281,17 +338,16 @@ extension ArtifactEntry {
     }
 }
 
-private struct ArtifactViewer: View {
+struct ArtifactViewer: View {
     let entry: ArtifactEntry
+    @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
+    private let pins = ArtifactPins.shared
     @PresentationState private var failure: (title: String, detail: String)?
     @PresentationState private var sharing = false
 
     var body: some View {
-        TronDocumentSheet(title: entry.title, leadingActions: [
-            TronDocumentSheetAction(systemImage: "safari", accessibilityLabel: "Open in Safari", action: { openURL(entry.url) }),
-            TronDocumentSheetAction(systemImage: "square.and.arrow.up", accessibilityLabel: "Share", action: share),
-        ]) {
+        TronDocumentSheet(title: entry.title, menuActions: actions) {
             if let failure {
                 TronPlaceholderState(title: failure.title, detail: failure.detail, icon: "exclamationmark.triangle")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -300,6 +356,20 @@ private struct ArtifactViewer: View {
                     .tronDocumentTopBlurSurface()
             }
         }
+    }
+
+    private var actions: [TronDocumentSheetAction] {
+        var actions = [
+            TronDocumentSheetAction(title: "Open in Safari", systemImage: "safari", action: { openURL(entry.url) }),
+            TronDocumentSheetAction(title: "Share", systemImage: "square.and.arrow.up", action: share),
+        ]
+        if let profileID = model.profiles.selected?.id {
+            let pinned = pins.contains(entry, profileID: profileID)
+            actions.append(TronDocumentSheetAction(title: pinned ? "Unpin from Dashboard" : "Pin to Dashboard",
+                                                   systemImage: pinned ? "pin.slash" : "pin",
+                                                   action: { pins.toggle(entry, profileID: profileID) }))
+        }
+        return actions
     }
 
     private func share() {

@@ -106,6 +106,8 @@ struct SessionShellView: View {
     @State private var homeSectionSheet: HomeDashboardSections.Section?
     @State private var backgroundSource: BackgroundSource?
     @State private var showingDecisions = false
+    @State private var openedArtifact: ArtifactEntry?
+    private let pins = ArtifactPins.shared
     @State private var showingHomeUsageProviders = false
     @State private var homeRevealStart: Date?
 
@@ -163,6 +165,9 @@ struct SessionShellView: View {
                               onOpenSession: { openAutomationSession(profileID: $0, sessionID: $1, from: .automations(automationSelection)) })
             .tronManagedSheet(isPresented: $showingArtifacts, identity: "dashboard.artifacts") {
                 ArtifactsSheet()
+            }
+            .tronManagedSheet(item: $openedArtifact, identity: { "dashboard.artifact.\($0.id)" }) {
+                ArtifactViewer(entry: $0).tronSettingsVisualTheme(accent: .tronAccent)
             }
             .tronManagedSheet(
                 isPresented: $showSettings,
@@ -265,6 +270,7 @@ struct SessionShellView: View {
                 guard activity.allowsPresentationPublication, model.connectionState == .connected else { return }
                 model.resumeDeferredSessionCatalogRead()
                 try? await model.refreshSettingsSnapshot(for: SettingsTarget.global.gatewayTarget)
+                await pins.refresh(model)
             }
             .task(id: model.actionablePushNavigationRequest?.id) {
                 guard let request = model.actionablePushNavigationRequest else { return }
@@ -441,6 +447,7 @@ struct SessionShellView: View {
         showSettings = false
         showingAutomations = false
         showingArtifacts = false
+        openedArtifact = nil
 
         do {
             let route = try await model.navigationRoute(for: request.tap)
@@ -558,6 +565,13 @@ struct SessionShellView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(SessionDashboardLayout.rowInsets)
+                }
+            }
+            if let profileID = model.profiles.selected?.id, case let pinned = pins.entries(profileID: profileID), !pinned.isEmpty {
+                Section {
+                    ForEach(pinned) { pinnedArtifactRow($0, profileID: profileID) }
+                } header: {
+                    dashboardSectionHeader("Pinned")
                 }
             }
             homeSections(filtered)
@@ -793,6 +807,32 @@ struct SessionShellView: View {
             onDelete: { sessionToDelete = session },
             onRename: { beginRename(session) }
         )
+    }
+
+    private func pinnedArtifactRow(_ entry: ArtifactEntry, profileID: String) -> some View {
+        Button { openedArtifact = entry } label: {
+            DashboardListRow(title: entry.title, subtitle: nil) {
+                Image(systemName: entry.icon)
+                    .font(TronTypography.sans(size: TronTypography.sizeBody3, weight: .semibold))
+                    .foregroundStyle(Color.tronAccent)
+            } trailing: {
+                Text(TronListTime.short(iso: entry.updatedAt) ?? "")
+                    .font(TronTypography.code(size: TronTypography.sizeCaption, weight: .medium).monospacedDigit())
+                    .foregroundStyle(Color.tronTextMuted)
+                    .lineLimit(1)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the artifact. Swipe to unpin it.")
+        .accessibilityIdentifier("pinned-artifact-\(entry.name)")
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(SessionDashboardLayout.rowInsets)
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button("Unpin", systemImage: "pin.slash") { pins.toggle(entry, profileID: profileID) }
+                .tint(Color.gray)
+                .accessibilityIdentifier("pinned-artifact-unpin-\(entry.name)")
+        }
     }
 
     private func scheduleDashboardReconciliation() {
