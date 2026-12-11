@@ -2809,8 +2809,8 @@ describe("Session child tasks", () => {
     await tasks.start(parent.id, { taskId: "a-2", intent: "Hold", tools: "read-only", wake: true });
     await waitFor(() => started, "wake child running");
     const running = { taskId: "a-2", operationId: (await childRecord(f, f.registry, parent.id, "a-2"))!.operationId };
-    await expect(rpc("tasks.stop", { owner: "home", ...running, commandId: "stop-as-home" })).rejects.toMatchObject({ code: "not_found" });
-    await expect(rpc("tasks.steer", { owner: "home", ...running, text: "x", commandId: "steer-as-home" })).rejects.toMatchObject({ code: "not_found" });
+    await expect(rpc("tasks.stop", { owner: "home", ...running, commandId: "stop-as-home" })).rejects.toMatchObject({ code: "conflict" });
+    await expect(rpc("tasks.steer", { owner: "home", ...running, text: "x", commandId: "steer-as-home" })).rejects.toMatchObject({ code: "conflict" });
     await expect(rpc("tasks.stop", { owner: `session:${other.id}`, ...running, commandId: "stop-as-other" })).rejects.toMatchObject({ code: "not_found" });
     await expect(parent.abort("agent", "stale-operation")).rejects.toMatchObject({ code: "conflict" });
     expect((await childRecord(f, f.registry, parent.id, "a-2"))?.lifecycle).toBe("active");
