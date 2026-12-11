@@ -49,7 +49,7 @@ extension HomeSheet {
                 }
                 divider()
                 row(icon: "clock.badge.checkmark", title: "Automations", subtitle: "Scheduled prompts and notifications",
-                    id: "home-manage-automations") { showsAutomations = true }
+                    id: "home-manage-automations") { automationSelection = nil; showsAutomations = true }
             }
         }
     }
@@ -187,7 +187,7 @@ extension View {
             .tronManagedSheet(isPresented: sheet.$showsArtifacts, identity: "home.\(sheet.profileID).artifacts") {
                 ArtifactsSheet()
             }
-            .automationsSheet(isPresented: sheet.$showsAutomations, identity: "home.\(sheet.profileID).automations",
+            .automationsSheet(isPresented: sheet.$showsAutomations, selection: sheet.$automationSelection, identity: "home.\(sheet.profileID).automations",
                               opensSessions: { $0 == sheet.profileID && sheet.onOpenSession != nil },
                               onOpenSession: { _, sessionID in sheet.onOpenSession?(sessionID) })
     }

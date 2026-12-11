@@ -11,6 +11,7 @@ struct ChatView: View {
     private let initialHistoryEntryID: String?
     private let isHomeRoute: Bool
     private let onForkCreated: (AppModel.SessionNavigationRoute) -> Void
+    private let onOpenFromHomeSheet: ((AppModel.SessionNavigationRoute, HomeSheetRoute) -> Void)?
     private let displayFrameScheduler: DisplayFrameScheduler
     private let performanceSignposts: any PerformanceSignposting
     private let transcriptOrientation: ChatTranscriptOrientation
@@ -70,6 +71,8 @@ struct ChatView: View {
         initialHistoryEntryID: String? = nil,
         isHomeRoute: Bool = false,
         onForkCreated: @escaping (AppModel.SessionNavigationRoute) -> Void = { _ in },
+        onOpenFromHomeSheet: ((AppModel.SessionNavigationRoute, HomeSheetRoute) -> Void)? = nil,
+        initialHomeSheet: HomeSheetRoute? = nil,
         hostedProbe: ChatHostedProbe? = nil,
         displayFrameScheduler: DisplayFrameScheduler = .displayLink,
         performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared,
@@ -82,6 +85,8 @@ struct ChatView: View {
         self.isHomeRoute = isHomeRoute
         self._initialModelSettled = State(initialValue: initialModel == nil)
         self.onForkCreated = onForkCreated
+        self.onOpenFromHomeSheet = onOpenFromHomeSheet
+        _homeSheet = State(initialValue: initialHomeSheet)
         self.hostedProbe = hostedProbe
         self.displayFrameScheduler = displayFrameScheduler
         self.performanceSignposts = performanceSignposts
@@ -105,6 +110,8 @@ struct ChatView: View {
         initialHistoryEntryID: String? = nil,
         isHomeRoute: Bool = false,
         onForkCreated: @escaping (AppModel.SessionNavigationRoute) -> Void = { _ in },
+        onOpenFromHomeSheet: ((AppModel.SessionNavigationRoute, HomeSheetRoute) -> Void)? = nil,
+        initialHomeSheet: HomeSheetRoute? = nil,
         displayFrameScheduler: DisplayFrameScheduler = .displayLink,
         performanceSignposts: any PerformanceSignposting = SystemPerformanceSignposts.shared,
         transcriptOrientation: ChatTranscriptOrientation = .newestAtOrigin
@@ -116,6 +123,8 @@ struct ChatView: View {
         self.isHomeRoute = isHomeRoute
         self._initialModelSettled = State(initialValue: initialModel == nil)
         self.onForkCreated = onForkCreated
+        self.onOpenFromHomeSheet = onOpenFromHomeSheet
+        _homeSheet = State(initialValue: initialHomeSheet)
         self.displayFrameScheduler = displayFrameScheduler
         self.performanceSignposts = performanceSignposts
         self.transcriptOrientation = transcriptOrientation
@@ -212,6 +221,7 @@ struct ChatView: View {
             sessionID: sessionID,
             initialHistoryEntryID: initialHistoryEntryID,
             onForkCreated: onForkCreated,
+            onOpenFromHomeSheet: onOpenFromHomeSheet,
             showContext: $sessionPresentation.showContext,
             showSettings: $sessionPresentation.showSettings,
             queuedMessageEditor: $sessionPresentation.queuedMessageEditor,

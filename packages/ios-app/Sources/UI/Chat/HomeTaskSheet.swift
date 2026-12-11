@@ -312,7 +312,7 @@ struct HomeTaskDetailView: View {
                 TronSettingsGroup("Result") {
                     TronSettingsRow(icon: Self.taskIcon(task.lifecycle, outcome: terminal.outcome),
                                     title: terminal.outcome == .needsInput ? "Stopped" : terminal.outcome.rawValue.capitalized, subtitle: terminal.reason,
-                                    subtitleLineLimit: nil, accent: accent, subtitleFont: TronTypography.subheadline)
+                                    subtitleLineLimit: nil, accent: accent)
                         .tronListMarkers("home-task-result")
                 }
             }
@@ -357,8 +357,7 @@ struct HomeTaskDetailView: View {
                     if let viewCheckins {
                         Button(action: viewCheckins) {
                             TronSettingsRow(icon: "clock.arrow.circlepath", title: "View all check-ins",
-                                            subtitle: "Every operation and resume", accent: accent,
-                                            subtitleFont: TronTypography.settingsRowSubtext)
+                                            subtitle: "Every operation and resume", accent: accent)
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("home-task-view-checkins")
@@ -368,7 +367,7 @@ struct HomeTaskDetailView: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                         if index > 0 { TronSettingsDivider(accent: accent) }
                         TronSettingsRow(icon: row.icon, title: row.title, subtitle: row.value,
-                                        subtitleLineLimit: nil, accent: accent, subtitleFont: TronTypography.subheadline)
+                                        subtitleLineLimit: nil, accent: accent)
                             .accessibilityElement(children: .combine)
                             .accessibilityIdentifier(row.id)
                             .tronListMarkers(row.id)
@@ -379,7 +378,7 @@ struct HomeTaskDetailView: View {
                             if index > 0 { TronSettingsDivider(accent: accent) }
                             TronSettingsRow(icon: "person.crop.circle.badge.clock", title: run.agent,
                                             subtitle: HomeSheetTime.relative(run.lastActivityAt.value ?? run.startedAt),
-                                            subtitleLineLimit: nil, accent: accent, subtitleFont: TronTypography.subheadline) {
+                                            subtitleLineLimit: nil, accent: accent) {
                                 TronStatusPill(text: run.state.rawValue.capitalized, accent: accent)
                             }
                             .tronListMarkers("home-task-run-\(run.id)")

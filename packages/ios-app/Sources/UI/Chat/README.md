@@ -56,7 +56,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   (name from the Automation catalog, last run time, ✓ / pulse / red dot), only sources run in the last
   three days; Other Sessions' View All has **Chats** and **Background** tabs (every source), and its
   search lists matching background runs under a Background header. A source row opens the Automation
-  page, whose Recent Runs group by day with the run's `lastReply` and "continued in chat" once promoted;
+  page, whose Recent Runs read one line per run (day and time, status, a chat glyph once promoted);
   a source missing from its Gateway's loaded catalog opens a full-height **Deleted Automation** list of
   its runs (titled **Automation** while that Gateway's catalog is loading or failed).
   A run's title is "<source> · <time>" and its envelope header is a **Started by** chip opening the
@@ -113,7 +113,7 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   annotation chips sit inside the card beneath its header, even without typed text. Photo/file-only
   prompts keep their attachment content in the same card; empty typed text remains editable/sendable. `/` completes commands and
   prompts, `@` skills only (`skill-prompt.v1`). Picker secondary copy uses
-  `TronTypography.settingsRowSubtext`, matching Home sheet rows; quote annotations (#899) compose `<annotation>`
+  `TronTypography.subheadline`, matching sheet row subtitles; quote annotations (#899) compose `<annotation>`
   blocks into the sent text; Save hands the keyboard straight to the composer input (#1597); the annotation sheet's comment grows
   with its text and the sheet scrolls, with no inner box. On iPad
   only, Return sends like an enabled Send (hardware Shift+Return, IME commits, paste and dictation
@@ -224,6 +224,12 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   `containerCornerInsets`; the navigation bar stays hidden on the chat route, so the previous screen's
   bar state never moves it during an interactive back swipe (`InteractivePopGestureEnabler` keeps the
   edge gesture). UI tests find it as `chat.top-bar`.
+- **Back to the opening sheet.** A chat opened from a dashboard sheet (Automations and its detail,
+  a Background source, a View All section, Decisions) or from a Home sheet inside a chat (Tasks' Open
+  Session, Manage Home's Automations) records that sheet with its route; when the chat is popped (Back or
+  swipe) with no replacement route, `SessionShellView` re-presents the sheet. Sheet-local state such as
+  scroll position is not kept; the dashboard Automations sheet keeps its open detail, and a Home sheet
+  returns to its own destination (Manage Home for its Automations).
 - **Home.** The floating Home button routes the `openSessionId` from `home.status`; Home's composer sends
   `home.prompt` and follows a successor chapter carrying the unsent draft. A chat claiming Home reads
   **Home** in its top bar: its ring opens the Home sheet, its gear opens Settings, and the composer's Stop is the only Stop (#811). Home sheets are routed by `ChatView`'s `HomeSheetRoute`, open at medium,
@@ -235,9 +241,9 @@ Manage Session, Home's chat and sheets, New Session, session history and subagen
   uses `SessionSummaryTypography.usageValue` (the shared Dynamic Type code family at the settings
   subtext size), independent of the selected reading family. Both Manage
   surfaces place their model card immediately below the summary. Normal sessions retain their own summary. Profile groups active notes by personal area, then superseded or retired notes under No longer applied, in a `TronFeedScroll` and shows exact scope paths; its top-leading `TronFilterMenu` narrows by area, kind and status and its sheet search matches note text and path, both over the loaded list, with **Confirmed by you** / **Inferred** states; confirmation is per exact note, never bulk. Prior organization stays read-only until explicit placement review. Placement does not grant execution permission. Retire uses destructive styling throughout. Chapter cards show the
-  opening of the first maintainer message (else the first message) among its first ten and keep their message/task counts in shared tags. Individual task Result and Worker
-  values use the shared row with the semantic `subheadline` reading style, including timestamps,
-  multiline check-ins and live-run times. Values wrap without a line cap; titles keep their existing typography.
+  opening of the first maintainer message (else the first message) among its first ten and keep their message/task counts in shared tags. Every `TronSettingsRow` and `TronListRow` subtitle uses
+  `TronTypography.subheadline`, with no per-row override except `monoSubtext` paths in code type; task Result and Worker values, including timestamps,
+  multiline check-ins and live-run times, read the same. Values wrap without a line cap; titles keep their existing typography.
   Message attribution tags are unchanged. History Entry metadata
   labels share the title’s leading edge past its icon; values stay trailing-aligned. Its metadata,
   Actions and Content flow together in one sheet scroll view. Content uses the Skill detail body and

@@ -1379,7 +1379,6 @@ struct TronSettingsRow<Trailing: View>: View {
     let titleFont: Font
     let titleColor: Color
     let subtitleColor: Color
-    let subtitleFont: Font?
     let feedTrailing: String?
     let footnote: String?
     let footnoteIsIdentifier: Bool
@@ -1400,7 +1399,6 @@ struct TronSettingsRow<Trailing: View>: View {
         titleFont: Font = TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold),
         titleColor: Color = .tronPrimary,
         subtitleColor: Color = .tronPrimary,
-        subtitleFont: Font? = nil,
         feedTrailing: String? = nil,
         footnote: String? = nil,
         footnoteIsIdentifier: Bool = false,
@@ -1419,7 +1417,6 @@ struct TronSettingsRow<Trailing: View>: View {
         self.titleFont = titleFont
         self.titleColor = titleColor
         self.subtitleColor = subtitleColor
-        self.subtitleFont = subtitleFont
         self.feedTrailing = feedTrailing
         self.footnote = footnote
         self.footnoteIsIdentifier = footnoteIsIdentifier
@@ -1496,7 +1493,7 @@ struct TronSettingsRow<Trailing: View>: View {
                 if let subtitle, subtitleIsLoading {
                     TronLoadingPlaceholder(label: "Loading") {
                         Text(subtitle)
-                            .font(subtitleFont ?? TronTypography.settingsSubtext(adjustment: secondaryTextSizeAdjustment))
+                            .font(TronTypography.subheadline)
                             .lineLimit(1)
                     }
                     .tronListMarker(.subtext)
@@ -1504,9 +1501,7 @@ struct TronSettingsRow<Trailing: View>: View {
                     Text(subtitleIsMarkdown
                          ? MarkdownPresentation.Inline(source: subtitle).attributedString ?? AttributedString(subtitle)
                          : AttributedString(subtitle))
-                        .font(subtitleFont ?? (feedTrailing == nil
-                            ? TronTypography.settingsSubtext(adjustment: secondaryTextSizeAdjustment)
-                            : TronTypography.body))
+                        .font(TronTypography.subheadline)
                         .foregroundStyle(subtitleColor)
                         .lineLimit(subtitleLineLimit)
                         .truncationMode(.tail)
@@ -1649,7 +1644,6 @@ extension TronSettingsRow where Trailing == EmptyView {
         titleFont: Font = TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold),
         titleColor: Color = .tronPrimary,
         subtitleColor: Color = .tronPrimary,
-        subtitleFont: Font? = nil,
         feedTrailing: String? = nil
     ) {
         self.init(
@@ -1663,7 +1657,6 @@ extension TronSettingsRow where Trailing == EmptyView {
             titleFont: titleFont,
             titleColor: titleColor,
             subtitleColor: subtitleColor,
-            subtitleFont: subtitleFont,
             feedTrailing: feedTrailing
         ) { EmptyView() }
     }

@@ -116,6 +116,7 @@ struct HomeSheet: View {
     @PresentationState var controlFailure: String?
     @PresentationState var showsArtifacts = false
     @PresentationState var showsAutomations = false
+    @PresentationState var automationSelection: AutomationSummarySelection?
     @PresentationState var showsMacTerminal = false
     #if HOSTED_TEST
     @Environment(\.hostedHomeActionProbe) var hostedActionProbe

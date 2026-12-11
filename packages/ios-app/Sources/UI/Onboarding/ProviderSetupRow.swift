@@ -115,7 +115,7 @@ struct ProviderSetupRow: View {
                 .foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(ProviderConfigurationPresentation.connectionDetail(for: provider))
-                .font(TronTypography.sans(size: TronTypography.sizeSecondary + secondaryTextSizeAdjustment))
+                .font(TronTypography.subheadline)
                 .foregroundStyle(Color.tronPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             usageLine

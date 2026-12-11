@@ -37,7 +37,7 @@ struct NewSessionSourceControlSheet: View {
                                                 .font(TronTypography.sans(size: TronTypography.sizeBody, weight: .semibold))
                                                 .foregroundStyle(Color.tronPrimary)
                                             Text(mode.summary)
-                                                .font(TronTypography.secondaryDescription)
+                                                .font(TronTypography.subheadline)
                                                 .foregroundStyle(Color.tronPrimary)
                                                 .fixedSize(horizontal: false, vertical: true)
                                         }

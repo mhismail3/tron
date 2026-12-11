@@ -606,7 +606,7 @@ struct ComposerResourcePicker: View {
                         Text(ComposerResourceContentPresentation.normalizingSoftWraps(
                             in: entry.description ?? entry.argumentHint ?? "No description"
                         ))
-                            .font(TronTypography.settingsRowSubtext)
+                            .font(TronTypography.subheadline)
                             .foregroundStyle(Color.tronPrimary)
                             .lineLimit(1)
                             .tronListMarker(.subtext)
