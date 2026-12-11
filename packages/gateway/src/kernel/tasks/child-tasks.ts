@@ -8,13 +8,13 @@ import { TaskAuthorization } from "./task-authorization.js";
 import { TaskOperations, type TaskDiagnostic } from "./task-operations.js";
 import { TaskStore, type SessionParent, type TaskNamespaceWorkspace, type TaskRecord } from "./task-store.js";
 
-export const CHILD_TASK_LIMIT = 8;
+const CHILD_TASK_LIMIT = 8;
 const READ_ONLY_TOOLS = ["read", "grep", "find", "ls"];
 const PARENT_ONLY_TOOLS = new Set(["subagent", "subagent_supervisor", "bg_wait", "checkin", "report"]);
 
-export interface ChildTaskRequest { taskId: string; intent: string; tools: "read-only" | "inherit"; folder?: string; title?: string }
-export interface ChildTaskResult { task: TaskRecord<SessionParent>; text: string }
-export interface ChildSpend { children: number; inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number }
+interface ChildTaskRequest { taskId: string; intent: string; tools: "read-only" | "inherit"; folder?: string; title?: string }
+interface ChildTaskResult { task: TaskRecord<SessionParent>; text: string }
+interface ChildSpend { children: number; inputTokens: number; cacheReadTokens: number; cacheWriteTokens: number; outputTokens: number }
 interface Trust { inspect(path: string): Promise<{ cwd: string; projectDir: string; effectiveDecision: boolean | null }> }
 
 export class ChildTasks {

@@ -21,7 +21,7 @@ export type TaskFailureCause = typeof FAILURE_CAUSES[number];
 export interface HomeParent { homeId: string; generation: number; routeGeneration: number }
 export interface SessionParent { parent: { sessionId: string } }
 export type TaskParent = HomeParent | SessionParent;
-export type TaskOwnerId = "home" | `session:${string}`;
+type TaskOwnerId = "home" | `session:${string}`;
 type OwnerOf<P extends TaskParent> = P extends HomeParent ? "home" : `session:${string}`;
 type TaskNamespaceFeature = "home-tasks" | `session-tasks-${string}`;
 export interface TaskNamespaceWorkspace {

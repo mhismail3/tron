@@ -11,9 +11,19 @@ the full task contract.
 ## Owns
 
 - `task-store.ts`: `TaskStore(tronHome, workspace, owner)`, the record and authorization files of
-  one owner's namespace (`home`: `state/home/tasks/`, feature marker `home-tasks`), strict
-  validation, revisions and durable publication; `TaskRecord`, `TaskWakeEvent` and the result and
-  stall wake values the record carries (`taskResultWake`, `taskStallWake`).
+  one owner's namespace, strict validation, revisions and durable publication; `TaskRecord`,
+  `TaskWakeEvent` and the result and stall wake values the record carries (`taskResultWake`,
+  `taskStallWake`). The owner names the namespace:
+
+  | Owner | Files | Feature marker | Parent fields |
+  | --- | --- | --- | --- |
+  | `home` | `state/home/tasks/authorization.json`, `state/home/tasks/<13-digit createdAt>-<taskId>.json` | `state/workspace-state/home-tasks-initialized.json` | `homeId`, `generation`, `routeGeneration` |
+  | `session:<parentSessionId>` | `state/session-tasks/<parentSessionId>/tasks/` with the same two file kinds | `state/workspace-state/session-tasks-<parentSessionId>-initialized.json` | `parent: { sessionId }` |
+
+  Directories are 0700 and files 0600; a marker holds `{"version":1}`. A session namespace is
+  created on that parent's first child start, never before. A session record's wake route
+  generation is 1, and its worker marker carries `parentSessionId` in place of `homeId` and
+  `generation`.
 - `task-authorization.ts`: standing scopes and one-use grants over that namespace.
 - `task-operations.ts`: `TaskOperations`, create, authorize, bind, prompt, settle, reconcile at
   start, resume in place, steer/interrupt/stop, waits, stall sweep, status, list and control rows.
@@ -22,13 +32,22 @@ the full task contract.
 - `task-spend.ts`, `task-lineage.ts`, `task-history.ts`: spend from canonical usage, resume
   lineages and the read-only history page.
 - `task-transcript-projection.ts`: the untrusted worker transcript text.
+- `child-tasks.ts`: `ChildTasks`, one `TaskOperations` per parent session. `start` blocks until the
+  child settles and returns its last assistant message (outcome `final`, reason `last-message`, no
+  report). A child cannot start children; at most 8 run at once per parent (`TaskPolicy.runningLimit`);
+  its folder must sit inside the parent's trusted project; it runs the parent's model and thinking;
+  `tools` is `read-only` (`read`, `grep`, `find`, `ls`) or `inherit` (the parent's active tools minus
+  `subagent`, `subagent_supervisor`, `bg_wait`, `checkin`, `report`), set as its tool list and refused
+  at call time otherwise. `spend` sums the children's canonical usage; `stopChildren` and the start
+  signal stop them. Nothing outside tests constructs it yet: no tool, RPC or wake reaches it.
 - `host-pressure.ts`, `task-command-sweep.ts`: host load level and per-task command scopes.
 
 ## Not here
 
 Worker binding and control (`gateway/delegation`), session runtime (`gateway/run`), Home's wake
-inbox, row actions, metrics and tool text (`gateway/home`). No owner other than `home` exists yet;
-an owner adds its namespace to `task-store.ts`. The persisted format is unchanged by ownership.
+inbox, row actions, metrics and tool text (`gateway/home`). Child wake-on-result, `wait`, resume and
+restart recovery are not built; a child's result inbox publishes nothing. Home's persisted format is
+unchanged by ownership.
 
 ## Verify
 

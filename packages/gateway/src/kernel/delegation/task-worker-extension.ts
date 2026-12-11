@@ -2,7 +2,7 @@ import type { ExtensionFactory } from "../pi/coding-agent.js";
 
 export const HOME_TASK_PRODUCER_REFUSAL_REASON = "Home tasks can't schedule work, launch or attach a mission, subscribe to a wake, control a run the task did not start, or use an unverified producer; do the work directly or report back.";
 export const HOME_TASK_SEALED_REASON = "The task report is sealed, so this task has ended; no further work runs.";
-export const CHILD_TOOL_REFUSAL_REASON = "This child task's tool list does not include that tool.";
+const CHILD_TOOL_REFUSAL_REASON = "This child task's tool list does not include that tool.";
 export type HomeTaskProducerRefusal = "subagent-mutation" | "unverified-provider" | "schedule" | "wake-subscription";
 const READ_ONLY_ACTIONS = new Set(["guide", "children.list", "status", "list", "get", "models"]);
 const OWN_RUN_ACTIONS = new Set(["steer", "resume", "interrupt", "stop", "command.status", "command.yield", "command.cancel"]);
