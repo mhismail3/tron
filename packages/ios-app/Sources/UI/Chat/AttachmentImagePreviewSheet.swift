@@ -107,8 +107,14 @@ struct AttachmentImagePreviewSheet: View {
                 .scrollEdgeEffectHidden(true, for: .all)
                 .onChange(of: geometry.size.width, initial: true) { proxy.scrollTo(pages[index].id) }
             } }
-            AttachmentImagePageControl(count: pages.count, index: index) { next in
-                withAnimation(reduceMotion ? nil : .smooth) { selection = pages[next].id }
+            Group {
+                if paged {
+                    AttachmentImagePageControl(count: pages.count, index: index) { next in
+                        withAnimation(reduceMotion ? nil : .smooth) { selection = pages[next].id }
+                    }
+                } else {
+                    Color.clear
+                }
             }
             .frame(height: AttachmentImagePreviewLayout.pageControlHeight)
             .padding(.bottom, max(TronSheetStage.bottomSafeArea - AttachmentImagePreviewLayout.pageControlHeight / 2, margin))
@@ -232,7 +238,6 @@ private struct AttachmentImagePageControl: UIViewRepresentable {
 
     func makeUIView(context: Context) -> UIPageControl {
         let control = UIPageControl()
-        control.hidesForSinglePage = true
         control.pageIndicatorTintColor = .tertiaryLabel
         control.currentPageIndicatorTintColor = .label
         let coordinator = context.coordinator
