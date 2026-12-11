@@ -62,7 +62,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   values resolved to colors only at the view boundary. Every tappable pill/chip opening a sheet
   uses clear Liquid Glass through its shared surface. Provider-error runs retain centered
   alignment and clear glass with contrast-safe red error ink; no flat error override.
-- **Role palette.** User input and tools system primary text with theme-accent icons, commands indigo, attributed extension
+- **Role palette.** User input uses `promptText` (theme ink in dark, label in light); tools system primary text with theme-accent icons, commands indigo, attributed extension
   context violet, informational notifications system primary, unknown context slate, warnings amber,
   failures red. Producer and category stay in text so color is never the only signal.
 
