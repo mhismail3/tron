@@ -29,6 +29,7 @@ enum TronTopBlurStyle {
 struct TronTopBlurOverlay: View {
     let style: TronTopBlurStyle
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.tronTopBlurExtent) private var extent
 
     var body: some View {
         ZStack {
@@ -36,7 +37,7 @@ struct TronTopBlurOverlay: View {
             TronEdgeBlurTint(edge: .top)
         }
         .frame(maxWidth: .infinity)
-        .frame(height: style.height)
+        .frame(height: style.height + extent)
         .frame(maxHeight: .infinity, alignment: .top)
         .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
@@ -164,7 +165,16 @@ private struct TronTopBlurFlippedKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct TronTopBlurExtentKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
 extension EnvironmentValues {
+    var tronTopBlurExtent: CGFloat {
+        get { self[TronTopBlurExtentKey.self] }
+        set { self[TronTopBlurExtentKey.self] = newValue }
+    }
+
     var tronTopBlurFlipped: Bool {
         get { self[TronTopBlurFlippedKey.self] }
         set { self[TronTopBlurFlippedKey.self] = newValue }
