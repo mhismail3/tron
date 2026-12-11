@@ -30,7 +30,7 @@ enum TronTypography {
     static var largeTitle: Font { sans(size: sizeLargeTitle, weight: .bold) }
     static var headline: Font { sans(size: sizeTitle, weight: .semibold) }
     static var summaryHeadline: Font { sans(size: sizeXL, weight: .bold) }
-    static var subheadline: Font { sans(size: sizeBody) }
+    static var subheadline: Font { sans(size: sizeBody3) }
     static var body: Font { sans(size: sizeBody) }
     static var bodySM: Font { sans(size: sizeBodySM) }
     static var secondaryDescription: Font { sans(size: sizeSecondary) }

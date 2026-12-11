@@ -241,7 +241,7 @@ struct CameraCaptureSheet: View {
                     .font(TronTypography.sans(size: TronTypography.sizeDisplay))
                     .foregroundStyle(.white.opacity(0.45))
                 Text(denied ? "Camera Access Required" : "Camera Unavailable")
-                    .font(TronTypography.subheadline)
+                    .font(TronTypography.body)
                     .foregroundStyle(.white.opacity(0.9))
                 Text(denied ? "Enable in Settings" : "Try again later")
                     .font(TronTypography.settingsRowSubtext)
