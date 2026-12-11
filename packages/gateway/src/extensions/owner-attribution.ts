@@ -60,12 +60,12 @@ function extensionOwnerFor(extension: Extension): ExtensionOwner {
   return producerIdentity(source, extension.resolvedPath, isManagedSubagentExtension(extension) ? "Subagents" : humanizedDisplayName(extension), source === MANAGED_SUBAGENTS_SOURCE ? "subagent" : "extension");
 }
 
-function assertAdmissibleToolName(extension: Extension, name: string, requireTronAskUser: boolean, requireManagedBrowser: boolean): void {
+function assertAdmissibleToolName(extension: Extension, name: string, requireTronAskUser: boolean, requireManagedSubagents: boolean, requireManagedBrowser: boolean): void {
   if ((name === "agent_browser" || name.startsWith("agent_browser_")) && requireManagedBrowser && extension.path !== "builtin:agent-browser") {
     throw new GatewayError("conflict", "Browser tools are reserved by the Tron-managed native owner");
   }
-  if (["subagent", "subagent_supervisor", "bg_wait"].includes(name) && !isManagedSubagentExtension(extension)) {
-    throw new GatewayError("conflict", `The ${name} tool is reserved by Tron`);
+  if (name === "subagent" && requireManagedSubagents && !isManagedSubagentExtension(extension)) {
+    throw new GatewayError("conflict", "The subagent tool is reserved by the Tron-managed provider");
   }
   if (name === "bash") throw new GatewayError("conflict", "The bash tool name is reserved by Tron");
   for (const [tool, owner] of RESERVED_FIRST_PARTY_TOOLS) {
@@ -114,10 +114,11 @@ export function attributeExtensions(base: LoadExtensionsResult, browserLiveView?
   options?.managedSubagents?.admit(base.extensions);
   validateReservedCapabilities(base, options);
   const requireTronAskUser = options?.requireTronAskUser === true;
+  const requireManagedSubagents = options?.managedSubagents !== undefined;
   const requireManagedBrowser = base.extensions.some(extension => extension.path === "builtin:agent-browser");
   for (const extension of base.extensions) installExtensionRegistration(extension,
     () => extensionOwnerFor(extension),
-    name => assertAdmissibleToolName(extension, name, requireTronAskUser, requireManagedBrowser),
+    name => assertAdmissibleToolName(extension, name, requireTronAskUser, requireManagedSubagents, requireManagedBrowser),
     browserLiveView);
   return base;
 }
