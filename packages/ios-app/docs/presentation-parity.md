@@ -143,7 +143,7 @@ Liquid Glass stay default iOS styling, never a second app-drawn container.
   UIKit readers (`TronReadOnlyTextView`, PDF, terminal, `TronTopBlurWebView`) report their `UIScrollView` through
   `tronTopBlurFeed`. While sheet search is open its field row (and chips) are a top safe-area inset of
   the list, not padding, so rows scroll under the field, and `tronTopBlurExtent` deepens the same blur
-  by that row.
+  by that row: the row is fully blurred and the style's fade starts below it.
   The loading reveal applies to scroll content before this overlay: the blur stays at its final
   opacity and position while cards fade and rise beneath it. Every native scroll edge is soft
   (the hard style renders an opaque cutoff on device); system bar backgrounds stay hidden.
