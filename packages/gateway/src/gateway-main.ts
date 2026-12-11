@@ -31,6 +31,7 @@ import { AuthBroker } from "./admin/auth-broker.js";
 import { MacKeychainCredentialOwner, McpAdminService } from "./admin/mcp-admin-service.js";
 import { GlobalProviderResources } from "./admin/global-provider-resources.js";
 import { RuntimeRegistry } from "./kernel/session/runtime-registry.js";
+import { TaskOwners } from "./kernel/tasks/task-owners.js";
 import { startGatewayModules } from "./main/modules.js";
 import { PhoneBus } from "./modules/iphone/phone-bus.js";
 import { DeviceEventInbox } from "./modules/iphone/device-events.js";
@@ -367,6 +368,7 @@ const sessions: RuntimeRegistry = new RuntimeRegistry({
     await automations.rekeySessionTarget(previousId, nextId);
   },
   beforeSessionDelete: (sessionId) => automations.blockSessionTarget(sessionId),
+  stopChildren: (sessionId) => childTasks().stopChildren(sessionId),
   sessionClosed: (sessionId) => {
     auth.cancelSession(sessionId);
   },
@@ -765,6 +767,7 @@ sessions.setSettings(settingsModel, settingsChanges, new SettingsInventoryReader
 projects.register(settingsChanges);
 packages.register(settingsChanges, () => globalProviderResources.requestReload());
 
+const taskOwners = new TaskOwners({ home: () => home().taskPort(), children: childTasks, sessions });
 const service = new GatewayService({
   config,
   providerUsage,
@@ -789,6 +792,7 @@ const service = new GatewayService({
   automations,
   knowledge,
   home: home(),
+  tasks: taskOwners,
   homeTriggers: iphone.events,
   mcpAdmin,
 });

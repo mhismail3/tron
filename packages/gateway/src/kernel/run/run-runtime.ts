@@ -135,6 +135,7 @@ export abstract class RunRuntime<FixedAt> {
     sessionPresence(id: string, purpose: PresencePurpose): SessionPresence;
     compactionDiagnostic?: (diagnostic: { sessionId: string; operationId?: string; reason: "manual" | "threshold" | "overflow"; outcome: "success" | "failure" | "cancelled"; errorMessage?: string }) => void;
     persistenceDiagnostic?: (id: string, code: string) => void;
+    stopChildren?: (sessionId: string) => Promise<unknown>;
     stopSteeringDiagnostic?: (event: {
       sessionId: string;
       queuedSteerCount: number;

@@ -51,7 +51,9 @@ export class RunAbortOwner {
         return accepted;
       });
     }
-    const recovered = await this.abortSerialized(kind, expectedOperationId, terminalErrorCode, queuedAtStop);
+    let recovered: RuntimeQueuedMessage[];
+    try { recovered = await this.abortSerialized(kind, expectedOperationId, terminalErrorCode, queuedAtStop); }
+    finally { if (kind === "agent") await this.operations.dependencies.stopChildren?.(this.operations.id).catch(() => {}); }
     if (recovered.length > 0) {
       await this.operations.lane.run(() => this.redeliverStoppedSteering(recovered, true));
     }

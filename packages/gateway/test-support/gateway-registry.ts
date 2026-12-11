@@ -107,6 +107,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
   const { modules, home: owner, projects: projectOwner, recentModels, childTasks } = await startGatewayModules({ tronHome: options.tronHome, log: { log: () => {} } },
     () => ({ registry, home, display, decisionsChanged, openAIModelEligibility, connections, scheduleToolOperations, recentModelsChanged, persistenceDiagnostic: options.persistenceDiagnostic, history: history?.(), maxUploadBytes }), projectOptions);
   const registry: RuntimeRegistry = new RuntimeRegistry({ ...registryOptions, modules, settingsSchema: TEST_SETTINGS_SCHEMA,
+    stopChildren: sessionId => childTasks().stopChildren(sessionId),
     beforeSessionRekey: async (previousId, nextId, runtime) => {
       await display.grantReferences(previousId, nextId, runtime);
       await registryOptions.beforeSessionRekey?.(previousId, nextId, runtime);

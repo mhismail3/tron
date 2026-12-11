@@ -8351,6 +8351,198 @@ package struct HomeTaskPage: Hashable, Sendable {
     return "{" + String(s.dropFirst()) + "}"
   }
 }
+package struct TaskStatusResult: Hashable, Sendable {
+  package var owner: String
+  package var taskId: String
+  package var createdAt: Int
+  package var updatedAt: Int
+  package var intent: HomeTaskIntent
+  package var title: String
+  package var project: String
+  package var sessionId: Nullable<String>
+  package var target: String
+  package var lifecycle: HomeTaskLifecycle
+  package var operationId: Nullable<String>
+  package var spend: Nullable<HomeTaskSummarySpend>
+  package var terminalEvidence: Nullable<HomeTaskTerminalEvidence>
+  package var wake: Nullable<HomeTaskWake>
+  package var workerModel: Nullable<HomeTaskWorkerModel>
+  package var subagents: HomeTaskSubagents
+  package var subagentRuns: HomeTaskSubagentRuns
+  package var checkins: [HomeTaskCheckin]
+  package init(owner: String, taskId: String, createdAt: Int, updatedAt: Int, intent: HomeTaskIntent, title: String, project: String, sessionId: Nullable<String>, target: String, lifecycle: HomeTaskLifecycle, operationId: Nullable<String>, spend: Nullable<HomeTaskSummarySpend>, terminalEvidence: Nullable<HomeTaskTerminalEvidence>, wake: Nullable<HomeTaskWake>, workerModel: Nullable<HomeTaskWorkerModel>, subagents: HomeTaskSubagents, subagentRuns: HomeTaskSubagentRuns, checkins: [HomeTaskCheckin]) {
+    self.owner = owner
+    self.taskId = taskId
+    self.createdAt = createdAt
+    self.updatedAt = updatedAt
+    self.intent = intent
+    self.title = title
+    self.project = project
+    self.sessionId = sessionId
+    self.target = target
+    self.lifecycle = lifecycle
+    self.operationId = operationId
+    self.spend = spend
+    self.terminalEvidence = terminalEvidence
+    self.wake = wake
+    self.workerModel = workerModel
+    self.subagents = subagents
+    self.subagentRuns = subagentRuns
+    self.checkins = checkins
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> TaskStatusResult {
+    let o = try wObj(v, p)
+    let f_owner: String = wAbsent(o.value("owner")) ? "" : try wStr(o.value("owner")!, p + ".owner")
+    let f_taskId: String = wAbsent(o.value("taskId")) ? "" : try wStr(o.value("taskId")!, p + ".taskId")
+    let f_createdAt: Int = wAbsent(o.value("createdAt")) ? 0 : try wInt(o.value("createdAt")!, p + ".createdAt", nat: false)
+    let f_updatedAt: Int = wAbsent(o.value("updatedAt")) ? 0 : try wInt(o.value("updatedAt")!, p + ".updatedAt", nat: false)
+    let f_intent: HomeTaskIntent = wAbsent(o.value("intent")) ? try HomeTaskIntent.decode(.object(WireObject([])), p + ".intent") : try HomeTaskIntent.decode(o.value("intent")!, p + ".intent")
+    let f_title: String = wAbsent(o.value("title")) ? "" : try wStr(o.value("title")!, p + ".title")
+    let f_project: String = wAbsent(o.value("project")) ? "" : try wStr(o.value("project")!, p + ".project")
+    let f_sessionId: Nullable<String> = o.value("sessionId") == nil ? .null : try wNullable(o.value("sessionId")!) { x in try wStr(x, p + ".sessionId") }
+    let f_target: String = wAbsent(o.value("target")) ? "" : try wStr(o.value("target")!, p + ".target")
+    let f_lifecycle: HomeTaskLifecycle = wAbsent(o.value("lifecycle")) ? try wMissing(p + ".lifecycle") : try HomeTaskLifecycle.decode(o.value("lifecycle")!, p + ".lifecycle")
+    let f_operationId: Nullable<String> = o.value("operationId") == nil ? .null : try wNullable(o.value("operationId")!) { x in try wStr(x, p + ".operationId") }
+    let f_spend: Nullable<HomeTaskSummarySpend> = o.value("spend") == nil ? .null : try wNullable(o.value("spend")!) { x in try HomeTaskSummarySpend.decode(x, p + ".spend") }
+    let f_terminalEvidence: Nullable<HomeTaskTerminalEvidence> = o.value("terminalEvidence") == nil ? .null : try wNullable(o.value("terminalEvidence")!) { x in try HomeTaskTerminalEvidence.decode(x, p + ".terminalEvidence") }
+    let f_wake: Nullable<HomeTaskWake> = o.value("wake") == nil ? .null : try wNullable(o.value("wake")!) { x in try HomeTaskWake.decode(x, p + ".wake") }
+    let f_workerModel: Nullable<HomeTaskWorkerModel> = o.value("workerModel") == nil ? .null : try wNullable(o.value("workerModel")!) { x in try HomeTaskWorkerModel.decode(x, p + ".workerModel") }
+    let f_subagents: HomeTaskSubagents = wAbsent(o.value("subagents")) ? try HomeTaskSubagents.decode(.object(WireObject([])), p + ".subagents") : try HomeTaskSubagents.decode(o.value("subagents")!, p + ".subagents")
+    let f_subagentRuns: HomeTaskSubagentRuns = wAbsent(o.value("subagentRuns")) ? try HomeTaskSubagentRuns.decode(.object(WireObject([])), p + ".subagentRuns") : try HomeTaskSubagentRuns.decode(o.value("subagentRuns")!, p + ".subagentRuns")
+    let f_checkins: [HomeTaskCheckin] = wAbsent(o.value("checkins")) ? [] : try wSeq(o.value("checkins")!, p + ".checkins") { x, q in try HomeTaskCheckin.decode(x, q) }
+    return TaskStatusResult(owner: f_owner, taskId: f_taskId, createdAt: f_createdAt, updatedAt: f_updatedAt, intent: f_intent, title: f_title, project: f_project, sessionId: f_sessionId, target: f_target, lifecycle: f_lifecycle, operationId: f_operationId, spend: f_spend, terminalEvidence: f_terminalEvidence, wake: f_wake, workerModel: f_workerModel, subagents: f_subagents, subagentRuns: f_subagentRuns, checkins: f_checkins)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"owner\":" + wEscape(self.owner)
+    s += ",\"taskId\":" + wEscape(self.taskId)
+    s += ",\"createdAt\":" + String(self.createdAt)
+    s += ",\"updatedAt\":" + String(self.updatedAt)
+    s += ",\"intent\":" + self.intent.encode()
+    s += ",\"title\":" + wEscape(self.title)
+    s += ",\"project\":" + wEscape(self.project)
+    s += ",\"sessionId\":" + self.sessionId.encode { wEscape($0) }
+    s += ",\"target\":" + wEscape(self.target)
+    s += ",\"lifecycle\":" + self.lifecycle.encode()
+    s += ",\"operationId\":" + self.operationId.encode { wEscape($0) }
+    s += ",\"spend\":" + self.spend.encode { $0.encode() }
+    s += ",\"terminalEvidence\":" + self.terminalEvidence.encode { $0.encode() }
+    s += ",\"wake\":" + self.wake.encode { $0.encode() }
+    s += ",\"workerModel\":" + self.workerModel.encode { $0.encode() }
+    s += ",\"subagents\":" + self.subagents.encode()
+    s += ",\"subagentRuns\":" + self.subagentRuns.encode()
+    s += ",\"checkins\":" + "[" + self.checkins.map { $0.encode() }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct TaskWaitResult: Hashable, Sendable {
+  package var tasks: [TaskStatusResult]
+  package init(tasks: [TaskStatusResult]) {
+    self.tasks = tasks
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> TaskWaitResult {
+    let o = try wObj(v, p)
+    let f_tasks: [TaskStatusResult] = wAbsent(o.value("tasks")) ? [] : try wSeq(o.value("tasks")!, p + ".tasks") { x, q in try TaskStatusResult.decode(x, q) }
+    return TaskWaitResult(tasks: f_tasks)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"tasks\":" + "[" + self.tasks.map { $0.encode() }.joined(separator: ",") + "]"
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct TaskTextPage: Hashable, Sendable {
+  package var taskId: String
+  package var settled: Bool
+  package var offset: Int
+  package var bytes: Int
+  package var text: String
+  package var nextOffset: Nullable<Int>
+  package init(taskId: String, settled: Bool, offset: Int, bytes: Int, text: String, nextOffset: Nullable<Int>) {
+    self.taskId = taskId
+    self.settled = settled
+    self.offset = offset
+    self.bytes = bytes
+    self.text = text
+    self.nextOffset = nextOffset
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> TaskTextPage {
+    let o = try wObj(v, p)
+    let f_taskId: String = wAbsent(o.value("taskId")) ? "" : try wStr(o.value("taskId")!, p + ".taskId")
+    let f_settled: Bool = wAbsent(o.value("settled")) ? false : try wBool(o.value("settled")!, p + ".settled")
+    let f_offset: Int = wAbsent(o.value("offset")) ? 0 : try wInt(o.value("offset")!, p + ".offset", nat: false)
+    let f_bytes: Int = wAbsent(o.value("bytes")) ? 0 : try wInt(o.value("bytes")!, p + ".bytes", nat: false)
+    let f_text: String = wAbsent(o.value("text")) ? "" : try wStr(o.value("text")!, p + ".text")
+    let f_nextOffset: Nullable<Int> = o.value("nextOffset") == nil ? .null : try wNullable(o.value("nextOffset")!) { x in try wInt(x, p + ".nextOffset", nat: false) }
+    return TaskTextPage(taskId: f_taskId, settled: f_settled, offset: f_offset, bytes: f_bytes, text: f_text, nextOffset: f_nextOffset)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"taskId\":" + wEscape(self.taskId)
+    s += ",\"settled\":" + (self.settled ? "true" : "false")
+    s += ",\"offset\":" + String(self.offset)
+    s += ",\"bytes\":" + String(self.bytes)
+    s += ",\"text\":" + wEscape(self.text)
+    s += ",\"nextOffset\":" + self.nextOffset.encode { String($0) }
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct TaskSpendTotal: Hashable, Sendable {
+  package var tasks: Int
+  package var inputTokens: Int
+  package var cacheReadTokens: Int
+  package var cacheWriteTokens: Int
+  package var outputTokens: Int
+  package init(tasks: Int, inputTokens: Int, cacheReadTokens: Int, cacheWriteTokens: Int, outputTokens: Int) {
+    self.tasks = tasks
+    self.inputTokens = inputTokens
+    self.cacheReadTokens = cacheReadTokens
+    self.cacheWriteTokens = cacheWriteTokens
+    self.outputTokens = outputTokens
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> TaskSpendTotal {
+    let o = try wObj(v, p)
+    let f_tasks: Int = wAbsent(o.value("tasks")) ? 0 : try wInt(o.value("tasks")!, p + ".tasks", nat: false)
+    let f_inputTokens: Int = wAbsent(o.value("inputTokens")) ? 0 : try wInt(o.value("inputTokens")!, p + ".inputTokens", nat: false)
+    let f_cacheReadTokens: Int = wAbsent(o.value("cacheReadTokens")) ? 0 : try wInt(o.value("cacheReadTokens")!, p + ".cacheReadTokens", nat: false)
+    let f_cacheWriteTokens: Int = wAbsent(o.value("cacheWriteTokens")) ? 0 : try wInt(o.value("cacheWriteTokens")!, p + ".cacheWriteTokens", nat: false)
+    let f_outputTokens: Int = wAbsent(o.value("outputTokens")) ? 0 : try wInt(o.value("outputTokens")!, p + ".outputTokens", nat: false)
+    return TaskSpendTotal(tasks: f_tasks, inputTokens: f_inputTokens, cacheReadTokens: f_cacheReadTokens, cacheWriteTokens: f_cacheWriteTokens, outputTokens: f_outputTokens)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"tasks\":" + String(self.tasks)
+    s += ",\"inputTokens\":" + String(self.inputTokens)
+    s += ",\"cacheReadTokens\":" + String(self.cacheReadTokens)
+    s += ",\"cacheWriteTokens\":" + String(self.cacheWriteTokens)
+    s += ",\"outputTokens\":" + String(self.outputTokens)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
+package struct TaskStarted: Hashable, Sendable {
+  package var taskId: String
+  package var sessionId: String
+  package var operationId: String
+  package init(taskId: String, sessionId: String, operationId: String) {
+    self.taskId = taskId
+    self.sessionId = sessionId
+    self.operationId = operationId
+  }
+  package static func decode(_ v: WireJSON, _ p: String = "$") throws -> TaskStarted {
+    let o = try wObj(v, p)
+    let f_taskId: String = wAbsent(o.value("taskId")) ? "" : try wStr(o.value("taskId")!, p + ".taskId")
+    let f_sessionId: String = wAbsent(o.value("sessionId")) ? "" : try wStr(o.value("sessionId")!, p + ".sessionId")
+    let f_operationId: String = wAbsent(o.value("operationId")) ? "" : try wStr(o.value("operationId")!, p + ".operationId")
+    return TaskStarted(taskId: f_taskId, sessionId: f_sessionId, operationId: f_operationId)
+  }
+  package func encode() -> String {
+    var s = ""
+    s += ",\"taskId\":" + wEscape(self.taskId)
+    s += ",\"sessionId\":" + wEscape(self.sessionId)
+    s += ",\"operationId\":" + wEscape(self.operationId)
+    return "{" + String(s.dropFirst()) + "}"
+  }
+}
 package enum DecisionKind: String, CaseIterable, Hashable, Sendable {
   case choice = "choice"
   case action = "action"
