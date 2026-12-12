@@ -45,9 +45,10 @@ Commands:
   bundle gateway                    Stage the Mac gateway payload and Node runtimes
   ios generate                      Regenerate iOS with pinned XcodeGen
   ios source                        Resolve fetched origin/main for install/share
-  report-share add <report> | list | revoke <token|report> | off
-                                    Public per-report links through Tailscale Funnel
-                                    :443, off by default (scripts/tron-ios-device help)
+  report-share add <reports/name|artifacts/slug> | list | revoke <token|folder> | off
+  report-share node enable|status|disable
+                                    Public per-folder links through Funnel on the separate
+                                    tron-share device, off by default (scripts/tron-ios-device help)
   mac generate                      Regenerate macOS with pinned XcodeGen
   mac verify [--require-bundled]    Verify installed app, payload, LaunchAgent, and PID
   mac replace --plan|--start|--status [--follow] [--json]

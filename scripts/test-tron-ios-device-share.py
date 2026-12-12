@@ -13,11 +13,14 @@
    changing anything, handles an absent handler, and preserves other serve
    ports and retained builds. It never runs the installed Tailscale or
    launchctl.
-3. Report shares, with the same fixtures: the public listener serves only
-   /s/<token>/ of a shared report (no other route, traversal, hidden name,
-   symlink escape, Host trick or revoked token), and `report-share` refuses
-   non-reports and a foreign :443, keeps 0600 state, and turns Funnel on :443
-   only while a share exists.
+3. Report shares, with the same fixtures and a fixture share node reached only
+   through its own --socket: the public listener serves only /s/<token>/ of a
+   shared report or artifact folder (no other route, traversal, hidden name,
+   symlink escape, artifacts/shared, Host trick or revoked token).
+   `report-share` refuses other folders, keeps 0600 state, turns Funnel on the
+   share node's :443 only while a share exists, and never runs this Mac's
+   Tailscale CLI. The share node's real sandbox profile refuses other loopback
+   ports.
 
 For visual review only, --preview-dir NEW_DIRECTORY renders through the real
 publisher with synthetic metadata and non-installable IPAs, without running
@@ -216,9 +219,14 @@ runpy.run_path(sys.argv.pop(1), run_name='__main__')
         (reports / "2026-11-23_linked" / "index.html").symlink_to(tmp / "workspace" / "private.txt")
         shares = tmp / "state" / "shares.json"
         shares.parent.mkdir()
-        shared = {name: {"report": report, "created": "2026-11-23T00:00:00Z"} for name, report in (
-            ("good", "2026-11-23_weekly"), ("escape", "2026-11-23_escape"), ("linked", "2026-11-23_linked"),
-            ("parent", "../artifacts/status"), ("dot", "."), ("number", 7))}
+        (artifacts / "shared").mkdir()
+        (artifacts / "shared" / "index.html").write_text("<title>shared styles</title>")
+        shared = {name: {"folder": folder, "created": "2026-11-23T00:00:00Z"} for name, folder in (
+            ("good", "reports/2026-11-23_weekly"), ("tool", "artifacts/status"), ("styles", "artifacts/shared"), ("cased", "artifacts/SHARED"),
+            ("escape", "reports/2026-11-23_escape"), ("toolescape", "artifacts/escape"),
+            ("linked", "reports/2026-11-23_linked"), ("parent", "reports/../artifacts/status"),
+            ("deep", "artifacts/status/public"), ("builds", "builds/x"), ("bare", "2026-11-23_weekly"),
+            ("dot", "reports/."), ("empty", "artifacts/"), ("number", 7))}
         shares.write_text(json.dumps(shared))
         server_log = served.parent / "share-server.log"
         with server_log.open("w") as server_errors:
@@ -273,9 +281,14 @@ runpy.run_path(sys.argv.pop(1), run_name='__main__')
                       and response.headers.get("Referrer-Policy") == "no-referrer",
                       "the public port serves a shared report's index under /s/<token>/ without a referrer")
             check(fetch(public + "/s/good/chart.css")[0] == b"body{}", "the public port serves a shared report's files")
+            check(fetch(public + "/s/tool/")[0] == b"<title>status artifact</title>",
+                  "the public port serves a shared artifact folder's index under /s/<token>/")
             for route in ("/", "/s/", "/s/unknown/", "/latest.plist", f"/builds/{builds[-1]}/manifest.plist",
                           "/artifacts/status/", "/reports/2026-11-23_weekly/", "/s/good/../../artifacts/status/",
                           "/s/good/%2e%2e/%2e%2e/reports/2026-11-23_weekly/", "/s/good/.draft", "/s/good/out/index.html",
+                          "/s/tool/../shared/", "/s/tool/%2e%2e/shared/index.html", "/s/tool/.secret",
+                          "/s/tool/public/note.txt", "/s/styles/", "/s/cased/", "/s/toolescape/private.txt", "/s/deep/note.txt",
+                          "/s/builds/", "/s/bare/", "/s/empty/status/",
                           "/s/escape/private.txt", "/s/linked/", "/s/parent/index.html", "/s/dot/2026-11-23_weekly/",
                           "/s/number/", "/s/good/%00"):
                 check(status(public + route) == 404, f"the public port does not serve {route}")
@@ -338,21 +351,36 @@ FAKE_TAILSCALE = """#!/usr/bin/env python3
 import json, os, sys
 state, log = os.environ["SHARE_FIXTURE_STATE"], os.environ["SHARE_FIXTURE_LOG"]
 args = sys.argv[1:]
+if args[0].startswith("--socket="):
+    with open(log, "a") as handle:
+        handle.write(json.dumps(["node", args[0].removeprefix("--socket="), *args[1:]]) + "\\n")
+    node, args = os.environ["SHARE_FIXTURE_NODE"], args[1:]
+    config = json.load(open(node))
+    if args == ["status", "--json"]:
+        print(json.dumps(config))
+    elif args == ["funnel", "status"]:
+        print("Funnel on" if config.get("Funnel") else "No serve config")
+    elif args[0] == "up":
+        pass
+    elif args == ["funnel", "--bg", "--https=443", "http://127.0.0.1:8448"]:
+        if config.get("FunnelFails"):
+            sys.exit("fixture share node: funnel refused")
+        json.dump({**config, "Funnel": args[3]}, open(node, "w"))
+    elif args == ["serve", "reset"]:
+        config.pop("Funnel", None)
+        json.dump(config, open(node, "w"))
+    else:
+        sys.exit(f"fixture share node: unexpected {args}")
+    sys.exit(0)
 with open(log, "a") as handle:
     handle.write(json.dumps(["tailscale", *args]) + "\\n")
 if args == ["status", "--self", "--json"]:
     print(json.dumps({"Self": {"DNSName": "mac.example.ts.net."}}))
-elif args == ["funnel", "--bg", "--https=443", "http://127.0.0.1:8448"]:
-    config = json.load(open(state))
-    config.setdefault("Web", {})["mac.example.ts.net:443"] = {"Handlers": {"/": {"Proxy": args[3]}}}
-    config.setdefault("TCP", {})["443"] = {"HTTPS": True}
-    config.setdefault("AllowFunnel", {})["mac.example.ts.net:443"] = True
-    json.dump(config, open(state, "w"), sort_keys=True)
 elif args == ["serve", "status", "--json"]:
     if os.path.exists(state + ".down"):
         sys.exit(1)
     sys.stdout.write(open(state).read())
-elif len(args) == 3 and args[0] in ("serve", "funnel") and args[1].startswith("--https=") and args[2] == "off":
+elif len(args) == 3 and args[0] == "serve" and args[1].startswith("--https=") and args[2] == "off":
     # Tailscale clears the whole port: every web host/path, TCP and Funnel entry.
     port = args[1].removeprefix("--https=")
     config = json.load(open(state))
@@ -378,6 +406,22 @@ case "$*" in
     *header*) printf '404 no-referrer' ;;
     *) printf 404 ;;
 esac
+"""
+
+SANDBOX_PROBE = """import socket, sys
+port = int(sys.argv[1])
+for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET, "0.0.0.0"),
+                        (socket.AF_INET6, "::1"), (socket.AF_INET6, "::ffff:127.0.0.1")):
+    try:
+        socket.create_connection((address, port), timeout=5)
+        print("connected", end=" ")
+    except OSError as error:
+        print("denied" if error.errno == 1 else f"error-{error.errno}", end=" ")
+try:
+    socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x", ("127.0.0.1", port))
+    print("udp-sent")
+except OSError:
+    print("udp-denied")
 """
 
 HOST = "mac.example.ts.net"
@@ -480,78 +524,103 @@ def share_host_journey() -> None:
 
 def report_share_journey() -> None:
     with tempfile.TemporaryDirectory() as tmp:
-        tmp = Path(tmp)
+        env = fixture_host(Path(tmp) / "shares", serve_config(OWNED, {"HTTPS": True}))
+        home = Path(env["HOME"])
+        node_bin = Path(tmp) / "share-node-bin"
+        node_bin.mkdir()
+        shutil.copy(Path(env["PATH"].split(":")[0]) / "tailscale", node_bin / "tailscale")
+        (node_bin / "tailscaled").write_text("#!/bin/sh\n")
+        (node_bin / "tailscaled").chmod(0o755)
+        node_state = Path(tmp) / "node.json"
+        node_state.write_text(json.dumps({"BackendState": "NeedsLogin", "AuthURL": "https://login.example/a/1"}))
+        env.update(TRON_SHARE_NODE_BIN=str(node_bin), SHARE_FIXTURE_NODE=str(node_state))
+        workspace = home / ".tron" / "workspace"
+        for folder in ("reports/2026-12-12_alpha", "reports/2026-12-12_beta", "reports/2026-12-12_bare",
+                       "artifacts/tree", "artifacts/tree/sub", "artifacts/shared"):
+            (workspace / folder).mkdir(parents=True)
+            if not folder.endswith("bare"):
+                (workspace / folder / "index.html").write_text("<title>fixture</title>")
+        (workspace / "reports" / "2026-12-12_link").symlink_to(workspace / "reports" / "2026-12-12_alpha")
+        directory = home / ".tron" / "state" / "report-shares"
+        socket_path = home / ".tron" / "state" / "share-node" / "tailscaled.sock"
+        plist = home / "Library" / "LaunchAgents" / "com.tron.share-node.plist"
 
-        def host(name: str, config: dict) -> tuple[dict, Path]:
-            env = fixture_host(tmp / name, config)
-            reports = Path(env["HOME"]) / ".tron" / "workspace" / "reports"
-            for report in ("2026-12-12_alpha", "2026-12-12_beta", "2026-12-12_bare"):
-                (reports / report).mkdir(parents=True)
-            for report in ("2026-12-12_alpha", "2026-12-12_beta"):
-                (reports / report / "index.html").write_text("<title>fixture</title>")
-            (reports / "2026-12-12_link").symlink_to(reports / "2026-12-12_alpha")
-            return env, Path(env["HOME"]) / ".tron" / "state" / "report-shares"
-
-        def run(env: dict, *args: str) -> subprocess.CompletedProcess:
+        def run(*args: str) -> subprocess.CompletedProcess:
             return subprocess.run([str(COMMAND), "report-share", *args], env=env, capture_output=True, text=True, timeout=60)
 
-        def calls(env: dict) -> list[list[str]]:
+        def calls() -> list[list[str]]:
             log = Path(env["SHARE_FIXTURE_LOG"])
             return [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
 
-        def changes(env: dict) -> list[list[str]]:
-            return [c for c in calls(env) if c[:1] == ["tailscale"] and c[1] in ("funnel", "serve") and "status" not in c]
+        def node_changes() -> list[list[str]]:
+            return [c[2:] for c in calls() if c[0] == "node" and c[2] in ("funnel", "serve", "up") and "status" not in c]
 
-        def shared(directory: Path) -> dict:
+        def shared() -> dict:
             path = directory / "shares.json"
             return json.loads(path.read_text()) if path.exists() else {}
 
-        tailnet = serve_config(OWNED, {"HTTPS": True})
-        del tailnet["Web"][f"{HOST}:443"], tailnet["TCP"]["443"]
-        env, directory = host("shares", tailnet)
-        for name in ("../2026-12-12_alpha", "2026-12-12_bare", "2026-12-12_link", "2026-12-12_missing", "artifacts"):
-            refused = run(env, "add", name)
-            check(refused.returncode != 0 and not changes(env) and not shared(directory),
-                  f"add refuses {name!r} without a share or Funnel")
-        first = run(env, "add", "2026-12-12_alpha")
-        tokens = list(shared(directory))
-        check(first.returncode == 0 and len(tokens) == 1 and len(tokens[0]) >= 43
-              and f"https://{HOST}/s/{tokens[0]}/" in first.stdout
-              and changes(env) == [["tailscale", "funnel", "--bg", "--https=443", "http://127.0.0.1:8448"]],
-              "the first add records a 256-bit token, turns Funnel on for :443 only and prints the public URL")
-        check((directory / "shares.json").stat().st_mode & 0o777 == 0o600 and directory.stat().st_mode & 0o777 == 0o700
-              and shared(directory)[tokens[0]]["report"] == "2026-12-12_alpha" and (directory / "README.md").exists(),
-              "share state is private, records report names only and carries its README")
-        run(env, "add", "2026-12-12_alpha")
-        run(env, "add", "2026-12-12_beta")
-        listed = run(env, "list").stdout
-        check(len(shared(directory)) == 3 and len(changes(env)) == 1 and listed.count(f"https://{HOST}/s/") == 3
-              and "funnel on" in listed, "later adds reuse Funnel and list shows every share and the Funnel state")
-        check(run(env, "revoke", tokens[0]).returncode == 0 and tokens[0] not in shared(directory)
-              and len(shared(directory)) == 2 and len(changes(env)) == 1, "revoke removes one token and keeps Funnel for the rest")
-        check(run(env, "revoke", "2026-12-12_unknown").returncode != 0 and len(shared(directory)) == 2,
-              "revoke of an unknown token or report changes nothing")
-        check(run(env, "revoke", "2026-12-12_alpha").returncode == 0 and len(changes(env)) == 1,
-              "revoke by report name removes its shares")
-        check(run(env, "revoke", "2026-12-12_beta").returncode == 0 and not shared(directory)
-              and changes(env)[-1] == ["tailscale", "funnel", "--https=443", "off"]
-              and json.loads(Path(env["SHARE_FIXTURE_STATE"]).read_text()) == tailnet,
-              "revoking the last share turns Funnel off and leaves :8443 tailnet only")
-        run(env, "add", "2026-12-12_alpha")
-        run(env, "add", "2026-12-12_beta")
-        check(run(env, "off").returncode == 0 and not shared(directory) and changes(env)[-1][-1] == "off"
-              and not any("--https=8443" in c for c in changes(env)), "off removes every share and Funnel, never touching :8443")
+        check(run("add", "reports/2026-12-12_alpha").returncode != 0 and not shared() and not node_changes(),
+              "add refuses while the share node is not signed in, keeping no share")
+        enabled = run("node", "enable")
+        program = plistlib.loads(plist.read_bytes())["ProgramArguments"] if plist.exists() else []
+        check(enabled.returncode == 0 and "Sign in: https://login.example/a/1" in enabled.stdout
+              and program[:2] == ["/usr/bin/sandbox-exec", "-p"] and program[3] == str(node_bin / "tailscaled")
+              and f"--socket={socket_path}" in program and "--tun=userspace-networking" in program
+              and node_changes() == [["up", "--hostname=tron-share", "--accept-dns=false", "--timeout=5s"]]
+              and all(c[1] == str(socket_path) for c in calls() if c[0] == "node"),
+              "node enable installs the sandboxed userspace share node on its own socket and prints its login URL")
+        def sandboxed(profile: str, port: int) -> str:
+            return subprocess.run(["/usr/bin/sandbox-exec", "-p", profile, sys.executable, "-c", SANDBOX_PROBE, str(port)],
+                                  capture_output=True, text=True, timeout=60).stdout.strip()
 
-        env, directory = host("foreign", serve_config(OWNED, {"HTTPS": True}))
-        refused = run(env, "add", "2026-12-12_alpha")
-        check(refused.returncode != 0 and not changes(env) and not shared(directory),
-              "add refuses a :443 that serves something else and keeps no share")
-        directory.mkdir(parents=True, exist_ok=True)
-        kept = {"kept": {"report": "2026-12-12_alpha", "created": "2026-12-12T00:00:00Z"}}
-        (directory / "shares.json").write_text(json.dumps(kept))
-        for args in (("revoke", "kept"), ("off",)):
-            check(run(env, *args).returncode != 0 and shared(directory) == kept and not changes(env),
-                  f"{args[0]} refuses a foreign :443 before changing any share")
+        with socket.socket(socket.AF_INET6) as listener:
+            listener.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+            listener.bind(("::", 0))
+            listener.listen(8)
+            port = listener.getsockname()[1]
+            refused, allowed = sandboxed(program[2], port), sandboxed(program[2].replace(":8448", f":{port}"), port)
+        check(refused == "denied " * 4 + "udp-denied", f"the share node's sandbox refuses every other loopback port ({refused})")
+        check(allowed.startswith("connected"), f"the same profile admits its one allowed port ({allowed})")
+        node_state.write_text(json.dumps({"BackendState": "Running", "Self": {"DNSName": "share.example.ts.net."}}))
+        for name in ("../reports/2026-12-12_alpha", "2026-12-12_alpha", "reports/2026-12-12_bare", "reports/2026-12-12_link",
+                     "reports/2026-12-12_missing", "reports/../artifacts/tree", "artifacts/tree/sub", "artifacts/shared", "artifacts/SHARED",
+                     "artifacts", "builds/x"):
+            check(run("add", name).returncode != 0 and len(node_changes()) == 1 and not shared(),
+                  f"add refuses {name!r} without a share or Funnel")
+        node_state.write_text(json.dumps({**json.loads(node_state.read_text()), "FunnelFails": True}))
+        check(run("add", "reports/2026-12-12_alpha").returncode != 0 and not shared(),
+              "add keeps no share when the share node refuses Funnel")
+        node_state.write_text(json.dumps({"BackendState": "Running", "Self": {"DNSName": "share.example.ts.net."}}))
+        first = run("add", "reports/2026-12-12_alpha")
+        tokens = list(shared())
+        check(first.returncode == 0 and len(tokens) == 1 and len(tokens[0]) >= 43
+              and f"https://share.example.ts.net/s/{tokens[0]}/" in first.stdout
+              and node_changes()[-1] == ["funnel", "--bg", "--https=443", "http://127.0.0.1:8448"],
+              "add records a 256-bit token, turns Funnel on for the share node's :443 and prints its URL")
+        check((directory / "shares.json").stat().st_mode & 0o777 == 0o600 and directory.stat().st_mode & 0o777 == 0o700
+              and shared()[tokens[0]]["folder"] == "reports/2026-12-12_alpha" and (directory / "README.md").exists(),
+              "share state is private, records folder names only and carries its README")
+        tool = run("add", "artifacts/tree")
+        listed = run("list").stdout
+        check(tool.returncode == 0 and len(shared()) == 2 and listed.count("https://share.example.ts.net/s/") == 2
+              and "artifacts/tree" in listed, "an artifact folder shares the same way and list shows every share")
+        check(run("node", "disable").returncode != 0 and plist.exists(), "node disable refuses while shares exist")
+        check(run("revoke", tokens[0]).returncode == 0 and list(shared()) != tokens and len(shared()) == 1
+              and node_changes()[-1][0] == "funnel", "revoke removes one token and keeps Funnel for the rest")
+        check(run("revoke", "reports/2026-12-12_unknown").returncode != 0 and len(shared()) == 1,
+              "revoke of an unknown token or folder changes nothing")
+        check(run("revoke", "artifacts/tree").returncode == 0 and not shared() and node_changes()[-1] == ["serve", "reset"]
+              and "Funnel" not in json.loads(node_state.read_text()),
+              "revoking the last share by folder resets the share node's Funnel")
+        run("add", "reports/2026-12-12_alpha")
+        run("add", "reports/2026-12-12_beta")
+        check(run("off").returncode == 0 and not shared() and node_changes()[-1] == ["serve", "reset"],
+              "off removes every share and resets the share node's Funnel")
+        check(run("node", "disable").returncode == 0 and not plist.exists()
+              and ["launchctl", "bootout", f"gui/{os.getuid()}/com.tron.share-node"] in calls(),
+              "node disable stops the share node once no share exists")
+        check(not [c for c in calls() if c[0] == "tailscale"] and json.loads(Path(env["SHARE_FIXTURE_STATE"]).read_text())
+              == serve_config(OWNED, {"HTTPS": True}), "report-share never runs this Mac's Tailscale CLI or changes its serve config")
 
 
 def main() -> None:
