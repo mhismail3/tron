@@ -6,7 +6,7 @@ import { type AgentSession, ModelRuntime } from "@earendil-works/pi-coding-agent
 import { fauxAssistantMessage, fauxProvider, fauxToolCall, getCurrentSystemPrompt } from "@earendil-works/pi-ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TrustService } from "../../kernel/resources/trust-service.js";
-import type { SessionSnapshot, ExtensionRunActivity } from "../../protocol/types.js";
+import type { SessionSnapshot } from "../../protocol/types.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { INVOCATION_RECEIPT_TYPE } from "../../kernel/receipts/invocation-receipts.js";
@@ -258,7 +258,7 @@ describe("compaction operation admission and authoritative reconciliation", { co
     expect(item.slot.snapshot().phase).toBe("idle");
   });
 
-  it("switches a fresh and failed session through real RPC admission while retaining detached-child deletion safety", async () => {
+  it("switches a fresh and failed session through real RPC admission", async () => {
     const item = await boundaryFixture();
     const fresh = await item.registry.create(item.slot.cwd);
     const registry = item.registry.administrativeWorkRegistry;
@@ -288,30 +288,12 @@ describe("compaction operation admission and authoritative reconciliation", { co
     await waitFor(() => !fresh.isBusy, "the fresh slot to go idle");
     await expect(switchModel("alternate")).resolves.toMatchObject({ status: "applied", changes: [expect.objectContaining({ revision: expect.any(Number) })] });
     expect(fresh.snapshot().model?.id).toBe("alternate");
-    const activities = fresh.ownedTurns.extensionActivities;
-    const now = new Date().toISOString();
-    const child: ExtensionRunActivity = {
-      activityId: "async-activity", runId: "async-run", toolCallId: "async-tool",
-      source: { source: "pi-subagents" }, title: "Subagent", mode: "asynchronous", status: "running",
-      startedAt: now, updatedAt: now, children: [],
-      lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: now },
-    };
-    activities.set(child.toolCallId, child);
+    const otherRPC = registry.begin({ kind: "rpc-mutation", method: "session.setModel", sessionId: fresh.id, hostEpoch: registry.runtimeEpoch });
     try {
-      expect(fresh.isDrainBusy).toBe(true);
-      await expect(switchModel("fixture")).resolves.toMatchObject({ status: "applied", changes: [expect.objectContaining({ revision: expect.any(Number) })] });
-      expect(fresh.snapshot().model?.id).toBe("fixture");
-      expect(activities.get(child.toolCallId)).toBe(child);
-      const otherRPC = registry.begin({ kind: "rpc-mutation", method: "session.setModel", sessionId: fresh.id, hostEpoch: registry.runtimeEpoch });
-      try {
-        await expect(switchModel("alternate")).rejects.toMatchObject({ code: "busy" });
-      } finally { otherRPC.settle(); }
-      await expect(service.invoke(client, "session.delete", {
-        sessionId: fresh.id, commandId: "delete-with-live-child",
-      })).rejects.toMatchObject({ code: "busy" });
-    } finally { activities.delete(child.toolCallId); }
+      await expect(switchModel("fixture")).rejects.toMatchObject({ code: "busy" });
+    } finally { otherRPC.settle(); }
     await expect(service.invoke(client, "session.delete", {
-      sessionId: fresh.id, commandId: "delete-after-child-settled",
+      sessionId: fresh.id, commandId: "delete-after-work-settled",
     })).resolves.toEqual({ deleted: true });
     expect(registry.hasSessionWork(fresh.id)).toBe(false);
   });

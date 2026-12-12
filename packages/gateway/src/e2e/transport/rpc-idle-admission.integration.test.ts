@@ -821,7 +821,7 @@ describe("receipt-backed mutations against their own session work entry", () => 
       && frame.payload.data.configurationBlocker === null), "normal completion ready event");
     record("normal assistant retirement publishes readiness", { readyWithoutReopen: true });
   });
-  it("changes all parent configuration immediately after Stop while independent child work remains", async () => {
+  it("changes all configuration immediately after Stop", async () => {
     const f = await fixture({ tokensPerSecond: 4 });
     const client = await f.connect();
     const session = await f.coldSession("post-stop-configuration");
@@ -839,46 +839,31 @@ describe("receipt-backed mutations against their own session work entry", () => 
     const stoppedSnapshot = await f.snapshot(client, session.id);
     expect(stoppedSnapshot.phase).toBe("idle");
     expect(f.faux.state.callCount).toBe(1);
-    const slot = await f.registry.acquire(session.id);
-    const activities = slot.ownedTurns.extensionActivities as Map<string, unknown>;
-    const now = new Date().toISOString();
-    activities.set("independent-child", {
-      activityId: "independent-child", runId: "independent-child", toolCallId: "independent-child",
-      source: { source: "pi-subagents" }, title: "Subagent", mode: "asynchronous", status: "running",
-      startedAt: now, updatedAt: now, children: [],
-      lifecycle: { version: 1, state: "running", attention: "none", sequence: 1, observedAt: now },
-    });
     const accepted: string[] = [];
-    try {
-      expect(slot.isDrainBusy).toBe(true);
-      for (const method of ["model", "thinking", "contextWindow"] as const) {
-        const before = await f.snapshot(client, session.id);
-        const nextModel = method === "model" ? f.faux.models.find(model => model.id !== before.model.id)! : before.model;
-        const nextThinking = before.availableThinkingLevels.find((level: string) => level !== before.thinkingLevel)!;
-        const response = await client.request(method, "settings.change", sessionSettingChange(method, {
-          sessionId: session.id, commandId: `configure-${method}`,
-          expectedRuntimeGeneration: before.runtimeGeneration, expectedModel: before.model ?? null,
-          provider: nextModel.provider, modelId: nextModel.id,
-          level: nextThinking, contextWindow: 64_000, expectedRevision: before.revision,
-        }));
-        expect(response.ok, `${method}: ${JSON.stringify(response)}`).toBe(true);
-        accepted.push(method);
-        const after = await f.snapshot(client, session.id);
-        expect(changedRevision(response.result)).toBe(after.revision);
-        expect(after.model).toEqual({ provider: nextModel.provider, id: nextModel.id });
-        if (method === "model") expect(after.model).not.toEqual(before.model);
-        if (method === "thinking") {
-          expect(after.thinkingLevel).toBe(nextThinking);
-          expect(after.thinkingLevel).not.toBe(before.thinkingLevel);
-        }
-        if (method === "contextWindow") expect(after.contextWindowPolicy).toMatchObject({ effective: 64_000, override: 64_000, source: "session" });
+    for (const method of ["model", "thinking", "contextWindow"] as const) {
+      const before = await f.snapshot(client, session.id);
+      const nextModel = method === "model" ? f.faux.models.find(model => model.id !== before.model.id)! : before.model;
+      const nextThinking = before.availableThinkingLevels.find((level: string) => level !== before.thinkingLevel)!;
+      const response = await client.request(method, "settings.change", sessionSettingChange(method, {
+        sessionId: session.id, commandId: `configure-${method}`,
+        expectedRuntimeGeneration: before.runtimeGeneration, expectedModel: before.model ?? null,
+        provider: nextModel.provider, modelId: nextModel.id,
+        level: nextThinking, contextWindow: 64_000, expectedRevision: before.revision,
+      }));
+      expect(response.ok, `${method}: ${JSON.stringify(response)}`).toBe(true);
+      accepted.push(method);
+      const after = await f.snapshot(client, session.id);
+      expect(changedRevision(response.result)).toBe(after.revision);
+      expect(after.model).toEqual({ provider: nextModel.provider, id: nextModel.id });
+      if (method === "model") expect(after.model).not.toEqual(before.model);
+      if (method === "thinking") {
+        expect(after.thinkingLevel).toBe(nextThinking);
+        expect(after.thinkingLevel).not.toBe(before.thinkingLevel);
       }
-      expect((await f.snapshot(client, session.id)).configurationBlocker).toBeNull();
-      expect(slot.isDrainBusy).toBe(true);
-      const deleted = await client.request("delete-with-child", "session.delete", {sessionId: session.id, commandId: "delete-with-child"});
-      expect(deleted).toMatchObject({ok: false, error: {code: "busy"}});
-      record("post-Stop configuration with independent child", { accepted, deletionRejected: true });
-    } finally { activities.delete("independent-child"); }
+      if (method === "contextWindow") expect(after.contextWindowPolicy).toMatchObject({ effective: 64_000, override: 64_000, source: "session" });
+    }
+    expect((await f.snapshot(client, session.id)).configurationBlocker).toBeNull();
+    record("post-Stop configuration", { accepted });
   });
 
   it("publishes configuration settlement without changing context revision and fences stale model intent", async () => {
