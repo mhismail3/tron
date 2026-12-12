@@ -15,6 +15,7 @@
     "gateway/run",
     "gateway/security",
     "gateway/decisions",
-    "gateway/tasks"
+    "gateway/tasks",
+    "gateway/session-catalog"
   ]
 }

@@ -60,7 +60,7 @@ the full task contract.
   and a foreground subagent stop alike, since each ends the parent's operation. A refused (stale) abort
   stops nothing; a failed cascade is a `child-stop-failed` session diagnostic. A child settled by Stop
   (reason `task-stop`) is acknowledged without a wake, so a stopped parent is not prompted again. A parent's first child start creates its namespace and, as Home's first task does,
-  writes one standing `all-trusted-projects` scope when the namespace has none yet (a migrated namespace has none) into that namespace's `authorization.json`; the
+  writes one standing `all-trusted-projects` scope when that child namespace has none yet (a migrated namespace has none, so its first child start adds it) into that namespace's `authorization.json`; the
   child policy's `canonicalTarget` refuses any folder outside the parent's trusted project, so the
   scope reaches only what the parent itself may touch. Child owners record no Home worker
   attribution or attention and run no stall or command sweep timer: a stall wake is Home's

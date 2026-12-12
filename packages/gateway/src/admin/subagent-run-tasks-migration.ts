@@ -4,18 +4,18 @@ import { appendFile, cp, lstat, mkdir, readdir, readFile, rename, rm } from "nod
 import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import { resolveAgentDir } from "../config.js";
+import { SUBAGENT_RUN_DIRECTORY } from "../sessions/session-catalog.js";
 import { durableAtomicWriteJson } from "../foundation/durable-json.js";
 import { readSecureJson } from "../foundation/secure-json.js";
 import { tronHomePath } from "../foundation/tron-home-layout.js";
 import type { FileEntry } from "../kernel/pi/coding-agent.js";
 import { taskSpend } from "../kernel/tasks/task-spend.js";
-import { TaskStore, taskIntentDigest, taskTitle, type SessionParent, type TaskNamespaceWorkspace, type TaskRecord } from "../kernel/tasks/task-store.js";
+import { TaskStore, TaskStoreError, taskIntentDigest, taskTitle, type SessionParent, type TaskNamespaceWorkspace, type TaskRecord } from "../kernel/tasks/task-store.js";
 import { isUsageLimitError } from "../util/upstream-error.js";
 
 type Counts = { converted: number; existing: number; unattributed: number; unreadable: number; failed: number };
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u;
-const RUN_DIRECTORY = /^run-\d+$/u;
 const INTENT_BYTES = 64 * 1_024;
 const PARENTS_AT_ONCE = 16;
 const HANDOFF = /^(?:Task: )?\[Tron (?:workspace )?handoff\][\s\S]*?\[\/Tron (?:workspace )?handoff\]\s*/u;
@@ -45,9 +45,11 @@ export async function migrateSubagentRunTasks(tronHome: string): Promise<{ backu
   try {
     const parents = await parentDirectories(join(resolveAgentDir(tronHome), "sessions"));
     let next = 0;
-    await Promise.all(Array.from({ length: PARENTS_AT_ONCE }, async () => {
+    const workers = await Promise.allSettled(Array.from({ length: PARENTS_AT_ONCE }, async () => {
       while (next < parents.length) await migrateParent(tronHome, workspace, parents[next++]!, counts, created);
     }));
+    const failure = workers.find(worker => worker.status === "rejected");
+    if (failure) throw failure.reason;
     await durableAtomicWriteJson(manifest, { version: 1, counts, restore });
   } catch (error) {
     const paths = (await readFile(created, "utf8")).split("\0").filter(Boolean);
@@ -86,7 +88,7 @@ async function migrateParent(tronHome: string, workspace: TaskNamespaceWorkspace
   const runs: string[] = [];
   for (const producer of await directories(directory)) {
     for (const run of await directories(producer)) {
-      if (RUN_DIRECTORY.test(run.slice(producer.length + 1)) && await present(join(run, "session.jsonl"))) runs.push(join(run, "session.jsonl"));
+      if (SUBAGENT_RUN_DIRECTORY.test(run.slice(producer.length + 1)) && await present(join(run, "session.jsonl"))) runs.push(join(run, "session.jsonl"));
     }
   }
   if (runs.length === 0) return;
@@ -99,16 +101,15 @@ async function migrateParent(tronHome: string, workspace: TaskNamespaceWorkspace
     else counts.unreadable += 1;
   }
   if (records.length === 0) return;
-  try {
-    const store = new TaskStore<SessionParent>(tronHome, workspace, `session:${parent.id}`);
-    await store.initialize();
-    for (const record of records) {
-      if (await store.read(record.taskId)) { counts.existing += 1; continue; }
-      await appendFile(created, `${tronHomePath(tronHome, "state/session-tasks", parent.id, "tasks", `${String(record.createdAt).padStart(13, "0")}-${record.taskId}.json`)}\0`);
-      if (await store.importSettled(record)) counts.converted += 1;
-      else counts.existing += 1;
-    }
-  } catch { counts.failed += records.length; }
+  const store = new TaskStore<SessionParent>(tronHome, workspace, `session:${parent.id}`);
+  try { await store.initialize(); }
+  catch (error) { if (error instanceof TaskStoreError) { counts.failed += records.length; return; } throw error; }
+  for (const record of records) {
+    if (await store.read(record.taskId)) { counts.existing += 1; continue; }
+    await appendFile(created, `${tronHomePath(tronHome, "state/session-tasks", parent.id, "tasks", `${String(record.createdAt).padStart(13, "0")}-${record.taskId}.json`)}\0`);
+    if (await store.importSettled(record)) counts.converted += 1;
+    else counts.existing += 1;
+  }
 }
 
 async function header(path: string): Promise<{ id: string; cwd: string } | undefined> {
@@ -161,7 +162,7 @@ async function childRecord(path: string, parentSessionId: string, parentCwd: str
     if (message.role === "user" && !intent) intent = intentOf(messageText(message.content));
     if (message.role !== "assistant" || typeof entry.id !== "string") continue;
     last = { id: entry.id, stopReason: message.stopReason, errorMessage: message.errorMessage };
-    if (object(message.usage)) assistants.push(entry as unknown as FileEntry);
+    if (object(message.usage)) assistants.push({ type: "message", id: entry.id, message: { role: "assistant", provider: message.provider, model: message.model, usage: message.usage } } as unknown as FileEntry);
   }
   const createdAt = Date.parse(String(session?.timestamp));
   if (!session || !intent || !Number.isSafeInteger(createdAt) || createdAt < 0) return undefined;

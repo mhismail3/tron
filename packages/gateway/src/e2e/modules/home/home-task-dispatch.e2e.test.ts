@@ -2826,8 +2826,9 @@ describe("Session child tasks", () => {
     const f = await fixture();
     const { parent, tasks } = await children(f);
     await persisted(f, parent);
+    const earlier = await f.registry.create(f.cwd);
     f.faux.setResponses([fauxAssistantMessage("titled answer")]);
-    await tasks.start(parent.id, { taskId: "titled", intent: "Long brief\nmore", title: "Short title", tools: "read-only" });
+    await tasks.start(earlier.id, { taskId: "titled", intent: "Long brief\nmore", title: "Short\n  title", tools: "read-only" });
     const parentFile = (await f.registry.sessionFile(parent.id))!;
     const run = (directory: string) => join(directory, "producer-1", "run-0", "session.jsonl");
     const lines = (id: string, at: string) => [
@@ -2852,15 +2853,15 @@ describe("Session child tasks", () => {
     expect(migrated).toMatchObject({ backup: join(f.tronHome, "state/migrations/subagent-run-tasks"), files: 1,
       counts: { converted: 1, existing: 0, unattributed: 1, unreadable: 0, failed: 0 } });
     expect(existsSync(join(migrated!.backup, "manifest.json"))).toBe(true);
-    expect(await readdir(join(migrated!.backup, "files/state/session-tasks"))).toEqual([parent.id]);
+    expect(await readdir(join(migrated!.backup, "files/state/session-tasks"))).toEqual([earlier.id]);
     const scopes = async () => JSON.parse(await readFile(join(f.tronHome, "state/session-tasks", parent.id, "tasks/authorization.json"), "utf8")).scopes;
-    expect(await scopes()).toHaveLength(1);
+    expect(await scopes()).toEqual([]);
     expect(await migrateSubagentRunTasks(f.tronHome)).toBeUndefined();
     expect(await readFile(oldRun)).toEqual(before);
     expect(existsSync(orphan)).toBe(true);
     const cold = await f.restart();
     const recovered = childTasksOf(cold);
-    expect(await recovered.recover()).toEqual({ parents: 1, refused: [] });
+    expect(await recovered.recover()).toEqual({ parents: 2, refused: [] });
     expect(await recovered.wait(parent.id, "all")).toEqual([]);
     expect(wakes(await cold.acquire(parent.id), childId)).toBe(0);
     expect((await cold.catalog("user")).sessions.map(session => session.id)).not.toContain(childId);
@@ -2869,8 +2870,8 @@ describe("Session child tasks", () => {
       receipts: new CommandReceiptStore(join(f.root, "migration-receipts")) } as unknown as GatewayServiceDependencies);
     const rpc = async (method: string, params: Record<string, unknown>) => await service.invoke(maintainerPhone, method, params) as any;
     const owner = `session:${parent.id}`;
-    expect((await rpc("tasks.list", { owner })).items.map((item: any) => [item.taskId, item.title])).toEqual(
-      expect.arrayContaining([["titled", "Short title"], [childId, "Review the old diff"]]));
+    expect((await rpc("tasks.list", { owner })).items.map((item: any) => [item.taskId, item.title])).toEqual([[childId, "Review the old diff"]]);
+    expect((await rpc("tasks.list", { owner: `session:${earlier.id}` })).items.map((item: any) => [item.taskId, item.title])).toEqual([["titled", "Short title"]]);
     expect(await rpc("tasks.status", { owner, taskId: childId })).toMatchObject({ lifecycle: "terminal", operationId: null, sessionId: childId,
       intent: { text: "Review the old diff\nin detail" }, terminalEvidence: { outcome: "final", reason: "last-message" },
       spend: { inputTokens: 3, outputTokens: 5, cacheReadTokens: 7, cacheWriteTokens: 0 } });
@@ -2878,10 +2879,12 @@ describe("Session child tasks", () => {
     expect((await rpc("tasks.transcript", { owner, taskId: childId })).text).toContain("old answer");
     f.faux.setResponses([fauxAssistantMessage("after answer")]);
     await recovered.start(parent.id, { taskId: "after", intent: "After the migration", tools: "read-only" });
+    expect(await scopes()).toHaveLength(1);
     expect(spawnSync("/bin/sh", ["-c", migrated!.restore]).status).toBe(0);
     const left = await readdir(join(f.tronHome, "state/session-tasks", parent.id, "tasks"));
     expect(left.filter(name => name.includes(childId))).toEqual([]);
-    expect(left.filter(name => /-(titled|after)\.json$/.test(name))).toHaveLength(2);
+    expect(left.filter(name => name.endsWith("-after.json"))).toHaveLength(1);
+    expect((await readdir(join(f.tronHome, "state/session-tasks", earlier.id, "tasks"))).filter(name => name.endsWith("-titled.json"))).toHaveLength(1);
     expect(await scopes()).toHaveLength(1);
   });
 

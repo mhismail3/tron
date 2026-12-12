@@ -15,6 +15,9 @@ const TASK_BYTES = 256 * 1_024;
 const AUTHORIZATION_BYTES = 4 * 1_024 * 1_024;
 const WRITE_JOURNAL = 1_024;
 export const TASK_TITLE_CHARACTERS = 80;
+export function oneLineTitle(title: string): string {
+  return title.replace(/\s*[\r\n]+\s*/gu, " ").trim();
+}
 export function taskTitle(brief: string): string {
   return [...brief.split("\n").map(candidate => candidate.trim()).find(candidate => candidate.length > 0) ?? ""].slice(0, TASK_TITLE_CHARACTERS).join("");
 }

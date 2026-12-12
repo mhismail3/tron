@@ -19,7 +19,7 @@ import type { ConfirmChange } from "../settings/tool-contract.js";
 
 export type TaskGrantApproval = { confirm: ConfirmChange } | { maintainerCommand: string };
 const TASK_GRANT_USE_MS = 60_000;
-import { TASK_TITLE_CHARACTERS, TaskStore, taskTitle, TaskStoreError, parentFields, parentOf, taskIntentDigest, taskResultWake, taskStallWake, type HomeParent, type TaskParent, type TaskRecord, type TaskWrite, type TaskFailureCause, type TaskStoreDiagnostic, type TaskStoreCode } from "./task-store.js";
+import { TASK_TITLE_CHARACTERS, TaskStore, oneLineTitle, taskTitle, TaskStoreError, parentFields, parentOf, taskIntentDigest, taskResultWake, taskStallWake, type HomeParent, type TaskParent, type TaskRecord, type TaskWrite, type TaskFailureCause, type TaskStoreDiagnostic, type TaskStoreCode } from "./task-store.js";
 import { taskPromptTokens, taskSpend, type TaskSpend } from "./task-spend.js";
 import { HOME_TASK_CHECKIN_LIMIT, HOME_TASK_CHECKIN_VISIBLE, homeTaskWaitText } from "../delegation/task-checkin.js";
 import { HOME_TASK_MARKER, HOME_TASK_REPORT, HomeTaskReportOwner, homeTaskOperationSpan, parseHomeTaskReport, type HomeTaskReport } from "../delegation/task-report.js";
@@ -494,7 +494,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       || (input.tools !== undefined && (!Array.isArray(input.tools) || input.tools.some(name => typeof name !== "string")))
       || typeof input.taskId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u.test(input.taskId)
       || typeof input.intent !== "string" || !input.intent.trim() || Buffer.byteLength(input.intent) > 65536) throw new GatewayError("invalid_request", "Invalid task intent");
-    const title = typeof input.title === "string" ? input.title.trim() : undefined;
+    const title = typeof input.title === "string" ? oneLineTitle(input.title) : undefined;
     if (input.title !== undefined && (!title || [...title].length > TASK_TITLE_CHARACTERS)) throw new GatewayError("invalid_request", "Invalid task title");
     const deferredThinking = input.provenance && !input.model ? input.thinking : undefined;
     const taskId = input.taskId;
@@ -509,7 +509,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     const target = await this.stage("target", taskId, signal, () => this.policy.canonicalTarget(input.target));
     let task = await this.create(taskId, signal, {
       version: 1, taskId, revision: 1, ...parentFields(identity), wake: null,
-      intent: { text: input.intent }, intentDigest: taskIntentDigest(input.intent), target, ...(title && this.store.parentSessionId !== undefined ? { title: title.replace(/\s*[\r\n]+\s*/gu, " ") } : {}),
+      intent: { text: input.intent }, intentDigest: taskIntentDigest(input.intent), target, ...(title && this.store.parentSessionId !== undefined ? { title } : {}),
       grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null,
       stopIntent: null, spend: null, reportRef: null, terminalEvidence: null,
     } as TaskWrite<P>);
@@ -964,7 +964,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
   async rename(task: TaskRecord<P>, title: string): Promise<{ title: string; previousTitle: string }> {
     const control = { taskId: task.taskId, ...(task.operationId === null ? {} : { operationId: task.operationId }) };
     const previousTitle = await (async () => {
-      const name = title.replace(/[\r\n]+/g, " ").trim();
+      const name = oneLineTitle(title);
       if (!name || [...name].length > TASK_TITLE_CHARACTERS) {
         throw new GatewayError("invalid_request", `"title" must be 1 to ${TASK_TITLE_CHARACTERS} characters on one line`);
       }
