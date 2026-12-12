@@ -1,6 +1,5 @@
 {
   "AGENTS.md": 4585,
-  "packages/gateway/src/admin/home-rules-migration.ts": 6916,
   "packages/gateway/src/admin/tron-settings-extension.ts": 4342,
   "packages/gateway/src/automations/tron-schedule-extension.ts": 1611,
   "packages/gateway/src/display/computer-contract.ts": 1526,

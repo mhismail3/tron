@@ -1130,9 +1130,9 @@ describe("Home workers without a cap", () => {
 });
 
 describe("Home task contract file", () => {
-  it("refuses to start a worker while state/home/task.md is unreadable and no good contract was read, and starts one once it is fixed", async () => {
+  it("refuses to start a worker while context/home/task.md is unreadable and no good contract was read, and starts one once it is fixed", async () => {
     const f = await fixture();
-    const contract = join(f.tronHome, "state/home/task.md");
+    const contract = join(f.tronHome, "context/home/task.md");
     const shipped = await readFile(contract, "utf8");
     await writeFile(contract, "");
     await expect(dispatch(f, "contract-refused")).rejects.toMatchObject({ code: "conflict" });

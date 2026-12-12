@@ -16,7 +16,7 @@ import { startGatewayModules, type ModuleOwners } from "../src/main/modules.js";
 import { workspaceModule } from "../src/workspace/workspace-module.js";
 import type { TronWorkspace } from "../src/workspace/tron-workspace.js";
 import type { HistoryStore } from "../src/history/history-store.js";
-import { migrateHomeRules } from "../src/admin/home-rules-migration.js";
+import { migrateContextSeed } from "../src/admin/context-seed-migration.js";
 import type { HomeComposition } from "../src/modules/home/home-module.js";
 import type { HomeOwner } from "../src/modules/home/home-owner.js";
 
@@ -87,7 +87,7 @@ export async function createTestRegistry(options: RegistryOptions & HomeTestOpti
     ...(modelQueueDiagnostic ? { log: modelQueueDiagnostic } : {}),
   }) : undefined;
   await modelQueue?.initialize();
-  await migrateHomeRules(options.tronHome);
+  await migrateContextSeed(options.tronHome);
   const display = new DisplayOwner(new DisplayArtifactStore(options.tronHome), browserLiveViews, () => registry);
   const home: HomeComposition = {
     modelQueue, modelRuntime: gatewayModelRuntime,

@@ -44,7 +44,8 @@ import { RuntimeRegistry } from "../../kernel/session/runtime-registry.js";
 import { CommandReceiptStore } from "../../transport/command-receipts.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../transport/gateway-service.js";
 import { budgetTaskBackup, migrateBudgetTask } from "../../admin/budget-task-migration.js";
-import { HOME_RULES_SEED, migrateHomeRules, TASK_CONTRACT_SEED } from "../../admin/home-rules-migration.js";
+import { contextSeedBackup, migrateContextSeed } from "../../admin/context-seed-migration.js";
+import contextSeed from "../../admin/context-seed.json" with { type: "json" };
 import { layoutMarkersBackup, migrateLayoutMarkers } from "../../admin/layout-markers-migration.js";
 import { decisionsV1Backup, migrateDecisionsV1 } from "../../admin/decisions-v1-migration.js";
 import { decisionPatternsBackup, migrateDecisionPatterns } from "../../admin/decision-patterns-migration.js";
@@ -788,24 +789,67 @@ describe("browser declaration migration", () => {
   });
 });
 
-describe("home rules migration", () => {
-  it("writes the shipped Home rules and task contract once, never overwrites an edited file, and its restore removes what it wrote", async () => {
-    const home = await mkdtemp(join(tmpdir(), "tron-home-rules-"));
+describe("context seed migration", () => {
+  it("backs up first, moves the live Home rules into a git-tracked context folder once, restores byte-exact and rolls back a failed write", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-context-seed-"));
     roots.push(home);
+    const rules = Buffer.from("## Tron Home\nLive rules edited after the seed.\n");
+    const task = Buffer.from("Live task contract.\n");
+    const lessons = Buffer.from(`${JSON.stringify({ moved: { path: join(home, "state/home/rules.md"), before: "x" }, other: { path: join(home, "agent/AGENTS.md") } }, null, 2)}\n`);
     await mkdir(join(home, "state/home"), { recursive: true });
-    await writeFile(join(home, "state/home/task.md"), "Edited contract\n");
-    const migrated = await migrateHomeRules(home);
-    expect(migrated?.files).toBe(1);
-    expect(await readFile(join(home, "state/home/rules.md"), "utf8")).toBe(`${HOME_RULES_SEED}\n`);
-    expect(await readFile(join(home, "state/home/task.md"), "utf8")).toBe("Edited contract\n");
-    await writeFile(join(home, "state/home/rules.md"), "Edited rules\n");
-    expect(await migrateHomeRules(home)).toBeUndefined();
-    expect(await readFile(join(home, "state/home/rules.md"), "utf8")).toBe("Edited rules\n");
-    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    await writeFile(join(home, "state/home/rules.md"), rules);
+    await writeFile(join(home, "state/home/task.md"), task);
+    await writeFile(join(home, "state/home/lessons.json"), lessons);
+    const git = (...args: string[]) => execFileSync("git", ["-C", join(home, "context"), ...args], { encoding: "utf8" }).trim();
+
+    const migrated = await migrateContextSeed(home);
+    expect(migrated).toMatchObject({ backup: contextSeedBackup(home), files: 3 });
+    expect(await readFile(join(home, "context/home/rules.md"))).toEqual(rules);
+    expect(await readFile(join(home, "context/home/task.md"))).toEqual(task);
     await expect(readFile(join(home, "state/home/rules.md"))).rejects.toMatchObject({ code: "ENOENT" });
-    expect(await readFile(join(home, "state/home/task.md"), "utf8")).toBe("Edited contract\n");
-    expect((await migrateHomeRules(home))?.files).toBe(1);
-    expect(await readFile(join(home, "state/home/task.md"), "utf8")).toBe("Edited contract\n");
-    expect(TASK_CONTRACT_SEED.startsWith("This is a finite Home task.")).toBe(true);
+    await expect(readFile(join(home, "state/home/task.md"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(JSON.parse(await readFile(join(home, "state/home/lessons.json"), "utf8"))).toEqual({ moved: { path: join(home, "context/home/rules.md"), before: "x" }, other: { path: join(home, "agent/AGENTS.md") } });
+    for (const [path, bytes] of [["state/home/rules.md", rules], ["state/home/task.md", task], ["state/home/lessons.json", lessons]] as const) {
+      expect(await readFile(join(contextSeedBackup(home), "files", path))).toEqual(bytes);
+    }
+    expect(git("log", "--format=%s")).toBe("seed");
+    expect(git("status", "--porcelain")).toBe("");
+    expect(git("ls-files").split("\n")).toEqual(["home/rules.md", "home/task.md"]);
+
+    await writeFile(join(home, "context/home/rules.md"), "Edited in the folder\n");
+    expect(await migrateContextSeed(home)).toBeUndefined();
+    expect(await readFile(join(home, "context/home/rules.md"), "utf8")).toBe("Edited in the folder\n");
+
+    execFileSync("/bin/sh", ["-c", migrated!.restore]);
+    expect(await readFile(join(home, "state/home/rules.md"))).toEqual(rules);
+    expect(await readFile(join(home, "state/home/task.md"))).toEqual(task);
+    expect(await readFile(join(home, "state/home/lessons.json"))).toEqual(lessons);
+    await expect(readFile(join(home, "context/home/rules.md"))).rejects.toMatchObject({ code: "ENOENT" });
+
+    await rm(contextSeedBackup(home), { recursive: true });
+    publication.failBefore = join(contextSeedBackup(home), "manifest.json");
+    await expect(migrateContextSeed(home)).rejects.toThrow("injected write failure");
+    expect(await readFile(join(home, "state/home/rules.md"))).toEqual(rules);
+    expect(await readFile(join(home, "state/home/task.md"))).toEqual(task);
+    expect(await readFile(join(home, "state/home/lessons.json"))).toEqual(lessons);
+    await expect(readdir(join(home, "context"))).rejects.toMatchObject({ code: "ENOENT" });
+
+    await mkdir(join(home, "context"));
+    await expect(migrateContextSeed(home)).rejects.toThrow("exists but the context-seed migration has not finished");
+    expect(await readFile(join(home, "state/home/rules.md"))).toEqual(rules);
+    await rm(join(home, "context"), { recursive: true });
+    await writeFile(join(home, "state/home/task.md"), Buffer.from([0xff, 0xfe]));
+    await expect(migrateContextSeed(home)).rejects.toThrow("task.md is not UTF-8");
+    expect(await readFile(join(home, "state/home/rules.md"))).toEqual(rules);
+    await expect(readdir(join(home, "context"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("seeds a fresh home from the bundled text", async () => {
+    const home = await mkdtemp(join(tmpdir(), "tron-context-seed-fresh-"));
+    roots.push(home);
+    expect(await migrateContextSeed(home)).toMatchObject({ files: 0 });
+    expect(await readFile(join(home, "context/home/rules.md"), "utf8")).toBe(contextSeed["home/rules.md"]);
+    expect(await readFile(join(home, "context/home/task.md"), "utf8")).toBe(contextSeed["home/task.md"]);
+    expect(await migrateContextSeed(home)).toBeUndefined();
   });
 });

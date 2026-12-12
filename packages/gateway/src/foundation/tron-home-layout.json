@@ -20,6 +20,8 @@
     "agent/web-search-cache": {"owner": "extension pi-web-access", "class": "rebuild", "subtree": true, "prune": {"maxAge": "1h", "maxEntries": 128, "maxBytes": 134217728}},
     "agent/.tron-gateway-runtime.lock.lock": {"owner": "gateway/session-catalog", "class": "scratch", "subtree": true, "prune": {"when": "released when its holder exits; stale after 60 s"}},
 
+    "context": {"owner": "gateway/home", "class": "keep", "subtree": true},
+
     "state": {"owner": "gateway/foundation", "class": "keep", "container": true},
     "state/layout.json": {"owner": "gateway/foundation"},
     "state/gateway.json": {"owner": "gateway/foundation"},
@@ -38,8 +40,6 @@
     "state/home/home.json": {"owner": "gateway/home"},
     "state/home/lessons.json": {"owner": "gateway/home"},
     "state/home/profile.json": {"owner": "gateway/admin"},
-    "state/home/rules.md": {"owner": "gateway/home"},
-    "state/home/task.md": {"owner": "gateway/home"},
     "state/home/tasks": {"owner": "gateway/home", "subtree": true},
     "state/home/workspace": {"owner": "gateway/home", "subtree": true},
     "state/session-tasks": {"owner": "gateway/tasks", "subtree": true},

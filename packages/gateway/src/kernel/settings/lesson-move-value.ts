@@ -66,7 +66,7 @@ export const lessonMoveType: ValueType = {
   validate: (value, label) => validateLessonMove(value, label),
   format: value => {
     const move = value as LessonMoveValue;
-    const where = move.destination.kind === "global-rule" ? "global AGENTS.md" : move.destination.kind === "home-rules" ? `Home ${move.destination.file === "rules.md" ? "rules" : "task contract"} (state/home/${move.destination.file})` : `skill ${move.destination.skill} description`;
+    const where = move.destination.kind === "global-rule" ? "global AGENTS.md" : move.destination.kind === "home-rules" ? `Home ${move.destination.file === "rules.md" ? "rules" : "task contract"} (context/home/${move.destination.file})` : `skill ${move.destination.skill} description`;
     const edit = move.text === "" ? `deletes: ${move.replaces}` : `${move.text}${move.replaces ? ` (replaces: ${move.replaces})` : ""}`;
     const notes = move.retire.notes;
     return `${where}: ${edit}${notes.length ? `; retires ${notes.length} note${notes.length === 1 ? "" : "s"}: ${notes.map(note => JSON.stringify(note.text)).join("; ")}` : ""}`;
