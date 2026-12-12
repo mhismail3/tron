@@ -29,12 +29,14 @@ interface ChildTaskResult { task: TaskRecord<SessionParent>; text: string }
 interface ChildTaskStarted { taskId: string; sessionId: string; operationId: string }
 interface Trust { inspect(path: string): Promise<{ cwd: string; projectDir: string; effectiveDecision: boolean | null }> }
 type Task = TaskRecord<SessionParent>;
+interface Admission { stopped: boolean }
 interface Owner { tasks: TaskOperations<SessionParent>; inbox: ChildResultInbox; held: Map<string, number>; running: Map<string, Promise<Task>>; cascaded: Set<string>; stopped: Set<string> }
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
 export class ChildTasks {
   private readonly owners = new Map<string, Owner>();
+  private readonly admitting = new Map<string, Set<Admission>>();
 
   constructor(private readonly options: {
     tronHome: string; workspace: TaskNamespaceWorkspace; sessions: SessionOperations; trust: Trust; hostMemory: () => Promise<HostMemory>;
@@ -43,7 +45,12 @@ export class ChildTasks {
 
   start(parentSessionId: string, request: ChildTaskRequest & { wake: true }): Promise<ChildTaskStarted>;
   start(parentSessionId: string, request: ChildTaskRequest, signal?: AbortSignal): Promise<ChildTaskResult>;
-  async start(parentSessionId: string, request: ChildTaskRequest & { wake?: true }, signal?: AbortSignal): Promise<ChildTaskResult | ChildTaskStarted> {
+  start(parentSessionId: string, request: ChildTaskRequest & { wake?: true }, signal?: AbortSignal): Promise<ChildTaskResult | ChildTaskStarted> {
+    return this.admitted(parentSessionId, admission => this.startAdmitted(parentSessionId, request, admission, signal));
+  }
+
+  private async startAdmitted(parentSessionId: string, request: ChildTaskRequest & { wake?: true }, admission: Admission,
+    signal: AbortSignal | undefined): Promise<ChildTaskResult | ChildTaskStarted> {
     const parent = await this.options.sessions.acquire(parentSessionId);
     if (parent.ownedTurns.worker?.child || parent.canonicalTaskEvidence().some(entry => entry.type === "custom"
       && entry.customType === HOME_TASK_MARKER && (entry.data as { parentSessionId?: unknown } | null)?.parentSessionId !== undefined)) {
@@ -57,7 +64,7 @@ export class ChildTasks {
     const model = request.model ?? await this.options.subagentModel(queue) ?? parentModel;
     const owner = await this.owner(parentSessionId);
     const wake = request.wake === true;
-    return this.follow(owner, request.taskId, wake, signal, () => owner.tasks.start({ parent: { sessionId: parentSessionId } }, {
+    return this.follow(owner, admission, request.taskId, wake, signal, () => owner.tasks.start({ parent: { sessionId: parentSessionId } }, {
       taskId: request.taskId, intent: request.intent, target: request.folder ?? parent.cwd, tools, modelQueues: { worker: queue, subagent: [] },
       ...(request.title === undefined ? {} : { title: request.title }),
       ...(model ? { model: { provider: model.provider, id: model.id } } : {}),
@@ -67,14 +74,16 @@ export class ChildTasks {
 
   resume(parentSessionId: string, request: ChildTaskResumeRequest & { wake: true }): Promise<ChildTaskStarted>;
   resume(parentSessionId: string, request: ChildTaskResumeRequest, signal?: AbortSignal): Promise<ChildTaskResult>;
-  async resume(parentSessionId: string, request: ChildTaskResumeRequest & { wake?: true }, signal?: AbortSignal): Promise<ChildTaskResult | ChildTaskStarted> {
-    const owner = await this.owner(parentSessionId);
-    const wake = request.wake === true;
-    return this.follow(owner, request.taskId, wake, signal, async () => {
-      const handle = await owner.tasks.resume({ parent: { sessionId: parentSessionId } },
-        { taskId: request.taskId, operationId: request.operationId, ...(request.text === undefined ? {} : { text: request.text }) }, wake || !signal ? {} : { signal });
-      await acknowledge(owner.tasks.store, request.taskId, parentSessionId, "").catch(() => {});
-      return handle;
+  resume(parentSessionId: string, request: ChildTaskResumeRequest & { wake?: true }, signal?: AbortSignal): Promise<ChildTaskResult | ChildTaskStarted> {
+    return this.admitted(parentSessionId, async admission => {
+      const owner = await this.owner(parentSessionId);
+      const wake = request.wake === true;
+      return this.follow(owner, admission, request.taskId, wake, signal, async () => {
+        const handle = await owner.tasks.resume({ parent: { sessionId: parentSessionId } },
+          { taskId: request.taskId, operationId: request.operationId, ...(request.text === undefined ? {} : { text: request.text }) }, wake || !signal ? {} : { signal });
+        await acknowledge(owner.tasks.store, request.taskId, parentSessionId, "").catch(() => {});
+        return handle;
+      });
     });
   }
 
@@ -143,6 +152,8 @@ export class ChildTasks {
   }
 
   async stopChildren(parentSessionId: string): Promise<string[]> {
+    if (this.options.sessions.administrativeWorkRegistry.isCancellationRequested) return [];
+    for (const admission of this.admitting.get(parentSessionId) ?? []) admission.stopped = true;
     const tasks = await this.existing(parentSessionId);
     if (!tasks) return [];
     const { cascaded } = this.owners.get(parentSessionId)!;
@@ -183,7 +194,18 @@ export class ChildTasks {
     return { parents: parents.length, refused };
   }
 
-  private async follow(owner: Owner, held: string, wake: boolean, signal: AbortSignal | undefined,
+  private async admitted<T>(parentSessionId: string, run: (admission: Admission) => Promise<T>): Promise<T> {
+    const admission = { stopped: false };
+    const admitting = this.admitting.get(parentSessionId) ?? new Set<Admission>();
+    this.admitting.set(parentSessionId, admitting.add(admission));
+    try { return await run(admission); }
+    finally {
+      admitting.delete(admission);
+      if (!admitting.size) this.admitting.delete(parentSessionId);
+    }
+  }
+
+  private async follow(owner: Owner, admission: Admission, held: string, wake: boolean, signal: AbortSignal | undefined,
     launch: () => Promise<TaskHandle<SessionParent>>): Promise<ChildTaskResult | ChildTaskStarted> {
     if (!wake) hold(owner, held);
     let handle: TaskHandle<SessionParent>;
@@ -195,8 +217,9 @@ export class ChildTasks {
       if (owner.running.get(taskId) === completion) owner.running.delete(taskId);
       if (owner.stopped.has(taskId)) void owner.inbox.publish(taskId);
     });
-    if (wake) return { taskId, sessionId, operationId };
     const stop = () => void owner.tasks.stop({ taskId, operationId }).catch(() => {});
+    if (admission.stopped) { owner.cascaded.add(taskId); stop(); }
+    if (wake) return { taskId, sessionId, operationId };
     signal?.addEventListener("abort", stop, { once: true });
     if (signal?.aborted) stop();
     try {

@@ -86,6 +86,7 @@ export class GatewayWorkRegistry {
 
   get size(): number { return this.entries.size; }
   get isAdmissionOpen(): boolean { return this.admissionsOpen; }
+  get isCancellationRequested(): boolean { return this.cancellationRequested; }
   hasSessionWork(sessionId: string, exceptToken?: string): boolean {
     return [...this.entries.values()].some((entry) => entry.sessionId === sessionId && entry.token !== exceptToken);
   }
