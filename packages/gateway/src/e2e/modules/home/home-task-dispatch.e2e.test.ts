@@ -24,7 +24,7 @@ import { stopTaskWorker, taskWorkerSteeringInput } from "../../../kernel/delegat
 import { SessionCatalog } from "../../../sessions/session-catalog.js";
 import { OWNED_OPERATION_DEADLINE_MS, DelegationOperations } from "../../../kernel/delegation/delegation-operations.js";
 import { TaskOwners } from "../../../kernel/tasks/task-owners.js";
-import { migrateSubagentRunTasks, subagentRunTasksBackup } from "../../../admin/subagent-run-tasks-migration.js";
+import { migrateSubagentRunTasks } from "../../../admin/subagent-run-tasks-migration.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../../transport/gateway-service.js";
 import { CommandReceiptStore } from "../../../transport/command-receipts.js";
 import { GatewayLogger } from "../../../transport/logger.js";
@@ -2848,9 +2848,13 @@ describe("Session child tasks", () => {
     const before = await readFile(oldRun);
     vi.stubEnv("PI_CODING_AGENT_DIR", f.agentDir);
     const migrated = await migrateSubagentRunTasks(f.tronHome);
-    expect(migrated).toMatchObject({ backup: subagentRunTasksBackup(f.tronHome), files: 1, counts: { converted: 1, existing: 0, unattributed: 1, unreadable: 0 } });
+    vi.unstubAllEnvs();
+    expect(migrated).toMatchObject({ backup: join(f.tronHome, "state/migrations/subagent-run-tasks"), files: 1,
+      counts: { converted: 1, existing: 0, unattributed: 1, unreadable: 0, failed: 0 } });
     expect(existsSync(join(migrated!.backup, "manifest.json"))).toBe(true);
     expect(await readdir(join(migrated!.backup, "files/state/session-tasks"))).toEqual([parent.id]);
+    const scopes = async () => JSON.parse(await readFile(join(f.tronHome, "state/session-tasks", parent.id, "tasks/authorization.json"), "utf8")).scopes;
+    expect(await scopes()).toHaveLength(1);
     expect(await migrateSubagentRunTasks(f.tronHome)).toBeUndefined();
     expect(await readFile(oldRun)).toEqual(before);
     expect(existsSync(orphan)).toBe(true);
@@ -2872,8 +2876,13 @@ describe("Session child tasks", () => {
       spend: { inputTokens: 3, outputTokens: 5, cacheReadTokens: 7, cacheWriteTokens: 0 } });
     expect(await rpc("tasks.report", { owner, taskId: childId })).toMatchObject({ settled: true, text: "old answer" });
     expect((await rpc("tasks.transcript", { owner, taskId: childId })).text).toContain("old answer");
+    f.faux.setResponses([fauxAssistantMessage("after answer")]);
+    await recovered.start(parent.id, { taskId: "after", intent: "After the migration", tools: "read-only" });
     expect(spawnSync("/bin/sh", ["-c", migrated!.restore]).status).toBe(0);
-    expect((await readdir(join(f.tronHome, "state/session-tasks", parent.id, "tasks"))).filter(name => name.includes(childId))).toEqual([]);
+    const left = await readdir(join(f.tronHome, "state/session-tasks", parent.id, "tasks"));
+    expect(left.filter(name => name.includes(childId))).toEqual([]);
+    expect(left.filter(name => /-(titled|after)\.json$/.test(name))).toHaveLength(2);
+    expect(await scopes()).toHaveLength(1);
   });
 
   it("enforces the read-only tool list on calls the model makes anyway", async () => {

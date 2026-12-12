@@ -588,7 +588,7 @@ function validateTask(value: unknown, parentSessionId: string | undefined): Task
     || !count(value.spend.inputTokens) || !count(value.spend.outputTokens)
     || (value.spend.cacheReadTokens === undefined) !== (value.spend.cacheWriteTokens === undefined)
     || (value.spend.cacheReadTokens !== undefined && (!count(value.spend.cacheReadTokens) || !count(value.spend.cacheWriteTokens))))) invalid();
-  if (value.title !== undefined && (!text(value.title, 4 * TASK_TITLE_CHARACTERS) || [...value.title as string].length > TASK_TITLE_CHARACTERS)) invalid();
+  if (value.title !== undefined && (!text(value.title, 4 * TASK_TITLE_CHARACTERS) || /[\r\n]/u.test(value.title as string) || [...value.title as string].length > TASK_TITLE_CHARACTERS)) invalid();
   if (value.queuedAt !== undefined && (!text(value.queuedAt, 64) || !Number.isFinite(Date.parse(value.queuedAt as string)))) invalid();
   if (value.resumes !== undefined && (!keys(value.resumes, ["taskId", "operationId"], ["instruction"]) || !identifier(value.resumes.taskId)
     || value.resumes.taskId === value.taskId || !identifier(value.resumes.operationId)

@@ -500,16 +500,16 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     const taskId = input.taskId;
     const choice = await this.stage("choice", taskId, signal, () => this.policy.admitChoice(deferredThinking === undefined ? input : {}));
     const epoch = await this.stage("setup", taskId, signal, () => this.setup.run(async () => {
-      const created = await this.store.initialize();
+      await this.store.initialize();
       const current = await this.store.restoreEpoch();
-      if (created) await this.authorization.enableInitialScope(current);
+      if ((await this.store.authorization.load()).scopes.length === 0) await this.authorization.enableInitialScope(current);
       return current;
     }));
     if (await this.stage("lookup", taskId, signal, () => this.store.read(taskId))) throw new GatewayError("conflict", "Task already exists; accepted work is never replayed");
     const target = await this.stage("target", taskId, signal, () => this.policy.canonicalTarget(input.target));
     let task = await this.create(taskId, signal, {
       version: 1, taskId, revision: 1, ...parentFields(identity), wake: null,
-      intent: { text: input.intent }, intentDigest: taskIntentDigest(input.intent), target, ...(title && this.store.parentSessionId !== undefined ? { title } : {}),
+      intent: { text: input.intent }, intentDigest: taskIntentDigest(input.intent), target, ...(title && this.store.parentSessionId !== undefined ? { title: title.replace(/\s*[\r\n]+\s*/gu, " ") } : {}),
       grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null,
       stopIntent: null, spend: null, reportRef: null, terminalEvidence: null,
     } as TaskWrite<P>);
