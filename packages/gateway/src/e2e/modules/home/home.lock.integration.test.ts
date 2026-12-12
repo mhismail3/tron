@@ -73,7 +73,7 @@ const HOME_EXTENSIONS = [
   "<inline:tron-tool-search> | tools tool_search",
 ];
 const WORKER_EXTENSIONS = [
-  "builtin:codemode | tools codemode",
+  "builtin:codemode | tools codemode | on before_agent_start×1",
   "builtin:tool-search | tools tool_search | on session_start×1",
   "builtin:mcp | on session_start×1,before_agent_start×1,tool_call×1,turn_start×1,mcp_servers_change×1,session_shutdown×1 | commands mcp",
   "<inline:tron-invocation-settlement> | on turn_start×1,message_end×1",
