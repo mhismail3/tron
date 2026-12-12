@@ -26,15 +26,9 @@ It needs a Gateway build and exits 66 until `dist/admin/diagnose.js` is built.
 
 ## Signals
 
-Rows of the Pi SDK and managed-provider updater scripts (`gateway/pi-sdk`), kept here until it
+Rows of the Pi SDK updater scripts (`gateway/pi-sdk`), kept here until it
 has a README; every other Gateway module's rows are in its own README.
 
 | Signal | Level | Meaning |
 |---|---|---|
 | `probe process join failed; staging preserved` / `Refusing fixture removal after process join failure` | updater or probe stderr; `TRON_TEST_PROCESS_OWNER_FAILURE` record | A fixture process could not be joined after TERM/KILL; staging stays owned and publications are restored. Settle those exact PIDs before retiring staging; never retry the removal |
-| `ENOTEMPTY` removing a fixture's `home/.npm/_logs` | fixture teardown | The managed provider's advertisement owner cancels and joins its global npm lookups on shutdown; never retry fixture removal |
-| `pi-subagents update failed` | `npm run update:pi-subagents` stderr | Dependency preparation failed, not activation; the suffix names dirty inputs, source, release, packaging or check failure. Candidates are rolled back |
-| `pi-subagents update failed: … rollback probe failed` | updater stderr, before publication | The unpublished candidate, or the return leg, cannot discover, execute or resume; the original pin stays |
-| `pi-subagents pin check failed` during payload staging/verification | bundler or checker stderr | Selected pin metadata, archive, lock or closure is missing or invalid; reject the payload before startup |
-| `home.task.producer-refused` with `reason: unverified-provider` after a pin change | finite Home task admission | Run `scripts/tron test gateway src/e2e/modules/home/home-task-subagents-controls.e2e.test.ts`: its Home-task launch starts only when the canonical pin equals `REVIEWED_HOME_TASK_PROVIDER_VERSION`; after re-reviewing the fork's launch/control contract, update that constant. Never bypass the review fence |
-| `Status coverage is incomplete.` | managed subagent status/fleet tool error | Readable runs remain visible; named unreadable records and their markers are unchanged, with liveness and completion unknown. Fork test entrypoints must allocate their own root instead of inheriting the runtime store |

@@ -54,7 +54,6 @@ A tool counts on a surface only when it is a first-class tool there; `shell` mea
 |---|---|---|
 | home: Home turn (maintainer, trigger, automation or task-result wake) | first-class | 14/25 |
 | worker: Delegated Home task worker / ordinary interactive session / newSessionInWorkspace automation run | first-class | 14/25 |
-| subagent: pi-subagents child run (worker agent definition) | first-class | 14/25 |
 
 ## Failures and notes
 

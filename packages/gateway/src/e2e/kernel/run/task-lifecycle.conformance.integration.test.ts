@@ -56,7 +56,6 @@ async function assertConforms(model: TaskLifecycleModel, real: Real): Promise<vo
     await waitFor(() => slot.snapshot().configurationBlocker === null, "terminal worker releases its real run owner");
     expect(slot.hasActiveAgentRun).toBe(false);
     expect(slot.snapshot().operation).toBeUndefined();
-    expect(slot.snapshot().processActivities?.filter(row => row.visibility === "active") ?? []).toEqual([]);
   } else if (model.state === "active") {
     const slot = await real.fixture.registry.acquire(real.runs.at(-1)!.sessionId);
     expect(slot.hasActiveAgentRun).toBe(true);

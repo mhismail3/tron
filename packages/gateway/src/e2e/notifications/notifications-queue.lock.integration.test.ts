@@ -1,33 +1,14 @@
-import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
-import { readFile, writeFile } from "node:fs/promises";
+import { fauxAssistantMessage } from "@earendil-works/pi-ai";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { startLockGateway, type LockClient, type LockGateway } from "../../../test-support/gateway-lock-harness.js";
 import { awaitsWithin, waitFor } from "../../../test-support/wait-for.js";
-import { withoutTurnFrame } from "../../../test-support/turn-frame.js";
 import { NotificationGrantStore } from "../../notifications/grant-store.js";
 import { NotificationService } from "../../notifications/notification-service.js";
 import { PushRelayClient } from "../../notifications/relay-client.js";
 
 const RELAY_ORIGIN = "https://relay.lock.invalid";
-const DETACHED_RUN = `
-  import { mkdirSync, writeFileSync } from "node:fs";
-  import { join } from "node:path";
-  export default function (pi) {
-    pi.registerTool({
-      name: "lock_background", label: "Lock background", description: "Start the lock's background run",
-      parameters: { type: "object", properties: {} },
-      execute: async (_id, _params, _signal, _update, ctx) => {
-        const runId = "lock-background-run";
-        const asyncDir = join(ctx.cwd, ".pi", "subagents", "async-subagent-runs", runId);
-        mkdirSync(asyncDir, { recursive: true });
-        writeFileSync(join(asyncDir, "status.json"), JSON.stringify({ lifecycleArtifactVersion: 3, runId, state: "running", startedAt: Date.now(), lastUpdate: Date.now() }));
-        return { content: [{ type: "text", text: "Background run started." }], details: { runId, asyncDir, state: "running" } };
-      },
-    });
-  }
-`;
-
 interface RelayRequest { method: string; path: string; requestDigest: string; status: number; envelope: unknown }
 interface PushDocument {
   receipts: Array<{ result: string; kind?: string; dedupeKey: string; sessionKey: string }>;
@@ -152,154 +133,7 @@ async function pushLock(name: string, extensions: Array<{ name: string; source: 
   };
 }
 
-function pushes(relay: Relay): string[] {
-  return relay.requests.filter((request) => request.method === "POST").map((request) => {
-    const envelope = request.envelope as { notificationKind?: string; title?: string; message?: string };
-    return `${request.status} ${envelope.notificationKind} [${envelope.title}]: ${envelope.message}`;
-  }, 60_000);
-}
-
 describe("gateway/notifications delivery locks", () => {
-  it("notifications-waiting: a live detached run pushes waiting once per episode, and finished after it ends", async () => {
-    const lock = await pushLock("notifications-waiting", [{ name: "lock-background.ts", source: DETACHED_RUN }]);
-    const { gateway, relay, sessionId } = lock;
-    const slot = await gateway.registry.acquire(sessionId);
-    const turnEnded = (requests: number, label: string) => waitFor(() => !slot.snapshot().operation
-      && gateway.record().providerRequests.length === requests
-      && gateway.registry.administrativeDrainSnapshot().blockers.every((blocker) => blocker.category === "detached-extension-run"), label);
-    gateway.script([
-      () => fauxAssistantMessage([fauxToolCall("lock_background", {}, { id: "lock-background-call" })], { stopReason: "toolUse" }),
-      () => fauxAssistantMessage("The background run is under way."),
-      () => fauxAssistantMessage("Still waiting on the background run."),
-      () => fauxAssistantMessage("The background run is done."),
-    ]);
-
-    expect((await lock.prompt("start the background run")).ok).toBe(true);
-    await turnEnded(2, "the launching turn to end");
-    await waitFor(() => pushes(relay).length === 1, "the waiting push");
-    expect((await lock.prompt("is it still running")).ok).toBe(true);
-    await turnEnded(3, "the second turn to end");
-    await waitFor(async () => (await lock.document()).pending.length === 0, "the pushes to settle");
-    const afterSecondTurn = pushes(relay);
-
-    const endedAt = Date.now();
-    await writeFile(join(gateway.cwd, ".pi", "subagents", "async-subagent-runs", "lock-background-run", "status.json"), JSON.stringify({
-      lifecycleArtifactVersion: 3, runId: "lock-background-run", state: "complete", startedAt: endedAt - 1_000, endedAt, lastUpdate: endedAt + 1,
-    }));
-    await waitFor(() => slot.snapshot().extensionActivities?.every((activity) => activity.status === "completed"), "the background run to end");
-    expect((await lock.prompt("and now")).ok).toBe(true);
-    await gateway.settled(sessionId);
-    await waitFor(() => pushes(relay).length === 2, "the finished push");
-    await waitFor(async () => (await lock.document()).pending.length === 0, "the finished push to settle");
-
-    expect(afterSecondTurn, "the second turn in the same waiting episode pushes nothing").toEqual(["200 waiting [Tron]: Waiting on 1 background task."]);
-    const title = "start the background run";
-    const sent = posts(relay);
-    expect(sent, "one waiting push, then one finished push, each accepted").toEqual([
-      { status: 200, id: DIGEST, envelope: envelope(sessionId, "Tron", "waiting", "Waiting on 1 background task.") },
-      { status: 200, id: DIGEST, envelope: envelope(sessionId, "Tron", "agent_finished", "Tron has an update. Open Tron to view it.") },
-    ]);
-    expect(sent[0]!.id, "distinct pushes go out under distinct request ids").not.toBe(sent[1]!.id);
-    expect(relay.requests.every((request) => request.method === "POST"), "nothing is revoked").toBe(true);
-    const document = await lock.document();
-    const sessionKey = document.receipts[0]!.sessionKey;
-    const waiting = push({ sessionKey, requestId: sent[0]!.id, envelope: sent[0]!.envelope, result: "accepted_by_apns", title: "Tron", kind: "waiting",
-      message: "Waiting on 1 background task.", sessionId });
-    const finished = push({ sessionKey, requestId: sent[1]!.id, envelope: sent[1]!.envelope, result: "accepted_by_apns", title: "Tron", kind: "agent_finished",
-      message: "Tron has an update. Open Tron to view it.", sessionId });
-    expect(parsed(document), "both pushes delivered: receipts and inbox, nothing pending").toEqual({
-      receipts: [waiting.receipt, finished.receipt], pending: [], revocations: [], inbox: [waiting.inbox, finished.inbox] });
-    expect(sessionKey).toEqual(DIGEST);
-    dedupeKeysJoin(document);
-    const providerRequests = gateway.record().providerRequests;
-    
-    const conversation = [
-      { role: "user", text: title }, { role: "assistant", text: "", toolCalls: ["lock_background"] },
-      { role: "toolResult", text: "Background run started.", toolName: "lock_background" },
-      { role: "assistant", text: "The background run is under way." }, { role: "user", text: "is it still running" },
-      { role: "assistant", text: "Still waiting on the background run." }, { role: "user", text: "and now" },
-    ];
-    expect(providerRequests.map((request) => withoutTurnFrame(request.messages)), "the scripted turns' messages").toEqual([1, 3, 5, 7].map((count) => conversation.slice(0, count)));
-  }, 60_000);
-
-  it("overlapping terminal admissions send one waiting push per live background episode", async () => {
-    const lock = await pushLock("notifications-overlapping-terminal", [{ name: "lock-background.ts", source: DETACHED_RUN }]);
-    const { gateway, relay, sessionId } = lock;
-    const slot = await gateway.registry.acquire(sessionId);
-    let release!: () => void;
-    const held = new Promise<void>(resolve => { release = resolve; });
-    const service = lock.service();
-    const enqueue = service.enqueue.bind(service);
-    let reached!: () => void;
-    const admitted = new Promise<void>(resolve => { reached = resolve; });
-    let heldFirst = false;
-    service.enqueue = async input => {
-      const result = await enqueue(input);
-      if (input.kind === "waiting" && !heldFirst) {
-        heldFirst = true;
-        reached();
-        await held;
-      }
-      return result;
-    };
-    owned.push(async () => { release(); });
-    gateway.script([
-      () => fauxAssistantMessage([fauxToolCall("lock_background", {}, { id: "overlap-background-call" })], { stopReason: "toolUse" }),
-      () => fauxAssistantMessage("Background work is running."),
-      () => fauxAssistantMessage("The work is still running."),
-    ]);
-    expect((await lock.prompt("start background work")).ok).toBe(true);
-    await awaitsWithin(admitted, "the predecessor's waiting admission");
-    await waitFor(() => pushes(relay).length === 1, "the predecessor's waiting push");
-    let successorSettled!: () => void;
-    const successorTerminal = new Promise<void>(resolve => { successorSettled = resolve; });
-    const notify = slot.runTerminal.notifyAgentTerminal.bind(slot.runTerminal);
-    slot.runTerminal.notifyAgentTerminal = async (...args) => {
-      await notify(...args);
-      successorSettled();
-    };
-    expect((await lock.prompt("check the same background work")).ok).toBe(true);
-    await waitFor(() => gateway.record().providerRequests.length === 3 && !slot.snapshot().operation, "the successor turn to end");
-    await awaitsWithin(successorTerminal, "the successor terminal owner to settle while its predecessor is held");
-    release();
-    await waitFor(() => gateway.registry.administrativeDrainSnapshot().blockers.every(blocker => blocker.category === "detached-extension-run"), "both terminal owners to settle");
-    await waitFor(async () => (await lock.document()).pending.length === 0, "the successor push to settle");
-    expect(slot.snapshot().extensionActivities?.some(activity => activity.status === "running")).toBe(true);
-    expect(pushes(relay)).toEqual([
-      "200 waiting [Tron]: Waiting on 1 background task.",
-    ]);
-  }, 60_000);
-
-  it("a rejected waiting admission leaves the same live episode eligible for the next turn", async () => {
-    const lock = await pushLock("notifications-waiting-rejected", [{ name: "lock-background.ts", source: DETACHED_RUN }]);
-    const { gateway, relay } = lock;
-    const service = lock.service();
-    const enqueue = service.enqueue.bind(service);
-    let rejected!: () => void;
-    const failed = new Promise<void>(resolve => { rejected = resolve; });
-    service.enqueue = async input => {
-      if (input.kind === "waiting") {
-        service.enqueue = enqueue;
-        rejected();
-        throw new Error("Controlled notification admission rejection");
-      }
-      return enqueue(input);
-    };
-    gateway.script([
-      () => fauxAssistantMessage([fauxToolCall("lock_background", {}, { id: "rejected-background-call" })], { stopReason: "toolUse" }),
-      () => fauxAssistantMessage("Background work started."),
-      () => fauxAssistantMessage("Still waiting."),
-    ]);
-    expect((await lock.prompt("start background work")).ok).toBe(true);
-    await awaitsWithin(failed, "the controlled admission rejection");
-    await waitFor(() => gateway.registry.administrativeDrainSnapshot().blockers.every(blocker => blocker.category === "detached-extension-run"), "the failed notification's terminal owner to settle");
-    expect((await lock.prompt("check background work")).ok).toBe(true);
-    await waitFor(() => pushes(relay).length === 1, "the next turn's waiting notification");
-    expect(pushes(relay)).toEqual([
-      "200 waiting [Tron]: Waiting on 1 background task.",
-    ]);
-  }, 60_000);
-
   it("notifications-queued-restart: pushes the relay could not take stay queued and a restarted owner delivers them", async () => {
     const lock = await pushLock("notifications-queued-restart");
     const { gateway, phone, relay, sessionId } = lock;

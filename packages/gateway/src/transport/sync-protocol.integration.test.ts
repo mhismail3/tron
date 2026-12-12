@@ -39,7 +39,6 @@ describe("two-phase session synchronization protocol", () => {
       info: () => ({ gatewayVersion: "test", piVersion: "test", protocolVersion: PROTOCOL_VERSION, minProtocolVersion: MIN_PROTOCOL_VERSION, machineId: "machine", machineName: "test", capabilities: [] }),
 
       releaseClient: vi.fn(),
-      releaseSessionProcessTranscripts: vi.fn(),
       invoke: async (context: any, method: string, params: any) => {
         const sessionId = params.sessionId as string;
         if (method === "session.open") {
@@ -458,7 +457,6 @@ describe("connection-wide synchronization ownership", () => {
       info: () => ({ gatewayVersion: "test", piVersion: "test", protocolVersion: PROTOCOL_VERSION, minProtocolVersion: MIN_PROTOCOL_VERSION, machineId: "machine", machineName: "test", capabilities: [] }),
 
       releaseClient: vi.fn(),
-      releaseSessionProcessTranscripts: vi.fn(),
       recoverySnapshot: async (sessionId: string) => ({ sessionId, runtimeGeneration: `generation-${sessionId}`, eventSequence: 99, revision: 99 }),
       invoke: async (context: any, method: string, params: any) => {
         const sessionId = params.sessionId as string;
@@ -745,7 +743,6 @@ describe("disposable read cancellation", () => {
       info: () => ({ gatewayVersion: "test", piVersion: "test", protocolVersion: PROTOCOL_VERSION, minProtocolVersion: MIN_PROTOCOL_VERSION, machineId: "machine", machineName: "test", capabilities: [] }),
 
       releaseClient: vi.fn(),
-      releaseSessionProcessTranscripts: vi.fn(),
       invoke: async (context: any, method: string, params: any) => {
         const sessionId = params.sessionId as string;
         if (method === "session.sync") {
@@ -937,7 +934,6 @@ describe("mobile presentation slot", () => {
       info: () => ({ gatewayVersion: "test", piVersion: "test", protocolVersion: PROTOCOL_VERSION, minProtocolVersion: MIN_PROTOCOL_VERSION, machineId: "machine", machineName: "test", capabilities: [] }),
 
       releaseClient: vi.fn(),
-      releaseSessionProcessTranscripts: vi.fn(),
       invoke: async (context: any, method: string, params: any) => {
         const sessionId = params.sessionId as string;
         if (method === "session.sync") {

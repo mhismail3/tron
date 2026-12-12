@@ -44,8 +44,7 @@ development](../../../mac-app/docs/development.md).
   build inputs, so a dirty build is never reused for a clean revision.
 - Source updates reuse the selected payload's fingerprinted `node_modules` (byte-equal
   lock and declarations; never npm); dependency changes need a signed app or artifact.
-  The delegated provider is the exception: its `pi-subagents-pin.json`, scripts and
-  digest-verified artifacts are staged. Fingerprints cover sorted `app/**` and
+  Fingerprints cover sorted `app/**` and
   `runtime/**`, identical to the Mac hash script and launcher.
   The capture addon belongs to the Mac app, not the payload.
 - A planned restart publishes `draining` without a deadline; the startup deadline (60 s
@@ -143,12 +142,6 @@ not the worker session being resumed.
   every accepted owner; a caller needing a deadline stops waiting itself (Mac Quit waits
   unbounded while the drain is reachable, `packages/mac-app/README.md`). Both name their blockers
   every 15 s: `gateway.restart-drain.waiting`, `gateway.stop-drain.waiting`.
-- A `detached-extension-run` blocker is only work a watched lifecycle settles. That is
-  a row owned by the installed delegated provider, an ownerless row (the Gateway's
-  provider attribution for artifact-discovered runs), or any tool's run bound to its own tool call with an admitted
-  provider artifact directory (`asyncDir`). The last is live, self-settling work: the
-  directory's terminal state settles it. `runId`/`state` result fields without an
-  admitted directory (a `schedule` runNow) never block a drain.
 - `GatewayWorkRegistry` is the bounded process-local drain authority (normal and
   derived-settlement capacity, never expiry by age). Preflight transfers one token into
   foreground, queue or command ownership; an orphaned foreground token is cleaned only

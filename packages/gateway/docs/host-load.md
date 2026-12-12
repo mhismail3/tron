@@ -33,8 +33,7 @@ task workers) execs its shell through `nice -n 10`, so the shell and every
 descendant run below the Gateway, which keeps its own priority and wins the CPU for
 interactive requests. Niceness, not background QoS: QoS confines work to efficiency
 cores and throttles its I/O. A user's own `!`
-command keeps default priority. Subagent child processes are launched by the pinned
-`pi-subagents` package, not this owner, and are not lowered.
+command keeps default priority.
 
 ## Task command scopes
 

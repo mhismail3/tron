@@ -11,7 +11,6 @@ import type { SessionSummaryUpdate } from "../src/protocol/types.js";
 import type { GatewayWorkRegistry } from "../src/kernel/run/gateway-work-registry.js";
 import type { ResourceRecorder } from "../src/util/resource-recorder.js";
 import type { SessionCatalog, SessionCatalogReconcileOutcome } from "../src/sessions/session-catalog.js";
-import type { ExtensionArtifactDiscoveryCounts } from "../src/sessions/extension-artifact-discovery.js";
 import { RuntimeRegistry, type CapacityShedRecord, type RuntimeLifecycleRecord } from "../src/kernel/session/runtime-registry.js";
 
 export async function initializeRegistry(
@@ -47,10 +46,7 @@ export async function createColdRegistryFixture(registries: RuntimeRegistry[], l
   sessionListChanged?: () => void;
   catalogIndexFailure?: NonNullable<ConstructorParameters<typeof RuntimeRegistry>[0]["catalogIndexFailure"]>;
   catalogReconciled?: (reconciled: SessionCatalogReconcileOutcome) => void;
-  artifactDiscoveryTruncated?: (counts: ExtensionArtifactDiscoveryCounts) => void;
   runtimeDisposeTimeout?: (graceMs: number) => void;
-  delegatedRoot?: string;
-  watchArtifactRoot?: NonNullable<ConstructorParameters<typeof RuntimeRegistry>[0]["watchArtifactRoot"]>;
   beforeInitialize?: (sessionFile: string, registry: RuntimeRegistry) => Promise<void>;
   notifications?: NotificationService;
   resources?: ResourceRecorder;
@@ -72,7 +68,6 @@ export async function createColdRegistryFixture(registries: RuntimeRegistry[], l
   const runtimeFactory = vi.fn(async () => ModelRuntime.create({ modelsPath: null, refreshOnCreate: false }));
   const events: Array<{ topic: string; payload: any }> = [];
   const summaries: SessionSummaryUpdate[] = [];
-  const delegatedRoot = options.delegatedRoot;
   const registry = await createTestRegistry({
     agentDir,
     tronHome: join(root, "tron"),
@@ -81,9 +76,6 @@ export async function createColdRegistryFixture(registries: RuntimeRegistry[], l
     ...(options.catalogDiscoveryLimits !== undefined ? { catalogDiscoveryLimits: options.catalogDiscoveryLimits } : {}),
     ...(options.workRegistry !== undefined ? { workRegistry: options.workRegistry } : {}),
     modelRuntimeFactory: runtimeFactory,
-    ...(delegatedRoot ? { delegatedArtifactRoot: delegatedRoot } : {}),
-    ...(options.watchArtifactRoot ? { watchArtifactRoot: options.watchArtifactRoot } : {}),
-    ...(options.artifactDiscoveryTruncated ? { artifactDiscoveryTruncated: options.artifactDiscoveryTruncated } : {}),
     trust: new TrustService(agentDir),
     broadcast: (_sessionId, topic, payload) => events.push({ topic, payload }),
     sessionSummaryChanged: (summary) => summaries.push(summary),
@@ -103,7 +95,6 @@ export async function createColdRegistryFixture(registries: RuntimeRegistry[], l
   await registry.recoverCanonicalAttention();
   return {
     root,
-    delegatedRoot,
     agentDir,
     cwd,
     manager,

@@ -11,10 +11,7 @@ One file per Pi package, each an explicit export list of the names the Gateway u
 `coding-agent.ts` (`pi-coding-agent`), `ai.ts` (`pi-ai`), `agent-core.ts`
 (`pi-agent-core`, types only) and `tui.ts` (`pi-tui`).
 
-- `packages.ts`: runtime resolution of the pinned SDK on disk: the host package root
-  given to delegated providers, the bundled CLI for MCP administration, the `pi` CLI
-  for session export, the alias table that loads the managed `pi-subagents` closure
-  against the Gateway's own SDK modules, and the payload's `pi-coding-agent` directory.
+- `packages.ts`: runtime resolution of the pinned SDK on disk: the bundled CLI for MCP administration, the `pi` CLI for session export, the extension alias table, and the payload's `pi-coding-agent` directory.
 - `adapters.ts`: one named adapter per Pi internal the Gateway adapts, owning only the
   Pi side (which member, in which order): `guardCanonicalAppend` (the private
   `SessionManager._appendEntry`, one owner per manager), `wrapModelRuntimeStream`
@@ -55,8 +52,6 @@ One file per Pi package, each an explicit export list of the names the Gateway u
 - Imports nothing from the Gateway: only `@earendil-works/*` and Node built-ins.
 - Resolution runs from this package, so it finds the same `node_modules` as the
   Gateway's own imports.
-- The `pi-subagents` fork stays an installed package behind delegation
-  (`kernel/delegation/managed-subagents.ts`), not a seam import.
 
 ## Entry points
 
@@ -75,7 +70,7 @@ scripts/tron gate --check
 ```
 
 The seam is exercised by every lock: the Pi persisted-state
-corpus, the `run-*` locks and `delegation-subagent`; `home-activation-wake` records the
+corpus, the `run-*` locks; `home-activation-wake` records the
 request pipeline's order.
 
 ## Not here

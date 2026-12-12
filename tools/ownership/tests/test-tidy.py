@@ -21,8 +21,7 @@ and `tools/ownership/*.py`, and runs the command as a worker would:
 4. Without `lsof` no worktree is pruned, and a `.scratch` symlink to a directory outside
    the checkout is neither aged nor pruned.
 5. `--here` reports only the current worktree's residue (untracked, unnamed ignored paths,
-   any scratch, worktrees its subagents left) and exits 0 only when it is clean;
-   `--here --landing` ignores scratch and subagent trees.
+   any scratch) and exits 0 only when it is clean; `--here --landing` ignores scratch.
 6. A detached-HEAD worktree belongs to the tool that made it (base
    checks): it is reported but never pruned, even when merged, clean and idle.
 7. Scratch and evidence in a linked worktree with a live process, local changes or
@@ -236,8 +235,6 @@ class HereTests(TidyCase):
         f.write("notes.txt", root=mine)
         f.write("build.log", root=mine)
         f.write(".scratch/draft.md", root=mine)
-        child = f.trees / "worktrees" / "mine" / "child"
-        f.git(f.repo, "worktree", "add", "-q", "-b", "child", str(child), "main")
         landing = self.here(mine, "--landing")
         self.assertEqual(landing.returncode, 1, landing.stdout)
         self.assertIn("tidy: untracked: notes.txt", landing.stdout)
@@ -246,12 +243,10 @@ class HereTests(TidyCase):
         result = self.here(mine)
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("tidy: scratch: .scratch/draft.md — your scratch: delete it before you report", result.stdout)
-        self.assertIn(f"tidy: subagent_worktrees: {child}", result.stdout)
         self.assertNotIn("stray.txt", result.stdout)
         for path in ("notes.txt", "build.log"):
             (mine / path).unlink()
         shutil.rmtree(mine / ".scratch")
-        f.git(f.repo, "worktree", "remove", str(child))
         clean = self.here(mine)
         self.assertEqual(clean.returncode, 0, clean.stdout)
         self.assertIn("clean", clean.stdout)

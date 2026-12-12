@@ -138,7 +138,7 @@ describe("notification-hooks", () => {
       available = notifications;
       await host.policy("runTerminal")!()!({
         sessionId: "session-hooks", sourceId: "terminal-hooks", outcome: "completed", sessionTitle: "Hook session",
-        observed: false, pendingBackgroundWork: 0, waitingEpisode: false,
+        observed: false,
       });
       await host.policy("interactionRequired")!()!({ sessionId: "session-hooks", interactionId: "ask-hooks", observed: false });
       await waitFor(async () => (await store.snapshot()).pending.length === 0, "both notification hooks to settle at the relay");

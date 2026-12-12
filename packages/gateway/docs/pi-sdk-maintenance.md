@@ -1,8 +1,8 @@
 # Pi SDK maintenance
 
 Owner: `gateway/pi-sdk` (`packages/gateway/pi-sdk.module.json`). How the pinned Pi SDK family
-and the Tron-owned `pi-subagents` provider change and what proves a change. Both change only
-atomically through their updaters, and a Pi behavior delta is recorded in the update's issue. No
+changes and what proves a change. It changes only
+atomically through its updater, and a Pi behavior delta is recorded in the update's issue. No
 deployment, Gateway lifecycle command, Stable install or restart is part of this.
 
 ## Update rules
@@ -10,7 +10,6 @@ deployment, Gateway lifecycle command, Stable install or restart is part of this
 - **Pi SDK:** from a clean `package.json`/`package-lock.json`, `cd packages/gateway && npm run update:pi-sdk -- <exact-version>`, then `npm run check:pi-sdk` and `npm run test:pi-sdk-rollback`. Never merge independent Pi package updates or hand-edit the lock.
   While `pi-coding-agent-patch.json` exists the updater refuses versions the patch was not
   rebuilt for.
-- **`pi-subagents`** (never a user npm dependency): `npm run update:pi-subagents -- --fork-repo <path-or-url> [--upstream <vX.Y.Z>] <full-fork-commit>` (`--upstream` rebases the pin onto a newer release; npm `gitHead` and the tag must agree), then `npm run check:pi-subagents` and `npm run test:pi-subagents-scripts`.
 - **Stop on any meaningful behavior delta** (event order, canonical JSONL, compaction and
   retries, extension UI, projections, settings/auth/models, packaging, visible UI): compare with
   the approved baseline and record the decision in the update's issue; compiling is not acceptance. Changing the
@@ -30,8 +29,7 @@ tests and Tron's affected checks, and deletes patches the release contains; a re
 conflict is resolved and recorded in the bump's issue; a persisted-data migration is on the
 Approvals list. Neither is applied automatically.
 
-Pins: `pi-coding-agent-patch.json`, `pi-agent-browser-native-patch.json`, `agent-browser-patch.json`
-and `pi-subagents-pin.json`; each patched pin's `removeWhen` names its drop condition.
+Pins: `pi-coding-agent-patch.json`, `pi-agent-browser-native-patch.json`, `agent-browser-patch.json`; each patched pin's `removeWhen` names its drop condition.
 
 ## Version authority and checks
 
@@ -137,8 +135,7 @@ its SDK reproduction script (retain the shared builder while the native browser 
 `scripts/gateway-install-inputs.mjs`, then `npm install` and `update:pi-sdk`.
 
 Whole-prompt `before_agent_start` handlers see the prompt body without extension sections.
-The final assembler appends the run's sections once, including `mcp_servers` and
-the subagents section, even when a handler replaces the body. Forced provider projections
+The final assembler appends the run's sections once, including `mcp_servers`, even when a handler replaces the body. Forced provider projections
 use that same assembler. The pinned browser package registers its guidance as the
 `agent_browser` section while that tool is declared, or as its deferred tool guidelines while
 only `tool_search` is.
@@ -186,70 +183,10 @@ cookies now outlive browser close, so a session-only login lasts until the site 
 saved state is removed, rather than ending when the browser quits.
 Only a user-scope declaration of `pi-agent-browser-native` (npm or its GitHub fork source)
 enables the browser: `managedBrowserEnabled` then registers the managed builtin for ordinary
-sessions, Home (`builtin:agent-browser`) and the admin catalog. A session with managed subagents also
-registers it as a host-required child extension (`tron-agent-browser`, `kernel/host/agent-browser-child.ts`),
-so every child loads the same pinned wrapper, pinned engine and owned profile under the agent directory;
-an agent lists `agent_browser` in `tools` and needs no `extensions` or `subagentOnlyExtensions` path. The declared source itself is
+sessions, Home (`builtin:agent-browser`) and the admin catalog. The declared source itself is
 never loaded. While the builtin is loaded, `agent_browser*` tool names are reserved to it; without
 the declaration Tron registers no browser, reserves no browser names and never runs the builtin's
 artifact checks. Browser live views are admitted only from `builtin:agent-browser` either way.
-
-## Tron-owned `pi-subagents` build
-
-- **Pin.** `pi-subagents-pin.json` binds the fork commit, archive, lockfile, toolchain and closure;
-  a retained predecessor pin binds its own. Production selections retain only current and
-  predecessor inputs.
-- **Check** (offline): both selections' inputs and identity, and every non-peer dependency of
-  the lock-resolved graph inside the closure with matching `resolved`/`integrity`.
-- **Build:** `npm run build:pi-subagents-closure` with the pinned toolchain (`TRON_NODE_BIN`);
-  predecessors only in disposable copies.
-- **Update:** verifies upstream tag and fork ancestry, builds a new `-tron.N` in a disposable
-  tree, and must pass the previous → candidate → previous probe before publishing immutable artifacts and renaming the pin
-  (current kept as previous). `.pi-subagents-update-staging` is the exclusive lease; an
-  interrupted update leaves it for the operator. It never edits the fork, homes or manifests.
-- **Home task gate:** every pin change also re-reviews the fork's launch/control contract
-  and updates the reviewed version in `src/kernel/delegation/delegated-provider.ts`.
-  That owner alone compares the canonical pin with the reviewed version and verifies
-  installed-tool identity; the finite-task guard consumes its decision. A missing or
-  unreviewed version is refused before launch. Validate actual Home-task launch/resume
-  and retained refusals, not only an ordinary session's child execution.
-- **Advertisement lifetime:** global npm discovery runs through the provider's owned setup-command primitive. Reload cancels and joins superseded lookups; session shutdown cancels and joins the current lookup before returning. Unavailable global discovery still permits local agents.
-- **Install and activation:** `npm run install:pi-subagents -- <gateway-home>` extracts the
-  closure offline into `<gateway-home>/cache/pi-subagents/<version>` with a receipt and
-  publishes by rename; valid roots are reused, damaged ones refused, none pruned. Every startup
-  activates its payload's closure before extension discovery and fails closed on damage.
-  Stable installation is maintainer-only.
-- **Admission:** one `ManagedSubagents` selection per payload and home serves runtime and admin
-  loads, discovery, `session.resources` and the package inventory. It revalidates receipt and files
-  (every installed file byte-compared against the SHA-512-checked pinned archive, decoded once per process;
-  a load re-compares, re-reading the archive if its file identity changed, only when the installed
-  tree's lstat identity, or an ancestor's, changed since the last passing compare),
-  checks SDK peer ranges, requires `PI_SUBAGENTS_TEMP_ROOT` = `delegatedArtifactRoot(tronHome)`
-  (else `conflict`), sets `PI_SUBAGENTS_PI_CODING_AGENT_PACKAGE_ROOT` to the payload's
-  `pi-coding-agent`, confines `pi.extensions|skills|prompts` to the verified root, and gives the
-  extension a build-bound `tron:pi-subagents@…#…` owner, the only one allowed to register
-  `subagent`. Its factory and discovery loads use the closure's jiti with a private
-  `<gateway-home>/cache/pi-subagents-transform-cache/<version>`. The first factory load of a
-  process waits (asynchronously) for a worker to transform the whole build into that cache, and a
-  discovery read (catalog, package inventory) only for the modules its entry reaches, so the
-  Gateway thread never runs Babel; if the worker cannot fill the cache the load is refused (`busy`, retryable) and the next
-  load prepares again. Each factory load still evaluates a fresh module graph per session.
-  After it serves and recovers, the Gateway starts that whole-build preparation in the
-  background (startup step `subagent-transforms`); it never delays listening, a session load
-  joins it, and a failed preparation (`pi-subagents.transform-cache-failed`) leaves the first
-  load to prepare again.
-- **User declarations** of `npm:pi-subagents` are ignored (filtered by
-  `managedProviderSettingsView`, which also refuses package writes; `extensionsOverride` is too
-  late to exclude); the package inventory shows a typed `conflict` (`managed-provider`); one `pi-subagents.user-package-ignored` per load.
-- **Status coverage:** status and fleet discovery keep readable runs visible and report unreadable
-  indexed records as incomplete coverage, without rewriting those records or their active markers.
-  Missing process-terminal evidence remains unknown, including historical terminal records; it is
-  not repaired from result files or step counts. Control and admission readers remain strict.
-  Fork test entrypoints allocate a fresh root rather than inheriting the runtime's
-  `PI_SUBAGENTS_TEMP_ROOT`; only nested test processes reuse their loader-owned root.
-- **Rollback:** `npm run test:pi-subagents-rollback` runs previous → candidate → previous with
-  original JSONL prefixes unchanged; each provider runs with its own Gateway source, because a
-  rollback moves Gateway and provider together.
 
 ## Persisted-state corpus
 

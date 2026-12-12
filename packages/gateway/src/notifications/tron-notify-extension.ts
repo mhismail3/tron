@@ -54,25 +54,19 @@ export async function notifyTronAgentTerminal(input: {
   observed: boolean;
   suppressAutomatic: (input: { sessionId: string; sourceId: string; kind: "agent_finished" }) => Promise<"suppressed">;
   enqueue: TronNotificationEnqueue;
-  pendingBackgroundWork?: number;
-  waitingEpisode?: boolean;
 }): Promise<void> {
   if (!input.machineId) return;
-  const waiting = (input.pendingBackgroundWork ?? 0) > 0;
-  const kind = waiting ? "waiting" as const : "agent_finished" as const;
-  const identity = { sessionId: input.sessionId, sourceId: input.sourceId, kind };
-  const push = wakePush.CompletionPush(input.observed, waiting, input.waitingEpisode === true);
+  const identity = { sessionId: input.sessionId, sourceId: input.sourceId, kind: "agent_finished" as const };
+  const push = wakePush.CompletionPush(input.observed, false, false);
   if (push === "suppressFinish") {
-    await input.suppressAutomatic({ ...identity, kind: "agent_finished" });
+    await input.suppressAutomatic(identity);
     return;
   }
   if (push === "noFinishPush") return;
   await input.enqueue({
     ...identity,
     title: plain(input.automationId && input.automationName?.(input.automationId) || "") || input.sessionTitle,
-    message: waiting
-      ? `Waiting on ${input.pendingBackgroundWork} background ${input.pendingBackgroundWork === 1 ? "task" : "tasks"}.`
-      : outcomeLine(input.outcome, input.finalText),
+    message: outcomeLine(input.outcome, input.finalText),
     route: { sessionId: input.sessionId, machineId: input.machineId },
   });
 }

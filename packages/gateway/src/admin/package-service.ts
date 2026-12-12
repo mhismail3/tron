@@ -1,10 +1,10 @@
-import { MANAGED_SUBAGENTS_SOURCE, managedProviderSettingsView, type ManagedSubagents } from "../kernel/delegation/managed-subagents.js";
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { managedProviderSettingsView } from "../kernel/pi/packages.js";
 import {
   DefaultPackageManager,
   SettingsManager,
@@ -159,7 +159,6 @@ export class PackageService {
     private readonly agentDir: string,
     private readonly trust: TrustService,
     private readonly workRegistry?: GatewayWorkRegistry,
-    private readonly managedSubagents?: ManagedSubagents,
     private readonly outside?: OutsideChanges,
   ) {}
 
@@ -208,18 +207,13 @@ export class PackageService {
     return this.trackAdministrative(() => this.mutex.run(async () => {
       const { manager, settings, project } = await this.manager(cwd);
       const packages = manager.listConfiguredPackages();
-      const resolver = this.managedSubagents
-        ? new DefaultPackageManager({ cwd: project.cwd, projectDir: project.projectDir, agentDir: this.agentDir, settingsManager: managedProviderSettingsView(settings) })
-        : manager;
-      const resources = await resolver.resolve(async () => "skip");
+      const resources = await new DefaultPackageManager({ cwd: project.cwd, projectDir: project.projectDir, agentDir: this.agentDir, settingsManager: managedProviderSettingsView(settings) })
+        .resolve(async () => "skip");
       validatePackageInventory(packages, resources);
       const provides = await loadPackageProvides({
         agentDir: this.agentDir,
-        ...(this.managedSubagents ? { managedSubagents: this.managedSubagents } : {}),
         trust: this.trust,
         cwd,
-        projectDir: project.projectDir,
-        settingsManager: settings,
         packages,
         resources,
       });
@@ -241,9 +235,6 @@ export class PackageService {
 
   private async planUpdate(request: PackageUpdateRequest, requester: Actor, context: PackageContext): Promise<PackageUpdatePlan> {
     if (requester.kind !== "home") throw new GatewayError("invalid_request", "Package updates are available only in Tron Home");
-    if (request.source === MANAGED_SUBAGENTS_SOURCE) {
-      throw new GatewayError("conflict", "Tron manages pi-subagents; package commands cannot change its bundled payload");
-    }
     const kind = sourceKind(request.source);
     if (kind === "local") throw new GatewayError("invalid_request", "Local package sources have no update source; edit or replace the path yourself");
     if (/^[a-z][a-z0-9+.-]*:\/\/[^/@]*@/i.test(request.source)) {

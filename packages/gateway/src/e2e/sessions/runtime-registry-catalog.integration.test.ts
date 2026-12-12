@@ -173,7 +173,6 @@ describe("RuntimeRegistry with the pinned agent runtime", { concurrent: false },
     await expect(partial.registry.sessionFile(unreached)).rejects.toMatchObject(notReady);
     await expect(partial.registry.ownedOperationRecoveryEvidence(unreached, randomUUID())).rejects.toMatchObject(notReady);
     await expect(partial.registry.readTaskWorkerTranscript(unreached)).rejects.toMatchObject(notReady);
-    await expect(partial.registry.readTaskWorkerTranscript(ids[0]!, unreached), "an unreached subagent is unproven, not absent").rejects.toMatchObject(notReady);
     await expect(partial.registry.sessionPresent(unreached), "Home designation never concludes absence from a partial cut").resolves.toBe(true);
   });
 

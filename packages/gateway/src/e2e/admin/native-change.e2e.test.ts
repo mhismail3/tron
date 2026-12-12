@@ -248,7 +248,7 @@ describe("typed changes and exact native acceptance", () => {
   });
 
   it("refuses a small input when the full Home catalog leaves no native response headroom", async () => {
-    const f = await fixture(false, false, 8000);
+    const f = await fixture(false, 8000);
     await releaseHome(f.registry);
     const home = await f.registry.acquire(f.home.sessionId), calls = f.faux.state.callCount;
     await home.prompt("A small input still carries the declared Home tools").catch(() => {});
@@ -589,7 +589,7 @@ describe("typed changes and exact native acceptance", () => {
     const plan = { startable: true, path: "full", reason: "Full signed build", revision: "b".repeat(40), running: "a".repeat(40), migrations: ["budget-task"],
       iphoneBuild: null as null | { id: string; page: string } };
     const started: unknown[] = [];
-    const f = await fixture(false, false, undefined, false, undefined, { delivery: { plan: async () => plan, start: async expected => { started.push(expected); return { operationId: "replace-1" }; } } });
+    const f = await fixture(false, undefined, undefined, { delivery: { plan: async () => plan, start: async expected => { started.push(expected); return { operationId: "replace-1" }; } } });
     await releaseHome(f.registry);
     const home = await f.registry.acquire(f.home.sessionId);
     const result = (id: string) => home.canonicalSessionEntries().find(entry => entry.type === "message" && entry.message.role === "toolResult" && entry.message.toolCallId === id);

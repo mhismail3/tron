@@ -20,7 +20,7 @@ afterEach(async () => {
   await fs.writeFile("test-results/home-profile/v2-recovery.json", JSON.stringify(evidence, null, 2));
 });
 async function setup() {
-  const f = await fixture(false, false, undefined, false, undefined, { knowledge: () => knowledge });
+  const f = await fixture(false, undefined, undefined, { knowledge: () => knowledge });
   resource = f.registry.moduleHost.contract(workspaceModule);
   knowledge = new ProfileStore(resource);
   return { f, profile: new HomeProfileItems(() => knowledge) };

@@ -1,10 +1,8 @@
-import type { ExtensionRunActivity, ExtensionToolOrigin, SessionProcessActivity, JsonValue } from "../../protocol/types.js";
+import type { ExtensionToolOrigin, JsonValue } from "../../protocol/types.js";
 import type { FileEntry, SessionManager, AgentSession } from "../pi/coding-agent.js";
-import type { ChildSessionAdmission } from "./child-session-admission.js";
 import type { WorkerSettlement } from "./worker-settlement.js";
 import type { ActivitySource } from "../projection/activity.js";
 import type { ExtensionActivityRecency } from "../../sessions/extension-activity-recency.js";
-import type { ExtensionArtifactRejectionReason } from "../projection/extension-run-projection.js";
 
 export interface ArtifactReceiptOwner {
   readonly token: string;
@@ -32,9 +30,7 @@ export interface OwnedTurnRuntime {
       beginDerived(input: { kind: "terminal-receipt-persistence"; sessionId: string; hostEpoch: string }): ArtifactReceiptOwner;
     };
     sessionLineage(): { state(sessionId: string): { lineageId?: string | undefined } };
-    readonly delegatedArtifactRoot?: string;
     readonly extensionActivityRecency: Pick<ExtensionActivityRecency, "upsert" | "remove" | "visibility">;
-    readonly extensionArtifactWarning?: (warning: { reason: ExtensionArtifactRejectionReason; owner: string }) => void;
   };
   readonly runAttention: {
     readonly completionOwnershipQueue: readonly unknown[];
@@ -47,13 +43,8 @@ export interface OwnedTurnRuntime {
     retryDurableWrite(key: string, operation: () => Promise<void>): Promise<void>;
   };
   readonly ui: { readonly hostEpoch: string };
-  readonly catalogHasActiveSubagents: boolean;
   readonly lifecycle: { readonly isDraining: boolean };
   readonly isAgentAdmissionSettling: boolean;
-  readonly processOperationIDs: ReadonlyMap<string, string>;
-  readonly processActivities: ReadonlyMap<string, SessionProcessActivity>;
-  readonly childSessionAdmission: ChildSessionAdmission;
-  updateToolExtensionActivityProjection(toolCallId: string, activity: ExtensionRunActivity): void;
   readonly workerSettlement: WorkerSettlement;
   readonly activityHeartbeat: unknown;
   revision: number;
@@ -66,15 +57,10 @@ export interface OwnedTurnRuntime {
   replaceRuntime(): Promise<void>;
   emit(topic: string, data: JsonValue): void;
   publishSnapshot(): void;
-  hasDetachedDashboardWork(): boolean;
   hasLiveChildren(): boolean;
   abort(kind: "agent", operationId: string, reason?: string): Promise<void>;
   extensionToolOrigin(name: string): ExtensionToolOrigin | undefined;
-  processChildSessionBinding(id: string): { ref: string; producerId: string; sessionOwnerId?: string; runId?: string } | undefined;
-  syncSubagentProcesses(activity: ExtensionRunActivity): void;
-  replaceProcessesForToolCall(id: string, processes: readonly SessionProcessActivity[]): void;
   activitySource(): ActivitySource;
-  publishProcessesForToolCall(id: string): void;
   persistVerifiedCustomEntry(options: { manager: SessionManager; describe: string; existing: () => "absent" | "matching" | "contradictory"; append: () => void }): void;
   scheduleSnapshot(): void;
   toolLabel(name: string): string | undefined;

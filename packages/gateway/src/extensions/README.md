@@ -5,7 +5,7 @@
 Tron's first-party module list, the compatibility inventory of Pi's extension API,
 and product registration admission/attribution. K3 owns [builtin loading, foreign
 extension adapters and the generic UI host](../kernel/host/README.md); K5 owns
-[managed message provenance](../kernel/delegation/delegated-activity.md).
+[extension activity](../kernel/delegation/delegated-activity.md).
 
 ## Owns
 
@@ -40,7 +40,7 @@ lookup live in K3, not a second registry here.
   registrations, serializes on one mutex as drain-aware admin work, and its projection is bounded
   (`MAX_HOOK_PROJECTION_BYTES`, `kernel/projection/hook-projection.ts`; an extension-module load cannot be cancelled, so no deadline is
   claimed). The package inventory adds per package what it `provides` (skills, prompts,
-  themes, subagents, tools, commands; the first `MAX_PROVIDES_NAMES_PER_KIND` names per kind
+  themes, tools, commands; the first `MAX_PROVIDES_NAMES_PER_KIND` names per kind
   in sorted order (`admin/package-provides.ts`; truncation is not reported); load failures give one
   `providesDiagnostic`) and `nodeRequirement {range, runtime, status}` from
   `engines.node`, judged against the running Node: a warning, never a refusal.
@@ -54,7 +54,7 @@ lookup live in K3, not a second registry here.
 
 - Started descriptors feed registration and the module inventory; profile lists contain only names.
 - Project extension code loads only under a true canonical trust decision.
-- Reserved tool names (`subagent`, `notify`) belong to their build-bound owners.
+- Reserved tool names (`child`, `notify`) belong to their build-bound owners.
 
 ## Entry points
 
@@ -64,7 +64,7 @@ and the remote host in `kernel/host/presentation/`.
 
 ## Signals
 
-None of its own; extension artifact and discovery records are rows of
+None of its own; extension activity records are rows of
 [gateway/run](../sessions/README.md#signals).
 
 ## Verify
@@ -78,4 +78,3 @@ scripts/tron test gateway src/admin/package-node-requirement.integration.test.ts
 
 - Extension activity and history: [delegated activity](../kernel/delegation/delegated-activity.md).
 - Package install and trust: [admin](../admin/README.md).
-- Managed `pi-subagents`: [Pi SDK maintenance](../../docs/pi-sdk-maintenance.md#tron-owned-pi-subagents-build).

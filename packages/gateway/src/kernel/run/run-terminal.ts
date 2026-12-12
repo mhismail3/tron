@@ -2,7 +2,7 @@ import type { RunOperations } from "./run-operations.js";
 import type { AgentMessage } from "../pi/agent-core.js";
 import type { AgentTerminalOutcome, RunTerminalInput } from "../host/module-host.js";
 import { core as wakePush } from "../../core/home/wake-push/facade.js";
-import { redactProcessText } from "../projection/process-activity.js";
+import { redactProcessText } from "../../util/credential-redaction.js";
 
 type AgentTerminalFacts = Pick<RunTerminalInput, "finalText" | "automationId">;
 
@@ -16,7 +16,6 @@ const MAX_COMPLETION_DISPOSITIONS = 16;
 
 export class RunTerminalOwner {
   notificationRun: { assistant?: AgentMessage } | undefined;
-  waitingNotificationEpisode: string | undefined;
   private readonly completionDispositions = new Map<string, boolean>();
 
   constructor(private readonly operations: RunOperations<unknown>) {}
@@ -60,13 +59,7 @@ export class RunTerminalOwner {
     if (this.operations.ownedTurns.worker) return;
     const runTerminal = this.operations.dependencies.modules.policy("runTerminal")?.();
     if (!runTerminal) return;
-    const previousEpisode = this.waitingNotificationEpisode;
-    let claimedEpisode: string | undefined;
     try {
-      const pendingBackgroundProcesses = this.operations.pendingBackgroundProcesses();
-      const waitingEpisode = pendingBackgroundProcesses.join("\0");
-      claimedEpisode = waitingEpisode || undefined;
-      this.waitingNotificationEpisode = claimedEpisode;
       await runTerminal({
         sessionId: this.operations.id,
         sourceId,
@@ -74,11 +67,8 @@ export class RunTerminalOwner {
         sessionTitle: this.operations.notificationTitle(),
         ...facts,
         observed: this.completionObserved(sourceId),
-        pendingBackgroundWork: pendingBackgroundProcesses.length,
-        waitingEpisode: waitingEpisode !== "" && waitingEpisode === previousEpisode,
       });
     } catch {
-      if (this.waitingNotificationEpisode === claimedEpisode) this.waitingNotificationEpisode = previousEpisode;
       this.operations.emit("session.diagnostic", { code: "terminal-notification-failed" });
     }
   }

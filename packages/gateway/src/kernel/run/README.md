@@ -18,7 +18,7 @@ per-tool interruption stay here. The Registry composes one K5 `DelegationOperati
 and automations; its native interruption preserves K2 abort-reason identity and capture/steer/abort
 ordering. Native catalog/attention batching keeps its publication/acknowledgement order and reads
 K5's single attribution index. Native branch/disposal cuts call K5's reset/retirement operations at
-their original ordering points. Canonical subagent settlement reads K5's controller/Stop selection
+their original ordering points. Canonical worker settlement reads K5's Stop selection
 and the native work owner, then calls native canonical append. The Slot has no
 task-cancellation forwarding route.
 
@@ -114,7 +114,7 @@ order on the K3 host; native frames do not select product modules or keep anothe
   setup and result-only streams for ordinary responses and summarization.
   `RuntimeSlot` composes task-worker policy at this boundary: admitted workers request
   one-hour Anthropic cache retention, including cold-resumed tasks. Ordinary interactive
-  sessions and subagent children retain Pi's default retention. Other providers
+  sessions retain Pi's default retention. Other providers
   are unchanged; this policy does not enable cache warming. For Anthropic the pipeline moves the system
   cache mark to the end of the sections every project of a role shares (core through user-scope
   skills) by splitting the marked system block there, so another project's first request
@@ -145,8 +145,7 @@ order on the K3 host; native frames do not select product modules or keep anothe
   `params` is the same pair over every other top-level field, keys sorted. System text that
   an API carries inside the conversation is part of `request`, and `system` is empty. The key
   is held only in process memory. A failure to compute a record never fails the request. A provider adapter's own payload
-  normalization (Kimi) runs below this boundary. Subagent children are separate Pi processes
-  and are not recorded.
+  normalization (Kimi) runs below this boundary.
 
 ## Contract
 

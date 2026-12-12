@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 it("publishes one original Home audit group through file/parent faults, cold retry and real grouped undo", async () => {
-  const f = await fixture(false, false, undefined, false, undefined, { knowledge: () => knowledge });
+  const f = await fixture(false, undefined, undefined, { knowledge: () => knowledge });
   knowledge = new ProfileStore(f.registry.moduleHost.contract(workspaceModule));
   const profile = new HomeProfileItems(() => knowledge);
   const changes = f.settings.settingsChanges;

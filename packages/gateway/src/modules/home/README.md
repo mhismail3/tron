@@ -25,8 +25,7 @@ Native change cards wait in the requesting turn and consume the paired tap throu
 `extension.respond`'s canonical receipt; Home owns no approval outcome outbox.
 
 `home-task-worker-choice.ts` owns Home queue roles and authenticated model/thinking admission over
-canonical native reads. Tasks and the wake inbox: [tasks.md](tasks.md). Generic subagent receipt/artifact proof belongs to
-[kernel delegation](../../kernel/delegation/delegated-activity.md), not Home policy. Host load:
+canonical native reads. Tasks and the wake inbox: [tasks.md](tasks.md). Host load:
 [task command scopes](../../../docs/host-load.md#task-command-scopes).
 
 ## Contract
@@ -43,8 +42,7 @@ Registry-produced Home adapter. Home assembles its domain session recipe; native
 operations retain maps, mutation/construction mutexes, catalog cuts and retirement.
 One native input supplies canonical file reads, mutation ordering, runtime
 projections and worker I/O; Home keeps no forwarding callbacks or duplicate worker input.
-The same registry-owned K5 service owns worker orchestration and cold artifact proof;
-Home computes its subagent projection from the selected native cut through K5's reader.
+The same registry-owned K5 service owns worker orchestration.
 Composition supplies the same late K6 settings, Profile and raw model owners.
 
 - **Record.** `<tronHome>/state/home/home.json` (`0600`, atomic durable publish). `generation`
@@ -113,7 +111,7 @@ Composition supplies the same late K6 settings, Profile and raw model owners.
   demand; per-request recipe application keeps deferred tools `tool_search` loaded, and a new runtime starts without them.
   Rollover carries only directional authorization ceilings (e.g. images blocked until approved) and the explicit chapter window.
   Settings counts enabled tools; every producer-owned input is a wake. A maintainer steer or follow-up delivered into a running wake makes that activation a maintainer turn from its next request; queued producer input never upgrades one.
-  Only `HOME_TOOL_NAMES`; no MCP or subagent discovery
+  Only `HOME_TOOL_NAMES`; no MCP discovery
   (empty `session.resources` catalog), no compaction (`session.compact` refuses). Fixed physical
   model on its Gateway-runtime view; the profile owns explicit model admission and physical
   selection metadata. Composition supplies lazy runtime acquisition, proxy isolation and Home
@@ -327,8 +325,8 @@ and the [built-in improvement-loop design](improvement-loop.md).
 | `home.rules-unreadable` | warning | `state/home/rules.md` or `task.md` could not be used (`code` names the file; `reason`: `ENOENT`, `empty`, `too-large`, `invalid-utf8`); the last good text stays in use, else the request is refused |
 | `home.activation-usage` | info | Once per activation, for its first response with a plausible usage: `estimatedTokens` (that request's figure before sending; `home.activation`'s when it is the activation's first request) and `providerTokens` (the provider's prompt count). Their ratio is the estimate's error; a ratio that stays outside 0.95–1.05 means the factors are not converging for that model. |
 | `home.activation`; `home.activation-refused` | info; refusals and failures warn | An activation's first provider request (`effectiveTokens`, `contextWindow`, window lines/bytes, `excludedMessages`, `durationMs` window read); a request refused before any provider call (`reason`, bounded `detail`) |
-| `home.task.store-refused`; `home.task.authorization`; `home.task.transition`; `home.task.checkin`; `home.task.spend`; `home.task.dispatch-stage`; `home.task.producer-refused`; `home.task.report-reminder` | info; refusals and slow, timed-out, cancelled or abandoned-cleanup-failed dispatch stages warn | Keyed by `taskHash`/`operationHash`, never intent, report or path ([tasks.md](tasks.md)): task-store refusal `reason` (fenced until the next start, in `home.status.taskRecovery`); scope, grant and decision transitions; durable `pending`/`active`/`terminal` transitions with `reason`, `failureCause`, `errorCode`; check-in `attention`; deduplicated token spend; a `delegate` admission `stage` slow (≥ `TASK_DISPATCH_STAGE_SLOW_MS`), timed out (`TASK_DISPATCH_STAGE_DEADLINE_MS`), cancelled or `abandon-failed` (the late resource cleanup rejected); a refused detached-capable producer (`reason: unverified-provider` identifies a missing or unreviewed pin or a tool outside the verified managed provider before launch); the single report-only continuation |
-| `home.task.control`; `home.task.runaway-stop`; `home.task.detached-work`; `home.task.subagents`; `tasks.status` `subagentRuns`; `tasks.status` `ownerSettlement` | info; runaway stop and detached work warn; the `tasks.status` fields are read-only | Steer, interrupt and Stop `disposition` (`accepted`, `persisted`, `refused` with a finite `reason`; interrupt `calls`); the deadline cancel-and-join outcome; detached work outliving settlement (outcome unknown); subagent `started`, `stoppedAtEnd`, `noticesUndelivered`; the exact live runs that report and Stop select; the owner-settlement proof (`null` is unproven) |
+| `home.task.store-refused`; `home.task.authorization`; `home.task.transition`; `home.task.checkin`; `home.task.spend`; `home.task.dispatch-stage`; `home.task.producer-refused`; `home.task.report-reminder` | info; refusals and slow, timed-out, cancelled or abandoned-cleanup-failed dispatch stages warn | Keyed by `taskHash`/`operationHash`, never intent, report or path ([tasks.md](tasks.md)): task-store refusal `reason` (fenced until the next start, in `home.status.taskRecovery`); scope, grant and decision transitions; durable `pending`/`active`/`terminal` transitions with `reason`, `failureCause`, `errorCode`; check-in `attention`; deduplicated token spend; a `delegate` admission `stage` slow (≥ `TASK_DISPATCH_STAGE_SLOW_MS`), timed out (`TASK_DISPATCH_STAGE_DEADLINE_MS`), cancelled or `abandon-failed` (the late resource cleanup rejected); a refused task-worker `schedule` call (`reason: schedule`); the single report-only continuation |
+| `home.task.control`; `home.task.runaway-stop` | info; runaway stop warns | Steer, interrupt and Stop `disposition` (`accepted`, `persisted`, `refused` with a finite `reason`; interrupt `calls`); the deadline cancel-and-join outcome |
 | `home.task.inbox`; `home.wake`; `home.inbox.admission-slow`; `home-inbox-settlement-failed` and `home-input-steer-failed` codes on `session.diagnostic`; `home-worker-attention-failed` | info; refused wakes, slow admission (≥ 2 s) and failures warn | Wake-inbox transitions (`eventHash`, `state`, coded `reason`); each wake decision (`admitted`, `deferred`, `refused` with `reason`); result delivery into an activation (`delivery` `user`, `wake` or `steer`, `durationMs`); a durable terminal whose inbox settlement rejected, or a mid-turn steer that could not select or attribute its inputs (session events; an input that failed before its claim stays pending, an admitted task result settles `outcome-unknown`, a handed-out decision is offered again after the next start); a failed acknowledgement of a new worker's earlier completion |
 | `activeTools` of `session.context` versus Home `settings.resolve` → `tools.active` | read-only RPC fields | Both describe the enabled recipe after runtime construction. A mismatch diagnoses stale selection |
 | `home.response-timing`; `home.task.history-summary` | info | Content-free accepted-input→visible/terminal scalar sample with queue/model/tool durations and completeness; authoritative admitted operation/resume counts with root hash and root-created time for page deduplication. A crash loses live timing correlation; a bounded log export is partial coverage |

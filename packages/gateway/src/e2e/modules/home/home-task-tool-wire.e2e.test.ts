@@ -88,7 +88,7 @@ async function promptHomeControl(home: RuntimeSlot, text: string, afterIdle?: ()
 describe("Home's task tool on the wire (#961)", () => {
   it("lists, steers, stops a worker stuck in a long command, resumes it in place and steers it again with minimal calls", async () => {
     const wire = await homeEndpoint();
-    const f = await fixture(false, false, undefined, false, { providers: { [PROVIDER]: {
+    const f = await fixture(false, undefined, { providers: { [PROVIDER]: {
       baseUrl: `http://127.0.0.1:${wire.port}`, api: "anthropic-messages", apiKey: "local-test-key",
       models: [{ id: MODEL_ID, name: "Home (local wire)", reasoning: false, input: ["text"], contextWindow: 1_000_000, maxTokens: 4_096 }],
     } } });
@@ -121,7 +121,7 @@ describe("Home's task tool on the wire (#961)", () => {
     const definition = wire.requests[0]!.tools!.find(tool => tool.name === "task")!;
     const schema = definition.input_schema as { type: string; properties: Record<string, { description?: string; enum?: string[] }>; required: string[] };
     expect(schema.type).toBe("object");
-    expect(Object.keys(schema.properties).sort()).toEqual(["action", "from", "limit", "offset", "operationId", "subagentSessionId", "taskId", "text", "title", "to"]);
+    expect(Object.keys(schema.properties).sort()).toEqual(["action", "from", "limit", "offset", "operationId", "taskId", "text", "title", "to"]);
     expect(schema.properties.action!.enum).toEqual(["list", "status", "report", "transcript", "metrics", "steer", "interrupt", "stop", "resume", "rename", "checkpoint"]);
     expect(schema.required).toEqual(["action"]);
     for (const [field, property] of Object.entries(schema.properties)) expect(property.description, field).toBeTruthy();

@@ -269,21 +269,6 @@ export class TaskStore<P extends TaskParent = HomeParent> {
     });
   }
 
-  async importSettled(record: TaskRecord<P>): Promise<boolean> {
-    const input = structuredClone(record);
-    return this.run(async () => {
-      const authorization = await this.inspectAuthority();
-      if (!authorization) throw new TaskStoreError("not-initialized");
-      if (!identifier(input.taskId) || input.taskId === "authorization") invalid();
-      if (await this.readTask(input.taskId, authorization)) return false;
-      this.validate(input);
-      validateAuthorityReferences(input, authorization);
-      if (input.lifecycle !== "terminal" || input.revision !== 1) invalid();
-      await this.publish(this.taskPath(input), input, TASK_BYTES);
-      return true;
-    });
-  }
-
   async update(taskId: string, change: (current: TaskRecord<P>) => TaskRecord<P>): Promise<TaskRecord<P>> {
     return this.run(async () => {
       if (!identifier(taskId) || taskId === "authorization") throw new TaskStoreError("invalid-record");

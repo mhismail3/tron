@@ -17,7 +17,6 @@ import { readHomeTaskMetrics } from "./home-task-metrics.js";
 import { TaskAuthorization } from "../../kernel/tasks/task-authorization.js";
 import { TaskOperations, successorTaskId, type TaskControlRow, type TaskDiagnostic, type TaskPolicy, type TaskDispatchRequest, type TaskGrantApproval, type TaskResumeRequest } from "../../kernel/tasks/task-operations.js";
 import type { ConfirmChange } from "../../kernel/settings/tool-contract.js";
-import type { HomeTaskSubagents } from "../../kernel/delegation/task-subagents.js";
 import { HomeChapterContentsReader } from "./home-chapter-contents.js";
 import { projectTranscript } from "../../kernel/tasks/task-transcript-projection.js";
 import type { HomeTaskPort } from "../../kernel/tasks/task-owners.js";
@@ -276,10 +275,10 @@ export class HomeOwner {
     if (action === "transcript") {
       if (!named.sessionId) throw new GatewayError("not_found", "Task has no worker session");
       const binding = this.routeBinding();
-      const source = await this.options.runtimes.readTaskWorkerTranscript(named.sessionId, request.subagentSessionId);
+      const source = await this.options.runtimes.readTaskWorkerTranscript(named.sessionId);
       this.assertRouteBinding(binding);
       const messages = projectTranscript(source.entries.map(entry => parseEntry(JSON.stringify(entry))));
-      const text = [...source.subagents.map(id => `subagentSessionId=${id}`), ...messages.map(message => `entry=${message.entryId} kind=${message.kind}\n${message.text}`)].join("\n\n");
+      const text = messages.map(message => `entry=${message.entryId} kind=${message.kind}\n${message.text}`).join("\n\n");
       return { taskId: named.taskId, sessionId: source.sessionId, untrusted: true, thinking: "excluded", ...utf8Page(text, "task transcript", request.offset, request.limit) };
     }
     if (action === "report") {
@@ -464,12 +463,12 @@ export class HomeOwner {
     await (await this.taskOwner()).validateWorkerMarker(sessionId, marker);
   }
 
-  private async immutableTaskReport(taskId: string): Promise<{ task: import("../../kernel/tasks/task-store.js").TaskRecord; title: string; text: string; subagents: HomeTaskSubagents }> {
+  private async immutableTaskReport(taskId: string): Promise<{ task: import("../../kernel/tasks/task-store.js").TaskRecord; title: string; text: string }> {
     const task = await this.tasks.result(taskId);
     const report = task.reportRef;
     const entries = report && task.sessionId ? await this.options.runtimes.readTaskEvidence(task.sessionId, { appendStable: true }) : [];
     const entry = report && entries.find(entry => entry.id === report.entryId);
-    return { task, title: (await this.tasks.display(task)).title, subagents: await this.tasks.subagents(task),
+    return { task, title: (await this.tasks.display(task)).title,
       text: entry?.type === "custom" ? JSON.stringify(entry.data) : JSON.stringify({ evidence: task.terminalEvidence, spend: task.spend }) };
   }
 

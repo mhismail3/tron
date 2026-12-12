@@ -348,7 +348,6 @@ enum AdministrativeDrainPresentation {
         case .foregroundAgentOperation: singular = "agent run"
         case .queuedMutation: singular = "queued operation"
         case .compactionExport: singular = "compaction or export"
-        case .detachedExtensionRun: singular = "detached run"
         case .terminalReceiptPersistence: singular = "completion receipt"
         case .rpcMutation: singular = "running request"
         case .extensionCommandPromptUi: singular = "extension interaction"

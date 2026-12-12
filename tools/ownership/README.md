@@ -145,9 +145,8 @@ HEAD activity; and branches merged into `origin/main` or idle over 14 days. Exit
 means something needs a decision; `--json` prints the same report.
 
 `--here` checks only the current worktree, the residue its agent owns: untracked files,
-ignored paths with no named writer, any `.scratch/` or loose `.pi/` entry, and worktrees
-pi-subagents left under `<checkout>-worktrees/worktrees/<this worktree>/`. It exits 1 until
-they are gone; an agent runs it before it reports or parks. `--here --landing` checks only
+ignored paths with no named writer, and any `.scratch/` or loose `.pi/` entry. It exits 1
+until they are gone; an agent runs it before it reports or parks. `--here --landing` checks only
 untracked files and unnamed ignored residue.
 
 `--prune` deletes only expired scratch and evidence (never through a symlinked

@@ -99,8 +99,8 @@ export type AdministrativeDrainPhase = "idle" | "preparing" | "waiting" | "compl
 const AdministrativeDrainPhaseValues: ReadonlyArray<unknown> = ["idle", "preparing", "waiting", "complete", "failed"];
 export function decodeAdministrativeDrainPhase(v: unknown, p = "$"): AdministrativeDrainPhase { if (!AdministrativeDrainPhaseValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as AdministrativeDrainPhase; }
 export function encodeAdministrativeDrainPhase(v: AdministrativeDrainPhase): string { return JSON.stringify(v); }
-export type AdministrativeDrainBlockerCategory = "slot-admission" | "prompt-preflight" | "foreground-agent-operation" | "queued-mutation" | "compaction-export" | "detached-extension-run" | "terminal-receipt-persistence" | "rpc-mutation" | "extension-command-prompt-ui" | "administrative-provider-package-operation" | "provider-login" | "automation-dispatch" | "automation-terminal-persistence";
-const AdministrativeDrainBlockerCategoryValues: ReadonlyArray<unknown> = ["slot-admission", "prompt-preflight", "foreground-agent-operation", "queued-mutation", "compaction-export", "detached-extension-run", "terminal-receipt-persistence", "rpc-mutation", "extension-command-prompt-ui", "administrative-provider-package-operation", "provider-login", "automation-dispatch", "automation-terminal-persistence"];
+export type AdministrativeDrainBlockerCategory = "slot-admission" | "prompt-preflight" | "foreground-agent-operation" | "queued-mutation" | "compaction-export" | "terminal-receipt-persistence" | "rpc-mutation" | "extension-command-prompt-ui" | "administrative-provider-package-operation" | "provider-login" | "automation-dispatch" | "automation-terminal-persistence";
+const AdministrativeDrainBlockerCategoryValues: ReadonlyArray<unknown> = ["slot-admission", "prompt-preflight", "foreground-agent-operation", "queued-mutation", "compaction-export", "terminal-receipt-persistence", "rpc-mutation", "extension-command-prompt-ui", "administrative-provider-package-operation", "provider-login", "automation-dispatch", "automation-terminal-persistence"];
 export function decodeAdministrativeDrainBlockerCategory(v: unknown, p = "$"): AdministrativeDrainBlockerCategory { if (!AdministrativeDrainBlockerCategoryValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as AdministrativeDrainBlockerCategory; }
 export function encodeAdministrativeDrainBlockerCategory(v: AdministrativeDrainBlockerCategory): string { return JSON.stringify(v); }
 export type AdministrativeDrainBlockerSummaryState = "active" | "settling" | "suspect";
@@ -204,13 +204,8 @@ export interface SessionSummary {
   messageCount: number;
   firstMessage: string;
   phase: SessionPhase;
-  /**
-   * Narrow foreground agent phase. When this is settled while `phase` remains
-   * active, detached subagents are the only remaining dashboard work.
-   */
+  /** Narrow foreground agent phase. */
   foregroundPhase?: SessionPhase;
-  /** True when at least one detached subagent activity remains active. */
-  hasActiveSubagents?: boolean;
   /** True while the authoritative runtime is blocked on a semantic user interaction. */
   waitingForUser?: boolean;
   summaryRevision: number;
@@ -226,11 +221,11 @@ export interface SessionSummary {
 }
 export function decodeSessionSummary(v: unknown, p = "$"): SessionSummary {
   const o = obj(v, p);
-  only(o, p, ["id","name","cwd","kind","parentSessionId","creationOrigin","homeTaskId","background","lastReply","createdAt","updatedAt","activeSince","messageCount","firstMessage","phase","foregroundPhase","hasActiveSubagents","waitingForUser","summaryRevision","completionRevision","attentionRevision","isUnread","archivedAt"]);
-  return { id: str(own(o, "id"), p + ".id"), ...(own(o, "name") === undefined ? {} : { name: str(own(o, "name"), p + ".name") }), cwd: str(own(o, "cwd"), p + ".cwd"), kind: decodeSessionKind(own(o, "kind"), p + ".kind"), ...(own(o, "parentSessionId") === undefined ? {} : { parentSessionId: str(own(o, "parentSessionId"), p + ".parentSessionId") }), ...(own(o, "creationOrigin") === undefined ? {} : { creationOrigin: decodeSessionCreationOrigin(own(o, "creationOrigin"), p + ".creationOrigin") }), ...(own(o, "homeTaskId") === undefined ? {} : { homeTaskId: str(own(o, "homeTaskId"), p + ".homeTaskId") }), ...(own(o, "background") === undefined ? {} : { background: bool(own(o, "background"), p + ".background") }), ...(own(o, "lastReply") === undefined ? {} : { lastReply: str(own(o, "lastReply"), p + ".lastReply") }), createdAt: str(own(o, "createdAt"), p + ".createdAt"), updatedAt: str(own(o, "updatedAt"), p + ".updatedAt"), ...(own(o, "activeSince") === undefined ? {} : { activeSince: str(own(o, "activeSince"), p + ".activeSince") }), messageCount: int(own(o, "messageCount"), p + ".messageCount"), firstMessage: str(own(o, "firstMessage"), p + ".firstMessage"), phase: decodeSessionPhase(own(o, "phase"), p + ".phase"), ...(own(o, "foregroundPhase") === undefined ? {} : { foregroundPhase: decodeSessionPhase(own(o, "foregroundPhase"), p + ".foregroundPhase") }), ...(own(o, "hasActiveSubagents") === undefined ? {} : { hasActiveSubagents: bool(own(o, "hasActiveSubagents"), p + ".hasActiveSubagents") }), ...(own(o, "waitingForUser") === undefined ? {} : { waitingForUser: bool(own(o, "waitingForUser"), p + ".waitingForUser") }), summaryRevision: int(own(o, "summaryRevision"), p + ".summaryRevision"), ...(own(o, "completionRevision") === undefined ? {} : { completionRevision: int(own(o, "completionRevision"), p + ".completionRevision") }), ...(own(o, "attentionRevision") === undefined ? {} : { attentionRevision: int(own(o, "attentionRevision"), p + ".attentionRevision") }), ...(own(o, "isUnread") === undefined ? {} : { isUnread: bool(own(o, "isUnread"), p + ".isUnread") }), ...(own(o, "archivedAt") === undefined ? {} : { archivedAt: str(own(o, "archivedAt"), p + ".archivedAt") }) };
+  only(o, p, ["id","name","cwd","kind","parentSessionId","creationOrigin","homeTaskId","background","lastReply","createdAt","updatedAt","activeSince","messageCount","firstMessage","phase","foregroundPhase","waitingForUser","summaryRevision","completionRevision","attentionRevision","isUnread","archivedAt"]);
+  return { id: str(own(o, "id"), p + ".id"), ...(own(o, "name") === undefined ? {} : { name: str(own(o, "name"), p + ".name") }), cwd: str(own(o, "cwd"), p + ".cwd"), kind: decodeSessionKind(own(o, "kind"), p + ".kind"), ...(own(o, "parentSessionId") === undefined ? {} : { parentSessionId: str(own(o, "parentSessionId"), p + ".parentSessionId") }), ...(own(o, "creationOrigin") === undefined ? {} : { creationOrigin: decodeSessionCreationOrigin(own(o, "creationOrigin"), p + ".creationOrigin") }), ...(own(o, "homeTaskId") === undefined ? {} : { homeTaskId: str(own(o, "homeTaskId"), p + ".homeTaskId") }), ...(own(o, "background") === undefined ? {} : { background: bool(own(o, "background"), p + ".background") }), ...(own(o, "lastReply") === undefined ? {} : { lastReply: str(own(o, "lastReply"), p + ".lastReply") }), createdAt: str(own(o, "createdAt"), p + ".createdAt"), updatedAt: str(own(o, "updatedAt"), p + ".updatedAt"), ...(own(o, "activeSince") === undefined ? {} : { activeSince: str(own(o, "activeSince"), p + ".activeSince") }), messageCount: int(own(o, "messageCount"), p + ".messageCount"), firstMessage: str(own(o, "firstMessage"), p + ".firstMessage"), phase: decodeSessionPhase(own(o, "phase"), p + ".phase"), ...(own(o, "foregroundPhase") === undefined ? {} : { foregroundPhase: decodeSessionPhase(own(o, "foregroundPhase"), p + ".foregroundPhase") }), ...(own(o, "waitingForUser") === undefined ? {} : { waitingForUser: bool(own(o, "waitingForUser"), p + ".waitingForUser") }), summaryRevision: int(own(o, "summaryRevision"), p + ".summaryRevision"), ...(own(o, "completionRevision") === undefined ? {} : { completionRevision: int(own(o, "completionRevision"), p + ".completionRevision") }), ...(own(o, "attentionRevision") === undefined ? {} : { attentionRevision: int(own(o, "attentionRevision"), p + ".attentionRevision") }), ...(own(o, "isUnread") === undefined ? {} : { isUnread: bool(own(o, "isUnread"), p + ".isUnread") }), ...(own(o, "archivedAt") === undefined ? {} : { archivedAt: str(own(o, "archivedAt"), p + ".archivedAt") }) };
 }
 export function encodeSessionSummary(v: SessionSummary): string {
-  return "{" + (',"id":' + JSON.stringify(v.id) + (v.name === undefined ? "" : ',"name":' + JSON.stringify(v.name)) + ',"cwd":' + JSON.stringify(v.cwd) + ',"kind":' + encodeSessionKind(v.kind) + (v.parentSessionId === undefined ? "" : ',"parentSessionId":' + JSON.stringify(v.parentSessionId)) + (v.creationOrigin === undefined ? "" : ',"creationOrigin":' + encodeSessionCreationOrigin(v.creationOrigin)) + (v.homeTaskId === undefined ? "" : ',"homeTaskId":' + JSON.stringify(v.homeTaskId)) + (v.background === undefined ? "" : ',"background":' + JSON.stringify(v.background)) + (v.lastReply === undefined ? "" : ',"lastReply":' + JSON.stringify(v.lastReply)) + ',"createdAt":' + JSON.stringify(v.createdAt) + ',"updatedAt":' + JSON.stringify(v.updatedAt) + (v.activeSince === undefined ? "" : ',"activeSince":' + JSON.stringify(v.activeSince)) + ',"messageCount":' + encNum(v.messageCount) + ',"firstMessage":' + JSON.stringify(v.firstMessage) + ',"phase":' + encodeSessionPhase(v.phase) + (v.foregroundPhase === undefined ? "" : ',"foregroundPhase":' + encodeSessionPhase(v.foregroundPhase)) + (v.hasActiveSubagents === undefined ? "" : ',"hasActiveSubagents":' + JSON.stringify(v.hasActiveSubagents)) + (v.waitingForUser === undefined ? "" : ',"waitingForUser":' + JSON.stringify(v.waitingForUser)) + ',"summaryRevision":' + encNum(v.summaryRevision) + (v.completionRevision === undefined ? "" : ',"completionRevision":' + encNum(v.completionRevision)) + (v.attentionRevision === undefined ? "" : ',"attentionRevision":' + encNum(v.attentionRevision)) + (v.isUnread === undefined ? "" : ',"isUnread":' + JSON.stringify(v.isUnread)) + (v.archivedAt === undefined ? "" : ',"archivedAt":' + JSON.stringify(v.archivedAt))).slice(1) + "}";
+  return "{" + (',"id":' + JSON.stringify(v.id) + (v.name === undefined ? "" : ',"name":' + JSON.stringify(v.name)) + ',"cwd":' + JSON.stringify(v.cwd) + ',"kind":' + encodeSessionKind(v.kind) + (v.parentSessionId === undefined ? "" : ',"parentSessionId":' + JSON.stringify(v.parentSessionId)) + (v.creationOrigin === undefined ? "" : ',"creationOrigin":' + encodeSessionCreationOrigin(v.creationOrigin)) + (v.homeTaskId === undefined ? "" : ',"homeTaskId":' + JSON.stringify(v.homeTaskId)) + (v.background === undefined ? "" : ',"background":' + JSON.stringify(v.background)) + (v.lastReply === undefined ? "" : ',"lastReply":' + JSON.stringify(v.lastReply)) + ',"createdAt":' + JSON.stringify(v.createdAt) + ',"updatedAt":' + JSON.stringify(v.updatedAt) + (v.activeSince === undefined ? "" : ',"activeSince":' + JSON.stringify(v.activeSince)) + ',"messageCount":' + encNum(v.messageCount) + ',"firstMessage":' + JSON.stringify(v.firstMessage) + ',"phase":' + encodeSessionPhase(v.phase) + (v.foregroundPhase === undefined ? "" : ',"foregroundPhase":' + encodeSessionPhase(v.foregroundPhase)) + (v.waitingForUser === undefined ? "" : ',"waitingForUser":' + JSON.stringify(v.waitingForUser)) + ',"summaryRevision":' + encNum(v.summaryRevision) + (v.completionRevision === undefined ? "" : ',"completionRevision":' + encNum(v.completionRevision)) + (v.attentionRevision === undefined ? "" : ',"attentionRevision":' + encNum(v.attentionRevision)) + (v.isUnread === undefined ? "" : ',"isUnread":' + JSON.stringify(v.isUnread)) + (v.archivedAt === undefined ? "" : ',"archivedAt":' + JSON.stringify(v.archivedAt))).slice(1) + "}";
 }
 /**
  * `session.list`: one page of the session catalog. `notModified` answers a first page whose
@@ -270,8 +265,6 @@ export interface SessionSummaryUpdate {
   phase: SessionPhase;
   /** Narrow foreground agent phase; omitted by older Gateway builds. */
   foregroundPhase?: SessionPhase;
-  /** True when at least one detached subagent activity remains active. */
-  hasActiveSubagents?: boolean;
   /** True while the authoritative runtime is blocked on a semantic user interaction. */
   waitingForUser?: boolean;
   name?: string;
@@ -289,11 +282,11 @@ export interface SessionSummaryUpdate {
 }
 export function decodeSessionSummaryUpdate(v: unknown, p = "$"): SessionSummaryUpdate {
   const o = obj(v, p);
-  only(o, p, ["sessionId","summaryRevision","phase","foregroundPhase","hasActiveSubagents","waitingForUser","name","updatedAt","activeSince","messageCount","firstMessage","completionRevision","attentionRevision","isUnread","background","lastReply"]);
-  return { sessionId: str(own(o, "sessionId"), p + ".sessionId"), summaryRevision: int(own(o, "summaryRevision"), p + ".summaryRevision"), phase: decodeSessionPhase(own(o, "phase"), p + ".phase"), ...(own(o, "foregroundPhase") === undefined ? {} : { foregroundPhase: decodeSessionPhase(own(o, "foregroundPhase"), p + ".foregroundPhase") }), ...(own(o, "hasActiveSubagents") === undefined ? {} : { hasActiveSubagents: bool(own(o, "hasActiveSubagents"), p + ".hasActiveSubagents") }), ...(own(o, "waitingForUser") === undefined ? {} : { waitingForUser: bool(own(o, "waitingForUser"), p + ".waitingForUser") }), ...(own(o, "name") === undefined ? {} : { name: str(own(o, "name"), p + ".name") }), updatedAt: str(own(o, "updatedAt"), p + ".updatedAt"), ...(own(o, "activeSince") === undefined ? {} : { activeSince: str(own(o, "activeSince"), p + ".activeSince") }), messageCount: int(own(o, "messageCount"), p + ".messageCount"), firstMessage: str(own(o, "firstMessage"), p + ".firstMessage"), ...(own(o, "completionRevision") === undefined ? {} : { completionRevision: int(own(o, "completionRevision"), p + ".completionRevision") }), ...(own(o, "attentionRevision") === undefined ? {} : { attentionRevision: int(own(o, "attentionRevision"), p + ".attentionRevision") }), ...(own(o, "isUnread") === undefined ? {} : { isUnread: bool(own(o, "isUnread"), p + ".isUnread") }), ...(own(o, "background") === undefined ? {} : { background: bool(own(o, "background"), p + ".background") }), ...(own(o, "lastReply") === undefined ? {} : { lastReply: str(own(o, "lastReply"), p + ".lastReply") }) };
+  only(o, p, ["sessionId","summaryRevision","phase","foregroundPhase","waitingForUser","name","updatedAt","activeSince","messageCount","firstMessage","completionRevision","attentionRevision","isUnread","background","lastReply"]);
+  return { sessionId: str(own(o, "sessionId"), p + ".sessionId"), summaryRevision: int(own(o, "summaryRevision"), p + ".summaryRevision"), phase: decodeSessionPhase(own(o, "phase"), p + ".phase"), ...(own(o, "foregroundPhase") === undefined ? {} : { foregroundPhase: decodeSessionPhase(own(o, "foregroundPhase"), p + ".foregroundPhase") }), ...(own(o, "waitingForUser") === undefined ? {} : { waitingForUser: bool(own(o, "waitingForUser"), p + ".waitingForUser") }), ...(own(o, "name") === undefined ? {} : { name: str(own(o, "name"), p + ".name") }), updatedAt: str(own(o, "updatedAt"), p + ".updatedAt"), ...(own(o, "activeSince") === undefined ? {} : { activeSince: str(own(o, "activeSince"), p + ".activeSince") }), messageCount: int(own(o, "messageCount"), p + ".messageCount"), firstMessage: str(own(o, "firstMessage"), p + ".firstMessage"), ...(own(o, "completionRevision") === undefined ? {} : { completionRevision: int(own(o, "completionRevision"), p + ".completionRevision") }), ...(own(o, "attentionRevision") === undefined ? {} : { attentionRevision: int(own(o, "attentionRevision"), p + ".attentionRevision") }), ...(own(o, "isUnread") === undefined ? {} : { isUnread: bool(own(o, "isUnread"), p + ".isUnread") }), ...(own(o, "background") === undefined ? {} : { background: bool(own(o, "background"), p + ".background") }), ...(own(o, "lastReply") === undefined ? {} : { lastReply: str(own(o, "lastReply"), p + ".lastReply") }) };
 }
 export function encodeSessionSummaryUpdate(v: SessionSummaryUpdate): string {
-  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId) + ',"summaryRevision":' + encNum(v.summaryRevision) + ',"phase":' + encodeSessionPhase(v.phase) + (v.foregroundPhase === undefined ? "" : ',"foregroundPhase":' + encodeSessionPhase(v.foregroundPhase)) + (v.hasActiveSubagents === undefined ? "" : ',"hasActiveSubagents":' + JSON.stringify(v.hasActiveSubagents)) + (v.waitingForUser === undefined ? "" : ',"waitingForUser":' + JSON.stringify(v.waitingForUser)) + (v.name === undefined ? "" : ',"name":' + JSON.stringify(v.name)) + ',"updatedAt":' + JSON.stringify(v.updatedAt) + (v.activeSince === undefined ? "" : ',"activeSince":' + JSON.stringify(v.activeSince)) + ',"messageCount":' + encNum(v.messageCount) + ',"firstMessage":' + JSON.stringify(v.firstMessage) + (v.completionRevision === undefined ? "" : ',"completionRevision":' + encNum(v.completionRevision)) + (v.attentionRevision === undefined ? "" : ',"attentionRevision":' + encNum(v.attentionRevision)) + (v.isUnread === undefined ? "" : ',"isUnread":' + JSON.stringify(v.isUnread)) + (v.background === undefined ? "" : ',"background":' + JSON.stringify(v.background)) + (v.lastReply === undefined ? "" : ',"lastReply":' + JSON.stringify(v.lastReply))).slice(1) + "}";
+  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId) + ',"summaryRevision":' + encNum(v.summaryRevision) + ',"phase":' + encodeSessionPhase(v.phase) + (v.foregroundPhase === undefined ? "" : ',"foregroundPhase":' + encodeSessionPhase(v.foregroundPhase)) + (v.waitingForUser === undefined ? "" : ',"waitingForUser":' + JSON.stringify(v.waitingForUser)) + (v.name === undefined ? "" : ',"name":' + JSON.stringify(v.name)) + ',"updatedAt":' + JSON.stringify(v.updatedAt) + (v.activeSince === undefined ? "" : ',"activeSince":' + JSON.stringify(v.activeSince)) + ',"messageCount":' + encNum(v.messageCount) + ',"firstMessage":' + JSON.stringify(v.firstMessage) + (v.completionRevision === undefined ? "" : ',"completionRevision":' + encNum(v.completionRevision)) + (v.attentionRevision === undefined ? "" : ',"attentionRevision":' + encNum(v.attentionRevision)) + (v.isUnread === undefined ? "" : ',"isUnread":' + JSON.stringify(v.isUnread)) + (v.background === undefined ? "" : ',"background":' + JSON.stringify(v.background)) + (v.lastReply === undefined ? "" : ',"lastReply":' + JSON.stringify(v.lastReply))).slice(1) + "}";
 }
 export interface ContentPartTextAttachment { name: string; mimeType: string; size: number }
 export function decodeContentPartTextAttachment(v: unknown, p = "$"): ContentPartTextAttachment {
@@ -1178,92 +1171,6 @@ export function decodeExtensionRunActivity(v: unknown, p = "$"): ExtensionRunAct
 export function encodeExtensionRunActivity(v: ExtensionRunActivity): string {
   return "{" + (',"activityId":' + JSON.stringify(v.activityId) + (v.runId === undefined ? "" : ',"runId":' + JSON.stringify(v.runId)) + ',"toolCallId":' + JSON.stringify(v.toolCallId) + ',"source":' + encodeExtensionToolOrigin(v.source) + ',"title":' + JSON.stringify(v.title) + (v.mode === undefined ? "" : ',"mode":' + JSON.stringify(v.mode)) + ',"status":' + encodeExtensionRunStatus(v.status) + ',"startedAt":' + JSON.stringify(v.startedAt) + ',"updatedAt":' + JSON.stringify(v.updatedAt) + (v.completedAt === undefined ? "" : ',"completedAt":' + JSON.stringify(v.completedAt)) + (v.lastActivityAt === undefined ? "" : ',"lastActivityAt":' + JSON.stringify(v.lastActivityAt)) + (v.currentTool === undefined ? "" : ',"currentTool":' + JSON.stringify(v.currentTool)) + (v.currentToolStartedAt === undefined ? "" : ',"currentToolStartedAt":' + JSON.stringify(v.currentToolStartedAt)) + (v.currentPath === undefined ? "" : ',"currentPath":' + JSON.stringify(v.currentPath)) + (v.toolCount === undefined ? "" : ',"toolCount":' + encNum(v.toolCount)) + (v.turnCount === undefined ? "" : ',"turnCount":' + encNum(v.turnCount)) + (v.durationMs === undefined ? "" : ',"durationMs":' + encNum(v.durationMs)) + (v.output === undefined ? "" : ',"output":' + JSON.stringify(v.output)) + ',"children":' + "[" + v.children.map((x) => encodeExtensionRunChild(x)).join(",") + "]" + (v.lifecycle === undefined ? "" : ',"lifecycle":' + encodeExtensionRunLifecycle(v.lifecycle)) + (v.lifecycleOmissions === undefined ? "" : ',"lifecycleOmissions":' + encodeExtensionRunActivityLifecycleOmissions(v.lifecycleOmissions))).slice(1) + "}";
 }
-export type SessionProcessKind = "command" | "subagent";
-const SessionProcessKindValues: ReadonlyArray<unknown> = ["command", "subagent"];
-export function decodeSessionProcessKind(v: unknown, p = "$"): SessionProcessKind { if (!SessionProcessKindValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as SessionProcessKind; }
-export function encodeSessionProcessKind(v: SessionProcessKind): string { return JSON.stringify(v); }
-export type SessionProcessExecutionMode = "foreground" | "background" | "synchronous" | "asynchronous" | "unknown";
-const SessionProcessExecutionModeValues: ReadonlyArray<unknown> = ["foreground", "background", "synchronous", "asynchronous", "unknown"];
-export function decodeSessionProcessExecutionMode(v: unknown, p = "$"): SessionProcessExecutionMode { if (!SessionProcessExecutionModeValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as SessionProcessExecutionMode; }
-export function encodeSessionProcessExecutionMode(v: SessionProcessExecutionMode): string { return JSON.stringify(v); }
-export type SessionProcessSource = "mainAssistant" | "delegatedAgent" | "admittedExtension";
-const SessionProcessSourceValues: ReadonlyArray<unknown> = ["mainAssistant", "delegatedAgent", "admittedExtension"];
-export function decodeSessionProcessSource(v: unknown, p = "$"): SessionProcessSource { if (!SessionProcessSourceValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as SessionProcessSource; }
-export function encodeSessionProcessSource(v: SessionProcessSource): string { return JSON.stringify(v); }
-export type SessionProcessState = "queued" | "running" | "paused" | "completed" | "failed" | "stopped" | "rejected" | "interrupted" | "unknown";
-const SessionProcessStateValues: ReadonlyArray<unknown> = ["queued", "running", "paused", "completed", "failed", "stopped", "rejected", "interrupted", "unknown"];
-export function decodeSessionProcessState(v: unknown, p = "$"): SessionProcessState { if (!SessionProcessStateValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as SessionProcessState; }
-export function encodeSessionProcessState(v: SessionProcessState): string { return JSON.stringify(v); }
-export type SessionProcessAttention = "none" | "activeLongRunning" | "needsAttention";
-const SessionProcessAttentionValues: ReadonlyArray<unknown> = ["none", "activeLongRunning", "needsAttention"];
-export function decodeSessionProcessAttention(v: unknown, p = "$"): SessionProcessAttention { if (!SessionProcessAttentionValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as SessionProcessAttention; }
-export function encodeSessionProcessAttention(v: SessionProcessAttention): string { return JSON.stringify(v); }
-export type SessionProcessVisibility = "active" | "recent" | "historical" | "unknown";
-const SessionProcessVisibilityValues: ReadonlyArray<unknown> = ["active", "recent", "historical", "unknown"];
-export function decodeSessionProcessVisibility(v: unknown, p = "$"): SessionProcessVisibility { if (!SessionProcessVisibilityValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as SessionProcessVisibility; }
-export function encodeSessionProcessVisibility(v: SessionProcessVisibility): string { return JSON.stringify(v); }
-export interface SessionProcessLifecycle {
-  version: Literal1;
-  state: SessionProcessState;
-  attention: SessionProcessAttention;
-  /** Monotonic within one runtime's process projection. */
-  sequence: number;
-  observedAt: string;
-  producerUpdatedAt?: string;
-  terminalAt?: string;
-  recentUntil?: string;
-}
-export function decodeSessionProcessLifecycle(v: unknown, p = "$"): SessionProcessLifecycle {
-  const o = obj(v, p);
-  only(o, p, ["version","state","attention","sequence","observedAt","producerUpdatedAt","terminalAt","recentUntil"]);
-  return { version: decodeLiteral1(own(o, "version"), p + ".version"), state: decodeSessionProcessState(own(o, "state"), p + ".state"), attention: decodeSessionProcessAttention(own(o, "attention"), p + ".attention"), sequence: int(own(o, "sequence"), p + ".sequence"), observedAt: str(own(o, "observedAt"), p + ".observedAt"), ...(own(o, "producerUpdatedAt") === undefined ? {} : { producerUpdatedAt: str(own(o, "producerUpdatedAt"), p + ".producerUpdatedAt") }), ...(own(o, "terminalAt") === undefined ? {} : { terminalAt: str(own(o, "terminalAt"), p + ".terminalAt") }), ...(own(o, "recentUntil") === undefined ? {} : { recentUntil: str(own(o, "recentUntil"), p + ".recentUntil") }) };
-}
-export function encodeSessionProcessLifecycle(v: SessionProcessLifecycle): string {
-  return "{" + (',"version":' + encodeLiteral1(v.version) + ',"state":' + encodeSessionProcessState(v.state) + ',"attention":' + encodeSessionProcessAttention(v.attention) + ',"sequence":' + encNum(v.sequence) + ',"observedAt":' + JSON.stringify(v.observedAt) + (v.producerUpdatedAt === undefined ? "" : ',"producerUpdatedAt":' + JSON.stringify(v.producerUpdatedAt)) + (v.terminalAt === undefined ? "" : ',"terminalAt":' + JSON.stringify(v.terminalAt)) + (v.recentUntil === undefined ? "" : ',"recentUntil":' + JSON.stringify(v.recentUntil))).slice(1) + "}";
-}
-/**
- * Package-agnostic bounded projection of process activity Tron already observes.
- * It never implies that Tron owns or can control the underlying process.
- */
-export interface SessionProcessActivity {
-  version: Literal1;
-  processId: string;
-  kind: SessionProcessKind;
-  executionMode: SessionProcessExecutionMode;
-  source: SessionProcessSource;
-  parentProcessId?: string;
-  lifecycle: SessionProcessLifecycle;
-  visibility: SessionProcessVisibility;
-  startedAt?: string;
-  /** Bounded producer/canonical elapsed time; absent when no authoritative interval exists. */
-  durationMs?: number;
-  title: string;
-  command?: string;
-  currentTool?: string;
-  currentPathBasename?: string;
-  model?: string;
-  thinking?: string;
-  outputTail?: string;
-  outputTruncated: boolean;
-  toolCount?: number;
-  turnCount?: number;
-  childCount?: number;
-  toolCallId?: string;
-  runId?: string;
-  childSessionRef?: string;
-}
-export function decodeSessionProcessActivity(v: unknown, p = "$"): SessionProcessActivity {
-  const o = obj(v, p);
-  only(o, p, ["version","processId","kind","executionMode","source","parentProcessId","lifecycle","visibility","startedAt","durationMs","title","command","currentTool","currentPathBasename","model","thinking","outputTail","outputTruncated","toolCount","turnCount","childCount","toolCallId","runId","childSessionRef"]);
-  return { version: decodeLiteral1(own(o, "version"), p + ".version"), processId: str(own(o, "processId"), p + ".processId"), kind: decodeSessionProcessKind(own(o, "kind"), p + ".kind"), executionMode: decodeSessionProcessExecutionMode(own(o, "executionMode"), p + ".executionMode"), source: decodeSessionProcessSource(own(o, "source"), p + ".source"), ...(own(o, "parentProcessId") === undefined ? {} : { parentProcessId: str(own(o, "parentProcessId"), p + ".parentProcessId") }), lifecycle: decodeSessionProcessLifecycle(own(o, "lifecycle"), p + ".lifecycle"), visibility: decodeSessionProcessVisibility(own(o, "visibility"), p + ".visibility"), ...(own(o, "startedAt") === undefined ? {} : { startedAt: str(own(o, "startedAt"), p + ".startedAt") }), ...(own(o, "durationMs") === undefined ? {} : { durationMs: int(own(o, "durationMs"), p + ".durationMs") }), title: str(own(o, "title"), p + ".title"), ...(own(o, "command") === undefined ? {} : { command: str(own(o, "command"), p + ".command") }), ...(own(o, "currentTool") === undefined ? {} : { currentTool: str(own(o, "currentTool"), p + ".currentTool") }), ...(own(o, "currentPathBasename") === undefined ? {} : { currentPathBasename: str(own(o, "currentPathBasename"), p + ".currentPathBasename") }), ...(own(o, "model") === undefined ? {} : { model: str(own(o, "model"), p + ".model") }), ...(own(o, "thinking") === undefined ? {} : { thinking: str(own(o, "thinking"), p + ".thinking") }), ...(own(o, "outputTail") === undefined ? {} : { outputTail: str(own(o, "outputTail"), p + ".outputTail") }), outputTruncated: bool(own(o, "outputTruncated"), p + ".outputTruncated"), ...(own(o, "toolCount") === undefined ? {} : { toolCount: int(own(o, "toolCount"), p + ".toolCount") }), ...(own(o, "turnCount") === undefined ? {} : { turnCount: int(own(o, "turnCount"), p + ".turnCount") }), ...(own(o, "childCount") === undefined ? {} : { childCount: int(own(o, "childCount"), p + ".childCount") }), ...(own(o, "toolCallId") === undefined ? {} : { toolCallId: str(own(o, "toolCallId"), p + ".toolCallId") }), ...(own(o, "runId") === undefined ? {} : { runId: str(own(o, "runId"), p + ".runId") }), ...(own(o, "childSessionRef") === undefined ? {} : { childSessionRef: str(own(o, "childSessionRef"), p + ".childSessionRef") }) };
-}
-export function encodeSessionProcessActivity(v: SessionProcessActivity): string {
-  return "{" + (',"version":' + encodeLiteral1(v.version) + ',"processId":' + JSON.stringify(v.processId) + ',"kind":' + encodeSessionProcessKind(v.kind) + ',"executionMode":' + encodeSessionProcessExecutionMode(v.executionMode) + ',"source":' + encodeSessionProcessSource(v.source) + (v.parentProcessId === undefined ? "" : ',"parentProcessId":' + JSON.stringify(v.parentProcessId)) + ',"lifecycle":' + encodeSessionProcessLifecycle(v.lifecycle) + ',"visibility":' + encodeSessionProcessVisibility(v.visibility) + (v.startedAt === undefined ? "" : ',"startedAt":' + JSON.stringify(v.startedAt)) + (v.durationMs === undefined ? "" : ',"durationMs":' + encNum(v.durationMs)) + ',"title":' + JSON.stringify(v.title) + (v.command === undefined ? "" : ',"command":' + JSON.stringify(v.command)) + (v.currentTool === undefined ? "" : ',"currentTool":' + JSON.stringify(v.currentTool)) + (v.currentPathBasename === undefined ? "" : ',"currentPathBasename":' + JSON.stringify(v.currentPathBasename)) + (v.model === undefined ? "" : ',"model":' + JSON.stringify(v.model)) + (v.thinking === undefined ? "" : ',"thinking":' + JSON.stringify(v.thinking)) + (v.outputTail === undefined ? "" : ',"outputTail":' + JSON.stringify(v.outputTail)) + ',"outputTruncated":' + JSON.stringify(v.outputTruncated) + (v.toolCount === undefined ? "" : ',"toolCount":' + encNum(v.toolCount)) + (v.turnCount === undefined ? "" : ',"turnCount":' + encNum(v.turnCount)) + (v.childCount === undefined ? "" : ',"childCount":' + encNum(v.childCount)) + (v.toolCallId === undefined ? "" : ',"toolCallId":' + JSON.stringify(v.toolCallId)) + (v.runId === undefined ? "" : ',"runId":' + JSON.stringify(v.runId)) + (v.childSessionRef === undefined ? "" : ',"childSessionRef":' + JSON.stringify(v.childSessionRef))).slice(1) + "}";
-}
-export type SessionProcessOverviewVisibility = "hidden" | "active" | "recent";
-const SessionProcessOverviewVisibilityValues: ReadonlyArray<unknown> = ["hidden", "active", "recent"];
-export function decodeSessionProcessOverviewVisibility(v: unknown, p = "$"): SessionProcessOverviewVisibility { if (!SessionProcessOverviewVisibilityValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as SessionProcessOverviewVisibility; }
-export function encodeSessionProcessOverviewVisibility(v: SessionProcessOverviewVisibility): string { return JSON.stringify(v); }
 export type SessionProcessOverviewOmissionsReason = "count" | "bytes" | "countAndBytes";
 const SessionProcessOverviewOmissionsReasonValues: ReadonlyArray<unknown> = ["count", "bytes", "countAndBytes"];
 export function decodeSessionProcessOverviewOmissionsReason(v: unknown, p = "$"): SessionProcessOverviewOmissionsReason { if (!SessionProcessOverviewOmissionsReasonValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as SessionProcessOverviewOmissionsReason; }
@@ -1277,83 +1184,8 @@ export function decodeSessionProcessOverviewOmissions(v: unknown, p = "$"): Sess
 export function encodeSessionProcessOverviewOmissions(v: SessionProcessOverviewOmissions): string {
   return "{" + (',"count":' + encNum(v.count) + ',"bytes":' + encNum(v.bytes) + ',"reason":' + encodeSessionProcessOverviewOmissionsReason(v.reason)).slice(1) + "}";
 }
-export interface SessionProcessOverview {
-  version: Literal1;
-  revision: number;
-  asOf: string;
-  activeCount: number;
-  recentCount: number;
-  problemCount: number;
-  visibility: SessionProcessOverviewVisibility;
-  nearestExpiry?: string;
-  omissions?: SessionProcessOverviewOmissions;
-  /** Child omissions are distinct from Gateway row-cap omissions. */
-  extensionChildOmissions?: ExtensionRunActivityLifecycleOmissions;
-}
-export function decodeSessionProcessOverview(v: unknown, p = "$"): SessionProcessOverview {
-  const o = obj(v, p);
-  only(o, p, ["version","revision","asOf","activeCount","recentCount","problemCount","visibility","nearestExpiry","omissions","extensionChildOmissions"]);
-  return { version: decodeLiteral1(own(o, "version"), p + ".version"), revision: int(own(o, "revision"), p + ".revision"), asOf: str(own(o, "asOf"), p + ".asOf"), activeCount: int(own(o, "activeCount"), p + ".activeCount"), recentCount: int(own(o, "recentCount"), p + ".recentCount"), problemCount: int(own(o, "problemCount"), p + ".problemCount"), visibility: decodeSessionProcessOverviewVisibility(own(o, "visibility"), p + ".visibility"), ...(own(o, "nearestExpiry") === undefined ? {} : { nearestExpiry: str(own(o, "nearestExpiry"), p + ".nearestExpiry") }), ...(own(o, "omissions") === undefined ? {} : { omissions: decodeSessionProcessOverviewOmissions(own(o, "omissions"), p + ".omissions") }), ...(own(o, "extensionChildOmissions") === undefined ? {} : { extensionChildOmissions: decodeExtensionRunActivityLifecycleOmissions(own(o, "extensionChildOmissions"), p + ".extensionChildOmissions") }) };
-}
-export function encodeSessionProcessOverview(v: SessionProcessOverview): string {
-  return "{" + (',"version":' + encodeLiteral1(v.version) + ',"revision":' + encNum(v.revision) + ',"asOf":' + JSON.stringify(v.asOf) + ',"activeCount":' + encNum(v.activeCount) + ',"recentCount":' + encNum(v.recentCount) + ',"problemCount":' + encNum(v.problemCount) + ',"visibility":' + encodeSessionProcessOverviewVisibility(v.visibility) + (v.nearestExpiry === undefined ? "" : ',"nearestExpiry":' + JSON.stringify(v.nearestExpiry)) + (v.omissions === undefined ? "" : ',"omissions":' + encodeSessionProcessOverviewOmissions(v.omissions)) + (v.extensionChildOmissions === undefined ? "" : ',"extensionChildOmissions":' + encodeExtensionRunActivityLifecycleOmissions(v.extensionChildOmissions))).slice(1) + "}";
-}
-export interface SessionProcessDelta {
-  activity?: SessionProcessActivity;
-  removedProcessIds?: string[];
-  processRevision: number;
-  processAsOf: string;
-  overview: SessionProcessOverview;
-}
-export function decodeSessionProcessDelta(v: unknown, p = "$"): SessionProcessDelta {
-  const o = obj(v, p);
-  only(o, p, ["activity","removedProcessIds","processRevision","processAsOf","overview"]);
-  return { ...(own(o, "activity") === undefined ? {} : { activity: decodeSessionProcessActivity(own(o, "activity"), p + ".activity") }), ...(own(o, "removedProcessIds") === undefined ? {} : { removedProcessIds: seq(own(o, "removedProcessIds"), p + ".removedProcessIds", (x, q) => str(x, q)) }), processRevision: int(own(o, "processRevision"), p + ".processRevision"), processAsOf: str(own(o, "processAsOf"), p + ".processAsOf"), overview: decodeSessionProcessOverview(own(o, "overview"), p + ".overview") };
-}
-export function encodeSessionProcessDelta(v: SessionProcessDelta): string {
-  return "{" + ((v.activity === undefined ? "" : ',"activity":' + encodeSessionProcessActivity(v.activity)) + (v.removedProcessIds === undefined ? "" : ',"removedProcessIds":' + "[" + v.removedProcessIds.map((x) => JSON.stringify(x)).join(",") + "]") + ',"processRevision":' + encNum(v.processRevision) + ',"processAsOf":' + JSON.stringify(v.processAsOf) + ',"overview":' + encodeSessionProcessOverview(v.overview)).slice(1) + "}";
-}
-export interface ProcessTranscriptChanged {
-  leaseId: string;
-  processId?: string;
-  revision?: string;
-  total?: number;
-  leafEntryId?: string;
-  closed?: boolean;
-  reason?: string;
-}
-export function decodeProcessTranscriptChanged(v: unknown, p = "$"): ProcessTranscriptChanged {
-  const o = obj(v, p);
-  only(o, p, ["leaseId","processId","revision","total","leafEntryId","closed","reason"]);
-  return { leaseId: str(own(o, "leaseId"), p + ".leaseId"), ...(own(o, "processId") === undefined ? {} : { processId: str(own(o, "processId"), p + ".processId") }), ...(own(o, "revision") === undefined ? {} : { revision: str(own(o, "revision"), p + ".revision") }), ...(own(o, "total") === undefined ? {} : { total: int(own(o, "total"), p + ".total") }), ...(own(o, "leafEntryId") === undefined ? {} : { leafEntryId: str(own(o, "leafEntryId"), p + ".leafEntryId") }), ...(own(o, "closed") === undefined ? {} : { closed: bool(own(o, "closed"), p + ".closed") }), ...(own(o, "reason") === undefined ? {} : { reason: str(own(o, "reason"), p + ".reason") }) };
-}
-export function encodeProcessTranscriptChanged(v: ProcessTranscriptChanged): string {
-  return "{" + (',"leaseId":' + JSON.stringify(v.leaseId) + (v.processId === undefined ? "" : ',"processId":' + JSON.stringify(v.processId)) + (v.revision === undefined ? "" : ',"revision":' + JSON.stringify(v.revision)) + (v.total === undefined ? "" : ',"total":' + encNum(v.total)) + (v.leafEntryId === undefined ? "" : ',"leafEntryId":' + JSON.stringify(v.leafEntryId)) + (v.closed === undefined ? "" : ',"closed":' + JSON.stringify(v.closed)) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason))).slice(1) + "}";
-}
-export type SessionProcessHistoryPageOmissionsReason = "bytes" | "countAndBytes";
-const SessionProcessHistoryPageOmissionsReasonValues: ReadonlyArray<unknown> = ["bytes", "countAndBytes"];
-export function decodeSessionProcessHistoryPageOmissionsReason(v: unknown, p = "$"): SessionProcessHistoryPageOmissionsReason { if (!SessionProcessHistoryPageOmissionsReasonValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as SessionProcessHistoryPageOmissionsReason; }
-export function encodeSessionProcessHistoryPageOmissionsReason(v: SessionProcessHistoryPageOmissionsReason): string { return JSON.stringify(v); }
-export interface SessionProcessHistoryPageOmissions { count: number; bytes: number; reason: SessionProcessHistoryPageOmissionsReason }
-export function decodeSessionProcessHistoryPageOmissions(v: unknown, p = "$"): SessionProcessHistoryPageOmissions {
-  const o = obj(v, p);
-  only(o, p, ["count","bytes","reason"]);
-  return { count: int(own(o, "count"), p + ".count"), bytes: int(own(o, "bytes"), p + ".bytes"), reason: decodeSessionProcessHistoryPageOmissionsReason(own(o, "reason"), p + ".reason") };
-}
-export function encodeSessionProcessHistoryPageOmissions(v: SessionProcessHistoryPageOmissions): string {
-  return "{" + (',"count":' + encNum(v.count) + ',"bytes":' + encNum(v.bytes) + ',"reason":' + encodeSessionProcessHistoryPageOmissionsReason(v.reason)).slice(1) + "}";
-}
-export interface SessionProcessHistoryPage { activities: SessionProcessActivity[]; historyRevision: string; nextCursor?: string; omissions?: SessionProcessHistoryPageOmissions }
-export function decodeSessionProcessHistoryPage(v: unknown, p = "$"): SessionProcessHistoryPage {
-  const o = obj(v, p);
-  only(o, p, ["activities","historyRevision","nextCursor","omissions"]);
-  return { activities: seq(own(o, "activities"), p + ".activities", (x, q) => decodeSessionProcessActivity(x, q)), historyRevision: str(own(o, "historyRevision"), p + ".historyRevision"), ...(own(o, "nextCursor") === undefined ? {} : { nextCursor: str(own(o, "nextCursor"), p + ".nextCursor") }), ...(own(o, "omissions") === undefined ? {} : { omissions: decodeSessionProcessHistoryPageOmissions(own(o, "omissions"), p + ".omissions") }) };
-}
-export function encodeSessionProcessHistoryPage(v: SessionProcessHistoryPage): string {
-  return "{" + (',"activities":' + "[" + v.activities.map((x) => encodeSessionProcessActivity(x)).join(",") + "]" + ',"historyRevision":' + JSON.stringify(v.historyRevision) + (v.nextCursor === undefined ? "" : ',"nextCursor":' + JSON.stringify(v.nextCursor)) + (v.omissions === undefined ? "" : ',"omissions":' + encodeSessionProcessHistoryPageOmissions(v.omissions))).slice(1) + "}";
-}
-export type TranscriptForkBoundaryKind = "sessionFork" | "subagentFork";
-const TranscriptForkBoundaryKindValues: ReadonlyArray<unknown> = ["sessionFork", "subagentFork"];
+export type TranscriptForkBoundaryKind = "sessionFork";
+const TranscriptForkBoundaryKindValues: ReadonlyArray<unknown> = ["sessionFork"];
 export function decodeTranscriptForkBoundaryKind(v: unknown, p = "$"): TranscriptForkBoundaryKind { if (!TranscriptForkBoundaryKindValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as TranscriptForkBoundaryKind; }
 export function encodeTranscriptForkBoundaryKind(v: TranscriptForkBoundaryKind): string { return JSON.stringify(v); }
 export interface TranscriptForkBoundary { kind: TranscriptForkBoundaryKind; inheritedAnchorId: string; gapOrdinal: number }
@@ -1364,58 +1196,6 @@ export function decodeTranscriptForkBoundary(v: unknown, p = "$"): TranscriptFor
 }
 export function encodeTranscriptForkBoundary(v: TranscriptForkBoundary): string {
   return "{" + (',"kind":' + encodeTranscriptForkBoundaryKind(v.kind) + ',"inheritedAnchorId":' + JSON.stringify(v.inheritedAnchorId) + ',"gapOrdinal":' + encNum(v.gapOrdinal)).slice(1) + "}";
-}
-export interface ProcessTranscriptLeasePage {
-  items: TranscriptItem[];
-  start: number;
-  end: number;
-  total: number;
-  nextEntryId?: string;
-  leafEntryId?: string;
-  forkBoundary?: TranscriptForkBoundary;
-}
-export function decodeProcessTranscriptLeasePage(v: unknown, p = "$"): ProcessTranscriptLeasePage {
-  const o = obj(v, p);
-  only(o, p, ["items","start","end","total","nextEntryId","leafEntryId","forkBoundary"]);
-  return { items: seq(own(o, "items"), p + ".items", (x, q) => decodeTranscriptItem(x, q)), start: int(own(o, "start"), p + ".start"), end: int(own(o, "end"), p + ".end"), total: int(own(o, "total"), p + ".total"), ...(own(o, "nextEntryId") === undefined ? {} : { nextEntryId: str(own(o, "nextEntryId"), p + ".nextEntryId") }), ...(own(o, "leafEntryId") === undefined ? {} : { leafEntryId: str(own(o, "leafEntryId"), p + ".leafEntryId") }), ...(own(o, "forkBoundary") === undefined ? {} : { forkBoundary: decodeTranscriptForkBoundary(own(o, "forkBoundary"), p + ".forkBoundary") }) };
-}
-export function encodeProcessTranscriptLeasePage(v: ProcessTranscriptLeasePage): string {
-  return "{" + (',"items":' + "[" + v.items.map((x) => encodeTranscriptItem(x)).join(",") + "]" + ',"start":' + encNum(v.start) + ',"end":' + encNum(v.end) + ',"total":' + encNum(v.total) + (v.nextEntryId === undefined ? "" : ',"nextEntryId":' + JSON.stringify(v.nextEntryId)) + (v.leafEntryId === undefined ? "" : ',"leafEntryId":' + JSON.stringify(v.leafEntryId)) + (v.forkBoundary === undefined ? "" : ',"forkBoundary":' + encodeTranscriptForkBoundary(v.forkBoundary))).slice(1) + "}";
-}
-/** session.processTranscript.page: one page and the transcript revision it was read at. */
-export interface ProcessTranscriptPageResult {
-  items: TranscriptItem[];
-  start: number;
-  end: number;
-  total: number;
-  nextEntryId?: string;
-  leafEntryId?: string;
-  forkBoundary?: TranscriptForkBoundary;
-  revision: string;
-}
-export function decodeProcessTranscriptPageResult(v: unknown, p = "$"): ProcessTranscriptPageResult {
-  const o = obj(v, p);
-  only(o, p, ["items","start","end","total","nextEntryId","leafEntryId","forkBoundary","revision"]);
-  return { items: seq(own(o, "items"), p + ".items", (x, q) => decodeTranscriptItem(x, q)), start: int(own(o, "start"), p + ".start"), end: int(own(o, "end"), p + ".end"), total: int(own(o, "total"), p + ".total"), ...(own(o, "nextEntryId") === undefined ? {} : { nextEntryId: str(own(o, "nextEntryId"), p + ".nextEntryId") }), ...(own(o, "leafEntryId") === undefined ? {} : { leafEntryId: str(own(o, "leafEntryId"), p + ".leafEntryId") }), ...(own(o, "forkBoundary") === undefined ? {} : { forkBoundary: decodeTranscriptForkBoundary(own(o, "forkBoundary"), p + ".forkBoundary") }), revision: str(own(o, "revision"), p + ".revision") };
-}
-export function encodeProcessTranscriptPageResult(v: ProcessTranscriptPageResult): string {
-  return "{" + (',"items":' + "[" + v.items.map((x) => encodeTranscriptItem(x)).join(",") + "]" + ',"start":' + encNum(v.start) + ',"end":' + encNum(v.end) + ',"total":' + encNum(v.total) + (v.nextEntryId === undefined ? "" : ',"nextEntryId":' + JSON.stringify(v.nextEntryId)) + (v.leafEntryId === undefined ? "" : ',"leafEntryId":' + JSON.stringify(v.leafEntryId)) + (v.forkBoundary === undefined ? "" : ',"forkBoundary":' + encodeTranscriptForkBoundary(v.forkBoundary)) + ',"revision":' + JSON.stringify(v.revision)).slice(1) + "}";
-}
-export interface ProcessTranscriptLease {
-  leaseId: string;
-  processId: string;
-  childSessionRef: string;
-  canAbort: boolean;
-  revision: string;
-  page: ProcessTranscriptLeasePage;
-}
-export function decodeProcessTranscriptLease(v: unknown, p = "$"): ProcessTranscriptLease {
-  const o = obj(v, p);
-  only(o, p, ["leaseId","processId","childSessionRef","canAbort","revision","page"]);
-  return { leaseId: str(own(o, "leaseId"), p + ".leaseId"), processId: str(own(o, "processId"), p + ".processId"), childSessionRef: str(own(o, "childSessionRef"), p + ".childSessionRef"), canAbort: bool(own(o, "canAbort"), p + ".canAbort"), revision: str(own(o, "revision"), p + ".revision"), page: decodeProcessTranscriptLeasePage(own(o, "page"), p + ".page") };
-}
-export function encodeProcessTranscriptLease(v: ProcessTranscriptLease): string {
-  return "{" + (',"leaseId":' + JSON.stringify(v.leaseId) + ',"processId":' + JSON.stringify(v.processId) + ',"childSessionRef":' + JSON.stringify(v.childSessionRef) + ',"canAbort":' + JSON.stringify(v.canAbort) + ',"revision":' + JSON.stringify(v.revision) + ',"page":' + encodeProcessTranscriptLeasePage(v.page)).slice(1) + "}";
 }
 export type ToolExecutionStateStatus = "running" | "completed" | "failed";
 const ToolExecutionStateStatusValues: ReadonlyArray<unknown> = ["running", "completed", "failed"];
@@ -2448,9 +2228,6 @@ export interface SessionSnapshot {
   liveActivityRevision: number;
   /** Wall-clock observation time for the activity projection, including expiry. */
   extensionActivityAsOf: string;
-  /** Additive unified process projection. Old clients ignore these fields. */
-  processActivities?: SessionProcessActivity[];
-  processOverview?: SessionProcessOverview;
   extensionPresentation: ExtensionPresentationState;
   diagnostics: SessionSnapshotDiagnosticsItem[];
   /**
@@ -2463,11 +2240,11 @@ export interface SessionSnapshot {
 }
 export function decodeSessionSnapshot(v: unknown, p = "$"): SessionSnapshot {
   const o = obj(v, p);
-  only(o, p, ["sessionId","runtimeGeneration","revision","eventSequence","phase","acceptsQueuedPrompts","configurationBlocker","forkBoundary","name","cwd","parentSessionId","model","thinkingLevel","availableThinkingLevels","contextUsage","contextWindowPolicy","compactionPolicy","stats","queueRevision","queuedItems","pendingPrompt","compactionQueued","automaticCompactionEnabled","transcript","transcriptStart","transcriptTotal","streaming","leafEntryId","operation","retry","activeToolSegmentId","toolExecutions","extensionActivities","extensionActivityOmissions","liveActivityRevision","extensionActivityAsOf","processActivities","processOverview","extensionPresentation","diagnostics","archivedAt"]);
-  return { sessionId: str(own(o, "sessionId"), p + ".sessionId"), runtimeGeneration: str(own(o, "runtimeGeneration"), p + ".runtimeGeneration"), revision: int(own(o, "revision"), p + ".revision"), eventSequence: int(own(o, "eventSequence"), p + ".eventSequence"), phase: decodeSessionPhase(own(o, "phase"), p + ".phase"), acceptsQueuedPrompts: bool(own(o, "acceptsQueuedPrompts"), p + ".acceptsQueuedPrompts"), configurationBlocker: (own(o, "configurationBlocker") === null ? null : decodeSessionConfigurationBlocker(own(o, "configurationBlocker"), p + ".configurationBlocker")), ...(own(o, "forkBoundary") === undefined ? {} : { forkBoundary: decodeTranscriptForkBoundary(own(o, "forkBoundary"), p + ".forkBoundary") }), ...(own(o, "name") === undefined ? {} : { name: str(own(o, "name"), p + ".name") }), cwd: str(own(o, "cwd"), p + ".cwd"), ...(own(o, "parentSessionId") === undefined ? {} : { parentSessionId: str(own(o, "parentSessionId"), p + ".parentSessionId") }), ...(own(o, "model") === undefined ? {} : { model: decodeModelRef(own(o, "model"), p + ".model") }), thinkingLevel: str(own(o, "thinkingLevel"), p + ".thinkingLevel"), availableThinkingLevels: seq(own(o, "availableThinkingLevels"), p + ".availableThinkingLevels", (x, q) => str(x, q)), ...(own(o, "contextUsage") === undefined ? {} : { contextUsage: decodeSessionSnapshotContextUsage(own(o, "contextUsage"), p + ".contextUsage") }), ...(own(o, "contextWindowPolicy") === undefined ? {} : { contextWindowPolicy: decodeContextWindowPolicy(own(o, "contextWindowPolicy"), p + ".contextWindowPolicy") }), ...(own(o, "compactionPolicy") === undefined ? {} : { compactionPolicy: decodeCompactionPolicyProjection(own(o, "compactionPolicy"), p + ".compactionPolicy") }), stats: decodeSessionStats(own(o, "stats"), p + ".stats"), queueRevision: int(own(o, "queueRevision"), p + ".queueRevision"), queuedItems: seq(own(o, "queuedItems"), p + ".queuedItems", (x, q) => decodeQueuedMessageState(x, q)), ...(own(o, "pendingPrompt") === undefined ? {} : { pendingPrompt: decodePendingPromptState(own(o, "pendingPrompt"), p + ".pendingPrompt") }), ...(own(o, "compactionQueued") === undefined ? {} : { compactionQueued: bool(own(o, "compactionQueued"), p + ".compactionQueued") }), automaticCompactionEnabled: bool(own(o, "automaticCompactionEnabled"), p + ".automaticCompactionEnabled"), transcript: seq(own(o, "transcript"), p + ".transcript", (x, q) => decodeTranscriptItem(x, q)), transcriptStart: int(own(o, "transcriptStart"), p + ".transcriptStart"), transcriptTotal: int(own(o, "transcriptTotal"), p + ".transcriptTotal"), ...(own(o, "streaming") === undefined ? {} : { streaming: decodeTranscriptItem(own(o, "streaming"), p + ".streaming") }), ...(own(o, "leafEntryId") === undefined ? {} : { leafEntryId: str(own(o, "leafEntryId"), p + ".leafEntryId") }), ...(own(o, "operation") === undefined ? {} : { operation: decodeSessionOperationState(own(o, "operation"), p + ".operation") }), ...(own(o, "retry") === undefined ? {} : { retry: decodeRetryState(own(o, "retry"), p + ".retry") }), ...(own(o, "activeToolSegmentId") === undefined ? {} : { activeToolSegmentId: str(own(o, "activeToolSegmentId"), p + ".activeToolSegmentId") }), toolExecutions: seq(own(o, "toolExecutions"), p + ".toolExecutions", (x, q) => decodeToolExecutionState(x, q)), ...(own(o, "extensionActivities") === undefined ? {} : { extensionActivities: seq(own(o, "extensionActivities"), p + ".extensionActivities", (x, q) => decodeExtensionRunActivity(x, q)) }), ...(own(o, "extensionActivityOmissions") === undefined ? {} : { extensionActivityOmissions: decodeSessionProcessOverviewOmissions(own(o, "extensionActivityOmissions"), p + ".extensionActivityOmissions") }), liveActivityRevision: int(own(o, "liveActivityRevision"), p + ".liveActivityRevision"), extensionActivityAsOf: str(own(o, "extensionActivityAsOf"), p + ".extensionActivityAsOf"), ...(own(o, "processActivities") === undefined ? {} : { processActivities: seq(own(o, "processActivities"), p + ".processActivities", (x, q) => decodeSessionProcessActivity(x, q)) }), ...(own(o, "processOverview") === undefined ? {} : { processOverview: decodeSessionProcessOverview(own(o, "processOverview"), p + ".processOverview") }), extensionPresentation: decodeExtensionPresentationState(own(o, "extensionPresentation"), p + ".extensionPresentation"), diagnostics: seq(own(o, "diagnostics"), p + ".diagnostics", (x, q) => decodeSessionSnapshotDiagnosticsItem(x, q)), ...(own(o, "archivedAt") === undefined ? {} : { archivedAt: str(own(o, "archivedAt"), p + ".archivedAt") }) };
+  only(o, p, ["sessionId","runtimeGeneration","revision","eventSequence","phase","acceptsQueuedPrompts","configurationBlocker","forkBoundary","name","cwd","parentSessionId","model","thinkingLevel","availableThinkingLevels","contextUsage","contextWindowPolicy","compactionPolicy","stats","queueRevision","queuedItems","pendingPrompt","compactionQueued","automaticCompactionEnabled","transcript","transcriptStart","transcriptTotal","streaming","leafEntryId","operation","retry","activeToolSegmentId","toolExecutions","extensionActivities","extensionActivityOmissions","liveActivityRevision","extensionActivityAsOf","extensionPresentation","diagnostics","archivedAt"]);
+  return { sessionId: str(own(o, "sessionId"), p + ".sessionId"), runtimeGeneration: str(own(o, "runtimeGeneration"), p + ".runtimeGeneration"), revision: int(own(o, "revision"), p + ".revision"), eventSequence: int(own(o, "eventSequence"), p + ".eventSequence"), phase: decodeSessionPhase(own(o, "phase"), p + ".phase"), acceptsQueuedPrompts: bool(own(o, "acceptsQueuedPrompts"), p + ".acceptsQueuedPrompts"), configurationBlocker: (own(o, "configurationBlocker") === null ? null : decodeSessionConfigurationBlocker(own(o, "configurationBlocker"), p + ".configurationBlocker")), ...(own(o, "forkBoundary") === undefined ? {} : { forkBoundary: decodeTranscriptForkBoundary(own(o, "forkBoundary"), p + ".forkBoundary") }), ...(own(o, "name") === undefined ? {} : { name: str(own(o, "name"), p + ".name") }), cwd: str(own(o, "cwd"), p + ".cwd"), ...(own(o, "parentSessionId") === undefined ? {} : { parentSessionId: str(own(o, "parentSessionId"), p + ".parentSessionId") }), ...(own(o, "model") === undefined ? {} : { model: decodeModelRef(own(o, "model"), p + ".model") }), thinkingLevel: str(own(o, "thinkingLevel"), p + ".thinkingLevel"), availableThinkingLevels: seq(own(o, "availableThinkingLevels"), p + ".availableThinkingLevels", (x, q) => str(x, q)), ...(own(o, "contextUsage") === undefined ? {} : { contextUsage: decodeSessionSnapshotContextUsage(own(o, "contextUsage"), p + ".contextUsage") }), ...(own(o, "contextWindowPolicy") === undefined ? {} : { contextWindowPolicy: decodeContextWindowPolicy(own(o, "contextWindowPolicy"), p + ".contextWindowPolicy") }), ...(own(o, "compactionPolicy") === undefined ? {} : { compactionPolicy: decodeCompactionPolicyProjection(own(o, "compactionPolicy"), p + ".compactionPolicy") }), stats: decodeSessionStats(own(o, "stats"), p + ".stats"), queueRevision: int(own(o, "queueRevision"), p + ".queueRevision"), queuedItems: seq(own(o, "queuedItems"), p + ".queuedItems", (x, q) => decodeQueuedMessageState(x, q)), ...(own(o, "pendingPrompt") === undefined ? {} : { pendingPrompt: decodePendingPromptState(own(o, "pendingPrompt"), p + ".pendingPrompt") }), ...(own(o, "compactionQueued") === undefined ? {} : { compactionQueued: bool(own(o, "compactionQueued"), p + ".compactionQueued") }), automaticCompactionEnabled: bool(own(o, "automaticCompactionEnabled"), p + ".automaticCompactionEnabled"), transcript: seq(own(o, "transcript"), p + ".transcript", (x, q) => decodeTranscriptItem(x, q)), transcriptStart: int(own(o, "transcriptStart"), p + ".transcriptStart"), transcriptTotal: int(own(o, "transcriptTotal"), p + ".transcriptTotal"), ...(own(o, "streaming") === undefined ? {} : { streaming: decodeTranscriptItem(own(o, "streaming"), p + ".streaming") }), ...(own(o, "leafEntryId") === undefined ? {} : { leafEntryId: str(own(o, "leafEntryId"), p + ".leafEntryId") }), ...(own(o, "operation") === undefined ? {} : { operation: decodeSessionOperationState(own(o, "operation"), p + ".operation") }), ...(own(o, "retry") === undefined ? {} : { retry: decodeRetryState(own(o, "retry"), p + ".retry") }), ...(own(o, "activeToolSegmentId") === undefined ? {} : { activeToolSegmentId: str(own(o, "activeToolSegmentId"), p + ".activeToolSegmentId") }), toolExecutions: seq(own(o, "toolExecutions"), p + ".toolExecutions", (x, q) => decodeToolExecutionState(x, q)), ...(own(o, "extensionActivities") === undefined ? {} : { extensionActivities: seq(own(o, "extensionActivities"), p + ".extensionActivities", (x, q) => decodeExtensionRunActivity(x, q)) }), ...(own(o, "extensionActivityOmissions") === undefined ? {} : { extensionActivityOmissions: decodeSessionProcessOverviewOmissions(own(o, "extensionActivityOmissions"), p + ".extensionActivityOmissions") }), liveActivityRevision: int(own(o, "liveActivityRevision"), p + ".liveActivityRevision"), extensionActivityAsOf: str(own(o, "extensionActivityAsOf"), p + ".extensionActivityAsOf"), extensionPresentation: decodeExtensionPresentationState(own(o, "extensionPresentation"), p + ".extensionPresentation"), diagnostics: seq(own(o, "diagnostics"), p + ".diagnostics", (x, q) => decodeSessionSnapshotDiagnosticsItem(x, q)), ...(own(o, "archivedAt") === undefined ? {} : { archivedAt: str(own(o, "archivedAt"), p + ".archivedAt") }) };
 }
 export function encodeSessionSnapshot(v: SessionSnapshot): string {
-  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId) + ',"runtimeGeneration":' + JSON.stringify(v.runtimeGeneration) + ',"revision":' + encNum(v.revision) + ',"eventSequence":' + encNum(v.eventSequence) + ',"phase":' + encodeSessionPhase(v.phase) + ',"acceptsQueuedPrompts":' + JSON.stringify(v.acceptsQueuedPrompts) + ',"configurationBlocker":' + (v.configurationBlocker === null ? "null" : encodeSessionConfigurationBlocker(v.configurationBlocker)) + (v.forkBoundary === undefined ? "" : ',"forkBoundary":' + encodeTranscriptForkBoundary(v.forkBoundary)) + (v.name === undefined ? "" : ',"name":' + JSON.stringify(v.name)) + ',"cwd":' + JSON.stringify(v.cwd) + (v.parentSessionId === undefined ? "" : ',"parentSessionId":' + JSON.stringify(v.parentSessionId)) + (v.model === undefined ? "" : ',"model":' + encodeModelRef(v.model)) + ',"thinkingLevel":' + JSON.stringify(v.thinkingLevel) + ',"availableThinkingLevels":' + "[" + v.availableThinkingLevels.map((x) => JSON.stringify(x)).join(",") + "]" + (v.contextUsage === undefined ? "" : ',"contextUsage":' + encodeSessionSnapshotContextUsage(v.contextUsage)) + (v.contextWindowPolicy === undefined ? "" : ',"contextWindowPolicy":' + encodeContextWindowPolicy(v.contextWindowPolicy)) + (v.compactionPolicy === undefined ? "" : ',"compactionPolicy":' + encodeCompactionPolicyProjection(v.compactionPolicy)) + ',"stats":' + encodeSessionStats(v.stats) + ',"queueRevision":' + encNum(v.queueRevision) + ',"queuedItems":' + "[" + v.queuedItems.map((x) => encodeQueuedMessageState(x)).join(",") + "]" + (v.pendingPrompt === undefined ? "" : ',"pendingPrompt":' + encodePendingPromptState(v.pendingPrompt)) + (v.compactionQueued === undefined ? "" : ',"compactionQueued":' + JSON.stringify(v.compactionQueued)) + ',"automaticCompactionEnabled":' + JSON.stringify(v.automaticCompactionEnabled) + ',"transcript":' + "[" + v.transcript.map((x) => encodeTranscriptItem(x)).join(",") + "]" + ',"transcriptStart":' + encNum(v.transcriptStart) + ',"transcriptTotal":' + encNum(v.transcriptTotal) + (v.streaming === undefined ? "" : ',"streaming":' + encodeTranscriptItem(v.streaming)) + (v.leafEntryId === undefined ? "" : ',"leafEntryId":' + JSON.stringify(v.leafEntryId)) + (v.operation === undefined ? "" : ',"operation":' + encodeSessionOperationState(v.operation)) + (v.retry === undefined ? "" : ',"retry":' + encodeRetryState(v.retry)) + (v.activeToolSegmentId === undefined ? "" : ',"activeToolSegmentId":' + JSON.stringify(v.activeToolSegmentId)) + ',"toolExecutions":' + "[" + v.toolExecutions.map((x) => encodeToolExecutionState(x)).join(",") + "]" + (v.extensionActivities === undefined ? "" : ',"extensionActivities":' + "[" + v.extensionActivities.map((x) => encodeExtensionRunActivity(x)).join(",") + "]") + (v.extensionActivityOmissions === undefined ? "" : ',"extensionActivityOmissions":' + encodeSessionProcessOverviewOmissions(v.extensionActivityOmissions)) + ',"liveActivityRevision":' + encNum(v.liveActivityRevision) + ',"extensionActivityAsOf":' + JSON.stringify(v.extensionActivityAsOf) + (v.processActivities === undefined ? "" : ',"processActivities":' + "[" + v.processActivities.map((x) => encodeSessionProcessActivity(x)).join(",") + "]") + (v.processOverview === undefined ? "" : ',"processOverview":' + encodeSessionProcessOverview(v.processOverview)) + ',"extensionPresentation":' + encodeExtensionPresentationState(v.extensionPresentation) + ',"diagnostics":' + "[" + v.diagnostics.map((x) => encodeSessionSnapshotDiagnosticsItem(x)).join(",") + "]" + (v.archivedAt === undefined ? "" : ',"archivedAt":' + JSON.stringify(v.archivedAt))).slice(1) + "}";
+  return "{" + (',"sessionId":' + JSON.stringify(v.sessionId) + ',"runtimeGeneration":' + JSON.stringify(v.runtimeGeneration) + ',"revision":' + encNum(v.revision) + ',"eventSequence":' + encNum(v.eventSequence) + ',"phase":' + encodeSessionPhase(v.phase) + ',"acceptsQueuedPrompts":' + JSON.stringify(v.acceptsQueuedPrompts) + ',"configurationBlocker":' + (v.configurationBlocker === null ? "null" : encodeSessionConfigurationBlocker(v.configurationBlocker)) + (v.forkBoundary === undefined ? "" : ',"forkBoundary":' + encodeTranscriptForkBoundary(v.forkBoundary)) + (v.name === undefined ? "" : ',"name":' + JSON.stringify(v.name)) + ',"cwd":' + JSON.stringify(v.cwd) + (v.parentSessionId === undefined ? "" : ',"parentSessionId":' + JSON.stringify(v.parentSessionId)) + (v.model === undefined ? "" : ',"model":' + encodeModelRef(v.model)) + ',"thinkingLevel":' + JSON.stringify(v.thinkingLevel) + ',"availableThinkingLevels":' + "[" + v.availableThinkingLevels.map((x) => JSON.stringify(x)).join(",") + "]" + (v.contextUsage === undefined ? "" : ',"contextUsage":' + encodeSessionSnapshotContextUsage(v.contextUsage)) + (v.contextWindowPolicy === undefined ? "" : ',"contextWindowPolicy":' + encodeContextWindowPolicy(v.contextWindowPolicy)) + (v.compactionPolicy === undefined ? "" : ',"compactionPolicy":' + encodeCompactionPolicyProjection(v.compactionPolicy)) + ',"stats":' + encodeSessionStats(v.stats) + ',"queueRevision":' + encNum(v.queueRevision) + ',"queuedItems":' + "[" + v.queuedItems.map((x) => encodeQueuedMessageState(x)).join(",") + "]" + (v.pendingPrompt === undefined ? "" : ',"pendingPrompt":' + encodePendingPromptState(v.pendingPrompt)) + (v.compactionQueued === undefined ? "" : ',"compactionQueued":' + JSON.stringify(v.compactionQueued)) + ',"automaticCompactionEnabled":' + JSON.stringify(v.automaticCompactionEnabled) + ',"transcript":' + "[" + v.transcript.map((x) => encodeTranscriptItem(x)).join(",") + "]" + ',"transcriptStart":' + encNum(v.transcriptStart) + ',"transcriptTotal":' + encNum(v.transcriptTotal) + (v.streaming === undefined ? "" : ',"streaming":' + encodeTranscriptItem(v.streaming)) + (v.leafEntryId === undefined ? "" : ',"leafEntryId":' + JSON.stringify(v.leafEntryId)) + (v.operation === undefined ? "" : ',"operation":' + encodeSessionOperationState(v.operation)) + (v.retry === undefined ? "" : ',"retry":' + encodeRetryState(v.retry)) + (v.activeToolSegmentId === undefined ? "" : ',"activeToolSegmentId":' + JSON.stringify(v.activeToolSegmentId)) + ',"toolExecutions":' + "[" + v.toolExecutions.map((x) => encodeToolExecutionState(x)).join(",") + "]" + (v.extensionActivities === undefined ? "" : ',"extensionActivities":' + "[" + v.extensionActivities.map((x) => encodeExtensionRunActivity(x)).join(",") + "]") + (v.extensionActivityOmissions === undefined ? "" : ',"extensionActivityOmissions":' + encodeSessionProcessOverviewOmissions(v.extensionActivityOmissions)) + ',"liveActivityRevision":' + encNum(v.liveActivityRevision) + ',"extensionActivityAsOf":' + JSON.stringify(v.extensionActivityAsOf) + ',"extensionPresentation":' + encodeExtensionPresentationState(v.extensionPresentation) + ',"diagnostics":' + "[" + v.diagnostics.map((x) => encodeSessionSnapshotDiagnosticsItem(x)).join(",") + "]" + (v.archivedAt === undefined ? "" : ',"archivedAt":' + JSON.stringify(v.archivedAt))).slice(1) + "}";
 }
 /**
  * The subscriber state a `session.transcriptDelta` extends, besides the preceding event sequence and
@@ -2665,17 +2442,16 @@ export interface PackageProvides {
   skills: string[];
   prompts: string[];
   themes: string[];
-  subagents: string[];
   tools: string[];
   commands: string[];
 }
 export function decodePackageProvides(v: unknown, p = "$"): PackageProvides {
   const o = obj(v, p);
-  only(o, p, ["skills","prompts","themes","subagents","tools","commands"]);
-  return { skills: seq(own(o, "skills"), p + ".skills", (x, q) => str(x, q)), prompts: seq(own(o, "prompts"), p + ".prompts", (x, q) => str(x, q)), themes: seq(own(o, "themes"), p + ".themes", (x, q) => str(x, q)), subagents: seq(own(o, "subagents"), p + ".subagents", (x, q) => str(x, q)), tools: seq(own(o, "tools"), p + ".tools", (x, q) => str(x, q)), commands: seq(own(o, "commands"), p + ".commands", (x, q) => str(x, q)) };
+  only(o, p, ["skills","prompts","themes","tools","commands"]);
+  return { skills: seq(own(o, "skills"), p + ".skills", (x, q) => str(x, q)), prompts: seq(own(o, "prompts"), p + ".prompts", (x, q) => str(x, q)), themes: seq(own(o, "themes"), p + ".themes", (x, q) => str(x, q)), tools: seq(own(o, "tools"), p + ".tools", (x, q) => str(x, q)), commands: seq(own(o, "commands"), p + ".commands", (x, q) => str(x, q)) };
 }
 export function encodePackageProvides(v: PackageProvides): string {
-  return "{" + (',"skills":' + "[" + v.skills.map((x) => JSON.stringify(x)).join(",") + "]" + ',"prompts":' + "[" + v.prompts.map((x) => JSON.stringify(x)).join(",") + "]" + ',"themes":' + "[" + v.themes.map((x) => JSON.stringify(x)).join(",") + "]" + ',"subagents":' + "[" + v.subagents.map((x) => JSON.stringify(x)).join(",") + "]" + ',"tools":' + "[" + v.tools.map((x) => JSON.stringify(x)).join(",") + "]" + ',"commands":' + "[" + v.commands.map((x) => JSON.stringify(x)).join(",") + "]").slice(1) + "}";
+  return "{" + (',"skills":' + "[" + v.skills.map((x) => JSON.stringify(x)).join(",") + "]" + ',"prompts":' + "[" + v.prompts.map((x) => JSON.stringify(x)).join(",") + "]" + ',"themes":' + "[" + v.themes.map((x) => JSON.stringify(x)).join(",") + "]" + ',"tools":' + "[" + v.tools.map((x) => JSON.stringify(x)).join(",") + "]" + ',"commands":' + "[" + v.commands.map((x) => JSON.stringify(x)).join(",") + "]").slice(1) + "}";
 }
 export type PackageScope = "user" | "project";
 const PackageScopeValues: ReadonlyArray<unknown> = ["user", "project"];
@@ -3496,41 +3272,6 @@ export function decodeHomeTaskWake(v: unknown, p = "$"): HomeTaskWake {
 export function encodeHomeTaskWake(v: HomeTaskWake): string {
   return "{" + (',"state":' + encodeHomeTaskWakeState(v.state) + ',"routeGeneration":' + encNum(v.routeGeneration) + ',"delivery":' + (v.delivery === null ? "null" : encodeHomeTaskWakeDelivery(v.delivery))).slice(1) + "}";
 }
-/** Subagents the worker started, and how many were still running when its operation ended. */
-export interface HomeTaskSubagents { started: number; stoppedAtEnd: number | null }
-export function decodeHomeTaskSubagents(v: unknown, p = "$"): HomeTaskSubagents {
-  const o = obj(v, p);
-  only(o, p, ["started","stoppedAtEnd"]);
-  return { started: int(own(o, "started"), p + ".started"), stoppedAtEnd: (own(o, "stoppedAtEnd") === null ? null : int(own(o, "stoppedAtEnd"), p + ".stoppedAtEnd")) };
-}
-export function encodeHomeTaskSubagents(v: HomeTaskSubagents): string {
-  return "{" + (',"started":' + encNum(v.started) + ',"stoppedAtEnd":' + (v.stoppedAtEnd === null ? "null" : encNum(v.stoppedAtEnd))).slice(1) + "}";
-}
-export interface HomeTaskSubagentRun {
-  runId: string;
-  agent: string;
-  state: ExtensionRunLifecycleState;
-  startedAt: string;
-  lastActivityAt: string | null;
-}
-export function decodeHomeTaskSubagentRun(v: unknown, p = "$"): HomeTaskSubagentRun {
-  const o = obj(v, p);
-  only(o, p, ["runId","agent","state","startedAt","lastActivityAt"]);
-  return { runId: str(own(o, "runId"), p + ".runId"), agent: str(own(o, "agent"), p + ".agent"), state: decodeExtensionRunLifecycleState(own(o, "state"), p + ".state"), startedAt: str(own(o, "startedAt"), p + ".startedAt"), lastActivityAt: (own(o, "lastActivityAt") === null ? null : str(own(o, "lastActivityAt"), p + ".lastActivityAt")) };
-}
-export function encodeHomeTaskSubagentRun(v: HomeTaskSubagentRun): string {
-  return "{" + (',"runId":' + JSON.stringify(v.runId) + ',"agent":' + JSON.stringify(v.agent) + ',"state":' + encodeExtensionRunLifecycleState(v.state) + ',"startedAt":' + JSON.stringify(v.startedAt) + ',"lastActivityAt":' + (v.lastActivityAt === null ? "null" : JSON.stringify(v.lastActivityAt))).slice(1) + "}";
-}
-/** The worker's live subagent runs: at most 20 of `total`. */
-export interface HomeTaskSubagentRuns { total: number; runs: HomeTaskSubagentRun[] }
-export function decodeHomeTaskSubagentRuns(v: unknown, p = "$"): HomeTaskSubagentRuns {
-  const o = obj(v, p);
-  only(o, p, ["total","runs"]);
-  return { total: int(own(o, "total"), p + ".total"), runs: seq(own(o, "runs"), p + ".runs", (x, q) => decodeHomeTaskSubagentRun(x, q)) };
-}
-export function encodeHomeTaskSubagentRuns(v: HomeTaskSubagentRuns): string {
-  return "{" + (',"total":' + encNum(v.total) + ',"runs":' + "[" + v.runs.map((x) => encodeHomeTaskSubagentRun(x)).join(",") + "]").slice(1) + "}";
-}
 /** The model of the task's worker session. */
 export interface HomeTaskWorkerModel { provider: string; id: string }
 export function decodeHomeTaskWorkerModel(v: unknown, p = "$"): HomeTaskWorkerModel {
@@ -3612,17 +3353,15 @@ export interface TaskStatusResult {
   terminalEvidence: HomeTaskTerminalEvidence | null;
   wake: HomeTaskWake | null;
   workerModel: HomeTaskWorkerModel | null;
-  subagents: HomeTaskSubagents;
-  subagentRuns: HomeTaskSubagentRuns;
   checkins: HomeTaskCheckin[];
 }
 export function decodeTaskStatusResult(v: unknown, p = "$"): TaskStatusResult {
   const o = obj(v, p);
-  only(o, p, ["owner","taskId","createdAt","updatedAt","intent","title","project","sessionId","target","lifecycle","operationId","spend","terminalEvidence","wake","workerModel","subagents","subagentRuns","checkins"]);
-  return { owner: str(own(o, "owner"), p + ".owner"), taskId: str(own(o, "taskId"), p + ".taskId"), createdAt: int(own(o, "createdAt"), p + ".createdAt"), updatedAt: int(own(o, "updatedAt"), p + ".updatedAt"), intent: decodeHomeTaskIntent(own(o, "intent"), p + ".intent"), title: str(own(o, "title"), p + ".title"), project: str(own(o, "project"), p + ".project"), sessionId: (own(o, "sessionId") === null ? null : str(own(o, "sessionId"), p + ".sessionId")), target: str(own(o, "target"), p + ".target"), lifecycle: decodeHomeTaskLifecycle(own(o, "lifecycle"), p + ".lifecycle"), operationId: (own(o, "operationId") === null ? null : str(own(o, "operationId"), p + ".operationId")), spend: (own(o, "spend") === null ? null : decodeHomeTaskSummarySpend(own(o, "spend"), p + ".spend")), terminalEvidence: (own(o, "terminalEvidence") === null ? null : decodeHomeTaskTerminalEvidence(own(o, "terminalEvidence"), p + ".terminalEvidence")), wake: (own(o, "wake") === null ? null : decodeHomeTaskWake(own(o, "wake"), p + ".wake")), workerModel: (own(o, "workerModel") === null ? null : decodeHomeTaskWorkerModel(own(o, "workerModel"), p + ".workerModel")), subagents: decodeHomeTaskSubagents(own(o, "subagents"), p + ".subagents"), subagentRuns: decodeHomeTaskSubagentRuns(own(o, "subagentRuns"), p + ".subagentRuns"), checkins: seq(own(o, "checkins"), p + ".checkins", (x, q) => decodeHomeTaskCheckin(x, q)) };
+  only(o, p, ["owner","taskId","createdAt","updatedAt","intent","title","project","sessionId","target","lifecycle","operationId","spend","terminalEvidence","wake","workerModel","checkins"]);
+  return { owner: str(own(o, "owner"), p + ".owner"), taskId: str(own(o, "taskId"), p + ".taskId"), createdAt: int(own(o, "createdAt"), p + ".createdAt"), updatedAt: int(own(o, "updatedAt"), p + ".updatedAt"), intent: decodeHomeTaskIntent(own(o, "intent"), p + ".intent"), title: str(own(o, "title"), p + ".title"), project: str(own(o, "project"), p + ".project"), sessionId: (own(o, "sessionId") === null ? null : str(own(o, "sessionId"), p + ".sessionId")), target: str(own(o, "target"), p + ".target"), lifecycle: decodeHomeTaskLifecycle(own(o, "lifecycle"), p + ".lifecycle"), operationId: (own(o, "operationId") === null ? null : str(own(o, "operationId"), p + ".operationId")), spend: (own(o, "spend") === null ? null : decodeHomeTaskSummarySpend(own(o, "spend"), p + ".spend")), terminalEvidence: (own(o, "terminalEvidence") === null ? null : decodeHomeTaskTerminalEvidence(own(o, "terminalEvidence"), p + ".terminalEvidence")), wake: (own(o, "wake") === null ? null : decodeHomeTaskWake(own(o, "wake"), p + ".wake")), workerModel: (own(o, "workerModel") === null ? null : decodeHomeTaskWorkerModel(own(o, "workerModel"), p + ".workerModel")), checkins: seq(own(o, "checkins"), p + ".checkins", (x, q) => decodeHomeTaskCheckin(x, q)) };
 }
 export function encodeTaskStatusResult(v: TaskStatusResult): string {
-  return "{" + (',"owner":' + JSON.stringify(v.owner) + ',"taskId":' + JSON.stringify(v.taskId) + ',"createdAt":' + encNum(v.createdAt) + ',"updatedAt":' + encNum(v.updatedAt) + ',"intent":' + encodeHomeTaskIntent(v.intent) + ',"title":' + JSON.stringify(v.title) + ',"project":' + JSON.stringify(v.project) + ',"sessionId":' + (v.sessionId === null ? "null" : JSON.stringify(v.sessionId)) + ',"target":' + JSON.stringify(v.target) + ',"lifecycle":' + encodeHomeTaskLifecycle(v.lifecycle) + ',"operationId":' + (v.operationId === null ? "null" : JSON.stringify(v.operationId)) + ',"spend":' + (v.spend === null ? "null" : encodeHomeTaskSummarySpend(v.spend)) + ',"terminalEvidence":' + (v.terminalEvidence === null ? "null" : encodeHomeTaskTerminalEvidence(v.terminalEvidence)) + ',"wake":' + (v.wake === null ? "null" : encodeHomeTaskWake(v.wake)) + ',"workerModel":' + (v.workerModel === null ? "null" : encodeHomeTaskWorkerModel(v.workerModel)) + ',"subagents":' + encodeHomeTaskSubagents(v.subagents) + ',"subagentRuns":' + encodeHomeTaskSubagentRuns(v.subagentRuns) + ',"checkins":' + "[" + v.checkins.map((x) => encodeHomeTaskCheckin(x)).join(",") + "]").slice(1) + "}";
+  return "{" + (',"owner":' + JSON.stringify(v.owner) + ',"taskId":' + JSON.stringify(v.taskId) + ',"createdAt":' + encNum(v.createdAt) + ',"updatedAt":' + encNum(v.updatedAt) + ',"intent":' + encodeHomeTaskIntent(v.intent) + ',"title":' + JSON.stringify(v.title) + ',"project":' + JSON.stringify(v.project) + ',"sessionId":' + (v.sessionId === null ? "null" : JSON.stringify(v.sessionId)) + ',"target":' + JSON.stringify(v.target) + ',"lifecycle":' + encodeHomeTaskLifecycle(v.lifecycle) + ',"operationId":' + (v.operationId === null ? "null" : JSON.stringify(v.operationId)) + ',"spend":' + (v.spend === null ? "null" : encodeHomeTaskSummarySpend(v.spend)) + ',"terminalEvidence":' + (v.terminalEvidence === null ? "null" : encodeHomeTaskTerminalEvidence(v.terminalEvidence)) + ',"wake":' + (v.wake === null ? "null" : encodeHomeTaskWake(v.wake)) + ',"workerModel":' + (v.workerModel === null ? "null" : encodeHomeTaskWorkerModel(v.workerModel)) + ',"checkins":' + "[" + v.checkins.map((x) => encodeHomeTaskCheckin(x)).join(",") + "]").slice(1) + "}";
 }
 export interface TaskWaitResult { tasks: TaskStatusResult[] }
 export function decodeTaskWaitResult(v: unknown, p = "$"): TaskWaitResult {
@@ -4149,11 +3888,6 @@ export function decodeInboundUnavailableModel(v: unknown, p = "$"): InboundUnava
 export function encodeInboundUnavailableModel(v: InboundUnavailableModel): string {
   return "{" + (',"model":' + JSON.stringify(v.model) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason))).slice(1) + "}";
 }
-/** What a pi-subagents notice reports, classified by the Gateway's managed producer from its message type. */
-export type InboundSubagentNotice = "result" | "wait-fired" | "child-update" | "progress" | "needs-attention" | "still-working" | "steering" | "watchdog" | "other";
-const InboundSubagentNoticeValues: ReadonlyArray<unknown> = ["result", "wait-fired", "child-update", "progress", "needs-attention", "still-working", "steering", "watchdog", "other"];
-export function decodeInboundSubagentNotice(v: unknown, p = "$"): InboundSubagentNotice { if (!InboundSubagentNoticeValues.includes(v)) throw new WireError(p, `unknown value ${JSON.stringify(v)}`); return v as InboundSubagentNotice; }
-export function encodeInboundSubagentNotice(v: InboundSubagentNotice): string { return JSON.stringify(v); }
 /**
  * `details.inbound` of a visible inbound custom message: the typed facts the app draws that row's pill
  * and sheet from. The message text stays the model's copy; the app shows it without its attribution
@@ -4189,7 +3923,6 @@ export type InboundEvent =
     reported: boolean;
     reason?: string;
     durationMs: number;
-    subagentsStarted: number;
     excerpt?: string;
   }
   | {
@@ -4210,7 +3943,6 @@ export type InboundEvent =
   }
   | { kind: "device"; event: string; payload?: string }
   | { kind: "automation"; automationId: string; name: string }
-  | { kind: "subagent"; notice: InboundSubagentNotice; runId?: string; agent?: string }
   | { kind: "wait-released" }
   | { kind: "models-exhausted"; role: string; models: InboundUnavailableModel[] };
 export function decodeInboundEvent(v: unknown, p = "$"): InboundEvent {
@@ -4219,13 +3951,12 @@ export function decodeInboundEvent(v: unknown, p = "$"): InboundEvent {
     case "decision-answered": only(o, p, ["kind","decisionId","title","question","by","choice","recommended","text"]); return { kind: "decision-answered", decisionId: str(own(o, "decisionId"), p + ".decisionId"), title: str(own(o, "title"), p + ".title"), question: str(own(o, "question"), p + ".question"), by: decodeDecisionAnswerer(own(o, "by"), p + ".by"), ...(own(o, "choice") === undefined ? {} : { choice: decodeInboundDecisionChoice(own(o, "choice"), p + ".choice") }), recommended: bool(own(o, "recommended"), p + ".recommended"), ...(own(o, "text") === undefined ? {} : { text: str(own(o, "text"), p + ".text") }) };
     case "decision-expired": only(o, p, ["kind","decisionId","title","question"]); return { kind: "decision-expired", decisionId: str(own(o, "decisionId"), p + ".decisionId"), title: str(own(o, "title"), p + ".title"), question: str(own(o, "question"), p + ".question") };
     case "decision-ask": only(o, p, ["kind","decisionId","title","question","postedBy","options","recommended"]); return { kind: "decision-ask", decisionId: str(own(o, "decisionId"), p + ".decisionId"), title: str(own(o, "title"), p + ".title"), question: str(own(o, "question"), p + ".question"), postedBy: str(own(o, "postedBy"), p + ".postedBy"), options: seq(own(o, "options"), p + ".options", (x, q) => decodeInboundDecisionChoice(x, q)), recommended: str(own(o, "recommended"), p + ".recommended") };
-    case "task-result": only(o, p, ["kind","taskId","title","outcome","reported","reason","durationMs","subagentsStarted","excerpt"]); return { kind: "task-result", taskId: str(own(o, "taskId"), p + ".taskId"), title: str(own(o, "title"), p + ".title"), outcome: decodeHomeTaskOutcome(own(o, "outcome"), p + ".outcome"), reported: bool(own(o, "reported"), p + ".reported"), ...(own(o, "reason") === undefined ? {} : { reason: str(own(o, "reason"), p + ".reason") }), durationMs: int(own(o, "durationMs"), p + ".durationMs"), subagentsStarted: int(own(o, "subagentsStarted"), p + ".subagentsStarted"), ...(own(o, "excerpt") === undefined ? {} : { excerpt: str(own(o, "excerpt"), p + ".excerpt") }) };
+    case "task-result": only(o, p, ["kind","taskId","title","outcome","reported","reason","durationMs","excerpt"]); return { kind: "task-result", taskId: str(own(o, "taskId"), p + ".taskId"), title: str(own(o, "title"), p + ".title"), outcome: decodeHomeTaskOutcome(own(o, "outcome"), p + ".outcome"), reported: bool(own(o, "reported"), p + ".reported"), ...(own(o, "reason") === undefined ? {} : { reason: str(own(o, "reason"), p + ".reason") }), durationMs: int(own(o, "durationMs"), p + ".durationMs"), ...(own(o, "excerpt") === undefined ? {} : { excerpt: str(own(o, "excerpt"), p + ".excerpt") }) };
     case "task-silent": only(o, p, ["kind","taskId","title","idleSince","runningTool"]); return { kind: "task-silent", taskId: str(own(o, "taskId"), p + ".taskId"), title: str(own(o, "title"), p + ".title"), idleSince: str(own(o, "idleSince"), p + ".idleSince"), ...(own(o, "runningTool") === undefined ? {} : { runningTool: str(own(o, "runningTool"), p + ".runningTool") }) };
     case "pending-results": only(o, p, ["kind","count"]); return { kind: "pending-results", count: int(own(o, "count"), p + ".count") };
     case "tron-updated": only(o, p, ["kind","from","to","rolledBack","migrations","released"]); return { kind: "tron-updated", from: str(own(o, "from"), p + ".from"), to: str(own(o, "to"), p + ".to"), rolledBack: bool(own(o, "rolledBack"), p + ".rolledBack"), migrations: seq(own(o, "migrations"), p + ".migrations", (x, q) => str(x, q)), released: seq(own(o, "released"), p + ".released", (x, q) => str(x, q)) };
     case "device": only(o, p, ["kind","event","payload"]); return { kind: "device", event: str(own(o, "event"), p + ".event"), ...(own(o, "payload") === undefined ? {} : { payload: str(own(o, "payload"), p + ".payload") }) };
     case "automation": only(o, p, ["kind","automationId","name"]); return { kind: "automation", automationId: str(own(o, "automationId"), p + ".automationId"), name: str(own(o, "name"), p + ".name") };
-    case "subagent": only(o, p, ["kind","notice","runId","agent"]); return { kind: "subagent", notice: decodeInboundSubagentNotice(own(o, "notice"), p + ".notice"), ...(own(o, "runId") === undefined ? {} : { runId: str(own(o, "runId"), p + ".runId") }), ...(own(o, "agent") === undefined ? {} : { agent: str(own(o, "agent"), p + ".agent") }) };
     case "wait-released": only(o, p, ["kind"]); return { kind: "wait-released" };
     case "models-exhausted": only(o, p, ["kind","role","models"]); return { kind: "models-exhausted", role: str(own(o, "role"), p + ".role"), models: seq(own(o, "models"), p + ".models", (x, q) => decodeInboundUnavailableModel(x, q)) };
     default: throw new WireError(p + ".kind", `unknown variant ${JSON.stringify(own(o, "kind"))}`);
@@ -4236,13 +3967,12 @@ export function encodeInboundEvent(v: InboundEvent): string {
     case "decision-answered": return "{\"kind\":\"decision-answered\"" + ',"decisionId":' + JSON.stringify(v.decisionId) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + ',"by":' + encodeDecisionAnswerer(v.by) + (v.choice === undefined ? "" : ',"choice":' + encodeInboundDecisionChoice(v.choice)) + ',"recommended":' + JSON.stringify(v.recommended) + (v.text === undefined ? "" : ',"text":' + JSON.stringify(v.text)) + "}";
     case "decision-expired": return "{\"kind\":\"decision-expired\"" + ',"decisionId":' + JSON.stringify(v.decisionId) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + "}";
     case "decision-ask": return "{\"kind\":\"decision-ask\"" + ',"decisionId":' + JSON.stringify(v.decisionId) + ',"title":' + JSON.stringify(v.title) + ',"question":' + JSON.stringify(v.question) + ',"postedBy":' + JSON.stringify(v.postedBy) + ',"options":' + "[" + v.options.map((x) => encodeInboundDecisionChoice(x)).join(",") + "]" + ',"recommended":' + JSON.stringify(v.recommended) + "}";
-    case "task-result": return "{\"kind\":\"task-result\"" + ',"taskId":' + JSON.stringify(v.taskId) + ',"title":' + JSON.stringify(v.title) + ',"outcome":' + encodeHomeTaskOutcome(v.outcome) + ',"reported":' + JSON.stringify(v.reported) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason)) + ',"durationMs":' + encNum(v.durationMs) + ',"subagentsStarted":' + encNum(v.subagentsStarted) + (v.excerpt === undefined ? "" : ',"excerpt":' + JSON.stringify(v.excerpt)) + "}";
+    case "task-result": return "{\"kind\":\"task-result\"" + ',"taskId":' + JSON.stringify(v.taskId) + ',"title":' + JSON.stringify(v.title) + ',"outcome":' + encodeHomeTaskOutcome(v.outcome) + ',"reported":' + JSON.stringify(v.reported) + (v.reason === undefined ? "" : ',"reason":' + JSON.stringify(v.reason)) + ',"durationMs":' + encNum(v.durationMs) + (v.excerpt === undefined ? "" : ',"excerpt":' + JSON.stringify(v.excerpt)) + "}";
     case "task-silent": return "{\"kind\":\"task-silent\"" + ',"taskId":' + JSON.stringify(v.taskId) + ',"title":' + JSON.stringify(v.title) + ',"idleSince":' + JSON.stringify(v.idleSince) + (v.runningTool === undefined ? "" : ',"runningTool":' + JSON.stringify(v.runningTool)) + "}";
     case "pending-results": return "{\"kind\":\"pending-results\"" + ',"count":' + encNum(v.count) + "}";
     case "tron-updated": return "{\"kind\":\"tron-updated\"" + ',"from":' + JSON.stringify(v.from) + ',"to":' + JSON.stringify(v.to) + ',"rolledBack":' + JSON.stringify(v.rolledBack) + ',"migrations":' + "[" + v.migrations.map((x) => JSON.stringify(x)).join(",") + "]" + ',"released":' + "[" + v.released.map((x) => JSON.stringify(x)).join(",") + "]" + "}";
     case "device": return "{\"kind\":\"device\"" + ',"event":' + JSON.stringify(v.event) + (v.payload === undefined ? "" : ',"payload":' + JSON.stringify(v.payload)) + "}";
     case "automation": return "{\"kind\":\"automation\"" + ',"automationId":' + JSON.stringify(v.automationId) + ',"name":' + JSON.stringify(v.name) + "}";
-    case "subagent": return "{\"kind\":\"subagent\"" + ',"notice":' + encodeInboundSubagentNotice(v.notice) + (v.runId === undefined ? "" : ',"runId":' + JSON.stringify(v.runId)) + (v.agent === undefined ? "" : ',"agent":' + JSON.stringify(v.agent)) + "}";
     case "wait-released": return "{\"kind\":\"wait-released\"" + "}";
     case "models-exhausted": return "{\"kind\":\"models-exhausted\"" + ',"role":' + JSON.stringify(v.role) + ',"models":' + "[" + v.models.map((x) => encodeInboundUnavailableModel(x)).join(",") + "]" + "}";
   }

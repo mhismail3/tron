@@ -26,7 +26,7 @@ afterEach(async () => {
   await writeFile("test-results/home-profile/triage.json", JSON.stringify(evidence, null, 2));
 });
 async function setup() {
-  const f = await fixture(false, false, undefined, false, undefined, { knowledge: () => knowledge });
+  const f = await fixture(false, undefined, undefined, { knowledge: () => knowledge });
   await releaseHome(f.registry);
   const greeting = await f.registry.acquire(f.home.sessionId);
   f.faux.setResponses([fauxAssistantMessage("Hello.")]);

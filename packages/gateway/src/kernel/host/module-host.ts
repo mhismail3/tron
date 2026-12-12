@@ -23,8 +23,6 @@ export interface RunTerminalInput {
   finalText?: string;
   automationId?: string;
   observed: boolean;
-  pendingBackgroundWork: number;
-  waitingEpisode: boolean;
 }
 
 export interface SessionNotificationOperations {
@@ -53,9 +51,7 @@ export interface ModelRuntimePolicy {
   initialModel(runtime: ModelRuntime, settings: Pick<SettingsManager, "getDefaultProvider" | "getDefaultModel">): Promise<Model<never> | undefined>;
   contextPolicy(session: AgentSession): ContextPolicy;
   modelChoice(entries: readonly SessionEntry[], afterIndex: number): ModelRef | undefined;
-  extensions(session: SessionContext,
-    requireChildren: ((sessionId: string, extensions: readonly RequiredChildExtension[]) => Promise<{ dispose(): void }>) | undefined,
-  ): readonly { name: string; factory: ExtensionFactory }[];
+  extensions(session: SessionContext): readonly { name: string; factory: ExtensionFactory }[];
 }
 
 export interface ModuleLog {
@@ -80,8 +76,6 @@ export interface CompactionPolicyLifecycle {
   capture(event: SessionBeforeCompactEvent): void;
 }
 
-export type RequiredChildExtension = Readonly<{ id: string; path: string; toolNames?: readonly string[] }>;
-
 export interface SessionContext {
   sessionId(): string;
   cwd(): string;
@@ -90,8 +84,6 @@ export interface SessionContext {
   workerTaskId(): string | undefined;
   taskStopSignal(): AbortSignal | undefined;
   turnFacts(provider: () => Promise<string | undefined>): void;
-  requireChildExtensions?(sessionId: string, extensions: readonly RequiredChildExtension[]): Promise<{ dispose(): void }>;
-  requireChildTaskContext?(sessionId: string, taskPrefix: string): Promise<{ dispose(): void }>;
 
   profile(): SessionProfile;
   title(): string;

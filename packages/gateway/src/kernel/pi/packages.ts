@@ -2,6 +2,8 @@ import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GatewayError } from "../../errors.js";
+import type { SettingsManager } from "./coding-agent.js";
 
 export const BROWSER_DECLARATION_MESSAGE = "This declaration enables Tron's managed agent-browser from its pinned artifact; the declared source itself is not loaded.";
 export function isUserBrowserPackage(pkg: string | { source: string }): boolean {
@@ -12,6 +14,28 @@ export function isUserBrowserPackage(pkg: string | { source: string }): boolean 
 
 export function managedBrowserEnabled(settings: { getGlobalSettings(): { packages?: Array<string | { source: string }> } }): boolean {
   return (settings.getGlobalSettings().packages ?? []).some(isUserBrowserPackage);
+}
+
+type Settings = ReturnType<SettingsManager["getSettings"]>;
+type PackageSource = NonNullable<Settings["packages"]>[number];
+
+export function managedProviderSettingsView(settings: SettingsManager): SettingsManager {
+  const admitted = (pkg: PackageSource) => !isUserBrowserPackage(pkg) && !/^npm:pi-web-access(?:@|$)/u.test(typeof pkg === "string" ? pkg : pkg.source);
+  const filter = (value: Settings): Settings => ({ ...value, ...(value.packages ? { packages: value.packages.filter(admitted) } : {}) });
+  const refuse = (): never => { throw new GatewayError("conflict", "Managed provider settings view is read-only for packages"); };
+  return new Proxy(settings, {
+    get(target, key) {
+      if (key === "getPackages") return () => target.getPackages().filter(admitted);
+      if (key === "getSettings" || key === "getGlobalSettings" || key === "getProjectSettings") return () => filter(target[key]());
+      if (key === "setPackages" || key === "setProjectPackages") return refuse;
+      if (key === "applyOverrides") return (value: Partial<Settings>) => {
+        if (Object.hasOwn(value, "packages")) refuse();
+        target.applyOverrides(value);
+      };
+      const value = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
 }
 
 const PACKAGE_JSON_MAX_BYTES = 64 * 1024;

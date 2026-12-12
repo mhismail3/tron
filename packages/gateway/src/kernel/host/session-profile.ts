@@ -11,7 +11,6 @@ interface ProfileRecipe {
   readonly resources: Readonly<ProfileResourceOptions>;
   readonly projectTrust: "inspect" | "never";
   readonly projectSettings: boolean;
-  readonly managedSubagents: boolean;
   readonly directBash: boolean;
   readonly tools?: readonly string[];
   readonly modelSelection?: Readonly<{ physicalOnly: true; assertAllowed(model: Model<any>): void }>;
@@ -20,7 +19,6 @@ interface ProfileRecipe {
   readonly settingsActor: "home" | "agent";
   readonly workerSettings: boolean;
   readonly chapter: boolean;
-  readonly subagentCatalog: boolean;
   readonly profileChanges: boolean;
   readonly requestPolicy: boolean;
 }
@@ -31,7 +29,7 @@ export type SessionProfile = ProfileRecipe & (
 
 export const ORDINARY_SESSION_PROFILE: SessionProfile = Object.freeze<SessionProfile>({
   name: "ordinary", extensions: "ordinary", resources: Object.freeze({}), projectTrust: "inspect",
-  projectSettings: true, managedSubagents: true, directBash: true, modelRuntime: "session",
+  projectSettings: true, directBash: true, modelRuntime: "session",
   launchDefaults: "none", compaction: "policy", settingsActor: "agent", workerSettings: false,
-  chapter: false, subagentCatalog: true, profileChanges: false, requestPolicy: false,
+  chapter: false, profileChanges: false, requestPolicy: false,
 });

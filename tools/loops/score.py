@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import subprocess
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
@@ -14,8 +13,6 @@ ROOT = Path(__file__).resolve().parents[2]
 TRON = Path.home() / ".tron"
 WINDOW = timedelta(days=14)
 MINIMUM = 5
-VERDICT = re.compile(r"^[*#\s]*(ACCEPT|REJECT)\b|[Vv]erdict[^\w\n]*(ACCEPT|REJECT|BLOCK|OK)\b", re.M)
-ACCEPTED = {"ACCEPT", "OK"}
 
 
 def moment(text: str) -> datetime:
@@ -56,28 +53,6 @@ def overrides(at: datetime) -> dict:
 
 
 def reviews(at: datetime) -> dict:
-    verdicts: dict = defaultdict(list)
-    for status in (TRON / "state/subagents/async-subagent-runs").glob("*/status.json"):
-        try:
-            run = json.loads(status.read_text())
-            if run.get("lifecycleProjection", {}).get("root", {}).get("label") != "reviewer" or "startedAt" not in run:
-                continue
-            found = [a or b for a, b in VERDICT.findall((status.parent / "output-0.log").read_text(errors="replace"))]
-        except (OSError, ValueError):
-            continue
-        when = datetime.fromtimestamp(run["startedAt"] / 1000, timezone.utc)
-        if found and side(at, when):
-            verdicts[(run.get("sessionId"), side(at, when))].append((when, found[-1] in ACCEPTED))
-    rows = {"before": [0, 0, [], 0], "after": [0, 0, [], 0]}
-    for (_, where), runs in verdicts.items():
-        runs.sort()
-        rows[where][0] += sum(not accepted for _, accepted in runs)
-        rows[where][1] += len(runs)
-        first = next((index + 1 for index, (_, accepted) in enumerate(runs) if accepted), None)
-        if first:
-            rows[where][2].append(first)
-        else:
-            rows[where][3] += 1
     ledger = TRON / "workspace/state/review-findings/ledger.jsonl"
     rejects = {"before": 0, "after": 0}
     for line in ledger.read_text().splitlines() if ledger.exists() else []:
@@ -85,7 +60,7 @@ def reviews(at: datetime) -> dict:
         where = side(at, moment(finding["date"] + "T12:00:00Z")) if finding.get("verdict") == "REJECT" else None
         if where:
             rejects[where] += 1
-    return {"reviews": rows, "ledger": rejects}
+    return rejects
 
 
 def tokens(at: datetime) -> dict:
@@ -119,11 +94,7 @@ def main() -> int:
     for pattern, row in sorted(overrides(at).items()):
         print(f"  {pattern}: {rate(*row['before'])} | {rate(*row['after'])}")
     review = reviews(at)
-    print("\nreviewer runs: REJECT share | rounds to first ACCEPT per reviewing session and side")
-    for where in ("before", "after"):
-        rejects, total, rounds, open_ = review["reviews"][where]
-        print(f"  {where}: REJECT {rate(rejects, total)}; rounds {rate(sum(rounds), len(rounds))}; sessions with no ACCEPT {open_}")
-    print(f"  ledger REJECT lines: before {review['ledger']['before']} | after {review['ledger']['after']}")
+    print(f"\nreview-findings ledger REJECT lines: before {review['before']} | after {review['after']}")
     print("\ntokens per request by request kind: before | after")
     for kind, row in sorted(tokens(at).items(), key=lambda item: str(item[0])):
         print(f"  {kind}: {rate(*row['before'])} | {rate(*row['after'])}")

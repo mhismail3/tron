@@ -2,7 +2,7 @@ import type { ToolDisplayProjection } from "./tool-result.js";
 import type { AgentMessage } from "../pi/agent-core.js";
 import type { AgentSession } from "../pi/coding-agent.js";
 import type { BlobStore } from "../../sessions/blob-store.js";
-import type { SessionSnapshot, SessionPhase, ToolExecutionState, ExtensionRunActivity, SessionProcessActivity, SessionProcessOverview } from "../../protocol/types.js";
+import type { SessionSnapshot, SessionPhase, ToolExecutionState, ExtensionRunActivity } from "../../protocol/types.js";
 import { invocationReceipts } from "../receipts/invocation-receipts.js";
 import { canonicalToolResultCallIDsFromBranch, fitSessionSnapshot, projectMessage, type TranscriptPage } from "./projection.js";
 import { boundExtensionActivities } from "./extension-run-projection.js";
@@ -31,7 +31,6 @@ interface SnapshotSource {
   id: string;
   ui: { presentation: { state(): { pendingInteractions: readonly unknown[] } }; state(): SessionSnapshot["extensionPresentation"] };
   projectedQueue(): SessionSnapshot["queuedItems"];
-  currentProcessProjection(): { activities: SessionProcessActivity[]; overview: SessionProcessOverview };
   isAgentAdmissionSettling: boolean;
   phase: SessionPhase;
   effectivePhase: SessionPhase;
@@ -131,7 +130,6 @@ export class SnapshotProjection {
       : canonicalTranscriptPage;
     const canonicalToolResultIDs = canonicalToolResultCallIDsFromBranch(canonicalBranch);
     const queuedItems = source.projectedQueue();
-    const processProjection = source.currentProcessProjection();
     const acceptsQueuedPrompts = (session.isStreaming && !source.isAgentAdmissionSettling)
       || source.phase === "compacting";
     const activeToolSegmentId = acceptsQueuedPrompts && source.effectivePhase === "running"
@@ -209,8 +207,6 @@ export class SnapshotProjection {
       })(),
       liveActivityRevision: source.liveActivityRevision,
       extensionActivityAsOf: source.extensionActivityAsOf,
-      ...(processProjection.activities.length > 0 ? { processActivities: processProjection.activities } : {}),
-      processOverview: processProjection.overview,
       extensionPresentation: source.ui.state(),
       diagnostics: source.runtime.diagnostics.map((diagnostic) => ({ type: diagnostic.type, message: diagnostic.message })),
     });

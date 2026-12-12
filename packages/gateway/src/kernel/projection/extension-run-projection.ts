@@ -10,267 +10,12 @@ import type {
   ExtensionToolOrigin,
 } from "../../protocol/types.js";
 
-export const MAX_EXTENSION_RUN_CHILDREN = 32;
+const MAX_EXTENSION_RUN_CHILDREN = 32;
 const MAX_CHILDREN_TOTAL = 64;
 const MAX_DEPTH = 3;
 const MAX_TEXT_BYTES = 2_048;
 const MAX_EXTENSION_ACTIVITY_COUNT = 32;
 const MAX_EXTENSION_ACTIVITY_BYTES = 256 * 1_024;
-export const MAX_EXTENSION_LIFECYCLE_HEADER_BYTES = 32 * 1_024;
-export const MAX_EXTENSION_ARTIFACT_BYTES = 256 * 1_024;
-
-interface ExtensionLifecycleProjection {
-  version: 1;
-  runId: string;
-  toolCallId?: string;
-  sessionId?: string;
-  generatedAt: number;
-  caps: { maxRuns: number; maxChildrenPerNode: number; maxDepth: number; maxStringLength: number; maxSerializedBytes: number };
-  omitted: { runs: number; children: number; byteLimitExceeded: boolean };
-  root: Record<string, unknown>;
-}
-
-const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
-
-function headerJSON(bytes: Uint8Array): unknown {
-  try { return JSON.parse(strictUtf8.decode(bytes)); } catch { return undefined; }
-}
-
-function headerStringEnd(bytes: Uint8Array, start: number): number | undefined {
-  if (bytes[start] !== 0x22) return undefined;
-  let escaped = false;
-  for (let index = start + 1; index < bytes.length; index += 1) {
-    const byte = bytes[index]!;
-    if (escaped) { escaped = false; continue; }
-    if (byte === 0x5c) { escaped = true; continue; }
-    if (byte === 0x22) return index + 1;
-    if (byte < 0x20) return undefined;
-  }
-  return undefined;
-}
-
-function headerValueEnd(bytes: Uint8Array, start: number): number | undefined {
-  const first = bytes[start];
-  if (first === 0x22) return headerStringEnd(bytes, start);
-  if (first !== 0x7b && first !== 0x5b) {
-    let index = start;
-    while (index < bytes.length && ![0x2c, 0x7d, 0x5d, 0x20, 0x09, 0x0a, 0x0d].includes(bytes[index]!)) index += 1;
-    return index > start ? index : undefined;
-  }
-  const stack: number[] = [first === 0x7b ? 0x7d : 0x5d];
-  let inString = false;
-  let escaped = false;
-  for (let index = start + 1; index < bytes.length; index += 1) {
-    const byte = bytes[index]!;
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (byte === 0x5c) escaped = true;
-      else if (byte === 0x22) inString = false;
-      else if (byte < 0x20) return undefined;
-      continue;
-    }
-    if (byte === 0x22) { inString = true; continue; }
-    if (byte === 0x7b) stack.push(0x7d);
-    else if (byte === 0x5b) stack.push(0x5d);
-    else if (byte === 0x7d || byte === 0x5d) {
-      if (stack.pop() !== byte) return undefined;
-      if (stack.length === 0) return index + 1;
-    }
-  }
-  return undefined;
-}
-
-export function hasExtensionLifecycleProjectionProperty(bytes: Uint8Array): boolean {
-  const bounded = bytes.subarray(0, Math.min(bytes.length, MAX_EXTENSION_LIFECYCLE_HEADER_BYTES));
-  let index = 0;
-  while (index < bounded.length && [0x20, 0x09, 0x0a, 0x0d].includes(bounded[index]!)) index += 1;
-  if (bounded[index++] !== 0x7b) return false;
-  while (index < bounded.length && [0x20, 0x09, 0x0a, 0x0d].includes(bounded[index]!)) index += 1;
-  const prefix = Buffer.from('"lifecycleProjection', "utf8");
-  const available = bounded.subarray(index, Math.min(bounded.length, index + prefix.length));
-  if (available.length > 0 && prefix.subarray(0, available.length).every((byte, offset) => byte === available[offset])) {
-    if (available.length < prefix.length) return true;
-  }
-  const end = headerStringEnd(bounded, index);
-  if (end === undefined) return false;
-  return headerJSON(bounded.subarray(index, end)) === "lifecycleProjection";
-}
-
-export function parseExtensionLifecycleProjectionHeader(bytes: Uint8Array): unknown {
-  const bounded = bytes.subarray(0, Math.min(bytes.length, MAX_EXTENSION_LIFECYCLE_HEADER_BYTES));
-  const limit = bounded.length;
-  let index = 0;
-  const whitespace = () => { while (index < limit && [0x20, 0x09, 0x0a, 0x0d].includes(bounded[index]!)) index += 1; };
-  whitespace();
-  if (bounded[index++] !== 0x7b) return undefined;
-  whitespace();
-  const keyStart = index;
-  const keyEnd = headerStringEnd(bounded, index);
-  if (keyEnd === undefined || headerJSON(bounded.subarray(keyStart, keyEnd)) !== "lifecycleProjection") return undefined;
-  index = keyEnd;
-  whitespace();
-  if (bounded[index++] !== 0x3a) return undefined;
-  whitespace();
-  const valueStart = index;
-  const valueEnd = headerValueEnd(bounded, valueStart);
-  if (valueEnd === undefined || valueEnd > MAX_EXTENSION_LIFECYCLE_HEADER_BYTES) return undefined;
-  return headerJSON(bounded.subarray(valueStart, valueEnd));
-}
-
-const lifecycleProjectionStates = new Set(["queued", "running", "complete", "failed", "partial", "paused", "stopped", "rejected"]);
-const lifecycleProjectionNodeKeys = new Set(["id", "runId", "workflowKey", "kind", "label", "state", "startedAt", "updatedAt", "endedAt", "sessionFile", "sessionOwnerId", "activity", "progressText", "progressUpdatedAt", "agent", "model", "thinking", "hostStep", "children"]);
-const lifecycleProjectionActivityKeys = new Set(["state", "currentTool", "lastActivityAt", "currentToolStartedAt", "turnCount", "toolCount"]);
-const lifecycleProjectionHostKeys = new Set(["kind", "provider", "role", "state", "verdict", "reasonCode", "detail", "target", "stale", "report"]);
-
-function boundedProjectionTime(value: unknown): boolean {
-  return value === undefined || Number.isSafeInteger(value) && (value as number) >= 0;
-}
-
-function boundedProjectionString(value: unknown, maximumCharacters: number, required = false, maximumBytes = maximumCharacters * 4): boolean {
-  return typeof value === "string" && (!required || value.length > 0)
-    && value.length <= maximumCharacters && Buffer.byteLength(value) <= maximumBytes && !/[\0]/u.test(value);
-}
-
-function validProjectionHost(value: unknown): boolean {
-  const host = record(value);
-  if (!host || [...Object.keys(host)].some((key) => !lifecycleProjectionHostKeys.has(key))) return false;
-  return (host.kind === "command" || host.kind === "ci" || host.kind === "gate")
-    && (host.state === "pending" || host.state === "running" || host.state === "done" || host.state === "error" || host.state === "cancelled")
-    && (host.verdict === undefined || host.verdict === "pass" || host.verdict === "fail" || host.verdict === "inconclusive")
-    && (host.stale === undefined || typeof host.stale === "boolean")
-    && (host.provider === undefined || boundedProjectionString(host.provider, 160))
-    && (host.role === undefined || boundedProjectionString(host.role, 160))
-    && (host.reasonCode === undefined || boundedProjectionString(host.reasonCode, 160))
-    && (host.detail === undefined || boundedProjectionString(host.detail, 2_048))
-    && (host.target === undefined || boundedProjectionString(host.target, 512))
-    && (host.report === undefined || boundedProjectionString(host.report, 512));
-}
-
-function validProjectionActivity(value: unknown): boolean {
-  const activity = record(value);
-  if (!activity || [...Object.keys(activity)].some((key) => !lifecycleProjectionActivityKeys.has(key))) return false;
-  return (activity.state === undefined || boundedProjectionString(activity.state, 160))
-    && (activity.currentTool === undefined || boundedProjectionString(activity.currentTool, 160))
-    && boundedProjectionTime(activity.lastActivityAt) && boundedProjectionTime(activity.currentToolStartedAt)
-    && (activity.turnCount === undefined || Number.isSafeInteger(activity.turnCount) && (activity.turnCount as number) >= 0)
-    && (activity.toolCount === undefined || Number.isSafeInteger(activity.toolCount) && (activity.toolCount as number) >= 0);
-}
-
-function validProjectionNode(value: unknown, depth: number, runId: string, root: boolean): boolean {
-  const node = record(value);
-  if (!node || [...Object.keys(node)].some((key) => !lifecycleProjectionNodeKeys.has(key))) return false;
-  if (!boundedProjectionString(node.id, 160, true) || !boundedProjectionString(node.label, 160, true)
-    || (node.runId !== undefined && !boundedProjectionString(node.runId, 256, true, 256))
-    || (node.workflowKey !== undefined && !boundedProjectionString(node.workflowKey, 160, true))
-    || typeof node.kind !== "string" || !["subagent", "workflow", "step", "host-step"].includes(node.kind)
-    || typeof node.state !== "string" || !lifecycleProjectionStates.has(node.state)
-    || !boundedProjectionTime(node.startedAt) || !boundedProjectionTime(node.updatedAt) || !boundedProjectionTime(node.endedAt)
-    || (node.sessionFile !== undefined && (!boundedProjectionString(node.sessionFile, 4_096, true, 4_096) || typeof node.sessionFile !== "string" || !node.sessionFile.startsWith("/")))
-    || (node.sessionOwnerId !== undefined && !boundedProjectionString(node.sessionOwnerId, 256, true, 256))
-    || (node.activity !== undefined && !validProjectionActivity(node.activity))
-    || (node.progressText !== undefined && !boundedProjectionString(node.progressText, 160)) || !boundedProjectionTime(node.progressUpdatedAt)
-    || ["agent", "model", "thinking"].some((key) => node[key] !== undefined && !boundedProjectionString(node[key], 160, true))
-    || (node.hostStep !== undefined && (node.kind !== "host-step" || !validProjectionHost(node.hostStep)))) return false;
-  if (root && ((node.runId ?? node.id) !== runId || (node.kind !== "subagent" && node.kind !== "workflow")
-    || node.startedAt === undefined || node.updatedAt === undefined)) return false;
-  if (node.kind === "host-step" && node.hostStep === undefined) return false;
-  if (root && terminalLifecycleStates.has(extensionLifecycleState(node.state)) && node.endedAt === undefined) return false;
-  if (node.children !== undefined) {
-    if (!Array.isArray(node.children) || node.children.length > 32 || depth >= MAX_DEPTH) return false;
-    const childIDs = new Set<string>();
-    if (!node.children.every((child) => {
-      const childRecord = record(child);
-      const childID = typeof childRecord?.id === "string" ? childRecord.id : undefined;
-      if (!childID || childIDs.has(childID)) return false;
-      childIDs.add(childID);
-      return validProjectionNode(child, depth + 1, runId, false);
-    })) return false;
-  }
-  return true;
-}
-
-function validLifecycleProjection(value: unknown): value is ExtensionLifecycleProjection {
-  const source = record(value);
-  const caps = record(source?.caps);
-  const omitted = record(source?.omitted);
-  const root = record(source?.root);
-  if (!source || [...Object.keys(source)].some((key) => !["version", "runId", "toolCallId", "sessionId", "generatedAt", "caps", "omitted", "root"].includes(key))) return false;
-  if (source.version !== 1 || !boundedProjectionString(source.runId, 256, true, 256)
-    || (source.toolCallId !== undefined && !boundedProjectionString(source.toolCallId, 256, true, 256))
-    || (source.sessionId !== undefined && !boundedProjectionString(source.sessionId, 4_096, true, 4_096))
-    || !Number.isSafeInteger(source.generatedAt) || (source.generatedAt as number) < 0 || !caps || !omitted || !root
-    || !validProjectionNode(root, 0, source.runId as string, true)) return false;
-  const capValues = [caps.maxRuns, caps.maxChildrenPerNode, caps.maxDepth, caps.maxStringLength, caps.maxSerializedBytes];
-  if (capValues.some((entry) => !Number.isSafeInteger(entry) || (entry as number) < 0 || (entry as number) > MAX_EXTENSION_LIFECYCLE_HEADER_BYTES * 8)) return false;
-  return Number.isSafeInteger(omitted.runs) && (omitted.runs as number) >= 0
-    && Number.isSafeInteger(omitted.children) && (omitted.children as number) >= 0
-    && typeof omitted.byteLimitExceeded === "boolean";
-}
-
-export function inspectExtensionLifecycleProjection(value: unknown): ExtensionLifecycleProjection | undefined {
-  return validLifecycleProjection(value) ? value : undefined;
-}
-
-export function lifecycleProjectionArtifact(projection: ExtensionLifecycleProjection): Record<string, unknown> {
-  const root = projection.root;
-  const activity = record(root.activity);
-  const projectionNodeArtifact = (value: unknown): unknown => {
-    const node = record(value);
-    if (!node) return value;
-    const nodeActivity = record(node.activity);
-    const workflowKey = typeof node.workflowKey === "string" ? node.workflowKey : node.id;
-    const executionRunId = typeof node.runId === "string" ? node.runId : node.id;
-    return {
-      id: workflowKey,
-      workflowKey,
-      runId: executionRunId,
-      agent: node.label,
-      state: node.state,
-      status: node.state,
-      updatedAt: node.updatedAt,
-      startedAt: node.startedAt,
-      endedAt: node.endedAt,
-      sessionFile: node.sessionFile,
-      sessionOwnerId: node.sessionOwnerId,
-      ...(nodeActivity ? {
-        activityState: nodeActivity.state,
-        currentTool: nodeActivity.currentTool,
-        currentToolStartedAt: nodeActivity.currentToolStartedAt,
-        lastActivityAt: nodeActivity.lastActivityAt,
-        turnCount: nodeActivity.turnCount,
-        toolCount: nodeActivity.toolCount,
-      } : {}),
-      ...(Array.isArray(node.children) ? { children: node.children.map(projectionNodeArtifact) } : {}),
-      hostStep: node.hostStep,
-    };
-  };
-  const children = Array.isArray(root.children) ? root.children : [];
-  const steps = children.map(projectionNodeArtifact);
-  return {
-    lifecycleArtifactVersion: 3,
-    runId: projection.runId,
-    ...(projection.toolCallId ? { toolCallId: projection.toolCallId } : {}),
-    ...(projection.sessionId ? { sessionId: projection.sessionId } : {}),
-    state: root.state,
-    mode: root.kind,
-    startedAt: root.startedAt,
-    lastUpdate: root.updatedAt,
-    ...(root.endedAt !== undefined ? {
-      endedAt: root.endedAt,
-      completedAt: root.endedAt,
-      ...(typeof root.startedAt === "number" && typeof root.endedAt === "number" && root.endedAt >= root.startedAt ? { durationMs: root.endedAt - root.startedAt } : {}),
-    } : {}),
-    ...(activity?.state ? { activityState: activity.state } : {}),
-    ...(activity?.currentTool ? { currentTool: activity.currentTool } : {}),
-    ...(activity?.currentToolStartedAt ? { currentToolStartedAt: activity.currentToolStartedAt } : {}),
-    ...(activity?.lastActivityAt ? { lastActivityAt: activity.lastActivityAt } : {}),
-    ...(activity?.turnCount !== undefined ? { turnCount: activity.turnCount } : {}),
-    ...(activity?.toolCount !== undefined ? { toolCount: activity.toolCount } : {}),
-    ...(projection.omitted.children > 0 || projection.omitted.byteLimitExceeded ? { lifecycleOmissions: { children: projection.omitted.children, byteLimitExceeded: projection.omitted.byteLimitExceeded } } : {}),
-    steps,
-    lifecycleProjection: projection,
-  };
-}
 
 export function extensionActivityId(sessionId: string, toolCallId: string): string {
   return `extension-activity:${createHash("sha256").update(`${sessionId}\0${toolCallId}`).digest("hex").slice(0, 32)}`;
@@ -358,119 +103,7 @@ function producerTime(value: unknown): string | undefined {
 const lifecycleStates = new Set<ExtensionRunLifecycleState>([
   "queued", "running", "paused", "completed", "failed", "stopped", "rejected", "unknown",
 ]);
-export const terminalLifecycleStates = new Set<ExtensionRunLifecycleState>(["completed", "failed", "stopped", "rejected"]);
-export const EXTENSION_LIFECYCLE_ARTIFACT_VERSION = 3;
-
-export type ExtensionArtifactRejectionReason =
-  | "invalid-timestamp"
-  | "missing-terminal-time"
-  | "ownership-mismatch"
-  | "malformed-artifact"
-  | "oversized-artifact"
-  | "artifact-replacement-in-progress";
-
-type ExtensionArtifactAdmission =
-  | { accepted: true; artifact: Record<string, unknown> }
-  | { accepted: false; reason: "invalid-timestamp" | "missing-terminal-time" | "malformed-artifact" };
-
-export function inspectExtensionLifecycleArtifact(value: unknown): ExtensionArtifactAdmission {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return { accepted: false, reason: "malformed-artifact" };
-  }
-  const artifact = value as Record<string, unknown>;
-  if (artifact.lifecycleArtifactVersion !== EXTENSION_LIFECYCLE_ARTIFACT_VERSION
-    || typeof artifact.runId !== "string" || artifact.runId.trim().length === 0
-    || extensionLifecycleState(artifact.state ?? artifact.status) === "unknown") {
-    return { accepted: false, reason: "malformed-artifact" };
-  }
-  const state = extensionLifecycleState(artifact.state ?? artifact.status);
-  const startedAt = artifact.startedAt;
-  const lastUpdate = artifact.lastUpdate;
-  const terminalAt = artifact.endedAt !== undefined ? artifact.endedAt : artifact.completedAt;
-  for (const timestamp of [startedAt, lastUpdate]) {
-    if (!Number.isSafeInteger(timestamp) || (timestamp as number) < 0) {
-      return { accepted: false, reason: "invalid-timestamp" };
-    }
-  }
-  if (artifact.endedAt !== undefined && (!Number.isSafeInteger(artifact.endedAt) || (artifact.endedAt as number) < 0)) {
-    return { accepted: false, reason: "invalid-timestamp" };
-  }
-  if (artifact.completedAt !== undefined && (!Number.isSafeInteger(artifact.completedAt) || (artifact.completedAt as number) < 0)) {
-    return { accepted: false, reason: "invalid-timestamp" };
-  }
-  if (terminalLifecycleStates.has(state) && terminalAt === undefined) {
-    return { accepted: false, reason: "missing-terminal-time" };
-  }
-  const startedMilliseconds = startedAt as number;
-  const updatedMilliseconds = lastUpdate as number;
-  const terminalAliases = [artifact.endedAt, artifact.completedAt].filter((timestamp) => timestamp !== undefined) as number[];
-  if (updatedMilliseconds < startedMilliseconds
-    || terminalAliases.some((timestamp) => timestamp < startedMilliseconds || timestamp > updatedMilliseconds)) {
-    return { accepted: false, reason: "invalid-timestamp" };
-  }
-  return { accepted: true, artifact };
-}
-
-export function admitExtensionLifecycleArtifact(value: unknown): Record<string, unknown> | undefined {
-  const admission = inspectExtensionLifecycleArtifact(value);
-  return admission.accepted ? admission.artifact : undefined;
-}
-
-export function recoveredReplacementClaim(artifact: Record<string, unknown>): { replacementRunId: string; recoveredAt: number } | undefined {
-  const steering = record(artifact.steering);
-  const recent = steering && Array.isArray(steering.recent) ? steering.recent : [];
-  const replacements = new Map<string, number>();
-  for (const requestValue of recent) {
-    const request = record(requestValue);
-    const targets = request && Array.isArray(request.targets) ? request.targets : [];
-    for (const targetValue of targets) {
-      const target = record(targetValue);
-      if (target?.state !== "recovered") continue;
-      if (typeof target.replacementRunId !== "string" || target.replacementRunId.length === 0
-        || Buffer.byteLength(target.replacementRunId) > 256 || /[\\/\0]/u.test(target.replacementRunId)
-        || !Number.isSafeInteger(target.recoveredAt) || (target.recoveredAt as number) < 0) return undefined;
-      replacements.set(target.replacementRunId, target.recoveredAt as number);
-    }
-  }
-  if (replacements.size !== 1) return undefined;
-  const [replacementRunId, recoveredAt] = [...replacements.entries()][0]!;
-  return { replacementRunId, recoveredAt };
-}
-
-export function observedPausedProcessTerminalAt(
-  artifact: Record<string, unknown>,
-  runId: string,
-): string | undefined {
-  if (extensionLifecycleState(artifact.state ?? artifact.status) !== "paused") return undefined;
-  const proof = record(artifact.processTerminal);
-  if (!proof || proof.version !== 1 || proof.state !== "observed" || proof.runId !== runId
-    || typeof proof.runnerProcessInstanceId !== "string" || proof.runnerProcessInstanceId.length < 1
-    || Buffer.byteLength(proof.runnerProcessInstanceId) > 256
-    || number(proof.observedAt) === undefined || (proof.observedAt as number) < 0
-    || !Array.isArray(proof.instances) || proof.instances.length < 1 || proof.instances.length > 128) return undefined;
-  let matchingRunnerCount = 0;
-  for (const candidate of proof.instances) {
-    const instance = record(candidate);
-    if (!instance || (instance.kind !== "runner" && instance.kind !== "pi-writer")
-      || typeof instance.processInstanceId !== "string" || instance.processInstanceId.length < 1
-      || Buffer.byteLength(instance.processInstanceId) > 256
-      || number(instance.closeObservedAt) === undefined || (instance.closeObservedAt as number) < 0
-      || !(instance.exitCode === null || Number.isSafeInteger(instance.exitCode))
-      || !(instance.signal === null || typeof instance.signal === "string" && Buffer.byteLength(instance.signal) <= 64)) return undefined;
-    if (instance.kind === "runner") {
-      if (instance.processInstanceId !== proof.runnerProcessInstanceId || instance.attempt !== undefined) return undefined;
-      matchingRunnerCount += 1;
-      continue;
-    }
-    const tree = record(instance.processTree);
-    if (!Number.isSafeInteger(instance.attempt) || (instance.attempt as number) < 0
-      || !tree || tree.state !== "observed" || tree.mechanism !== "posix-process-group"
-      || !Number.isSafeInteger(tree.processGroupId) || (tree.processGroupId as number) < 1
-      || number(tree.verifiedAt) === undefined || (tree.verifiedAt as number) < 0) return undefined;
-  }
-  return matchingRunnerCount === 1 ? new Date(proof.observedAt as number).toISOString() : undefined;
-}
-
+const terminalLifecycleStates = new Set<ExtensionRunLifecycleState>(["completed", "failed", "stopped", "rejected"]);
 export function admitExtensionRunActivity(previous: ExtensionRunActivity | undefined, candidate: ExtensionRunActivity): ExtensionRunActivity {
   if (!previous) return candidate;
   const previousTerminal = previous.lifecycle && terminalLifecycleStates.has(previous.lifecycle.state);
@@ -491,76 +124,20 @@ export function extensionLifecycleState(value: unknown, fallback: ExtensionRunLi
   return fallback;
 }
 
-interface NormalizedExtensionArtifact {
-  lifecycleState: ExtensionRunLifecycleState;
-  status: "running" | "completed" | "failed";
-  terminal: boolean;
-  startedAt: string;
-  updatedAt: string;
-  completedAt?: string;
-  durationMs?: number;
-}
-
-export function normalizeExtensionArtifact(
-  value: Record<string, unknown>,
-  options: { now: string; fallbackStartedAt?: string; fallbackUpdatedAt?: string; useArtifactStartedAt?: boolean },
-): NormalizedExtensionArtifact | undefined {
-  const lifecycleState = extensionLifecycleState(value.state ?? value.status);
-  if (lifecycleState === "unknown") return undefined;
-  const terminal = terminalLifecycleStates.has(lifecycleState);
-  const status = lifecycleState === "failed" ? "failed" : terminal ? "completed" : "running";
-  const artifactStartedAt = value.startedAt === undefined ? undefined : isoTime(value.startedAt);
-  const artifactUpdatedAt = value.lastUpdate === undefined ? undefined : isoTime(value.lastUpdate);
-  const endedAtAlias = value.endedAt === undefined ? undefined : isoTime(value.endedAt);
-  const completedAtAlias = value.completedAt === undefined ? undefined : isoTime(value.completedAt);
-  const artifactEndedAt = endedAtAlias ?? completedAtAlias;
-  if ((value.startedAt !== undefined && !artifactStartedAt)
-      || (value.lastUpdate !== undefined && !artifactUpdatedAt)
-      || (value.endedAt !== undefined && !endedAtAlias)
-      || (value.completedAt !== undefined && !completedAtAlias)) return undefined;
-  const startedAt = (options.useArtifactStartedAt !== false ? artifactStartedAt : undefined) ?? options.fallbackStartedAt;
-  const updatedAt = artifactUpdatedAt ?? options.fallbackUpdatedAt ?? startedAt ?? options.now;
-  const completedAt = terminal ? artifactEndedAt : undefined;
-  if (terminal && !completedAt) return undefined;
-  const startedMilliseconds = Date.parse(startedAt ?? options.now);
-  const updatedMilliseconds = Date.parse(updatedAt);
-  const terminalMilliseconds = [endedAtAlias, completedAtAlias]
-    .filter((timestamp): timestamp is string => timestamp !== undefined)
-    .map((timestamp) => Date.parse(timestamp));
-  if (!Number.isFinite(startedMilliseconds) || !Number.isFinite(updatedMilliseconds)
-      || updatedMilliseconds < startedMilliseconds
-      || terminalMilliseconds.some((timestamp) => !Number.isFinite(timestamp)
-        || timestamp < startedMilliseconds || timestamp > updatedMilliseconds)) return undefined;
-  const durationMs = number(value.durationMs);
-  return {
-    lifecycleState,
-    status,
-    terminal,
-    startedAt: startedAt ?? options.now,
-    updatedAt,
-    ...(completedAt ? { completedAt } : {}),
-    ...(durationMs === undefined || durationMs < 0 ? {} : { durationMs }),
-  };
-}
-
 function attention(value: unknown): ExtensionRunAttention {
   if (value === "activeLongRunning" || value === "needsAttention") return value;
   return "none";
 }
 
-function reportedRunState(details: Record<string, unknown> | undefined, foregroundSubagent: boolean): unknown {
-  const explicit = details?.state ?? details?.status;
-  if (explicit !== undefined || !foregroundSubagent) return explicit;
-  const results = Array.isArray(details?.results) ? details.results : [];
-  return results.length > 0 && results.every((result) => record(result)?.stopped === true) ? "stopped" : undefined;
+function reportedRunState(details: Record<string, unknown> | undefined): unknown {
+  return details?.state ?? details?.status;
 }
 
 function lifecycleFrom(
   details: Record<string, unknown> | undefined,
-  foregroundSubagent: boolean,
   base: { status: ExtensionRunStatus; updatedAt: string; completedAt?: string; previous?: ExtensionRunActivity; sequence?: number; observedAt?: string; terminalAt?: string; recentUntil?: string },
 ): ExtensionRunLifecycle {
-  const explicit = reportedRunState(details, foregroundSubagent);
+  const explicit = reportedRunState(details);
   const fallback = base.status === "failed" ? "failed" : base.status === "completed" ? "completed" : "running";
   const candidateState = explicit === undefined ? fallback : extensionLifecycleState(explicit);
   const prior = base.previous?.lifecycle;
@@ -603,30 +180,9 @@ function progressRecord(value: unknown): Record<string, unknown> | undefined {
   return record(candidate.progress) ?? candidate;
 }
 
-export type ExtensionRunChildIdentityStrategy = "declared" | "piForeground" | "piArtifact";
-
-export function extensionRunChildProducerId(
-  value: unknown,
-  index: number,
-  depth: number,
-  strategy: ExtensionRunChildIdentityStrategy,
-): string | undefined {
-  const source = record(value);
-  if (!source) return undefined;
-  const progress = progressRecord(source);
+function childProducerId(source: Record<string, unknown>, progress: Record<string, unknown> | undefined): string | undefined {
   const declared = text(source.childId ?? progress?.childId, 256);
   const runIdentity = text(source.runId ?? source.id ?? source.asyncId ?? progress?.runId ?? progress?.id ?? progress?.asyncId, 256);
-  if (strategy === "piArtifact") {
-    const workflowKey = text(source.workflowKey ?? progress?.workflowKey, 256);
-    const artifactRunIdentity = text(source.runId ?? progress?.runId, 256);
-    return declared ?? workflowKey ?? artifactRunIdentity ?? (depth === 0 ? `step:${index}` : undefined);
-  }
-  if (strategy === "piForeground" && depth === 0) {
-    const stableIndex = number(source.index ?? progress?.index) ?? index;
-    return stableIndex >= 0 && stableIndex < MAX_CHILDREN_TOTAL
-      ? `foreground-index:${stableIndex}`
-      : undefined;
-  }
   const stableIndex = number(source.index ?? progress?.index);
   return declared ?? runIdentity
     ?? (stableIndex !== undefined && stableIndex >= 0 && stableIndex < MAX_CHILDREN_TOTAL
@@ -640,7 +196,6 @@ function child(
   fallbackStatus: ExtensionRunStatus,
   depth: number,
   budget: { remaining: number },
-  identityStrategy: ExtensionRunChildIdentityStrategy,
 ): ExtensionRunChild | undefined {
   if (budget.remaining <= 0) return undefined;
   budget.remaining -= 1;
@@ -654,9 +209,9 @@ function child(
     : Array.isArray(source.steps) ? source.steps : [];
   const nested = nestedValues
     .slice(0, MAX_EXTENSION_RUN_CHILDREN)
-    .map((item, nestedIndex) => child(item, nestedIndex, fallbackStatus, depth + 1, budget, identityStrategy))
+    .map((item, nestedIndex) => child(item, nestedIndex, fallbackStatus, depth + 1, budget))
     .filter((item): item is ExtensionRunChild => Boolean(item));
-  const childLifecycle = identityStrategy === "piForeground" && source.stopped === true ? "stopped" : extensionLifecycleState(progress?.state ?? progress?.status ?? source.state ?? source.status,
+  const childLifecycle = extensionLifecycleState(progress?.state ?? progress?.status ?? source.state ?? source.status,
     fallbackStatus === "failed" ? "failed" : fallbackStatus === "completed" ? "completed" : "running");
   const childAttention = attention(progress?.attention ?? progress?.attentionState ?? source.attention ?? source.attentionState);
   const task = text(progress?.task ?? source.task ?? source.description ?? source.summary, 2_048);
@@ -699,7 +254,7 @@ function child(
       ...(typeof host.stale === "boolean" ? { stale: host.stale } : {}),
       ...(report ? { report } : {}),
     } : undefined;
-  const producerId = extensionRunChildProducerId(source, index, depth, identityStrategy);
+  const producerId = childProducerId(source, progress);
   return {
     id: producerId ?? `${label}:${index}`,
     ...(producerId ? { producerId } : {}),
@@ -729,60 +284,11 @@ function detailsFrom(value: unknown): Record<string, unknown> | undefined {
   return record(root?.details) ?? root;
 }
 
-export function usesForegroundSubagentChildIdentity(
-  value: unknown,
-  options: { allowTerminalResults?: boolean } = {},
-): boolean {
-  const details = detailsFrom(value);
-  if (!details
-    || !["single", "parallel", "chain"].includes(text(details.mode, 32) ?? "")
-    || extensionRunAsyncDir(value) !== undefined) return false;
-  const progress = Array.isArray(details.progress) ? details.progress : [];
-  const results = Array.isArray(details.results) ? details.results : [];
-  const candidates = progress.length > 0 ? progress : results;
-  if (candidates.length === 0 || candidates.length > MAX_EXTENSION_RUN_CHILDREN) return false;
-  const explicitIndexes: Array<number | undefined> = [];
-  for (const candidate of candidates) {
-    const source = record(candidate);
-    const projected = progressRecord(candidate);
-    if (!source || !projected || !text(projected.agent ?? source.agent, 256)) return false;
-    explicitIndexes.push(number(source.index ?? projected.index));
-  }
-  if (explicitIndexes.some((index) => index !== undefined)) {
-    if (explicitIndexes.some((index) => index === undefined || index < 0 || index >= MAX_CHILDREN_TOTAL)) return false;
-    return new Set(explicitIndexes).size === explicitIndexes.length;
-  }
-  return progress.length === 0 && options.allowTerminalResults === true;
-}
-
-export function hasForegroundSubagentRunActivity(value: unknown): boolean {
-  const details = detailsFrom(value);
-  if (!details || !["single", "parallel", "chain"].includes(text(details.mode, 32) ?? "")) return false;
-  const progress = Array.isArray(details.progress) ? details.progress : [];
-  const results = Array.isArray(details.results) ? details.results : [];
-  const candidates = progress.length > 0 ? progress : results;
-  if (candidates.length === 0 || candidates.length > MAX_EXTENSION_RUN_CHILDREN) return false;
-  const indexes = new Set<number>();
-  return candidates.every((candidate) => {
-    const source = record(candidate);
-    const projected = progressRecord(candidate);
-    if (!source || !projected) return false;
-    const index = number(source.index ?? projected.index);
-    const agent = text(projected.agent ?? source.agent, 256);
-    const state = projected.status ?? projected.state ?? source.status ?? source.state;
-    if (index === undefined || index < 0 || index >= MAX_CHILDREN_TOTAL || indexes.has(index)) return false;
-    indexes.add(index);
-    return agent !== undefined
-      && ["pending", "queued", "running", "paused", "completed", "failed", "detached"].includes(String(state));
-  });
-}
-
 export function hasStructuredExtensionRunActivity(value: unknown): boolean {
   const details = detailsFrom(value);
   if (!details) return false;
   if (typeof details.runId === "string"
-    || typeof details.asyncId === "string"
-    || Number.isSafeInteger(details.lifecycleArtifactVersion)) return true;
+    || typeof details.asyncId === "string") return true;
   const nested = [details.results, details.progress, details.steps, details.children]
     .filter(Array.isArray)
     .flat() as unknown[];
@@ -800,15 +306,13 @@ export function hasStructuredExtensionRunActivity(value: unknown): boolean {
 export function extensionActivityStatusFromTool(
   value: unknown,
   fallback: "running" | "completed" | "failed",
-  foregroundSubagent = false,
 ): { status: "running" | "completed" | "failed"; terminal: boolean; reportedTerminal: boolean } {
   const details = detailsFrom(value);
-  const reported = extensionLifecycleState(reportedRunState(details, foregroundSubagent));
+  const reported = extensionLifecycleState(reportedRunState(details));
   const reportedTerminal = ["completed", "failed", "stopped", "rejected"].includes(reported);
   const reportedCurrent = ["queued", "running", "paused"].includes(reported);
-  const detachedCurrent = extensionRunAsyncDir(value) !== undefined && !reportedTerminal;
-  const terminal = reportedTerminal || (!reportedCurrent && !detachedCurrent && fallback !== "running");
-  const status = reportedCurrent || detachedCurrent
+  const terminal = reportedTerminal || (!reportedCurrent && fallback !== "running");
+  const status = reportedCurrent
     ? "running"
     : reported === "failed" ? "failed" : reported === "stopped" ? "completed"
       : fallback === "failed" ? "failed" : terminal ? "completed" : "running";
@@ -834,7 +338,6 @@ export function projectExtensionRunActivity(
     observedAt: string;
     terminalAt?: string;
     recentUntil?: string;
-    childIdentityStrategy?: ExtensionRunChildIdentityStrategy;
   },
 ): ExtensionRunActivity {
   const details = detailsFrom(value);
@@ -850,8 +353,7 @@ export function projectExtensionRunActivity(
       : stepValues.length > 0
         ? stepValues
         : childValues;
-  const foregroundSubagent = base.childIdentityStrategy === "piForeground";
-  const explicitStatus = reportedRunState(details, foregroundSubagent);
+  const explicitStatus = reportedRunState(details);
   const explicitLifecycleState = extensionLifecycleState(explicitStatus);
   const terminalStatus = explicitLifecycleState === "failed"
     ? "failed"
@@ -859,20 +361,15 @@ export function projectExtensionRunActivity(
       ? "completed"
       : undefined;
   const priorTerminal = previous?.status === "completed" || previous?.status === "failed";
-  const detachedRun = extensionRunAsyncDir(value) !== undefined
-    && detailsResults.length === 0
-    && terminalStatus === undefined
-    && !priorTerminal
-    && !base.authoritativeStatus;
   const activityStatus: ExtensionRunStatus = base.authoritativeStatus
     ? base.status
     : terminalStatus
-      ?? (priorTerminal ? previous!.status : detachedRun ? "running" : base.status);
+      ?? (priorTerminal ? previous!.status : base.status);
   const completedAt = activityStatus === "running" ? undefined : base.completedAt ?? previous?.completedAt;
   const childBudget = { remaining: MAX_CHILDREN_TOTAL };
   const children = candidates
     .slice(0, MAX_EXTENSION_RUN_CHILDREN)
-    .map((item, index) => child(item, index, activityStatus, 0, childBudget, base.childIdentityStrategy ?? "declared"))
+    .map((item, index) => child(item, index, activityStatus, 0, childBudget))
     .filter((item): item is ExtensionRunChild => Boolean(item));
   const firstProgress = candidates.length > 0 ? progressRecord(candidates[0]) : undefined;
   const aggregateProgress = progressRecord(details?.aggregate ?? details?.progressState);
@@ -925,7 +422,7 @@ export function projectExtensionRunActivity(
         : {};
     })()),
     children: children.length > 0 ? children : previous?.children ?? [],
-    lifecycle: lifecycleFrom(details, foregroundSubagent, {
+    lifecycle: lifecycleFrom(details, {
       status: activityStatus,
       updatedAt: base.updatedAt,
       ...(completedAt ? { completedAt } : {}),
@@ -936,9 +433,4 @@ export function projectExtensionRunActivity(
       ...(base.recentUntil ? { recentUntil: base.recentUntil } : {}),
     }),
   } satisfies ExtensionRunActivity;
-}
-
-export function extensionRunAsyncDir(value: unknown): string | undefined {
-  const details = detailsFrom(value);
-  return text(details?.asyncDir, 2_048);
 }

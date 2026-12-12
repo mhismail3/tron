@@ -1,6 +1,5 @@
-import { join, extname } from "node:path";
+import { join } from "node:path";
 import { browserExtension } from "./managed-browser.js";
-import { fileURLToPath } from "node:url";
 import {
   createCodemodeExtension,
   createMcpExtension,
@@ -11,23 +10,10 @@ import {
 } from "../pi/coding-agent.js";
 import { mcpServersIndex } from "../resources/context-index.js";
 import { managedBrowserEnabled } from "../pi/packages.js";
-import type { SessionContext } from "./module-host.js";
 
-const CHILD_BROWSER = fileURLToPath(new URL(`./agent-browser-child${extname(fileURLToPath(import.meta.url))}`, import.meta.url));
-
-export function managedBrowserExtensions(agentDir: string, settings: Parameters<typeof managedBrowserEnabled>[0],
-  requireChildExtensions?: SessionContext["requireChildExtensions"]): Array<{ name: string; factory: ExtensionFactory; builtin: true; replaceable: false }> {
+export function managedBrowserExtensions(agentDir: string, settings: Parameters<typeof managedBrowserEnabled>[0]): Array<{ name: string; factory: ExtensionFactory; builtin: true; replaceable: false }> {
   if (!managedBrowserEnabled(settings)) return [];
-  const browser = browserExtension(agentDir);
-  return [{ name: "agent-browser", builtin: true, replaceable: false, factory: requireChildExtensions ? (pi) => {
-    browser(pi);
-    let registration: { dispose(): void } | undefined;
-    pi.on("session_start", async (_event, ctx) => {
-      registration?.dispose();
-      registration = await requireChildExtensions(ctx.sessionManager.getSessionId(), [{ id: "tron-agent-browser", path: CHILD_BROWSER }]);
-    });
-    pi.on("session_shutdown", () => { registration?.dispose(); registration = undefined; });
-  } : browser }];
+  return [{ name: "agent-browser", builtin: true, replaceable: false, factory: browserExtension(agentDir) }];
 }
 
 export function toolSearchExtension(): { name: string; factory: ExtensionFactory; builtin: true; replaceable: true } {

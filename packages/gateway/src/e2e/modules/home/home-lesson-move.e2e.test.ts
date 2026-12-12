@@ -19,7 +19,7 @@ afterEach(async () => { vi.restoreAllMocks(); knowledge = undefined; await dispo
 const phone = { id: "phone", identity: "device:phone", isLocal: false, isSubscribed: () => true, isRevoked: () => false } as unknown as ClientContext;
 
 async function setup() {
-  const f = await fixture(false, false, undefined, false, undefined, { knowledge: () => knowledge });
+  const f = await fixture(false, undefined, undefined, { knowledge: () => knowledge });
   knowledge = new ProfileStore(f.registry.moduleHost.contract(workspaceModule));
   const profile = new HomeProfileItems(() => knowledge);
   const service = new GatewayService({ display: displayOwnerOf(f.registry), config: { tronHome: f.tronHome, agentDir: f.agentDir },

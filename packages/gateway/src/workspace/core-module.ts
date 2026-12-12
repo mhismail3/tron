@@ -18,12 +18,10 @@ export function createCoreModule(services: () => CoreModuleServices): ModuleDesc
       return { hooks: {
         operatingContext: tronContext,
         commonCore: tronCore,
-        extensionAdmission: (base, browserLiveView, managedSubagents) => attributeExtensions(base, browserLiveView,
-          { requireTronAskUser: true, ...(managedSubagents ? { managedSubagents } : {}) }),
+        extensionAdmission: (base, browserLiveView) => attributeExtensions(base, browserLiveView, { requireTronAskUser: true }),
       }, extension: session => {
         const owners = services();
-        return createTronCoreExtension(workspace, new JevDecisionClient(session.modelRuntime), owners.connections,
-          session.requireChildTaskContext ? prefix => session.requireChildTaskContext!(session.sessionId(), prefix) : undefined);
+        return createTronCoreExtension(workspace, new JevDecisionClient(session.modelRuntime), owners.connections);
       } };
     },
   };

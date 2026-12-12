@@ -43,19 +43,6 @@
     "src/e2e/kernel/delegation/codemode-nested-delegation.integration.test.ts": {
       "sleep": 1
     },
-    "src/e2e/kernel/delegation/delegation.lock.integration.test.ts": {
-      "timeout-literal": 1
-    },
-    "src/e2e/kernel/delegation/managed-run-stop-drain.e2e.test.ts": {
-      "sleep": 1,
-      "timeout-literal": 2
-    },
-    "src/e2e/kernel/delegation/managed-subagents-warm-process.e2e.test.ts": {
-      "timeout-literal": 2
-    },
-    "src/e2e/kernel/delegation/managed-subagents.rollback.integration.test.ts": {
-      "timeout-literal": 2
-    },
     "src/e2e/kernel/run/task-lifecycle.conformance.integration.test.ts": {
       "timeout-literal": 3
     },
@@ -78,11 +65,7 @@
       "timeout-literal": 18
     },
     "src/e2e/modules/home/home-task-dispatch.e2e.test.ts": {
-      "timeout-literal": 55
-    },
-    "src/e2e/modules/home/home-task-subagents-controls.e2e.test.ts": {
-      "sleep": 1,
-      "timeout-literal": 14
+      "timeout-literal": 49
     },
     "src/e2e/modules/home/home-task-tool-interrupt.e2e.test.ts": {
       "timeout-literal": 1
@@ -105,7 +88,7 @@
       "timeout-literal": 1
     },
     "src/e2e/notifications/notifications-queue.lock.integration.test.ts": {
-      "timeout-literal": 6
+      "timeout-literal": 2
     },
     "src/e2e/security/mac-terminal.e2e.test.ts": {
       "sleep": 2,
@@ -172,9 +155,6 @@
       "sleep": 2,
       "timeout-literal": 8
     },
-    "src/kernel/delegation/managed-subagents.install.integration.test.ts": {
-      "timeout-literal": 1
-    },
     "src/kernel/run/direct-bash-process-owner.integration.test.ts": {
       "timeout-literal": 12,
       "wall-clock-expect": 2
@@ -207,10 +187,6 @@
     },
     "src/security/mac-terminal-service.e2e.test.ts": {
       "sleep": 1,
-      "timeout-literal": 1
-    },
-    "src/sessions/extension-artifact-discovery.integration.test.ts": {
-      "sleep": 3,
       "timeout-literal": 1
     },
     "src/transport/openai-model-eligibility.integration.test.ts": {

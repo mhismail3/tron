@@ -20,12 +20,8 @@ the full task contract.
   | `home` | `state/home/tasks/authorization.json`, `state/home/tasks/<13-digit createdAt>-<taskId>.json` | `state/workspace-state/home-tasks-initialized.json` | `homeId`, `generation`, `routeGeneration` |
   | `session:<parentSessionId>` | `state/session-tasks/<parentSessionId>/tasks/` with the same two file kinds | `state/workspace-state/session-tasks-<parentSessionId>-initialized.json` | `parent: { sessionId }` |
 
-  A record may carry an immutable one-line `title` (at most 80 characters): a child's `start` title, or a
-  migrated run's first brief line. Display is the record's title, else the worker session's name,
-  else the brief's first line. `importSettled` writes an already-terminal revision-1 record once
-  (used only by the `subagent-run-tasks` start-up migration); such a record has no operation, so it
-  is not resumable, and its result text is the assistant message its `terminalEvidence.entryIds[0]` names.
-  Directories are 0700 and files 0600; a marker holds `{"version":1}`. A session namespace is
+  A record may carry an immutable one-line `title` (at most 80 characters): a child's `start` title. Display is the record's title, else the worker session's name,
+  else the brief's first line. Directories are 0700 and files 0600; a marker holds `{"version":1}`. A session namespace is
   created on that parent's first child start, never before. A session record's wake route
   generation is 1, and its worker marker carries `parentSessionId` in place of `homeId` and
   `generation`.
@@ -57,7 +53,7 @@ the full task contract.
   keeps its list. `stopChildren` and the start signal stop them; stopping the parent session's agent
   operation (`RunAbortOwner.abort`, kind `agent`, through the registry's `stopChildren` hook) stops every
   running child of that parent once the abort succeeds: a user Stop, a chapter-limit or automation cancel
-  and a foreground subagent stop alike, since each ends the parent's operation. A refused (stale) abort
+  alike, since each ends the parent's operation. A refused (stale) abort
   stops nothing; a failed cascade is a `child-stop-failed` session diagnostic. A child settled by Stop
   (reason `task-stop`) is acknowledged without a wake, so a stopped parent is not prompted again. A parent's first child start creates its namespace and, as Home's first task does,
   writes one standing `all-trusted-projects` scope when that child namespace has none yet (a migrated namespace has none, so its first child start adds it) into that namespace's `authorization.json`; the
@@ -102,9 +98,7 @@ the full task contract.
   (Home keeps `delegate` and `task`): `start` (blocking, or `wake: true`), `wait` (`taskIds` or
   `"all"`), `status`, `list`, `steer`, `stop` and `resume`, each scoped to the calling session's own
   namespace by its session ID; controls take only a `taskId` and read the operation from the record.
-  Workflow scripts and parallel or chain modes do not exist. The production composition passes no
-  managed pi-subagents provider to sessions, so no session offers `subagent`, `subagent_supervisor`
-  or `bg_wait`; the provider's code, pin and tests go in slice 8.
+  Workflow scripts and parallel or chain modes do not exist. No session offers `subagent`, `subagent_supervisor` or `bg_wait`.
 
   Home's command sweep stays on Home's records on purpose: settlement and `recover` already reap a
   child's commands, so reading every parent namespace each minute would add a directory walk per
@@ -135,5 +129,5 @@ unchanged by ownership.
 
 ```bash
 scripts/tron test gateway src/kernel/tasks/task-store.integration.test.ts src/kernel/tasks/task-store.lock.integration.test.ts
-scripts/tron test --host mini gateway src/e2e/modules/home/home-task-dispatch.e2e.test.ts src/e2e/modules/home/home-task-continuity.e2e.test.ts src/e2e/modules/home/home-task-subagents-controls.e2e.test.ts
+scripts/tron test --host mini gateway src/e2e/modules/home/home-task-dispatch.e2e.test.ts src/e2e/modules/home/home-task-continuity.e2e.test.ts
 ```

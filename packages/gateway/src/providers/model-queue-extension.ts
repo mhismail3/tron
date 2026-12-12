@@ -1,7 +1,5 @@
-import { readFileSync } from "node:fs";
 import type { ExtensionFactory, SessionEntry } from "../kernel/pi/coding-agent.js";
 
-export const MODEL_QUEUE_PROJECTION_ENV = "TRON_MODEL_QUEUE_PROJECTION";
 const MODEL_QUEUE_ENTRY = "tron.model-queue";
 
 export function readWorkerQueueSelection(entries: readonly SessionEntry[], afterIndex: number): { provider: string; id: string } | undefined {
@@ -65,37 +63,6 @@ function pause(ms: number, signal: AbortSignal | undefined): Promise<boolean> {
 
 export function isUsageLimitReason(reason: string | undefined): boolean {
   return reason !== undefined && (reason.startsWith("usage-limit error: ") || / usage \d+%$/u.test(reason));
-}
-
-interface Projection {
-  version: 1;
-  queues: Partial<Record<ModelQueueRole, string[]>>;
-  unavailable: Record<string, { reason: string; until?: number }>;
-}
-
-export function projectionSource(path: string | undefined, now: () => number = Date.now): ModelQueueSource {
-  const local = new Map<string, { reason: string; until: number }>();
-  const read = (): Projection | undefined => {
-    if (!path) return undefined;
-    try {
-      const value = JSON.parse(readFileSync(path, "utf8")) as Projection;
-      return value?.version === 1 && value.queues && value.unavailable ? value : undefined;
-    } catch { return undefined; }
-  };
-  return {
-    async availability(role) {
-      const projection = read();
-      const at = now();
-      return (projection?.queues[role] ?? []).map(model => {
-        const skip = [local.get(model), projection?.unavailable[model]].find(entry => entry && (entry.until === undefined || entry.until > at));
-        return skip ? { model, available: false, reason: skip.reason } : { model, available: true };
-      });
-    },
-    record(_role, model, error) {
-      const skip = usageLimitSkip(error, now());
-      if (skip && (local.get(model)?.until ?? 0) < skip.until) local.set(model, skip);
-    },
-  };
 }
 
 const SUBAGENT_QUEUE_MODEL = { provider: "tron", id: "subagent" } as const;
@@ -185,7 +152,3 @@ export function createModelQueueExtension(role: ModelQueueRole, source: ModelQue
     });
   };
 }
-
-const childQueue: ExtensionFactory = pi => createModelQueueExtension("subagent",
-  projectionSource(process.env[MODEL_QUEUE_PROJECTION_ENV]), { virtualModel: true })(pi);
-export default childQueue;

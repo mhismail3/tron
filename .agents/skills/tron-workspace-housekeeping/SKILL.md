@@ -94,10 +94,8 @@ Clean Git status is not evidence that an agent is done.
   worktree is disposable: review output, handoff, and integration evidence.
 - If lifecycle visibility is incomplete, ask the owner or leave the candidate
   blocked. Process checks and old modification times cannot establish ownership.
-- For managed subagent worktrees, load the installed subagent guidance and use
-  the owning lifecycle/cleanup interface. Inspect `lane.status` and the retained
-  handoff where supported. Record merge or supersession only with real evidence;
-  never fabricate attestations to unlock cleanup.
+- Record merge or supersession only with real evidence; never fabricate
+  attestations to unlock cleanup.
 - `worktree.cleanup` currently supports planning only, not apply/removal. A plan
   is not permission to bypass the owner using Git or filesystem deletion. If no
   supported removal path exists, report the limitation and retain the worktree.

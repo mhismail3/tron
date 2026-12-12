@@ -36,9 +36,7 @@ class GeneratedPayloadPrecondition(unittest.TestCase):
                 (payload / name).mkdir(parents=True, exist_ok=True)
             for name in ("app/dist/index.js", "app/package.json", "app/package-lock.json",
                          "app/PushService.xcconfig",
-                         "app/scripts/gateway-payload-deploy.mjs", "app/pi-subagents-pin.json",
-                         "app/scripts/check-pi-subagents.mjs", "app/scripts/install-pi-subagents.mjs",
-                         "runtime/node-arm64", "runtime/node-x64", "runtime/npm-arm64/bin/npm-cli.js",
+                         "app/scripts/gateway-payload-deploy.mjs", "runtime/node-arm64", "runtime/node-x64", "runtime/npm-arm64/bin/npm-cli.js",
                          "runtime/npm-x64/bin/npm-cli.js", "runtime/xcodegen/bin/xcodegen",
                          "runtime/xcodegen/share/xcodegen/SettingPresets/base.yml"):
                 path = payload / name

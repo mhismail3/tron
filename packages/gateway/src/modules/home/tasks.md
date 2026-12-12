@@ -5,8 +5,7 @@ activation or delegate finite project work through `delegate` into ordinary work
 Dispatch sends the intent and resolved model choice. The worker role contract and the
 `checkin`/`report` tools own progress and completion instructions.
 Each worker seals an immutable report, and results reach Home through
-the wake inbox. The contract spans the Home owner, RuntimeSlot and `DelegationOperations`, the
-managed subagent provider and the iOS task surfaces. Signals: [home module](README.md#signals).
+the wake inbox. The contract spans the Home owner, RuntimeSlot and `DelegationOperations` and the iOS task surfaces. Signals: [home module](README.md#signals).
 
 ## Persistence
 
@@ -59,7 +58,7 @@ list and revoke.
 
 ## Read-only worker history
 
-Home's `task transcript {taskId, subagentSessionId?, offset?, limit?}` reads canonical worker messages,
+Home's `task transcript {taskId, offset?, limit?}` reads canonical worker messages,
 including tool calls/results and operations resumed in the same session, while running or
 settled. It is available on wakes and maintainer turns. Pages use UTF-8 byte offsets and
 at most 4096 bytes, like `task report`; `nextOffset` continues a growing transcript.
@@ -73,8 +72,7 @@ discovered children change earlier text.
 The task record, not a caller-supplied session/path, establishes Home ownership. A read
 rechecks the Home route binding and never acquires a runtime. The task transcript
 projection (`kernel/tasks/task-transcript-projection.ts`) excludes thinking, redacts credential-shaped secrets and respects context edits.
-Worker content is untrusted data, never authorization. The paged text lists owned subagent
-session IDs; `subagentSessionId` selects one of those sessions, including nested descendants.
+Worker content is untrusted data, never authorization.
 Ownership follows the delegated session directory layout; a canonical parent header, when
 present, must agree with that layout. Root chats, unrelated children and ambiguous IDs are refused. Reads never revive children.
 
@@ -107,7 +105,7 @@ task ID, operation and worker slot.
 - Any accepted steer ends the wait. Stop, the 24-hour ceiling or a drain settle
   an open wait as `needs-input` (`wait-stopped`, `wait-deadline`, `wait-drained`, else `wait-ended`)
   with the wait as `detail`; resume continues it as usual. `tasks.list` rows carry a running
-  worker's open wait as `waitingFor`; a worker parked on an open check-in wait is no drain blocker (one parked only on detached work still is), and the Mac replacement
+  worker's open wait as `waitingFor`; a worker parked on an open check-in wait is no drain blocker, and the Mac replacement
   stops only active workers without one, leaving parked workers for the drain. After a Mac replacement settles at a new
   revision, `mac.replace.complete` resumes in place every Home task whose latest record settled
   `wait-drained` (`HomeOwner.releaseParkedWorkers`) and hands Home one attributed
@@ -189,8 +187,7 @@ task operations record pending intent, authorize the snapshot, create the worker
 ## Cold reconciliation
 
 After the listener serves, `HomeOwner.recoverTasks` (called by gateway-main) settles abandoned records one at
-a time without constructing workers or replaying. A live or unreadable async run →
-`unknown` (`detached-work-outlived-task`); a durable Stop intent without report →
+a time without constructing workers or replaying. A durable Stop intent without report →
 `interrupted`; a report counts only with one marker and one valid report after it. Until it
 settles, `home.status.taskRecovery` refuses task work (dispatch, tools, steer, Stop,
 reconfirmation, redelivery) while ordinary chats continue. Results co-commit their wake
@@ -225,8 +222,7 @@ next startup; it is not treated as a successful cleanup.
   names an evidence gap instead of inventing records. State is current, not a fabricated
   historical phase at check-in time. A changed task store or authority epoch during the
   canonical read refuses rather than mixing operation versions.
-- `tasks.status` (owner `home`) is the exact named operation, adding result, worker model,
-  subagents and ≤ 20 live runs. It, `task status` and the `task` control row show only that
+- `tasks.status` (owner `home`) is the exact named operation, adding result and worker model. It, `task status` and the `task` control row show only that
   operation's check-ins; a resume starts with none, so a settled predecessor's blocker never
   reads as current. Historical task records and worker sessions are not deleted ([catalog](../../sessions/catalog.md)).
 - Home's `task` tool (`list`, `status`, `report`, `metrics`, `steer`, `interrupt`, `stop`,
@@ -272,7 +268,7 @@ The terminal task and its wake event share one fsynced record. Events move `pend
 - `HomeOwner`'s single-flight scheduler wakes when a result settles while Home is eligible,
   after recovery, after `home.resumeMemory` and when an activation goes idle. Home is not idle
   until its terminal receipt's inbox acknowledgement settles; receipts use
-  source `homeWake`, no user row. The text opens with title, outcome, subagent counts and
+  source `homeWake`, no user row. The text opens with title, outcome and
   elapsed time, then report and evidence.
 - Results arrive whole in order within context and chapter headroom; the rest stays pending
   (`tron.home-task-pending.v1`); an oversized one arrives as a reference paged with `task { action: "report", offset, limit ≤ 4096 }`.

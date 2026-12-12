@@ -1,5 +1,5 @@
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setModelQueue } from "../../../../test-support/settings-dependencies.js";
 import { fauxAssistantMessage, getSystemMessageText, fauxProvider, fauxToolCall, type AssistantMessage, type Model, type SimpleStreamOptions, type TranscriptContext } from "@earendil-works/pi-ai";
@@ -116,7 +116,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
   });
   it("routes from typed queues even when an active learned delegation note names a different default", async () => {
     let knowledge: ProfileStore | undefined;
-    const f = await fixture(false, false, undefined, false, undefined, { knowledge: () => knowledge });
+    const f = await fixture(false, undefined, undefined, { knowledge: () => knowledge });
     installSettings(f);
     await releaseHome(f.registry);
     const initialHome = await f.registry.acquire(f.home.sessionId);
@@ -172,10 +172,9 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     const system = workerSystems[0]!;
     expect(prompt).toContain(intent);
     expect(workerFrames[0]).toContain(`\nSubagent models: ${first} (available), ${chosen} (available).\n`);
-    expect(system).toContain("Explicit eligible subagent model choices in your brief take precedence over the default queue");
-    expect(system).toContain("Otherwise, launch subagents with model tron/subagent");
+    expect(system).toContain("Explicit eligible child model choices in your brief take precedence over the default queue: pass the chosen provider/model as the child start model");
+    expect(system).toContain("Otherwise omit model: the child runs the first available one of the turn frame's Subagent models");
     expect(system).toContain("disclose the reason and the chosen fallback");
-    expect(system).not.toMatch(/\. Launch subagents with model tron\/subagent/u);
   });
 
   it("gives the worker its choice and live subagent models in the turn frame and the launch guidance as a system section", async () => {
@@ -207,8 +206,8 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     expect(brief).not.toMatch(/Worker choice|Worker at start|Subagent models/u);
     const pattern = first.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
     expect(frame).toMatch(new RegExp(`^<turn-frame>[\\s\\S]*\\nWorker choice: ${pattern}\\. Thinking: [^\\n]+\\. Source: model same as Home; thinking same as Home\\.\\nSubagent models: ${pattern} \\(available\\)\\.\\n</turn-frame>$`, "u"));
-    expect(system).toContain("<subagent_models>\nExplicit eligible subagent model choices in your brief take precedence over the default queue");
-    expect(system).toContain("launch subagents with model tron/subagent");
+    expect(system).toContain("<subagent_models>\nExplicit eligible child model choices in your brief take precedence over the default queue");
+    expect(system).toContain("Otherwise omit model: the child runs the first available one of the turn frame's Subagent models");
     expect((await homeOwnerOf(f.registry).taskStatus("frame-facts")).intent.text).toBe("Use subagents for the finite lookup.");
   });
 
@@ -278,7 +277,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
       ? { providerId: provider, status: "available" as const, source: "fixture", scope: "account" as const, updatedAt: new Date().toISOString(), retryAt: null, stale: false, message: null,
         windows: [{ id: "weekly", label: "Weekly", usedPercent: 97, used: null, limit: null, remaining: null, unit: null, resetsAt: null, windowSeconds: null }], balances: [] }
       : { providerId: provider!, status: "unsupported" as const, source: null, scope: null, updatedAt: null, retryAt: null, stale: false, message: null, windows: [], balances: [] }] }));
-    const f = await fixture(false, false, undefined, false, usage, { providerUsage: { read } });
+    const f = await fixture(false, undefined, usage, { providerUsage: { read } });
     const settings = installSettings(f);
     await writeFile(settings.profilePath, JSON.stringify({ modelQueue: { worker: [`${f.model.provider}/removed-model`, "usage-full/full", `${f.model.provider}/${f.model.id}`] } }));
     const { observed, workerFrames } = await delegateThroughHome(f, { taskId: "queue-skips", intent: "Finite work", target: f.cwd });
@@ -552,7 +551,7 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
   });
 
   it("keeps worker model and read-only launch queues after settling and Gateway restart", async () => {
-    const f = await fixture(false, false, undefined, true);
+    const f = await fixture(false);
     const captured = [`${f.model.provider}/${TASK_REASONING_MODEL_ID}`];
     await setModelQueue(queueOwners(f), "worker", captured);
     await setModelQueue(queueOwners(f), "subagent", captured);
@@ -586,6 +585,5 @@ describe("Home delegation chooses the worker's model and thinking level", () => 
     const legacyWorker = await legacy.acquire(task.sessionId!);
     expect(legacyWorker.snapshot().model).toMatchObject({ provider: f.model.provider, id: TASK_REASONING_MODEL_ID });
     for (const key of keys) expect(legacyWorker.settingsSessionLayer().fixed?.[key]).toBeUndefined();
-    expect(await readdir(join(f.tronHome, "state", "model-queue-sessions"))).toEqual([]);
   }, 60_000);
 });

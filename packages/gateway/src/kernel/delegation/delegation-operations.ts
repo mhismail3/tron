@@ -1,6 +1,5 @@
 import type { HomeTaskReportOwner } from "./task-report.js";
 import type { OwnedTurnOwner } from "./owned-turn-owner.js";
-import { homeTaskLiveSubagentRuns, type HomeTaskSubagentRun } from "./task-subagents.js";
 import type { TaskWorkerControl } from "./worker-contract.js";
 import { interruptTaskWorker, stopTaskWorker, taskWorkerSteeringInput } from "./worker-control.js";
 
@@ -43,12 +42,7 @@ export class DelegationOperations<Session extends OwnedSession> {
   }
 
   constructor(private readonly sessions: OwnedSessions<Session>,
-    private readonly interruptTools: InterruptWorkerTools<Session>,
-    private readonly resources: { readonly delegatedArtifactRoot?: string }) {}
-
-  liveSubagentRuns(asyncDirs: readonly string[]): Promise<HomeTaskSubagentRun[]> {
-    return homeTaskLiveSubagentRuns(asyncDirs, this.resources.delegatedArtifactRoot);
-  }
+    private readonly interruptTools: InterruptWorkerTools<Session>) {}
 
   async steerWorker(sessionId: string, control: TaskWorkerControl, text: string, from: "tron-home" | "maintainer" | "gateway" | "worker", title: string, authority?: "task"): Promise<void> {
     const slot = await this.sessions.acquire(sessionId);

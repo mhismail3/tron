@@ -1,11 +1,10 @@
 import type { ToolDisplayProjection } from "./tool-result.js";
 import type { AgentSession } from "../pi/coding-agent.js";
 import type { BlobStore } from "../../sessions/blob-store.js";
-import type { SessionProcessActivity, SessionProcessHistoryPage, ChatSemanticMetadata } from "../../protocol/types.js";
+import type { ChatSemanticMetadata } from "../../protocol/types.js";
 import type { ForkBoundaryAnchor } from "../../sessions/fork-boundary.js";
 import { GatewayError } from "../../errors.js";
 import { projectTranscriptPage, projectTranscriptPageAfter, type TranscriptPage, type ToolProjectionMetadata } from "./projection.js";
-import { listProcessHistory, processHistoryDetail } from "./process-activity.js";
 
 export interface PageSource {
   displayProjection: ToolDisplayProjection;
@@ -93,23 +92,6 @@ export function transcriptPage(source: PageSource,
   } catch (error) {
     if (error instanceof Error && error.message.includes("anchor changed")) {
       throw new GatewayError("conflict", "The session branch changed while loading history. Refresh the session and try again.", true);
-    }
-    throw error;
-  }
-}
-
-export function processHistory(source: PageSource, cursor?: string, limit = 25, filter?: { kind?: "command" | "subagent"; state?: SessionProcessActivity["lifecycle"]["state"] }): SessionProcessHistoryPage {
-  source.assertNoTrustReload();
-  return listProcessHistory(source.runtime.session.sessionManager, cursor, limit, filter);
-}
-
-export function processDetail(source: PageSource, processId: string, expectedHistoryRevision?: string): SessionProcessActivity | undefined {
-  source.assertNoTrustReload();
-  try {
-    return processHistoryDetail(source.runtime.session.sessionManager, processId, expectedHistoryRevision);
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("generation conflict")) {
-      throw new GatewayError("conflict", "Process history generation changed; refresh history", true);
     }
     throw error;
   }

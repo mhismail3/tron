@@ -37,7 +37,7 @@ async function fixture() {
   const workspace = join(root, "Workspace");
   await mkdir(workspace);
   let clock = Date.now();
-  const f = await homeFixture(false, false, undefined, false, undefined, { projectOptions: { workspace }, settingsNow: () => new Date(clock) });
+  const f = await homeFixture(false, undefined, undefined, { projectOptions: { workspace }, settingsNow: () => new Date(clock) });
   const changes = f.settings.settingsChanges;
   await releaseHome(f.registry);
   const service = new GatewayService({ display: displayOwnerOf(f.registry),

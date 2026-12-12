@@ -149,7 +149,7 @@ test("protocol: types.ts and the iOS decoders are generated, and the TypeScript 
   assert.deepEqual(swift.slice(lines.length), [
     'ERR $.blockerCounts["nope"]', "ERR $.available", '{"available":true}', '{"kind":"automation","automationId":"a"}',
     '{"provider":"p","id":""}', "ERR $[\"a\"][1][\"b\"]", '"unknown"', '{"provider":"","id":"x"}',
-    '{"id":"s","cwd":"/c","kind":"user","createdAt":"a","updatedAt":"b","messageCount":0,"firstMessage":"","phase":"idle","hasActiveSubagents":false,"waitingForUser":false,"summaryRevision":0,"completionRevision":0,"attentionRevision":0,"isUnread":false}',
+    '{"id":"s","cwd":"/c","kind":"user","createdAt":"a","updatedAt":"b","messageCount":0,"firstMessage":"","phase":"idle","waitingForUser":false,"summaryRevision":0,"completionRevision":0,"attentionRevision":0,"isUnread":false}',
   ]);
   assert.equal(lines.length, types.length * 12);
 });

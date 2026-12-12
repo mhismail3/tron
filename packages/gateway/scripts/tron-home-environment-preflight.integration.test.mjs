@@ -12,7 +12,7 @@ const root = await mkdtemp(join(tmpdir(), "tron-home-preflight-"));
 after(() => rm(root, { recursive: true, force: true }));
 
 const isolatedHome = join(root, "home");
-const probedNames = ["PATH", "PI_CODING_AGENT_DIR", "PI_SESSION_FILE", "JITI_ALIAS", "PI_SUBAGENTS_TEMP_ROOT", "TRON_GATEWAY_PAYLOAD_ROOT", "TRON_DATA_DIR", "TRON_HOME_NAME"];
+const probedNames = ["PATH", "PI_CODING_AGENT_DIR", "PI_SESSION_FILE", "JITI_ALIAS", "TRON_GATEWAY_PAYLOAD_ROOT", "TRON_DATA_DIR", "TRON_HOME_NAME"];
 
 function runChild(inherited) {
   const env = { PATH: process.env.PATH ?? "", HOME: isolatedHome, TMPDIR: join(root, "tmp"), ...inherited };
@@ -28,10 +28,9 @@ test("removes inherited live-home variables recognized from the account home whe
     PI_SESSION_FILE: join(accountHome, ".tron-dev", "sessions", "inert.jsonl"),
     JITI_ALIAS: JSON.stringify({ "@tron-inert": `${accountHome}/.tron/extensions/inert` }),
     TRON_GATEWAY_PAYLOAD_ROOT: join(accountHome, ".tron-fixture-sibling", "payload"),
-    PI_SUBAGENTS_TEMP_ROOT: join(isolatedHome, "fixtures", "subagents"),
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), ["PATH", "PI_SUBAGENTS_TEMP_ROOT", "TRON_GATEWAY_PAYLOAD_ROOT"]);
+  assert.deepEqual(JSON.parse(result.stdout), ["PATH", "TRON_GATEWAY_PAYLOAD_ROOT"]);
 
   const shorthand = runChild({ PI_SESSION_FILE: "~/.tron-dev/sessions/inert.jsonl" });
   assert.equal(shorthand.status, 0, shorthand.stderr);

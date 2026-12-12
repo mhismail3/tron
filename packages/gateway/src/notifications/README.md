@@ -34,8 +34,7 @@ document holds no policy.
   called delivery. Capacity refusals create no intent or inbox row. Failure is
   diagnostic only and never fails canonical settlement.
 - **Automatic kinds** (each gated by its resolved Global setting, default on): `ask` (Time Sensitive, input needed), `agent_finished` (a neutral
-  terminal category, sent only when no session-owned subagent or workflow is still
-  live) and `waiting` (once per unchanged set of live background identities).
+  terminal category) and `waiting` (Home's finished-results push).
 - **Terminal alerts** fire only at Pi's final `agent_settled` at idle, never for
   retries, compaction, queued follow-ups or extension continuations
   (`agent_before_settle` is the last actionable boundary). RuntimeSlot matches the

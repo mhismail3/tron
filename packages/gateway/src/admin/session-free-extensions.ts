@@ -1,4 +1,4 @@
-import { managedProviderSettingsView } from "../kernel/delegation/managed-subagents.js";
+import { managedProviderSettingsView } from "../kernel/pi/packages.js";
 import { attributeExtensions } from "../extensions/owner-attribution.js";
 import { homedir } from "node:os";
 import { DefaultResourceLoader, SettingsManager, type Extension } from "../kernel/pi/coding-agent.js";

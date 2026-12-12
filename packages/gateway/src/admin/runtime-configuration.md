@@ -28,7 +28,7 @@ accounts: [connections](../../docs/connections.md); MCP: [MCP](../../docs/mcp.md
   fails to persist reports an uncertain outcome.
 - Parent model, thinking and context-window changes share one admission policy:
   streaming, pending operations, queues, interactions, terminal persistence and other
-  mutations block; detached children do not. Snapshots carry `configurationBlocker`
+  mutations block. Snapshots carry `configurationBlocker`
   (`running`, `queued`, `settling`, `mutation`, `interaction`, `unavailable` or null),
   republished by `session.configuration` without bumping `revision`. Model and
   thinking RPCs require `expectedRuntimeGeneration` and `expectedModel`; replies carry

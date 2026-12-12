@@ -69,7 +69,7 @@ const HOME_EXTENSIONS = [
   "<inline:tron-decisions> | tools decision",
   "<inline:tron-home> | tools profile,delegate,task | on cache_warming_decision×1,before_provider_request×1",
   "<inline:tron-home-research> | tools history",
-  "<inline:tron-web-research> | tools web_search | on session_start×1,session_shutdown×1",
+  "<inline:tron-web-research> | tools web_search",
   "<inline:tron-tool-search> | tools tool_search",
 ];
 const WORKER_EXTENSIONS = [
@@ -79,8 +79,8 @@ const WORKER_EXTENSIONS = [
   "<inline:tron-invocation-settlement> | on turn_start×1,message_end×1",
   "<inline:tron-context-window> | on session_start×1,session_tree×1,model_select×1,before_agent_start×1,turn_start×1",
   "<inline:tron-compaction-policy> | on message_end×1,session_start×1,session_before_compact×1",
-  "<inline:tron-core> | tools jev | on session_start×1,session_shutdown×1,before_agent_start×1",
-  "<inline:tron-web-research> | tools web_search | on session_start×1,session_shutdown×1",
+  "<inline:tron-core> | tools jev | on before_agent_start×1",
+  "<inline:tron-web-research> | tools web_search",
   "<inline:tron-settings> | tools settings | on tool_call×1,tool_result×1",
   "<inline:tron-session-import> | tools session_import",
   "<inline:tron-projects> | tools projects",
@@ -90,7 +90,7 @@ const WORKER_EXTENSIONS = [
   "<inline:tron-notify> | tools push_retry,notify",
   "<inline:tron-decisions> | tools decision,message",
   "<inline:tron-child> | tools child",
-  "<inline:tron-model-queue> | on session_start×3,agent_before_settle×2,before_agent_start×1,session_shutdown×1,tool_call×1",
+  "<inline:tron-model-queue> | on session_start×2,agent_before_settle×2,before_agent_start×1",
   "<inline:tron-home-task-worker> | on session_start×1,before_agent_start×1,tool_call×1",
 ];
 
@@ -256,7 +256,7 @@ describe("gateway/home scenario lock", () => {
         delivery: { generation: 1, messageDigest: "<base64:64>", operationId: "<id>", routeGeneration: 1, sessionId: "<id>" } } };
     expect(answers[9], "the task: terminal by its explicit report, its wake delivered and acknowledged").toEqual({ error: null, ok: true, result: {
       checkins: [], createdAt: "<timestamp>", intent: { text: INTENT }, lifecycle: "terminal", operationId: "<id>", owner: "home", project: "workspace",
-      sessionId: "<id>", spend: SPEND, subagentRuns: { runs: [], total: 0 }, subagents: { started: 0, stoppedAtEnd: 0 }, target: "<tmp>/workspace",
+      sessionId: "<id>", spend: SPEND, target: "<tmp>/workspace",
       taskId: TASK_ID, terminalEvidence: { outcome: "final", reason: "explicit-report" }, title: "Lock task", updatedAt: "<timestamp>",
       wake: { delivery: TASK.wake.delivery, routeGeneration: 1, state: "acknowledged" }, workerModel: { id: "<id>", provider: LOCK_PROVIDER } } });
     expect(answers[10], "the task list").toEqual({ error: null, ok: true, result: { counts: { active: 0, finished: 1 }, items: [{
@@ -299,7 +299,6 @@ describe("gateway/home scenario lock", () => {
         semanticState: { editorRevision: 0, editorText: "", statusOwners: {}, statuses: {}, toolsExpanded: false, widgets: [],
           working: { indicator: { frames: [], kind: "default" }, visible: true } } },
       leafEntryId: "<id>", liveActivityRevision: 0, model: MODEL_REF, name: "Home", phase: "idle",
-      processOverview: { activeCount: 0, asOf: "<timestamp>", problemCount: 0, recentCount: 0, revision: "<n>", version: 1, visibility: "hidden" },
       queueRevision: 0, queuedItems: [], revision: "<n>", runtimeGeneration: "<id>", sessionId: "<id>",
       stats: extra.latestCacheHitRate === undefined ? STATS : { ...STATS, latestCacheHitRate: extra.latestCacheHitRate },
       thinkingLevel: "off", toolExecutions: [], transcriptStart: 0, transcriptTotal });
@@ -315,7 +314,7 @@ describe("gateway/home scenario lock", () => {
     const row = (item: any) => [item.kind === "message" ? item.role : item.kind, item.semantic.kind, item.semantic.direction, item.semantic.contextEffect,
       item.semantic.lifecycle ?? "", `${item.semantic.origin.kind}${item.semantic.origin.ownerId === undefined ? "" : `:${item.semantic.origin.ownerId}`}`,
       ...(item.content ?? []).map((part: any) => part.type === "toolCall" ? `${part.name}(${JSON.stringify(part.arguments)})` : part.text)].join(" | ");
-    const RESULT_NOTICE = "[from: worker; kind: task-result; authority: none]\nHome task: Summarize notes.txt in the lock project. | outcome: final | subagents: 0 started, 0 stopped at end | duration: <duration>\n\nThe notes say: lock notes.\n\nEvidence:\n- read notes.txt";
+    const RESULT_NOTICE = "[from: worker; kind: task-result; authority: none]\nHome task: Summarize notes.txt in the lock project. | outcome: final | duration: <duration>\n\nThe notes say: lock notes.\n\nEvidence:\n- read notes.txt";
     const ADMITTED = `Task admitted; a report is required for its result.\nWorker: ${MODEL} (same as Home), thinking off.`;
     const DELEGATE_ARGUMENTS = { intent: "Summarize notes.txt in the lock project.", target: "<tmp>/workspace", taskId: TASK_ID, title: "Lock task" };
     const STATUS = "status | ambientStatus | none |  | gateway";
@@ -330,7 +329,7 @@ describe("gateway/home scenario lock", () => {
     expect(reopenedRows, "the reopened chapter shows the same items").toEqual(transcriptRows);
     expect(openedRows, "the first runtime showed the chapter's first three items").toEqual(transcriptRows.slice(0, 3));
     const RESULT_DETAILS = { eventId: EVENT_ID, operationId: "<id>", resultRef: REPORT_REF, routeGeneration: 1, taskId: TASK_ID, taskTitle: "Lock task", terminalEvidence: TERMINAL,
-      inbound: { kind: "task-result", taskId: TASK_ID, title: "Lock task", outcome: "final", reported: true, reason: "explicit-report", durationMs: "<duration>", subagentsStarted: 0, excerpt: "The notes say: lock notes." } };
+      inbound: { kind: "task-result", taskId: TASK_ID, title: "Lock task", outcome: "final", reported: true, reason: "explicit-report", durationMs: "<duration>", excerpt: "The notes say: lock notes." } };
     const notice = transcriptRows.find((item: any) => item.kind === "customMessage");
     expect({ customType: notice.customType, details: notice.details, origin: notice.semantic.origin, contextEffect: notice.semantic.contextEffect },
       "the result notice is the task's model input, attributed to the task").toEqual({ customType: "tron.home-task-result.v1", details: RESULT_DETAILS,

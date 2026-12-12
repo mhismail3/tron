@@ -214,7 +214,7 @@ describe("tool view projection", () => {
   it("gives a typed inbound event its template's sheet through the custom message projection", () => {
     const manager = SessionManager.inMemory();
     manager.appendCustomMessageEntry("tron.home-task-result.v1", "Home task: Fix chips", true, { eventId: "e", inbound: {
-      kind: "task-result", taskId: "t", title: "Typed chip labels", outcome: "final", reported: true, durationMs: 5_412_000, subagentsStarted: 1, excerpt: "Done." } });
+      kind: "task-result", taskId: "t", title: "Typed chip labels", outcome: "final", reported: true, durationMs: 5_412_000, excerpt: "Done." } });
     const row = projectTranscriptPage(() => undefined, manager, new BlobStore()).items.find(item => item.kind === "customMessage");
     expect(row?.kind === "customMessage" ? row.view : undefined).toMatchObject({ source: "template", title: "Typed chip labels", summary: "Worker finished · 1h 30m" });
   });

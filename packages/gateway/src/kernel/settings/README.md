@@ -34,13 +34,10 @@ setting and is not an approval queue.
   `authHeader`), `oauth`, `compat` or `modelOverrides` can enter the record; the on-disk projection refuses an existing
   provider it cannot carry, and the tap rule (a new provider, a changed address or API, or an added key taps; an added
   Keychain key makes the card's intent `provider-api-key`, whose answer carries the typed key to the Keychain owner; a 1Password reference taps with no intent and no typed key).
-- `subagents-value.ts`: the typed `subagents.settings` value (the closed set of pi-subagents fields in
-  `settings.json`) and the `subagents.agent` value (one agent Markdown file whose frontmatter names the
-  qualifier and that has a description). Values are checked field by field against what pi-subagents accepts
-  (overrides, model scope, watchdog, machines with no local env). `secret-free.ts` `carriesSecret` detects what
+- `secret-free.ts` `carriesSecret` detects what
   the shared `redactCredentials` detects (known token formats, `Bearer` values, private keys) plus URL userinfo
   (`user@` or `user:pass@`), a secret-named URL query parameter, and a `password:`/`secret=`-style pair whose value is at least
-  8 characters with a digit, each matched within one string value (never across fields), and secret-named fields; both values refuse such content, refuse to change a
+  8 characters with a digit, each matched within one string value (never across fields), and secret-named fields; the provider value refuses such content, refuses to change a
   stored value that carries it (`onDisk`), and an outside value that carries it is observed and recorded by digest
   only. A secret in a shape none of these detect is not recognised.
 - `settings-guide.ts`: renders the settings guide from the schema (the tool's actions, then every key by section
