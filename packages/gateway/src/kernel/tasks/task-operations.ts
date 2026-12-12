@@ -19,7 +19,7 @@ import type { ConfirmChange } from "../settings/tool-contract.js";
 
 export type TaskGrantApproval = { confirm: ConfirmChange } | { maintainerCommand: string };
 const TASK_GRANT_USE_MS = 60_000;
-import { TaskStore, TaskStoreError, parentFields, parentOf, taskIntentDigest, taskResultWake, taskStallWake, type HomeParent, type TaskParent, type TaskRecord, type TaskWrite, type TaskFailureCause, type TaskStoreDiagnostic, type TaskStoreCode } from "./task-store.js";
+import { TASK_TITLE_CHARACTERS, TaskStore, taskTitle, TaskStoreError, parentFields, parentOf, taskIntentDigest, taskResultWake, taskStallWake, type HomeParent, type TaskParent, type TaskRecord, type TaskWrite, type TaskFailureCause, type TaskStoreDiagnostic, type TaskStoreCode } from "./task-store.js";
 import { taskPromptTokens, taskSpend, type TaskSpend } from "./task-spend.js";
 import { HOME_TASK_CHECKIN_LIMIT, HOME_TASK_CHECKIN_VISIBLE, homeTaskWaitText } from "../delegation/task-checkin.js";
 import { HOME_TASK_MARKER, HOME_TASK_REPORT, HomeTaskReportOwner, homeTaskOperationSpan, parseHomeTaskReport, type HomeTaskReport } from "../delegation/task-report.js";
@@ -174,12 +174,13 @@ class TaskDispatchStageError extends GatewayError {
 
 const HOME_TASK_REFUSAL_DETAIL_CHARACTERS = 500;
 
-const HOME_TASK_TITLE_CHARACTERS = 80;
-
 function homeTaskTitle(brief: string, workerName: string | undefined): string {
-  const name = workerName?.trim();
-  const line = name || brief.split("\n").map(candidate => candidate.trim()).find(candidate => candidate.length > 0) || "";
-  return [...line].slice(0, HOME_TASK_TITLE_CHARACTERS).join("");
+  return [...workerName?.trim() || taskTitle(brief)].slice(0, TASK_TITLE_CHARACTERS).join("");
+}
+
+function assistantText(entry: FileEntry | undefined): string {
+  return entry?.type === "message" && entry.message.role === "assistant"
+    ? entry.message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("") : "";
 }
 
 function providerFailure(message: AssistantMessage | undefined): TaskFailureCause | undefined {
@@ -494,7 +495,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
       || typeof input.taskId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u.test(input.taskId)
       || typeof input.intent !== "string" || !input.intent.trim() || Buffer.byteLength(input.intent) > 65536) throw new GatewayError("invalid_request", "Invalid task intent");
     const title = typeof input.title === "string" ? input.title.trim() : undefined;
-    if (input.title !== undefined && (!title || [...title].length > HOME_TASK_TITLE_CHARACTERS)) throw new GatewayError("invalid_request", "Invalid task title");
+    if (input.title !== undefined && (!title || [...title].length > TASK_TITLE_CHARACTERS)) throw new GatewayError("invalid_request", "Invalid task title");
     const deferredThinking = input.provenance && !input.model ? input.thinking : undefined;
     const taskId = input.taskId;
     const choice = await this.stage("choice", taskId, signal, () => this.policy.admitChoice(deferredThinking === undefined ? input : {}));
@@ -508,7 +509,7 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     const target = await this.stage("target", taskId, signal, () => this.policy.canonicalTarget(input.target));
     let task = await this.create(taskId, signal, {
       version: 1, taskId, revision: 1, ...parentFields(identity), wake: null,
-      intent: { text: input.intent }, intentDigest: taskIntentDigest(input.intent), target,
+      intent: { text: input.intent }, intentDigest: taskIntentDigest(input.intent), target, ...(title && this.store.parentSessionId !== undefined ? { title } : {}),
       grantRef: null, scopeRef: null, lifecycle: "pending", sessionId: null, operationId: null,
       stopIntent: null, spend: null, reportRef: null, terminalEvidence: null,
     } as TaskWrite<P>);
@@ -964,8 +965,8 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
     const control = { taskId: task.taskId, ...(task.operationId === null ? {} : { operationId: task.operationId }) };
     const previousTitle = await (async () => {
       const name = title.replace(/[\r\n]+/g, " ").trim();
-      if (!name || [...name].length > HOME_TASK_TITLE_CHARACTERS) {
-        throw new GatewayError("invalid_request", `"title" must be 1 to ${HOME_TASK_TITLE_CHARACTERS} characters on one line`);
+      if (!name || [...name].length > TASK_TITLE_CHARACTERS) {
+        throw new GatewayError("invalid_request", `"title" must be 1 to ${TASK_TITLE_CHARACTERS} characters on one line`);
       }
       if (!task.sessionId) throw new GatewayError("conflict", "The task has not started a worker session yet; retry when status shows its sessionId", true);
       const previous = (await this.display(task)).title;
@@ -1187,8 +1188,8 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
   }
 
   async display(task: TaskRecord<P>): Promise<HomeTaskDisplay> {
-    const workerName = task.sessionId ? await this.sessions.taskWorkerName(task.sessionId) : undefined;
-    return { title: homeTaskTitle(task.intent.text, workerName), project: basename(task.target) };
+    const title = task.title ?? homeTaskTitle(task.intent.text, task.sessionId ? await this.sessions.taskWorkerName(task.sessionId) : undefined);
+    return { title, project: basename(task.target) };
   }
 
   async liveSubagentRuns(task: TaskRecord<P>): Promise<HomeTaskSubagentRuns> {
@@ -1208,14 +1209,13 @@ export class TaskOperations<P extends TaskParent = HomeParent> {
   }
 
   async resultText(task: TaskRecord<P>): Promise<string> {
-    if (!task.sessionId || !task.operationId) return "";
+    if (!task.sessionId) return "";
     const entries = await this.sessions.readTaskEvidence(task.sessionId, { appendStable: true });
+    if (!task.operationId) return assistantText(entries.find(entry => entry.id === task.terminalEvidence?.entryIds[0]));
     const report = task.reportRef && entries.find(entry => entry.id === task.reportRef!.entryId);
     if (report?.type === "custom") return parseHomeTaskReport(report.data).text;
-    const last = homeTaskOperationSpan(entries, task.operationId).run
-      .findLast(entry => entry.type === "message" && entry.message.role === "assistant");
-    return last?.type === "message" && last.message.role === "assistant"
-      ? last.message.content.flatMap(part => part.type === "text" ? [part.text] : []).join("") : "";
+    return assistantText(homeTaskOperationSpan(entries, task.operationId).run
+      .findLast(entry => entry.type === "message" && entry.message.role === "assistant"));
   }
 
   async whenSettled(taskId: string, signal?: AbortSignal): Promise<TaskRecord<P>> {

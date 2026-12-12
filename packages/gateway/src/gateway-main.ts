@@ -144,7 +144,7 @@ startupCheckpoint("config-and-locks");
 let transport: GatewayServer;
 {
   await runStartupMigrations(config.tronHome, (id, migrated) => logger.log("warning", `Start-up migration ${id} changed ${migrated.files} file(s); backup ${migrated.backup}; to restore, stop Tron and run (it also discards later edits to those files and any records the migration created): ${migrated.restore}`, {
-    event: "startup.migration-ran", source: "settings", code: id, counts: { files: migrated.files } }));
+    event: "startup.migration-ran", source: "settings", code: id, counts: { files: migrated.files, ...migrated.counts } }));
 }
 const devices = new DeviceStore(config.tronHome, config.machineId);
 await devices.initialize();

@@ -14,6 +14,7 @@
     "gateway/resources",
     "gateway/run",
     "gateway/security",
-    "gateway/decisions"
+    "gateway/decisions",
+    "gateway/tasks"
   ]
 }

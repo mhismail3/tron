@@ -14,6 +14,10 @@ import { tronHomePath } from "../../foundation/tron-home-layout.js";
 const TASK_BYTES = 256 * 1_024;
 const AUTHORIZATION_BYTES = 4 * 1_024 * 1_024;
 const WRITE_JOURNAL = 1_024;
+export const TASK_TITLE_CHARACTERS = 80;
+export function taskTitle(brief: string): string {
+  return [...brief.split("\n").map(candidate => candidate.trim()).find(candidate => candidate.length > 0) ?? ""].slice(0, TASK_TITLE_CHARACTERS).join("");
+}
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,159}$/u;
 const OUTCOMES = ["progress", "needs-input", "final", "limited", "interrupted", "unknown"] as const;
 const FAILURE_CAUSES = ["provider-usage-limit", "provider-error"] as const;
@@ -62,6 +66,7 @@ interface TaskRecordBody {
   revision: number;
   createdAt: number;
   updatedAt: number;
+  title?: string;
   wake: TaskWakeEvent | null;
   checkins?: HomeTaskCheckin[];
   stall?: { operationId: string; idleSince: string; runningTool: string | null; wake: TaskWakeEvent };
@@ -258,6 +263,21 @@ export class TaskStore<P extends TaskParent = HomeParent> {
           && (current.grantRef !== next.grantRef || current.scopeRef !== next.scopeRef)))) throw new TaskStoreError("invalid-record");
       await this.publish(this.taskPath(next), next, TASK_BYTES);
       return next;
+    });
+  }
+
+  async importSettled(record: TaskRecord<P>): Promise<boolean> {
+    const input = structuredClone(record);
+    return this.run(async () => {
+      const authorization = await this.inspectAuthority();
+      if (!authorization) throw new TaskStoreError("not-initialized");
+      if (!identifier(input.taskId) || input.taskId === "authorization") invalid();
+      if (await this.readTask(input.taskId, authorization)) return false;
+      this.validate(input);
+      validateAuthorityReferences(input, authorization);
+      if (input.lifecycle !== "terminal" || input.revision !== 1) invalid();
+      await this.publish(this.taskPath(input), input, TASK_BYTES);
+      return true;
     });
   }
 
@@ -532,7 +552,7 @@ function timestamp(value: unknown): boolean { return typeof value === "number" &
 function unique(records: Record<string, unknown>[]): boolean { return new Set(records.map(record => record.id)).size === records.length; }
 function invalid(): never { throw new TaskStoreError("invalid-record"); }
 function immutableTask(task: TaskRecord<TaskParent>): string {
-  return JSON.stringify([task.createdAt, task.taskId, parentOf(task), "generation" in task ? [task.generation, task.routeGeneration] : null, task.intent.text, task.intentDigest, task.target, task.resumes ?? null]);
+  return JSON.stringify([task.createdAt, task.taskId, parentOf(task), "generation" in task ? [task.generation, task.routeGeneration] : null, task.intent.text, task.intentDigest, task.target, task.resumes ?? null, task.title ?? null]);
 }
 
 function authorityReferencesResolve(task: TaskRecord<TaskParent>, authorization: TaskAuthorizationState): boolean {
@@ -547,7 +567,7 @@ function validateAuthorityReferences(task: TaskRecord<TaskParent>, authorization
 function validateTask(value: unknown, parentSessionId: string | undefined): TaskRecord<TaskParent> {
   const parent = parentSessionId === undefined ? ["homeId", "generation", "routeGeneration"] : ["parent"];
   if (!keys(value, ["version", "taskId", "revision", "createdAt", "updatedAt", ...parent, "intent", "intentDigest", "target",
-    "grantRef", "scopeRef", "lifecycle", "sessionId", "operationId", "stopIntent", "spend", "reportRef", "terminalEvidence", "wake"], ["resumes", "queuedAt", "checkins", "stall"])
+    "grantRef", "scopeRef", "lifecycle", "sessionId", "operationId", "stopIntent", "spend", "reportRef", "terminalEvidence", "wake"], ["resumes", "queuedAt", "checkins", "stall", "title"])
     || value.version !== 1 || !identifier(value.taskId) || value.taskId === "authorization" || !positive(value.revision)
     || !timestamp(value.createdAt) || (value.createdAt as number) > 9_999_999_999_999
     || !timestamp(value.updatedAt) || (value.updatedAt as number) < (value.createdAt as number)
@@ -568,6 +588,7 @@ function validateTask(value: unknown, parentSessionId: string | undefined): Task
     || !count(value.spend.inputTokens) || !count(value.spend.outputTokens)
     || (value.spend.cacheReadTokens === undefined) !== (value.spend.cacheWriteTokens === undefined)
     || (value.spend.cacheReadTokens !== undefined && (!count(value.spend.cacheReadTokens) || !count(value.spend.cacheWriteTokens))))) invalid();
+  if (value.title !== undefined && (!text(value.title, 4 * TASK_TITLE_CHARACTERS) || [...value.title as string].length > TASK_TITLE_CHARACTERS)) invalid();
   if (value.queuedAt !== undefined && (!text(value.queuedAt, 64) || !Number.isFinite(Date.parse(value.queuedAt as string)))) invalid();
   if (value.resumes !== undefined && (!keys(value.resumes, ["taskId", "operationId"], ["instruction"]) || !identifier(value.resumes.taskId)
     || value.resumes.taskId === value.taskId || !identifier(value.resumes.operationId)

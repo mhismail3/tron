@@ -24,6 +24,7 @@ import { stopTaskWorker, taskWorkerSteeringInput } from "../../../kernel/delegat
 import { SessionCatalog } from "../../../sessions/session-catalog.js";
 import { OWNED_OPERATION_DEADLINE_MS, DelegationOperations } from "../../../kernel/delegation/delegation-operations.js";
 import { TaskOwners } from "../../../kernel/tasks/task-owners.js";
+import { migrateSubagentRunTasks, subagentRunTasksBackup } from "../../../admin/subagent-run-tasks-migration.js";
 import { GatewayService, type ClientContext, type GatewayServiceDependencies } from "../../../transport/gateway-service.js";
 import { CommandReceiptStore } from "../../../transport/command-receipts.js";
 import { GatewayLogger } from "../../../transport/logger.js";
@@ -2819,6 +2820,60 @@ describe("Session child tasks", () => {
     await parent.abort().catch(() => {});
     await waitFor(async () => (await childRecord(f, f.registry, parent.id, "a-2"))?.lifecycle === "terminal", "parent stop stopped its child");
     expect(await childRecord(f, f.registry, parent.id, "a-2")).toMatchObject({ terminalEvidence: { outcome: "interrupted", reason: "task-stop" } });
+  });
+
+  it("migrates old subagent runs into settled, background, titled child records once, with a backup and no wake", async () => {
+    const f = await fixture();
+    const { parent, tasks } = await children(f);
+    await persisted(f, parent);
+    f.faux.setResponses([fauxAssistantMessage("titled answer")]);
+    await tasks.start(parent.id, { taskId: "titled", intent: "Long brief\nmore", title: "Short title", tools: "read-only" });
+    const parentFile = (await f.registry.sessionFile(parent.id))!;
+    const run = (directory: string) => join(directory, "producer-1", "run-0", "session.jsonl");
+    const lines = (id: string, at: string) => [
+      { type: "session", version: 3, id, timestamp: at, cwd: f.cwd },
+      { type: "message", id: "u1", parentId: null, timestamp: at, message: { role: "user", timestamp: 0,
+        content: [{ type: "text", text: "[Tron handoff]\nrules\n[/Tron handoff]\n\nTask: Review the old diff\nin detail" }] } },
+      { type: "message", id: "a1", parentId: "u1", timestamp: "2026-11-01T00:05:00.000Z", message: { role: "assistant", timestamp: 0,
+        content: [{ type: "text", text: "old answer" }], api: "faux", provider: "faux", model: "faux-1", stopReason: "stop",
+        usage: { input: 3, output: 5, cacheRead: 7, cacheWrite: 0, totalTokens: 15, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } } },
+    ].map(entry => JSON.stringify(entry)).join("\n") + "\n";
+    const childId = "01a00000-0000-7000-8000-00000000c0de";
+    const oldRun = run(parentFile.slice(0, -".jsonl".length));
+    const orphan = run(join(dirname(parentFile), "2026-11-01T00-00-00-000Z_orphan"));
+    for (const [path, id] of [[oldRun, childId], [orphan, "01a00000-0000-7000-8000-0000000000ff"]] as const) {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, lines(id, "2026-11-01T00:00:00.000Z"));
+    }
+    const before = await readFile(oldRun);
+    vi.stubEnv("PI_CODING_AGENT_DIR", f.agentDir);
+    const migrated = await migrateSubagentRunTasks(f.tronHome);
+    expect(migrated).toMatchObject({ backup: subagentRunTasksBackup(f.tronHome), files: 1, counts: { converted: 1, existing: 0, unattributed: 1, unreadable: 0 } });
+    expect(existsSync(join(migrated!.backup, "manifest.json"))).toBe(true);
+    expect(await readdir(join(migrated!.backup, "files/state/session-tasks"))).toEqual([parent.id]);
+    expect(await migrateSubagentRunTasks(f.tronHome)).toBeUndefined();
+    expect(await readFile(oldRun)).toEqual(before);
+    expect(existsSync(orphan)).toBe(true);
+    const cold = await f.restart();
+    const recovered = childTasksOf(cold);
+    expect(await recovered.recover()).toEqual({ parents: 1, refused: [] });
+    expect(await recovered.wait(parent.id, "all")).toEqual([]);
+    expect(wakes(await cold.acquire(parent.id), childId)).toBe(0);
+    expect((await cold.catalog("user")).sessions.map(session => session.id)).not.toContain(childId);
+    const service = new GatewayService({ display: displayOwnerOf(cold), sessions: cold, home: homeOwnerOf(cold),
+      tasks: new TaskOwners({ home: () => homeOwnerOf(cold).taskPort(), children: () => recovered, sessions: cold }),
+      receipts: new CommandReceiptStore(join(f.root, "migration-receipts")) } as unknown as GatewayServiceDependencies);
+    const rpc = async (method: string, params: Record<string, unknown>) => await service.invoke(maintainerPhone, method, params) as any;
+    const owner = `session:${parent.id}`;
+    expect((await rpc("tasks.list", { owner })).items.map((item: any) => [item.taskId, item.title])).toEqual(
+      expect.arrayContaining([["titled", "Short title"], [childId, "Review the old diff"]]));
+    expect(await rpc("tasks.status", { owner, taskId: childId })).toMatchObject({ lifecycle: "terminal", operationId: null, sessionId: childId,
+      intent: { text: "Review the old diff\nin detail" }, terminalEvidence: { outcome: "final", reason: "last-message" },
+      spend: { inputTokens: 3, outputTokens: 5, cacheReadTokens: 7, cacheWriteTokens: 0 } });
+    expect(await rpc("tasks.report", { owner, taskId: childId })).toMatchObject({ settled: true, text: "old answer" });
+    expect((await rpc("tasks.transcript", { owner, taskId: childId })).text).toContain("old answer");
+    expect(spawnSync("/bin/sh", ["-c", migrated!.restore]).status).toBe(0);
+    expect((await readdir(join(f.tronHome, "state/session-tasks", parent.id, "tasks"))).filter(name => name.includes(childId))).toEqual([]);
   });
 
   it("enforces the read-only tool list on calls the model makes anyway", async () => {
