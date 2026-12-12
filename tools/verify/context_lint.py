@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 SKILL = re.compile(r"(?:\bthe |`)([a-z0-9]+(?:-[a-z0-9]+)+)`? skill\b")
-STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`')
+STRING = re.compile(r'"((?:[^"\\\n]|\\.)*)"|`')
 SIMILAR = 0.7
 AGENT_RULE = re.compile(r"\b(?:Home|Tron|[Ww]orkers?|[Ss]ubagents?|[Aa]gents?)\b")
 
@@ -32,9 +32,50 @@ def layers(root: Path) -> dict[str, dict[Path, str]]:
             "Home rules": {path: path.read_text() for path in (home, task_actions, *contracts)}, "core": {path: path.read_text() for path in core}, "tool text": tools}
 
 
+def template(text: str, index: int) -> tuple[str, int]:
+    parts, depth = [], 0
+    while index < len(text):
+        char = text[index]
+        if char == "`" and not depth:
+            return "".join(parts), index
+        if char == "`":
+            inner, index = template(text, index + 1)
+            if index < 0:
+                break
+            parts.append(inner)
+        elif char == '"' and depth and (quoted := STRING.match(text, index)):
+            parts.append(quoted.group(1))
+            index = quoted.end() - 1
+        elif char == "\\" and not depth:
+            parts.append(text[index:index + 2])
+            index += 1
+        elif not depth and text.startswith("${", index):
+            depth, index = 1, index + 1
+        elif depth and char in "{}":
+            depth += 1 if char == "{" else -1
+        elif not depth:
+            parts.append(char)
+        index += 1
+    return "", -1
+
+
+def strings(text: str) -> list[str]:
+    found, index = [], 0
+    while match := STRING.search(text, index):
+        index = match.end()
+        if match.group(1) is not None:
+            found.append(match.group(1))
+            continue
+        body, end = template(text, index)
+        if end >= 0:
+            found.append(body)
+            index = end + 1
+    return found
+
+
 def sentences(path: Path, text: str):
-    for body in [text] if path.suffix == ".md" else [a or b for a, b in STRING.findall(text) if len(a or b) >= 20]:
-        for sentence in re.split(r"(?<=[.;!?])\s+", re.sub(r"\s+", " ", re.sub(r"\$\{[^}]*\}", " ", body))):
+    for body in [text] if path.suffix == ".md" else [body for body in strings(text) if len(body) >= 20]:
+        for sentence in re.split(r"(?<=[.;!?])\s+", re.sub(r"\s+", " ", body)):
             words = frozenset(re.findall(r"[a-z0-9_]+", sentence.lower()))
             if len(words) >= 8:
                 yield words, sentence
@@ -47,7 +88,7 @@ WRITE = "python3 tools/verify/context_lint.py --write-budgets"
 def size(path: Path, text: str) -> int:
     if path.suffix == ".md":
         return len(text.encode())
-    return sum(n for a, b in STRING.findall(IMPORT.sub("", text)) if (n := len((a or b).encode())) >= 20)
+    return sum(n for body in strings(IMPORT.sub("", text)) if (n := len(body.encode())) >= 20)
 
 
 def sizes(every: dict[str, dict[Path, str]], root: Path) -> dict[str, int]:

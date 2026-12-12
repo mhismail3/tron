@@ -234,6 +234,10 @@ class ContextLintTests(unittest.TestCase):
         for expected in ('over its budget', 'under its budget', 'with no budget'):
             self.assertIn(expected, found)
 
+    def test_a_nested_template_literal_counts_in_full(self) -> None:
+        sentence = 'A long model-visible sentence that the lint should count here.'
+        self.assertEqual(context_lint.size(Path('tool.ts'), f'export const f = (x: boolean) => `${{x ? `{sentence}` : ""}}`;\n'), len(sentence))
+
     def test_profile_notes_stating_agent_rules_are_listed(self) -> None:
         root = Path(tempfile.mkdtemp(prefix='context-profile-'))
         self.addCleanup(shutil.rmtree, root)
