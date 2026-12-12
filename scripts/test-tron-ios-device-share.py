@@ -370,7 +370,10 @@ with open(os.environ["SHARE_FIXTURE_LOG"], "a") as handle:
 """
 
 FAKE_CURL = """#!/bin/sh
-printf 404
+case "$*" in
+    *header*) printf '404 no-referrer' ;;
+    *) printf 404 ;;
+esac
 """
 
 HOST = "mac.example.ts.net"
@@ -449,6 +452,22 @@ def share_host_journey() -> None:
                   and result["after"] == result["before"] and result["plist"] and result["build"],
                   f"disable refuses a {name} :8443 configuration and changes nothing")
 
+        for name, config, allowed in (
+                ("beside another path", serve_config({**OWNED, "/app/": {"Proxy": "http://127.0.0.1:9100"}}, {"HTTPS": True}), True),
+                ("foreign", serve_config({"/": {"Proxy": "http://127.0.0.1:9000"}}, {"HTTPS": True}), False),
+                ("funnel", serve_config(OWNED, {"HTTPS": True}, funnel=True), False),
+                ("tcp-forward", serve_config(None, {"TCPForward": "127.0.0.1:9200"}), False)):
+            env = fixture_host(tmp / f"enable-{name}", config)
+            run = subprocess.run([str(COMMAND), "share-host", "enable"], env=env, capture_output=True, text=True, timeout=60)
+            log = Path(env["SHARE_FIXTURE_LOG"])
+            changed = [c for c in map(json.loads, log.read_text().splitlines())
+                       if c[0] == "tailscale" and "status" not in c] if log.exists() else []
+            plist = Path(env["HOME"]) / "Library" / "LaunchAgents" / "com.tron.ios-builds.plist"
+            check(not changed and json.loads(Path(env["SHARE_FIXTURE_STATE"]).read_text()) == config
+                  and (run.returncode == 0) == allowed and plist.exists() == allowed
+                  and (allowed or "nothing changed" in run.stderr),
+                  f"enable {'reloads only the agent' if allowed else 'refuses'} for a {name} :8443 without changing serve config")
+
         absent = share_host_disable(tmp, "absent", serve_config())
         check(absent["returncode"] == 0 and absent["after"] == serve_config() and not absent["plist"]
               and absent["build"] and absent["build_location"] and not any(c[:2] == ["tailscale", "serve"] and c[-1] == "off" for c in absent["calls"]),
@@ -522,7 +541,7 @@ def report_share_journey() -> None:
         env, directory = host("foreign", serve_config(OWNED, {"HTTPS": True}))
         refused = run(env, "add", "2026-12-12_alpha")
         check(refused.returncode != 0 and not changes(env) and not shared(directory),
-              "add refuses a :443 that serves something else, without a share")
+              "add refuses a :443 that serves something else and keeps no share")
 
 
 def main() -> None:

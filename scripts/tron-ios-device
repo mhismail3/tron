@@ -707,11 +707,14 @@ report_share() {
             name="${2:-}"
             [[ "$name" =~ $REPORT_NAME && -d "$REPORTS_DIR/$name" && ! -L "$REPORTS_DIR/$name" && -f "$REPORTS_DIR/$name/index.html" ]] \
                 || die "'$name' is not a report folder with index.html in $REPORTS_DIR"
-            [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:$PUBLIC_BACKEND_PORT/" || true)" == 404 ]] \
+            [[ "$(curl -s -o /dev/null -w '%{http_code} %header{referrer-policy}' --max-time 5 "http://127.0.0.1:$PUBLIC_BACKEND_PORT/" || true)" == "404 no-referrer" ]] \
                 || die "the share host's public handler is not running; run scripts/tron-ios-device share-host enable"
             host="$(tailnet_name)"
-            public_funnel on
             token="$(report_shares add "$name")"
+            if ! (public_funnel on); then
+                report_shares revoke "$token" >/dev/null
+                exit 1
+            fi
             echo "Shared $name: https://$host/s/$token/"
             ;;
         list)

@@ -22,7 +22,8 @@ import sys
 import threading
 import urllib.parse
 
-directory, artifacts, reports, port, shares, public_port = sys.argv[1:4] + [int(sys.argv[4]), sys.argv[5], int(sys.argv[6])]
+directory, artifacts, reports, port, shares, public_port = sys.argv[1:7]
+port, public_port = int(port), int(public_port)
 mounts = {"/artifacts": artifacts, "/reports": reports}
 
 
