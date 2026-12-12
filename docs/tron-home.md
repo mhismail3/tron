@@ -11,7 +11,7 @@ Unknown fields fail `check`. Explicit child contracts override inherited contrac
 
 | Field | Meaning and consumer |
 |---|---|
-| `owner` | Writing/migrating/pruning module, or exactly `pi-sdk`, `pi-subagents`, or `extension <package>`; `check` validates it |
+| `owner` | Writing/migrating/pruning module, or exactly `pi-sdk` or `extension <package>`; `check` validates it |
 | `class` | `keep` (irreplaceable), `rebuild`, `scratch` (working state/locks), or `log`; inherited from the nearest ancestor; used by backup selection and audit |
 | `backup` | Overrides the class default; used for prepared Gateway payload selection |
 | `type` | `fifo` admits the registered Debug start gate without opening it; other special files fail audit |
@@ -28,8 +28,8 @@ performs cleanup nor grants deletion authority. `not pruned` records an owner ga
 
 | Root | Holds |
 |---|---|
-| `agent/` | Pi's fixed settings/models/MCP/trust/auth/resources layout, transcripts, subagent definitions and profiles |
-| `state/` | devices/pairing, Home record/settings/tasks/cwd, settings history, automations, connections, uploads, displays, delegated-run records, selected Gateway payloads, machine identity, Mac progress and private SSH identity |
+| `agent/` | Pi's fixed settings/models/MCP/trust/auth/resources layout, transcripts |
+| `state/` | devices/pairing, Home record/settings/tasks/cwd, settings history, automations, connections, uploads, displays, selected Gateway payloads, machine identity, Mac progress and private SSH identity |
 | `cache/` | network discovery, search/catalog indexes |
 | `workspace/` | lazy task `tmp/`, indexed documents in `files/`, living owner collections in `state/`, and `builds/ios-ota/`; [workspace policy](../packages/gateway/docs/internal-workspace.md) |
 | `logs/` | bounded Gateway, Mac, launcher, deploy and diagnostic logs, each rotated by its writer |
@@ -65,8 +65,6 @@ or large. Logs, reconstructible indexes/runtimes, scratch/locks, and regenerated
 `state/{local-auth,enrollment}.json` are excluded. Provider credentials are copied.
 Prepared `state/payloads` are not copied: replace and bundled-offline reinstall
 move the Stable channel into the operation, or restore it by redeploying.
-`state/subagents` is backed up: delegated-run evidence and resumable results are not
-rebuildable; its owner's release policy is independent of backup selection.
 
 The registry classifies canonical names only; unknown paths are copied conservatively,
 including credentials. Recovery copies stay local under the private maintenance operation, never in a synced or uploaded
