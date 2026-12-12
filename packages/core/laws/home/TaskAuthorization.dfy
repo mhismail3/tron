@@ -3,9 +3,8 @@
 // neither, so he must reconfirm permissions after a restore or approve a grant first.
 // Strings enter as tokens (the shell numbers each distinct string of one call: ids, intent digests, targets,
 // authorization scopes, restore epochs) and times as integer milliseconds.
-// Shell: packages/gateway/src/modules/home/home-task-authorization.ts (HomeTaskAuthorization.authorize: it
-// resolves the target, loads the store under its mutex, asks the block, then consumes the grant or records the
-// request).
+// Shell: packages/gateway/src/kernel/tasks/task-authorization.ts (TaskAuthorization.authorize: it resolves the
+// target, loads the store under its mutex, asks the block, then consumes the grant or records the request).
 // The block refines this module. Edit a definition or a law only with a new independent review.
 abstract module HomeTaskAuthorizationLaws {
   // Token: the number the shell gives one string of one call. A JavaScript number in the compiled block, which
